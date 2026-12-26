@@ -49,7 +49,7 @@ test('a ticket redeems once for a host-only cookie; a reused, expired or malform
   const setCookie = first.response.headers['set-cookie']!.find((c) => c.startsWith(`${GAME_COOKIE}=`))!;
   expect(setCookie).toMatch(/; path=\//i);
   expect(setCookie).toMatch(/; httponly/i);
-  expect(setCookie).toMatch(/; samesite=lax/i);
+  expect(setCookie, 'works in a frame of another site, such as an app on localhost').toMatch(/; secure; samesite=none/i);
   expect(setCookie, 'host-only: no Domain attribute').not.toMatch(/; domain=/i);
 
   const again = await redeem(ticket);

@@ -713,9 +713,9 @@ of any game on that domain receives, unless the root domain is on the Public Suf
 exchanges the fragment ticket for a host-only, HttpOnly cookie at path `/` and removes the fragment
 before loading `index.html`. HTTPS uses `__Host-ayrport-game` with `Secure`, `SameSite=None` and
 `Partitioned`, on the app's site or not: a game domain under the app's domain becomes a site of its own
-once it is on the Public Suffix List, and browsers pick up the list at different times. Local HTTP uses
-`SameSite=Lax`.
-On HTTP in Development, including default Compose, the cookie is `ayrport-game`.
+once it is on the Public Suffix List, and browsers pick up the list at different times. On HTTP in
+Development, including default Compose, the cookie is `ayrport-game`, with the same attributes on
+`*.localhost` and `SameSite=Lax` elsewhere.
 
 The OIDC token stays on the app origin. For every protected file request, including HEAD and
 range requests, the API rechecks the owner entitlement and player ACL. It serves files from

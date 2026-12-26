@@ -15,7 +15,7 @@ every setting with its Helm value.
 
 ## Install
 
-From the repository root, [build and push the matching images](../../README.md#install-on-kubernetes)
+From the repository root, [build and push the matching images](../../docs/self-hosting.md#install-with-helm)
 to a registry your cluster can pull from. Replace the example host, path and tag below.
 The chart has no default registry: `global.imageRegistry` is required.
 

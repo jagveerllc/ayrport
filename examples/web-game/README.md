@@ -10,8 +10,8 @@ python3 examples/web-game/package.py
 ```
 
 Upload `examples/web-game/dist/rocket-run.zip` through a game's **Browser build**
-section in the Ayrport studio. Use the [quick start](../../README.md#quick-start) to run the
-stack and grant publishing rights. When the first release is ready, select **Open private preview**.
+section in the Ayrport studio. The [README](../../README.md#run-it-on-your-computer) says how to run
+Ayrport for this. When the first release is ready, select **Open private preview**.
 For later builds, use **Preview this release** before activating. Catch the rocket ten times, then restart. Both the JavaScript module and CSS
 are loaded from the game's own origin.
 

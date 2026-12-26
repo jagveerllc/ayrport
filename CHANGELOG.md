@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Source code** in the footer leads to the source of exactly the release that runs. If you host Ayrport with changed code, set
+  `Links:source` to yours ([settings](docs/shared-settings.md)).
+- [TRADEMARKS.md](TRADEMARKS.md) says how the names and logos may be used.
+- Trying Ayrport on your own computer: a private preview plays when the app's address is `localhost`.
+
 ## 0.39.1 (2026-12-26)
 
 - The notice says who the authors are.

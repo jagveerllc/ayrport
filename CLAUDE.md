@@ -98,6 +98,7 @@ scenarios on every push to `main`: run them before one that changes behaviour, a
 ## Don'ts
 
 - Nothing specific to one hosted deployment: no company names, domains, cloud project ids, prices, plan ids or secrets.
+  Only the README's links to the running app, TRADEMARKS.md, NOTICE and `Links:Source` name the company or its addresses.
 - No billing, payment providers or marketing pages.
 - Don't commit `.env`, `config/appsettings.extra.json` or `data/`. Keep `appsettings.Development.json` free of secrets.
 - Don't require an optional integration at startup.

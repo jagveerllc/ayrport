@@ -287,7 +287,7 @@ API call for it over `postMessage` and checks each one.
    browser counts the game domain as the app's site. Test launches in the
    browsers you support: when the game domain is a site of its own, a browser
    that blocks third-party cookies and lacks partitioned cookie support may
-   refuse the session. Local HTTP launches use `SameSite=Lax`.
+   refuse the session.
    A game can also set a cookie of its own on the whole game domain
    (`Domain=games.example-usercontent.com`), or on the app's domain when the
    game domain is under it: browsers allow it unless the game domain is a

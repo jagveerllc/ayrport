@@ -174,11 +174,12 @@ public static class GameDeliveryEndpoints
     /// launch is renewed. Whether a launch host is on the app's site depends on each browser's copy of the Public
     /// Suffix List: a game domain under the app's domain becomes a site of its own once it is listed, and browsers
     /// pick up a new entry at different times. That cookie works in both cases; <c>SameSite=Lax</c> stops working in
-    /// a cross-site frame. Local HTTP has no partitioned cookies and stays <c>Lax</c>.
+    /// a cross-site frame. Browsers trust <c>*.localhost</c> as they do HTTPS, so games there get that cookie over HTTP
+    /// too: the app may be on <c>localhost</c>, which is another site. Any other local HTTP host stays <c>Lax</c>.
     /// </summary>
     public static CookieOptions SessionCookieOptions(GameDeliverySettings delivery, DateTimeOffset expiresAt)
     {
-        var secure = delivery.Scheme == "https";
+        var secure = delivery.Scheme == "https" || delivery.RootDomain.EndsWith(".localhost", StringComparison.Ordinal);
         var options = new CookieOptions
         {
             HttpOnly = true, Secure = secure, SameSite = secure ? SameSiteMode.None : SameSiteMode.Lax,

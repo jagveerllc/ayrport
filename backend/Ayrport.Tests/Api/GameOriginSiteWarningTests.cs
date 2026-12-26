@@ -13,12 +13,14 @@ public sealed class GameOriginSiteWarningTests
 {
     /// <summary>
     /// Every HTTPS launch uses a partitioned <c>SameSite=None</c> cookie, on the app's site or not: a game domain
-    /// under the app's domain becomes a site of its own once it is on the Public Suffix List.
+    /// under the app's domain becomes a site of its own once it is on the Public Suffix List. So does one on
+    /// <c>*.localhost</c>, which is another site than an app on <c>localhost</c>.
     /// </summary>
     [Theory]
     [InlineData("games.example.net", "https", true)]
     [InlineData("games.example.com", "https", true)]
-    [InlineData("localhost", "http", false)]
+    [InlineData("games.ayrport.localhost", "http", true)]
+    [InlineData("games.ayrport.test", "http", false)]
     public void Every_secure_launch_uses_a_partitioned_cookie(string games, string scheme, bool partitioned)
     {
         var delivery = new GameDeliverySettings(Options.Create(new GameDeliveryOptions
@@ -29,7 +31,7 @@ public sealed class GameOriginSiteWarningTests
         Assert.True(cookie.HttpOnly);
         Assert.Null(cookie.Domain);
         Assert.Equal("/", cookie.Path);
-        Assert.Equal(scheme == "https", cookie.Secure);
+        Assert.Equal(partitioned, cookie.Secure);
         Assert.Equal(partitioned ? SameSiteMode.None : SameSiteMode.Lax, cookie.SameSite);
         Assert.Equal(partitioned, cookie.Extensions.Contains("Partitioned"));
     }
