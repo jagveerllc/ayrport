@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.40.0
+## 0.40.0 (2026-12-26)
 
 Limits against abuse. Nobody who plays or publishes normally comes near them.
 
