@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.41.0 (2026-12-26)
+## 0.41.0 (2026-12-27)
 
 - On an instance that only its members can open (`Features:publicAccess` set to `false`), players can meet in a game's rooms. Before, every
   live connection was refused.
