@@ -22,4 +22,4 @@ processing worker's identities read and write access to the buckets
 {{ .Values.config.storage.uploadBucket }} and {{ .Values.config.storage.releaseBucket }}; the processor Jobs need none.
 {{- end }}
 
-Documentation: https://github.com/jzingh98/ayrport/tree/main/docs
+Documentation: https://github.com/jagveerllc/ayrport/tree/main/docs

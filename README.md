@@ -52,7 +52,7 @@ project. Players and readers own their cloud saves.
   converted to WebP by the isolated processor and visible when ready
   ([media](docs/media.md))
 - **Workspaces**: a personal workspace for everyone and teams with Owner,
-  Admin, Member and Viewer roles. [Accounts](https://github.com/jzingh98/accounts)
+  Admin, Member and Viewer roles. [Accounts](https://github.com/jagveerllc/accounts)
   keeps them, with sign-in, plans, reports and what each may publish
   ([workspaces](docs/workspaces.md))
 - Players can list, export and delete their own saves at any time
@@ -67,13 +67,13 @@ the same tag.
 ## Quick start
 
 Ayrport signs people in and gets their workspaces from
-[Accounts](https://github.com/jzingh98/accounts), whose repository runs the whole
+[Accounts](https://github.com/jagveerllc/accounts), whose repository runs the whole
 stack on one machine. Use Docker with Compose v2, Node.js 22.22.3+ (22.x) or 24.15+ (24.x), Python 3 and Chrome,
 Edge or another Chromium-based browser.
 
 ```bash
-git clone https://github.com/jzingh98/accounts.git
-git clone https://github.com/jzingh98/ayrport.git
+git clone https://github.com/jagveerllc/accounts.git
+git clone https://github.com/jagveerllc/ayrport.git
 make -C accounts/dev up APPS=ayrport
 make -C accounts/dev seed
 make -C accounts/dev urls    # every address and login
@@ -84,7 +84,7 @@ until they are published. Run `python3 -I cloudbuild/packages.py` in a fresh che
 and again when its npm login has expired (an hour). The top of the script lists the
 settings it needs. Do this in both repositories, and set `NPMRC="$HOME/.npmrc"` before `make`.
 
-[Its guide](https://github.com/jzingh98/accounts/blob/main/dev/README.md) lists what
+[Its guide](https://github.com/jagveerllc/accounts/blob/main/dev/README.md) lists what
 it needs. Chromium-based browsers resolve every `*.localhost` name to your machine
 and treat it as a secure context, which the games' own origins
 (`g-l<launch id>.games.ayrport.localhost`) rely on.

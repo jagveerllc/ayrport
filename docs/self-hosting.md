@@ -4,7 +4,7 @@ description: "Run Ayrport on Kubernetes with the Helm chart: Accounts, sign-in, 
 ---
 
 This guide runs Ayrport for real people on Kubernetes with the Helm chart.
-Ayrport needs a running [Accounts](https://github.com/jzingh98/accounts), which
+Ayrport needs a running [Accounts](https://github.com/jagveerllc/accounts), which
 signs people in and keeps their workspaces, plans and reports: install it first with
 its own charts. To try everything together on one machine,
 see [Running on one machine](#running-on-one-machine).
@@ -40,7 +40,7 @@ see [Running on one machine](#running-on-one-machine).
 | Processing worker | `ayrport-backend` | Optional, one replica. Creates one processor Job per upload, verifies its output and commits the release. The only pod with a Kubernetes token |
 | Processor Jobs | `ayrport-processor` | One per package or media upload, in a namespace of their own. Validate the ZIP or process the image using signed URLs |
 | PostgreSQL | yours | Everything but the game files: games, releases, saves, scores, rooms, usage |
-| Accounts | [its own](https://github.com/jzingh98/accounts) | Sign-in, workspaces, members, plans, publishing rights, reports and connections to assistants |
+| Accounts | [its own](https://github.com/jagveerllc/accounts) | Sign-in, workspaces, members, plans, publishing rights, reports and connections to assistants |
 | Object storage | Google Cloud Storage | Uploaded ZIPs and release files, in two private buckets (publishing only) |
 
 Game services (cloud saves, scores, rooms, live events) run in the API. Their
@@ -520,7 +520,7 @@ It serves Ayrport from this checkout, in containers, with local storage and
 the local processor. Use Chrome, Edge or another Chromium browser: they resolve
 `*.localhost` to this machine and treat it as a secure context, which game
 origins over plain HTTP rely on. Its
-[guide](https://github.com/jzingh98/accounts/blob/main/dev/README.md) lists what it
+[guide](https://github.com/jagveerllc/accounts/blob/main/dev/README.md) lists what it
 needs. It is for your own machine: don't expose it to a network you don't trust.
 
 Then [build the sample ZIP](publishing.md#try-it-with-the-sample-game), upload it

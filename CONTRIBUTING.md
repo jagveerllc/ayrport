@@ -37,8 +37,8 @@ Titles have no [labels](docs/labels.md) until you set some: copy `examples/label
 Open the web app at that address in a Chromium-based browser, which
 resolves `*.localhost` to your machine. Games run on `http://g-l<launch id>.games.ayrport.localhost:5084`.
 
-To work against the real [Accounts](https://github.com/jzingh98/accounts) with plans, email and the other apps, check it
-out next to this repository and use its development stack ([its guide](https://github.com/jzingh98/accounts/blob/main/dev/README.md)):
+To work against the real [Accounts](https://github.com/jagveerllc/accounts) with plans, email and the other apps, check it
+out next to this repository and use its development stack ([its guide](https://github.com/jagveerllc/accounts/blob/main/dev/README.md)):
 `make -C ../accounts/dev up DEV_APP=ayrport`, then `host-api` and `host-spa` there.
 
 Useful commands:
