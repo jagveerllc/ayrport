@@ -1,6 +1,6 @@
 The Lights on Wren Hill — sound notes
 
-This private pilot uses a synthetic English narrator. The four scenes were
+This story uses a synthetic English narrator. The four scenes were
 rendered locally with Kokoro-82M v1.0, using 60% bm_george and 40% bm_fable
 at speed 0.80. No live voice service or model is required to play the story.
 

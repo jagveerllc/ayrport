@@ -1,6 +1,6 @@
 # The Lights on Wren Hill
 
-This private four-scene pilot follows a lighthouse keeper on the last watch.
+This four-scene story follows a lighthouse keeper on the last watch.
 Turn the pages at your own pace, or choose Listen. Open reading settings
 to change text size, reduce motion, adjust narration speed or enable automatic
 page turns. A reader can follow the entire story without audio.
