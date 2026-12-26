@@ -12,7 +12,7 @@ interface SaveStatus {
 
 const failures: Record<string, string> = {
   conflict: $localize`Save conflict`,
-  'quota-exceeded': $localize`Slots full`,
+  'quota-exceeded': $localize`No room left`,
   'too-large': $localize`Save too large`,
   'sign-in-required': $localize`Sign in to save`,
   'rate-limited': $localize`Save delayed`,

@@ -58,7 +58,7 @@ public static class AudioEndpoints
         IDeliveryMeter meter, AudioStorage storage, CancellationToken ct)
     {
         var read = await mediator.Send(new OpenTrackQuery(NativeEndpoints.Request(http, gameId), audioId), ct);
-        if (read.Value is not { } track) return NativeEndpoints.Refused(read.Outcome);
+        if (read.Value is not { } track) return NativeEndpoints.Refused(read.Outcome, http);
         var (request, response, size) = (http.Request, http.Response, track.Bytes);
         response.Headers["Cross-Origin-Resource-Policy"] = "same-origin";
         response.Headers.XContentTypeOptions = "nosniff";
@@ -87,13 +87,14 @@ public static class AudioEndpoints
         {
             var length = (int)Math.Min(buffer.Length, end - offset + 1);
             await storage.ReadAsync(audioId, buffer, offset, length, ct);
-            if (!await meter.TryCountAsync(track.WorkspaceId, track.DeliveryLimitMb, http.User.Subject(), length, ct))
+            if (await meter.CountAsync(track.WorkspaceId, track.DeliveryLimitMb, http.User.Subject(), length, ct)
+                is not DownloadRoom.Counted and var room)
             {
                 if (response.HasStarted) { http.Abort(); return Results.Empty; }
                 response.Headers.Remove("Content-Range");
                 response.ContentLength = null;
                 response.ContentType = null;
-                return NativeEndpoints.Refused(WorkReadOutcome.DownloadLimit);
+                return NativeEndpoints.Refused(room.Refusal(), http);
             }
             await response.Body.WriteAsync(buffer.AsMemory(0, length), ct);
             offset += length;

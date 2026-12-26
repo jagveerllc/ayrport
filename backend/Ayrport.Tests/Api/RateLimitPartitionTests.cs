@@ -42,7 +42,11 @@ public sealed class RateLimitPartitionTests
         { "GET", "/api/games/{gameId:guid}/media/{mediaId:guid}/{rendition}", "media-bytes" },
         { "HEAD", "/api/games/{gameId:guid}/media/{mediaId:guid}/{rendition}", "media-bytes" },
         { "GET", "/api/workspaces/{workspaceId}/games/{gameId:guid}/media/{mediaId:guid}/{rendition}", "media-bytes" },
-        { "HEAD", "/api/workspaces/{workspaceId}/games/{gameId:guid}/media/{mediaId:guid}/{rendition}", "media-bytes" }
+        { "HEAD", "/api/workspaces/{workspaceId}/games/{gameId:guid}/media/{mediaId:guid}/{rendition}", "media-bytes" },
+        { "POST", "/api/workspaces/{workspaceId}/games/", "title-changes" },
+        { "PUT", "/api/workspaces/{workspaceId}/games/{gameId:guid}", "title-changes" },
+        { "PUT", "/api/workspaces/{workspaceId}/games/{gameId:guid}/publication", "title-changes" },
+        { "POST", "/api/workspaces/{workspaceId}/games/{gameId:guid}/delete", "title-changes" }
     };
 
     [Fact]

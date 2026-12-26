@@ -23,14 +23,23 @@ public interface IGameDeliveryConfig
     bool HasFile(Guid releaseId, string path);
 }
 
+/// <summary>
+/// Whether a file may be sent. <see cref="MonthSpent"/>: the workspace's titles have reached what its plan includes.
+/// <see cref="VisitorSpent"/>: this visitor has had their share of that.
+/// </summary>
+public enum DownloadRoom { Counted, MonthSpent, VisitorSpent }
+
 /// <summary>Counts what is downloaded of a workspace's titles in a month, against <c>monthly_delivery_mb</c>.</summary>
 public interface IDeliveryMeter
 {
     /// <summary>
-    /// Counts <paramref name="bytes"/> right before they are sent to <paramref name="subject"/>. False when the month has no
-    /// room for them: the workspace's own members have twice as much as others.
+    /// Counts <paramref name="bytes"/> right before they are sent to <paramref name="subject"/>, unless there is no room for
+    /// them. The workspace's own members have twice as much of the month as others, and no share of their own.
     /// </summary>
-    Task<bool> TryCountAsync(string workspaceId, int? limitMb, string? subject, long bytes, CancellationToken ct = default);
+    Task<DownloadRoom> CountAsync(string workspaceId, int? limitMb, string? subject, long bytes, CancellationToken ct = default);
+
+    /// <summary>False when this visitor's share is used up, so that nothing opens which can't load.</summary>
+    Task<bool> MayStartAsync(string workspaceId, int? limitMb, string? subject, CancellationToken ct = default);
 }
 
 /// <summary>
@@ -118,7 +127,7 @@ public static class LaunchTokens
 
 public enum DeliveryOutcome
 {
-    Ok, NotFound, Unavailable, DownloadLimit, PurchaseRequired, LaunchExpired, ReleaseChanged, FileUnavailable
+    Ok, NotFound, Unavailable, DownloadLimit, VisitorDownloadLimit, PurchaseRequired, LaunchExpired, ReleaseChanged, FileUnavailable
 }
 
 public sealed record DeliveryResult<T>(DeliveryOutcome Outcome, T? Value = default)
@@ -143,7 +152,7 @@ public sealed record LaunchGameCommand(string? Subject, Guid GameId, bool Previe
 
 public sealed class LaunchGameCommandHandler(
     IGameDeliveryConfig delivery, GameReadService access, IStudioGameStore games, IGameReleaseStore releases,
-    ILaunchStore launches, IUnitOfWork unitOfWork, TimeProvider clock,
+    ILaunchStore launches, IUnitOfWork unitOfWork, IDeliveryMeter meter, TimeProvider clock,
     IGameletLaunchStore? samples = null)
     : IRequestHandler<LaunchGameCommand, DeliveryResult<IssuedLaunch>>
 {
@@ -167,6 +176,8 @@ public sealed class LaunchGameCommandHandler(
         if (read.Game.Kind != (request.Story ? "story" : "game") ||
             request.KeyWorkspace != null && request.KeyWorkspace != read.Game.Access.WorkspaceId)
             return DeliveryOutcome.NotFound;
+        if (!await meter.MayStartAsync(read.Game.Access.WorkspaceId, read.Entitlement?.DeliveryLimitMb, request.Subject, cancellationToken))
+            return DeliveryOutcome.VisitorDownloadLimit;
         Guid releaseId;
         if (request.ReleaseId is { } chosen)
         {
@@ -384,14 +395,13 @@ public sealed class RenewGameSessionCommandHandler(ILaunchStore launches)
 }
 
 /// <summary>
-/// Counts a file as downloaded, for players and editors. False when the workspace has reached its limit
-/// (<see cref="IDeliveryMeter"/>).
+/// Counts a file as downloaded, for players and editors, unless there is no room for it (<see cref="IDeliveryMeter"/>).
 /// </summary>
-public sealed record ReserveDeliveryCommand(GameFileGrant Grant, long Bytes) : IRequest<bool>;
+public sealed record ReserveDeliveryCommand(GameFileGrant Grant, long Bytes) : IRequest<DownloadRoom>;
 
-public sealed class ReserveDeliveryCommandHandler(IDeliveryMeter meter) : IRequestHandler<ReserveDeliveryCommand, bool>
+public sealed class ReserveDeliveryCommandHandler(IDeliveryMeter meter) : IRequestHandler<ReserveDeliveryCommand, DownloadRoom>
 {
-    public Task<bool> Handle(ReserveDeliveryCommand request, CancellationToken cancellationToken) =>
-        meter.TryCountAsync(request.Grant.WorkspaceId, request.Grant.DeliveryLimitMb, request.Grant.Subject,
+    public Task<DownloadRoom> Handle(ReserveDeliveryCommand request, CancellationToken cancellationToken) =>
+        meter.CountAsync(request.Grant.WorkspaceId, request.Grant.DeliveryLimitMb, request.Grant.Subject,
             request.Bytes, cancellationToken);
 }

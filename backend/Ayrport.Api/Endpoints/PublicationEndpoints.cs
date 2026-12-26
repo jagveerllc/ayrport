@@ -3,6 +3,7 @@ using Jagveer.Platform.Runtime.SignIn;
 using MediatR;
 using Ayrport.Application.Workspaces;
 using Ayrport.Api.Auth;
+using Ayrport.Api.Startup;
 using Ayrport.Application.Publishing;
 using Ayrport.Domain.Access;
 
@@ -42,13 +43,13 @@ public static class PublicationEndpoints
                 body?.InputDevices, body?.MobileFriendly, body?.DisplayMode, DraftOnly: http.DraftOnly(),
                 Story: body?.Story, Kind: body?.Kind, Tags: body?.Tags, Rating: body?.Rating,
                 SupportUrl: body?.SupportUrl, Color: body?.Color), ct)))
-            .AllowKeys(AgentScopes.Write);
+            .AllowKeys(AgentScopes.Write).LimitTitleChanges();
 
         studio.MapPut("/{gameId:guid}/publication", async (string workspaceId, Guid gameId,
             SetPublicationBody? body, HttpContext http, IMediator mediator, CancellationToken ct) =>
             StudioProblems.Answer(await mediator.Send(new SetPublicationCommand(http.User.Subject(), workspaceId, gameId,
                 body?.Published, Target: body?.Expected, RequireTarget: http.User.IsKey()), ct)))
-            .AllowKeys(AgentScopes.Publish);
+            .AllowKeys(AgentScopes.Publish).LimitTitleChanges();
 
         studio.MapPost("/return", async (string workspaceId, HttpContext http, ISender sender, CancellationToken ct) =>
             StudioProblems.Answer(await sender.Send(new RestorePublicationsCommand(http.User.Subject(), workspaceId), ct)));
@@ -67,6 +68,6 @@ public static class PublicationEndpoints
                     GameDeletionOutcome.ConfirmationMismatch => ApiProblems.Problem(400, "confirmation-mismatch",
                         "Type the game's slug exactly to confirm."),
                     _ => ApiProblems.NotFound()
-                });
+                }).LimitTitleChanges();
     }
 }

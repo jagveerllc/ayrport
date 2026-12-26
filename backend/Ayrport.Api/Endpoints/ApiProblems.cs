@@ -1,5 +1,6 @@
 using Ayrport.Api.Auth;
 using Ayrport.Application.Access;
+using Ayrport.Application.Delivery;
 using Jagveer.Platform.Contracts.Problems;
 using Jagveer.Platform.Runtime.Accounts;
 using Jagveer.Platform.Runtime.Problems;
@@ -49,6 +50,15 @@ public static class ApiProblems
 
     public static IResult DownloadLimitReached() => Problem(429, "download-limit",
         "This title was played or opened as often as its workspace's plan includes in a month. It is back on the 1st.");
+
+    /// <summary>One visitor's share of a workspace's downloads is used up (<see cref="SubjectRateLimits.TryDownload"/>).</summary>
+    public static IResult VisitorDownloadLimitReached(string? subject) => Problem(429, "visitor-download-limit",
+        subject is null
+            ? "This connection has downloaded as much of this publisher's titles as one visitor can for now. Sign in to go on, or come back later."
+            : "You have downloaded as much of this publisher's titles as one person can for now. Come back later.");
+
+    public static IResult NoRoom(DownloadRoom room, string? subject) =>
+        room == DownloadRoom.VisitorSpent ? VisitorDownloadLimitReached(subject) : DownloadLimitReached();
 
     public static IResult PublishedGameEditForbidden() => Problem(403, "insufficient-scope",
         "Changing a published title needs a key or connection that may write and publish.");

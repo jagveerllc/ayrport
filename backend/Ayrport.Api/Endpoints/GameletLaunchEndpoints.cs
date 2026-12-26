@@ -56,7 +56,7 @@ public static class GameletLaunchEndpoints
             http.Request.Headers["X-Ayrport-Prefetch"] == "1" ? DeliveryAction.Prefetch : DeliveryAction.Gamelet);
         var result = await sender.Send(new LaunchGamelet(http.User.Subject(), workspace, gameId, gameletId,
             body.RevisionId, body.Preview, excerpt), ct);
-        if (result.Value is not { } launch) return Refuse(result.Outcome);
+        if (result.Value is not { } launch) return Refuse(result.Outcome, http);
         var origin = delivery.Origin(launch.LaunchId);
         return Results.Ok(new
         {
@@ -105,11 +105,11 @@ public static class GameletLaunchEndpoints
     {
         if (!delivery.TryGameHost(http.Request.Host.Host, out var id)) return ApiProblems.NotFound();
         var found = await sender.Send(new FindGameletTicket(id, body.Ticket), ct);
-        if (found.Value is not { } attempt) return Refuse(found.Outcome);
+        if (found.Value is not { } attempt) return Refuse(found.Outcome, http);
         if (!limits.TryRedeemGamelet(RateLimits.Partition(attempt.Subject, http)))
             return Results.StatusCode(StatusCodes.Status429TooManyRequests);
         var redeemed = await sender.Send(new RedeemGamelet(attempt), ct);
-        if (redeemed.Value is not { } session) return Refuse(redeemed.Outcome);
+        if (redeemed.Value is not { } session) return Refuse(redeemed.Outcome, http);
         http.Response.Headers.CacheControl = "no-store";
         if (session.Entry.Excerpt)
             http.Response.Headers["X-Ayrport-Excerpt"] = session.Entry.Slug;
@@ -127,12 +127,12 @@ public static class GameletLaunchEndpoints
     internal static string Cookie(GameDeliverySettings delivery) =>
         delivery.Scheme == "https" ? "__Host-ayrport-gamelet" : "ayrport-gamelet";
 
-    private static IResult Refuse(DeliveryOutcome outcome) => outcome switch
+    private static IResult Refuse(DeliveryOutcome outcome, HttpContext http) => outcome switch
     {
         DeliveryOutcome.Unavailable => ApiProblems.Problem(503, "delivery-unavailable",
             "Playing is unavailable right now. Try again later."),
-        DeliveryOutcome.DownloadLimit =>
-            ApiProblems.DownloadLimitReached(),
+        DeliveryOutcome.DownloadLimit => ApiProblems.DownloadLimitReached(),
+        DeliveryOutcome.VisitorDownloadLimit => ApiProblems.VisitorDownloadLimitReached(http.User.Subject()),
         _ => ApiProblems.NotFound()
     };
 }

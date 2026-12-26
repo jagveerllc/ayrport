@@ -8,6 +8,7 @@ using Ayrport.Api.Storage;
 using Ayrport.Application.Access;
 using Ayrport.Application.Publishing;
 using Ayrport.Domain.Access;
+using Ayrport.Domain.Media;
 using Ayrport.Infrastructure.Database;
 using Ayrport.Processor;
 using Ayrport.Tests.TestSupport;
@@ -415,6 +416,47 @@ public sealed class HostedPackageProcessingPostgresTests
         Assert.Equal(GameUploadStatus.Failed, (await fixture.UploadAsync(upload)).Status);
     }
 
+    /// <summary>One workspace's hundred uploads don't make everybody else wait for all of them.</summary>
+    [PostgresFact]
+    public async Task Workspaces_take_turns_for_the_places()
+    {
+        await using var flood = await Fixture.CreateAsync();
+        await using var other = await Fixture.CreateAsync();
+        Assert.NotEqual(flood.WorkspaceId, other.WorkspaceId);
+        // Long ago, so that they come before whatever other tests are waiting for.
+        var at = DateTimeOffset.UtcNow.AddYears(-1);
+        var (many, one) = (new Kinds([], [], []), new Kinds([], [], []));
+        var (title, track) = (await flood.AddGameAsync(), await flood.AddGameAsync(kind: PublicationKinds.Track));
+        for (var n = 0; n < 40; n++)
+        {
+            many.Packages.Add(await flood.AddUploadAsync(title, at.AddSeconds(n)));
+            many.Media.Add(await flood.AddMediaUploadAsync(title, at.AddSeconds(n)));
+            many.Tracks.Add(await flood.AddTrackUploadAsync(track, at.AddSeconds(n)));
+        }
+        one.Packages.Add(await other.AddUploadAsync(await other.AddGameAsync(), at.AddHours(1)));
+        one.Media.Add(await other.AddMediaUploadAsync(await other.AddGameAsync(), at.AddHours(1)));
+        one.Tracks.Add(await other.AddTrackUploadAsync(at: at.AddHours(1)));
+
+        using var scope = flood.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AyrportDbContext>();
+        void AssertSecond(IReadOnlyList<Guid> turns, List<Guid> flooded, Guid late)
+        {
+            Assert.Equal(25, turns.Count);
+            Assert.Equal([flooded[0], late, flooded[1]], turns.Where(id => id == late || flooded.Contains(id)).Take(3));
+        }
+        AssertSecond(await ProcessingTurns.PackagesAsync(db, 25, CancellationToken.None), many.Packages, one.Packages[0]);
+        AssertSecond(await ProcessingTurns.MediaAsync(db, 25, CancellationToken.None), many.Media, one.Media[0]);
+        AssertSecond(await ProcessingTurns.TracksAsync(db, 25, CancellationToken.None), many.Tracks, one.Tracks[0]);
+
+        // One of theirs is inside a Job already: the other workspace is next.
+        await flood.Processing.ProcessOneAsync(many.Packages[0], CancellationToken.None);
+        var next = await ProcessingTurns.PackagesAsync(db, 25, CancellationToken.None);
+        Assert.Equal([one.Packages[0], many.Packages[1]],
+            next.Where(id => id == one.Packages[0] || many.Packages.Contains(id)).Take(2));
+    }
+
+    private sealed record Kinds(List<Guid> Packages, List<Guid> Media, List<Guid> Tracks);
+
     private sealed class Fixture : IAsyncDisposable
     {
         private const string Publisher = "hosted-publisher";
@@ -507,14 +549,28 @@ public sealed class HostedPackageProcessingPostgresTests
             return id;
         }
 
-        public async Task<Guid> AddTrackUploadAsync()
+        public async Task<Guid> AddMediaUploadAsync(Guid gameId, DateTimeOffset at)
         {
-            var gameId = await AddGameAsync(kind: PublicationKinds.Track);
+            using var scope = Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AyrportDbContext>();
+            var media = new GameMediaRecord
+            {
+                Id = Guid.NewGuid(), GameId = gameId, Kind = GameMediaKind.Screenshot, AltText = "",
+                Status = GameMediaStatus.Pending, SourceSha256 = new string('a', 64), CreatedBySubject = Publisher, CreatedAt = at
+            };
+            db.GameMedia.Add(media);
+            await db.SaveChangesAsync();
+            return media.Id;
+        }
+
+        public async Task<Guid> AddTrackUploadAsync(Guid? title = null, DateTimeOffset? at = null)
+        {
+            var gameId = title ?? await AddGameAsync(kind: PublicationKinds.Track);
             using var scope = Services.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AyrportDbContext>();
             var track = new AudioAsset
             {
-                Id = Guid.NewGuid(), GameId = gameId, Format = "wav", CreatedAt = DateTimeOffset.UtcNow
+                Id = Guid.NewGuid(), GameId = gameId, Format = "wav", CreatedAt = at ?? DateTimeOffset.UtcNow
             };
             db.AudioAssets.Add(track);
             await db.SaveChangesAsync();
@@ -619,6 +675,7 @@ public sealed class HostedPackageProcessingPostgresTests
             {
                 var db = scope.ServiceProvider.GetRequiredService<AyrportDbContext>();
                 await db.GameUploads.Where(u => u.WorkspaceId == WorkspaceId).ExecuteDeleteAsync();
+                await db.GameMedia.Where(m => db.Games.Any(g => g.Id == m.GameId && g.WorkspaceId == WorkspaceId)).ExecuteDeleteAsync();
                 await db.Games.Where(g => g.WorkspaceId == WorkspaceId).ExecuteDeleteAsync();
             }
             await Services.DisposeAsync();

@@ -135,8 +135,7 @@ public sealed class HostedMediaProcessing(
     public async Task<IReadOnlyList<Guid>> ListActiveAsync(CancellationToken ct)
     {
         using var scope = scopes.CreateScope();
-        return await new GameMediaPipeline(scope.ServiceProvider.GetRequiredService<AyrportDbContext>())
-            .ListActiveAsync(25, ct);
+        return await ProcessingTurns.MediaAsync(scope.ServiceProvider.GetRequiredService<AyrportDbContext>(), 25, ct);
     }
 
     public async Task ProcessOneAsync(Guid mediaId, CancellationToken ct)

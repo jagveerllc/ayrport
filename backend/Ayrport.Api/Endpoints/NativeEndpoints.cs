@@ -38,9 +38,10 @@ public static class NativeEndpoints
             http.Request.Query.TryGetValue("releaseId", out var releaseId) ? releaseId.ToString() : null);
     }
 
-    internal static IResult Refused(WorkReadOutcome outcome) => outcome switch
+    internal static IResult Refused(WorkReadOutcome outcome, HttpContext http) => outcome switch
     {
         WorkReadOutcome.DownloadLimit => ApiProblems.DownloadLimitReached(),
+        WorkReadOutcome.VisitorDownloadLimit => ApiProblems.VisitorDownloadLimitReached(http.User.Subject()),
         WorkReadOutcome.TitleOffline => ApiProblems.Unavailable(AccessDecision.TitleOffline),
         _ => ApiProblems.NotFound()
     };
@@ -85,7 +86,7 @@ public static class NativeEndpoints
     private static async Task<IResult> GetAsync(Guid gameId, HttpContext http, IMediator mediator, CancellationToken ct)
     {
         var read = await mediator.Send(new GetWorkQuery(Request(http, gameId)), ct);
-        if (read.Value is not { } page) return Refused(read.Outcome);
+        if (read.Value is not { } page) return Refused(read.Outcome, http);
         http.Response.Headers.XContentTypeOptions = "nosniff";
         return Results.Bytes(page, "application/json; charset=utf-8");
     }
@@ -95,7 +96,7 @@ public static class NativeEndpoints
     {
         var read = await mediator.Send(new ReadWorkImageQuery(Request(http, gameId), mediaId, rendition,
             http.Request.Query["download"] == "true", Metered: !HttpMethods.IsHead(http.Request.Method)), ct);
-        if (read.Value is not { } image) return Refused(read.Outcome);
+        if (read.Value is not { } image) return Refused(read.Outcome, http);
         if (image.DownloadName is { } name)
             http.Response.Headers.ContentDisposition = $"attachment; filename=\"{name}\"";
         return await GameMediaEndpoints.ServeAsync(http, storage, MediaResult<MediaReadGrant>.Ok(image.Grant), ct);

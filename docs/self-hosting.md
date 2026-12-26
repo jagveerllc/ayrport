@@ -473,15 +473,15 @@ that backup and deploy the version it came from.
   isolation, so no `SharedArrayBuffer`), can't open popups or navigate the
   top window, and can fetch files only from their own origin and the
   optional shared library path.
-- A player has at most 10 save slots of 1 MiB per game.
+- A player has at most 10 save slots of 1 MiB per game, and 100 MiB in all titles together.
 - Rate limits, fixed, per signed-in person, or per client address for
   anonymous callers: 30 launches a minute (including editor previews), 30 ticket redemptions on game origins (counted for the launch's
   player), 30 live-connection handshakes (counted for the ticket's player),
   120 game save requests, 60 requests for the person's own data, 6 exports of it,
-  5 package uploads, 20 image uploads, and 20 of each sensitive action (reports, invitations, API keys, the choice to be named
+  5 package uploads, 20 image uploads, 60 times creating, changing, publishing or deleting a title, and 20 of each sensitive action (reports, invitations, API keys, the choice to be named
   and deleting data) a minute; browsing the catalog and game
   pages, 120 requests at once and then 2 a second; images, 600 at once and
-  then 10 a second; 300 game-service calls a minute per person and game; game files per
+  then 10 a second, up to 4 GiB a day; 300 game-service calls a minute per person and game; game files per
   launch, 2,000 at once (the most files a package has) and then 10 a second,
   and per launch's player across all their launches (an anonymous launch's
   address), 10,000 at once and then 50 a second.
@@ -491,12 +491,14 @@ that backup and deploy the version it came from.
   `429` (a refused handshake closes with a policy violation, `rate-limited`).
   Each API replica counts on its own, so with N replicas a caller can reach up
   to N times these limits.
+  What one visitor downloads of one workspace has [a limit too](workspaces.md#one-visitors-share).
   Every game file request rechecks access, and a live game-services
   connection is rechecked at most every 5 seconds.
 - Workspace limits are in [workspaces.md](workspaces.md#limits).
 - One processing worker, and at most `processor.quota.activeJobs` processor
   Jobs at once, one per package upload and one per game image
-  ([media.md](media.md#processing-and-isolation)). Finished Jobs count too
+  ([media.md](media.md#processing-and-isolation)). Workspaces take turns, so one that sends many
+  files at once waits for itself and doesn't hold up the others. Finished Jobs count too
   until they are deleted: the worker deletes each as soon as its result is
   recorded (ready, or failed for any reason), and Kubernetes deletes any it
   missed 5 minutes after it finished (`ttlSecondsAfterFinished: 300`). A

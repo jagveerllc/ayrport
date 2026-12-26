@@ -53,6 +53,19 @@ public sealed class InstanceSwitchTests
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
+    /// <summary>What an operator turns off during an attack is everything new that others would see, comments included.</summary>
+    [Fact]
+    public async Task Publishing_off_also_stops_comments_and_shared_collections()
+    {
+        await using var app = new AyrportApiFactory(new() { ["Features:publishing"] = "false" },
+            configure: builder => builder.UseTestSubject("player"));
+        using var client = app.CreateClient();
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync($"/api/games/{Guid.NewGuid()}/comments",
+            new { clientRequestId = Guid.NewGuid(), text = "Hello" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PutAsJsonAsync($"/api/collections/{Guid.NewGuid()}",
+            new { title = "Mine", introduction = "", visibility = "public", entries = Array.Empty<object>(), revision = 0 })).StatusCode);
+    }
+
     [Fact]
     public async Task Delivery_off_also_closes_discovery_and_continue_routes_without_storage_access()
     {

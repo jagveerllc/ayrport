@@ -252,7 +252,7 @@ export function parseRequest(value: unknown): BridgeRequest | BridgeRefusal {
 export function saveError(error: unknown): { code: string; message: string } {
   if (error instanceof HttpErrorResponse) {
     if (error.status === 409 && error.error?.code === 'save-limit')
-      return { code: 'quota-exceeded', message: 'This game has reached its save slot limit.' };
+      return { code: 'quota-exceeded', message: 'There is no room for another save. Delete one first.' };
     if (error.status === 409 && error.error?.code === 'request-key-reused')
       return { code: 'request-key-reused', message: 'Use a new request key for a changed save.' };
     if (error.status === 409 && error.error?.code === 'save-write-conflict')

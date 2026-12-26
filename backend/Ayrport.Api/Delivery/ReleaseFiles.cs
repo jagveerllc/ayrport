@@ -95,11 +95,11 @@ public sealed class ReleaseFiles(GameDeliverySettings delivery, IMediator mediat
         response.ContentType = ContentType(file.Path);
         response.ContentLength = bytes;
         if (HttpMethods.IsHead(http.Request.Method)) return (null, false);
-        if (!await mediator.Send(new ReserveDeliveryCommand(file, bytes), ct))
+        if (await mediator.Send(new ReserveDeliveryCommand(file, bytes), ct) is not DownloadRoom.Counted and var room)
         {
             response.Headers.Remove("Content-Encoding");
             response.ContentLength = null;
-            return (ApiProblems.DownloadLimitReached(), false);
+            return (ApiProblems.NoRoom(room, file.Subject), false);
         }
         if (InBucket)
         {
@@ -136,8 +136,8 @@ public sealed class ReleaseFiles(GameDeliverySettings delivery, IMediator mediat
         }
         var bytes = range is { } part ? part.End - part.Start + 1 : file.Bytes;
         var head = HttpMethods.IsHead(http.Request.Method);
-        if (!head && !await mediator.Send(new ReserveDeliveryCommand(file, bytes), ct))
-            return (ApiProblems.DownloadLimitReached(), false);
+        if (!head && await mediator.Send(new ReserveDeliveryCommand(file, bytes), ct) is not DownloadRoom.Counted and var room)
+            return (ApiProblems.NoRoom(room, file.Subject), false);
         response.StatusCode = range is null ? StatusCodes.Status200OK : StatusCodes.Status206PartialContent;
         response.ContentType = ContentType(file.Path);
         response.ContentLength = bytes;

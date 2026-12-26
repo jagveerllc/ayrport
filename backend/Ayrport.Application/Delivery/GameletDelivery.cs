@@ -53,7 +53,7 @@ public sealed record WinGamelet(Guid GameId, Guid GameletId, Guid LaunchId, stri
 public sealed record ReadGameletProgress(Guid GameId, string Subject) : IRequest<GameletProgress?>;
 
 public sealed class GameletDeliveryHandler(
-    IGameDeliveryConfig delivery, GameReadService access, IGameletLaunchStore store,
+    IGameDeliveryConfig delivery, GameReadService access, IGameletLaunchStore store, IDeliveryMeter meter,
     TimeProvider clock)
     : IRequestHandler<LaunchGamelet, DeliveryResult<IssuedGamelet>>,
       IRequestHandler<FindGameletTicket, DeliveryResult<GameletAttempt>>,
@@ -83,6 +83,8 @@ public sealed class GameletDeliveryHandler(
         if (read.Game == null)
             return read.Decision == AccessDecision.DownloadLimit
                 ? DeliveryOutcome.DownloadLimit : DeliveryOutcome.NotFound;
+        if (!await meter.MayStartAsync(read.Game.Access.WorkspaceId, read.Entitlement?.DeliveryLimitMb, attempt.Subject, ct))
+            return DeliveryOutcome.VisitorDownloadLimit;
 
         var ticket = LaunchTokens.Create();
         if (!await store.AddAsync(attempt, LaunchTokens.Hash(ticket), ct)) return DeliveryOutcome.NotFound;

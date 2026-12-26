@@ -4,12 +4,14 @@ using System.Text.Json;
 using Jagveer.Platform.Contracts;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Ayrport.Application.Common;
+using Ayrport.Api.Startup;
 using Ayrport.Api.Storage;
 using Ayrport.Application.Access;
 using Ayrport.Application.Delivery;
@@ -95,13 +97,56 @@ public sealed class PublishingQuotaPostgresTests
         var fixture = await QuotaFixture.CreateAsync();
         await using (fixture)
         {
-            var meter = fixture.Scope.ServiceProvider.GetRequiredService<IDeliveryMeter>();
+            var meter = fixture.Scope.ServiceProvider.GetRequiredService<WorkspaceDownloads>();
             Task<bool> Count(string? subject, long bytes) => meter.TryCountAsync(fixture.WorkspaceId, 1, subject, bytes);
             Assert.True(await Count("stranger", 1024 * 1024));
             Assert.False(await Count("stranger", 1));
             Assert.False(await Count(null, 1));
             Assert.True(await Count("quota-publisher", 1024 * 1024));
             Assert.False(await Count("quota-publisher", 1));
+        }
+    }
+
+    [PostgresFact]
+    public async Task One_visitor_cant_use_up_a_months_downloads()
+    {
+        const int limitMb = 5120;
+        var fixture = await QuotaFixture.CreateAsync(new() { ["monthly_delivery_mb"] = limitMb });
+        await using (fixture)
+        {
+            var game = await PlayableGames.SeedAsync(fixture.Db, fixture.WorkspaceId, GameAudience.Public);
+            var poem = await PlayableGames.PoemAsync(fixture.Db, fixture.WorkspaceId, GameAudience.Public, "Tide",
+                new EditionInput { Author = "Mira", Language = "en", Text = string.Concat(Enumerable.Repeat("Low water\n", 4000)) });
+            var requests = new[] { (HttpMethod.Post, $"/api/games/{game}/launch"), (HttpMethod.Get, $"/api/works/{poem}") };
+
+            async Task AssertAsync(string? subject, HttpStatusCode status, string? code)
+            {
+                await using var host = fixture.Factory.WithWebHostBuilder(builder => builder
+                    .UseSetting("Catalog:EnabledKinds:0", "game").UseSetting("Catalog:EnabledKinds:1", "poem")
+                    .ConfigureTestServices(services => services.Configure<TestAuthentication.TestSubjectOptions>(
+                        TestAuthentication.SchemeName, o => o.Subject = subject)));
+                using var client = host.CreateClient();
+                var limits = host.Services.GetRequiredService<SubjectRateLimits>();
+                bool TryDownload(int bytes) =>
+                    limits.TryDownload(subject is null ? "ip:unknown" : "sub:" + subject, fixture.WorkspaceId, limitMb, bytes);
+                // They have downloaded half a gibibyte of this workspace.
+                Assert.True(TryDownload(512 * 1024 * 1024));
+                foreach (var (method, path) in requests)
+                {
+                    // It refills by a few KiB a second.
+                    while (TryDownload(1024)) { }
+                    using var response = await client.SendAsync(new HttpRequestMessage(method, path));
+                    var body = await response.Content.ReadAsStringAsync();
+                    Assert.True(status == response.StatusCode, $"{path} for {subject}: {response.StatusCode} {body}");
+                    if (code != null)
+                        Assert.Equal(code, JsonDocument.Parse(body).RootElement.GetProperty("code").GetString());
+                }
+            }
+
+            await AssertAsync(null, HttpStatusCode.TooManyRequests, "visitor-download-limit");
+            await AssertAsync("a-player", HttpStatusCode.TooManyRequests, "visitor-download-limit");
+            // The workspace's own people have no share, only the month.
+            await AssertAsync("quota-publisher", HttpStatusCode.OK, null);
         }
     }
 

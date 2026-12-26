@@ -33,6 +33,13 @@ public static class RateLimits
     public static TBuilder LimitLaunches<TBuilder>(this TBuilder endpoint) where TBuilder : IEndpointConventionBuilder =>
         endpoint.Limit("launch", 30);
 
+    /// <summary>
+    /// Creating, changing, publishing and deleting titles. A plan limits how many there are, not how often they come and go, and each one
+    /// that goes public is new in the catalog.
+    /// </summary>
+    public static TBuilder LimitTitleChanges<TBuilder>(this TBuilder endpoint) where TBuilder : IEndpointConventionBuilder =>
+        endpoint.Limit("title-changes", 60);
+
     /// <summary>Pictures and music: a publisher can fill a gallery in one sitting.</summary>
     public static TBuilder LimitMediaUploads<TBuilder>(this TBuilder endpoint) where TBuilder : IEndpointConventionBuilder =>
         endpoint.Limit("media-upload", 20);
@@ -156,7 +163,8 @@ public static class RateLimits
 /// <summary>
 /// Limits applied inside a handler, once it knows whom a request is for: a ticket redemption (<c>/__session</c>) by its
 /// launch's player, a WebSocket handshake by its ticket's player, each 30 a minute, and game file requests by their
-/// launch's player across all their launches (anonymous launches by address). The routes' own policies only guard
+/// launch's player across all their launches (anonymous launches by address), and what one visitor downloads of one
+/// workspace's titles. The routes' own policies only guard
 /// against floods from one address (<see cref="RateLimits.AddressGuardPerMinute"/>) or, for game files, count each
 /// launch on its own.
 /// </summary>
@@ -178,6 +186,65 @@ public sealed class SubjectRateLimits : IDisposable
     /// gets 30 fresh bursts of 2,000.
     /// </summary>
     public const int FilesPerSecond = 50;
+
+    /// <summary>
+    /// One visitor's share of what a workspace's plan lets be downloaded in a month (<c>monthly_delivery_mb</c>): this part of
+    /// it at once, and as much again over a day. Without it one address could use up the month in minutes, and every title of
+    /// that workspace would be paused until the 1st.
+    /// </summary>
+    public const int VisitorSharePerDay = 10;
+
+    /// <summary>A share is never less than the largest package unpacked, so anything can be opened once.</summary>
+    public const int LeastVisitorShareMb = (int)(Ayrport.Application.Publishing.GamePackageInspector.MaxExpandedBytes / (1024 * 1024));
+
+    private readonly PartitionedRateLimiter<Share> downloads = PartitionedRateLimiter.Create<Share, Share>(
+        share => RateLimitPartition.GetTokenBucketLimiter(share, _ => PerDay(share.Kib)));
+
+    /// <summary>What one visitor may download of a workspace with this limit, in KiB: the unit that a limiter can count in.</summary>
+    private readonly record struct Share(string Visitor, string WorkspaceId, int LimitMb)
+    {
+        public int Kib => 1024 * Math.Max(LeastVisitorShareMb, Math.Min(LimitMb, 1024 * 1024) / VisitorSharePerDay);
+    }
+
+    /// <summary>
+    /// Takes <paramref name="bytes"/> from the share of <paramref name="partition"/> (<see cref="RateLimits.Partition"/>).
+    /// </summary>
+    public bool TryDownload(string partition, string workspaceId, int limitMb, long bytes)
+    {
+        var share = new Share(partition, workspaceId, limitMb);
+        using var lease = downloads.AttemptAcquire(share, Math.Min(Kib(bytes), share.Kib));
+        return lease.IsAcquired;
+    }
+
+    /// <summary>Whether enough of it is left to open something: a sixteenth.</summary>
+    public bool HasShareLeft(string partition, string workspaceId, int limitMb)
+    {
+        var share = new Share(partition, workspaceId, limitMb);
+        return downloads.GetStatistics(share) is not { } now || now.CurrentAvailablePermits >= share.Kib / 16;
+    }
+
+    /// <summary>
+    /// Pictures count toward nobody's month, and one can have 4 MiB. <see cref="RateLimits.LimitMediaBytes"/> alone would let one
+    /// address load 140 GB of them an hour.
+    /// </summary>
+    public const int PicturesPerDayMb = 4096;
+
+    private readonly PartitionedRateLimiter<string> pictures = PartitionedRateLimiter.Create<string, string>(
+        partition => RateLimitPartition.GetTokenBucketLimiter(partition, _ => PerDay(1024 * PicturesPerDayMb)));
+
+    public bool TryLoadPicture(string partition, long bytes)
+    {
+        using var lease = pictures.AttemptAcquire(partition, Kib(bytes));
+        return lease.IsAcquired;
+    }
+
+    private static int Kib(long bytes) => (int)((bytes + 1023) / 1024);
+
+    /// <summary>All of it at once, then again over a day.</summary>
+    private static TokenBucketRateLimiterOptions PerDay(int permits) => new()
+    {
+        TokenLimit = permits, TokensPerPeriod = permits / 24, ReplenishmentPeriod = TimeSpan.FromHours(1), QueueLimit = 0
+    };
 
     // One budget for browser, CI, desktop ZIPs and in-chat files.
     private readonly PartitionedRateLimiter<string> uploads = PerMinute(5);
@@ -231,6 +298,8 @@ public sealed class SubjectRateLimits : IDisposable
 
     public void Dispose()
     {
+        downloads.Dispose();
+        pictures.Dispose();
         uploads.Dispose();
         sessions.Dispose();
         gamelets.Dispose();

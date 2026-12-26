@@ -294,6 +294,7 @@ still count that block. HEAD requests and rejected ranges count nothing.
 | 409 | `audio-in-progress` | Wait for the previous upload of this work to finish. |
 | 413 | `upload-too-large` | Reduce the source file size. |
 | 429 | `download-limit` | The publisher's titles reached their limit of monthly downloads. It ends on the 1st. |
+| 429 | `visitor-download-limit` | This visitor downloaded their share of that limit. It refills over a day. |
 
 FFmpeg with the libmp3lame encoder is in the processor's image and in the one that Compose builds, never in the
 API's own. It is Debian's, which gets security fixes: each build of the images without a cache installs the newest, so

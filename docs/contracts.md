@@ -770,7 +770,8 @@ Once a workspace has reached its limit, play of its titles pauses until the next
 launches and further file GETs receive `429 download-limit`. The workspace's own members go on to twice the limit. A
 title's page stays up with `playReturnsAt`, the moment play returns. An existing authorized session can still receive a
 shared library redirect. Images, comments, likes, saves, game services, scores, achievements and reports go on. Publisher
-entitlement checks still apply. It is a limit, and nobody is charged for more.
+entitlement checks still apply. It is a limit, and nobody is charged for more. A visitor who isn't a member also has
+[a share of their own](workspaces.md#one-visitors-share): at its end launches and further GETs receive `429 visitor-download-limit`.
 
 The shared packages' `DownloadMeter` counts, as in every app. Servers never pass a limit together, and near it each
 response counts exactly. Before that, each server takes up to 8 MiB (and at most a 32nd of the limit) at a time, serves the
@@ -784,7 +785,8 @@ Saves are bounded JSON in PostgreSQL, keyed by `(gameId, subject, slot)` with 1 
 10 slots per game/player. `If-None-Match: *` creates, a quoted ETag in `If-Match` overwrites or
 deletes, and stale revisions fail. Creating an occupied slot returns `412` `save-conflict` even
 when all ten slots are full, so the game can reload the slot and merge changes. An eleventh
-slot returns `409` `save-limit`. A supplied `requestKey` makes identical PUT retries return
+slot returns `409` `save-limit`, and so does a save with which everything the player saved, in all titles, would take up more than
+100 MiB in the database. A supplied `requestKey` makes identical PUT retries return
 the original revision for seven days. Reusing it for different data or preconditions fails.
 The `/api/me/saves` routes use the signed-in subject directly and remain available if the game
 is unpublished, the publisher's paid access expires, or a moderator hides the game. They do

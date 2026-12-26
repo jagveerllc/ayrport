@@ -57,6 +57,9 @@ export class TitleUnavailableComponent {
     const code = problemCode(failure);
     if (code === 'download-limit')
       return { heading: $localize`Play is paused`, text: errorMessage(failure) };
+    // Signed in, a person has a share of their own; signed out, everybody at the same address has one together.
+    if (code === 'visitor-download-limit')
+      return { heading: $localize`Play is paused`, text: errorMessage(failure), signIn: true };
     if (code === 'title-offline')
       return {
         heading: $localize`This title is offline`,

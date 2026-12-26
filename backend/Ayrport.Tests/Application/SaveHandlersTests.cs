@@ -82,6 +82,8 @@ public sealed class SaveHandlersTests
             CancellationToken.None)).Outcome);
         saves.Answer = SaveWriteOutcome.SlotLimit;
         Assert.Equal(GameSaveOutcome.SlotLimit, (await Put().Handle(Write(), CancellationToken.None)).Outcome);
+        saves.Answer = SaveWriteOutcome.PlayerLimit;
+        Assert.Equal(GameSaveOutcome.PlayerLimit, (await Put().Handle(Write(), CancellationToken.None)).Outcome);
         saves.Answer = SaveWriteOutcome.RevisionChanged;
         Assert.Equal(GameSaveOutcome.RevisionChanged, (await Put().Handle(Write(), CancellationToken.None)).Outcome);
         saves.Answer = SaveWriteOutcome.WriteConflict;
@@ -145,6 +147,7 @@ public sealed class SaveHandlersTests
     [InlineData(SaveWriteOutcome.RevisionChanged)]
     [InlineData(SaveWriteOutcome.WriteConflict)]
     [InlineData(SaveWriteOutcome.SlotLimit)]
+    [InlineData(SaveWriteOutcome.PlayerLimit)]
     public async Task A_retry_racing_the_original_write_returns_its_committed_revision(SaveWriteOutcome outcome)
     {
         var revision = Guid.NewGuid();

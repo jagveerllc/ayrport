@@ -5,6 +5,7 @@ using Ayrport.Api.Startup;
 using Ayrport.Application.Media;
 using Ayrport.Application.Publishing;
 using Ayrport.Application.Workspaces;
+using Jagveer.Platform.Contracts.Problems;
 using Jagveer.Platform.Runtime.SignIn;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
@@ -136,6 +137,11 @@ public static class GameMediaEndpoints
             http.Response.ContentType = mediaType;
             http.Response.ContentLength = grant.Rendition.Bytes;
             return Results.Empty;
+        }
+        if (!http.RequestServices.GetRequiredService<SubjectRateLimits>().TryLoadPicture(RateLimits.Caller(http), grant.Rendition.Bytes))
+        {
+            headers.CacheControl = "no-store";
+            throw new RateLimitedException(TimeSpan.FromHours(1));
         }
         try
         {

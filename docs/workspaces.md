@@ -354,7 +354,7 @@ these keys. A null limit is unlimited, except `upload_bytes_mb`.
 | `published_games` | games published at once |
 | `upload_bytes_mb` | one uploaded ZIP, in MiB (default and maximum 256). Includes gamelet declarations in the manifest |
 | `retained_bytes_mb` | validated release files and WebP image renditions in MiB. Gamelets are part of the release's files. Commits share a workspace lock. Requests that exceed the limit fail with `retained-quota-exceeded`. Removing a release or image frees its bytes once cleanup workers delete its files (within a minute or two) |
-| `monthly_delivery_mb` | what is downloaded of the workspace's titles per UTC calendar month, in MiB: the files of games, stories and gamelets, poems, pictures and recordings. Editor previews count. At the limit play pauses until the 1st of the next month (UTC): titles leave the catalog, and new launches and further files get `429` `download-limit`. The workspace's own members go on to twice the limit. The titles' pages stay up and say when play returns. Comments, likes, saves, game services, scores, achievements and reports keep working |
+| `monthly_delivery_mb` | what is downloaded of the workspace's titles per UTC calendar month, in MiB: the files of games, stories and gamelets, poems, pictures and recordings. Editor previews count. At the limit play pauses until the 1st of the next month (UTC): titles leave the catalog, and new launches and further files get `429` `download-limit`. The workspace's own members go on to twice the limit. The titles' pages stay up and say when play returns. No one visitor can use the month up: [each has a share](#one-visitors-share). Comments, likes, saves, game services, scores, achievements and reports keep working |
 
 HEAD requests, redirects to [shared libraries](configuration.md#shared-libraries) and
 downloads from the shared host don't count as downloads of the workspace. An existing authorized
@@ -366,7 +366,16 @@ concurrent requests can't exceed `games` or `published_games`. Editors see the
 counts and limits at `GET /api/workspaces/{id}/usage`. All members see storage and downloads under **Settings → Files**
 (`GET /api/workspaces/{slug}/files/usage`). Independently of any
 limit, a package is at most 256 MiB zipped, 512 MiB unpacked and 2,000 files,
-and each player has at most 10 save slots of 1 MiB per game.
+and each player has at most 10 save slots of 1 MiB per game, and 100 MiB in all titles together.
+
+### One visitor's share
+
+One visitor can't use up what a workspace's titles may be downloaded in a month. Each has a share of it: a tenth of
+`monthly_delivery_mb`, or 512 MiB (the largest package unpacked) where that is more. It can go at once, and refills over 24 hours.
+Then launches and further files of that workspace get `429` `visitor-download-limit`, for this visitor only. Someone signed in has a
+share of their own. Everybody signed out behind one address has one together, so a class behind one school's address may
+have to sign in. The workspace's own members have no share, and neither is there one without a `monthly_delivery_mb`. Each API replica
+counts on its own and starts again when it restarts.
 
 ## Moderation
 
@@ -446,6 +455,7 @@ The ones about access and publishing:
 | 400 | `empty-upload` | An upload with no bytes |
 | 404 | `title-offline` | everyone could open this title once; its publisher took it offline or may no longer publish |
 | 429 | `download-limit` | `monthly_delivery_mb` used up; play returns on the 1st |
+| 429 | `visitor-download-limit` | This visitor's share of `monthly_delivery_mb` is used up; it refills over a day |
 | 503 | `uploads-busy` | Too many ZIPs are being joined from parts at once. Repeat the identical completion request after `Retry-After` seconds |
 | 503 | `uploads-unavailable`, `delivery-unavailable` | Storage, processing or game delivery is off |
 | 503 | `catalog-unavailable` | The catalog, search or similar games didn't answer within their time budget |
@@ -488,7 +498,7 @@ Saves ([contracts](contracts.md#player-data)):
 | 413 | `save-too-large` | Save data over 1 MiB of JSON |
 | 428 | `save-precondition-required` | Creating without `If-None-Match: *`, or changing or deleting without `If-Match` |
 | 412 | `save-conflict` | The slot changed since the revision in `If-Match`, or exists already for `If-None-Match: *` |
-| 409 | `save-limit` | An 11th slot for the game |
+| 409 | `save-limit` | An 11th slot for the game, or more than 100 MiB of saves in all titles |
 | 409 | `request-key-reused` | A request key reused with different data |
 | 409 | `save-write-conflict` | Another write to the slot committed first; retry the same request |
 | 404 | `save-not-found` | No save in that slot |
