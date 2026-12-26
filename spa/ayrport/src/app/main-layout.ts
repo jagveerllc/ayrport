@@ -10,9 +10,9 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive } from '@angular/router';
-import { AuthService } from '@jagveer/platform/auth';
-import { PLATFORM_CONFIG } from '@jagveer/platform/config';
-import { Notifications } from '@jagveer/platform/notifications';
+import { AuthService } from '@jagveerllc/platform/auth';
+import { PLATFORM_CONFIG } from '@jagveerllc/platform/config';
+import { Notifications } from '@jagveerllc/platform/notifications';
 import {
   AppShell,
   HomeScreen,
@@ -20,7 +20,7 @@ import {
   type UserMenuItem,
   homeScreenLabel,
   shownPages,
-} from '@jagveer/platform/shell';
+} from '@jagveerllc/platform/shell';
 import { Arrival } from '@/core/arrival';
 import { fetchGameLibraries } from '@/core/game-libraries';
 import { Instance } from '@/core/instance';

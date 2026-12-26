@@ -14,11 +14,6 @@ features are all welcome. By participating you agree to the
 
 ## Development setup
 
-The shared `@jagveer/*` and `Jagveer.Platform.*` packages come from a private registry
-until they are published. Run `python3 -I cloudbuild/packages.py` in a fresh checkout
-and again when its npm login has expired (an hour). The top of the script lists the
-settings it needs. To build the images with Compose, also set `NPMRC="$HOME/.npmrc"`.
-
 You need the .NET 10 SDK, Node.js 22.22.3+ (22.x) or 24.15+ (24.x) and Docker. The web app's packages bring a
 stand-in for Accounts that signs anyone in by username:
 

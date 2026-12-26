@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { HttpTestingController } from '@angular/common/http/testing';
-import { UPLOAD_HTTP } from '@jagveer/platform/http';
-import { provideStubAuth, provideTestApi, StubAuthProvider } from '@jagveer/platform/testing';
+import { UPLOAD_HTTP } from '@jagveerllc/platform/http';
+import { provideStubAuth, provideTestApi, StubAuthProvider } from '@jagveerllc/platform/testing';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { provideTestInstance } from '@/core/instance.testing';

@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DOCUMENT, computed, inject, input } from '@angular/core';
-import { errorMessage, problemCode } from '@jagveer/platform/http';
-import { AuthService } from '@jagveer/platform/auth';
+import { errorMessage, problemCode } from '@jagveerllc/platform/http';
+import { AuthService } from '@jagveerllc/platform/auth';
 
 /** Whether everyone could open the title once and its publisher has it offline now. */
 export function isOffline(failure: unknown): boolean {

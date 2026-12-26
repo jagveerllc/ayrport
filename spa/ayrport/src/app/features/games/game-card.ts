@@ -1,9 +1,9 @@
-import { type ProfileSummary, profileName } from '@jagveer/platform/profiles';
+import { type ProfileSummary, profileName } from '@jagveerllc/platform/profiles';
 import type { PublicationKind, StoryMetadata, Suitability } from '@/api/types';
 import type { TitleLabels } from '@/core/labels';
 import type { Purchase } from '@/shared/titles/buy';
 import type { GameMedia } from './game-media';
-import { formatNumber } from '@jagveer/platform/i18n';
+import { formatNumber } from '@jagveerllc/platform/i18n';
 
 /** How the play page frames a game: 16:9, 4:3, 9:16, or all the room the page has. */
 export type DisplayMode = 'wide' | 'standard' | 'portrait' | 'fill';

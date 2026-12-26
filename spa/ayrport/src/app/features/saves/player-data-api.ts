@@ -1,9 +1,9 @@
 import { HttpClient, HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { AuthService } from '@jagveer/platform/auth';
+import { AuthService } from '@jagveerllc/platform/auth';
 import { AUTOSAVE, forgetAutosaves } from '@/core/autosave-store';
 import { Observable, firstValueFrom, tap } from 'rxjs';
-import { inlineErrors } from '@jagveer/platform/http';
+import { inlineErrors } from '@jagveerllc/platform/http';
 import type { DeletedData, MySave } from '@/api/types';
 
 /** One saved slot as `GET /api/me/saves/{gameId}/{slot}` answers it. */

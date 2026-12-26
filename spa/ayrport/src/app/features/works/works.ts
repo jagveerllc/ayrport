@@ -1,11 +1,11 @@
 import { Component, effect, inject, Injectable, input, signal, untracked } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
-import { AuthService } from '@jagveer/platform/auth';
+import { AuthService } from '@jagveerllc/platform/auth';
 import { Instance } from '@/core/instance';
 import { media } from '@/core/kinds';
-import { inlineErrors } from '@jagveer/platform/http';
-import type { ProfileSummary } from '@jagveer/platform/profiles';
+import { inlineErrors } from '@jagveerllc/platform/http';
+import type { ProfileSummary } from '@jagveerllc/platform/profiles';
 import type { PublicationKind } from '@/api/types';
 import type { TitleLabels } from '@/core/labels';
 import type { Purchase } from '@/shared/titles/buy';

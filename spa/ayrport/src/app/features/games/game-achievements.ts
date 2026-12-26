@@ -1,8 +1,8 @@
 import { HttpClient } from '@angular/common/http';
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { inlineErrors } from '@jagveer/platform/http';
-import { formatDate, formatNumber } from '@jagveer/platform/i18n';
+import { inlineErrors } from '@jagveerllc/platform/http';
+import { formatDate, formatNumber } from '@jagveerllc/platform/i18n';
 import { onReturn } from '@/core/page-history';
 import { formatDuration } from '@/shared/utils/duration';
 

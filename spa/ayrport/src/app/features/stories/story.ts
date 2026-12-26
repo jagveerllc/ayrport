@@ -1,12 +1,12 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { inlineErrors } from '@jagveer/platform/http';
+import { inlineErrors } from '@jagveerllc/platform/http';
 import type { StoryMetadata } from '@/api/types';
 import { AUTOSAVE, AutosaveStore } from '@/core/autosave-store';
 import type { GameCard } from '../games/game-card';
 import type { SavedSlot } from '../saves/player-data-api';
-import { language } from '@jagveer/platform/i18n';
+import { language } from '@jagveerllc/platform/i18n';
 
 export type StoryCard = GameCard & { kind: 'story'; story: StoryMetadata };
 

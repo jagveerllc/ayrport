@@ -1,5 +1,5 @@
 import { Component, inject, input } from '@angular/core';
-import { LinkSharing, ToastService } from '@jagveer/platform/ui';
+import { LinkSharing, ToastService } from '@jagveerllc/platform/ui';
 import { Icon } from '../components/icon';
 
 /** The round button that shares a title's page. */

@@ -2,9 +2,9 @@ import { HttpClient } from '@angular/common/http';
 import { Component, effect, inject, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { AuthService } from '@jagveer/platform/auth';
-import { errorMessage, inlineErrors } from '@jagveer/platform/http';
-import { LoadErrorComponent } from '@jagveer/platform/ui';
+import { AuthService } from '@jagveerllc/platform/auth';
+import { errorMessage, inlineErrors } from '@jagveerllc/platform/http';
+import { LoadErrorComponent } from '@jagveerllc/platform/ui';
 import { type Jam, type JamList, entriesOf, whenOf } from './jam';
 import { JamForm } from './jam-form';
 

@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { platformConfigToken } from '@jagveer/platform/config';
+import { platformConfigToken } from '@jagveerllc/platform/config';
 import type { PublicationKind } from '@/api/types';
 import { media } from './kinds';
 import { type ConfiguredLabelType, Labels } from './labels';

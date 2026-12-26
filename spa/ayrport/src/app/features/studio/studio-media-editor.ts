@@ -11,9 +11,9 @@ import {
   viewChild,
   viewChildren,
 } from '@angular/core';
-import { errorMessage, inlineErrors } from '@jagveer/platform/http';
+import { errorMessage, inlineErrors } from '@jagveerllc/platform/http';
 import { firstValueFrom } from 'rxjs';
-import { ConfirmDialogComponent, LoadErrorComponent, ToastService } from '@jagveer/platform/ui';
+import { ConfirmDialogComponent, LoadErrorComponent, ToastService } from '@jagveerllc/platform/ui';
 import { poll } from '@/shared/utils/poll';
 import {
   DEFAULT_MEDIA_LIMITS,

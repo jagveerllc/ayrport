@@ -1,6 +1,6 @@
 import { Component, DOCUMENT, computed, inject, input } from '@angular/core';
-import { AuthService } from '@jagveer/platform/auth';
-import { RegionDatePipe, formatMoney } from '@jagveer/platform/i18n';
+import { AuthService } from '@jagveerllc/platform/auth';
+import { RegionDatePipe, formatMoney } from '@jagveerllc/platform/i18n';
 import { WorkspaceService } from '@/core/workspaces/workspace.service';
 
 /** One way to buy a title: for good, or for as long as a subscription runs. */

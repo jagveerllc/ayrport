@@ -1,7 +1,7 @@
 import { Component, computed, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ConfirmDialogComponent } from '@jagveer/platform/ui';
-import { Dialog } from '@jagveer/platform/ui';
+import { ConfirmDialogComponent } from '@jagveerllc/platform/ui';
+import { Dialog } from '@jagveerllc/platform/ui';
 import type { StudioAchievement } from './studio-achievements';
 
 export interface GameletDetails {

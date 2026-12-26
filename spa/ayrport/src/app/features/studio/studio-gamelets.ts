@@ -13,18 +13,18 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Observable, finalize } from 'rxjs';
-import { ToastService, Dialog } from '@jagveer/platform/ui';
-import { errorMessage, inlineErrors } from '@jagveer/platform/http';
+import { ToastService, Dialog } from '@jagveerllc/platform/ui';
+import { errorMessage, inlineErrors } from '@jagveerllc/platform/http';
 import type { GameletState } from '@/features/explore/card-frame';
 import { GameletFrameComponent } from '@/features/explore/gamelet-frame';
-import { ConfirmDialogComponent } from '@jagveer/platform/ui';
+import { ConfirmDialogComponent } from '@jagveerllc/platform/ui';
 import type { StudioAchievement } from './studio-achievements';
 import {
   StudioGameletFormComponent,
   type GameletDeclaration,
   type GameletDetails,
 } from './studio-gamelet-form';
-import { RegionDatePipe } from '@jagveer/platform/i18n';
+import { RegionDatePipe } from '@jagveerllc/platform/i18n';
 
 interface Revision extends GameletDetails {
   id: string;

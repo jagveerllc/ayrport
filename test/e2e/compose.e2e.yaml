@@ -17,7 +17,7 @@ services:
       FEATURES: publish_games
       LIMITS: '{"games": null, "published_games": null, "upload_bytes_mb": null, "retained_bytes_mb": null, "monthly_delivery_mb": null, "members": null}'
     volumes:
-      - ./spa/ayrport/node_modules/@jagveer/platform/test-accounts:/accounts:ro
+      - ./spa/ayrport/node_modules/@jagveerllc/platform/test-accounts:/accounts:ro
     ports:
       - "127.0.0.1:${ACCOUNTS_PORT:-8081}:8080"
     healthcheck:

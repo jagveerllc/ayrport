@@ -1,5 +1,5 @@
 import { Injectable, computed, inject } from '@angular/core';
-import { Preferences } from '@jagveer/platform/preferences';
+import { Preferences } from '@jagveerllc/platform/preferences';
 import type { PublicationKind } from '@/api/types';
 import { Instance } from '@/core/instance';
 import { HIDDEN_KINDS } from '@/core/preferences';

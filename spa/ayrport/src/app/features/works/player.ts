@@ -11,8 +11,8 @@ import {
 import { HttpClient } from '@angular/common/http';
 import { NavigationEnd, NavigationStart, Router, RouterLink } from '@angular/router';
 import { firstValueFrom, Subscription } from 'rxjs';
-import { AuthService } from '@jagveer/platform/auth';
-import { inlineErrors } from '@jagveer/platform/http';
+import { AuthService } from '@jagveerllc/platform/auth';
+import { inlineErrors } from '@jagveerllc/platform/http';
 import { Instance } from '@/core/instance';
 import { kindName } from '@/core/kinds';
 import { Icon } from '@/shared/components/icon';

@@ -10,7 +10,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { inlineErrors } from '@jagveer/platform/http';
+import { inlineErrors } from '@jagveerllc/platform/http';
 import { Instance } from '@/core/instance';
 import { Icon } from '@/shared/components/icon';
 import { MediaSrcDirective } from '../games/game-media';

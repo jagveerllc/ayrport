@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { provideTestApp, StubAuthProvider } from '@jagveer/platform/testing';
+import { provideTestApp, StubAuthProvider } from '@jagveerllc/platform/testing';
 import { provideTestInstance, type TestInstance } from '@/core/instance.testing';
 import { provideTestWorkspaces } from '@/core/workspaces/workspace.testing';
 import { MainLayout } from './main-layout';

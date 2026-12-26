@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Directive, DestroyRef, ElementRef, effect, inject, input, output } from '@angular/core';
 import type { Subscription } from 'rxjs';
-import { inlineErrors } from '@jagveer/platform/http';
+import { inlineErrors } from '@jagveerllc/platform/http';
 import { Instance } from '@/core/instance';
 
 /** A graphic can have an animated SVG full rendition and still WebP previews. */

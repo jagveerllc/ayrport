@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { of, Subject } from 'rxjs';
-import { inlineErrors } from '@jagveer/platform/http';
+import { inlineErrors } from '@jagveerllc/platform/http';
 import { describe, expect, it, vi } from 'vitest';
 import { EventAllowance, GameServicesBridge, validServicePayload } from './game-services-bridge';
 

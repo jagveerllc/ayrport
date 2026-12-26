@@ -11,13 +11,13 @@ import {
   viewChildren,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { errorMessage, inlineErrors } from '@jagveer/platform/http';
-import { LoadErrorComponent, ToastService } from '@jagveer/platform/ui';
+import { errorMessage, inlineErrors } from '@jagveerllc/platform/http';
+import { LoadErrorComponent, ToastService } from '@jagveerllc/platform/ui';
 import { firstValueFrom } from 'rxjs';
-import { ConfirmDialogComponent } from '@jagveer/platform/ui';
+import { ConfirmDialogComponent } from '@jagveerllc/platform/ui';
 import type { GameRetention, StudioGame } from './studio-game';
 import { StudioReleaseDetailsComponent, type GameRelease } from './studio-release-details';
-import { RegionDatePipe } from '@jagveer/platform/i18n';
+import { RegionDatePipe } from '@jagveerllc/platform/i18n';
 
 /** A title's builds: which one is active, trying, downloading and removing the others. */
 @Component({

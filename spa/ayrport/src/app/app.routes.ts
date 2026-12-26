@@ -6,8 +6,8 @@ import {
   Router,
   type Routes,
 } from '@angular/router';
-import { authGuard } from '@jagveer/platform/auth';
-import { filesPage, settingsPages, workspaceSettingsPages } from '@jagveer/platform/settings';
+import { authGuard } from '@jagveerllc/platform/auth';
+import { filesPage, settingsPages, workspaceSettingsPages } from '@jagveerllc/platform/settings';
 import {
   type RoutePolicy,
   WorkspaceHomePage,
@@ -15,8 +15,8 @@ import {
   signInRoutes,
   workspaceGuard,
   workspaceHomeGuard,
-} from '@jagveer/platform/shell';
-import { unsavedChangesGuard } from '@jagveer/platform/ui';
+} from '@jagveerllc/platform/shell';
+import { unsavedChangesGuard } from '@jagveerllc/platform/ui';
 import type { PublicationKind } from '@/api/types';
 import { Instance, type Settings } from '@/core/instance';
 import type { VisitKind } from '@/core/page-history';
@@ -248,7 +248,7 @@ export const routes: Routes = [
           title: $localize`Notifications`,
           canActivate: [authGuard],
           loadComponent: () =>
-            import('@jagveer/platform/notifications').then((m) => m.NotificationSettings),
+            import('@jagveerllc/platform/notifications').then((m) => m.NotificationSettings),
         },
         {
           path: 'settings/explore',
@@ -292,7 +292,7 @@ export const routes: Routes = [
         title: $localize`Notifications`,
         canActivate: [authGuard],
         loadComponent: () =>
-          import('@jagveer/platform/notifications').then((m) => m.NotificationsPage),
+          import('@jagveerllc/platform/notifications').then((m) => m.NotificationsPage),
         data: {
           subtitle: $localize`Comments and replies, finished uploads, and what a moderator decided.`,
           emptyText: $localize`When someone comments on your work or replies to you, or an upload is ready, you hear about it here.`,

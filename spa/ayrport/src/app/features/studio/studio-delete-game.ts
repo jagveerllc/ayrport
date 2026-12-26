@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { Component, computed, inject, input, output, signal } from '@angular/core';
-import { errorMessage, inlineErrors } from '@jagveer/platform/http';
+import { errorMessage, inlineErrors } from '@jagveerllc/platform/http';
 import { firstValueFrom } from 'rxjs';
 
 /**

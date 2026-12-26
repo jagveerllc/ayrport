@@ -6,8 +6,8 @@ import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/route
 import { of } from 'rxjs';
 import { provideTestInstance, testLabels } from '@/core/instance.testing';
 import { provideTestWorkspaces } from '@/core/workspaces/workspace.testing';
-import { provideStubAuth, StubAuthProvider } from '@jagveer/platform/testing';
-import { UnsavedChanges } from '@jagveer/platform/ui';
+import { provideStubAuth, StubAuthProvider } from '@jagveerllc/platform/testing';
+import { UnsavedChanges } from '@jagveerllc/platform/ui';
 import { NativeStudioPage } from './native-studio.page';
 import { StudioPage } from './studio.page';
 

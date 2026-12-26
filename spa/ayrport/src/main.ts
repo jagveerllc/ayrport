@@ -1,5 +1,5 @@
-import { startLanguage } from '@jagveer/platform/i18n';
-import { startApp } from '@jagveer/platform/start';
+import { startLanguage } from '@jagveerllc/platform/i18n';
+import { startApp } from '@jagveerllc/platform/start';
 import { useGraphicsKey } from './app/core/graphics-navigation';
 import type { Settings } from './app/core/instance';
 

@@ -19,9 +19,9 @@ import {
   RouterLink,
 } from '@angular/router';
 import { firstValueFrom, skip } from 'rxjs';
-import { LoadErrorComponent } from '@jagveer/platform/ui';
-import { AuthService } from '@jagveer/platform/auth';
-import { LoadMore, type Page, pagedList } from '@jagveer/platform/lists';
+import { LoadErrorComponent } from '@jagveerllc/platform/ui';
+import { AuthService } from '@jagveerllc/platform/auth';
+import { LoadMore, type Page, pagedList } from '@jagveerllc/platform/lists';
 import { PageHistory, onReturn } from '@/core/page-history';
 import { WorkspaceService } from '@/core/workspaces/workspace.service';
 import { DailyChallengePanel } from '../explore/daily-challenge';
@@ -36,8 +36,8 @@ import { LabelButtons, LabelSelects } from '@/shared/components/label-filters';
 import { Instance } from '@/core/instance';
 import type { Labels } from '@/core/labels';
 import { CATALOG_SORTS, DEVICE_FILTERS, type GameCard } from './game-card';
-import { inlineErrors } from '@jagveer/platform/http';
-import { formatRelativeTime } from '@jagveer/platform/i18n';
+import { inlineErrors } from '@jagveerllc/platform/http';
+import { formatRelativeTime } from '@jagveerllc/platform/i18n';
 
 /** `GET /api/me/recent-games`: a game the player started recently and may still play. */
 export interface RecentGame {

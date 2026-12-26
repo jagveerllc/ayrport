@@ -2,8 +2,8 @@ import { TestBed } from '@angular/core/testing';
 import { HttpTestingController } from '@angular/common/http/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import { provideTestInstance, type TestInstance } from '@/core/instance.testing';
-import { provideStubAuth, provideTestApi, StubAuthProvider } from '@jagveer/platform/testing';
-import { ToastService } from '@jagveer/platform/ui';
+import { provideStubAuth, provideTestApi, StubAuthProvider } from '@jagveerllc/platform/testing';
+import { ToastService } from '@jagveerllc/platform/ui';
 import type { ReceivedShareInvitation, SharedTitle } from '@/api/types';
 import { ShareInvitationsPage } from './share-invitations.page';
 

@@ -3,10 +3,10 @@ import { Component, ElementRef, computed, inject, signal, viewChild } from '@ang
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { combineLatest, firstValueFrom } from 'rxjs';
-import { ReportButton } from '@jagveer/platform/accounts';
-import { AuthService } from '@jagveer/platform/auth';
-import { PageTitle } from '@jagveer/platform/shell';
-import { inlineErrors } from '@jagveer/platform/http';
+import { ReportButton } from '@jagveerllc/platform/accounts';
+import { AuthService } from '@jagveerllc/platform/auth';
+import { PageTitle } from '@jagveerllc/platform/shell';
+import { inlineErrors } from '@jagveerllc/platform/http';
 import { isOffline, TitleUnavailableComponent } from '@/shared/components/title-unavailable';
 import {
   type GameCard,
@@ -39,7 +39,7 @@ import { TitleName } from '@/shared/titles/title-name';
 import { GameLogoComponent } from './game-logo';
 import { Instance } from '@/core/instance';
 import { labelKeys } from '@/core/labels';
-import { RegionDatePipe } from '@jagveer/platform/i18n';
+import { RegionDatePipe } from '@jagveerllc/platform/i18n';
 
 @Component({
   selector: 'app-game-detail',

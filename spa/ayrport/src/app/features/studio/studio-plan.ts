@@ -1,10 +1,10 @@
 import { HttpClient } from '@angular/common/http';
 import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { HiddenNotice } from '@jagveer/platform/accounts';
-import { errorMessage, inlineErrors } from '@jagveer/platform/http';
-import { LimitMeter, LimitNotice } from '@jagveer/platform/shell';
-import { ToastService } from '@jagveer/platform/ui';
+import { HiddenNotice } from '@jagveerllc/platform/accounts';
+import { errorMessage, inlineErrors } from '@jagveerllc/platform/http';
+import { LimitMeter, LimitNotice } from '@jagveerllc/platform/shell';
+import { ToastService } from '@jagveerllc/platform/ui';
 import { firstValueFrom } from 'rxjs';
 import type { Workspace } from '@/api/types';
 import { WorkspaceService } from '@/core/workspaces/workspace.service';

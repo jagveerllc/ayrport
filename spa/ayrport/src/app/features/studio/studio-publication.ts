@@ -1,14 +1,14 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Component, DOCUMENT, computed, inject, input, output, signal } from '@angular/core';
 import { Router, RouterLink, type Params } from '@angular/router';
-import { errorMessage, inlineErrors } from '@jagveer/platform/http';
-import { ToastService, copyText } from '@jagveer/platform/ui';
+import { errorMessage, inlineErrors } from '@jagveerllc/platform/http';
+import { ToastService, copyText } from '@jagveerllc/platform/ui';
 import { firstValueFrom } from 'rxjs';
 import { Instance } from '@/core/instance';
 import { audienceText, type StudioGame } from './studio-game';
 import type { StudioMediaEditorComponent } from './studio-media-editor';
 import type { StudioReleasesComponent } from './studio-releases';
-import { RegionDatePipe } from '@jagveer/platform/i18n';
+import { RegionDatePipe } from '@jagveerllc/platform/i18n';
 
 interface Step {
   label: string;

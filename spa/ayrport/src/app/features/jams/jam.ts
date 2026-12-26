@@ -1,4 +1,4 @@
-import { formatDate } from '@jagveer/platform/i18n';
+import { formatDate } from '@jagveerllc/platform/i18n';
 import type { GameCard } from '../games/game-card';
 
 /** A game jam (`GET /api/jams`): a theme, a time to make a game for it, and a time to vote. */

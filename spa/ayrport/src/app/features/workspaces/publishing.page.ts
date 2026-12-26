@@ -1,7 +1,7 @@
 import { Component, inject } from '@angular/core';
 import { WorkspaceService } from '@/core/workspaces/workspace.service';
 import type { Workspace } from '@/api/types';
-import { formatDate } from '@jagveer/platform/i18n';
+import { formatDate } from '@jagveerllc/platform/i18n';
 
 /** `/w/:slug/settings/publishing`: whether the workspace may publish, and until when. */
 @Component({

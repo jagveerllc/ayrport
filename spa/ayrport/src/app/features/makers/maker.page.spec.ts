@@ -1,6 +1,6 @@
 import { HttpTestingController } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { provideTestApp } from '@jagveer/platform/testing';
+import { provideTestApp } from '@jagveerllc/platform/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 import { provideTestInstance } from '@/core/instance.testing';
 import { MakerPage } from './maker.page';

@@ -1,6 +1,6 @@
 import { Component, inject } from '@angular/core';
-import { formatNumber } from '@jagveer/platform/i18n';
-import { SettingSelect, SettingSwitch } from '@jagveer/platform/settings';
+import { formatNumber } from '@jagveerllc/platform/i18n';
+import { SettingSelect, SettingSwitch } from '@jagveerllc/platform/settings';
 import type { PublicationKind } from '@/api/types';
 import { Instance } from '@/core/instance';
 import { EXPLORE_SOUND, STORY_SPEED, STORY_SPEEDS } from '@/core/preferences';

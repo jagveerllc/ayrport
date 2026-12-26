@@ -2,12 +2,12 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
-import { provideStubAuth, StubAuthProvider } from '@jagveer/platform/testing';
+import { provideStubAuth, StubAuthProvider } from '@jagveerllc/platform/testing';
 import { provideTestInstance } from '@/core/instance.testing';
-import { ToastService } from '@jagveer/platform/ui';
+import { ToastService } from '@jagveerllc/platform/ui';
 import { provideTestWorkspaces, testWorkspace } from '@/core/workspaces/workspace.testing';
 import { WorkspaceService } from '@/core/workspaces/workspace.service';
-import { type AuthUser } from '@jagveer/platform/auth';
+import { type AuthUser } from '@jagveerllc/platform/auth';
 import { MyDataPage } from './my-data.page';
 
 const deleted = {

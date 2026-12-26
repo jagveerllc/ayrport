@@ -1,4 +1,4 @@
-import { language } from '@jagveer/platform/i18n';
+import { language } from '@jagveerllc/platform/i18n';
 
 interface Named {
   key: string;

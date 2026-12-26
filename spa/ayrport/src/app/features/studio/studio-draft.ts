@@ -2,10 +2,10 @@ import { HttpClient } from '@angular/common/http';
 import { Component, ElementRef, OnDestroy, inject, input, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { errorMessage, inlineErrors } from '@jagveer/platform/http';
+import { errorMessage, inlineErrors } from '@jagveerllc/platform/http';
 import { firstValueFrom } from 'rxjs';
 import type { PublicationKind, Workspace } from '@/api/types';
-import { MAX_SLUG_LENGTH, SLUG_PATTERN, slugify } from '@jagveer/platform/ui';
+import { MAX_SLUG_LENGTH, SLUG_PATTERN, slugify } from '@jagveerllc/platform/ui';
 import { studioKind, studioPath, type StudioTitle } from './studio-game';
 import {
   StudioStoryDetailsComponent,

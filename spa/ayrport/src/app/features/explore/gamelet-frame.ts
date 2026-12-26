@@ -10,8 +10,8 @@ import {
   untracked,
 } from '@angular/core';
 import { timeout } from 'rxjs';
-import { ToastService } from '@jagveer/platform/ui';
-import { inlineErrors } from '@jagveer/platform/http';
+import { ToastService } from '@jagveerllc/platform/ui';
+import { inlineErrors } from '@jagveerllc/platform/http';
 import { CardFrame, type FrameSession, type GameletState } from './card-frame';
 import { RoundClock } from './round-clock';
 import {

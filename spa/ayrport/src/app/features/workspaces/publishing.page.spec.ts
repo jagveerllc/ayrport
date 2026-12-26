@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { provideTestApp } from '@jagveer/platform/testing';
+import { provideTestApp } from '@jagveerllc/platform/testing';
 import type { Workspace } from '@/api/types';
 import { provideTestInstance } from '@/core/instance.testing';
 import { provideTestWorkspaces, testWorkspace } from '@/core/workspaces/workspace.testing';

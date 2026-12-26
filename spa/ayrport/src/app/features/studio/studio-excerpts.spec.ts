@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { afterEach, describe, expect, it } from 'vitest';
 import { provideTestInstance } from '@/core/instance.testing';
-import { provideStubAuth, StubAuthProvider } from '@jagveer/platform/testing';
+import { provideStubAuth, StubAuthProvider } from '@jagveerllc/platform/testing';
 import { StudioExcerptsComponent } from './studio-excerpts';
 
 const base = '/api/workspaces/ws/stories/book/excerpts';

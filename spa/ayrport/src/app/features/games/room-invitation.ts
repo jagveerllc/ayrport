@@ -1,5 +1,5 @@
 import { Component, computed, input, output } from '@angular/core';
-import { Dialog, ShareButton } from '@jagveer/platform/ui';
+import { Dialog, ShareButton } from '@jagveerllc/platform/ui';
 
 /** What the player sees when a game invites a friend into its room: the link, to send however they like. */
 @Component({

@@ -1,7 +1,7 @@
 import { HttpTestingController } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it } from 'vitest';
-import { provideTestApp } from '@jagveer/platform/testing';
+import { provideTestApp } from '@jagveerllc/platform/testing';
 import { StudioGameletsComponent } from './studio-gamelets';
 
 const base = '/api/workspaces/ws/games/space';

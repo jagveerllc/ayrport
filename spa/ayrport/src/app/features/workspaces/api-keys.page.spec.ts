@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { provideStubAuth, StubAuthProvider } from '@jagveer/platform/testing';
+import { provideStubAuth, StubAuthProvider } from '@jagveerllc/platform/testing';
 import { provideTestInstance } from '@/core/instance.testing';
 import { provideTestWorkspaces, testWorkspace } from '@/core/workspaces/workspace.testing';
 import { StudioKeysPage } from './api-keys.page';

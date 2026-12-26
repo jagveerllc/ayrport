@@ -12,9 +12,9 @@ import { JamBanner } from '../jams/jam-banner';
 import { type Card, Library, workPath } from './works';
 import { TeamWorks } from './team-works';
 import { WorkCard } from './work-card';
-import { inlineErrors } from '@jagveer/platform/http';
-import { LoadMore, type Page, pagedList } from '@jagveer/platform/lists';
-import { LoadErrorComponent } from '@jagveer/platform/ui';
+import { inlineErrors } from '@jagveerllc/platform/http';
+import { LoadMore, type Page, pagedList } from '@jagveerllc/platform/lists';
+import { LoadErrorComponent } from '@jagveerllc/platform/ui';
 
 // In memory only. Returning from a detail page keeps the latest picks, closing the app clears them.
 @Injectable({ providedIn: 'root' })

@@ -11,12 +11,12 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { HiddenNotice } from '@jagveer/platform/accounts';
-import { PageTitle } from '@jagveer/platform/shell';
-import { ConfirmDialogComponent, trackUnsavedChanges } from '@jagveer/platform/ui';
+import { HiddenNotice } from '@jagveerllc/platform/accounts';
+import { PageTitle } from '@jagveerllc/platform/shell';
+import { ConfirmDialogComponent, trackUnsavedChanges } from '@jagveerllc/platform/ui';
 import { firstValueFrom } from 'rxjs';
-import { errorMessage, inlineErrors, problemCode } from '@jagveer/platform/http';
-import { AuthService } from '@jagveer/platform/auth';
+import { errorMessage, inlineErrors, problemCode } from '@jagveerllc/platform/http';
+import { AuthService } from '@jagveerllc/platform/auth';
 import { Instance } from '@/core/instance';
 import { BackLink, PageHistory } from '@/core/page-history';
 import { WorkspaceService } from '@/core/workspaces/workspace.service';
@@ -35,7 +35,7 @@ import {
   processingErrorMessage,
 } from './studio-media';
 import { StudioPeopleComponent } from './studio-people';
-import { RegionDatePipe } from '@jagveer/platform/i18n';
+import { RegionDatePipe } from '@jagveerllc/platform/i18n';
 
 type Kind = 'poem' | 'image' | 'track';
 interface Draft {

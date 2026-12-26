@@ -1,7 +1,7 @@
 import { Component, computed, inject, input } from '@angular/core';
 import { type IsActiveMatchOptions, RouterLink, RouterLinkActive } from '@angular/router';
-import { PLATFORM_CONFIG } from '@jagveer/platform/config';
-import { type NavItem, shownPages } from '@jagveer/platform/shell';
+import { PLATFORM_CONFIG } from '@jagveerllc/platform/config';
+import { type NavItem, shownPages } from '@jagveerllc/platform/shell';
 
 /** A picture for each page, by the first part of its address. Lines on a square of 24. */
 const PICTURES: Record<string, string> = {

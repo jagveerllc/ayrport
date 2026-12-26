@@ -1,7 +1,7 @@
 import { HttpTestingController } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { provideStubAuth, provideTestApi, StubAuthProvider } from '@jagveer/platform/testing';
-import { ConfirmService } from '@jagveer/platform/ui';
+import { provideStubAuth, provideTestApi, StubAuthProvider } from '@jagveerllc/platform/testing';
+import { ConfirmService } from '@jagveerllc/platform/ui';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
 import { AutosaveStore } from '@/core/autosave-store';
 import { provideTestInstance } from '@/core/instance.testing';

@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { provideTestInstance } from '@/core/instance.testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ToastService } from '@jagveer/platform/ui';
+import { ToastService } from '@jagveerllc/platform/ui';
 import { stubObjectUrls, testImage } from '@/features/games/media.testing';
 import { DEFAULT_MEDIA_LIMITS, type StudioMedia, processingErrorMessage } from './studio-media';
 import { StudioMediaEditorComponent } from './studio-media-editor';

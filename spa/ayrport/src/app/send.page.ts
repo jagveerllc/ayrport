@@ -3,8 +3,8 @@ import { DOCUMENT, Component, DestroyRef, computed, inject, signal } from '@angu
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import { skip, takeUntil } from 'rxjs';
-import { UPLOAD_HTTP, errorMessage, inlineErrors } from '@jagveer/platform/http';
-import { LoadErrorComponent } from '@jagveer/platform/ui';
+import { UPLOAD_HTTP, errorMessage, inlineErrors } from '@jagveerllc/platform/http';
+import { LoadErrorComponent } from '@jagveerllc/platform/ui';
 
 /** A file that a work from a chat still needs, and what became of it on this page. */
 interface WorkFile {

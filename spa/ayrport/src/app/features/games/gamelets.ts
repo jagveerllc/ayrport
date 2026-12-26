@@ -1,8 +1,8 @@
 import { HttpClient } from '@angular/common/http';
 import { Component, computed, effect, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { inlineErrors } from '@jagveer/platform/http';
-import { AuthService } from '@jagveer/platform/auth';
+import { inlineErrors } from '@jagveerllc/platform/http';
+import { AuthService } from '@jagveerllc/platform/auth';
 import type { ExploreCard } from '@/features/explore/explore-card';
 import { Icon } from '@/shared/components/icon';
 import { formatDuration } from '@/shared/utils/duration';

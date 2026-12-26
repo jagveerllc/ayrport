@@ -1,8 +1,8 @@
 import { HttpClient } from '@angular/common/http';
 import { Component, computed, inject, input, model, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { errorMessage, inlineErrors } from '@jagveer/platform/http';
-import { ToastService } from '@jagveer/platform/ui';
+import { errorMessage, inlineErrors } from '@jagveerllc/platform/http';
+import { ToastService } from '@jagveerllc/platform/ui';
 import { firstValueFrom } from 'rxjs';
 import {
   MediaImage,

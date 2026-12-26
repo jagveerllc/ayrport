@@ -1,5 +1,5 @@
 import { Injectable, computed } from '@angular/core';
-import { Workspaces } from '@jagveer/platform/shell';
+import { Workspaces } from '@jagveerllc/platform/shell';
 import type { Workspace } from '@/api/types';
 
 /** The person's workspaces. Everyone may look at the studio, so what a workspace may publish is a question of its own. */

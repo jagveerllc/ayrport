@@ -1,9 +1,9 @@
 import { HttpClient } from '@angular/common/http';
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { type ChartColumn, type ChartSeries, ColumnChart } from '@jagveer/platform/charts';
-import { inlineErrors } from '@jagveer/platform/http';
-import { formatDate } from '@jagveer/platform/i18n';
+import { type ChartColumn, type ChartSeries, ColumnChart } from '@jagveerllc/platform/charts';
+import { inlineErrors } from '@jagveerllc/platform/http';
+import { formatDate } from '@jagveerllc/platform/i18n';
 import { formatCount, formatDuration, type GamePlayStats } from './play-stats';
 import { StudioPlayDetails } from './studio-play-details';
 

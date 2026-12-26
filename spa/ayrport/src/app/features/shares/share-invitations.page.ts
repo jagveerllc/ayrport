@@ -1,13 +1,13 @@
 import { Component, DOCUMENT, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { errorMessage } from '@jagveer/platform/http';
+import { errorMessage } from '@jagveerllc/platform/http';
 import { firstValueFrom, forkJoin } from 'rxjs';
-import { AuthService } from '@jagveer/platform/auth';
-import { LoadErrorComponent, ToastService } from '@jagveer/platform/ui';
+import { AuthService } from '@jagveerllc/platform/auth';
+import { LoadErrorComponent, ToastService } from '@jagveerllc/platform/ui';
 import type { ReceivedShareInvitation, SharedTitle } from '@/api/types';
 import { workPath } from '@/features/works/works';
 import { SharingApi } from './sharing-api';
-import { RegionDatePipe } from '@jagveer/platform/i18n';
+import { RegionDatePipe } from '@jagveerllc/platform/i18n';
 
 /** Where a link's token waits for the person to sign in, per invitation: this tab only. */
 const TOKEN_KEY = 'ayrport.share.';

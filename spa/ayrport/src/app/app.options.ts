@@ -1,6 +1,6 @@
 import { RouteReuseStrategy } from '@angular/router';
-import { provideProfiles } from '@jagveer/platform/profiles';
-import type { AppOptions } from '@jagveer/platform/start';
+import { provideProfiles } from '@jagveerllc/platform/profiles';
+import type { AppOptions } from '@jagveerllc/platform/start';
 import type { Settings } from './core/instance';
 import { KeptPages } from './core/page-history';
 import { WorkspaceService } from './core/workspaces/workspace.service';

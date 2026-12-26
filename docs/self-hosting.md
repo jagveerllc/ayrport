@@ -69,16 +69,13 @@ You need Kubernetes 1.27+, Helm 3.8+, PostgreSQL 16+ reachable over TLS and
 From the Ayrport repository root, build the three images from the same revision
 as the chart. Sign in to your registry and replace the example host and project path.
 The chart has no default registry: `global.imageRegistry` is required.
-The shared `@jagveer/*` and `Jagveer.Platform.*` packages come from a private registry
-until they are published: run `python3 -I cloudbuild/packages.py` first (its first lines
-list the settings it needs), and again after an hour, when its npm login has expired.
 
 ```sh
 registry=registry.example.org
 tag=$(git rev-parse --short HEAD)
 image() {
   name="$registry/project/images/ayrport-$1:$tag"; shift
-  docker build --secret id=npmrc,src="$HOME/.npmrc" -t "$name" "$@" . && docker push "$name"
+  docker build -t "$name" "$@" . && docker push "$name"
 }
 image backend -f docker/backend.Dockerfile
 image processor -f docker/backend.Dockerfile --target processor

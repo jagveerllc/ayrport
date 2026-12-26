@@ -1,5 +1,5 @@
 import { Component, computed, inject, input } from '@angular/core';
-import { ProfileName } from '@jagveer/platform/profiles';
+import { ProfileName } from '@jagveerllc/platform/profiles';
 import { Instance } from '@/core/instance';
 import { kindName } from '@/core/kinds';
 import { SaveRound } from '@/shared/titles/save-round';

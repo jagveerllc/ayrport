@@ -27,9 +27,9 @@ import {
   UrlTree,
   destroyDetachedRouteHandle,
 } from '@angular/router';
-import { AuthService } from '@jagveer/platform/auth';
-import { PLATFORM_CONFIG } from '@jagveer/platform/config';
-import { PageTitle, WorkspaceReuse } from '@jagveer/platform/shell';
+import { AuthService } from '@jagveerllc/platform/auth';
+import { PLATFORM_CONFIG } from '@jagveerllc/platform/config';
+import { PageTitle, WorkspaceReuse } from '@jagveerllc/platform/shell';
 import { Subject, filter } from 'rxjs';
 import { LastSaves } from '@/core/last-saves';
 import { WorkspaceService } from '@/core/workspaces/workspace.service';

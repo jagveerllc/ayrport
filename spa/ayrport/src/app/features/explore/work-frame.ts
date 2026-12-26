@@ -8,7 +8,7 @@ import {
   output,
   viewChild,
 } from '@angular/core';
-import { reducedMotion } from '@jagveer/platform/ui';
+import { reducedMotion } from '@jagveerllc/platform/ui';
 import { Icon } from '@/shared/components/icon';
 import { TitleColor } from '@/shared/titles/title-color';
 import { MediaSrcDirective } from '../games/game-media';

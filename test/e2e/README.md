@@ -74,7 +74,7 @@ and systemd-resolved do that, and elsewhere a line in `/etc/hosts` does. Its req
 
 ### Accounts and people
 
-The stand-in is [`@jagveer/platform`'s `test-accounts`](../../spa/ayrport/node_modules/@jagveer/platform/test-accounts/README.md):
+The stand-in is [`@jagveerllc/platform`'s `test-accounts`](../../spa/ayrport/node_modules/@jagveerllc/platform/test-accounts/README.md):
 it signs anyone in by username, without a password, and answers what Ayrport asks Accounts. `lib/accounts.ts` makes
 people, Teams, plans, outages and moderators' decisions through its test API. The specs use `publisher`, `member`,
 `viewer`, `friend`, `stranger`, `player` and `demo` (`Operator:Subjects`, who may open hidden titles and chooses the featured ones); each has the

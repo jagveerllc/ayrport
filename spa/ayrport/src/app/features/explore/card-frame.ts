@@ -10,8 +10,8 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { AuthService } from '@jagveer/platform/auth';
-import { reducedMotion } from '@jagveer/platform/ui';
+import { AuthService } from '@jagveerllc/platform/auth';
+import { reducedMotion } from '@jagveerllc/platform/ui';
 import type { LaunchResponse } from '@/core/player-bridge';
 
 export type GameletState = 'loading' | 'ready' | 'started' | 'completed' | 'error';

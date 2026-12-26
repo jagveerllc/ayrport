@@ -14,9 +14,9 @@ import {
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { inlineErrors } from '@jagveer/platform/http';
-import { LoadMore, type Page, pagedList } from '@jagveer/platform/lists';
-import { LoadErrorComponent } from '@jagveer/platform/ui';
+import { inlineErrors } from '@jagveerllc/platform/http';
+import { LoadMore, type Page, pagedList } from '@jagveerllc/platform/lists';
+import { LoadErrorComponent } from '@jagveerllc/platform/ui';
 import { firstValueFrom } from 'rxjs';
 import type { Workspace } from '@/api/types';
 import { Instance } from '@/core/instance';

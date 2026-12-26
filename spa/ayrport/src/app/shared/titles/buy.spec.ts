@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
-import { AuthService } from '@jagveer/platform/auth';
-import { provideTestApp, StubAuthProvider } from '@jagveer/platform/testing';
+import { AuthService } from '@jagveerllc/platform/auth';
+import { provideTestApp, StubAuthProvider } from '@jagveerllc/platform/testing';
 import { Buy, type Offer, type Purchase, priceLine } from './buy';
 
 const sale: Offer = { label: 'Waves', kind: 'sale', amount: 500, currency: 'usd' };

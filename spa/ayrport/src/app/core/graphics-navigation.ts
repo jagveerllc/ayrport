@@ -1,4 +1,4 @@
-import type { Customization } from '@jagveer/platform/config';
+import type { Customization } from '@jagveerllc/platform/config';
 
 type CatalogLinks = Pick<Customization['navigation'], 'landingPage' | 'order' | 'hidden'>;
 

@@ -10,10 +10,10 @@ import {
   untracked,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { errorMessage, inlineErrors } from '@jagveer/platform/http';
+import { errorMessage, inlineErrors } from '@jagveerllc/platform/http';
 import { firstValueFrom } from 'rxjs';
-import { LoadErrorComponent } from '@jagveer/platform/ui';
-import { ConfirmDialogComponent } from '@jagveer/platform/ui';
+import { LoadErrorComponent } from '@jagveerllc/platform/ui';
+import { ConfirmDialogComponent } from '@jagveerllc/platform/ui';
 import {
   BoardFormat,
   BoardOrder,

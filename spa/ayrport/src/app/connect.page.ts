@@ -1,6 +1,6 @@
 import { Component, DOCUMENT, inject } from '@angular/core';
-import { ConnectPage } from '@jagveer/platform/shell';
-import { CopyField } from '@jagveer/platform/ui';
+import { ConnectPage } from '@jagveerllc/platform/shell';
+import { CopyField } from '@jagveerllc/platform/ui';
 import { Instance } from '@/core/instance';
 
 @Component({

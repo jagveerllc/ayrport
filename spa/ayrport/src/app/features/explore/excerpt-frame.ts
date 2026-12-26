@@ -1,6 +1,6 @@
 import { Component, computed, effect, input, signal, untracked } from '@angular/core';
 import { timeout } from 'rxjs';
-import { inlineErrors } from '@jagveer/platform/http';
+import { inlineErrors } from '@jagveerllc/platform/http';
 import { prepareEmbedUrl, type LaunchResponse } from '@/core/player-bridge';
 import { CardFrame, type FrameSession } from './card-frame';
 

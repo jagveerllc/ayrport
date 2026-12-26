@@ -3,8 +3,8 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
 import { provideTestInstance } from '@/core/instance.testing';
-import { provideStubAuth, StubAuthProvider } from '@jagveer/platform/testing';
-import { ToastService } from '@jagveer/platform/ui';
+import { provideStubAuth, StubAuthProvider } from '@jagveerllc/platform/testing';
+import { ToastService } from '@jagveerllc/platform/ui';
 import { MySavesPage } from './my-saves.page';
 
 const save = {

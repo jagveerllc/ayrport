@@ -2,10 +2,10 @@ import { HttpTestingController } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute } from '@angular/router';
-import { provideTestApp } from '@jagveer/platform/testing';
+import { provideTestApp } from '@jagveerllc/platform/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AuthService } from '@jagveer/platform/auth';
-import { ConfirmService } from '@jagveer/platform/ui';
+import { AuthService } from '@jagveerllc/platform/auth';
+import { ConfirmService } from '@jagveerllc/platform/ui';
 import { DiscussionComponent } from './discussion';
 
 const url = '/api/games/orbit/comments';

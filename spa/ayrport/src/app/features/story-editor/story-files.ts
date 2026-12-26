@@ -1,4 +1,4 @@
-import { slugify } from '@jagveer/platform/ui';
+import { slugify } from '@jagveerllc/platform/ui';
 import { StoryError } from './story';
 
 const LONGEST_SIDE = 2400;

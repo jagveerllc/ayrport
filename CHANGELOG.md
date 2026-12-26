@@ -25,6 +25,7 @@ Limits against abuse. Nobody who plays or publishes normally comes near them.
   `Links:source` to yours ([settings](docs/shared-settings.md)).
 - [TRADEMARKS.md](TRADEMARKS.md) says how the names and logos may be used.
 - Trying Ayrport on your own computer: a private preview plays when the app's address is `localhost`.
+- Anyone can build this release from its source. What the apps share comes from npmjs.com and nuget.org, so a build needs no login.
 
 ## 0.39.1 (2026-12-26)
 
@@ -764,7 +765,7 @@ Ayrport now builds on versioned shared packages, with a few fixes to sign-in and
 settings, the API, the chart or the database schema.
 
 - The design tokens, shared controls and shared app code (sign-in, footer, settings, community pages, workspace
-  home) now come from two versioned packages, `@jagveer/design` and `@jagveer/platform`, and the shared backend code
+  home) now come from two versioned packages, `@jagveerllc/design` and `@jagveerllc/platform`, and the shared backend code
   from the `Jagveer.Platform` .NET packages. The repository carries the exact archives (`spa/ayrport/vendor/`,
   `backend/vendor/`), so building from source needs no extra registry or token.
 - Sign-in state is kept per identity provider and client, so installations that share an origin no longer disturb

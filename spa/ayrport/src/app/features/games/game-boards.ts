@@ -3,9 +3,9 @@ import { Component, effect, inject, input, signal, untracked } from '@angular/co
 import { firstValueFrom } from 'rxjs';
 import { onReturn } from '@/core/page-history';
 import { BoardFormat, BoardOrder, formatScore } from './score-format';
-import { inlineErrors } from '@jagveer/platform/http';
-import { formatNumber } from '@jagveer/platform/i18n';
-import { ProfileName, type ProfileSummary } from '@jagveer/platform/profiles';
+import { inlineErrors } from '@jagveerllc/platform/http';
+import { formatNumber } from '@jagveerllc/platform/i18n';
+import { ProfileName, type ProfileSummary } from '@jagveerllc/platform/profiles';
 
 /** One of a board's top ten: the player (null: anonymous) and whether it is the caller's own. */
 export interface GameBoardEntry {

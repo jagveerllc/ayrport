@@ -1,7 +1,7 @@
 import { HttpClient, HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 import { AUTOSAVE, AutosaveStore, type SaveWrite } from './autosave-store';
 import { firstValueFrom, timeout } from 'rxjs';
-import { inlineErrors } from '@jagveer/platform/http';
+import { inlineErrors } from '@jagveerllc/platform/http';
 import {
   BridgeRefusal,
   GameServicesBridge,

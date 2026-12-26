@@ -3,7 +3,7 @@
  * own response types stay next to that page.
  */
 
-import type { Workspace as SharedWorkspace } from '@jagveer/platform/shell';
+import type { Workspace as SharedWorkspace } from '@jagveerllc/platform/shell';
 
 /** A workspace with the current user's role (`GET /api/workspaces`). */
 export interface Workspace extends SharedWorkspace {

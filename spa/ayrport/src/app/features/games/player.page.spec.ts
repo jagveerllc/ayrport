@@ -3,11 +3,11 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
-import { SKIP_ERROR_TOAST } from '@jagveer/platform/http';
+import { SKIP_ERROR_TOAST } from '@jagveerllc/platform/http';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AuthService } from '@jagveer/platform/auth';
-import { LinkSharing } from '@jagveer/platform/ui';
+import { AuthService } from '@jagveerllc/platform/auth';
+import { LinkSharing } from '@jagveerllc/platform/ui';
 import { AutosaveStore } from '@/core/autosave-store';
 import { provideTestInstance } from '@/core/instance.testing';
 import { type LaunchResponse, prepareEmbedUrl } from '@/core/player-bridge';

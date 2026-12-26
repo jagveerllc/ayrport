@@ -1,8 +1,8 @@
 import { HttpClient } from '@angular/common/http';
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
-import { inlineErrors } from '@jagveer/platform/http';
-import { LoadMore, type Page, pagedList } from '@jagveer/platform/lists';
-import { LoadErrorComponent } from '@jagveer/platform/ui';
+import { inlineErrors } from '@jagveerllc/platform/http';
+import { LoadMore, type Page, pagedList } from '@jagveerllc/platform/lists';
+import { LoadErrorComponent } from '@jagveerllc/platform/ui';
 import { firstValueFrom } from 'rxjs';
 import type { PublicationKind } from '@/api/types';
 import { Instance } from '@/core/instance';

@@ -2,16 +2,16 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { AuthService } from '@jagveer/platform/auth';
+import { AuthService } from '@jagveerllc/platform/auth';
 import { APP_CONFIG, Instance } from '@/core/instance';
-import { problemCode } from '@jagveer/platform/http';
-import { ToastService } from '@jagveer/platform/ui';
+import { problemCode } from '@jagveerllc/platform/http';
+import { ToastService } from '@jagveerllc/platform/ui';
 import { WorkspaceService } from '@/core/workspaces/workspace.service';
-import { ConfirmDialogComponent } from '@jagveer/platform/ui';
+import { ConfirmDialogComponent } from '@jagveerllc/platform/ui';
 import type { DeletedData } from '@/api/types';
 import { PlayerDataApi } from './player-data-api';
 import { PlayerNameCardComponent } from './player-name-card';
-import { formatNumber } from '@jagveer/platform/i18n';
+import { formatNumber } from '@jagveerllc/platform/i18n';
 
 /**
  * `/me/data`: what Ayrport keeps about the signed-in person, and deleting all of it. The person types

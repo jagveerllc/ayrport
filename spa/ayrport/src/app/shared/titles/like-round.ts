@@ -1,8 +1,8 @@
 import { HttpClient } from '@angular/common/http';
 import { Component, computed, effect, inject, input, signal } from '@angular/core';
-import { AuthService } from '@jagveer/platform/auth';
-import { inlineErrors } from '@jagveer/platform/http';
-import { ToastService } from '@jagveer/platform/ui';
+import { AuthService } from '@jagveerllc/platform/auth';
+import { inlineErrors } from '@jagveerllc/platform/http';
+import { ToastService } from '@jagveerllc/platform/ui';
 import { firstValueFrom } from 'rxjs';
 import type { ExploreCard } from '@/features/explore/explore-card';
 import { likesOf } from '@/features/games/game-card';

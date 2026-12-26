@@ -1,5 +1,5 @@
 import { Component, computed, inject, input } from '@angular/core';
-import { ToastService } from '@jagveer/platform/ui';
+import { ToastService } from '@jagveerllc/platform/ui';
 import { type Card, Library } from '@/features/works/works';
 import { Icon } from '../components/icon';
 

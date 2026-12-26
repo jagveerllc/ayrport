@@ -1,10 +1,9 @@
 # syntax=docker/dockerfile:1
 # The API is the last stage and has no processor in it. `--target processor` is the image of the isolated Job that checks
 # uploads, and `--target local` is both in one, for Docker Compose.
-FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0@sha256:75e4e163eab3277548a21815b44d3ac4aef3ecfd86150ab7543ba9074555dc2e AS build
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0@sha256:20ea3ff66cb468380b277c332b64cf816a385e44179a11f43fbd9385de4b0f60 AS build
 WORKDIR /src
 COPY backend/NuGet.Config ./
-COPY backend/vendor/ vendor/
 COPY backend/Ayrport.Domain/Ayrport.Domain.csproj backend/Ayrport.Domain/packages.lock.json Ayrport.Domain/
 COPY backend/Ayrport.Application/Ayrport.Application.csproj backend/Ayrport.Application/packages.lock.json Ayrport.Application/
 COPY backend/Ayrport.Infrastructure/Ayrport.Infrastructure.csproj backend/Ayrport.Infrastructure/packages.lock.json Ayrport.Infrastructure/
@@ -43,7 +42,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 ENV DOTNET_RUNNING_IN_CONTAINER=true
 
 FROM media AS processor
-COPY --from=mcr.microsoft.com/dotnet/runtime:10.0@sha256:3060a8127b75c80630db14cd7387cab7edab7dd8f51468baf37e03f7aceda7f8 /usr/share/dotnet /usr/share/dotnet
+COPY --from=mcr.microsoft.com/dotnet/runtime:10.0@sha256:5248d1fe87c7a74753b99db96a1509850cd22329285e614a2b58a21956ab785d /usr/share/dotnet /usr/share/dotnet
 ARG VERSION=0.0.0-dev
 ARG REVISION=""
 LABEL org.opencontainers.image.title="ayrport-processor" \
@@ -58,7 +57,7 @@ USER 10001
 ENTRYPOINT ["dotnet", "Ayrport.Processor.dll"]
 
 FROM media AS local
-COPY --from=mcr.microsoft.com/dotnet/aspnet:10.0@sha256:48d998547a4ababd526e52f9d11420393ca8671648025978813ec7f46feae8b4 /usr/share/dotnet /usr/share/dotnet
+COPY --from=mcr.microsoft.com/dotnet/aspnet:10.0@sha256:482bca7e7729e4a3231f67968b91a9ae167943e8d9f1c9b3e8f4ec0216c3afeb /usr/share/dotnet /usr/share/dotnet
 ENV ASPNETCORE_HTTP_PORTS=8080
 WORKDIR /app
 COPY --from=build --link /app ./
@@ -68,7 +67,7 @@ USER 1654
 EXPOSE 8080
 ENTRYPOINT ["dotnet", "Ayrport.Api.dll"]
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:48d998547a4ababd526e52f9d11420393ca8671648025978813ec7f46feae8b4 AS api
+FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:482bca7e7729e4a3231f67968b91a9ae167943e8d9f1c9b3e8f4ec0216c3afeb AS api
 ARG VERSION=0.0.0-dev
 ARG REVISION=""
 LABEL org.opencontainers.image.title="ayrport-backend" \

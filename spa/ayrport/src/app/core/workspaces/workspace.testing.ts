@@ -4,8 +4,8 @@ import {
   makeEnvironmentProviders,
   provideEnvironmentInitializer,
 } from '@angular/core';
-import { Workspaces } from '@jagveer/platform/shell';
-import { testWorkspace as sharedWorkspace } from '@jagveer/platform/testing';
+import { Workspaces } from '@jagveerllc/platform/shell';
+import { testWorkspace as sharedWorkspace } from '@jagveerllc/platform/testing';
 import type { Workspace } from '@/api/types';
 import { WorkspaceService } from './workspace.service';
 

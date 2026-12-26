@@ -9,7 +9,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 const [, , source, own] = process.argv;
 const folder = own ?? 'src/locale';
 const read = (path) => JSON.parse(readFileSync(path, 'utf8'));
-const shared = own ? {} : read('node_modules/@jagveer/platform/i18n/locale/messages.json').translations;
+const shared = own ? {} : read('node_modules/@jagveerllc/platform/i18n/locale/messages.json').translations;
 const extracted = read(source).translations;
 const problems = [];
 

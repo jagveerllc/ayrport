@@ -1,10 +1,10 @@
 import { HttpClient } from '@angular/common/http';
 import { DOCUMENT, ElementRef, Injectable, OnDestroy, inject, signal } from '@angular/core';
 import { Observable, firstValueFrom } from 'rxjs';
-import { inlineErrors } from '@jagveer/platform/http';
-import { formatDate } from '@jagveer/platform/i18n';
-import { ConfirmService, ToastService } from '@jagveer/platform/ui';
-import { AuthService } from '@jagveer/platform/auth';
+import { inlineErrors } from '@jagveerllc/platform/http';
+import { formatDate } from '@jagveerllc/platform/i18n';
+import { ConfirmService, ToastService } from '@jagveerllc/platform/ui';
+import { AuthService } from '@jagveerllc/platform/auth';
 import { Arrival } from '@/core/arrival';
 import { AUTOSAVE, AutosaveStore } from '@/core/autosave-store';
 import { LastSaves } from '@/core/last-saves';

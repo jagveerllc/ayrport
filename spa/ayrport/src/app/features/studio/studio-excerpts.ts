@@ -13,9 +13,9 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom, type Observable } from 'rxjs';
 import { Instance } from '@/core/instance';
-import { ConfirmDialogComponent } from '@jagveer/platform/ui';
-import { Dialog } from '@jagveer/platform/ui';
-import { errorMessage, inlineErrors } from '@jagveer/platform/http';
+import { ConfirmDialogComponent } from '@jagveerllc/platform/ui';
+import { Dialog } from '@jagveerllc/platform/ui';
+import { errorMessage, inlineErrors } from '@jagveerllc/platform/http';
 import { ExcerptFrame } from '@/features/explore/excerpt-frame';
 import type { GameletState } from '@/features/explore/card-frame';
 

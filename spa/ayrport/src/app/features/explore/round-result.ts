@@ -7,7 +7,7 @@ import {
   input,
   output,
 } from '@angular/core';
-import { ShareButton } from '@jagveer/platform/ui';
+import { ShareButton } from '@jagveerllc/platform/ui';
 import { challenge } from './challenge';
 import { DailyStreak } from './daily-streak';
 import type { ExploreCard } from './explore-card';

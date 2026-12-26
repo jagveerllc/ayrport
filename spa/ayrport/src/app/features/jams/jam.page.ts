@@ -3,11 +3,11 @@ import { Component, computed, effect, inject, signal, untracked } from '@angular
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { type Observable, firstValueFrom } from 'rxjs';
-import { AuthService } from '@jagveer/platform/auth';
-import { errorMessage, inlineErrors } from '@jagveer/platform/http';
-import { RegionDatePipe } from '@jagveer/platform/i18n';
-import { PageTitle } from '@jagveer/platform/shell';
-import { ConfirmService, LoadErrorComponent, ShareButton } from '@jagveer/platform/ui';
+import { AuthService } from '@jagveerllc/platform/auth';
+import { errorMessage, inlineErrors } from '@jagveerllc/platform/http';
+import { RegionDatePipe } from '@jagveerllc/platform/i18n';
+import { PageTitle } from '@jagveerllc/platform/shell';
+import { ConfirmService, LoadErrorComponent, ShareButton } from '@jagveerllc/platform/ui';
 import { TitleName } from '@/shared/titles/title-name';
 import { GameTile } from '../games/game-tile';
 import { type Jam, type JamDetails, type JamEntry, entriesOf, votesOf, whenOf } from './jam';

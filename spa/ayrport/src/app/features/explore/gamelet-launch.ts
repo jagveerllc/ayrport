@@ -14,8 +14,8 @@ import {
   switchMap,
   timeout,
 } from 'rxjs';
-import { inlineErrors } from '@jagveer/platform/http';
-import { reducedMotion } from '@jagveer/platform/ui';
+import { inlineErrors } from '@jagveerllc/platform/http';
+import { reducedMotion } from '@jagveerllc/platform/ui';
 import { type LaunchResponse, prepareEmbedUrl } from '@/core/player-bridge';
 import type { GameCard } from './explore-card';
 

@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { Component, inject, input, model, signal } from '@angular/core';
-import { inlineErrors } from '@jagveer/platform/http';
+import { inlineErrors } from '@jagveerllc/platform/http';
 import { firstValueFrom } from 'rxjs';
 import { TitleColor } from '@/shared/titles/title-color';
 import { colorsOf } from './cover-colors';

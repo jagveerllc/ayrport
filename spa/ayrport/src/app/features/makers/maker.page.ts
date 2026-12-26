@@ -1,5 +1,5 @@
 import { Component, input } from '@angular/core';
-import { ProfileHeader } from '@jagveer/platform/profiles';
+import { ProfileHeader } from '@jagveerllc/platform/profiles';
 import { MakerWorks } from './maker-works';
 
 /** `/u/:handle`: the shared profile, which can be followed, blocked and reported, and what they made here. */

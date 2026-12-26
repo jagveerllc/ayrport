@@ -1,5 +1,5 @@
 import { Component, input, output } from '@angular/core';
-import { RegionDatePipe } from '@jagveer/platform/i18n';
+import { RegionDatePipe } from '@jagveerllc/platform/i18n';
 import type { PlayerSaves } from './player-saves';
 
 /** Whether the last progress is saved, and where: in the account, or only on this device. */

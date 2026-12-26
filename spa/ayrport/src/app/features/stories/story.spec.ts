@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import { of } from 'rxjs';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { provideStubAuth, StubAuthProvider } from '@jagveer/platform/testing';
+import { provideStubAuth, StubAuthProvider } from '@jagveerllc/platform/testing';
 import { AUTOSAVE, AutosaveStore } from '@/core/autosave-store';
 import type { PublicationKind } from '@/api/types';
 import { provideTestInstance, testLabels } from '@/core/instance.testing';

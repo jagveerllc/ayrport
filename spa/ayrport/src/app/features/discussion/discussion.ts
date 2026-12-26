@@ -17,11 +17,11 @@ import {
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { type Observable, firstValueFrom } from 'rxjs';
-import { AuthService } from '@jagveer/platform/auth';
-import { CommentBox, CommentRow, type CommentView } from '@jagveer/platform/comments';
-import { errorMessage, inlineErrors } from '@jagveer/platform/http';
-import { type ProfileSummary, profileName } from '@jagveer/platform/profiles';
-import { ConfirmService } from '@jagveer/platform/ui';
+import { AuthService } from '@jagveerllc/platform/auth';
+import { CommentBox, CommentRow, type CommentView } from '@jagveerllc/platform/comments';
+import { errorMessage, inlineErrors } from '@jagveerllc/platform/http';
+import { type ProfileSummary, profileName } from '@jagveerllc/platform/profiles';
+import { ConfirmService } from '@jagveerllc/platform/ui';
 import { aboutOwnProfile } from '@/core/own-profile';
 import { onReturn } from '@/core/page-history';
 import { likesOf } from '../games/game-card';

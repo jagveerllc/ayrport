@@ -10,9 +10,9 @@ import {
   untracked,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { errorMessage, inlineErrors } from '@jagveer/platform/http';
+import { errorMessage, inlineErrors } from '@jagveerllc/platform/http';
 import { firstValueFrom } from 'rxjs';
-import { LoadErrorComponent } from '@jagveer/platform/ui';
+import { LoadErrorComponent } from '@jagveerllc/platform/ui';
 
 /** One of the game's achievements in the studio, with how many players unlocked it. */
 export interface StudioAchievement {

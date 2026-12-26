@@ -3,15 +3,15 @@ import { Component, DestroyRef, computed, effect, inject, signal, untracked } fr
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { ReportButton } from '@jagveer/platform/accounts';
-import { inlineErrors } from '@jagveer/platform/http';
-import { PageTitle } from '@jagveer/platform/shell';
+import { ReportButton } from '@jagveerllc/platform/accounts';
+import { inlineErrors } from '@jagveerllc/platform/http';
+import { PageTitle } from '@jagveerllc/platform/shell';
 import { Instance } from '@/core/instance';
-import { AuthService } from '@jagveer/platform/auth';
+import { AuthService } from '@jagveerllc/platform/auth';
 import { AUTOSAVE, AutosaveStore } from '@/core/autosave-store';
 import { onReturn } from '@/core/page-history';
 import { TitleUnavailableComponent } from '@/shared/components/title-unavailable';
-import { ConfirmDialogComponent } from '@jagveer/platform/ui';
+import { ConfirmDialogComponent } from '@jagveerllc/platform/ui';
 import { Icon } from '@/shared/components/icon';
 import { Buy } from '@/shared/titles/buy';
 import { KindLine } from '@/shared/titles/kind-line';
@@ -37,7 +37,7 @@ import {
   studioLink,
   verbFor,
 } from './story';
-import { RegionDatePipe } from '@jagveer/platform/i18n';
+import { RegionDatePipe } from '@jagveerllc/platform/i18n';
 import { likesOf, needsNotice } from '../games/game-card';
 import { ContentNoticeComponent, ContentNotesComponent } from '../games/content-notice';
 import { FeatureButton } from '../games/feature-button';

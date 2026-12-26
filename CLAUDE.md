@@ -32,7 +32,6 @@ docs/                 User guides, and contracts.md (the interfaces between the 
 ## Commands
 
 ```bash
-python3 -I cloudbuild/packages.py           # first, and hourly: login and files for the shared packages
 ./test.sh                                   # backend, SPA, SDK, chart and Compose checks
 docker compose up -d --wait postgres        # localhost:5436; then, for the database tests:
 AYRPORT_TEST_POSTGRES='Host=localhost;Port=5436;Database=ayrport_test;Username=ayrport;Password=ayrport' \
@@ -78,8 +77,7 @@ scenarios on every push to `main`: run them before one that changes behaviour, a
   "Translations"); Studio stays in English. The CSP is strict: new origins go through the `CSP_*` variables.
 - **Shared code** is in the shared packages' repository: design, Angular and .NET packages, and the originals of the build
   scripts, lint rules and image digests that are copied here. Change it there. Its `CLAUDE.md` and `docs/standards.md`
-  say what belongs there and how to upgrade. `python3 -I cloudbuild/packages.py` gets the packages this checkout locks,
-  for an hour.
+  say what belongs there and how to upgrade.
 - **Docs**: keep them in step with behaviour. A page in `docs/` starts with `title` and a quoted `description`, nothing
   else, and has no `# Title`. Releases are tags `vX.Y.Z` on `main` with a CHANGELOG.md section.
 

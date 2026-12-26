@@ -1,6 +1,6 @@
 import type { Provider } from '@angular/core';
 import type { PublicationKind } from '@/api/types';
-import { type TestSettings, testConfig } from '@jagveer/platform/testing';
+import { type TestSettings, testConfig } from '@jagveerllc/platform/testing';
 import { APP_CONFIG, type Settings } from './instance';
 import type { ConfiguredLabelType } from './labels';
 

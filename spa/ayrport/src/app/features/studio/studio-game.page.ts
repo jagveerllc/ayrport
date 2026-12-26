@@ -1,4 +1,4 @@
-import { HiddenNotice } from '@jagveer/platform/accounts';
+import { HiddenNotice } from '@jagveerllc/platform/accounts';
 import { StudioDetailsComponent } from './studio-details';
 import { StudioExcerptsComponent } from './studio-excerpts';
 import { Location } from '@angular/common';
@@ -20,7 +20,7 @@ import {
 } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { catchError, firstValueFrom, map, of, throwError } from 'rxjs';
-import { AuthService } from '@jagveer/platform/auth';
+import { AuthService } from '@jagveerllc/platform/auth';
 import { BackLink, PageHistory } from '@/core/page-history';
 import { Instance } from '@/core/instance';
 import {
@@ -28,9 +28,9 @@ import {
   TabListDirective,
   ToastService,
   trackUnsavedChanges,
-} from '@jagveer/platform/ui';
-import { PageTitle } from '@jagveer/platform/shell';
-import { errorMessage, inlineErrors } from '@jagveer/platform/http';
+} from '@jagveerllc/platform/ui';
+import { PageTitle } from '@jagveerllc/platform/shell';
+import { errorMessage, inlineErrors } from '@jagveerllc/platform/http';
 import { WorkspaceService } from '@/core/workspaces/workspace.service';
 import { DiscussionComponent } from '../discussion/discussion';
 import { StudioMediaEditorComponent } from './studio-media-editor';
@@ -45,7 +45,7 @@ import { StudioPeopleComponent } from './studio-people';
 import { StudioPublicationComponent } from './studio-publication';
 import { StudioReleasesComponent } from './studio-releases';
 import { StoryDrafts } from '../story-editor/story-drafts';
-import { RegionDatePipe } from '@jagveer/platform/i18n';
+import { RegionDatePipe } from '@jagveerllc/platform/i18n';
 
 type Part = 'builds' | 'details' | 'scores' | 'gamelets' | 'excerpts' | 'statistics' | 'comments';
 

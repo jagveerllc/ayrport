@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import { type ApiKeyPermission, ApiKeysPage } from '@jagveer/platform/accounts';
+import { type ApiKeyPermission, ApiKeysPage } from '@jagveerllc/platform/accounts';
 import { WorkspaceService } from '@/core/workspaces/workspace.service';
 
 /** What an API key can do in Ayrport. The page itself is the one of every app. */

@@ -1,4 +1,4 @@
-import { oneOf, onOff, someOf } from '@jagveer/platform/preferences';
+import { oneOf, onOff, someOf } from '@jagveerllc/platform/preferences';
 
 // What people decide for themselves in Ayrport, beside what is the same in every app. `/settings/explore` has these.
 

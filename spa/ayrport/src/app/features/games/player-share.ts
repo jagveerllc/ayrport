@@ -1,5 +1,5 @@
 import { Component, computed, inject, input, signal } from '@angular/core';
-import { LinkSharing } from '@jagveer/platform/ui';
+import { LinkSharing } from '@jagveerllc/platform/ui';
 
 /** Shares the link of the game that is being played. On a phone it is only an icon. */
 @Component({

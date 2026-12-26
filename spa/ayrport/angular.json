@@ -29,7 +29,7 @@
               },
               {
                 "glob": "new-version.js",
-                "input": "node_modules/@jagveer/platform/start",
+                "input": "node_modules/@jagveerllc/platform/start",
                 "output": "/"
               },
               {

@@ -8,9 +8,9 @@ import type {
   RouterStateSnapshot,
 } from '@angular/router';
 import { provideRouter, UrlTree } from '@angular/router';
-import { authGuard } from '@jagveer/platform/auth';
-import { instanceRoutes, workspaceGuard, workspaceHomeGuard } from '@jagveer/platform/shell';
-import { provideStubAuth, StubAuthProvider, testConfig } from '@jagveer/platform/testing';
+import { authGuard } from '@jagveerllc/platform/auth';
+import { instanceRoutes, workspaceGuard, workspaceHomeGuard } from '@jagveerllc/platform/shell';
+import { provideStubAuth, StubAuthProvider, testConfig } from '@jagveerllc/platform/testing';
 import type { PublicationKind } from '@/api/types';
 import { provideTestInstance, type TestInstance } from '@/core/instance.testing';
 import { pages, routes } from './app.routes';

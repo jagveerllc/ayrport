@@ -1,8 +1,8 @@
 import { HttpClient } from '@angular/common/http';
 import { DOCUMENT, DestroyRef, Injectable, effect, inject, untracked } from '@angular/core';
 import { Observable, Subscription, shareReplay, timeout } from 'rxjs';
-import { inlineErrors } from '@jagveer/platform/http';
-import { AuthService } from '@jagveer/platform/auth';
+import { inlineErrors } from '@jagveerllc/platform/http';
+import { AuthService } from '@jagveerllc/platform/auth';
 import { thumbnail } from '../games/game-media';
 import { type ExplorePageResult, isGame } from './explore-card';
 import { FeedKinds } from './feed-kinds';

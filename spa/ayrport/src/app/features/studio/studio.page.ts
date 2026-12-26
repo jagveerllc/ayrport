@@ -1,8 +1,8 @@
 import { HttpClient } from '@angular/common/http';
 import { Component, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { trackUnsavedChanges } from '@jagveer/platform/ui';
-import { inlineErrors } from '@jagveer/platform/http';
+import { trackUnsavedChanges } from '@jagveerllc/platform/ui';
+import { inlineErrors } from '@jagveerllc/platform/http';
 import { Instance } from '@/core/instance';
 import { WorkspaceService } from '@/core/workspaces/workspace.service';
 import { CreatorTools } from './creator-tools';

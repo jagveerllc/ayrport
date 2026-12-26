@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
-import { provideTestApp, StubAuthProvider } from '@jagveer/platform/testing';
+import { provideTestApp, StubAuthProvider } from '@jagveerllc/platform/testing';
 import { TitleUnavailableComponent } from './title-unavailable';
 
 const refusal = (status: number, error: unknown = null) => new HttpErrorResponse({ status, error });

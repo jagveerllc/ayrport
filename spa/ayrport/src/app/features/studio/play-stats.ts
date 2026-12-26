@@ -1,4 +1,4 @@
-import { formatNumber } from '@jagveer/platform/i18n';
+import { formatNumber } from '@jagveerllc/platform/i18n';
 
 /** One UTC day of a game's plays. */
 export interface PlayDay {

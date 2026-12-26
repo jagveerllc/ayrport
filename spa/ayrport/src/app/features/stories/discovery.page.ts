@@ -19,10 +19,10 @@ import {
   convertToParamMap,
 } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { LoadErrorComponent } from '@jagveer/platform/ui';
-import { inlineErrors } from '@jagveer/platform/http';
-import { AuthService } from '@jagveer/platform/auth';
-import { LoadMore, type Page, pagedList } from '@jagveer/platform/lists';
+import { LoadErrorComponent } from '@jagveerllc/platform/ui';
+import { inlineErrors } from '@jagveerllc/platform/http';
+import { AuthService } from '@jagveerllc/platform/auth';
+import { LoadMore, type Page, pagedList } from '@jagveerllc/platform/lists';
 import type { PublicationKind } from '@/api/types';
 import { AutosaveStore } from '@/core/autosave-store';
 import { Instance } from '@/core/instance';
@@ -45,7 +45,7 @@ import { media } from '@/core/kinds';
 import { type Card } from '../works/works';
 import { CoverComponent } from './cover';
 import { isStory, languageName, verbFor } from './story';
-import { formatNumber } from '@jagveer/platform/i18n';
+import { formatNumber } from '@jagveerllc/platform/i18n';
 import { formatDuration } from '@/shared/utils/duration';
 import { typedSearch, typingPause } from '@/shared/utils/typed-search';
 

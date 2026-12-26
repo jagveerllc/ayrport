@@ -13,15 +13,15 @@ import {
   viewChild,
 } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { HiddenNotice } from '@jagveer/platform/accounts';
-import { AuthService } from '@jagveer/platform/auth';
-import { errorMessage, inlineErrors } from '@jagveer/platform/http';
-import { PageTitle } from '@jagveer/platform/shell';
+import { HiddenNotice } from '@jagveerllc/platform/accounts';
+import { AuthService } from '@jagveerllc/platform/auth';
+import { errorMessage, inlineErrors } from '@jagveerllc/platform/http';
+import { PageTitle } from '@jagveerllc/platform/shell';
 import {
   ConfirmDialogComponent,
   LoadErrorComponent,
   trackUnsavedChanges,
-} from '@jagveer/platform/ui';
+} from '@jagveerllc/platform/ui';
 import { firstValueFrom } from 'rxjs';
 import { Instance } from '@/core/instance';
 import { WorkspaceService } from '@/core/workspaces/workspace.service';

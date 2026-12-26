@@ -1,5 +1,5 @@
 import { Component, computed, input } from '@angular/core';
-import { formatDate } from '@jagveer/platform/i18n';
+import { formatDate } from '@jagveerllc/platform/i18n';
 import { formatCount, formatDuration, type GamePlayStats, type PlayShare } from './play-stats';
 
 const SOURCES: Record<string, string> = {

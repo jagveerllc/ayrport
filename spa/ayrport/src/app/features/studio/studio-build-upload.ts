@@ -13,7 +13,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter, firstValueFrom, tap } from 'rxjs';
-import { UPLOAD_HTTP, errorMessage, inlineErrors } from '@jagveer/platform/http';
+import { UPLOAD_HTTP, errorMessage, inlineErrors } from '@jagveerllc/platform/http';
 import { Instance } from '@/core/instance';
 import { formatSize } from '@/shared/utils/format-size';
 import { poll } from '@/shared/utils/poll';

@@ -1,4 +1,4 @@
-import { formatNumber } from '@jagveer/platform/i18n';
+import { formatNumber } from '@jagveerllc/platform/i18n';
 
 /** "4.2 seconds", "1 day" or, `narrow`, "4.2s": the browser knows the plurals of every language. */
 export function formatDuration(

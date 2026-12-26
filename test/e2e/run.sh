@@ -63,7 +63,7 @@ echo "Installing the test tools"
 browsers=(chromium)
 if [[ ",${E2E_BROWSERS:-}," == *",firefox,"* ]]; then browsers+=(firefox); fi
 # The stand-in for Accounts comes with the web app's packages.
-[[ -d "$ROOT/spa/ayrport/node_modules/@jagveer/platform/test-accounts" ]] ||
+[[ -d "$ROOT/spa/ayrport/node_modules/@jagveerllc/platform/test-accounts" ]] ||
     (cd "$ROOT/spa/ayrport" && npm ci --no-audit --no-fund) || exit 1
 (cd "$E2E" && { [[ -d node_modules ]] || npm ci --no-audit --no-fund; } && npx playwright install "${browsers[@]}") || exit 1
 python3 "$ROOT/examples/web-game/package.py" >/dev/null || exit 1

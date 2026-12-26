@@ -1,4 +1,4 @@
-// The stand-in for Accounts (compose.e2e.yaml), which comes with @jagveer/platform: people, their workspaces and plans,
+// The stand-in for Accounts (compose.e2e.yaml), which comes with @jagveerllc/platform: people, their workspaces and plans,
 // set up through its test API as they would be in the account center. Its README lists the requests.
 import type { Api, Role, Workspace } from './api.ts';
 import { ACCOUNTS, RUN } from './env.ts';

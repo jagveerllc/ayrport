@@ -3,11 +3,11 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Observable, firstValueFrom } from 'rxjs';
-import { LoadErrorComponent, ToastService } from '@jagveer/platform/ui';
-import { ConfirmDialogComponent } from '@jagveer/platform/ui';
+import { LoadErrorComponent, ToastService } from '@jagveerllc/platform/ui';
+import { ConfirmDialogComponent } from '@jagveerllc/platform/ui';
 import type { MySave } from '@/api/types';
 import { PlayerDataApi } from './player-data-api';
-import { RegionDatePipe } from '@jagveer/platform/i18n';
+import { RegionDatePipe } from '@jagveerllc/platform/i18n';
 
 /** One game's saves, most recently saved game first. */
 interface SavedGame {

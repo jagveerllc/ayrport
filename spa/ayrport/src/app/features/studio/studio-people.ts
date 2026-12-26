@@ -9,8 +9,8 @@ import {
   untracked,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { errorMessage } from '@jagveer/platform/http';
-import { CopyField, ToastService } from '@jagveer/platform/ui';
+import { errorMessage } from '@jagveerllc/platform/http';
+import { CopyField, ToastService } from '@jagveerllc/platform/ui';
 import { firstValueFrom, forkJoin } from 'rxjs';
 import type {
   CreatedShareInvitation,
@@ -20,7 +20,7 @@ import type {
 } from '@/api/types';
 import { SharingApi } from '@/features/shares/sharing-api';
 import { isNative } from './studio-game';
-import { RegionDatePipe } from '@jagveer/platform/i18n';
+import { RegionDatePipe } from '@jagveerllc/platform/i18n';
 
 /** Who may open a title for named people, and the invitations they haven't accepted yet. */
 @Component({

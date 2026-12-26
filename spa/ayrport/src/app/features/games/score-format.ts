@@ -1,4 +1,4 @@
-import { formatNumber } from '@jagveer/platform/i18n';
+import { formatNumber } from '@jagveerllc/platform/i18n';
 /** How a board ranks its scores: higher wins (points) or lower wins (times, strokes). */
 export type BoardOrder = 'descending' | 'ascending';
 

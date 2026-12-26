@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { provideTestApp } from '@jagveer/platform/testing';
+import { provideTestApp } from '@jagveerllc/platform/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 import { provideTestInstance, type TestInstance } from '@/core/instance.testing';
 import { ExploreSettings } from './explore-settings';
