@@ -4,7 +4,7 @@ import test from 'node:test';
 import vm from 'node:vm';
 
 const script = readFileSync(new URL('./ayrport.v2.js', import.meta.url), 'utf8');
-const APP = 'http://app.lvh.me:4201';
+const APP = 'http://app.localhost:4201';
 const NONCE = '1234567890abcdef1234567890abcdef';
 
 /** A fake clock: timers run only when the test advances it. */
@@ -318,9 +318,9 @@ test('plain HTTP is restricted to explicit loopback development hosts', () => {
 
 test('configuration needs an exact HTTPS origin (or a loopback one) and a well-formed nonce', () => {
   const accepted = ['https://app.example.com', 'http://localhost:4200', 'http://127.0.0.1:8080', 'http://[::1]:4200',
-    'http://app.ayrport.localhost:8080', 'http://lvh.me', 'http://app.lvh.me:4201'];
+    'http://app.ayrport.localhost:8080'];
   const refused = ['http://app.example.com', 'https://app.example.com/', 'https://app.example.com/path',
-    'ftp://app.example.com', 'http://localhost.example.com', 'http://lvh.me.example.com', 'not a url', ''];
+    'ftp://app.example.com', 'http://localhost.example.com', 'http://lvh.me', 'http://app.lvh.me:4201', 'not a url', ''];
   for (const origin of accepted)
     assert.equal(frame({ storage: { origin: null, nonce: null } }).sdk.configure(origin, NONCE), true, origin);
   for (const origin of refused)

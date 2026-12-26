@@ -182,6 +182,19 @@ public sealed class OptionsValidatorTests
             Assert.Contains(key, result.FailureMessage);
     }
 
+    [Theory]
+    [InlineData("199.36.153.8", true)]
+    [InlineData("storage.googleapis.com", false)]
+    [InlineData("199.36.153.8/30", false)]
+    public void Storage_addresses_are_ip_addresses(string address, bool accepted)
+    {
+        var options = Worker();
+        options.StorageAddresses = [address];
+
+        Assert.Equal(accepted, new ProcessingOptionsValidator(Options.Create(new StorageOptions { Mode = StorageMode.Gcs }))
+            .Validate(null, options).Succeeded);
+    }
+
     // ---- Operator and Sharing ----
 
     [Fact]

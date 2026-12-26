@@ -4,9 +4,17 @@ namespace Ayrport.Api.Middleware;
 
 public static class GameHostIsolation
 {
+    /// <summary>What <see cref="OnGameHosts"/> says about an endpoint.</summary>
+    private sealed class ForGameHosts;
+
+    /// <summary>A game's own origin has this endpoint. Every other one doesn't exist there, the app's robots.txt included.</summary>
+    public static TBuilder OnGameHosts<TBuilder>(this TBuilder endpoint) where TBuilder : IEndpointConventionBuilder =>
+        endpoint.WithMetadata(new ForGameHosts());
+
     /// <summary>
-    /// On a game content host, the API and health endpoints don't exist, and service workers are refused: game
-    /// code is untrusted and must never reach the app's API or keep a worker on its origin.
+    /// On a game content host only its launch, its session and its files exist, and service workers are refused: game
+    /// code is untrusted and must never reach the app's API or keep a worker on its origin. A file of the game under the
+    /// name of an API route isn't served either.
     /// </summary>
     public static IApplicationBuilder UseGameHostIsolation(this IApplicationBuilder app) =>
         app.Use(async (context, next) =>
@@ -16,7 +24,8 @@ public static class GameHostIsolation
                 (context.Request.Path.StartsWithSegments("/api") ||
                  context.Request.Path.StartsWithSegments("/mcp") ||
                  context.Request.Path.StartsWithSegments("/.well-known/oauth-protected-resource") ||
-                 context.Request.Path.StartsWithSegments("/health")))
+                 context.Request.Path.StartsWithSegments("/health") ||
+                 context.GetEndpoint()?.Metadata.GetMetadata<ForGameHosts>() is null))
             {
                 context.Response.StatusCode = StatusCodes.Status404NotFound;
                 return;

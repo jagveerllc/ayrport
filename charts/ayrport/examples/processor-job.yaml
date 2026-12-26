@@ -35,6 +35,8 @@ spec:
       automountServiceAccountToken: false
       enableServiceLinks: false
       serviceAccountName: ${PROCESSOR_SA}
+      # Only with processor.storageAddresses (Processing:StorageAddresses), one for each:
+      # hostAliases: [{ip: 199.36.153.8, hostnames: [storage.googleapis.com]}]
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001

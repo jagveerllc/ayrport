@@ -147,9 +147,7 @@ export function prepareEmbedUrl(launch: LaunchResponse, appOrigin: string): URL 
   const origin = new URL(launch.contentOrigin);
   const localContentHost =
     ['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname) ||
-    origin.hostname.endsWith('.localhost') ||
-    origin.hostname === 'lvh.me' ||
-    origin.hostname.endsWith('.lvh.me');
+    origin.hostname.endsWith('.localhost');
   if (
     origin.origin !== launch.contentOrigin ||
     origin.origin === appOrigin ||

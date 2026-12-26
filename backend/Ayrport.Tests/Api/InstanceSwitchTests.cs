@@ -2,8 +2,11 @@ using System.Net;
 using System.Net.Http.Json;
 using Ayrport.Api;
 using Ayrport.Api.Storage;
+using Ayrport.Application.Discussion;
 using Ayrport.Tests.TestSupport;
+using Jagveer.Platform.Contracts.Problems;
 using Jagveer.Platform.Runtime;
+using MediatR;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
@@ -64,6 +67,25 @@ public sealed class InstanceSwitchTests
             new { clientRequestId = Guid.NewGuid(), text = "Hello" })).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.PutAsJsonAsync($"/api/collections/{Guid.NewGuid()}",
             new { title = "Mine", introduction = "", visibility = "public", entries = Array.Empty<object>(), revision = 0 })).StatusCode);
+    }
+
+    /// <summary>Comments go with the title that nobody can open. Taking one down stays possible: it gets as far as the database.</summary>
+    [Fact]
+    public async Task Delivery_off_also_closes_comments_but_not_their_removal()
+    {
+        await using var app = new AyrportApiFactory(new() { ["Features:delivery"] = "false" },
+            configure: builder => builder.UseTestSubject("player"));
+        await using var scope = app.Services.CreateAsyncScope();
+        var sender = scope.ServiceProvider.GetRequiredService<ISender>();
+        var game = Guid.NewGuid();
+        foreach (IRequest<DiscussionResult> request in new IRequest<DiscussionResult>[]
+        {
+            new ReadCommentsQuery(game, "player", null, null, 20), new ChangeDiscussionCommand(game, "player", new LikeComment(game, true))
+        })
+            Assert.Equal(404, (await Assert.ThrowsAsync<RuleException>(() => sender.Send(request))).Status);
+        foreach (CommentAction action in new CommentAction[] { new WithdrawComment(game), new HideComment(game, true) })
+            Assert.IsNotType<RuleException>(await Record.ExceptionAsync(() =>
+                sender.Send(new ChangeDiscussionCommand(game, "player", action))));
     }
 
     [Fact]

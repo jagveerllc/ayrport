@@ -19,7 +19,7 @@
 {{- include "ayrport.setting" (dict "name" "Processing" "value" (dict
   "RuntimeClassName" $v.config.processing.runtimeClassName "Namespace" $v.processor.serviceAccount.namespace
   "InstanceName" $root.Release.Name "JobServiceAccount" (include "ayrport.processor.serviceAccountName" $root)
-  "Image" $v.processor.image)) }}
+  "Image" $v.processor.image "StorageAddresses" $v.processor.storageAddresses)) }}
 {{- end }}
 {{- $g := $v.gameContent }}
 - name: GameDelivery__Enabled

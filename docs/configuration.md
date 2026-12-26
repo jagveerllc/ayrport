@@ -70,7 +70,7 @@ setting.
 |---|---|
 | `publicAccess` | Only people signed in can browse, search, open pages and play. Everyone else is asked to sign in |
 | `discovery` | No catalog, Home, Explore, search or collections. Titles open by their address |
-| `delivery` | Nothing can be opened or played, and nothing is listed |
+| `delivery` | Nothing can be opened or played, nothing is listed, and comments are closed. People can still delete theirs |
 | `publishing` | No new titles, uploads, comments or shared collections, and no changes to what players see. Taking a title offline still works |
 | `processing` | No package, image or music uploads, so only poems can be made |
 
@@ -118,6 +118,7 @@ processor decodes them and trusted code checks its WebP output
 | `Processing:InstanceName` | | `Processing__InstanceName` | the release name | The Jobs' `app.kubernetes.io/instance` label, which the chart's processor NetworkPolicy selects |
 | `Processing:RuntimeClassName` | empty | `Processing__RuntimeClassName` | `config.processing.runtimeClassName` | Optional Kubernetes RuntimeClass for untrusted processor Jobs. Set e.g. `gvisor` where installed. An empty value uses the cluster default |
 | `Processing:JobServiceAccount` | `ayrport-processor` | `Processing__JobServiceAccount` | `processor.serviceAccount.name` (default `<fullname>-processor`) | The Jobs' ServiceAccount: no token, no identity |
+| `Processing:StorageAddresses` | empty | `Processing__StorageAddresses__0`, … | `processor.storageAddresses` | The IP addresses at which a Job finds `storage.googleapis.com`. With these it needs no DNS, and the chart's NetworkPolicy lets it reach nothing else. Empty: DNS and public HTTPS |
 | `Processing:ProcessorPath` | the packaged processor | `Processing__ProcessorPath` | | `local` only: the processor assembly to run |
 
 ## Retention

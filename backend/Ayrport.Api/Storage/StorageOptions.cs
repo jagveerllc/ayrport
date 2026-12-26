@@ -106,6 +106,12 @@ public sealed class ProcessingOptions
 
     public string? RuntimeClassName { get; set; }
 
+    /// <summary>
+    /// The IP addresses at which a Job finds the storage of its signed URLs. With these it looks up no name, so its
+    /// network may be closed to everything else. Empty: it asks DNS.
+    /// </summary>
+    public List<string> StorageAddresses { get; set; } = [];
+
     public bool PublishingAvailable => Mode is ProcessingMode.Local or ProcessingMode.Job;
 }
 
@@ -125,6 +131,8 @@ public sealed class ProcessingOptionsValidator(IOptions<StorageOptions> storage)
             (runtime.Length > 253 || runtime.Split('.').Any(part => part.Length > 63 ||
                 !System.Text.RegularExpressions.Regex.IsMatch(part, @"\A[a-z0-9](?:[-a-z0-9]*[a-z0-9])?\z"))))
             failures.Add("Processing:RuntimeClassName must be a Kubernetes runtime class name.");
+        if (options.StorageAddresses.Any(address => !System.Net.IPAddress.TryParse(address, out _)))
+            failures.Add("Processing:StorageAddresses must be IP addresses.");
         if (options.WorkerEnabled)
         {
             if (storage.Value.Mode != StorageMode.Gcs || options.Mode != ProcessingMode.Job)

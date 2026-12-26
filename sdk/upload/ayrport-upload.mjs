@@ -30,7 +30,7 @@ export const USAGE = `Usage: AYRPORT_API_KEY=ayrport_pat_... ayrport-upload --ur
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const KEY = /^ayrport_pat_[A-Za-z0-9_-]{43}$/;
-const LOCAL_HOSTS = /^(localhost|127(?:\.\d{1,3}){3}|\[::1\]|lvh\.me|.+\.localhost|.+\.lvh\.me)$/i;
+const LOCAL_HOSTS = /^(localhost|127(?:\.\d{1,3}){3}|\[::1\]|.+\.localhost)$/i;
 // The API's limits for a release's details (docs/workspaces.md, "Release versions and notes"); it checks the rest.
 export const MAX_VERSION = 40;
 export const MAX_NOTES = 2000;

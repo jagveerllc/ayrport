@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Security;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using System.Text.Json;
 using Ayrport.Api.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -103,10 +104,37 @@ public sealed class ProcessorJobsTests
         }
     }
 
+    /// <summary>With the storage's addresses a Job looks up no name, so its network may be closed to DNS too.</summary>
+    [Fact]
+    public async Task A_job_knows_the_storages_addresses_when_they_are_set()
+    {
+        Assert.False((await PodAsync()).TryGetProperty("hostAliases", out _));
+
+        var aliases = (await PodAsync("199.36.153.8", "199.36.153.9")).GetProperty("hostAliases").EnumerateArray().ToList();
+
+        Assert.Equal(["199.36.153.8", "199.36.153.9"], aliases.Select(a => a.GetProperty("ip").GetString()));
+        Assert.All(aliases, a => Assert.Equal("storage.googleapis.com", Assert.Single(a.GetProperty("hostnames").EnumerateArray()).GetString()));
+
+        static async Task<JsonElement> PodAsync(params string[] addresses)
+        {
+            var reply = new Reply(HttpStatusCode.Created, "{}");
+            using var jobs = new ProcessorJobs(
+                new ProcessingOptions { Namespace = "ayrport-process", Image = "processor", InstanceName = "t", StorageAddresses = [.. addresses] },
+                reply, new Uri("https://kubernetes.test"), _ => Task.FromResult("token"), NullLogger.Instance);
+            await jobs.CreateAsync("ayrport-1", [], CancellationToken.None);
+            return JsonSerializer.Deserialize<JsonElement>(reply.Sent!).GetProperty("spec").GetProperty("template").GetProperty("spec");
+        }
+    }
+
     private sealed class Reply(HttpStatusCode status, string body) : HttpMessageHandler
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
-            Task.FromResult(new HttpResponseMessage(status) { Content = new StringContent(body) });
+        public string? Sent { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Sent = await request.Content!.ReadAsStringAsync(ct);
+            return new HttpResponseMessage(status) { Content = new StringContent(body) };
+        }
     }
 
     private static X509Certificate2 Authority(string name)

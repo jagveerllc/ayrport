@@ -1,5 +1,6 @@
 using Ayrport.Api.Auth;
 using Ayrport.Api.Delivery;
+using Ayrport.Api.Middleware;
 using Ayrport.Api.Startup;
 using Ayrport.Application.Delivery;
 using Ayrport.Application.Workspaces;
@@ -31,8 +32,8 @@ public static class GameletLaunchEndpoints
 
         app.MapPost("/api/games/{gameId:guid}/launches/{launchId:guid}/gamelets/{slug}/complete", CompleteInGameAsync)
             .RequireAuthorization().LimitPlayerData().WithMetadata(new RequestSizeLimitAttribute(1024));
-        app.MapGet("/__gamelet", Bootstrap);
-        app.MapPost("/__gamelet/session", RedeemAsync).LimitGameSessions()
+        app.MapGet("/__gamelet", Bootstrap).OnGameHosts();
+        app.MapPost("/__gamelet/session", RedeemAsync).OnGameHosts().LimitGameSessions()
             .WithMetadata(new RequestSizeLimitAttribute(1024));
     }
 

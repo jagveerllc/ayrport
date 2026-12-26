@@ -70,6 +70,10 @@ expect_has "there are only so many" "$(doc ResourceQuota t-ayrport-processor <<<
 expect_has "a processor reaches public HTTPS and DNS alone, whatever networkPolicy.enabled says" \
   "$(rendered "${publishing[@]}" --set networkPolicy.enabled=false | doc NetworkPolicy t-ayrport-processor)" \
   "namespace: ayrport-process" "ingress: []" "- 10.0.0.0/8" "- 169.254.0.0/16" "- fc00::/7" "port: 443"
+storage=("${publishing[@]}" --set 'processor.storageAddresses={199.36.153.8,199.36.153.9}')
+expect_has "...or its storage alone" "$(rendered "${storage[@]}" | doc NetworkPolicy t-ayrport-processor)" "cidr: 199.36.153.8/32" "cidr: 199.36.153.9/32" "port: 443"
+expect_lacks "...without DNS or another address" "$(rendered "${storage[@]}" | doc NetworkPolicy t-ayrport-processor)" "0.0.0.0/0" "::/0" "port: 53"
+expect_has "...which the worker tells its Jobs" "$(rendered "${storage[@]}" | doc Deployment t-ayrport-processing-worker)" "name: Processing__StorageAddresses__1" 'value: "199.36.153.9"'
 expect_has "the worker reaches the Kubernetes API too, and nobody reaches it" "$(doc NetworkPolicy t-ayrport-processing-worker <<<"$published")" "policyTypes: [Ingress, Egress]" "port: 6443"
 expect_lacks "...by any port" "$(doc NetworkPolicy t-ayrport-processing-worker <<<"$published")" "ingress:"
 expect_lacks "allowExternalEgress=false is for the worker too" \
@@ -88,6 +92,7 @@ two_workers /processingWorker/replicaCount processingWorker.replicaCount=2
 the_worker_without_a_processor /processor/enabled processor.enabled=false
 a_processor_without_a_namespace /processor/serviceAccount/namespace processor.serviceAccount.namespace=
 an_image_without_a_digest /processor/image processor.image=registry.example.org/ayrport-processor:latest
+storage_by_its_name /processor/storageAddresses/0 processor.storageAddresses={storage.googleapis.com}
 END
 expect_refused "a processor never runs beside the app" "must not be the release's namespace" "${publishing[@]}" --set processor.serviceAccount.namespace=ns
 

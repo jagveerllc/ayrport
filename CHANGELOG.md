@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.41.0 (2026-12-26)
+
+- On an instance that only its members can open (`Features:publicAccess` set to `false`), players can meet in a game's rooms. Before, every
+  live connection was refused.
+- A game's own address has the game's files and nothing else. The app's `robots.txt` and `sitemap.xml` answered there too.
+- For self-hosters: `Features:delivery` set to `false` also closes comments. Deleting or hiding one still works.
+- For self-hosters: with `processor.storageAddresses` in the chart, the Jobs that check uploads reach Cloud Storage and nothing else, not
+  even DNS ([publishing](docs/self-hosting.md#publishing)). Without it nothing changes.
+- For developers: over plain HTTP the game SDK, the story tools and the upload tool work with `localhost`, `*.localhost` and the loopback
+  addresses only. `lvh.me` belongs to somebody else and doesn't count as your own computer any more. Games that are out need no new build.
+
 ## 0.40.0 (2026-12-26)
 
 Limits against abuse. Nobody who plays or publishes normally comes near them.
