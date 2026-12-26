@@ -51,7 +51,7 @@ public static class TestAuthentication
         var options = request.RequestServices.GetRequiredService<IOptionsMonitor<JwtBearerOptions>>().Get(bearer);
         var workspaces = from w in await request.RequestServices.GetRequiredService<IWorkspaceDirectory>().ListAsync(subject)
                          select new { w.Id, w.Slug, w.Name, Kind = w.Kind.ToLowerInvariant(), Role = w.Role.ToLowerInvariant(), V = 1, Products = new { } };
-        var claims = new { sub = subject, azp = "ayrport", iat = DateTimeOffset.UtcNow.ToUnixTimeSeconds(), workspaces };
+        var claims = new { sub = subject, typ = "Bearer", azp = "ayrport", iat = DateTimeOffset.UtcNow.ToUnixTimeSeconds(), workspaces };
         await options.Events.TokenValidated(new TokenValidatedContext(request, new AuthenticationScheme(bearer, null, typeof(JwtBearerHandler)), options)
         {
             SecurityToken = new JsonWebToken("{}", JsonSerializer.Serialize(claims, JsonSerializerOptions.Web))
