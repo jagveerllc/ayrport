@@ -302,13 +302,6 @@ public sealed class GameMediaPipeline(AyrportDbContext db)
         return media;
     }
 
-    /// <summary>Uploads waiting for a hosted Job or inside one, oldest first.</summary>
-    public async Task<IReadOnlyList<Guid>> ListActiveAsync(int take, CancellationToken ct) =>
-        await db.GameMedia.AsNoTracking()
-            .Where(m => m.DeletedAt == null &&
-                (m.Status == GameMediaStatus.Pending || m.Status == GameMediaStatus.Processing))
-            .OrderBy(m => m.CreatedAt).Take(take).Select(m => m.Id).ToListAsync(ct);
-
     public async Task<GameMediaRecord?> GetActiveAsync(Guid mediaId, CancellationToken ct) =>
         await db.GameMedia.SingleOrDefaultAsync(m => m.Id == mediaId && m.DeletedAt == null &&
             (m.Status == GameMediaStatus.Pending || m.Status == GameMediaStatus.Processing), ct);

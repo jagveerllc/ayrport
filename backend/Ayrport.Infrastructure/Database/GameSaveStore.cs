@@ -1,4 +1,5 @@
 using System.Data;
+using System.Text;
 using Ayrport.Application.Players;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -38,6 +39,12 @@ public sealed class GameSaveStore(AyrportDbContext db) : IGameSaveStore
 
     public async Task<SaveWriteOutcome> WriteAsync(SaveWrite write, CancellationToken ct = default)
     {
+        // Read before the transaction, or two titles that save at the same moment would conflict over it.
+        var others = await db.Database.SqlQuery<long>($"""
+            SELECT COALESCE(SUM(pg_column_size("DataJson")), 0) AS "Value" FROM "GameSaves"
+            WHERE "Subject" = {write.Subject} AND NOT ("GameId" = {write.GameId} AND "Slot" = {write.Slot})
+            """).SingleAsync(ct);
+        var full = others + Encoding.UTF8.GetByteCount(write.DataJson) > write.MaxPlayerBytes;
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         try
         {
@@ -51,6 +58,8 @@ public sealed class GameSaveStore(AyrportDbContext db) : IGameSaveStore
                         .SetProperty(s => s.UpdatedAt, write.Now), ct);
                 if (changed == 0)
                     return SaveWriteOutcome.RevisionChanged;
+                if (full)
+                    return SaveWriteOutcome.PlayerLimit;
             }
             else
             {
@@ -62,6 +71,8 @@ public sealed class GameSaveStore(AyrportDbContext db) : IGameSaveStore
                     return SaveWriteOutcome.RevisionChanged;
                 if (slots.Count >= write.MaxSlots)
                     return SaveWriteOutcome.SlotLimit;
+                if (full)
+                    return SaveWriteOutcome.PlayerLimit;
                 db.GameSaves.Add(new GameSaveRecord
                 {
                     GameId = write.GameId, Subject = write.Subject, Slot = write.Slot, DataJson = write.DataJson,

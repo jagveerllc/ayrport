@@ -1,13 +1,16 @@
 using Ayrport.Application.Access;
-using Ayrport.Application.Delivery;
 using Jagveer.Platform.Runtime.Downloads;
 
 namespace Ayrport.Infrastructure.Database;
 
 /// <summary>What is downloaded of each workspace's titles, counted by the shared <see cref="DownloadMeter"/>.</summary>
 public sealed class WorkspaceDownloads(DownloadMeter meter, IWorkspaceMemberships memberships)
-    : IDeliveryMeter, IWorkspaceDeliveryUsage
+    : IWorkspaceDeliveryUsage
 {
+    /// <summary>
+    /// Counts <paramref name="bytes"/> in the month. False when it has no room for them: the workspace's own members have
+    /// twice as much as others.
+    /// </summary>
     public async Task<bool> TryCountAsync(string workspaceId, int? limitMb, string? subject, long bytes,
         CancellationToken ct = default) =>
         await meter.TryCountAsync(workspaceId, limitMb, member: false, bytes, ct) ||

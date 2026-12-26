@@ -86,6 +86,8 @@ public static class GameSaveEndpoints
             "This save request was already used for something else."),
         GameSaveOutcome.SlotLimit => ApiProblems.Problem(409, "save-limit",
             "Every save slot is in use. Delete a save first."),
+        GameSaveOutcome.PlayerLimit => ApiProblems.Problem(409, "save-limit",
+            "Your saves of all titles take up as much room as one person has. Delete some under My saves first."),
         GameSaveOutcome.WriteConflict => ApiProblems.Problem(409, "save-write-conflict",
             "This save changed at the same moment. Try again."),
         _ => ApiProblems.NotFound()

@@ -23,10 +23,7 @@ public sealed class HostedProcessingWorker(
             {
                 using var scope = scopes.CreateScope();
                 var db = scope.ServiceProvider.GetRequiredService<AyrportDbContext>();
-                var pending = await db.GameUploads.AsNoTracking()
-                    .Where(u => u.Status == GameUploadStatus.Pending)
-                    .OrderBy(u => u.CreatedAt).Take(25).Select(u => u.Id)
-                    .ToListAsync(stoppingToken);
+                var pending = await ProcessingTurns.PackagesAsync(db, 25, stoppingToken);
                 var processing = await db.GameUploads.AsNoTracking()
                     .Where(u => u.Status == GameUploadStatus.Processing)
                     .OrderBy(u => u.CreatedAt).Skip(processingOffset).Take(25)

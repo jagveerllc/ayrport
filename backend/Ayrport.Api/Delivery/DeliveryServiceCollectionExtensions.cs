@@ -24,7 +24,8 @@ public static class DeliveryServiceCollectionExtensions
         services.AddSingleton<DeliveryHealth>();
         services.TryAddSingleton<DownloadMeter>();
         services.AddScoped<ReleaseFiles>();
-        services.AddScoped<IDeliveryMeter, WorkspaceDownloads>();
+        services.AddScoped<WorkspaceDownloads>();
+        services.AddScoped<IDeliveryMeter, VisitorDownloads>();
         services.AddScoped<IGameDeliveryConfig, GameDeliveryConfig>();
         services.AddScoped<ILaunchStore, LaunchStore>();
         if (ProcessingOptions.IsWorker(configuration)) return services;

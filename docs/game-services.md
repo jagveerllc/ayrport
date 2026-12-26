@@ -412,7 +412,7 @@ keep a default branch.
 | `forbidden` | host | Saving isn't allowed for this launch | No |
 | `not-found` | server | The game isn't playable any more (unpublished, taken offline, or the player lost access) | No |
 | `conflict` | host | The save changed elsewhere since `expectedRevision`, or exists already | After reloading the save |
-| `quota-exceeded` | host | The game's 10 save slots are used | No: reuse a slot |
+| `quota-exceeded` | host | The game's 10 save slots are used, or the player has 100 MiB of saves in all titles | No: reuse a slot |
 | `request-key-reused` | host, server | A save's `requestKey` or a message's `requestId` reused with different data | No: use a new key |
 | `rate-limited` | host, server | Over a rate limit, such as 20 live events a second | Later |
 | `board-limit` | server | A score on a 33rd board | No |

@@ -31,10 +31,7 @@ public sealed class AudioProcessing(IServiceScopeFactory scopes, AudioStorage st
                     nextSweep = now.AddMinutes(1);
                     await SweepAsync(db, now, stoppingToken);
                 }
-                var ids = await db.AudioAssets.AsNoTracking()
-                    .Where(a => a.Status == "Pending" || a.Status == "Processing")
-                    .OrderBy(a => a.CreatedAt).Take(16).Select(a => a.Id).ToArrayAsync(stoppingToken);
-                foreach (var id in ids)
+                foreach (var id in await ProcessingTurns.TracksAsync(db, 16, stoppingToken))
                 {
                     try { await ProcessAsync(id, stoppingToken); }
                     catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { return; }

@@ -1,5 +1,6 @@
 using Ayrport.Application.Access;
 using Ayrport.Application.Delivery;
+using Ayrport.Application.Discussion;
 using Ayrport.Application.Gamelets;
 using Ayrport.Application.GameServices;
 using Ayrport.Application.Jams;
@@ -29,9 +30,12 @@ internal sealed class InstanceFeatureBehavior<TRequest, TResponse>(InstanceConfi
     {
         var allowed = request switch
         {
+            SaveCollectionCommand { Visibility: not CollectionVisibility.Private } or SaveJamCommand or EnterJamCommand =>
+                configuration.Enabled("publishing") && configuration.Enabled("discovery") && configuration.Enabled("delivery"),
+            ChangeDiscussionCommand { Action: PostComment } => configuration.Enabled("publishing") && configuration.Enabled("delivery"),
             ListCatalogQuery or ListSimilarGamesQuery or ExploreQuery or ListWorksQuery or ResolveWorksQuery
                 or ListCollectionsQuery or GetCollectionQuery or SaveCollectionCommand
-                or ListJamsQuery or GetJamQuery or SaveJamCommand or EnterJamCommand or VoteInJamCommand =>
+                or ListJamsQuery or GetJamQuery or VoteInJamCommand =>
                 configuration.Enabled("discovery") && configuration.Enabled("delivery"),
             GetGameDetailsQuery or ConfirmNoticeCommand or ReadGameMediaQuery or LaunchGameCommand
                 or ContinueReadingQuery or ListRecentGamesQuery or CallGameServiceCommand

@@ -44,7 +44,7 @@ public sealed class DeliveryHandlersTests
     }
 
     private LaunchGameCommandHandler Launch() =>
-        new(delivery, Access(), store, releases, launches, unitOfWork, clock);
+        new(delivery, Access(), store, releases, launches, unitOfWork, meter, clock);
     private readonly FakePlays plays = new();
     private RedeemLaunchCommandHandler Redeem() =>
         new(Access(), store, releases, launches, plays);
@@ -306,7 +306,7 @@ public sealed class DeliveryHandlersTests
 
         var granted = await FileAsync(launch.Id, "index.html", new string('s', 43));
         Assert.Equal(DeliveryOutcome.Ok, granted.Outcome);
-        Assert.True(await new ReserveDeliveryCommandHandler(meter).Handle(new ReserveDeliveryCommand(granted.Value!, 5),
+        Assert.Equal(DownloadRoom.Counted, await new ReserveDeliveryCommandHandler(meter).Handle(new ReserveDeliveryCommand(granted.Value!, 5),
             CancellationToken.None));
         Assert.Equal([(Workspace, 50, launch.Subject, 5L)], meter.Counted);
     }
@@ -346,9 +346,9 @@ public sealed class DeliveryHandlersTests
         var grant = new GameFileGrant(Guid.NewGuid(), "index.html", 100, "sha", Workspace, 7, "player");
         var handler = new ReserveDeliveryCommandHandler(meter);
 
-        Assert.True(await handler.Handle(new ReserveDeliveryCommand(grant, 16), CancellationToken.None));
+        Assert.Equal(DownloadRoom.Counted, await handler.Handle(new ReserveDeliveryCommand(grant, 16), CancellationToken.None));
         meter.Reserves = false;
-        Assert.False(await handler.Handle(new ReserveDeliveryCommand(grant, 100), CancellationToken.None));
+        Assert.Equal(DownloadRoom.MonthSpent, await handler.Handle(new ReserveDeliveryCommand(grant, 100), CancellationToken.None));
         Assert.Equal([(Workspace, 7, "player", 16L), (Workspace, 7, "player", 100L)], meter.Counted);
     }
 
@@ -375,11 +375,16 @@ public sealed class DeliveryHandlersTests
         public bool Reserves { get; set; } = true;
         public List<(string, int?, string?, long)> Counted { get; } = [];
 
-        public Task<bool> TryCountAsync(string workspaceId, int? limitMb, string? subject, long bytes, CancellationToken ct = default)
+        public bool HasShare { get; set; } = true;
+
+        public Task<DownloadRoom> CountAsync(string workspaceId, int? limitMb, string? subject, long bytes, CancellationToken ct = default)
         {
             Counted.Add((workspaceId, limitMb, subject, bytes));
-            return Task.FromResult(Reserves);
+            return Task.FromResult(Reserves ? DownloadRoom.Counted : DownloadRoom.MonthSpent);
         }
+
+        public Task<bool> MayStartAsync(string workspaceId, int? limitMb, string? subject, CancellationToken ct = default) =>
+            Task.FromResult(HasShare);
     }
 
     private sealed class FakePlays : IPlayRecorder

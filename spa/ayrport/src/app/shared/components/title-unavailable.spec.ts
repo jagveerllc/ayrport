@@ -41,6 +41,12 @@ describe('TitleUnavailableComponent', () => {
     ],
     ['an offline game', refusal(404, { code: 'title-offline' }), 'This title is offline', []],
     ['spent downloads', refusal(429, { code: 'download-limit' }), 'Play is paused', []],
+    [
+      'a visitor who downloaded their share',
+      refusal(429, { code: 'visitor-download-limit' }),
+      'Play is paused',
+      ['Sign in to check access'],
+    ],
     ['the page’s own words', 'Your account changed.', 'This title was closed', ['Try again']],
   ])('explains %s', (_, failure, heading, actions) => {
     expect(show(failure)).toMatchObject({ heading, actions });

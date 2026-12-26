@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net;
 using Ayrport.Api.Startup;
+using Ayrport.Application.Publishing;
 using Ayrport.Tests.TestSupport;
 
 namespace Ayrport.Tests.Api;
@@ -55,6 +56,37 @@ public sealed class GameFileRateLimitTests
         // Someone else, or an anonymous address, has their own.
         Assert.True(limits.TryRequestFile("sub:grace"));
         Assert.True(limits.TryRequestFile("ip:203.0.113.9"));
+    }
+
+    [Fact]
+    public void A_visitor_gets_a_tenth_of_a_workspaces_monthly_downloads_at_once()
+    {
+        const long mib = 1024 * 1024;
+        using var limits = new SubjectRateLimits();
+        // Free's 5 GiB: 512 MiB, then nothing, and only of this workspace.
+        for (var i = 0; i < 512; i++)
+        {
+            Assert.Equal(512 - i >= 32, limits.HasShareLeft("ip:203.0.113.9", "ws_free", 5120));
+            Assert.True(limits.TryDownload("ip:203.0.113.9", "ws_free", 5120, mib));
+        }
+        Assert.False(limits.TryDownload("ip:203.0.113.9", "ws_free", 5120, mib));
+        Assert.True(limits.TryDownload("ip:203.0.113.9", "ws_other", 5120, mib));
+        Assert.True(limits.TryDownload("ip:203.0.113.10", "ws_free", 5120, mib));
+        Assert.True(limits.TryDownload("sub:ada", "ws_free", 5120, mib));
+        // Whatever the plan, the largest package can be opened once.
+        Assert.True(limits.TryDownload("sub:ada", "ws_small", 1, GamePackageInspector.MaxExpandedBytes));
+        Assert.True(limits.TryDownload("sub:ada", "ws_large", 102_400, 10_239 * mib));
+        Assert.False(limits.TryDownload("sub:ada", "ws_large", 102_400, 2 * mib));
+    }
+
+    [Fact]
+    public void A_visitor_loads_four_gibibytes_of_pictures_at_once()
+    {
+        const long largest = 4 * 1024 * 1024;
+        using var limits = new SubjectRateLimits();
+        for (var i = 0; i < 1024; i++) Assert.True(limits.TryLoadPicture("ip:203.0.113.9", largest));
+        Assert.False(limits.TryLoadPicture("ip:203.0.113.9", largest));
+        Assert.True(limits.TryLoadPicture("ip:203.0.113.10", largest));
     }
 
     private static Task<HttpResponseMessage> Send(HttpClient client, HttpMethod method, Guid launch)

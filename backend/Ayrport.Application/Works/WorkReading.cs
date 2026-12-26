@@ -18,7 +18,14 @@ namespace Ayrport.Application.Works;
 /// </summary>
 public sealed record WorkRequest(string? Subject, Guid GameId, bool Preview, string? ReleaseId);
 
-public enum WorkReadOutcome { Ok, NotFound, TitleOffline, DownloadLimit }
+public enum WorkReadOutcome { Ok, NotFound, TitleOffline, DownloadLimit, VisitorDownloadLimit }
+
+public static class WorkReadOutcomes
+{
+    /// <summary>Why nothing is sent when there is no room for it.</summary>
+    public static WorkReadOutcome Refusal(this DownloadRoom room) =>
+        room == DownloadRoom.VisitorSpent ? WorkReadOutcome.VisitorDownloadLimit : WorkReadOutcome.DownloadLimit;
+}
 
 /// <param name="Edition">For someone who has to buy it first, only what its page shows them (<see cref="NativeEdition.Unbought"/>).</param>
 /// <param name="Files">How many images the whole edition has.</param>
@@ -93,8 +100,8 @@ public sealed class GetWorkQueryHandler(WorkReader reader, IDeliveryMeter meter)
             edition.AudioId is { } audio ? $"{root}/audio/{audio}{query}" : null,
             game.SupportUrl is { Length: > 0 } support ? support : null, TitleColor.Shown(game.Color),
             game.Kind == PublicationKinds.Image ? work.Files : null, game.Purchase), JsonSerializerOptions.Web);
-        return await meter.TryCountAsync(game.Access.WorkspaceId, work.DeliveryLimitMb, request.Work.Subject, page.Length, cancellationToken)
-            ? new WorkReadResult<byte[]>(WorkReadOutcome.Ok, page) : WorkReadOutcome.DownloadLimit;
+        var room = await meter.CountAsync(game.Access.WorkspaceId, work.DeliveryLimitMb, request.Work.Subject, page.Length, cancellationToken);
+        return room == DownloadRoom.Counted ? new WorkReadResult<byte[]>(WorkReadOutcome.Ok, page) : room.Refusal();
     }
 }
 
@@ -122,8 +129,8 @@ public sealed class ReadWorkImageQueryHandler(WorkReader reader, IGameMediaRepos
         if (image?.Status != GameMediaStatus.Ready ||
             image.Renditions.FirstOrDefault(r => r.Name == request.Rendition) is not { } file)
             return WorkReadOutcome.NotFound;
-        if (request.Metered && !await meter.TryCountAsync(work.Game.Access.WorkspaceId, work.DeliveryLimitMb,
-            request.Work.Subject, file.Bytes, cancellationToken)) return WorkReadOutcome.DownloadLimit;
+        if (request.Metered && await meter.CountAsync(work.Game.Access.WorkspaceId, work.DeliveryLimitMb,
+            request.Work.Subject, file.Bytes, cancellationToken) is not DownloadRoom.Counted and var room) return room.Refusal();
         var vector = request.Rendition == "full" && image.SourceFormat.IsSvg();
         return new WorkReadResult<WorkImage>(WorkReadOutcome.Ok, new WorkImage(
             new MediaReadGrant(request.MediaId, file, Public: false, MaxAgeSeconds: 0, Svg: vector),

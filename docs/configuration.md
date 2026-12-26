@@ -71,7 +71,7 @@ setting.
 | `publicAccess` | Only people signed in can browse, search, open pages and play. Everyone else is asked to sign in |
 | `discovery` | No catalog, Home, Explore, search or collections. Titles open by their address |
 | `delivery` | Nothing can be opened or played, and nothing is listed |
-| `publishing` | No new titles, uploads or changes to what players see. Taking a title offline still works |
+| `publishing` | No new titles, uploads, comments or shared collections, and no changes to what players see. Taking a title offline still works |
 | `processing` | No package, image or music uploads, so only poems can be made |
 
 `apiKeys`, `mcp` and `connectors` are in [Shared settings](shared-settings.md#features).

@@ -57,6 +57,43 @@ public sealed class PlayerDataPostgresTests
         Assert.Equal(SaveSlots.MaxSlots, await db.GameSaves.CountAsync());
     }
 
+    /// <summary>One account can't fill the database with ten full slots of every title there is.</summary>
+    [PostgresFact]
+    public async Task What_a_player_saves_in_all_titles_together_has_a_limit()
+    {
+        await using var people = await TeamPeople.CreateAsync();
+        var workspace = await PlayableGames.PersonalAsync(people.As("pub-1"));
+        await using var db = people.Db();
+        people.Accounts.Publish(workspace);
+        var games = new[]
+        {
+            await PlayableGames.SeedAsync(db, workspace, GameAudience.Public),
+            await PlayableGames.SeedAsync(db, workspace, GameAudience.Public)
+        };
+        var store = new GameSaveStore(db);
+        // Random text, so that the database can't store it much smaller. The limit here is 1 MiB for both titles.
+        async Task<(SaveWriteOutcome, Guid)> SaveAsync(string player, int game, string slot, int kib, Guid? replaces = null)
+        {
+            var data = $"\"{Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(kib * 512))}\"";
+            var revision = Guid.NewGuid();
+            db.ChangeTracker.Clear();
+            return (await store.WriteAsync(new SaveWrite(games[game], player, slot, data, revision, DateTimeOffset.UtcNow,
+                replaces, SaveSlots.MaxSlots, 1024 * 1024, null, new string('0', 64), "*")), revision);
+        }
+
+        var (first, revision) = await SaveAsync("player-1", 0, "a", 500);
+        Assert.Equal(SaveWriteOutcome.Written, first);
+        Assert.Equal(SaveWriteOutcome.Written, (await SaveAsync("player-1", 1, "a", 500)).Item1);
+        Assert.Equal(SaveWriteOutcome.PlayerLimit, (await SaveAsync("player-1", 1, "b", 700)).Item1);
+        // A slot can't grow past it either, and stays as it was. One that exists still conflicts, so that a game can merge.
+        Assert.Equal(SaveWriteOutcome.PlayerLimit, (await SaveAsync("player-1", 0, "a", 1000, revision)).Item1);
+        Assert.Equal(revision, (await store.GetAsync(games[0], "player-1", "a"))!.Revision);
+        Assert.Equal(SaveWriteOutcome.RevisionChanged, (await SaveAsync("player-1", 0, "a", 1000)).Item1);
+        // Replacing it with less, and everybody else, goes on.
+        Assert.Equal(SaveWriteOutcome.Written, (await SaveAsync("player-1", 0, "a", 1, revision)).Item1);
+        Assert.Equal(SaveWriteOutcome.Written, (await SaveAsync("player-2", 1, "b", 700)).Item1);
+    }
+
     /// <summary>
     /// A game can cut a text in the middle of an emoji or keep a zero character. What it saves, it gets back, to the
     /// letter: anything else would keep it from ever loading again.

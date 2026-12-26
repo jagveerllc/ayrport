@@ -27,6 +27,12 @@ public static partial class SaveSlots
     public const int MaxSlots = 10;
     public const int MaxDataBytes = 1024 * 1024;
 
+    /// <summary>
+    /// What one player's saves of all titles take up in the database. Without it one account could fill ten slots of every title
+    /// there is, and with a few more the disk that everything else needs.
+    /// </summary>
+    public const int MaxPlayerBytes = 100 * 1024 * 1024;
+
     public static bool IsValid(string? slot) => slot is not null && Pattern().IsMatch(slot);
 
     [GeneratedRegex(@"^[A-Za-z0-9_-]{1,64}\z", RegexOptions.CultureInvariant)]
@@ -41,13 +47,14 @@ public sealed record SaveMutation(string Slot, string DataSha256, string Precond
 
 /// <summary>
 /// One write of a slot: replacing <see cref="ExpectedRevision"/>, or creating the slot when that is null, within
-/// <see cref="MaxSlots"/> of the player's slots for the game. <see cref="RequestKey"/> records the request for replays.
+/// <see cref="MaxSlots"/> of the player's slots for the game, and either within <see cref="MaxPlayerBytes"/> of everything they
+/// saved. <see cref="RequestKey"/> records the request for replays.
 /// </summary>
 public sealed record SaveWrite(Guid GameId, string Subject, string Slot, string DataJson, Guid Revision,
-    DateTimeOffset Now, Guid? ExpectedRevision, int MaxSlots, string? RequestKey, string DataSha256,
-    string Precondition);
+    DateTimeOffset Now, Guid? ExpectedRevision, int MaxSlots, int MaxPlayerBytes, string? RequestKey,
+    string DataSha256, string Precondition);
 
-public enum SaveWriteOutcome { Written, RevisionChanged, SlotLimit, WriteConflict }
+public enum SaveWriteOutcome { Written, RevisionChanged, SlotLimit, PlayerLimit, WriteConflict }
 
 /// <summary>A player's saved slot, with the title of its game.</summary>
 public sealed record MySaveRow(Guid GameId, string GameTitle, string Slot, Guid Revision, DateTimeOffset UpdatedAt,
@@ -94,7 +101,7 @@ public sealed record MySaveSummaryView(Guid GameId, string GameTitle, string Slo
 
 public enum GameSaveOutcome
 {
-    Ok, SignInRequired, NotFound, SaveNotFound, RevisionChanged, PreconditionRequired, SlotLimit, KeyReused,
+    Ok, SignInRequired, NotFound, SaveNotFound, RevisionChanged, PreconditionRequired, SlotLimit, PlayerLimit, KeyReused,
     WriteConflict
 }
 
@@ -235,7 +242,7 @@ public sealed class PutGameSaveCommandHandler(GameReadService access, IGameSaveS
             return Replay(prior);
 
         var written = await saves.WriteAsync(new SaveWrite(request.GameId, subject, request.Slot, data, revision,
-            now, expected, SaveSlots.MaxSlots, requestKey, dataHash, precondition), cancellationToken);
+            now, expected, SaveSlots.MaxSlots, SaveSlots.MaxPlayerBytes, requestKey, dataHash, precondition), cancellationToken);
         // The original request may have committed after the lookup but before our write lost
         // its race. Read the committed result outside the failed write's transaction.
         if (written != SaveWriteOutcome.Written && requestKey is not null &&
@@ -247,6 +254,7 @@ public sealed class PutGameSaveCommandHandler(GameReadService access, IGameSaveS
                 SaveRevisions.Etag(revision), now)),
             SaveWriteOutcome.RevisionChanged => GameSaveOutcome.RevisionChanged,
             SaveWriteOutcome.SlotLimit => GameSaveOutcome.SlotLimit,
+            SaveWriteOutcome.PlayerLimit => GameSaveOutcome.PlayerLimit,
             _ => GameSaveOutcome.WriteConflict
         };
     }

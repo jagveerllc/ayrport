@@ -46,7 +46,7 @@ public static class GameEndpoints
                         "Another draft was created at the same moment. Try again."),
                 _ => ApiProblems.SignInRequired()
             };
-        }).AllowKeys(AgentScopes.Write);
+        }).AllowKeys(AgentScopes.Write).LimitTitleChanges();
 
         studio.MapGet("", async (string workspaceId, string? q, string? kind, string? state, string? audience,
             string? cursor, int? limit, HttpContext http, IMediator mediator, CancellationToken ct) =>

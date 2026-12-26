@@ -1,7 +1,26 @@
 # Changelog
 
-## Unreleased
+## 0.40.0
 
+Limits against abuse. Nobody who plays or publishes normally comes near them.
+
+- One visitor can download a tenth of what a publisher's titles may be downloaded in a month, or 512 MiB if that is more. It can go at
+  once and refills over a day. Before, one address could use up the month in minutes, and all the publisher's titles were paused until
+  the 1st. Then the page says so and, signed out, offers to sign in: a signed-in person has a share of their own. The API answers `429`
+  `visitor-download-limit`.
+- What one player saves in all titles together can take up 100 MiB. Before, one account could keep ten full slots in every title. A save
+  above it gets `409` `save-limit`, as an eleventh slot does.
+- One visitor can load 4 GiB of pictures a day.
+
+**For publishers**
+
+- Workspaces take turns for processing. A workspace that sends hundreds of files at once waits for itself and doesn't hold up the others.
+- Titles can be created, changed, published or deleted 60 times a minute.
+
+**For self-hosters**
+
+- `Features:publishing` set to `false` also stops comments, game jam entries and collections that others can see, so that it
+  is one switch for everything new.
 - **Source code** in the footer leads to the source of exactly the release that runs. If you host Ayrport with changed code, set
   `Links:source` to yours ([settings](docs/shared-settings.md)).
 - [TRADEMARKS.md](TRADEMARKS.md) says how the names and logos may be used.
