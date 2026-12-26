@@ -26,7 +26,7 @@ expect_status() {
   echo "ok    $what"
 }
 
-expect_status "/health/ready" 200 "$base/health/ready"
+expect_status "the API's own checks aren't public" 404 "$base/health/ready"
 
 request -f "$base/api/config" >"$work/config.json"
 if ! jq -e '(.signIn.authority | length > 0) and .signIn.clientId == "ayrport"

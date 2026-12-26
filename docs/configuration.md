@@ -245,8 +245,7 @@ The backend serves `/health/live` (the process is up, without touching the
 database) and `/health/ready` (the database answers). API readiness also waits for the initial load of deleted subjects.
 The processing worker exposes only these probe routes. The frontend's nginx serves `/health`.
 None of them is routed by the chart's Ingress or HTTPRoute; probes reach the
-pods directly. The frontend proxies `/health/*` to the backend only when it
-proxies `/api` (compose).
+pods directly. The web app answers 404 for `/health/*`.
 
 ## Frontend container
 
@@ -260,7 +259,7 @@ The nginx image serves the SPA with a strict Content-Security-Policy
 
 | Env var | Helm | Notes |
 |---|---|---|
-| `API_UPSTREAM` | `frontend.apiUpstream` (derived) | Backend URL for `/api/`, `/mcp`, OAuth discovery and `/health/`. Empty disables the proxy |
+| `API_UPSTREAM` | `frontend.apiUpstream` (derived) | Backend URL for `/api/`, `/mcp` and OAuth discovery. Empty disables the proxy |
 | `PAGE_HEAD_UPSTREAM` | the backend, or `frontend.apiUpstream` | Backend URL that nginx asks for [the head of a public page](contracts.md#public-pages), `/robots.txt` and `/sitemap.xml`. Empty means `API_UPSTREAM`'s |
 | `CSP_CONNECT_SRC` | derived, plus `frontend.csp.connectSrc` | The origin of `Accounts:Issuer`, where people sign in |
 | `CSP_GAME_SRC` | derived from `gameContent` | The game origins, `https://*.games.example.com`: the app frames games and fetches [shared libraries](#shared-libraries) there |

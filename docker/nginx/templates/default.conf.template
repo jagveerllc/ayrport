@@ -10,6 +10,9 @@ map $http_upgrade $ayrport_connection_upgrade {
 # NGINX_LOCAL_RESOLVERS are substituted (see NGINX_ENVSUBST_FILTER in the
 # Dockerfile); every other $name below is an nginx variable.
 
+# What the access log says of a request (requests, in the servers below).
+include /etc/nginx/snippets/request-log.conf;
+
 # API_UPSTREAM reduced to scheme://host[:port]. Any path is dropped, because a
 # proxy_pass URL built from a variable replaces the request URI. Empty means
 # the /api/ proxy is disabled and those paths return 404.
@@ -70,6 +73,7 @@ server {
     server_name "~^(?:g-l[0-9a-f]{32}|shared)\.\Q${GAME_DELIVERY_ROOT_DOMAIN}\E$";
 
     server_tokens off;
+    access_log /var/log/nginx/access.log requests;
     absolute_redirect off;
 
     resolver ${NGINX_LOCAL_RESOLVERS} valid=10s;
@@ -89,6 +93,7 @@ server {
     index index.html;
 
     server_tokens off;
+    access_log /var/log/nginx/access.log requests;
     absolute_redirect off;
 
     # Some identity providers issue large access tokens, which can push the
@@ -117,9 +122,8 @@ server {
     }
 
     # Backend routes when API_UPSTREAM is set (compose, or Kubernetes without
-    # an Ingress/HTTPRoute). /health/ is proxied too so the stack can be
-    # checked through this port; the backend only reports statuses there. The
-    # chart routes the API, MCP and discovery to the backend.
+    # an Ingress/HTTPRoute). The chart routes the API, MCP and discovery to the
+    # backend.
     # Only the ZIP upload endpoints accept game packages. nginx's 257 MiB
     # limit leaves room above the API's 256 MiB body cap; the game media
     # upload's 17 MiB leaves room for its form around a 16 MiB image, and a
@@ -154,9 +158,9 @@ server {
         client_max_body_size 16m;
         include /etc/nginx/snippets/api-proxy.conf;
     }
+    # The API's own checks say which of its parts work: whoever runs the app asks the container or the pod itself.
     location ^~ /health/ {
-        access_log off;
-        include /etc/nginx/snippets/api-proxy.conf;
+        return 404;
     }
 
     include /etc/nginx/snippets/app-files.conf;

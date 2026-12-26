@@ -3,9 +3,5 @@
 useDefault = true
 
 [[allowlists]]
-description = "The name of a browser storage entry"
-regexes = ['''^xygnal\.campaign\.v\d''']
-
-[[allowlists]]
 description = "The made-up token of a connected assistant in ConnectorTests.cs"
 regexes = ['''^jgmcp_fixture\d+$''']

@@ -41,7 +41,7 @@ timeout: 2700s
 steps:
   # The checks of the source files come before anything writes to the checkout.
   - id: scripts
-    name: gcr.io/cloud-builders/docker:20.10.24@sha256:0141d23845dcca94e67dad1edc3dab4feed7f880e55d10e5acf93545c5889fb0
+    name: gcr.io/cloud-builders/docker:29@sha256:d495d41c3986504a473c0dc0cc39c01139f62451b2b3112b6ff31fe11ae499d5
     entrypoint: bash
     args:
       - -c
@@ -141,14 +141,14 @@ steps:
 
   - id: chart
     waitFor: [scripts]
-    name: gcr.io/cloud-builders/docker:20.10.24@sha256:0141d23845dcca94e67dad1edc3dab4feed7f880e55d10e5acf93545c5889fb0
+    name: gcr.io/cloud-builders/docker:29@sha256:d495d41c3986504a473c0dc0cc39c01139f62451b2b3112b6ff31fe11ae499d5
     entrypoint: bash
     args: ["-c", ". cloudbuild/lib.sh && cb_check chart cb_charts"]
 
   # Loaded into the build's Docker as ayrport-<component>:local. The stack runs the API's image with the processor in it.
   - id: images
     waitFor: [scripts]
-    name: gcr.io/cloud-builders/docker:20.10.24@sha256:0141d23845dcca94e67dad1edc3dab4feed7f880e55d10e5acf93545c5889fb0
+    name: gcr.io/cloud-builders/docker:29@sha256:d495d41c3986504a473c0dc0cc39c01139f62451b2b3112b6ff31fe11ae499d5
     entrypoint: bash
     args:
       - -c
@@ -164,7 +164,7 @@ steps:
   # the frontend step installed. The browser finds *.localhost by itself; the tests' own requests need the hosts file.
   - id: stack
     waitFor: [images, browser]
-    name: gcr.io/cloud-builders/docker:20.10.24@sha256:0141d23845dcca94e67dad1edc3dab4feed7f880e55d10e5acf93545c5889fb0
+    name: gcr.io/cloud-builders/docker:29@sha256:d495d41c3986504a473c0dc0cc39c01139f62451b2b3112b6ff31fe11ae499d5
     entrypoint: bash
     env:
       - COMPOSE_PROJECT_NAME=ayrport-ci
@@ -196,7 +196,7 @@ steps:
   # Test results, whatever the checks found.
   - id: reports
     waitFor: [backend, frontend, sdk, browser, chart, stack]
-    name: gcr.io/cloud-builders/docker:20.10.24@sha256:0141d23845dcca94e67dad1edc3dab4feed7f880e55d10e5acf93545c5889fb0
+    name: gcr.io/cloud-builders/docker:29@sha256:d495d41c3986504a473c0dc0cc39c01139f62451b2b3112b6ff31fe11ae499d5
     entrypoint: bash
     args:
       - -c
@@ -206,6 +206,6 @@ steps:
         cb_upload_reports test/e2e/playwright-report
 
   - id: ci-verified
-    name: gcr.io/cloud-builders/docker:20.10.24@sha256:0141d23845dcca94e67dad1edc3dab4feed7f880e55d10e5acf93545c5889fb0
+    name: gcr.io/cloud-builders/docker:29@sha256:d495d41c3986504a473c0dc0cc39c01139f62451b2b3112b6ff31fe11ae499d5
     entrypoint: bash
     args: ["-c", ". cloudbuild/lib.sh && cb_verify_ci lint secrets backend frontend sdk browser chart images stack"]

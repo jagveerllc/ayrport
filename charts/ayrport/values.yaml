@@ -345,7 +345,7 @@ frontend:
       memory: 64Mi
     limits:
       memory: 128Mi
-  # Backend URL nginx proxies /api/ and /health/ to. When empty, the chart
+  # Backend URL nginx proxies /api/ to. When empty, the chart
   # points it at the backend Service if neither ingress nor httpRoute is
   # enabled (so `kubectl port-forward` to the frontend works), and disables
   # the proxy otherwise, because the Ingress/HTTPRoute routes /api.
@@ -356,6 +356,8 @@ frontend:
   csp:
     connectSrc: []
     frameSrc: []
+    # Where profile pictures come from, such as https://images.example.org, when it isn't the app itself.
+    imgSrc: []
     scriptSrc: []
   podAnnotations: {}
   podLabels: {}
@@ -542,7 +544,8 @@ networkPolicy:
   enabled: true
   # Peers allowed to reach the API and the frontend, e.g. the ingress
   # controller's namespace or the load balancer's ranges. Empty allows all
-  # sources on the app port.
+  # sources on the app port, but the API is open to them only if an Ingress or
+  # HTTPRoute is on: otherwise only the frontend asks it.
   ingressFrom: []
   # Let the API reach every address but the cloud's metadata server, and the
   # worker HTTPS and the DB port there (sign-in keys, Accounts, object

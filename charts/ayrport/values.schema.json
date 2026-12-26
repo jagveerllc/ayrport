@@ -943,6 +943,13 @@
                 "pattern": "^\\S+$"
               }
             },
+            "imgSrc": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^\\S+$"
+              }
+            },
             "scriptSrc": {
               "type": "array",
               "items": {
