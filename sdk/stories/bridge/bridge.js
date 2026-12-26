@@ -37,8 +37,7 @@
   function trustedOrigin(origin) {
     try {
       const url = new URL(origin);
-      const loopback = ['localhost', '127.0.0.1', '[::1]', 'lvh.me'].includes(url.hostname) ||
-        url.hostname.endsWith('.localhost') || url.hostname.endsWith('.lvh.me');
+      const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) || url.hostname.endsWith('.localhost');
       return url.origin === origin &&
         (url.protocol === 'https:' || (url.protocol === 'http:' && loopback));
     } catch {

@@ -53,7 +53,7 @@
     if (window.parent === window || typeof origin !== 'string' || typeof nonce !== 'string') return false;
     try {
       const url = new URL(origin);
-      const local = ['localhost', '127.0.0.1', '[::1]', 'lvh.me'].includes(url.hostname) || url.hostname.endsWith('.localhost') || url.hostname.endsWith('.lvh.me');
+      const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) || url.hostname.endsWith('.localhost');
       return url.origin === origin && (url.protocol === 'https:' || (url.protocol === 'http:' && local)) &&
         /^[A-Za-z0-9_-]{16,128}$/.test(nonce);
     } catch { return false; }

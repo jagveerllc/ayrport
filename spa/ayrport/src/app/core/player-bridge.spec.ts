@@ -133,18 +133,14 @@ describe('player launch URL', () => {
     ).toThrow();
   });
 
-  it('accepts local same-site lvh.me subdomains while rejecting lookalikes', () => {
-    const localLaunch = {
-      ...launch,
-      embedUrl: 'http://g-c395cf47.games.lvh.me:5084/__launch#ticket=opaque-ticket',
-      contentOrigin: 'http://g-c395cf47.games.lvh.me:5084',
-    };
-    expect(prepareEmbedUrl(localLaunch, 'http://app.lvh.me:4200').origin).toBe(
-      localLaunch.contentOrigin
-    );
+  it('refuses plain HTTP on a public domain that answers with this computer', () => {
     expect(() =>
       prepareEmbedUrl(
-        { ...localLaunch, contentOrigin: 'http://g-c395cf47.games.lvh.me.evil.test:5084' },
+        {
+          ...launch,
+          embedUrl: 'http://g-c395cf47.games.lvh.me:5084/__launch#ticket=opaque-ticket',
+          contentOrigin: 'http://g-c395cf47.games.lvh.me:5084',
+        },
         'http://app.lvh.me:4200'
       )
     ).toThrow();
