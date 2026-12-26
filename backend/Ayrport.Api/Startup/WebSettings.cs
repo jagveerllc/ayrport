@@ -1,0 +1,46 @@
+using Ayrport.Api.Delivery;
+using Ayrport.Api.Storage;
+using Ayrport.Application.Publishing;
+using Jagveer.Platform.Contracts;
+using Jagveer.Platform.Runtime;
+using Microsoft.Extensions.Options;
+
+namespace Ayrport.Api.Startup;
+
+/// <summary>Ayrport's own part of <c>GET /api/config</c>. Anyone can read it.</summary>
+/// <param name="Catalog">What people can do here with each kind of title, and the labels that sort it.</param>
+/// <param name="StoryExcerpts">Whether a story's page shows how it starts.</param>
+/// <param name="GameLibraries">Addresses of public files that most games start with, such as their engine.</param>
+public sealed record WebSettings(CatalogKinds Catalog, bool StoryExcerpts, IReadOnlyList<string> GameLibraries)
+{
+    /// <summary>The features as the web app shows them. Assistants work with games, so without games nobody is asked to connect one.</summary>
+    public static InstanceConfiguration Shown(InstanceConfiguration instance, CatalogOptions catalog) =>
+        catalog.Enabled(PublicationKinds.Game) ? instance : instance with
+        {
+            Features = instance.Features.ToDictionary(feature => feature.Key, feature => feature.Value && feature.Key != "connectors")
+        };
+
+    public static WebSettings Read(IServiceProvider services)
+    {
+        var instance = services.GetRequiredService<InstanceConfiguration>();
+        var catalog = services.GetRequiredService<CatalogOptions>();
+        var stories = services.GetRequiredService<StoryOptions>();
+        var uploads = instance.Enabled("processing") &&
+            services.GetRequiredService<IOptions<ProcessingOptions>>().Value.PublishingAvailable;
+
+        var readable = Kinds(kind => instance.Enabled("delivery") && (kind != "story" || stories.Reading));
+        return new WebSettings(
+            new CatalogKinds(catalog.EnabledKinds, readable,
+                [.. readable.Where(kind => instance.Enabled("discovery") && catalog.Discoverable(kind, stories))],
+                // A poem is written here, so it needs no processor.
+                Kinds(kind => instance.Enabled("publishing") && (kind == "poem" || uploads && (kind != "story" || stories.Uploads))),
+                catalog.EnabledKinds.ToDictionary(kind => kind, catalog.Labels.Of)),
+            readable.Contains("story") && stories.Excerpts,
+            readable.Contains("game") ? services.GetRequiredService<GameDeliverySettings>().LibrariesAhead : []);
+
+        string[] Kinds(Func<string, bool> can) => [.. catalog.EnabledKinds.Where(can)];
+    }
+}
+
+public sealed record CatalogKinds(string[] EnabledKinds, string[] Readable, string[] Discoverable, string[] Publishable,
+    IReadOnlyDictionary<string, IReadOnlyList<LabelType>> Labels);

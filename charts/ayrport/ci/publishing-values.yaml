@@ -1,0 +1,47 @@
+# Publishing and playing: processor Jobs in a namespace of their own, private buckets, games on a domain of their own behind
+# their own listener, labels, people who can open hidden titles, and a retention policy.
+serviceAccount:
+  name: ayrport-api
+config:
+  storage:
+    mode: gcs
+    uploadBucket: example-uploads
+    releaseBucket: example-releases
+  processing:
+    mode: job
+    runtimeClassName: gvisor
+  catalog:
+    labels:
+      story:
+        - key: story-type
+          name: Story type
+          names: { de: Art der Geschichte }
+          values:
+            - { key: historical-fiction, name: Historical fiction, names: { de: Historische Romane } }
+            - { key: documentaries, name: Documentaries, aliases: [Nonfiction] }
+        - { key: audience-participation, name: Audience participation, boolean: true }
+  operator:
+    subjects: [5d1f6a3c-8b8e-4c2f-9a57-3f0c2e9b7a01]
+  retention:
+    lapsedPublishingDays: 90
+    hiddenGamesDays: 365
+    inactiveReleasesDays: 180
+processingWorker:
+  enabled: true
+  serviceAccount:
+    name: ayrport-processing-worker
+    annotations:
+      example.org/workload-identity: ayrport
+processor:
+  enabled: true
+  image: registry.example.org/ayrport-processor@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+  serviceAccount:
+    namespace: ayrport-process
+    name: ayrport-processor
+gameContent:
+  enabled: true
+  rootDomain: games.example.net
+  parentRefs:
+    - { name: shared-gateway, namespace: gateway-system, sectionName: games-wildcard }
+networkPolicy:
+  kubernetesApiPort: 6443

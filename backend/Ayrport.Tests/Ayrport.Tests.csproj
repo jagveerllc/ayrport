@@ -1,0 +1,31 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" Version="6.0.4" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.2" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" Version="10.0.16" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.16" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <None Include="../../test/fixtures/package-validation.json" Link="package-validation.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Ayrport.Application\Ayrport.Application.csproj" />
+    <ProjectReference Include="..\Ayrport.Api\Ayrport.Api.csproj" />
+    <ProjectReference Include="..\Ayrport.Infrastructure\Ayrport.Infrastructure.csproj" />
+    <ProjectReference Include="..\Ayrport.Processor\Ayrport.Processor.csproj" />
+  </ItemGroup>
+
+</Project>

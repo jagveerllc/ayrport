@@ -1,0 +1,70 @@
+<app-dialog
+  [heading]="slug() ? 'New revision' : 'New gamelet'"
+  detail="Private draft"
+  [busy]="busy()"
+  (closed)="cancel()"
+>
+  <form class="flex min-h-0 flex-col" (ngSubmit)="submit()">
+    <div class="dialog-body min-h-0 space-y-4 overscroll-contain">
+      <p class="text-sm text-fg-2">
+        Choose a challenge declared in the active game build. To edit its details, update
+        <code>ayrport-game.json</code> and activate a new build.
+      </p>
+      @if (entry(); as gamelet) {
+        @if (slug()) {
+          <p class="text-sm wrap-anywhere">
+            This draft uses the existing slot for <code>{{ slug() }}</code>. Saving leaves the
+            current publication unchanged.
+          </p>
+        } @else {
+          <label class="label" for="gamelet-entry">Gamelet in this release</label>
+          <select
+            id="gamelet-entry"
+            name="entry"
+            class="select min-h-11"
+            [ngModel]="gamelet.slug"
+            (ngModelChange)="selected.set($event)"
+            [disabled]="busy()"
+          >
+            @for (row of declarations(); track row.slug) {
+              <option [value]="row.slug">{{ row.title }} · {{ row.slug }}</option>
+            }
+          </select>
+        }
+        <section class="space-y-2 box p-4 text-sm wrap-anywhere">
+          <h3 class="text-base font-semibold">{{ gamelet.title }}</h3>
+          <p>{{ gamelet.objective }}</p>
+          <p class="text-fg-2">{{ gamelet.durationSeconds }} seconds</p>
+          @if (award()) {
+            <p id="gamelet-award">First win unlocks {{ award() }}</p>
+          }
+        </section>
+      }
+    </div>
+    <footer class="dialog-footer">
+      @if (error()) {
+        <p class="w-full text-sm text-danger-fg" role="alert">{{ error() }}</p>
+      }
+      <button type="button" class="btn btn-ghost min-h-11" [disabled]="busy()" (click)="cancel()">
+        Cancel
+      </button>
+      <button
+        type="submit"
+        class="btn btn-primary min-h-11"
+        [disabled]="busy() || !entry() || !canSave()"
+      >
+        {{ busy() ? 'Saving…' : 'Save draft' }}
+      </button>
+    </footer>
+  </form>
+</app-dialog>
+@if (confirmDiscard()) {
+  <app-confirm-dialog
+    title="Discard gamelet edits?"
+    message="The selected gamelet won’t be saved."
+    confirmLabel="Discard edits"
+    cancelLabel="Keep editing"
+    (confirmed)="dismissed.emit()"
+    (cancelled)="confirmDiscard.set(false)"
+  />
+}

@@ -1,0 +1,8 @@
+# Catalog load tests only (test/load/README.md), on top of compose.yaml and test/e2e/compose.e2e.yaml.
+services:
+  backend:
+    # The API's own port on 127.0.0.1, so the load tool reaches it without nginx. nginx appends the peer it sees to
+    # X-Forwarded-For, which would make every simulated visitor one; the backend trusts the Docker networks
+    # (ForwardedHeaders:KnownNetworks), so the tool's own X-Forwarded-For spreads requests over many visitors.
+    ports:
+      - "127.0.0.1:${LOAD_API_PORT:-8082}:8080"

@@ -1,0 +1,6 @@
+{
+  "schemaVersion": 2,
+  "runtime": "web",
+  "entrypoint": "index.html",
+  "engine": "vanilla-js"
+}

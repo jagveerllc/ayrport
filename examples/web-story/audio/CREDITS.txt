@@ -1,0 +1,23 @@
+The Lights on Wren Hill — sound notes
+
+This private pilot uses a synthetic English narrator. The four scenes were
+rendered locally with Kokoro-82M v1.0, using 60% bm_george and 40% bm_fable
+at speed 0.80. No live voice service or model is required to play the story.
+
+Hexgrad publishes the model and voice styles under Apache-2.0.
+https://huggingface.co/hexgrad/Kokoro-82M
+https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md
+https://www.apache.org/licenses/LICENSE-2.0
+
+Rendering used kokoro-onnx 0.6.1 and its model-files-v1.0 release
+(kokoro-v1.0.onnx, voices-v1.0.bin).
+https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.0
+
+The score and effects were created for this story. Bowed-string tones,
+glass harmonics, surf, rain, paper and a sleeve brushing the window were
+synthesized from oscillators and filtered noise. No sample library or
+prerecorded music was used. The story text is the transcript. The sound
+design adds atmosphere and contains no separate clues.
+
+The original script and mixes are included under the Apache License 2.0.
+The model, voice styles and synthesis tools are not redistributed.

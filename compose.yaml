@@ -1,0 +1,148 @@
+# Ayrport with docker compose: PostgreSQL, the API (with the local package processor) and the web app.
+#
+#   cp .env.example .env          # then fill in the address of your Accounts installation
+#   docker compose up --build     # http://app.ayrport.localhost:8080
+#
+# People, Teams and plans live in Accounts, so the backend needs a running one (docs/self-hosting.md). For local
+# development, start only the database: docker compose up -d --wait postgres (CONTRIBUTING.md).
+#
+# Games are served from their own origins, http://g-l<launch id>.games.ayrport.localhost:8080,
+# through the web app's port. Use Chrome, Edge or another Chromium browser: they
+# resolve every *.localhost name to this machine and treat it as a secure context,
+# which game origins over plain HTTP rely on. Ayrport accepts local storage, the
+# local processor and HTTP game origins only with
+# ASPNETCORE_ENVIRONMENT=Development, so this stack is for one machine.
+
+name: ayrport
+
+x-backend-image: &backend-image
+  image: ayrport-backend:local
+  build:
+    context: .
+    dockerfile: docker/backend.Dockerfile
+    target: local
+    args:
+      VERSION: ${AYRPORT_BUILD_VERSION:-0.0.0-dev}
+  pull_policy: build
+
+# Settings the backend reads. Every key is documented in docs/configuration.md.
+x-backend-environment: &backend-environment
+  ASPNETCORE_ENVIRONMENT: Development
+  # Accounts, which signs people in and knows their workspaces and plans.
+  Accounts__Url: ${ACCOUNTS_URL:-}
+  Accounts__ApiUrl: ${ACCOUNTS_API_URL:-}
+  Accounts__Issuer: ${ACCOUNTS_ISSUER:-}
+  Accounts__MetadataAddress: ${ACCOUNTS_METADATA_ADDRESS:-}
+  Accounts__ClientSecret: ${ACCOUNTS_CLIENT_SECRET:-}
+  # Stories, one part at a time. Games need no setting.
+  Stories__Reading: "${STORIES_READING:-false}"
+  Stories__Uploads: "${STORIES_UPLOADS:-false}"
+  Stories__Discovery: "${STORIES_DISCOVERY:-false}"
+  Stories__Excerpts: "${STORIES_EXCERPTS:-false}"
+  Stories__DisableWarmup: "${STORIES_DISABLE_WARMUP:-false}"
+  # The URL the browser opens. It is also the only origin allowed to frame
+  # games (GameDelivery:AppOrigin), so open the app at exactly this address.
+  App__PublicUrl: http://${APP_HOST:-app.ayrport.localhost}:${HTTP_PORT:-8080}
+  Database__Host: postgres
+  Database__Port: "5432"
+  Database__Name: ${POSTGRES_DB:-ayrport}
+  Database__Username: ${POSTGRES_USER:-ayrport}
+  Database__Password: ${POSTGRES_PASSWORD:-ayrport}
+  Database__SslMode: Disable
+  Database__MaxPoolSize: ${DATABASE_MAX_POOL_SIZE:-20}
+  Database__Migrate: startup
+  # Uploaded ZIPs and validated releases on the game-data volume, checked by
+  # the processor in a child process with an empty environment.
+  Storage__Mode: local
+  Storage__Root: /app/data
+  Processing__Mode: local
+  # Each launch gets its own origin, g-l<launch id>.<RootDomain>:<Port>, which
+  # the frontend's nginx sends to the backend.
+  GameDelivery__Enabled: "true"
+  GameDelivery__RootDomain: ${GAME_ROOT_DOMAIN:-games.ayrport.localhost}
+  GameDelivery__Scheme: http
+  GameDelivery__Port: ${HTTP_PORT:-8080}
+  GameDelivery__AppOrigin: http://${APP_HOST:-app.ayrport.localhost}:${HTTP_PORT:-8080}
+  # The backend publishes no ports, so only containers on the compose network
+  # (the frontend's nginx) reach it; trust their X-Forwarded-* headers. nginx
+  # appends the client to X-Forwarded-For, and one hop is read.
+  ForwardedHeaders__KnownNetworks__0: 172.16.0.0/12
+  ForwardedHeaders__KnownNetworks__1: 192.168.0.0/16
+  ForwardedHeaders__KnownNetworks__2: 10.0.0.0/8
+
+services:
+  postgres:
+    image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-ayrport}
+      POSTGRES_USER: ${POSTGRES_USER:-ayrport}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ayrport}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    ports:
+      # Published for `dotnet run` during development. Localhost only.
+      - "${BIND_ADDRESS:-127.0.0.1}:${POSTGRES_PORT:-5436}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  # The API, the local processor and the background workers. Applies database
+  # migrations on startup. Its port isn't published: the frontend proxies /api,
+  # /health and the game origins to it.
+  backend:
+    <<: *backend-image
+    restart: unless-stopped
+    environment:
+      <<: *backend-environment
+    volumes:
+      - game-data:/app/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "dotnet", "Ayrport.Api.dll", "--healthcheck", "ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 120s
+      start_interval: 2s
+
+  # Web app. Proxies /api/ and /health/ to the backend, and every game origin.
+  frontend:
+    image: ayrport-frontend:local
+    build:
+      context: .
+      dockerfile: docker/frontend.Dockerfile
+      secrets: [npmrc]
+      args:
+        VERSION: ${AYRPORT_BUILD_VERSION:-0.0.0-dev}
+    pull_policy: build
+    restart: unless-stopped
+    environment:
+      API_UPSTREAM: http://backend:8080
+      GAME_DELIVERY_ROOT_DOMAIN: ${GAME_ROOT_DOMAIN:-games.ayrport.localhost}
+      # What the browser may call besides the app: sign-in and the account center.
+      CSP_IMG_SRC: ${CSP_IMG_SRC:-}
+      CSP_CONNECT_SRC: ${ACCOUNTS_ISSUER:-}/
+      # The player frames games from their own origins.
+      CSP_GAME_SRC: http://*.${GAME_ROOT_DOMAIN:-games.ayrport.localhost}:${HTTP_PORT:-8080}
+      CSP_SCRIPT_SRC: ""
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${HTTP_PORT:-8080}:8080"
+    depends_on:
+      backend:
+        condition: service_started
+
+volumes:
+  postgres-data:
+  game-data:
+
+# The frontend build's login for the private registry of the shared packages: run
+# python3 -I cloudbuild/packages.py, then build with NPMRC=$HOME/.npmrc.
+secrets:
+  npmrc:
+    file: ${NPMRC:-/dev/null}

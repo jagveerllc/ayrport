@@ -1,0 +1,56 @@
+{
+  "formatVersion": 1,
+  "format": "motion-comic",
+  "id": "the-late-edition",
+  "title": "The Late Edition",
+  "language": "en",
+  "start": "rooftops",
+  "scenes": [
+    {
+      "id": "rooftops",
+      "title": "The delivery",
+      "text": [
+        "An hour past midnight. I heard the morning paper hit the roof."
+      ],
+      "paragraphIds": [
+        "rooftops-1"
+      ],
+      "description": "A rolled paper in flight above sharp buildings under an orange moon.",
+      "image": "art/sky.svg",
+      "durationSeconds": 7,
+      "motion": "rise",
+      "captions": [
+        "A whistle. A soft thud."
+      ],
+      "next": "print"
+    },
+    {
+      "id": "print",
+      "title": "Tomorrow’s news",
+      "text": [
+        "That was my face on the front page. The photograph was taken from the moon."
+      ],
+      "paragraphIds": [
+        "print-1"
+      ],
+      "description": "The paper unfolds to reveal a tiny silhouette on the roof.",
+      "image": "art/news.svg",
+      "durationSeconds": 9,
+      "motion": "drift",
+      "captions": [
+        "Pages flutter in the wind."
+      ]
+    }
+  ],
+  "excerpts": [
+    {
+      "slug": "rooftops",
+      "title": "The delivery",
+      "scenes": [
+        "rooftops"
+      ],
+      "durationSeconds": 7,
+      "routeId": "print"
+    }
+  ]
+}

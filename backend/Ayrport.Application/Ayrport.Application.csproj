@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Ayrport.Domain\Ayrport.Domain.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Ayrport.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="MediatR" Version="12.5.0" />
+    <PackageReference Include="FluentValidation" Version="11.12.0" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Extensions.Options" Version="10.0.16" />
+    <!-- The rules for text, which the processor needs too. -->
+    <PackageReference Include="Jagveer.Platform.Contracts" Version="[0.1.0-rc.37]" />
+    <!-- Private: the processor reads packages with this project's rules, on the plain .NET runtime. It needs neither
+         ASP.NET Core nor the connection to Accounts. -->
+    <PackageReference Include="Jagveer.Platform.Runtime" Version="[0.1.0-rc.37]" PrivateAssets="all" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+</Project>

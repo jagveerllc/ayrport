@@ -1,0 +1,66 @@
+# Ayrport with the shared packages' stand-in for Accounts, for tests only (README.md). It comes with the web app's
+# packages, so run `npm ci` in spa/ayrport first:
+#
+#   test/e2e/run.sh                                                                 # starts it, runs the specs, stops it
+#   docker compose -f compose.yaml -f test/e2e/compose.e2e.yaml up --build --wait   # only starts it
+#
+# Images have names of their own, so a test stack never replaces the ayrport-*:local images another stack on the same
+# machine runs (E2E_IMAGE_PREFIX, ayrport-e2e by default, keeps two test stacks apart too).
+
+services:
+  accounts:
+    image: node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400
+    command: ["node", "/accounts/server.mjs"]
+    environment:
+      APP: ayrport
+      PUBLIC_URL: http://localhost:${ACCOUNTS_PORT:-8081}
+      FEATURES: publish_games
+      LIMITS: '{"games": null, "published_games": null, "upload_bytes_mb": null, "retained_bytes_mb": null, "monthly_delivery_mb": null, "members": null}'
+    volumes:
+      - ./spa/ayrport/node_modules/@jagveer/platform/test-accounts:/accounts:ro
+    ports:
+      - "127.0.0.1:${ACCOUNTS_PORT:-8081}:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/test/health"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  backend:
+    image: ${E2E_IMAGE_PREFIX:-ayrport-e2e}-backend:local
+    volumes:
+      # The labels that sort each kind of title (specs/stack/labels.spec.ts; docs/labels.md).
+      - ./examples/labels.json:/app/config/appsettings.extra.json:ro
+    environment:
+      Accounts__Url: http://localhost:${ACCOUNTS_PORT:-8081}
+      Accounts__ApiUrl: http://accounts:8080
+      Accounts__Issuer: http://localhost:${ACCOUNTS_PORT:-8081}
+      Accounts__MetadataAddress: http://accounts:8080/.well-known/openid-configuration
+      Accounts__ClientSecret: test-only
+      # Every kind of title (specs/stack/accessibility.spec.ts).
+      Catalog__EnabledKinds__0: game
+      Catalog__EnabledKinds__1: story
+      Catalog__EnabledKinds__2: poem
+      Catalog__EnabledKinds__3: image
+      Catalog__EnabledKinds__4: track
+      # Stories can be written, uploaded and read (specs/stack/stories.spec.ts).
+      Stories__Uploads: "true"
+      Stories__Reading: "true"
+      # Home, with stories beside the games.
+      Stories__Discovery: "true"
+      # The person demo, who may open what a moderator hid and chooses the featured titles.
+      Operator__Subjects__0: sub-demo
+      # A retention policy, with periods long enough that nothing is due during a run, so the studio shows its notice
+      # and the retention worker runs (specs/stack/retention.spec.ts; docs/configuration.md#retention).
+      Retention__LapsedPublishingDays: "30"
+      Retention__HiddenGamesDays: "30"
+      Retention__InactiveReleasesDays: "30"
+      Retention__OrphanedUploadsDays: "30"
+    depends_on:
+      accounts:
+        condition: service_healthy
+
+  frontend:
+    image: ${E2E_IMAGE_PREFIX:-ayrport-e2e}-frontend:local
+    environment:
+      CSP_CONNECT_SRC: http://localhost:${ACCOUNTS_PORT:-8081}

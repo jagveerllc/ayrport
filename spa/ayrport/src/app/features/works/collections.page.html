@@ -1,0 +1,251 @@
+<section class="page wrap-anywhere">
+  @if (current(); as c) {
+    <a class="back" routerLink="/collections" (click)="current.set(null)" i18n>Collections</a>
+  }
+  @if (status() || library.error()) {
+    <p class="mb-5 font-semibold" role="status">{{ status() || library.error() }}</p>
+  }
+  @if (failure(); as reason) {
+    <app-load-error
+      message="Could not load this page."
+      i18n-message
+      [detail]="reason"
+      (retry)="retry()"
+    />
+  }
+  @if (current(); as c) {
+    @if (editing()) {
+      <header class="mast">
+        <h1 class="heavy giant">
+          @if (c.revision) {
+            <ng-container i18n>Edit collection</ng-container>
+          } @else {
+            <ng-container i18n>New collection</ng-container>
+          }
+        </h1>
+      </header>
+      <div class="mb-10 grid max-w-3xl gap-5">
+        <label class="label"
+          ><ng-container i18n>Title</ng-container
+          ><input class="input mt-1.5 w-full font-normal" [(ngModel)]="c.title" maxlength="120"
+        /></label>
+        <label class="label"
+          ><ng-container i18n>Introduction</ng-container
+          ><textarea
+            class="input mt-1.5 min-h-28 w-full font-normal"
+            [(ngModel)]="c.introduction"
+            maxlength="1500"
+          ></textarea>
+        </label>
+        <label class="label"
+          ><ng-container i18n>Who can see this collection?</ng-container>
+          <select class="select mt-1.5 w-full font-normal" [(ngModel)]="c.visibility">
+            @for (option of audiences; track option.key) {
+              <option [value]="option.key">{{ option.label }}</option>
+            }
+          </select>
+        </label>
+      </div>
+      <ul class="rows max-w-3xl">
+        @for (item of c.items; track item.work.id) {
+          <li>
+            <app-work-cover class="entry-cover" [card]="item.work" />
+            <div class="min-w-0 flex-1">
+              <h2 class="rows-name">{{ item.work.title }}</h2>
+              <p class="rows-text">{{ kindName(item.work.kind) }}</p>
+              <input
+                class="input mt-2 w-full"
+                aria-label="Curator note"
+                i18n-aria-label
+                placeholder="Curator note"
+                i18n-placeholder
+                [(ngModel)]="item.note"
+                maxlength="500"
+              />
+              <div class="mt-2 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  class="btn btn-secondary btn-sm"
+                  [disabled]="$first"
+                  (click)="move($index, $index - 1)"
+                  i18n
+                >
+                  Move up
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-secondary btn-sm"
+                  [disabled]="$last"
+                  (click)="move($index, $index + 1)"
+                  i18n
+                >
+                  Move down
+                </button>
+                @if (item.work.coverUrl) {
+                  <button
+                    type="button"
+                    class="btn btn-secondary btn-sm"
+                    (click)="c.coverId = item.work.id"
+                  >
+                    @if (c.coverId === item.work.id) {
+                      <ng-container i18n>Cover</ng-container>
+                    } @else {
+                      <ng-container i18n>Set cover</ng-container>
+                    }
+                  </button>
+                }
+                <button
+                  type="button"
+                  class="btn btn-secondary btn-sm"
+                  (click)="move($index, -1)"
+                  i18n
+                >
+                  Remove
+                </button>
+              </div>
+            </div>
+          </li>
+        }
+      </ul>
+      @if (!c.items.length) {
+        <p class="text-fg-2" i18n>No works to show yet.</p>
+      }
+      <h2 class="section-title mt-10 mb-4" i18n>Choose from your saved works</h2>
+      <div class="flex flex-wrap gap-2">
+        @for (card of library.saved(); track card.id) {
+          <button type="button" class="chip" (click)="add(card)">+ {{ card.title }}</button>
+        } @empty {
+          <a class="link" routerLink="/works" i18n>Discover works to save</a>
+        }
+      </div>
+      <div class="mt-10 flex flex-wrap gap-2">
+        <button
+          type="button"
+          class="btn btn-primary"
+          [disabled]="busy() || !c.title.trim()"
+          (click)="save(c)"
+          i18n
+        >
+          Save collection
+        </button>
+        <button
+          type="button"
+          class="btn btn-secondary"
+          (click)="open(c.revision ? c.id : null, null)"
+          i18n
+        >
+          Cancel
+        </button>
+        @if (c.revision) {
+          <button type="button" class="btn btn-ghost" (click)="remove(c)" i18n>Delete</button>
+        }
+      </div>
+    } @else {
+      @if (c.hidden) {
+        <app-hidden-notice i18n>Nobody else can see this collection.</app-hidden-notice>
+      }
+      <header class="mast">
+        <div class="min-w-0 flex-1 max-w-4xl">
+          <h1 class="heavy giant" [appTitleName]="c.title">{{ c.title }}</h1>
+          @if (c.introduction) {
+            <p class="title-lead mt-5 whitespace-pre-wrap">{{ c.introduction }}</p>
+          }
+          <p class="mt-3 flex flex-wrap items-center gap-x-4 text-fg-3">
+            {{ audience(c) }}
+            @if (c.maker; as maker) {
+              <app-profile-name data-testid="collection-maker" [profile]="maker" />
+            }
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          @if (c.visibility !== 'private') {
+            <app-share-round [title]="c.title" [url]="'/collections/' + c.id" />
+          }
+          @if (c.mine) {
+            <button type="button" class="btn btn-secondary" (click)="editing.set(true)" i18n>
+              Edit collection
+            </button>
+          }
+        </div>
+      </header>
+      <h2 class="sr-only" i18n>All works</h2>
+      <div class="tiles">
+        @for (item of c.items; track item.work.id) {
+          <app-work-card [card]="item.work" [mixed]="true" [note]="item.note" />
+        }
+      </div>
+      @if (!c.items.length) {
+        <p class="text-fg-2" i18n>No works to show yet.</p>
+      }
+      @if (!c.mine) {
+        <app-report-button
+          class="mt-12 block"
+          heading="Report this collection"
+          i18n-heading
+          kind="collection"
+          [itemId]="c.id"
+        />
+      }
+    }
+  } @else {
+    <header class="mast">
+      <h1 class="heavy giant" i18n>Collections</h1>
+      @if (library.auth.userId()) {
+        <button type="button" class="btn btn-primary" (click)="create()" i18n>
+          New collection
+        </button>
+      } @else {
+        <button type="button" class="btn btn-secondary" (click)="library.auth.login()" i18n>
+          Sign in to curate
+        </button>
+      }
+    </header>
+    @if (candidate(); as card) {
+      <p class="mb-5" i18n>
+        Choose a collection for <strong>{{ card.title }}</strong> or start a new one.
+      </p>
+    }
+    <ul class="rows">
+      @for (row of collections(); track row.id) {
+        @if (!candidate() || row.mine) {
+          <li>
+            <a
+              class="rows-link"
+              [routerLink]="['/collections', row.id]"
+              [queryParams]="{ add: candidate()?.id }"
+            >
+              <span class="rows-name">{{ row.title }}</span>
+              <span class="line-clamp-2">{{ row.introduction }}</span>
+              <span class="rows-text">{{ facts(row) }}</span>
+            </a>
+          </li>
+        }
+      } @empty {
+        <li class="text-fg-2" i18n>No collections yet.</li>
+      }
+    </ul>
+    <h2 class="section-title mt-13 mb-4.5" i18n>Saved works</h2>
+    @if (!library.auth.userId()) {
+      <p class="mb-4 text-fg-3" i18n>These bookmarks stay in this browser.</p>
+    } @else if (library.guest().length) {
+      <button
+        type="button"
+        class="btn btn-secondary mb-4"
+        (click)="library.import()"
+        [disabled]="library.busy()"
+        i18n
+      >
+        Import saves from this browser ({{ library.guest().length }})
+      </button>
+    }
+    @if (library.saved().length) {
+      <div class="tiles">
+        @for (card of library.saved(); track card.id) {
+          <app-work-card [card]="card" [mixed]="true" />
+        }
+      </div>
+    } @else {
+      <a class="btn btn-secondary" routerLink="/works" i18n>Discover works to save</a>
+    }
+  }
+</section>

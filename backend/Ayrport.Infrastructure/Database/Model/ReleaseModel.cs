@@ -1,0 +1,73 @@
+using Ayrport.Application.Publishing;
+using Microsoft.EntityFrameworkCore;
+
+namespace Ayrport.Infrastructure.Database;
+
+/// <summary>Uploads, works whose files are on their way, and the immutable releases made from them.</summary>
+internal static class ReleaseModel
+{
+    public static void Configure(ModelBuilder model)
+    {
+        model.Entity<GameUploadRecord>(b =>
+        {
+            b.ToTable("GameUploads");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Id).ValueGeneratedNever();
+            b.Property(x => x.WorkspaceId).HasMaxLength(64).IsRequired();
+            b.Property(x => x.CreatedBySubject).HasMaxLength(256).IsRequired();
+            b.Property(x => x.Status).HasConversion<string>().HasMaxLength(16).IsRequired();
+            b.Property(x => x.ArchiveSha256).HasMaxLength(64).IsRequired();
+            b.Property(x => x.ArchivePath).HasMaxLength(512).IsRequired();
+            b.Property(x => x.ErrorCode).HasMaxLength(64);
+            b.Property(x => x.Version).HasMaxLength(ReleaseDetails.MaxVersion);
+            b.HasOne<GameRecord>().WithMany().HasForeignKey(x => x.GameId).OnDelete(DeleteBehavior.Restrict);
+            b.HasIndex(x => new { x.Status, x.CreatedAt });
+            b.HasIndex(x => new { x.GameId, x.CreatedAt });
+            // What the person who uploaded them hears about.
+            b.HasIndex(x => new { x.CreatedBySubject, x.FinishedAt });
+            // The processing worker's sweep for uploads whose bucket objects outlived their result.
+            b.HasIndex(x => x.FinishedAt).HasFilter("\"ArtifactsDeletedAt\" IS NULL AND \"FinishedAt\" IS NOT NULL")
+                .HasDatabaseName("IX_GameUploads_ArtifactsPending");
+            b.Property(x => x.ReleaseCopiesPending).HasDefaultValue(false);
+            b.HasIndex(x => x.Id, "IX_GameUploads_ReleaseCopiesPending").HasFilter("\"ReleaseCopiesPending\"");
+        });
+        model.Entity<GameReleaseRecord>(b =>
+        {
+            b.Property(x => x.NativeBytes).HasDefaultValue(0L);
+            b.Property(x => x.StoryManifestJson).HasColumnType("jsonb");
+            b.ToTable("GameReleases");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Id).ValueGeneratedNever();
+            b.Property(x => x.Sha256).HasMaxLength(64).IsRequired();
+            b.Property(x => x.StorageKey).HasMaxLength(512).IsRequired();
+            b.Property(x => x.Version).HasMaxLength(ReleaseDetails.MaxVersion);
+            b.Property(x => x.Notes).HasMaxLength(ReleaseDetails.MaxNotes);
+            b.HasOne<GameRecord>().WithMany().HasForeignKey(x => x.GameId).OnDelete(DeleteBehavior.Cascade);
+            b.HasIndex(x => new { x.GameId, x.CreatedAt });
+            // The retention worker's inactive releases.
+            b.HasIndex(x => x.InactiveSince).HasFilter("\"IsValidated\" AND \"InactiveSince\" IS NOT NULL");
+        });
+        model.Entity<PendingWorkRecord>(b =>
+        {
+            b.ToTable("PendingWorks");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Id).ValueGeneratedNever();
+            b.Property(x => x.Subject).HasMaxLength(256).IsRequired();
+            b.Property(x => x.State).HasConversion<string>().HasMaxLength(16).IsRequired();
+            b.Property(x => x.LinkHash).HasMaxLength(64).IsRequired();
+            b.Property(x => x.Problem).HasMaxLength(500);
+            b.HasOne<GameRecord>().WithMany().HasForeignKey(x => x.GameId).OnDelete(DeleteBehavior.Cascade);
+            b.HasIndex(x => x.LinkHash).IsUnique();
+            b.HasIndex(x => new { x.CreatedAt, x.Id }).HasFilter("\"State\" = 'Checking'");
+            b.HasIndex(x => x.ExpiresAt);
+        });
+        model.Entity<ReleaseFileRecord>(b =>
+        {
+            b.ToTable("ReleaseFiles");
+            b.HasKey(x => new { x.ReleaseId, x.Path });
+            b.Property(x => x.Path).HasMaxLength(512).IsRequired();
+            b.Property(x => x.Sha256).HasMaxLength(64).IsRequired();
+            b.HasOne<GameReleaseRecord>().WithMany().HasForeignKey(x => x.ReleaseId).OnDelete(DeleteBehavior.Cascade);
+        });
+    }
+}

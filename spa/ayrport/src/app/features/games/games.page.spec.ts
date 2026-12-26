@@ -1,0 +1,482 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import {
+  ActivatedRoute,
+  convertToParamMap,
+  type Params,
+  provideRouter,
+  Router,
+} from '@angular/router';
+import { BehaviorSubject } from 'rxjs';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { provideStubAuth, StubAuthProvider } from '@jagveer/platform/testing';
+import { provideTestInstance, testLabels } from '@/core/instance.testing';
+import { provideTestWorkspaces, testWorkspace } from '@/core/workspaces/workspace.testing';
+import { WorkspaceService } from '@/core/workspaces/workspace.service';
+import { GamesPage } from './games.page';
+import { stubObjectUrls, testImage } from './media.testing';
+
+const NONE = { items: [], nextCursor: null };
+
+/** The page's address, which another link to the page changes. */
+function route(params: Params) {
+  const queryParamMap = new BehaviorSubject(convertToParamMap(params));
+  return { snapshot: { queryParamMap: queryParamMap.value }, queryParamMap };
+}
+
+/** Every request was expected, besides those for the day's challenge, the game jams and saved titles, which have tests of their own. */
+function verify() {
+  const http = TestBed.inject(HttpTestingController);
+  http.match('/api/explore/daily');
+  http.match('/api/jams');
+  http.match('/api/bookmarks');
+  http.verify();
+}
+
+describe('GamesPage', () => {
+  beforeEach(() => stubObjectUrls());
+
+  afterEach(verify);
+
+  async function render(cards: unknown[], recent?: unknown[]) {
+    TestBed.configureTestingModule({
+      imports: [GamesPage],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        provideTestInstance(),
+        provideStubAuth(recent ? new StubAuthProvider().signIn() : new StubAuthProvider()),
+      ],
+    });
+    const fixture = TestBed.createComponent(GamesPage);
+    fixture.detectChanges();
+    const http = TestBed.inject(HttpTestingController);
+    // Only the catalog (and a signed-in player's recent games): no bundled artwork file is read any more.
+    http.expectOne('/api/games').flush({ items: cards });
+    if (recent) http.expectOne('/api/me/recent-games').flush(recent);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  it('lists games with mature themes, with their notes, only for someone who asks', async () => {
+    const element = await render([]);
+    const http = TestBed.inject(HttpTestingController);
+    element.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click();
+    TestBed.tick();
+    http.expectOne('/api/games?includeMature=true').flush({
+      items: [
+        {
+          id: 'g-2',
+          slug: 'b',
+          title: 'Last Winter',
+          description: '',
+          suitability: 'mature',
+          contentNotes: 'Bereavement',
+          requiresAcknowledgement: true,
+        },
+      ],
+    });
+    await vi.waitFor(() => {
+      TestBed.tick();
+      const card = element.querySelector('app-game-tile')!.textContent;
+      expect(card).toContain('Mature themes');
+      expect(card).toContain('Bereavement');
+    });
+  });
+
+  it("shows each game's cover from the API", async () => {
+    const element = await render([
+      {
+        id: 'g-1',
+        slug: 'space-rocks',
+        title: 'Space Rocks',
+        description: 'Mind the rocks.',
+        media: {
+          logo: testImage('logo-1', { kind: 'logo', altText: 'A rock' }),
+          gallery: [testImage('m-1')],
+        },
+      },
+    ]);
+    const cover = element.querySelector<HTMLImageElement>('app-game-tile img')!;
+    expect(cover.getAttribute('src')).toBe('/api/games/g-1/media/m-1/preview');
+    expect(cover.getAttribute('alt')).toBe('');
+    expect(cover.getAttribute('loading')).toBe('lazy');
+  });
+
+  it('applies the same search to a separate member catalog and drops its answer after leaving the team', async () => {
+    TestBed.configureTestingModule({
+      imports: [GamesPage],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([{ path: 'games', component: GamesPage }]),
+        provideTestInstance(),
+        provideStubAuth(new StubAuthProvider().signIn()),
+        provideTestWorkspaces([
+          testWorkspace(),
+          testWorkspace({ id: 'personal', slug: 'me', kind: 'Personal' }),
+        ]),
+      ],
+    });
+    await TestBed.inject(Router).navigateByUrl('/games');
+    const fixture = TestBed.createComponent(GamesPage);
+    fixture.detectChanges();
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne('/api/games').flush(NONE);
+    http.expectOne('/api/me/recent-games').flush([]);
+    http
+      .expectOne('/api/workspaces/ws-1/team-works?kind=game')
+      .flush({ items: [{ id: 't-1', kind: 'game', title: 'Emberwick' }] });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelector('#search-scope')?.textContent).toContain('Arcade');
+    expect(
+      element.querySelector('[data-testid="team-works"] a[href="/games/t-1"]')?.textContent
+    ).toContain('Emberwick');
+    const box = element.querySelector<HTMLInputElement>('#catalog-search')!;
+    box.value = 'glow';
+    box.dispatchEvent(new Event('input'));
+    box.form!.requestSubmit();
+    fixture.detectChanges();
+    const publicSearch = http.expectOne('/api/games?q=glow');
+    const pending = http.expectOne('/api/workspaces/ws-1/team-works?q=glow&kind=game');
+    TestBed.inject(WorkspaceService).select('me');
+    fixture.detectChanges();
+    pending.flush({ items: [{ id: 't-2', kind: 'game', title: 'Glow of the team' }] });
+    publicSearch.flush({ items: [{ id: 'g-2', title: 'Glow worm' }] });
+    expect(box.value).toBe('');
+    http.expectOne('/api/games').flush(NONE);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(element.textContent).not.toMatch(/Glow/);
+    expect(element.querySelector('[data-testid="team-works"]')).toBeNull();
+  });
+
+  it('falls back to initials for a game without media', async () => {
+    const element = await render([
+      {
+        id: 'g-2',
+        slug: 'quiet',
+        title: 'Quiet Game',
+        description: '',
+        media: { logo: null, gallery: [] },
+      },
+      { id: 'g-3', slug: 'older', title: 'Older API', description: '' },
+    ]);
+    expect(
+      [...element.querySelectorAll('app-game-tile app-cover')].map((e) => e.textContent?.trim())
+    ).toEqual(['QG', 'OA']);
+    expect(element.querySelector('img')).toBeNull();
+  });
+
+  it('shows a signed-in player the games they played recently, to play again', async () => {
+    const at = new Date(Date.now() - 3 * 3_600_000).toISOString();
+    const element = await render(
+      [],
+      [
+        {
+          game: { id: 'g-9', slug: 'tide', title: 'Tide Runner', description: '' },
+          lastPlayedAt: at,
+        },
+      ]
+    );
+    const row = element.querySelector('[data-testid="recent-games"]')!;
+    expect(row.querySelector('h2')?.textContent).toContain('Continue playing');
+    const link = row.querySelector<HTMLAnchorElement>('a')!;
+    expect(link.getAttribute('href')).toBe('/games/g-9/play');
+    expect(link.textContent).toContain('Tide Runner');
+    expect(row.textContent).toContain('Played 3 hours ago');
+  });
+
+  it('shows no recent games to a signed-out visitor, or when there are none', async () => {
+    const element = await render([]);
+    expect(element.querySelector('[data-testid="recent-games"]')).toBeNull();
+  });
+});
+
+describe('GamesPage search', () => {
+  beforeEach(() => stubObjectUrls());
+  afterEach(verify);
+
+  it('searches the catalog for what is typed, and goes back to every game', async () => {
+    TestBed.configureTestingModule({
+      imports: [GamesPage],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        provideTestInstance(),
+        provideStubAuth(new StubAuthProvider()),
+      ],
+    });
+    const fixture = TestBed.createComponent(GamesPage);
+    fixture.detectChanges();
+    const http = TestBed.inject(HttpTestingController);
+    const element = fixture.nativeElement as HTMLElement;
+    const settle = async () => {
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+    http
+      .expectOne('/api/games')
+      .flush({ items: [{ id: 'g-1', slug: 'a', title: 'Moonstack', description: '' }] });
+    await settle();
+
+    const box = element.querySelector<HTMLInputElement>('input[type="search"]')!;
+    box.value = '  moon & stars ';
+    box.dispatchEvent(new Event('input'));
+    box.form!.requestSubmit();
+    fixture.detectChanges();
+    http.expectOne('/api/games?q=moon%20%26%20stars').flush(NONE);
+    await settle();
+    expect(element.querySelector('[data-testid="catalog-title"]')?.textContent).toContain(
+      'Games, “moon & stars”'
+    );
+    expect(element.textContent).toContain('No games match “moon & stars”');
+
+    [...element.querySelectorAll('button')]
+      .find((b) => b.textContent?.includes('Show all games'))!
+      .click();
+    fixture.detectChanges();
+    http
+      .expectOne('/api/games')
+      .flush({ items: [{ id: 'g-1', slug: 'a', title: 'Moonstack', description: '' }] });
+    await settle();
+    expect(element.querySelector('[data-testid="catalog-title"]')?.textContent).toContain(
+      'All games'
+    );
+    expect(box.value).toBe('');
+  });
+
+  it('shows one label of a type at a time, with the search, and names each card’s main label', async () => {
+    TestBed.configureTestingModule({
+      imports: [GamesPage],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        provideTestInstance({ labels: testLabels }),
+        provideStubAuth(new StubAuthProvider()),
+      ],
+    });
+    const fixture = TestBed.createComponent(GamesPage);
+    fixture.detectChanges();
+    const http = TestBed.inject(HttpTestingController);
+    const element = fixture.nativeElement as HTMLElement;
+    const settle = async () => {
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+    const chip = (label: string) =>
+      [...element.querySelectorAll<HTMLButtonElement>('[data-testid="label-buttons"] button')].find(
+        (b) => b.textContent?.trim() === label
+      )!;
+    http.expectOne('/api/games').flush({
+      items: [
+        {
+          id: 'g-1',
+          slug: 'a',
+          title: 'Moonstack',
+          description: '',
+          labels: { genre: 'puzzle', multiplayer: true },
+        },
+        { id: 'g-2', slug: 'b', title: 'Rally Court', description: '', labels: {} },
+      ],
+    });
+    await settle();
+    expect(chip('All').getAttribute('aria-pressed')).toBe('true');
+    expect(
+      [...element.querySelectorAll('app-game-tile')].map((e) =>
+        e.querySelector('.tile-line')?.textContent?.trim()
+      )
+    ).toEqual(['Puzzle', undefined]);
+
+    const picker = element.querySelector<HTMLSelectElement>('[data-testid="label-genre"]')!;
+    picker.value = 'genre:puzzle';
+    picker.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    http.expectOne('/api/games?label=genre:puzzle').flush({
+      items: [
+        { id: 'g-1', slug: 'a', title: 'Moonstack', description: '', labels: { genre: 'puzzle' } },
+      ],
+    });
+    await settle();
+    expect(chip('Puzzle').getAttribute('aria-pressed')).toBe('true');
+    expect(picker.value).toBe('genre:puzzle');
+    expect(chip('All').getAttribute('aria-pressed')).toBe('false');
+    expect(element.querySelector('[data-testid="catalog-title"]')?.textContent?.trim()).toBe(
+      'Games, Puzzle'
+    );
+
+    const box = element.querySelector<HTMLInputElement>('input[type="search"]')!;
+    box.value = 'orb';
+    box.dispatchEvent(new Event('input'));
+    box.form!.requestSubmit();
+    fixture.detectChanges();
+    http.expectOne('/api/games?q=orb&label=genre:puzzle').flush(NONE);
+    await settle();
+    expect(element.querySelector('[data-testid="catalog-title"]')?.textContent?.trim()).toBe(
+      'Games, Puzzle, “orb”'
+    );
+    expect(element.textContent).toContain('No games match “orb”');
+
+    chip('All').click();
+    fixture.detectChanges();
+    http.expectOne('/api/games?q=orb').flush(NONE);
+    await settle();
+    chip('Racing').click();
+    fixture.detectChanges();
+    http.expectOne('/api/games?q=orb&label=genre:racing').flush(NONE);
+    await settle();
+    [...element.querySelectorAll('button')]
+      .find((b) => b.textContent?.includes('Show all games'))!
+      .click();
+    fixture.detectChanges();
+    http.expectOne('/api/games').flush(NONE);
+    await settle();
+    expect(chip('All').getAttribute('aria-pressed')).toBe('true');
+    expect(box.value).toBe('');
+  });
+});
+
+describe('GamesPage label address', () => {
+  beforeEach(() => stubObjectUrls());
+  afterEach(verify);
+
+  it('starts from the address’s labels, and ignores one it doesn’t know', async () => {
+    for (const [label, url] of [
+      ['genre:racing', '/api/games?label=genre:racing'],
+      ['genre:fps', '/api/games'],
+    ]) {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        imports: [GamesPage],
+        providers: [
+          provideHttpClient(),
+          provideHttpClientTesting(),
+          provideRouter([]),
+          provideTestInstance({ labels: testLabels }),
+          provideStubAuth(new StubAuthProvider()),
+          {
+            provide: ActivatedRoute,
+            useValue: route({ label }),
+          },
+        ],
+      });
+      const fixture = TestBed.createComponent(GamesPage);
+      fixture.detectChanges();
+      TestBed.inject(HttpTestingController).expectOne(url).flush(NONE);
+      await fixture.whenStable();
+      verify();
+    }
+  });
+
+  it('shows every game again when the menu leads to the page without a filter', async () => {
+    const address = route({ label: 'genre:racing', q: 'moon' });
+    TestBed.configureTestingModule({
+      imports: [GamesPage],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        provideTestInstance({ labels: testLabels }),
+        provideStubAuth(new StubAuthProvider()),
+        { provide: ActivatedRoute, useValue: address },
+      ],
+    });
+    const fixture = TestBed.createComponent(GamesPage);
+    fixture.detectChanges();
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne('/api/games?q=moon&label=genre:racing').flush(NONE);
+    await fixture.whenStable();
+
+    address.queryParamMap.next(convertToParamMap({}));
+    fixture.detectChanges();
+    http.expectOne('/api/games').flush(NONE);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelector('[data-testid="catalog-title"]')?.textContent).toContain(
+      'All games'
+    );
+    expect(element.querySelector<HTMLInputElement>('input[type="search"]')!.value).toBe('');
+  });
+});
+
+describe('GamesPage order, labels and devices', () => {
+  beforeEach(() => stubObjectUrls());
+  afterEach(verify);
+
+  it('sorts and filters from the address, and changes both from the page', async () => {
+    TestBed.configureTestingModule({
+      imports: [GamesPage],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        provideTestInstance({ labels: testLabels }),
+        provideStubAuth(new StubAuthProvider()),
+        {
+          provide: ActivatedRoute,
+          useValue: route({ sort: 'top', mobile: 'true' }),
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(GamesPage);
+    fixture.detectChanges();
+    const http = TestBed.inject(HttpTestingController);
+    const element = fixture.nativeElement as HTMLElement;
+    const settle = async () => {
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+    http.expectOne('/api/games?sort=top&mobile=true').flush({
+      items: [
+        { id: 'g-1', slug: 'a', title: 'Moonstack', description: '' },
+        { id: 'g-2', slug: 'b', title: 'Rally Court', description: '' },
+      ],
+    });
+    await settle();
+    const pick = (id: string, value: string) => {
+      const select = element.querySelector<HTMLSelectElement>(id)!;
+      select.value = value;
+      select.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+    };
+    const sort = element.querySelector<HTMLSelectElement>('[data-testid="catalog-sort"]')!;
+    expect(element.querySelector<HTMLSelectElement>('#catalog-device')!.value).toBe('mobile');
+    expect(sort.value).toBe('top');
+    expect(element.querySelector('[data-testid="catalog-title"]')?.textContent?.trim()).toBe(
+      'Games'
+    );
+    expect(
+      [...element.querySelectorAll('app-game-tile h3')].map((e) => e.textContent?.trim())
+    ).toEqual(['Moonstack', 'Rally Court']);
+
+    pick('[data-testid="catalog-sort"]', 'new');
+    http.expectOne('/api/games?sort=new&mobile=true').flush(NONE);
+    await settle();
+    expect(element.textContent).toContain('No games match');
+
+    pick('#catalog-device', 'controller');
+    http.expectOne('/api/games?sort=new&controller=true').flush(NONE);
+    await settle();
+    pick('[data-testid="label-multiplayer"]', 'multiplayer:true');
+    http.expectOne('/api/games?sort=new&label=multiplayer:true&controller=true').flush(NONE);
+    await settle();
+    pick('#catalog-device', '');
+    http.expectOne('/api/games?sort=new&label=multiplayer:true').flush(NONE);
+    await settle();
+
+    pick('[data-testid="label-multiplayer"]', '');
+    http.expectOne('/api/games?sort=new').flush(NONE);
+    await settle();
+    pick('[data-testid="catalog-sort"]', 'popular');
+    http.expectOne('/api/games').flush(NONE);
+    await settle();
+  });
+});

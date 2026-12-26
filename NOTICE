@@ -1,0 +1,29 @@
+Ayrport
+Copyright (C) 2026 The Ayrport Authors
+SPDX-License-Identifier: AGPL-3.0-only
+
+This program is free software: you can redistribute it and/or modify it
+under the terms of the GNU Affero General Public License as published by the
+Free Software Foundation, version 3 of the License only. The "or any later
+version" option of section 14 of the license does not apply.
+
+This program is distributed in the hope that it will be useful, but WITHOUT
+ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License in the
+LICENSE file for more details.
+
+"The Ayrport Authors" are Jagveer Technologies LLC, which started this
+project, and the people and organizations who have contributed to it since;
+the repository's history records who they are.
+
+Exception: the following are licensed under the Apache License, Version 2.0
+instead, so that a game or story can include them whatever its own license.
+Each directory has its own LICENSE file with the license text:
+
+  sdk/       the game SDK, the Godot add-on, the Story reader and creator
+             tools, and the upload scripts
+  examples/  the example games and story
+
+  spa/ayrport/public/ayrport-desktop-upload.py  the desktop upload helper
+  spa/ayrport/public/sdk/                        copies of files from sdk/
+                                                  and examples/ to download

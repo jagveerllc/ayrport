@@ -1,0 +1,17 @@
+# Arts Club. Layer over the common identity, database and routing values.
+# Requires private GCS buckets, processing.mode=job and a pinned isolated processor.
+# Set gameContent.enabled and a dedicated wildcard content domain with TLS.
+config:
+  instance:
+    name: Arts Club
+  catalog:
+    enabledKinds: [game, story, poem, image, track]
+  navigation:
+    landingPage: collections
+  features:
+    processing: true
+  stories:
+    uploads: true
+    reading: true
+    discovery: true
+    excerpts: true

@@ -1,0 +1,63 @@
+{
+  "formatVersion": 1,
+  "id": "the-lights-on-wren-hill",
+  "title": "The Lights on Wren Hill",
+  "language": "en",
+  "start": "logbook",
+  "assets": [
+    "art/art.css", "art/art.js", "art/logbook.webp", "art/signal.webp",
+    "art/window.webp", "art/postcard.webp", "art/CREDITS.md",
+    "audio/audio.js", "audio/CREDITS.txt"
+  ],
+  "scenes": [
+    {
+      "id": "logbook",
+      "title": "Logbook",
+      "description": "A lighthouse keeper opens a weathered logbook at dusk.",
+      "text": ["Every night for forty years I counted lights at sea. On my last watch, one answered from the hill."],
+      "audio": "audio/logbook.mp3",
+      "durationSeconds": 11,
+      "next": "signal"
+    },
+    {
+      "id": "signal",
+      "title": "Signal",
+      "description": "A golden beam travels out to sea. A glimmer remains on the hillside above the village.",
+      "text": ["The lamp turned. Its beam combed the wet roofs of the village, then swung out across the bay. High on the hill, a pinprick of light stayed behind."],
+      "audio": "audio/signal.mp3",
+      "durationSeconds": 15,
+      "next": "window"
+    },
+    {
+      "id": "window",
+      "title": "Window",
+      "description": "Mist gathers on the glass between the tower and a bend in the lane.",
+      "text": ["My breath had clouded the glass. I wiped it clear with my sleeve."],
+      "interaction": {
+        "label": "Look closer",
+        "reveal": "There, at the bend in the lane, a single window shone blue.",
+        "atSeconds": 7.4
+      },
+      "audio": "audio/window.mp3",
+      "durationSeconds": 15,
+      "next": "postcard"
+    },
+    {
+      "id": "postcard",
+      "title": "Postcard",
+      "description": "A child’s postcard in blue pencil lies tucked between the pages of the logbook.",
+      "text": ["Tucked in my logbook was a postcard from my daughter, aged six. In blue pencil she’d written, “When you’re done bringing everybody home, I’ll leave a light for you.”"],
+      "audio": "audio/postcard.mp3",
+      "durationSeconds": 16
+    }
+  ],
+  "excerpts": [
+    {
+      "slug": "blue-window",
+      "title": "The blue window",
+      "scenes": ["signal", "window"],
+      "durationSeconds": 30,
+      "routeId": "postcard"
+    }
+  ]
+}

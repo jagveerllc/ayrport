@@ -1,0 +1,134 @@
+{
+  "formatVersion": 1,
+  "format": "interactive-fiction",
+  "id": "the-sounding-line",
+  "title": "The Sounding Line",
+  "language": "en",
+  "start": "ring",
+  "scenes": [
+    {
+      "id": "ring",
+      "title": "A call from below",
+      "text": [
+        "The cable to the flooded city was cut in May. Tonight the telephone rings."
+      ],
+      "paragraphIds": [
+        "ring-1"
+      ],
+      "description": "A brass telephone floats in a midnight sea, its cable curling into the depths.",
+      "image": "art/receiver.svg",
+      "durationSeconds": 9,
+      "choices": [
+        {
+          "id": "speak",
+          "label": "Give your name",
+          "next": "echo"
+        },
+        {
+          "id": "listen",
+          "label": "Listen in silence",
+          "next": "music"
+        }
+      ]
+    },
+    {
+      "id": "echo",
+      "title": "The answer",
+      "text": [
+        "A child repeats my name as if learning it for school."
+      ],
+      "paragraphIds": [
+        "echo-1"
+      ],
+      "description": "Amber circles travel out from the submerged phone.",
+      "image": "art/echo.svg",
+      "durationSeconds": 9,
+      "next": "choice"
+    },
+    {
+      "id": "music",
+      "title": "A tune",
+      "text": [
+        "Someone hums the song my father sang when he was afraid."
+      ],
+      "paragraphIds": [
+        "music-1"
+      ],
+      "description": "Amber circles travel out from the submerged phone.",
+      "image": "art/echo.svg",
+      "durationSeconds": 9,
+      "next": "choice"
+    },
+    {
+      "id": "choice",
+      "title": "The line",
+      "text": [
+        "The child asks for the way out."
+      ],
+      "paragraphIds": [
+        "choice-1"
+      ],
+      "description": "A single lit receiver below the surface.",
+      "image": "art/receiver.svg",
+      "durationSeconds": 9,
+      "variants": [
+        {
+          "whenChoiceId": "listen",
+          "text": [
+            "The song stops. Dad asks for the way out."
+          ]
+        }
+      ],
+      "choices": [
+        {
+          "id": "guide",
+          "label": "Describe the road",
+          "next": "lights"
+        },
+        {
+          "id": "stay",
+          "label": "Stay on the line",
+          "next": "dawn"
+        }
+      ]
+    },
+    {
+      "id": "lights",
+      "title": "Lanterns",
+      "text": [
+        "One by one the streetlights rise to the surface."
+      ],
+      "paragraphIds": [
+        "lights-1"
+      ],
+      "description": "Gold rings rise in the water.",
+      "image": "art/echo.svg",
+      "durationSeconds": 9,
+      "motion": "rise"
+    },
+    {
+      "id": "dawn",
+      "title": "Company",
+      "text": [
+        "We run out of words at dawn. Neither of us hangs up."
+      ],
+      "paragraphIds": [
+        "dawn-1"
+      ],
+      "description": "The phone hangs in still water.",
+      "image": "art/receiver.svg",
+      "durationSeconds": 9
+    }
+  ],
+  "excerpts": [
+    {
+      "slug": "ring",
+      "title": "A call from below",
+      "scenes": [
+        "ring"
+      ],
+      "durationSeconds": 9,
+      "routeId": "ring"
+    }
+  ]
+}

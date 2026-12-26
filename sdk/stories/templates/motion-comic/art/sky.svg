@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="640" viewBox="0 0 800 640">
+  <defs>
+    <clipPath id="panel"><rect width="800" height="640" rx="24"/></clipPath>
+    <pattern id="dots" width="14" height="14" patternUnits="userSpaceOnUse"><circle cx="6" cy="6" r="3" fill="#34213b" opacity=".22"/></pattern>
+  </defs>
+  <g clip-path="url(#panel)">
+    <path fill="#ffd963" d="M0 0H800V640H0Z"/>
+    <circle cx="595" cy="214" r="162" fill="#ff6935"/>
+    <path fill="url(#dots)" d="M0 0H800V640H0Z"/>
+    <path fill="#251b35" d="M0 245H82V143H111V100H125V143H166V332H225V208H430V384H532V340H659V294H800V640H0Z"/>
+    <path stroke="#ffbd45" stroke-width="15" stroke-dasharray="15 22" d="M98 191h66M98 226h66M235 254h156M235 293h130M683 340h117M661 372h117"/>
+    <path d="M0 430L800 368V640H0Z" fill="#141123"/>
+    <g transform="translate(300 230) rotate(-22)">
+      <path stroke="#fff3cd" stroke-width="7" d="M-139 23H-12M-241 51H-20M-165 82H-7"/>
+      <rect width="237" height="72" rx="28" stroke="#251b35" stroke-width="7" fill="#fff3cd"/>
+      <rect x="95" width="31" height="72" fill="#fe5133"/>
+      <ellipse cx="212" cy="36" rx="23" ry="36" fill="#292035"/>
+    </g>
+  </g>
+</svg>

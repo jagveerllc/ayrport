@@ -1,0 +1,267 @@
+<h1 class="sr-only" i18n>Explore</h1>
+@if (current(); as item) {
+  <!-- Capture swipes on the persistent parent while the browser composites the card. -->
+  <div class="feed-swipe" (appSwipe)="move($event)">
+    <section
+      #deck
+      class="deck dark-area relative isolate grid place-items-center"
+      aria-label="Explore feed"
+      i18n-aria-label
+      data-testid="explore-feed"
+      [class.wide]="item.kind === 'game' || item.kind === 'image'"
+    >
+      @if (nextImage(); as source) {
+        <img hidden [src]="source" alt="" fetchpriority="low" />
+      }
+      <div class="wrap">
+        @let card = item;
+        <article class="card-stage" [attr.aria-label]="card.gameTitle + ' • ' + card.title">
+          <div #surface class="surface relative min-h-0 overflow-hidden">
+            @if (card.cover && (card.kind === 'game' || card.kind === 'story')) {
+              <img
+                class="absolute inset-0 h-full w-full object-cover"
+                alt=""
+                [appMediaSrc]="artwork(card.cover).url"
+                [mediaPublic]="card.cover.public"
+              />
+            }
+            @if (card.kind === 'story') {
+              <app-excerpt-frame
+                [gameId]="card.gameId"
+                [gameletId]="card.gameletId"
+                [revisionId]="card.revisionId"
+                [slug]="card.slug"
+                [title]="card.title"
+                [paused]="paused() || discussing() || menuOpen()"
+                [muted]="muted()"
+                (stateChange)="status.set($event)"
+              />
+            } @else if (card.kind === 'game') {
+              <app-gamelet-frame
+                [gameId]="card.gameId"
+                [gameletId]="card.gameletId"
+                [revisionId]="card.revisionId"
+                [title]="card.title"
+                [paused]="paused() || discussing() || menuOpen()"
+                [muted]="muted()"
+                (stateChange)="status.set($event)"
+                (step)="stepFromFrame($event)"
+                (finished)="finished($event)"
+                (soundChange)="audioState($event)"
+                (audioAvailable)="audio.set($event)"
+                (pauseRequest)="togglePause()"
+                (win)="won($event)"
+              />
+            } @else {
+              <app-work-frame
+                [card]="card"
+                [work]="works.of(card)"
+                [paused]="paused() || discussing() || menuOpen()"
+                [muted]="muted()"
+                [sharp]="sharp()"
+                (stateChange)="status.set($event)"
+                (soundChange)="audioState($event)"
+                (pauseRequest)="paused.set(true)"
+                (retry)="works.retry(card)"
+              />
+            }
+            @if (status() === 'completed' && result(); as round) {
+              <app-round-result [card]="card" [round]="round" (again)="replay()" (next)="move(1)" />
+            }
+            @if (paused() && card.kind !== 'image' && status() !== 'error' && !discussing()) {
+              <div class="absolute inset-0 grid place-items-center bg-black/50">
+                <button class="resume" type="button" (click)="togglePause()">
+                  <app-icon name="play" [size]="34" />
+                  <span class="sr-only" i18n>Resume</span>
+                </button>
+              </div>
+            }
+          </div>
+          <app-feed-caption
+            [card]="card"
+            [hint]="hint()"
+            [failed]="status() === 'error'"
+            [won]="justWon()"
+            (challenge)="share($event)"
+            (opened)="leave(card)"
+          />
+        </article>
+        <nav class="rail" aria-label="Controls" i18n-aria-label data-testid="explore-controls">
+          <button
+            type="button"
+            class="reaction"
+            [attr.aria-pressed]="item.liked"
+            [attr.aria-label]="likeLabel(item)"
+            [disabled]="!!liking()"
+            [title]="item.liked ? unlike : like"
+            (click)="toggleLike(item)"
+            data-testid="explore-like"
+          >
+            <app-icon name="heart" [size]="25" [solid]="!!item.liked" />
+            <span>{{ count(item.counts.likes) }}</span>
+          </button>
+          @if (item.discussionEnabled) {
+            <button
+              type="button"
+              class="reaction"
+              [attr.aria-label]="commentsLabel(item)"
+              (click)="discuss(item)"
+              aria-haspopup="dialog"
+              title="Comments"
+              i18n-title
+              data-testid="explore-comments"
+            >
+              <app-icon name="chat" [size]="25" />
+              <span>{{ count(item.counts.comments) }}</span>
+            </button>
+          } @else {
+            <button
+              type="button"
+              (click)="discuss(item)"
+              aria-haspopup="dialog"
+              [attr.aria-label]="reportLabel()"
+              [title]="reportLabel()"
+            >
+              <app-icon name="flag" [size]="25" />
+            </button>
+          }
+          <button
+            type="button"
+            class="reaction"
+            [attr.aria-label]="shareLabel(item)"
+            title="Share"
+            i18n-title
+            (click)="share(item)"
+            data-testid="explore-share"
+          >
+            <app-icon name="share" [size]="25" />
+          </button>
+          @if (audio() || isStory()) {
+            <button
+              type="button"
+              data-testid="explore-sound"
+              (click)="toggleSound()"
+              [attr.aria-label]="soundLabel()"
+              [title]="soundLabel()"
+            >
+              <app-icon [name]="muted() || blocked() ? 'muted' : 'sound'" [size]="25" />
+            </button>
+          }
+          @if (plays()) {
+            <button
+              type="button"
+              (click)="togglePause()"
+              [disabled]="status() === 'loading' || status() === 'error'"
+              [class.replay]="status() === 'completed'"
+              data-testid="explore-pause"
+              [attr.aria-label]="playbackLabel()"
+              [title]="playbackLabel()"
+            >
+              @if (status() === 'completed') {
+                <app-icon name="again" [size]="25" />
+              } @else {
+                <app-icon [name]="paused() ? 'play' : 'pause'" [size]="25" />
+              }
+              @if (stays() && status() === 'completed') {
+                <span class="text-[11px]" i18n>Replay</span>
+              }
+            </button>
+          }
+          <button
+            type="button"
+            class="prev"
+            aria-keyshortcuts="PageUp"
+            aria-label="Previous"
+            i18n-aria-label
+            title="Previous (Page Up)"
+            i18n-title
+            (click)="move(-1)"
+            [disabled]="index() === 0"
+            data-testid="explore-prev"
+          >
+            <app-icon name="up" [size]="25" />
+          </button>
+          <button
+            type="button"
+            class="next"
+            [disabled]="!canAdvance()"
+            aria-keyshortcuts="PageDown"
+            aria-label="Next"
+            i18n-aria-label
+            title="Next (Page Down)"
+            i18n-title
+            (click)="move(1)"
+            data-testid="explore-next"
+          >
+            <app-icon name="down" [size]="25" />
+            @if (stays() && status() === 'completed') {
+              <span class="text-[11px]" i18n>Next</span>
+            }
+          </button>
+        </nav>
+      </div>
+    </section>
+  </div>
+  @if (discussing() && !item.discussionEnabled) {
+    <app-report-dialog
+      [heading]="reportLabel()"
+      kind="title"
+      [itemId]="item.gameId"
+      (closed)="discussing.set(false)"
+    />
+  } @else if (discussing()) {
+    <app-dialog
+      class="conversation"
+      heading="Comments on {{ item.gameTitle }}"
+      i18n-heading
+      (closed)="discussing.set(false)"
+    >
+      <div class="dialog-body min-h-0 overflow-y-auto overscroll-contain" tabindex="-1" autofocus>
+        <div class="-ml-3">
+          <app-report-button [heading]="reportLabel()" kind="title" [itemId]="item.gameId" />
+        </div>
+        <app-discussion
+          [gameId]="item.gameId"
+          [gameTitle]="item.gameTitle"
+          [story]="isStory()"
+          (countChange)="updateGame(item.gameId, { comments: $event })"
+        />
+      </div>
+    </app-dialog>
+  }
+} @else {
+  <section class="mx-auto grid min-h-[65dvh] max-w-sm place-content-center gap-5 p-6 text-center">
+    @if (loading()) {
+      <span
+        class="spinner mx-auto"
+        role="status"
+        aria-label="Loading Explore"
+        i18n-aria-label
+      ></span>
+    } @else {
+      <h2 class="heavy text-4xl">
+        @if (failed()) {
+          <ng-container i18n>Explore couldn’t load</ng-container>
+        } @else {
+          <ng-container i18n>Nothing to explore yet</ng-container>
+        }
+      </h2>
+      <p class="text-fg-2">
+        @if (failed()) {
+          <ng-container i18n>Try again or open the catalog.</ng-container>
+        } @else if (kinds.query()) {
+          <ng-container i18n>You turned off some types of titles.</ng-container>
+          <a routerLink="/settings/explore" class="link" i18n>Change what Explore shows</a>
+        } @else {
+          <ng-container i18n>Find something in the catalog.</ng-container>
+        }
+      </p>
+      <div class="flex justify-center gap-3">
+        @if (failed()) {
+          <button type="button" class="btn btn-secondary" (click)="open()" i18n>Try again</button>
+        }
+        <a routerLink="/" class="btn btn-primary" i18n>Browse the catalog</a>
+      </div>
+    }
+  </section>
+}

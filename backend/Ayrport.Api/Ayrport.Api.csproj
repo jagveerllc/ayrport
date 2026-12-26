@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Ayrport.Application\Ayrport.Application.csproj" />
+    <ProjectReference Include="..\Ayrport.Infrastructure\Ayrport.Infrastructure.csproj" />
+    <InternalsVisibleTo Include="Ayrport.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.4.1" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16" PrivateAssets="all" />
+    <EmbeddedResource Include="Mcp/Games.html" />
+    <EmbeddedResource Include="Mcp/mcp-icon.jpg" LogicalName="mcp-icon.jpg" />
+    <!-- The story reader, for the stories that an assistant writes. `sdk/downloads.py` makes this file. -->
+    <EmbeddedResource Include="../../spa/ayrport/public/sdk/ayrport-stories.zip" LogicalName="ayrport-stories.zip" />
+    <EmbeddedResource Include="Delivery/Pages/*.html" />
+    <PackageReference Include="Google.Cloud.Storage.V1" Version="4.16.0" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- Reported by GET /api/config. Image builds pass -p:Version=X.Y.Z. -->
+    <Version>0.0.0-dev</Version>
+  </PropertyGroup>
+</Project>

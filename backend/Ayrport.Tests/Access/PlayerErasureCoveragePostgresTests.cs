@@ -1,0 +1,299 @@
+using Ayrport.Application.Players;
+using Ayrport.Application.Sharing;
+using Ayrport.Application.Workspaces;
+using Ayrport.Domain.Access;
+using Ayrport.Domain.Media;
+using Ayrport.Infrastructure.Database;
+using Ayrport.Tests.TestSupport;
+using Jagveer.Platform.Runtime.Accounts;
+using Jagveer.Platform.Runtime.Keys;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+
+namespace Ayrport.Tests.Access;
+
+/// <summary>
+/// Erasing a person (<c>POST /api/me/data/delete</c>, and an account deleted in Accounts) leaves nothing that names them: no row in any table holds their subject,
+/// its hash, their per-game player ids, an address verified as theirs or their name, except the reviewed exceptions
+/// below. The model guard fails when a new column that can name a person is in none of the lists, so a table added
+/// later is either erased (and seeded here) or kept on purpose.
+/// </summary>
+public sealed class PlayerErasureCoveragePostgresTests
+{
+    private const string Person = "sub-zed-1";
+    private const string PersonName = "Zed Erased";
+    private const string Address = "zed@example.com";
+    private const string OldAddress = "zed.old@example.com";
+    private const string Other = "sub-olive-2";
+    private const string Team = "ws_erasure_team";
+    private static readonly DateTimeOffset Now = new(2026, 12, 11, 9, 0, 0, TimeSpan.Zero);
+
+    /// <summary>Columns that name a person and are erased (deleted or cleared).</summary>
+    private static readonly string[] Erased =
+    [
+        "GameSaves.Subject", "GameSaveMutations.Subject", "GamePreferences.Subject", "GameScores.Subject",
+        "GameScores.PlayerId", "GamePlayGrants.Subject", "GamePlayGrants.Email", "GameLaunches.Subject",
+        "GameSocketTickets.Subject", "GameRooms.Creator", "GameRoomPlayers.Subject", "GameRoomMessages.PlayerId",
+        "GameAchievementUnlocks.SubjectHash", "GameDayPlayers.SubjectHash", "PlayerRecentGames.Subject",
+        "GameLikes.Subject", "JamVotes.Subject", "AgentKeys.Subject", "NamedPlayers.Subject",
+        "GameletLaunches.Subject", "GameletCompletions.Subject", "GameComments.AuthorSubject", "GameComments.Body",
+        "CommentLikes.Subject", "Exhibitions.Owner", "Bookmarks.Owner", "GameShareInvitations.Email", "GameShareInvitations.InvitedByName",
+        "NotificationStates.Subject", "NotificationReads.Subject", "PendingWorks.Subject"
+    ];
+
+    /// <summary>Columns that keep a person's subject on purpose (never a name or an address), and why.</summary>
+    private static readonly Dictionary<string, string> Kept = new(StringComparer.Ordinal)
+    {
+        ["DeletedAccounts.Subject"] =
+            "a deleted account's subject stays, so a token issued before the deletion is refused (403 account-deleted)",
+        ["GameUploads.CreatedBySubject"] =
+            "the workspace's upload history; the processing worker checks the uploader's right when an upload in " +
+            "flight finishes. Never shown",
+        ["GameMedia.CreatedBySubject"] = "the workspace's image history. Never shown",
+        ["GameShareInvitations.InvitedBySubject"] =
+            "invitations they sent stay for their games, without their name. Never shown",
+        ["GameShareInvitations.RespondedBySubject"] =
+            "an invitation they withdrew as an editor stays in its game's history; one they answered goes",
+        ["WorkspaceAddresses.Subject"] = "the shared worker erases it, after Ayrport's eraser",
+        ["PlanEnds.Subject"] = "the shared worker erases it, after Ayrport's eraser"
+    };
+
+    /// <summary>Columns whose names look like a person's but hold something else.</summary>
+    private static readonly Dictionary<string, string> NotAPerson = new(StringComparer.Ordinal)
+    {
+        ["AgentKeys.Name"] = "the user-supplied API key label",
+        ["GameMediaRenditions.Name"] = "a rendition's size",
+        ["Profiles.Name"] = "a copy of a public profile in Accounts, which goes when Accounts deletes the profile"
+    };
+
+    private static bool CanNameAPerson(string property) =>
+        property.Contains("Subject", StringComparison.Ordinal) ||
+        property.Contains("Email", StringComparison.Ordinal) || property.EndsWith("Name", StringComparison.Ordinal) ||
+        property is "Creator" or "Owner" or "PlayerId";
+
+    [Fact]
+    public void Every_column_that_can_name_a_person_is_erased_or_kept_for_a_reason()
+    {
+        using var db = new AyrportDbContext(new DbContextOptionsBuilder<AyrportDbContext>()
+            .UseNpgsql("Host=model-only").Options);
+        var columns = db.Model.GetEntityTypes()
+            .SelectMany(e => e.GetProperties().Select(p => e.GetTableName() + "." + p.Name))
+            .ToHashSet(StringComparer.Ordinal);
+        var reviewed = Erased.Concat(Kept.Keys).Concat(NotAPerson.Keys).ToList();
+        var unreviewed = columns.Where(c => CanNameAPerson(c[(c.IndexOf('.') + 1)..]) && !reviewed.Contains(c))
+            .Order().ToList();
+        Assert.True(unreviewed.Count == 0,
+            "Erase these columns with a person's data (PlayerDataEraser) and seed them here, or list them as kept " +
+            "with a reason: " + string.Join(", ", unreviewed));
+        var stale = reviewed.Where(c => !columns.Contains(c)).ToList();
+        Assert.True(stale.Count == 0, "No longer in the model: " + string.Join(", ", stale));
+        Assert.Equal(reviewed.Count, reviewed.Distinct().Count());
+    }
+
+    [PostgresFact]
+    public async Task An_erased_person_leaves_no_trace_but_the_reviewed_exceptions()
+    {
+        var server = PostgresFactAttribute.ServerConnectionString;
+        await using var database = await TemporaryDatabase.CreateAsync(server);
+        var options = new DbContextOptionsBuilder<AyrportDbContext>().UseNpgsql(database.ConnectionString).Options;
+        await using (var db = new AyrportDbContext(options))
+            await db.Database.MigrateAsync();
+        var game = Guid.NewGuid();
+        await using (var db = new AyrportDbContext(options))
+            await SeedAsync(db, game);
+
+        string[] traces = [Person, PlayStatsStore.SubjectHash(Person), GamePlayerIds.For(game, Person),
+            Address, OldAddress, PersonName];
+        await using (var db = new AyrportDbContext(options))
+        {
+            var seeded = await TracesAsync(db, traces);
+            var unseeded = Erased.Where(c => !seeded.ContainsKey(c)).ToList();
+            Assert.True(unseeded.Count == 0, "Seed the person into: " + string.Join(", ", unseeded));
+        }
+
+        // As for a person whose account is gone.
+        await using (var db = new AyrportDbContext(options))
+            await new PlayerDataEraser(db).EraseAsync(new PlayerDataScope(Person, VerifiedEmail: null, AccountDeleted: true));
+
+        await using (var db = new AyrportDbContext(options))
+        {
+            var left = await TracesAsync(db, traces);
+            var unexpected = left.Keys.Where(c => !Kept.ContainsKey(c)).Order().ToList();
+            Assert.True(unexpected.Count == 0, "Still naming the erased person: " + string.Join(", ", unexpected));
+            // The pending invitation to an address only their share recorded went too, and so did the one they
+            // accepted; the one they withdrew as an editor stays.
+            Assert.Equal(new[] { "someone@example.com", "withdrawn@example.com" }, await db.GameShareInvitations
+                .Where(i => i.Email != "olive@example.com").OrderBy(i => i.Email).Select(i => i.Email).ToListAsync());
+            // Everyone else's data stays.
+            Assert.Equal(1, await db.GameSaves.CountAsync(s => s.Subject == Other));
+            Assert.Equal(1, await db.GamePlayGrants.CountAsync(g => g.Subject == Other));
+            Assert.Equal(1, await db.GameLikes.CountAsync(l => l.Subject == Other));
+            Assert.Equal(1, await db.GameScores.CountAsync(s => s.Subject == Other));
+            Assert.Equal(1, await db.NamedPlayers.CountAsync(n => n.Subject == Other));
+            Assert.Equal(1, await db.GameShareInvitations.CountAsync(i => i.Email == "olive@example.com"));
+            Assert.Equal(1, await db.GameRoomPlayers.CountAsync(p => p.Subject == Other));
+            Assert.Null((await db.Games.AsNoTracking().SingleAsync(g => g.Id == game)).RetiredAt);
+        }
+    }
+
+    /// <summary>
+    /// For each text column, how many rows hold one of <paramref name="values"/>, keyed <c>Table.Property</c>.
+    /// </summary>
+    private static async Task<Dictionary<string, long>> TracesAsync(AyrportDbContext db, string[] values)
+    {
+        var hits = new Dictionary<string, long>(StringComparer.Ordinal);
+        var connection = (NpgsqlConnection)db.Database.GetDbConnection();
+        await connection.OpenAsync();
+        foreach (var entity in db.Model.GetEntityTypes())
+            foreach (var property in entity.GetProperties().Where(p => p.ClrType == typeof(string)))
+            {
+                var type = property.GetColumnType();
+                if (type != "text" && !type.StartsWith("character varying", StringComparison.Ordinal))
+                    continue;
+                var sql = $"SELECT count(*) FROM \"{entity.GetTableName()}\" " +
+                    $"WHERE \"{property.GetColumnName()}\" = ANY(@values)";
+                await using var command = new NpgsqlCommand(sql, connection);
+                command.Parameters.AddWithValue("values", values);
+                var count = (long)(await command.ExecuteScalarAsync())!;
+                if (count > 0)
+                    hits[entity.GetTableName() + "." + property.Name] = count;
+            }
+        return hits;
+    }
+
+    /// <summary>
+    /// The person and another player across a team's public game: the person's data in every erased
+    /// column, and rows that keep their subject on purpose.
+    /// </summary>
+    private static async Task SeedAsync(AyrportDbContext db, Guid game)
+    {
+        var release = Guid.NewGuid();
+        var room = Guid.NewGuid();
+        var today = DateOnly.FromDateTime(Now.UtcDateTime);
+        db.Games.Add(new GameRecord
+        {
+            Id = game, WorkspaceId = Team, Slug = "erasure-game", Title = "Erasure", Description = "A game",
+            Audience = GameAudience.Public, IsPublished = true, ActiveReleaseId = release, CreatedAt = Now,
+            UpdatedAt = Now
+        });
+        db.Jams.Add(new JamRecord { Id = game, Title = "Jam", Theme = "Light", Description = "" });
+        db.JamEntries.Add(new JamEntryRecord { JamId = game, GameId = game, WorkspaceId = Team, EnteredAt = Now });
+        db.GameReleases.Add(new GameReleaseRecord
+        {
+            Id = release, GameId = game, Sha256 = Hash('1'), StorageKey = "releases/erasure", IsValidated = true,
+            CreatedAt = Now, ValidatedAt = Now
+        });
+        db.GameBoards.Add(new GameBoardRecord
+        {
+            GameId = game, Board = "main", Order = "descending", Format = "integer", CreatedAt = Now, UpdatedAt = Now
+        });
+        foreach (var subject in new[] { Person, Other })
+        {
+            db.GameSaves.Add(new GameSaveRecord
+            {
+                GameId = game, Subject = subject, Slot = "main", DataJson = "{}", Revision = Guid.NewGuid(),
+                UpdatedAt = Now
+            });
+            db.GameScores.Add(new GameScoreRecord
+            {
+                GameId = game, Board = "main", Subject = subject, PlayerId = GamePlayerIds.For(game, subject),
+                Score = 1, UpdatedAt = Now
+            });
+            db.GameLikes.Add(new GameLikeRecord { GameId = game, Subject = subject, CreatedAt = Now });
+            db.JamVotes.Add(new JamVoteRecord { JamId = game, GameId = game, Subject = subject, VotedAt = Now });
+            db.NamedPlayers.Add(new NamedPlayerRecord { Subject = subject });
+            db.GameRoomPlayers.Add(new GameRoomPlayerRecord { RoomId = room, Subject = subject, SeenAt = Now });
+            db.NotificationStates.Add(new NotificationStateRecord { Subject = subject, SeenAt = Now, ReadUpTo = Now });
+            db.NotificationReads.Add(new NotificationReadRecord { Subject = subject, ItemId = game, ReadAt = Now });
+        }
+        db.GamePlayGrants.AddRange(
+            new GamePlayGrantRecord { Id = Guid.NewGuid(), GameId = game, Subject = Person, Email = OldAddress },
+            new GamePlayGrantRecord
+            {
+                Id = Guid.NewGuid(), GameId = game, Subject = Other, Email = "olive@example.com"
+            });
+        db.GameSaveMutations.Add(new GameSaveMutationRecord
+        {
+            GameId = game, Subject = Person, RequestKey = "k", Slot = "main", DataSha256 = Hash('2'),
+            Precondition = "*", Revision = Guid.NewGuid(), UpdatedAt = Now, CreatedAt = Now
+        });
+        db.GamePreferences.Add(new GamePreferencesRecord
+        {
+            GameId = game, Subject = Person, DataJson = "{}", Revision = 1, UpdatedAt = Now
+        });
+        db.GameLaunches.Add(new GameLaunchRecord
+        {
+            Id = Guid.NewGuid(), GameId = game, ReleaseId = release, Subject = Person, TicketHash = Hash('3'),
+            TicketExpiresAt = Now.AddMinutes(1)
+        });
+        db.PendingWorks.Add(new PendingWorkRecord { Id = Guid.NewGuid(), GameId = game, Subject = Person, PlanJson = "{}", LinkHash = Hash('5') });
+        db.GameRooms.Add(new GameRoomRecord
+        {
+            Id = room, GameId = game, Creator = Person, ExpiresAt = Now.AddHours(2)
+        });
+        db.GameRoomMessages.Add(new GameRoomMessageRecord
+        {
+            RoomId = room, Sequence = 1, PlayerId = GamePlayerIds.For(game, Person), RequestId = "m1", DataJson = "{}"
+        });
+        db.GameSocketTickets.Add(new GameSocketTicketRecord
+        {
+            Hash = Hash('4'), GameId = game, RoomId = room, Subject = Person, ExpiresAt = Now.AddMinutes(1)
+        });
+        db.GameAchievementUnlocks.Add(new GameAchievementUnlockRecord
+        {
+            GameId = game, SubjectHash = PlayStatsStore.SubjectHash(Person), Achievement = "first", UnlockedAt = Now
+        });
+        db.GameDayPlayers.Add(new GameDayPlayerRecord
+        {
+            GameId = game, Day = today, SubjectHash = PlayStatsStore.SubjectHash(Person)
+        });
+        db.PlayerRecentGames.Add(new PlayerRecentGameRecord
+        {
+            Subject = Person, GameId = game, LastPlayedAt = Now, Plays = 1
+        });
+        db.Set<ApiKey>().Add(new ApiKey
+        {
+            Id = Guid.NewGuid(), WorkspaceId = Team, Name = "Dashboard", Prefix = "test", Hash = Hash('7'),
+            Scopes = ["ayrport.read"], Subject = Person, CreatedAt = Now, ExpiresAt = Now.AddDays(30)
+        });
+        db.Set<ExhibitionRecord>().Add(new ExhibitionRecord { Id = Guid.NewGuid(), Owner = Person, Title = "Quiet games", UpdatedAt = Now });
+        db.Set<BookmarkRecord>().Add(new BookmarkRecord { Owner = Person, GameId = game, SavedAt = Now });
+        // Share invitations: pending to an address only their people share recorded (Accounts' feed has
+        // none), one they accepted, one they sent as an editor and one they withdrew, and one for someone else.
+        foreach (var (email, status, invitedBy, respondedBy) in new[]
+                 {
+                     (OldAddress, InvitationStatus.Pending, Other, (string?)null),
+                     (Address, InvitationStatus.Accepted, Other, Person),
+                     ("someone@example.com", InvitationStatus.Pending, Person, null),
+                     ("withdrawn@example.com", InvitationStatus.Revoked, Other, Person),
+                     ("olive@example.com", InvitationStatus.Accepted, Person, Other)
+                 })
+            db.GameShareInvitations.Add(new GameShareInvitationRecord
+            {
+                Id = Guid.NewGuid(), GameId = game, Email = email, Status = status, TokenHash = Hash(),
+                InvitedBySubject = invitedBy, InvitedByName = invitedBy == Person ? PersonName : "Olive",
+                CreatedAt = Now, ExpiresAt = Now.AddDays(7), RespondedBySubject = respondedBy,
+                RespondedAt = respondedBy is null ? null : Now
+            });
+        // The workspace keeps the uploader's subject.
+        db.GameUploads.Add(new GameUploadRecord
+        {
+            Id = Guid.NewGuid(), GameId = game, WorkspaceId = Team, CreatedBySubject = Person,
+            Status = GameUploadStatus.Ready, ArchiveSha256 = Hash('6'), ArchivePath = "uploads/erasure",
+            CreatedAt = Now, FinishedAt = Now, ReleaseId = release
+        });
+        db.GameMedia.Add(new GameMediaRecord
+        {
+            Id = Guid.NewGuid(), GameId = game, Kind = GameMediaKind.Logo, AltText = "Logo",
+            Status = GameMediaStatus.Ready, SourceFormat = ImageFormat.Png, SourceSha256 = Hash('7'),
+            CreatedBySubject = Person, CreatedAt = Now
+        });
+        db.Set<DeletedAccount>().Add(new DeletedAccount { Subject = Person, EventId = 1, DeletedAt = Now, RecordedAt = Now });
+        await db.SaveChangesAsync();
+        await PublicationActivity.SeedAsync(db, game, Person, Now);
+    }
+
+    private static string Hash(char c) => new(c, 64);
+
+    private static string Hash() => Convert.ToHexStringLower(Guid.NewGuid().ToByteArray()).PadRight(64, '0');
+}

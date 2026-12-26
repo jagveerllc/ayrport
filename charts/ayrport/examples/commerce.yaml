@@ -1,0 +1,6 @@
+# Overlay on ci/publishing-values.yaml. Use the publication UUID,
+# independent of its slug, and an Accounts resource in this instance.
+config:
+  commerce:
+    resources:
+      abcdef12-3456-4456-8123-001122334455: winter-pass

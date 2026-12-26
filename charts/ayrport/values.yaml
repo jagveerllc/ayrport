@@ -1,0 +1,575 @@
+# Default values for the Ayrport chart.
+#
+# Application settings under `config` and `secrets` map to the backend
+# configuration keys documented in docs/configuration.md. Production guidance
+# is in docs/self-hosting.md.
+#
+# Ayrport needs Accounts (config.accounts.*). Publishing (uploads, processor Jobs) and game delivery are off until you turn
+# them on.
+
+global:
+  # Required: the registry of the Ayrport images, e.g. registry.example.org
+  # (unless every image sets its own repository).
+  imageRegistry: ""
+  # Pull secrets for the app namespace, e.g. [{name: registry-pull}].
+  imagePullSecrets: []
+
+image:
+  # Images are {global.imageRegistry}/{repositoryPrefix}/ayrport-backend and
+  # .../ayrport-frontend, e.g. project/images. The processor image is
+  # processor.image.
+  repositoryPrefix: ""
+  # Image tag for both images. Defaults to the chart's appVersion.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+nameOverride: ""
+fullnameOverride: ""
+# Used for the fully qualified backend address when the frontend proxies /api.
+clusterDomain: cluster.local
+# Labels added to every resource.
+commonLabels: {}
+
+# ServiceAccount of the API. It never calls the Kubernetes API, so no token is
+# mounted.
+serviceAccount:
+  create: true
+  # Defaults to the release's full name.
+  name: ""
+  # Annotations, e.g. for cloud workload identity (object storage access).
+  # The migration Job's ServiceAccount gets them too.
+  annotations: {}
+
+# Pod and container security contexts for every pod the chart runs
+# (restricted Pod Security Standard).
+podSecurityContext:
+  runAsNonRoot: true
+  seccompProfile:
+    type: RuntimeDefault
+
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
+  capabilities:
+    drop:
+      - ALL
+
+# -----------------------------------------------------------------------------
+# Application configuration
+# -----------------------------------------------------------------------------
+
+config:
+  # --- What every app has (docs/shared-settings.md) ---
+
+  # Where people open the app: https://ayrport.example.com. Defaults to the first ingress host or HTTPRoute
+  # hostname, then http://localhost:8080 for port-forwarding.
+  publicUrl: ""
+  # Accounts signs people in and has their workspaces, plans and usage. All but metadataAddress are required.
+  accounts:
+    url: "" # the account center, as people open it: https://account.example.com
+    apiUrl: "" # its service API inside the cluster: http://accounts-api.accounts.svc.cluster.local:8080
+    issuer: "" # who signs people in: https://login.example.com/realms/example
+    metadataAddress: "" # only when pods can't read the issuer's own address
+  # id (a second deployment's name in Accounts), name, description, defaultLocale, supportedLocales, timeZone.
+  instance: {}
+  # logo, favicon, socialImage, accentColor, theme, allowUserTheme, fontFamily, tagline
+  branding: {}
+  # documentation, support, terms, privacy, source, about, contact, home, communityGuidelines
+  links: {}
+  # landingPage, order, hidden, customLinks, showWorkspaceSwitcher, showPoweredBy
+  navigation: {}
+  # Parts of the app to turn off: apiKeys, mcp, connectors, publicAccess (browsing without signing in), publishing,
+  # discovery, processing, delivery.
+  features: {}
+  forwardedHeaders:
+    # Addresses or ranges of the ingress controller or load balancer, e.g. [10.0.0.0/8]. Empty trusts the pod only.
+    # Google Cloud's external Application Load Balancer needs 35.191.0.0/16, 130.211.0.0/22 and its forwarding
+    # rule's address as a /32, with forwardLimit 2.
+    knownNetworks: []
+    forwardLimit: 1
+  outbound:
+    # Hosts in your own network that people may use as a source.
+    allowedHosts: []
+  # Requests a minute: address, agent, sensitive.
+  rateLimits: {}
+  commerce:
+    # Sells a title on its own: its publication ID, and the name of the resource in Accounts' marketplace.
+    # Removing a line removes the check of who bought it. Close sales in Accounts to keep it.
+    resources: {}
+
+  # --- Ayrport's own (docs/configuration.md) ---
+
+  # ASPNETCORE_ENVIRONMENT. Keep Production: Development allows weaker
+  # database TLS and HTTP game origins, which are for a local machine.
+  environment: Production
+
+  # What people can publish and find here: game, story, poem, image, track. See examples/catalog.
+  catalog:
+    enabledKinds: [game, story]
+    # What sorts the titles of each kind (Catalog:Labels, docs/labels.md). Publishers pick from these labels and people
+    # browse by them. None are set at first. The first type with values leads the lists and stands on the cards.
+    #   story:
+    #     - { key: style, name: Style, values: [{ key: illustrated, name: Illustrated }, { key: animated, name: Animated }] }
+    #     - { key: audience-participation, name: Audience participation, boolean: true }
+    labels: {}
+  # Stories have switches of their own, all off at first. They also need story in the list above.
+  stories:
+    uploads: false
+    reading: false
+    discovery: false
+    excerpts: false
+    # Emergency stop for optional Explore package and cover prefetch for both kinds.
+    disableWarmup: false
+
+  assistants:
+    # Where chatbots keep the files of a chat (Assistants:FileHosts). Empty: ChatGPT's, oaiusercontent.com.
+    fileHosts: []
+
+  # Game packages and releases (Storage:*).
+  storage:
+    # disabled: no uploads, nothing to serve.
+    # gcs: private Google Cloud Storage buckets. The API streams files to players.
+    #      Processor Jobs use short-lived signed URLs for their own input and output.
+    #      The API and processing worker need read and write access to both buckets.
+    mode: disabled
+    uploadBucket: ""
+    releaseBucket: ""
+
+  # How uploaded packages are validated (Processing:Mode).
+  processing:
+    # Optional Kubernetes RuntimeClass for untrusted processor Jobs, e.g. gvisor.
+    # Leave empty only if the cluster provides isolation by other means.
+    runtimeClassName: ""
+    # disabled: uploads are refused and publishing is hidden.
+    # job: one restricted Kubernetes Job per upload, created by the
+    #      processing worker (processingWorker, processor); needs storage gcs.
+    mode: disabled
+
+  # How long builds and uploads nobody can use are kept (Retention:*), in days
+  # (1 to 3650). Empty keeps them: nothing is deleted automatically unless a
+  # period is set. Editors see the removal date in the studio and can download
+  # their packages until then. A period counts from the later of the item
+  # entering its state and the period first being set. docs/configuration.md
+  # has the details.
+  retention:
+    # Builds of games whose workspace's publishing right ended.
+    lapsedPublishingDays: null
+    # Builds of titles a moderator has hidden.
+    hiddenGamesDays: null
+    # Releases that are no longer active.
+    inactiveReleasesDays: null
+    # Package and image uploads that never finished processing.
+    orphanedUploadsDays: null
+
+  # People, by their `sub` in Accounts, who choose the titles on the first page and can also open titles that a
+  # moderator has hidden (Operator:Subjects).
+  # Moderating itself happens in Accounts.
+  operator:
+    subjects: []
+
+  # Free-form settings written to /app/config/appsettings.extra.json and
+  # loaded last. Use it for settings that are awkward as environment
+  # variables, such as Logging. See docs/configuration.md.
+  extraAppSettings: {}
+
+# Secret values. Keys used from the Secret, and when they are required (a
+# required key that is missing leaves pods in CreateContainerConfigError):
+#   database-password        database password (always, unless externalDatabase.existingSecret)
+#   accounts-client-secret   the secret of the client <instance>-service in Accounts (always)
+secrets:
+  # Use an existing Secret with the keys above. When empty, the chart creates
+  # a Secret from the values below.
+  existingSecret: ""
+  databasePassword: ""
+  accountsClientSecret: ""
+
+# -----------------------------------------------------------------------------
+# Database
+# -----------------------------------------------------------------------------
+
+# Bundled single-instance PostgreSQL, for evaluation and small installs. Use
+# an external, backed-up database for production (externalDatabase).
+postgresql:
+  enabled: true
+  image: docker.io/library/postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+  imagePullPolicy: IfNotPresent
+  database: ayrport
+  username: ayrport
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 512Mi
+  persistence:
+    # Without persistence the data lives in an emptyDir and is lost when the
+    # pod is rescheduled.
+    enabled: true
+    size: 8Gi
+    # Empty uses the cluster's default StorageClass.
+    storageClass: ""
+    accessModes:
+      - ReadWriteOnce
+    # Use an existing PersistentVolumeClaim instead of creating one.
+    existingClaim: ""
+    annotations: {}
+  podAnnotations: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# PostgreSQL 14 or later. Used when postgresql.enabled is false.
+externalDatabase:
+  host: ""
+  port: 5432
+  name: ayrport
+  username: ayrport
+  # Npgsql SSL mode: Disable | Allow | Prefer | Require | VerifyCA | VerifyFull
+  sslMode: Require
+  # Read the password from this Secret instead of `secrets`.
+  existingSecret: ""
+  passwordKey: database-password
+  # Most connections each backend pod opens (Database:MaxPoolSize).
+  # Empty keeps Npgsql's default of 100. Set it low for a small managed
+  # database: every API and processing worker replica has its own pool.
+  maxPoolSize: null
+
+database:
+  # How schema migrations run:
+  #   auto     startup with the bundled PostgreSQL, job otherwise
+  #   job      a pre-install/pre-upgrade hook Job (external database only)
+  #   startup  API pods migrate when they start
+  #   skip     you run migrations yourself
+  migrate: auto
+  migrationJob:
+    # The Job's ServiceAccount, which has none of serviceAccount.annotations: the Job needs the database alone.
+    serviceAccount:
+      # Defaults to <fullname>-migrate, which the chart creates, or to serviceAccount.name with serviceAccount.create=false.
+      name: ""
+    backoffLimit: 2
+    activeDeadlineSeconds: 900
+    annotations: {}
+    podAnnotations: {}
+    resources: {}
+    # e.g. a database proxy as a native sidecar (restartPolicy: Always).
+    initContainers: []
+    extraVolumes: []
+    extraVolumeMounts: []
+    nodeSelector: {}
+    tolerations: []
+    affinity: {}
+
+# -----------------------------------------------------------------------------
+# Workloads
+# -----------------------------------------------------------------------------
+
+# HTTP API, which also serves the game origins' files.
+backend:
+  image:
+    # Full repository override, e.g. registry.example.com/ayrport-backend.
+    repository: ""
+    # Overrides image.tag for this component.
+    tag: ""
+    digest: "" # sha256:<64 lowercase hex characters> takes precedence over tags.
+  replicaCount: 1
+  resources:
+    requests:
+      cpu: 100m
+      memory: 384Mi
+      ephemeral-storage: 600Mi
+    limits:
+      memory: 1Gi
+      ephemeral-storage: 1Gi
+  podAnnotations: {}
+  podLabels: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  topologySpreadConstraints: []
+  priorityClassName: ""
+  # Shutdown: a stopping pod keeps serving for shutdownDelaySeconds (a preStop sleep, on Kubernetes 1.30
+  # and later) while the load balancer or ingress stops sending it requests, then gets SIGTERM; without
+  # the wait, a rolling update drops the requests that still reach it. terminationGracePeriodSeconds
+  # covers the wait and the shutdown after it (in-flight requests finish within 30 s). 0 turns the wait off.
+  shutdownDelaySeconds: 60
+  terminationGracePeriodSeconds: 90
+  # Rollouts: a new pod counts as available only once it has been ready this long, so the load balancer is
+  # sending it requests before an old pod stops (a zone the Service had no pods in can take ~30 s to join).
+  minReadySeconds: 30
+  # Extra environment variables, e.g. Logging__LogLevel__Default.
+  extraEnv: []
+  extraEnvFrom: []
+  extraVolumes: []
+  extraVolumeMounts: []
+  # Sidecars, e.g. a database proxy.
+  extraContainers: []
+  initContainers: []
+  service:
+    type: ClusterIP
+    port: 8080
+    annotations: {}
+  startupProbe:
+    httpGet:
+      path: /health/live
+      port: http
+    periodSeconds: 5
+    timeoutSeconds: 3
+    # Allows up to 5 minutes for startup, including migrations.
+    failureThreshold: 60
+  livenessProbe:
+    httpGet:
+      path: /health/live
+      port: http
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+  readinessProbe:
+    httpGet:
+      path: /health/ready
+      port: http
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+
+# Web app (nginx serving the SPA).
+frontend:
+  image:
+    repository: ""
+    tag: ""
+    digest: "" # sha256:<64 lowercase hex characters> takes precedence over tags.
+  replicaCount: 1
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      memory: 128Mi
+  # Backend URL nginx proxies /api/ and /health/ to. When empty, the chart
+  # points it at the backend Service if neither ingress nor httpRoute is
+  # enabled (so `kubectl port-forward` to the frontend works), and disables
+  # the proxy otherwise, because the Ingress/HTTPRoute routes /api.
+  apiUpstream: ""
+  # Extra Content-Security-Policy sources, added to those the chart derives:
+  # connect-src gets the origin of who signs people in,
+  # and it and frame-src get the game origins (gameContent).
+  csp:
+    connectSrc: []
+    frameSrc: []
+    scriptSrc: []
+  podAnnotations: {}
+  podLabels: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  topologySpreadConstraints: []
+  priorityClassName: ""
+  # Shutdown: a stopping pod keeps serving for shutdownDelaySeconds (a preStop sleep, on Kubernetes 1.30
+  # and later) while the load balancer or ingress stops sending it requests, then gets SIGTERM; without
+  # the wait, a rolling update drops the requests that still reach it. terminationGracePeriodSeconds
+  # covers the wait and nginx finishing its requests. 0 turns the wait off.
+  shutdownDelaySeconds: 60
+  terminationGracePeriodSeconds: 70
+  # Rollouts: a new pod counts as available only once it has been ready this long, so the load balancer is
+  # sending it requests before an old pod stops (a zone the Service had no pods in can take ~30 s to join).
+  minReadySeconds: 30
+  extraEnv: []
+  extraVolumes: []
+  extraVolumeMounts: []
+  extraContainers: []
+  service:
+    type: ClusterIP
+    port: 8080
+    annotations: {}
+  livenessProbe:
+    httpGet:
+      path: /health
+      port: http
+    periodSeconds: 10
+    timeoutSeconds: 3
+    failureThreshold: 3
+  readinessProbe:
+    httpGet:
+      path: /health
+      port: http
+    periodSeconds: 5
+    timeoutSeconds: 3
+    failureThreshold: 3
+
+# The trusted processing worker: it creates one processor Job per upload in
+# the processor namespace, checks the Job's output and commits the release.
+# Same image as the API, with no Service and no inbound traffic. It is the
+# only pod with a Kubernetes token, and its Role allows nothing but Jobs in the
+# processor namespace. One replica (Recreate).
+processingWorker:
+  enabled: false
+  replicaCount: 1
+  serviceAccount:
+    create: true
+    # Defaults to <fullname>-processing-worker.
+    name: ""
+    # Annotations, e.g. workload identity with access to both buckets.
+    annotations: {}
+  resources:
+    requests:
+      cpu: 100m
+      memory: 384Mi
+      ephemeral-storage: 1Gi
+    limits:
+      memory: 1Gi
+      ephemeral-storage: 2Gi
+  podAnnotations: {}
+  podLabels: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  priorityClassName: ""
+  extraEnv: []
+  extraEnvFrom: []
+  extraVolumes: []
+  extraVolumeMounts: []
+  # Sidecars, e.g. the database proxy the backend uses.
+  extraContainers: []
+  initContainers: []
+  startupProbe:
+    httpGet:
+      path: /health/live
+      port: http
+    periodSeconds: 5
+    timeoutSeconds: 3
+    failureThreshold: 60
+  livenessProbe:
+    httpGet:
+      path: /health/live
+      port: http
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+
+# Untrusted packages are checked by one Job per upload in a namespace of their
+# own (create it first; never the release's namespace). The chart renders the
+# processor's ServiceAccount, a ResourceQuota and a NetworkPolicy there; the
+# Job has no Kubernetes token, no application Secret and no service identity,
+# only signed URLs for one upload's ZIP and its output
+# (charts/ayrport/examples/processor-job.yaml).
+processor:
+  enabled: false
+  # The processor image, pinned by digest:
+  # registry.example.org/project/images/ayrport-processor@sha256:<64 hex digits>.
+  image: ""
+  serviceAccount:
+    create: true
+    # Required with processor.enabled; must not be the release's namespace.
+    namespace: ""
+    # Defaults to <fullname>-processor.
+    name: ""
+  quota:
+    # Processor Jobs at once, finished ones included until they're deleted:
+    # the worker deletes each when its result is recorded, and Kubernetes 5
+    # minutes after it finished.
+    activeJobs: 4
+    pods: 4
+    requestsCpu: "4"
+    requestsMemory: 8Gi
+    limitsMemory: 8Gi
+
+# Game delivery (GameDelivery:*). Each launch gets its own browser origin,
+# <scheme>://g-l<launch id>.<rootDomain>, served by the backend and framed only
+# by the app. Needs wildcard DNS and a wildcard TLS certificate for
+# *.<rootDomain>; the chart adds the wildcard host to its Ingress or HTTPRoute.
+gameContent:
+  enabled: false
+  # A domain of its own, e.g. games.example.com: never the app's host or a
+  # parent of it.
+  rootDomain: ""
+  # https (http only with config.environment=Development).
+  scheme: https
+  # Public port of game origins when it isn't the scheme's default.
+  port: null
+  # The only origin allowed to frame games. Defaults to config.publicUrl's
+  # origin.
+  appOrigin: ""
+  # Optional public, standalone libraries. Pin the SHA-256 of the uncompressed
+  # file in the export. Only matching files can be shared across launches.
+  # Use distinct names and digests. A kind is wasm or javascript.
+  sharedLibraries: []
+  # - name: engine-1.0
+  #   kind: wasm
+  #   sha256: <64 lowercase hex digits>
+  # For a rolling upgrade, first install the library pins with redirects off.
+  # Enable redirects after all API replicas serve those pins. See README.md.
+  # This switch has no effect with an empty list.
+  redirectSharedLibraries: true
+  # Gateway listeners for the wildcard host, when they differ from
+  # httpRoute.parentRefs (e.g. a separate wildcard listener's sectionName).
+  parentRefs: []
+
+# -----------------------------------------------------------------------------
+# Traffic
+# -----------------------------------------------------------------------------
+
+# Routes /api, /mcp and /.well-known/oauth-protected-resource to the
+# backend, other app paths to the frontend, and the
+# wildcard game host (gameContent) to the backend. Health endpoints aren't
+# exposed: probes reach the pods directly.
+ingress:
+  enabled: false
+  className: ""
+  # For ingress-nginx, allow ZIP uploads (256 MiB) and the game services'
+  # WebSockets:
+  #   nginx.ingress.kubernetes.io/proxy-body-size: 257m
+  #   nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+  #   nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+  annotations: {}
+  # Host names, e.g. [ayrport.example.com]. Empty matches any host.
+  hosts: []
+  # e.g. [{secretName: ayrport-tls, hosts: [ayrport.example.com, "*.games.example.com"]}]
+  tls: []
+
+# Gateway API HTTPRoute with the same routing as the Ingress. The game
+# content route is a second HTTPRoute for *.<gameContent.rootDomain>.
+httpRoute:
+  enabled: false
+  annotations: {}
+  # e.g. [{name: my-gateway, namespace: gateway-system}]
+  parentRefs: []
+  hostnames: []
+
+networkPolicy:
+  # On by default: Ayrport serves untrusted game code, so every pod gets only
+  # the traffic it needs. The processor's policy is always rendered with
+  # processor.enabled.
+  enabled: true
+  # Peers allowed to reach the API and the frontend, e.g. the ingress
+  # controller's namespace or the load balancer's ranges. Empty allows all
+  # sources on the app port.
+  ingressFrom: []
+  # Let the API reach every address but the cloud's metadata server, and the
+  # worker HTTPS and the DB port there (sign-in keys, Accounts, object
+  # storage). With false, list what they need in extraEgress.
+  allowExternalEgress: true
+  # The Kubernetes API server's port as pods reach it (443 on most managed
+  # clusters, 6443 on many others), for the processing worker.
+  kubernetesApiPort: 443
+  # Extra egress rules for the API, the processing worker and the migration
+  # Job (e.g. an in-cluster identity provider, or a metadata server for
+  # workload identity).
+  extraEgress: []
+
+podDisruptionBudget:
+  enabled: false
+  # Set one of maxUnavailable or minAvailable.
+  maxUnavailable: 1
+  minAvailable: null
+
+# -----------------------------------------------------------------------------
+# Misc
+# -----------------------------------------------------------------------------
+
+tests:
+  # Image for `helm test`.
+  image: docker.io/curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c
+
+# Extra manifests rendered with the release (templated with tpl), e.g. an
+# ExternalSecret or a cloud-specific backend policy.
+extraObjects: []

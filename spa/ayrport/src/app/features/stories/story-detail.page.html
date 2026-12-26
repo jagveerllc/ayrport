@@ -1,0 +1,207 @@
+@if (failure(); as failure) {
+  <div class="page">
+    <app-title-unavailable [failure]="failure">
+      @if (list !== '/') {
+        <a class="btn btn-secondary" [routerLink]="list" i18n>Browse stories</a>
+      }
+    </app-title-unavailable>
+  </div>
+} @else if (card(); as item) {
+  @let meta = item.story;
+  @if (notice(item)) {
+    <app-content-notice class="page" [card]="item" (confirmed)="refresh.set(refresh() + 1)" />
+  } @else {
+    <header class="title-head" [appTitleColor]="item.color">
+      <div class="title-words">
+        <div class="title-kind">
+          <app-kind-line of="story" [facts]="facts()" />
+          <app-made-by class="title-maker" [author]="meta.author" [maker]="item.maker" />
+        </div>
+        <div>
+          <h1 class="heavy" [appTitleName]="item.title">{{ item.title }}</h1>
+          <p class="title-about">{{ opening(item.description) }}</p>
+          @if (bookmark()?.chapter; as chapter) {
+            <p class="mt-4 font-semibold">{{ chapter }}</p>
+          }
+          <div class="title-actions">
+            @if (item.purchase) {
+              <app-buy [purchase]="item.purchase" [until]="item.playReturnsAt" />
+            } @else {
+              <button type="button" class="title-go" data-testid="read" (click)="open()">
+                {{ action() }}
+              </button>
+              @if (meta.narrated) {
+                <button type="button" class="title-go title-watch" (click)="open('listen')">
+                  <app-icon name="play" [size]="18" /><span i18n>Watch</span>
+                </button>
+              }
+            }
+            @if (!preview()) {
+              <app-save-round [card]="item" />
+              <app-share-round [title]="item.title" [url]="'/stories/' + item.id" />
+            }
+          </div>
+        </div>
+      </div>
+      <app-cover
+        class="title-picture"
+        [card]="item"
+        [decorative]="false"
+        [eager]="true"
+        [top]="true"
+      />
+    </header>
+    <div class="title-body wrap-anywhere">
+      <div>
+        @if (preview()) {
+          <p class="mb-5 text-fg-2">
+            <ng-container i18n
+              >Private preview. Reading progress lasts until you close the preview.</ng-container
+            >
+            <a class="link" [routerLink]="studio()" i18n>Back to Studio</a>
+          </p>
+        }
+        <p class="title-lead whitespace-pre-line" [attr.data-said]="said(item.description)">
+          {{ item.description }}
+        </p>
+        <app-made-by class="made-by" [author]="meta.author" [maker]="item.maker" />
+        <app-content-notes [card]="item" />
+        @if (!preview() && !item.purchase) {
+          <div class="mt-8 flex flex-wrap gap-2">
+            @if (meta.narrated) {
+              <button type="button" class="chip on-phone" (click)="open('listen')">
+                <app-icon name="play" [size]="16" /><ng-container i18n>Watch</ng-container>
+              </button>
+            }
+            <button
+              type="button"
+              class="chip"
+              data-testid="story-like"
+              [attr.aria-pressed]="auth.isAuthenticated() ? !!item.liked : null"
+              [disabled]="busy()"
+              (click)="like()"
+            >
+              <app-icon name="heart" [solid]="!!item.liked" />
+              {{ likesOf(item.likes || 0) }}
+            </button>
+            @if (bookmark()) {
+              <button type="button" class="chip" (click)="dialog.set('restart')">
+                <app-icon name="again" />
+                {{ restartLabel() }}
+              </button>
+            }
+          </div>
+          <!-- The bookmark is read after the page. Its line has its place already, so that nothing moves. -->
+          <div class="mt-2 min-h-11">
+            @if (bookmarksReady() && slot(); as active) {
+              <details class="text-fg-3">
+                <summary class="cursor-pointer py-3 hover:text-fg">
+                  @if (usingCloud()) {
+                    <ng-container i18n>Account bookmark</ng-container>
+                  } @else {
+                    <ng-container i18n>On this browser</ng-container>
+                  }
+                  <span>, {{ active.updatedAt | regionDate: 'dateTime' }}</span>
+                </summary>
+                <button type="button" class="btn btn-secondary" (click)="download()" i18n>
+                  Download bookmark
+                </button>
+                <button type="button" class="btn btn-ghost" (click)="dialog.set('remove')" i18n>
+                  Remove bookmark
+                </button>
+              </details>
+            }
+          </div>
+        }
+        @if (item.media?.gallery; as gallery) {
+          <app-game-gallery class="mt-8" [images]="gallery.slice(1)" [title]="item.title" />
+        }
+      </div>
+      <div>
+        @if (samples().length) {
+          <section aria-labelledby="scenes">
+            <h2 class="section-title mb-4" id="scenes" i18n>Try a scene</h2>
+            <ul class="rows">
+              @for (sample of samples(); track sample.gameletId) {
+                <li class="relative">
+                  <span class="rows-name min-w-0 flex-1">{{ sample.title }}</span>
+                  <span class="shrink-0 text-fg-3 tabular-nums">{{
+                    time(sample.durationSeconds, 'second')
+                  }}</span>
+                  <a
+                    class="round after:absolute after:inset-0"
+                    routerLink="/explore"
+                    [queryParams]="{ story: item.id, excerpt: sample.gameletId }"
+                  >
+                    <app-icon name="play" [size]="15" />
+                    <span class="sr-only" i18n>Open {{ sample.title }}</span>
+                  </a>
+                </li>
+              }
+            </ul>
+          </section>
+        }
+        <dl class="title-facts">
+          <div>
+            <dt i18n>Language</dt>
+            <dd>{{ language(meta.language) }}</dd>
+          </div>
+          @if (meta.accessibility.length) {
+            <div>
+              <dt i18n>Accessibility</dt>
+              <dd>{{ meta.accessibility.join(', ') }}</dd>
+            </div>
+          }
+        </dl>
+        <app-label-links class="mt-6 block" kind="story" [labels]="item.labels ?? null" />
+        <app-support-link [url]="item.supportUrl" />
+        @if (meta.credits) {
+          <details class="mt-6">
+            <summary class="cursor-pointer py-3 font-semibold" i18n>Credits</summary>
+            <p class="whitespace-pre-line text-fg-2">{{ meta.credits }}</p>
+          </details>
+        }
+      </div>
+      <div class="wide">
+        @if (!preview()) {
+          @if (!item.purchase) {
+            <app-discussion
+              [gameId]="item.id"
+              [gameTitle]="item.title"
+              [story]="true"
+              class="mb-12 block max-w-3xl"
+            />
+          }
+          <app-report-button
+            heading="Report this story"
+            i18n-heading
+            kind="title"
+            [itemId]="item.id"
+          />
+        }
+        <app-feature-button [card]="item" />
+      </div>
+    </div>
+  }
+  @if (problem()) {
+    <p role="alert" class="page text-danger-fg">
+      {{ problem() }}
+      <button type="button" class="btn btn-ghost" (click)="refresh.set(refresh() + 1)" i18n>
+        Reload
+      </button>
+    </p>
+  }
+  @if (dialog()) {
+    <app-confirm-dialog
+      [title]="confirm().title"
+      [message]="confirm().message"
+      [destructive]="dialog() === 'remove'"
+      [confirmLabel]="confirm().button"
+      [busy]="busy()"
+      (confirmed)="apply()"
+      (cancelled)="dialog.set(null)"
+    />
+  }
+} @else {
+  <p class="page" role="status" i18n>Loading story…</p>
+}

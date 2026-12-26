@@ -1,0 +1,25 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+.thread {
+  padding: 1rem 0 0.5rem;
+}
+.replies {
+  margin: 0.5rem 0 0 min(1.25rem, 3vw);
+  padding-inline-start: min(1.25rem, 4vw);
+  border-inline-start: 2px solid var(--color-line);
+}
+.replies > li + li {
+  margin-top: 0.75rem;
+}
+.heart[aria-pressed='true'],
+.thread-toggle {
+  color: var(--accent-fg);
+}
+.thread-toggle::before {
+  content: '';
+  width: 1.25rem;
+  height: 1px;
+  background: currentColor;
+}

@@ -1,0 +1,130 @@
+using System.Globalization;
+using System.Net;
+using System.Text.Json;
+using Ayrport.Tests.TestSupport;
+
+namespace Ayrport.Tests.Api;
+
+/// <summary>
+/// Ayrport's own part of <c>GET /api/config</c>, which the web app reads before anything else: what people can do here
+/// with each kind of title. The rest is the shared packages'.
+/// </summary>
+public sealed class ConfigEndpointTests
+{
+    [Fact]
+    public async Task The_web_app_learns_what_it_can_offer_and_nothing_about_the_server()
+    {
+        const string secret = "upload-bucket-name";
+        using var config = await GetConfigAsync(new() { ["Processing:Mode"] = "disabled", ["Storage:UploadBucket"] = secret });
+        var root = config.RootElement;
+        Assert.Equal(["app", "signIn", "account", "customization", "bugReports", "settings"], Names(root));
+        Assert.Equal("Ayrport", root.GetProperty("app").GetProperty("name").GetString());
+        Assert.Equal("ayrport", root.GetProperty("signIn").GetProperty("clientId").GetString());
+        Assert.Equal(["apiKeys", "mcp", "connectors", "publishing", "discovery", "processing", "delivery", "publicAccess"],
+            Names(root.GetProperty("customization").GetProperty("features")));
+        Assert.Equal(["catalog", "storyExcerpts", "gameLibraries"], Names(root.GetProperty("settings")));
+        Assert.Equal(["enabledKinds", "readable", "discoverable", "publishable", "labels"], Names(root.GetProperty("settings").GetProperty("catalog")));
+        foreach (var hidden in new[] { secret, AyrportApiFactory.UnusedDatabase, TestAccounts.Settings["Accounts:ApiUrl"]!,
+                     TestAccounts.Settings["Accounts:ClientSecret"]! })
+            Assert.DoesNotContain(hidden, root.GetRawText());
+    }
+
+    [Theory]
+    [InlineData("true", "http://shared.games.example.com:8080/_shared/{0}/library.wasm http://shared.games.example.com:8080/_shared/{1}/library.js")]
+    [InlineData("false", "")]
+    public async Task The_engine_most_games_share_can_be_fetched_before_the_first_game(string redirect, string expected)
+    {
+        var (engine, loader, older) = (new string('a', 64), new string('b', 64), new string('c', 64));
+        var settings = new Dictionary<string, string?>
+        {
+            ["GameDelivery:Enabled"] = "true", ["GameDelivery:RootDomain"] = "games.example.com",
+            ["GameDelivery:Scheme"] = "http", ["GameDelivery:Port"] = "8080", ["GameDelivery:RedirectSharedLibraries"] = redirect
+        };
+        foreach (var (index, (kind, digest)) in new[] { ("wasm", engine), ("javascript", loader), ("wasm", older) }.Index())
+        {
+            settings[$"GameDelivery:SharedLibraries:{index}:Name"] = "library-" + index;
+            settings[$"GameDelivery:SharedLibraries:{index}:Kind"] = kind;
+            settings[$"GameDelivery:SharedLibraries:{index}:Sha256"] = digest;
+        }
+        using var config = await GetConfigAsync(settings);
+        Assert.Equal(string.Format(CultureInfo.InvariantCulture, expected, engine, loader), string.Join(' ',
+            config.RootElement.GetProperty("settings").GetProperty("gameLibraries").EnumerateArray().Select(url => url.GetString())));
+    }
+
+    [Theory]
+    [InlineData("local", "game,story")]
+    [InlineData("job", "game,story")]
+    [InlineData("disabled", "")]
+    public async Task Titles_with_files_can_be_published_where_a_processor_checks_them(string mode, string publishable)
+    {
+        using var config = await GetConfigAsync(new() { ["Processing:Mode"] = mode });
+        Assert.Equal("game,story", Kinds(config, "readable"));
+        Assert.Equal(publishable, Kinds(config, "publishable"));
+    }
+
+    [Fact]
+    public async Task A_poetry_journal_needs_no_processor()
+    {
+        using var config = await GetConfigAsync(new()
+        {
+            ["Catalog:EnabledKinds:0"] = "poem", ["Processing:Mode"] = "disabled", ["Features:processing"] = "false"
+        });
+        foreach (var key in new[] { "enabledKinds", "readable", "discoverable", "publishable" })
+            Assert.Equal("poem", Kinds(config, key));
+        // An assistant only works with games.
+        Assert.False(config.RootElement.GetProperty("customization").GetProperty("features").GetProperty("connectors").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Stories_are_off_outside_development_until_they_are_turned_on()
+    {
+        await using var factory = new AyrportApiFactory(AyrportApiFactory.Production(), "Production");
+        using var config = JsonDocument.Parse(await factory.CreateClient().GetStringAsync("/api/config"));
+        Assert.Equal(("game", "game"), (Kinds(config, "readable"), Kinds(config, "discoverable")));
+        Assert.False(Excerpts(config));
+    }
+
+    [Fact]
+    public async Task Without_reading_a_story_is_neither_listed_nor_sampled()
+    {
+        using var config = await GetConfigAsync(new()
+        {
+            ["Stories:Reading"] = "false", ["Stories:Discovery"] = "true", ["Stories:Excerpts"] = "true"
+        });
+        Assert.Equal(("game", "game"), (Kinds(config, "readable"), Kinds(config, "discoverable")));
+        Assert.False(Excerpts(config));
+    }
+
+    [Fact]
+    public async Task The_labels_of_the_kinds_this_instance_has_come_in_the_operators_order()
+    {
+        using var config = await GetConfigAsync(new()
+        {
+            ["Catalog:EnabledKinds:0"] = "story", ["Catalog:Labels:story:0:Values:0:Names:de"] = "Historischer Roman"
+        });
+        var labels = config.RootElement.GetProperty("settings").GetProperty("catalog").GetProperty("labels");
+        Assert.Equal(["story"], Names(labels));
+        var types = labels.GetProperty("story").EnumerateArray().ToArray();
+        Assert.Equal(["story-type", "style", "audience-participation"], types.Select(type => type.GetProperty("key").GetString()));
+        Assert.Equal([false, false, true], types.Select(type => type.GetProperty("boolean").GetBoolean()));
+        var first = types[0].GetProperty("values")[0];
+        Assert.Equal(["key", "name", "names"], Names(first));
+        Assert.Equal("Historischer Roman", first.GetProperty("names").GetProperty("de").GetString());
+    }
+
+    private static async Task<JsonDocument> GetConfigAsync(Dictionary<string, string?> settings)
+    {
+        await using var factory = new AyrportApiFactory(settings, configure: builder => builder.UseTestSubject(null));
+        using var response = await factory.CreateClient().GetAsync("/api/config");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+    }
+
+    private static string Kinds(JsonDocument config, string key) => string.Join(',',
+        config.RootElement.GetProperty("settings").GetProperty("catalog").GetProperty(key).EnumerateArray().Select(kind => kind.GetString()));
+
+    private static bool Excerpts(JsonDocument config) =>
+        config.RootElement.GetProperty("settings").GetProperty("storyExcerpts").GetBoolean();
+
+    private static string[] Names(JsonElement element) => [.. element.EnumerateObject().Select(property => property.Name)];
+}

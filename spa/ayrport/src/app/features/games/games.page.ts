@@ -1,0 +1,445 @@
+import { HttpClient } from '@angular/common/http';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import {
+  ActivatedRoute,
+  NavigationStart,
+  type ParamMap,
+  Router,
+  RouterLink,
+} from '@angular/router';
+import { firstValueFrom, skip } from 'rxjs';
+import { LoadErrorComponent } from '@jagveer/platform/ui';
+import { AuthService } from '@jagveer/platform/auth';
+import { LoadMore, type Page, pagedList } from '@jagveer/platform/lists';
+import { PageHistory, onReturn } from '@/core/page-history';
+import { WorkspaceService } from '@/core/workspaces/workspace.service';
+import { DailyChallengePanel } from '../explore/daily-challenge';
+import { Icon } from '@/shared/components/icon';
+import { Shelf } from '@/shared/titles/shelf';
+import { TitleTile } from '@/shared/titles/title-tile';
+import { CoverComponent } from '../stories/cover';
+import { JamBanner } from '../jams/jam-banner';
+import { TeamWorks } from '../works/team-works';
+import { GameTile } from './game-tile';
+import { LabelButtons, LabelSelects } from '@/shared/components/label-filters';
+import { Instance } from '@/core/instance';
+import type { Labels } from '@/core/labels';
+import { CATALOG_SORTS, DEVICE_FILTERS, type GameCard } from './game-card';
+import { inlineErrors } from '@jagveer/platform/http';
+import { formatRelativeTime } from '@jagveer/platform/i18n';
+
+/** `GET /api/me/recent-games`: a game the player started recently and may still play. */
+export interface RecentGame {
+  game: GameCard;
+  lastPlayedAt: string;
+}
+
+const MAX_RECENT_SHOWN = 8;
+/** The API's limit on a search. */
+const MAX_QUERY = 100;
+const SEARCH_DELAY_MS = 300;
+/** What the list shows, as its address says (`?q=`, `?label=`…); null or empty for everything. */
+interface CatalogFilter {
+  q: string;
+  labels: readonly string[];
+  sort: string;
+  device: string | null;
+}
+
+function known(options: readonly { key: string }[], key: string | null): string | null {
+  return options.some((option) => option.key === key) ? key : null;
+}
+
+function filterOf(params: ParamMap, labels: Labels): CatalogFilter {
+  return {
+    q: (params.get('q') ?? '').trim().slice(0, MAX_QUERY),
+    labels: labels.chosen(params.getAll('label')),
+    sort: known(CATALOG_SORTS, params.get('sort')) ?? CATALOG_SORTS[0].key,
+    device: DEVICE_FILTERS.find((device) => params.get(device.key) === 'true')?.key ?? null,
+  };
+}
+
+const NO_FILTER: CatalogFilter = {
+  q: '',
+  labels: [],
+  sort: CATALOG_SORTS[0].key,
+  device: null,
+};
+
+/** The filter in the address and in the API's requests; null for what isn't set. */
+function paramsOf(filter: CatalogFilter): Record<string, string | readonly string[] | null> {
+  return {
+    sort: filter.sort === NO_FILTER.sort ? null : filter.sort,
+    q: filter.q || null,
+    label: filter.labels.length ? filter.labels : null,
+    ...Object.fromEntries(
+      DEVICE_FILTERS.map(({ key }) => [key, filter.device === key ? 'true' : null])
+    ),
+  };
+}
+
+@Component({
+  selector: 'app-games',
+  template: `
+    <section class="page">
+      <header class="mast">
+        <h1 class="heavy giant" i18n>Games</h1>
+        <form class="finder" role="search" (submit)="$event.preventDefault(); searchNow()">
+          <label class="find">
+            <span class="sr-only" i18n>Search games</span>
+            <app-icon name="search" [weight]="2.2" />
+            <input
+              id="catalog-search"
+              class="input"
+              type="search"
+              placeholder="Search games"
+              i18n-placeholder
+              [attr.aria-describedby]="team() ? 'search-scope' : null"
+              autocomplete="off"
+              [maxLength]="maxQuery"
+              [value]="draft()"
+              (input)="onSearch($any($event.target).value)"
+            />
+          </label>
+          <button
+            type="button"
+            class="chip"
+            aria-controls="filters"
+            [attr.aria-expanded]="filtersOpen()"
+            (click)="filtersOpen.set(!filtersOpen())"
+          >
+            <app-icon name="filter" [size]="18" />
+            <ng-container i18n>Filters</ng-container>
+          </button>
+        </form>
+      </header>
+      @if (team(); as workspace) {
+        <p class="mb-4 text-fg-2 wrap-anywhere" id="search-scope" i18n>
+          Search public games and games shared with {{ workspace.name }}.
+        </p>
+      }
+      <div id="filters" class="filters" [hidden]="!filtersOpen()">
+        <label>
+          <ng-container i18n>Order</ng-container>
+          <select
+            class="select"
+            data-testid="catalog-sort"
+            [value]="filter().sort"
+            (change)="show({ sort: $any($event.target).value })"
+          >
+            @for (option of sorts; track option.key) {
+              <option [value]="option.key" [selected]="option.key === filter().sort">
+                {{ option.label }}
+              </option>
+            }
+          </select>
+        </label>
+        <app-label-selects
+          kind="game"
+          [named]="true"
+          [chosen]="filter().labels"
+          (chosenChange)="show({ labels: $event })"
+        />
+        <label>
+          <ng-container i18n>Device</ng-container>
+          <select
+            id="catalog-device"
+            class="select"
+            [value]="filter().device || ''"
+            (change)="show({ device: $any($event.target).value || null })"
+          >
+            <option value="" i18n>Any device</option>
+            @for (option of devices; track option.key) {
+              <option [value]="option.key" [selected]="option.key === filter().device">
+                {{ option.label }}
+              </option>
+            }
+          </select>
+        </label>
+        <label class="col-span-full flex min-h-11 w-fit cursor-pointer items-center gap-2">
+          <input
+            class="size-5 accent-accent"
+            type="checkbox"
+            [checked]="mature()"
+            (change)="mature.set(!mature())"
+          />
+          <ng-container i18n>Include titles with mature themes</ng-container>
+        </label>
+      </div>
+      <app-label-buttons
+        kind="game"
+        [chosen]="filter().labels"
+        (chosenChange)="show({ labels: $event })"
+      />
+      @if (!filtered()) {
+        @if (recent().length) {
+          <app-shelf
+            class="mt-0! mb-10"
+            name="Continue playing"
+            i18n-name
+            data-testid="recent-games"
+          >
+            @for (item of recent(); track item.game.id) {
+              <app-title-tile
+                [link]="['/games', item.game.id, 'play']"
+                [name]="item.game.title"
+                [line]="played(item.lastPlayedAt)"
+              >
+                <app-cover [card]="item.game" />
+              </app-title-tile>
+            }
+          </app-shelf>
+        }
+        @if (!team()) {
+          <app-daily-challenge class="mb-8" />
+        }
+        <app-jam-banner class="mb-8" listed />
+      }
+      @if (team()) {
+        <app-team-works kind="game" [query]="teamQuery()" />
+      }
+      <h2
+        class="section-title mb-4.5 wrap-anywhere"
+        [class.sr-only]="!filtered() && !recent().length && !team()"
+        data-testid="catalog-title"
+      >
+        {{ heading() }}
+      </h2>
+      @if (games.loading()) {
+        <p class="text-fg-2" i18n>Loading games…</p>
+      } @else if (games.error(); as error) {
+        <app-load-error [message]="error" (retry)="games.load()" />
+      } @else if (games.items().length === 0 && filtered()) {
+        <div class="py-6" role="status">
+          <p class="card-title">
+            @if (team()) {
+              <ng-container i18n>No matching public games</ng-container>
+            } @else {
+              {{ emptyTitle() }}
+            }
+          </p>
+          <p class="mt-2 text-fg-2" i18n>Try other words or filters, or browse every game.</p>
+          <button type="button" class="btn btn-secondary mt-5" (click)="clearSearch()" i18n>
+            Show all games
+          </button>
+        </div>
+      } @else if (games.items().length === 0) {
+        <div class="py-6">
+          <p class="card-title" i18n>No public games yet</p>
+          <p class="mt-2 text-fg-2" i18n>Published games appear here.</p>
+          <a class="btn btn-primary mt-5" routerLink="/studio" i18n>Publish a game</a>
+        </div>
+      } @else {
+        <div #list class="tiles">
+          @for (game of games.items(); track game.id) {
+            <app-game-tile [game]="game" />
+          }
+        </div>
+        <app-load-more [list]="games" [within]="list" label="Load more games" i18n-label />
+      }
+    </section>
+  `,
+  imports: [
+    DailyChallengePanel,
+    LoadErrorComponent,
+    LoadMore,
+    RouterLink,
+    CoverComponent,
+    GameTile,
+    Icon,
+    JamBanner,
+    LabelButtons,
+    LabelSelects,
+    Shelf,
+    TeamWorks,
+    TitleTile,
+  ],
+})
+export class GamesPage {
+  private readonly http = inject(HttpClient);
+  private readonly auth = inject(AuthService);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  protected readonly maxQuery = MAX_QUERY;
+  private readonly labels = inject(Instance).labels('game');
+  protected readonly filter = signal(filterOf(this.route.snapshot.queryParamMap, this.labels));
+  /** Whether titles with mature themes are listed too: this person's choice, so it stays out of the address. */
+  protected readonly mature = signal(false);
+  protected readonly filtersOpen = signal(false);
+  /** What is typed in the search box. */
+  protected readonly draft = signal(this.filter().q);
+  protected readonly sorts = CATALOG_SORTS;
+  protected readonly devices = DEVICE_FILTERS;
+  protected readonly filtered = computed(() => {
+    const { q, labels, device } = this.filter();
+    return !!(q || labels.length || device);
+  });
+  protected readonly heading = computed(() => {
+    const { q, labels } = this.filter();
+    if (!this.filtered()) return this.team() ? $localize`Public games` : $localize`All games`;
+    return [
+      $localize`Games`,
+      ...this.labels.named(labels).map((label) => label.name),
+      q && `“${q}”`,
+    ]
+      .filter(Boolean)
+      .join(', ');
+  });
+  protected readonly emptyTitle = computed(() =>
+    this.filter().q ? $localize`No games match “${this.filter().q}:q:”` : $localize`No games match`
+  );
+  private searchTimer: ReturnType<typeof setTimeout> | undefined;
+  private readonly workspaces = inject(WorkspaceService);
+  protected readonly team = this.workspaces.team;
+  private readonly params = computed(() =>
+    Object.fromEntries(
+      Object.entries(paramsOf(this.filter())).filter(
+        (entry): entry is [string, string | readonly string[]] => !!entry[1]
+      )
+    )
+  );
+  protected readonly games = pagedList<GameCard>({
+    fetch: (cursor) => this.read('/api/games', cursor),
+    noun: [$localize`game`, $localize`games`],
+  });
+  /** The Team's own titles take the same search, but have their own order. */
+  protected readonly teamQuery = computed(() => {
+    const { sort: _, ...query } = this.params();
+    return query;
+  });
+  /** The signed-in player's recently played games; empty for everyone else. */
+  protected readonly recent = signal<RecentGame[]>([]);
+  private readonly recentLoads = signal(0);
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => clearTimeout(this.searchTimer));
+    if (inject(PageHistory).returnsToForeign()) this.resetScope(true);
+    onReturn(() => this.recentLoads.update((loads) => loads + 1));
+    let user = this.auth.userId();
+    let workspace = this.workspaces.current()?.id;
+    effect(() => {
+      const nextUser = this.auth.userId();
+      const nextWorkspace = this.workspaces.current()?.id;
+      if ((user && user !== nextUser) || (workspace && workspace !== nextWorkspace))
+        untracked(() => this.resetScope());
+      user = nextUser;
+      workspace = nextWorkspace;
+    });
+    // Another link to this page, such as Games in the menu, changes only the address.
+    this.route.queryParamMap.pipe(skip(1), takeUntilDestroyed()).subscribe((params) => {
+      const filter = filterOf(params, this.labels);
+      if (JSON.stringify(filter) === JSON.stringify(this.filter())) return;
+      clearTimeout(this.searchTimer);
+      this.filter.set(filter);
+      this.draft.set(filter.q);
+    });
+    this.router.events.pipe(takeUntilDestroyed()).subscribe((event) => {
+      if (event instanceof NavigationStart && event.url.split(/[?#]/)[0] !== '/games')
+        clearTimeout(this.searchTimer);
+    });
+    effect(() => {
+      this.params();
+      this.mature();
+      untracked(() => void this.games.load());
+    });
+    let player: string | null = null;
+    effect((onCleanup) => {
+      const next = this.auth.isAuthenticated() ? this.auth.userId() : null;
+      if (next !== player) this.recent.set([]);
+      player = next;
+      // Again after a game, when what is shown stays until the answer.
+      this.recentLoads();
+      if (!player) return;
+      const subscription = this.http
+        .get<RecentGame[]>('/api/me/recent-games', inlineErrors())
+        .subscribe({
+          next: (recent) => this.recent.set(recent.slice(0, MAX_RECENT_SHOWN)),
+          error: () => undefined,
+        });
+      onCleanup(() => subscription.unsubscribe());
+    });
+  }
+
+  private resetScope(entering = false): void {
+    clearTimeout(this.searchTimer);
+    this.draft.set('');
+    this.mature.set(false);
+    if (!Object.keys(this.params()).length) return;
+    this.filter.set(NO_FILTER);
+    if (entering) {
+      // Remove the previous team's filters after Back finishes activating this entry.
+      queueMicrotask(() => {
+        if (this.router.url.startsWith('/games?'))
+          void this.router.navigateByUrl('/games', { replaceUrl: true });
+      });
+      return;
+    }
+    // During a switch the guard is already taking the user to the new workspace.
+    const target = this.router.currentNavigation()?.extractedUrl.toString();
+    if (!target || target.split(/[?#]/)[0] === '/games') this.showFilters();
+  }
+
+  private read(url: string, cursor?: string): Promise<Page<GameCard>> {
+    return firstValueFrom(
+      this.http.get<Page<GameCard>>(url, {
+        ...inlineErrors(),
+        params: {
+          ...this.params(),
+          ...(this.mature() && { includeMature: 'true' }),
+          ...(cursor && { cursor }),
+        },
+      })
+    );
+  }
+
+  protected played(at: string): string {
+    return $localize`Played ${formatRelativeTime(at)}:ago:`;
+  }
+
+  /** Searches once typing pauses. */
+  protected onSearch(value: string): void {
+    this.draft.set(value);
+    clearTimeout(this.searchTimer);
+    this.searchTimer = setTimeout(() => this.searchNow(), SEARCH_DELAY_MS);
+  }
+
+  protected searchNow(): void {
+    clearTimeout(this.searchTimer);
+    const q = this.draft().trim().slice(0, MAX_QUERY);
+    if (q !== this.filter().q) this.show({ q });
+  }
+
+  /** Shows the list with these changes to its filter. */
+  protected show(change: Partial<CatalogFilter>): void {
+    this.filter.update((filter) => ({ ...filter, ...change }));
+    this.showFilters();
+  }
+
+  protected clearSearch(): void {
+    clearTimeout(this.searchTimer);
+    this.draft.set('');
+    this.mature.set(false);
+    this.show({ ...NO_FILTER, sort: this.filter().sort });
+  }
+
+  /** Puts the filter in the address. */
+  private showFilters(): void {
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: paramsOf(this.filter()),
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+  }
+}

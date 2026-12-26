@@ -1,0 +1,20 @@
+**/bin/
+**/obj/
+**/node_modules/
+**/dist/
+**/.angular/
+**/coverage/
+*.user
+.env
+# The backend's optional settings file and local docker compose overrides
+# (for example mounting config/appsettings.extra.json)
+**/config/appsettings.extra.json
+compose.override.yaml
+.DS_Store
+data/
+**/TestResults/
+# Godot's import cache (examples/cloud-save-demo)
+.godot/
+# Python uploader tests
+__pycache__/
+*.py[cod]

@@ -1,0 +1,136 @@
+#!/usr/bin/env bash
+# What Ayrport's chart must do: the checks that every app has (checks.sh), then its own.
+# shellcheck source=charts/ayrport/ci/checks.sh
+. "$(dirname "${BASH_SOURCE[0]}")/checks.sh"
+
+publishing=(-f "$ci/hosted-values.yaml" -f "$ci/publishing-values.yaml")
+published=$(render "${publishing[@]}")
+backend=$(doc Deployment t-ayrport-backend <<<"$published")
+worker=$(doc Deployment t-ayrport-processing-worker <<<"$published")
+
+echo "# Kinds, labels and what is sold"
+
+expect_has "there are games and stories" "$api" "name: Catalog__EnabledKinds__0" "name: Catalog__EnabledKinds__1"
+for name in Uploads Reading Discovery Excerpts; do
+  expect_has "...with stories' ${name,,} off" "$(setting "Stories__$name")" 'value: "false"'
+done
+expect_has "reading alone never opens discovery" "$(setting Stories__Discovery --set config.stories.reading=true)" 'value: "false"'
+catalog="$chart/examples/catalog"
+for preset in story-library mixed arcade; do
+  expect_has "examples/catalog/$preset.yaml renders with games' own origins" "$(rendered "${publishing[@]}" -f "$catalog/$preset.yaml")" "GameDelivery__RootDomain"
+done
+for preset in visual-gallery radio poetry-journal private-community; do
+  expect_has "examples/catalog/$preset.yaml renders" "$(setting Catalog__EnabledKinds__0 -f "$catalog/$preset.yaml")" "value:"
+done
+expect_has "a private community has no public pages" "$(setting Features__PublicAccess -f "$catalog/private-community.yaml")" 'value: "false"'
+expect_has "the order of the kinds is kept" "$(setting Catalog__EnabledKinds__4 "${publishing[@]}" -f "$catalog/mixed.yaml")" 'value: "track"'
+for kinds in other poem,poem; do
+  expect_refused "kinds can't be $kinds" "enabledKinds" --set "config.catalog.enabledKinds={$kinds}"
+done
+for name in t-ayrport t-ayrport-migrate; do
+  expect_has "labels are in the settings file $name" "$(doc ConfigMap "$name" <<<"$published")" '"key": "historical-fiction"' '"de": "Historische Romane"'
+done
+expect_lacks "...and nowhere else" "$published" Catalog__Labels
+expect_refused "...which is their one place" "set it in config.catalog instead" --set 'config.extraAppSettings.Catalog.Labels.story[0].key=style'
+expect_refused "labels are of a kind" "invalid propertyName 'book'" --set-json 'config.catalog.labels={"book":[]}'
+expect_refused "...with values or a yes or no" "/config/catalog/labels/story/0" --set-json 'config.catalog.labels={"story":[{"key":"style","name":"Style"}]}'
+expect_refused "...a key that an address can have" "/config/catalog/labels/story/0/key" \
+  --set-json 'config.catalog.labels={"story":[{"key":"Story type","name":"Story type","boolean":true}]}'
+expect_refused "...and names in the web app's languages" "invalid propertyName 'de-AT'" \
+  --set-json 'config.catalog.labels={"story":[{"key":"calm","name":"Calm","names":{"de-AT":"Ruhig"},"boolean":true}]}'
+title=abcdef12-3456-4456-8123-001122334455
+sold=$(rendered "${publishing[@]}" -f "$chart/examples/commerce.yaml")
+for part in backend processing-worker; do
+  expect_has "a title that is sold reaches the $part" "$(doc Deployment "t-ayrport-$part" <<<"$sold" | tr '[:upper:]' '[:lower:]')" "name: commerce__resources__$title" 'value: "winter-pass"'
+done
+expect_refused "...by its publication's id" "invalid propertyName" --set config.commerce.resources.hello=reader
+expect_refused "...and a name that Accounts can have" "/config/commerce/resources" --set "config.commerce.resources.$title=Bad!"
+
+expect_has "a chatbot's file host reaches the API" "$(setting Assistants__FileHosts__0 --set 'config.assistants.fileHosts={files.example.com}')" 'value: "files.example.com"'
+expect_refused "...as a host, not an address" "/config/assistants/fileHosts/0" --set 'config.assistants.fileHosts={https://files.example.com}'
+
+echo "# Publishing: processor Jobs in a namespace of their own"
+
+expect_lacks "publishing is off by default" "$default" processing-worker "kind: Role"
+expect_has "the worker starts Jobs there" "$worker" 'name: Processing__Mode' 'value: "job"' 'name: Processing__Namespace' 'value: "ayrport-process"' \
+  'name: Processing__InstanceName' 'name: Processing__JobServiceAccount' 'value: "ayrport-processor"' 'name: Processing__Image' \
+  'name: Processing__RuntimeClassName' 'value: "gvisor"' "type: Recreate" "serviceAccountName: ayrport-processing-worker"
+expect_has "...with the only token of the release" "$worker" "automountServiceAccountToken: true"
+expect_same "...which no other pod has" "1" "$(grep -c 'automountServiceAccountToken: true' <<<"$published")"
+expect_has "the API never starts one" "$(grep -A1 'name: Processing__WorkerEnabled' <<<"$backend")" 'value: "false"'
+expect_has "both have the buckets and Accounts" "$worker" 'value: "example-uploads"' 'value: "example-releases"' "name: Accounts__ClientSecret"
+role=$(doc Role t-ayrport-processing-jobs <<<"$published")
+expect_has "the worker may manage Jobs there" "$role" "namespace: ayrport-process" "resources: [jobs]" "verbs: [create, get, list, watch, delete]"
+expect_lacks "...and nothing else" "$role" secrets pods serviceaccounts "*"
+expect_has "...it alone" "$(doc RoleBinding t-ayrport-processing-jobs <<<"$published")" "name: ayrport-processing-worker" "namespace: ns"
+processor=$(doc ServiceAccount ayrport-processor <<<"$published")
+expect_has "a processor has no token" "$processor" "namespace: ayrport-process" "automountServiceAccountToken: false"
+expect_lacks "...and no identity" "$processor" "annotations:"
+expect_has "there are only so many" "$(doc ResourceQuota t-ayrport-processor <<<"$published")" "namespace: ayrport-process" 'count/jobs.batch: "4"'
+expect_has "a processor reaches public HTTPS and DNS alone, whatever networkPolicy.enabled says" \
+  "$(rendered "${publishing[@]}" --set networkPolicy.enabled=false | doc NetworkPolicy t-ayrport-processor)" \
+  "namespace: ayrport-process" "ingress: []" "- 10.0.0.0/8" "- 169.254.0.0/16" "- fc00::/7" "port: 443"
+expect_has "the worker reaches the Kubernetes API too, and nobody reaches it" "$(doc NetworkPolicy t-ayrport-processing-worker <<<"$published")" "policyTypes: [Ingress, Egress]" "port: 6443"
+expect_lacks "...by any port" "$(doc NetworkPolicy t-ayrport-processing-worker <<<"$published")" "ingress:"
+expect_lacks "allowExternalEgress=false is for the worker too" \
+  "$(rendered "${publishing[@]}" --set networkPolicy.allowExternalEgress=false | doc NetworkPolicy t-ayrport-processing-worker)" "0.0.0.0/0"
+expect_refused "extraEnv of the worker isn't another place for a setting" "set it in config instead" "${publishing[@]}" \
+  --set 'processingWorker.extraEnv[0].name=Accounts__Url,processingWorker.extraEnv[0].value=x'
+while read -r description message values; do
+  expect_refused "refused: ${description//_/ }" "$message" "${publishing[@]}" --set "$values"
+done <<'END'
+Jobs_without_buckets /config/storage/mode config.storage.mode=disabled
+storage_with_one_bucket /config/storage config.storage.releaseBucket=
+storage_in_the_pod /config/storage/mode config.storage.mode=local
+processing_in_the_pod /config/processing/mode config.processing.mode=local
+Jobs_without_the_worker /processingWorker/enabled processingWorker.enabled=false
+two_workers /processingWorker/replicaCount processingWorker.replicaCount=2
+the_worker_without_a_processor /processor/enabled processor.enabled=false
+a_processor_without_a_namespace /processor/serviceAccount/namespace processor.serviceAccount.namespace=
+an_image_without_a_digest /processor/image processor.image=registry.example.org/ayrport-processor:latest
+END
+expect_refused "a processor never runs beside the app" "must not be the release's namespace" "${publishing[@]}" --set processor.serviceAccount.namespace=ns
+
+expect_has "assistants and scripts upload beside the tools' address" "$via_ingress" "/mcp/games prefix backend"
+
+echo "# Games on origins of their own"
+
+expect_has "the API serves them, for the app's frame alone" "$backend" 'name: GameDelivery__RootDomain' 'value: "games.example.net"' \
+  'name: GameDelivery__AppOrigin' 'value: "https://ayrport.example.org"' 'name: GameDelivery__Scheme' 'value: "https"'
+expect_has "a Gateway sends every one of them to the API, through their own listener" "$(doc HTTPRoute t-ayrport-game-content <<<"$published")" \
+  '*.games.example.net' "name: t-ayrport-backend" "sectionName: games-wildcard"
+games=(--set gameContent.enabled=true --set gameContent.rootDomain=games.example.net)
+expect_has "...and so does an Ingress" "$(rendered -f "$ci/ingress-values.yaml" "${games[@]}")" 'host: "*.games.example.net"'
+expect_has "the web app may frame them, at their port" "$(variable frontend CSP_GAME_SRC "${games[@]}" --set gameContent.port=8443)" 'value: "https://*.games.example.net:8443"'
+expect_has "...which the API knows" "$(setting GameDelivery__Port "${games[@]}" --set gameContent.port=8443)" 'value: "8443"'
+expect_lacks "there are none by default" "$default" GameDelivery__RootDomain game-content
+library() { echo "gameContent.sharedLibraries=[{\"name\":\"engine-v1\",\"kind\":\"${1:-wasm}\",\"sha256\":\"${2:-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef}\"}]"; }
+libraries=$(deployment backend "${games[@]}" --set-json "$(library)" --set gameContent.redirectSharedLibraries=false)
+expect_has "engines that games share come with their digest" "$libraries" "name: GameDelivery__SharedLibraries__0__Name" "name: GameDelivery__SharedLibraries__0__Sha256"
+expect_has "...and can wait before games are sent to them" "$(grep -A1 RedirectSharedLibraries <<<"$libraries")" 'value: "false"'
+expect_refused "...a whole digest" "/gameContent/sharedLibraries/0/sha256" "${games[@]}" --set-json "$(library wasm abc)"
+expect_refused "...never a page" "/gameContent/sharedLibraries/0/kind" "${games[@]}" --set-json "$(library html)"
+expect_refused "...with games on" "sharedLibraries requires gameContent.enabled" --set-json "$(library)"
+expect_refused "...and one place" "set it in gameContent instead" "${games[@]}" --set 'config.extraAppSettings.GameDelivery.SharedLibraries[0].Name=x'
+expect_refused "games need a domain" "/gameContent" --set gameContent.enabled=true
+expect_refused "...by its name" "/gameContent/rootDomain" --set gameContent.rootDomain=https://games.example.net
+expect_refused "...over HTTPS" "gameContent.scheme must be https" "${games[@]}" --set gameContent.scheme=http
+for value in config.publicUrl=https://games.example.net config.publicUrl=https://app.games.example.net config.accounts.issuer=https://id.games.example.net/realms/a; do
+  expect_refused "...where nothing else is (${value%%=*})" "must not be gameContent.rootDomain or under it" "${games[@]}" --set "$value"
+done
+
+echo "# Retention, operators, the database and the web app"
+
+expect_lacks "everything is kept by default" "$api" Retention__
+expect_has "...and else for as many days as you say" "$worker" "name: Retention__InactiveReleasesDays" 'value: "180"'
+expect_lacks "...the others still kept" "$worker" Retention__OrphanedUploadsDays
+for days in 0 3651; do expect_refused "...not $days" "/config/retention/hiddenGamesDays" --set "config.retention.hiddenGamesDays=$days"; done
+expect_has "operators reach the API" "$backend" "name: Operator__Subjects__0"
+expect_refused "...as their exact subjects" "/config/operator/subjects" --set 'config.operator.subjects={ padded}'
+expect_has "the web app asks the API for the heads of public pages, with a Gateway too" "$(variable frontend PAGE_HEAD_UPSTREAM -f "$ci/hosted-values.yaml")" \
+  'value: "http://t-ayrport-backend.ns.svc.cluster.local:8080"'
+expect_has "a proxy that isn't listed is said after an install" "$(notes -f "$ci/ingress-values.yaml")" "knownNetworks is empty"
+expect_lacks "...and one that is listed isn't" "$(notes -f "$ci/hosted-values.yaml")" "knownNetworks is empty"
+expect_lacks "nothing is for one cloud alone" "$published" HealthCheckPolicy networking.gke.io
+
+finish

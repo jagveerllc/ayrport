@@ -1,0 +1,186 @@
+{
+  "story": {
+    "formatVersion": 1,
+    "format": "interactive-fiction",
+    "id": "the-door",
+    "title": "The \"door\" & the <bell>",
+    "language": "en",
+    "start": "door",
+    "scenes": [
+      {
+        "id": "door",
+        "title": "The door",
+        "description": "The door",
+        "durationSeconds": 10,
+        "text": [
+          "Rain. A door & a bell.",
+          "It isn’t locked."
+        ],
+        "paragraphIds": [
+          "p-1",
+          "p-2"
+        ],
+        "image": "art/door.svg",
+        "motion": "drift",
+        "choices": [
+          {
+            "id": "enter",
+            "label": "Go in",
+            "next": "hall"
+          },
+          {
+            "id": "stay",
+            "label": "Wait <outside>",
+            "next": "porch"
+          }
+        ]
+      },
+      {
+        "id": "hall",
+        "title": "The hall",
+        "description": "The hall",
+        "durationSeconds": 10,
+        "text": [
+          "Dust and coats."
+        ],
+        "paragraphIds": [
+          "p-1"
+        ],
+        "audio": "audio/hall.mp3",
+        "captions": [
+          "A clock ticks"
+        ],
+        "next": "end"
+      },
+      {
+        "id": "porch",
+        "title": "The porch",
+        "description": "The porch",
+        "durationSeconds": 10,
+        "text": [
+          "The rain stops."
+        ],
+        "paragraphIds": [
+          "p-1"
+        ],
+        "next": "end"
+      },
+      {
+        "id": "end",
+        "title": "Morning",
+        "description": "Morning",
+        "durationSeconds": 10,
+        "text": [
+          "Light."
+        ],
+        "paragraphIds": [
+          "p-1"
+        ],
+        "variants": [
+          {
+            "whenChoiceId": "stay",
+            "text": [
+              "Light, and birds."
+            ]
+          }
+        ]
+      }
+    ],
+    "excerpts": [
+      {
+        "slug": "the-hall",
+        "title": "The hall",
+        "scenes": [
+          "hall",
+          "end"
+        ],
+        "durationSeconds": 20,
+        "routeId": "end"
+      }
+    ]
+  },
+  "files": [
+    "LICENSE",
+    "NOTICE",
+    "art/door.svg",
+    "audio/hall.mp3",
+    "ayrport-game.json",
+    "ayrport.v2.js",
+    "bridge/bridge.js",
+    "index.html",
+    "reader/fonts/cormorant-garamond-600-italic.woff2",
+    "reader/fonts/cormorant-garamond-600-normal.woff2",
+    "reader/fonts/cormorant-garamond-OFL.txt",
+    "reader/fonts/source-serif-4-400.woff2",
+    "reader/fonts/source-serif-4-OFL.txt",
+    "reader/narration.js",
+    "reader/reader.css",
+    "reader/reader.js",
+    "story.json"
+  ],
+  "manifest": {
+    "schemaVersion": 2,
+    "runtime": "web",
+    "entrypoint": "index.html",
+    "engine": "ayrport-stories",
+    "story": {
+      "version": 1,
+      "routes": [
+        "door",
+        "end"
+      ],
+      "excerpts": [
+        {
+          "slug": "the-hall",
+          "title": "The hall",
+          "durationSeconds": 20,
+          "routeId": "end"
+        }
+      ]
+    }
+  },
+  "page": [
+    "<!doctype html>",
+    "<html lang=\"en\">",
+    "<head>",
+    "  <meta charset=\"utf-8\">",
+    "  <meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\">",
+    "  <meta name=\"theme-color\" content=\"#091524\">",
+    "  <link rel=\"icon\" href=\"data:,\">",
+    "  <title>The &quot;door&quot; &amp; the &lt;bell&gt;</title>",
+    "  <link rel=\"stylesheet\" href=\"reader/reader.css\">",
+    "</head>",
+    "<body>",
+    "  <main id=\"reader\"></main>",
+    "  <noscript>Enable JavaScript to open the story.</noscript>",
+    "  <script id=\"story-data\" type=\"application/json\">{\"formatVersion\":1,\"format\":\"interactive-fiction\",\"id\":\"the-door\",\"title\":\"The \\\"door\\\" & the \\u003cbell>\",\"language\":\"en\",\"start\":\"door\",\"scenes\":[{\"id\":\"door\",\"title\":\"The door\",\"description\":\"The door\",\"durationSeconds\":10,\"text\":[\"Rain. A door & a bell.\",\"It isn’t locked.\"],\"paragraphIds\":[\"p-1\",\"p-2\"],\"image\":\"art/door.svg\",\"motion\":\"drift\",\"choices\":[{\"id\":\"enter\",\"label\":\"Go in\",\"next\":\"hall\"},{\"id\":\"stay\",\"label\":\"Wait \\u003coutside>\",\"next\":\"porch\"}]},{\"id\":\"hall\",\"title\":\"The hall\",\"description\":\"The hall\",\"durationSeconds\":10,\"text\":[\"Dust and coats.\"],\"paragraphIds\":[\"p-1\"],\"audio\":\"audio/hall.mp3\",\"captions\":[\"A clock ticks\"],\"next\":\"end\"},{\"id\":\"porch\",\"title\":\"The porch\",\"description\":\"The porch\",\"durationSeconds\":10,\"text\":[\"The rain stops.\"],\"paragraphIds\":[\"p-1\"],\"next\":\"end\"},{\"id\":\"end\",\"title\":\"Morning\",\"description\":\"Morning\",\"durationSeconds\":10,\"text\":[\"Light.\"],\"paragraphIds\":[\"p-1\"],\"variants\":[{\"whenChoiceId\":\"stay\",\"text\":[\"Light, and birds.\"]}]}],\"excerpts\":[{\"slug\":\"the-hall\",\"title\":\"The hall\",\"scenes\":[\"hall\",\"end\"],\"durationSeconds\":20,\"routeId\":\"end\"}]}</script>",
+    "  <script src=\"ayrport.v2.js\"></script>",
+    "  <script src=\"bridge/bridge.js\"></script>",
+    "  <script src=\"reader/narration.js\"></script>",
+    "  <script src=\"reader/reader.js\"></script>",
+    "  ",
+    "</body>",
+    "</html>",
+    ""
+  ],
+  "cases": [
+    {"name": "as it is", "valid": true},
+    {"name": "a scene nobody reaches", "valid": false, "scenes": {"porch": {"next": "end"}, "door": {"choices": [{"id": "enter", "label": "Go in", "next": "hall"}, {"id": "stay", "label": "Wait <outside>", "next": "hall"}]}, "end": {"variants": null}}},
+    {"name": "two scenes that lead to each other", "valid": false, "scenes": {"hall": {"next": "porch"}, "porch": {"next": "hall"}}},
+    {"name": "the way leads back to the start", "valid": false, "scenes": {"end": {"next": "door"}}},
+    {"name": "a choice that leads nowhere", "valid": false, "scenes": {"door": {"choices": [{"id": "enter", "label": "Go in", "next": "hall"}, {"id": "stay", "label": "Wait <outside>", "next": "cellar"}]}}},
+    {"name": "a single choice", "valid": false, "scenes": {"door": {"choices": [{"id": "enter", "label": "Go in", "next": "hall"}]}}},
+    {"name": "a scene without text", "valid": false, "scenes": {"hall": {"text": [], "paragraphIds": []}}},
+    {"name": "a scene without a title", "valid": false, "scenes": {"hall": {"title": " "}}},
+    {"name": "a scene that lasts no time", "valid": false, "scenes": {"hall": {"durationSeconds": 0}}},
+    {"name": "text for a choice nobody can have made", "valid": false, "scenes": {"porch": {"variants": [{"whenChoiceId": "enter", "text": ["Never."]}]}}},
+    {"name": "text for a choice with another number of paragraphs", "valid": false, "scenes": {"end": {"variants": [{"whenChoiceId": "stay", "text": ["One.", "Two."]}]}}},
+    {"name": "a passage revealed too late", "valid": false, "scenes": {"hall": {"interaction": {"label": "Listen", "reveal": "A step.", "atSeconds": 10}}}},
+    {"name": "a passage revealed in time", "valid": true, "scenes": {"hall": {"interaction": {"label": "Listen", "reveal": "A step.", "atSeconds": 9}}}},
+    {"name": "a time for each paragraph", "valid": true, "scenes": {"door": {"paragraphCueSeconds": [0, 4]}}},
+    {"name": "too few times for the paragraphs", "valid": false, "scenes": {"door": {"paragraphCueSeconds": [0]}}},
+    {"name": "an excerpt that runs through a choice", "valid": false, "excerpt": {"scenes": ["door", "hall"]}},
+    {"name": "an excerpt that is too long", "valid": false, "scenes": {"hall": {"durationSeconds": 111}}, "excerpt": {"durationSeconds": 121}},
+    {"name": "an excerpt without a title", "valid": false, "excerpt": {"title": " "}}
+  ]
+}

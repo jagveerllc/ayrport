@@ -1,0 +1,129 @@
+using System.Data;
+using System.Linq.Expressions;
+using Ayrport.Application.Publishing;
+using Ayrport.Domain.Access;
+using Jagveer.Platform.Contracts;
+using Jagveer.Platform.Runtime.Database;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+
+namespace Ayrport.Infrastructure.Database;
+
+public sealed class GameDraftStore(AyrportDbContext db, CatalogOptions catalog) : IGameDraftStore
+{
+    private static readonly ListOrder<StudioTitle> LastChanged =
+        ListOrder<StudioTitle>.ByDescending(x => x.Game.UpdatedAt).ThenBy(x => x.Game.Id);
+
+    private static readonly Expression<Func<StudioTitle, GameDraft>> Draft = x => new GameDraft(x.Game.Id, x.Game.WorkspaceId,
+        x.Game.Slug, x.Game.Title, x.Game.Description, x.Game.Audience, x.Game.CreatedAt, x.Game.IsPublished, x.Ready,
+        x.Game.Kind, x.Game.Story, x.Game.HiddenAt != null, x.CanReturn, x.Game.Labels);
+
+    public async Task<DraftCreationDecision> CreateWithinLimitAsync(GameDraft draft, int? limit,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await using var transaction = await db.Database.BeginTransactionAsync(
+                IsolationLevel.ReadCommitted, cancellationToken);
+            await WorkspaceQuotaLock.AcquireAsync(db, draft.WorkspaceId, cancellationToken);
+            if (limit is { } maximum &&
+                await db.Games.CountAsync(g => g.WorkspaceId == draft.WorkspaceId && g.RetiredAt == null,
+                    cancellationToken) >= maximum)
+                return DraftCreationDecision.QuotaExceeded;
+            db.Games.Add(new GameRecord
+            {
+                Id = draft.Id,
+                WorkspaceId = draft.WorkspaceId,
+                Slug = draft.Slug,
+                Title = draft.Title,
+                Kind = draft.Kind,
+                Story = draft.Story,
+                Labels = [.. draft.Labels ?? []],
+                Description = draft.Description,
+                Audience = draft.Audience,
+                IsPublished = false,
+                CreatedAt = draft.CreatedAt,
+                UpdatedAt = draft.CreatedAt
+            });
+            await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return DraftCreationDecision.Created;
+        }
+        catch (DbUpdateException error) when (error.InnerException is PostgresException { SqlState: "23505" })
+        {
+            return DraftCreationDecision.SlugConflict;
+        }
+        catch (Exception error) when (error is PostgresException { SqlState: "40001" } ||
+            error is DbUpdateException { InnerException: PostgresException { SqlState: "40001" } })
+        {
+            return DraftCreationDecision.CreateConflict;
+        }
+    }
+
+    public async Task<IReadOnlyList<GameDraft>> ListAsync(string workspaceId, CancellationToken cancellationToken = default,
+        int offset = 0, int limit = int.MaxValue)
+    {
+        var drafts = await StudioTitle.In(db, workspaceId, catalog)
+            .OrderByDescending(x => x.Game.UpdatedAt).ThenBy(x => x.Game.Id).Skip(offset).Take(limit)
+            .Select(Draft).ToListAsync(cancellationToken);
+        return [.. drafts.Select(Offered)];
+    }
+
+    public async Task<ListPage<GameDraft>> PageAsync(string workspaceId, TitleFilter filter, string? cursor, int? limit,
+        CancellationToken cancellationToken = default)
+    {
+        var titles = StudioTitle.In(db, workspaceId, catalog);
+        if (filter.Kind is { } kind) titles = titles.Where(x => x.Game.Kind == kind);
+        if (filter.Audience is { } audience) titles = titles.Where(x => x.Game.Audience == audience);
+        if (filter.State is { } state) titles = titles.Where(StudioTitle.Is(state));
+        foreach (var pattern in filter.Words.Select(CatalogNames.Containing))
+            titles = titles.Where(x => EF.Functions.ILike(x.Game.Title, pattern, "\\") ||
+                EF.Functions.ILike(x.Game.Slug, pattern, "\\"));
+        return (await LastChanged.PageAsync(titles, Draft, cursor, limit, cancellationToken)).Select(Offered);
+    }
+
+    /// <summary>With the labels that the operator offers now.</summary>
+    private GameDraft Offered(GameDraft draft) =>
+        draft with { Labels = catalog.Labels.Keep(draft.Kind, draft.Labels ?? []) };
+}
+
+/// <summary>A title of a workspace with what its studio says about it.</summary>
+internal sealed class StudioTitle
+{
+    public required GameRecord Game { get; init; }
+
+    /// <summary>Its active release passed the checks.</summary>
+    public bool Ready { get; init; }
+
+    /// <inheritdoc cref="GameDraft.CanReturn"/>
+    public bool CanReturn { get; init; }
+
+    /// <summary>The workspace's titles of the kinds this instance has. Its limits count those of the other kinds too.</summary>
+    public static IQueryable<StudioTitle> In(AyrportDbContext db, string workspaceId, CatalogOptions catalog)
+    {
+        var kinds = catalog.EnabledKinds;
+        return db.Games.AsNoTracking()
+            .Where(g => g.WorkspaceId == workspaceId && g.RetiredAt == null && kinds.Contains(g.Kind))
+            .Select(g => new
+            {
+                Game = g,
+                Ready = g.ActiveReleaseId != null && db.GameReleases.Any(r => r.Id == g.ActiveReleaseId &&
+                    r.GameId == g.Id && r.IsValidated)
+            })
+            .Select(x => new StudioTitle
+            {
+                Game = x.Game,
+                Ready = x.Ready,
+                CanReturn = x.Ready && !x.Game.IsPublished && x.Game.PublishedAt != null && x.Game.HiddenAt == null &&
+                    x.Game.Audience != GameAudience.Private
+            });
+    }
+
+    public static Expression<Func<StudioTitle, bool>> Is(TitleState state) => state switch
+    {
+        TitleState.Hidden => x => x.Game.HiddenAt != null,
+        TitleState.Published => x => x.Game.HiddenAt == null && x.Game.IsPublished,
+        TitleState.Offline => x => x.CanReturn,
+        _ => x => x.Game.HiddenAt == null && !x.Game.IsPublished && !x.CanReturn
+    };
+}

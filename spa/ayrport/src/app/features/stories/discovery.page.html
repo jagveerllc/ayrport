@@ -1,0 +1,263 @@
+<div class="page">
+  <header class="mast" [class.home]="browsing()">
+    <h1 class="heavy giant">
+      @if (catalog) {
+        <ng-container i18n>Stories</ng-container>
+      } @else if (q()) {
+        <ng-container i18n>Search results</ng-container>
+      } @else {
+        <ng-container i18n>Where to<span class="ask">?</span></ng-container>
+      }
+    </h1>
+    <form class="finder" role="search" (submit)="$event.preventDefault(); find(term.value, true)">
+      <label class="find">
+        <span class="sr-only">
+          @if (catalog) {
+            <ng-container i18n>Search by title or author</ng-container>
+          } @else {
+            {{ placeholder }}
+          }
+        </span>
+        <app-icon name="search" [weight]="2.2" />
+        <input
+          #term
+          type="search"
+          class="input"
+          maxlength="100"
+          [placeholder]="placeholder"
+          [value]="typed()"
+          (input)="find(term.value)"
+        />
+      </label>
+      @if (catalog) {
+        <button
+          type="button"
+          class="chip"
+          (click)="filtersOpen.set(!filtersOpen())"
+          [attr.aria-expanded]="filtersOpen()"
+          aria-controls="filters"
+        >
+          <app-icon name="filter" [size]="18" />
+          <ng-container i18n>Filters</ng-container>
+        </button>
+      }
+    </form>
+  </header>
+  @if (!catalog) {
+    <nav aria-label="Browse" i18n-aria-label class="chips">
+      <a class="chip" routerLink="/games" i18n>Games</a
+      ><a class="chip" routerLink="/stories" i18n>Stories</a>
+      @for (other of others; track other.medium.kind) {
+        <a class="chip" [routerLink]="'/' + other.medium.path">{{ other.medium.label }}</a>
+      }
+    </nav>
+  }
+  @if (catalog) {
+    <div id="filters" class="filters" [hidden]="!filtersOpen()">
+      <app-label-selects
+        kind="story"
+        [named]="true"
+        [chosen]="labels()"
+        (chosenChange)="filter({ label: $event })"
+      />
+      <label
+        ><ng-container i18n>Language</ng-container>
+        <select #language class="select" (change)="filter({ language: language.value })">
+          <option value="" i18n>All languages</option>
+          @for (item of languageOptions(); track item[0]) {
+            <option [value]="item[0]" [selected]="filters().language === item[0]">
+              {{ item[1] }}
+            </option>
+          }
+        </select>
+      </label>
+      <label
+        ><ng-container i18n>Length</ng-container>
+        <select
+          #length
+          class="select"
+          [value]="filters().length || ''"
+          (change)="filter({ length: length.value })"
+        >
+          <option value="" i18n>Any length</option>
+          <option value="short" i18n>Up to 5 min</option>
+          <option value="medium" i18n>6–15 min</option>
+          <option value="long" i18n>Over 15 min</option>
+        </select>
+      </label>
+      <label
+        ><ng-container i18n>Narration</ng-container>
+        <select
+          #voice
+          class="select"
+          [value]="filters().narrated || ''"
+          (change)="filter({ narrated: voice.value })"
+        >
+          <option value="" i18n>Any</option>
+          <option value="true" i18n>With narration</option>
+          <option value="false" i18n>Without narration</option>
+        </select>
+      </label>
+      <div class="col-span-full flex flex-wrap items-center gap-x-6">
+        <label class="flex min-h-11 cursor-pointer items-center gap-2"
+          ><input
+            class="size-5 accent-accent"
+            type="checkbox"
+            [checked]="mature()"
+            (change)="mature.set(!mature())"
+          />
+          <ng-container i18n>Include titles with mature themes</ng-container></label
+        >
+        <button type="button" class="btn btn-ghost" (click)="clear()" i18n>Reset all</button>
+      </div>
+    </div>
+    @if (mature() && !filtersOpen()) {
+      <button type="button" class="btn btn-secondary mb-3" (click)="mature.set(false)" i18n>
+        Hide mature themes
+      </button>
+    }
+    <app-label-buttons
+      kind="story"
+      [chosen]="labels()"
+      (chosenChange)="filter({ label: $event })"
+    />
+  }
+  @if (teamQuery(); as query) {
+    <app-team-works kind="story" [query]="query" />
+  }
+  @if (pending()) {
+    <p role="status" class="flex items-center gap-3 py-12 text-fg-2">
+      <span class="spinner"></span><ng-container i18n>Loading…</ng-container>
+    </p>
+  } @else {
+    @if (browsing()) {
+      @if (picks().length) {
+        <section class="features" aria-label="Featured today" i18n-aria-label>
+          @for (card of picks(); track card.id) {
+            <article class="feature dark-area">
+              <app-cover [card]="card" [eager]="true" [large]="true" />
+              <div class="feature-words">
+                <p class="feature-kind">{{ featured(card) }}</p>
+                <h2 class="heavy" [appTitleName]="card.title">
+                  <a [routerLink]="[card.story ? '/stories' : '/games', card.id]">{{
+                    card.title
+                  }}</a>
+                </h2>
+                <p class="feature-line">{{ card.description }}</p>
+                <div class="feature-go">
+                  @if (priceLine(card.purchase); as price) {
+                    <span class="title-go">{{ price }}</span>
+                  } @else if (card.story) {
+                    <a class="title-go" [routerLink]="['/stories', card.id, 'read']">
+                      <ng-container i18n>Read</ng-container>
+                      <span class="sr-only">{{ card.title }}</span>
+                    </a>
+                  } @else {
+                    <a class="title-go" [routerLink]="['/games', card.id, 'play']">
+                      <app-icon name="play" [size]="18" />
+                      <ng-container i18n>Play</ng-container>
+                      <span class="sr-only">{{ card.title }}</span>
+                    </a>
+                  }
+                  <app-save-round [card]="card" />
+                </div>
+              </div>
+            </article>
+          }
+        </section>
+      }
+      <app-daily-challenge />
+      <app-jam-banner />
+      @if (continuing().length) {
+        <app-shelf name="Continue" i18n-name>
+          @for (card of continuing(); track card.id) {
+            <app-title-tile
+              [link]="card.story ? ['/stories', card.id, 'read'] : ['/games', card.id, 'play']"
+              [name]="card.title"
+              [line]="verb(card)"
+            >
+              <app-cover [card]="card" />
+            </app-title-tile>
+          }
+        </app-shelf>
+      }
+      @if (fromTeams().length) {
+        <app-shelf name="From your teams" i18n-name>
+          @for (card of fromTeams(); track card.id) {
+            <app-work-tile [card]="card" [line]="makerName(card)" />
+          }
+        </app-shelf>
+      }
+    }
+    @for (row of shelves(); track row.kind) {
+      @if (row.error) {
+        <app-load-error class="mt-8 block" compact [message]="row.error" (retry)="reload()" />
+      } @else if (catalog) {
+        <div class="listed">
+          <p role="status">
+            {{ storiesOf(row.tiles.length, !!stories.cursor()) }},
+            <ng-container i18n>newest first</ng-container>
+          </p>
+        </div>
+        @if (!row.tiles.length) {
+          <p class="py-6 text-fg-2">
+            @if (filtered()) {
+              <ng-container i18n>Nothing found.</ng-container>
+              <button type="button" class="btn btn-ghost" (click)="clear()" i18n>
+                Clear filters
+              </button>
+            } @else {
+              <ng-container i18n>No stories yet.</ng-container>
+            }
+          </p>
+        } @else {
+          <h2 class="sr-only" i18n>All stories</h2>
+          <div #tiles class="tiles">
+            @for (tile of row.tiles; track tile.id) {
+              <app-title-tile
+                [link]="tile.link"
+                [name]="tile.name"
+                [line]="tile.line"
+                [purchase]="tile.card.purchase"
+              >
+                <app-cover [card]="tile.card" />
+              </app-title-tile>
+            }
+          </div>
+          <app-load-more [list]="stories" [within]="tiles" label="More stories" i18n-label />
+        }
+      } @else if (row.tiles.length || row.works.length) {
+        <app-shelf
+          [name]="row.name"
+          [link]="'/' + row.path"
+          [query]="q() ? { q: q() } : {}"
+          [all]="!browsing()"
+        >
+          @for (tile of row.tiles; track tile.id) {
+            <app-title-tile
+              [link]="tile.link"
+              [name]="tile.name"
+              [line]="tile.line"
+              [purchase]="tile.card.purchase"
+            >
+              <app-cover [card]="tile.card" />
+            </app-title-tile>
+          }
+          @for (work of row.works; track work.id) {
+            <app-work-tile [card]="work" [line]="lineOf(work)" />
+          }
+        </app-shelf>
+      }
+    }
+    @if (nothing()) {
+      <p class="py-6 text-fg-2">
+        @if (q()) {
+          <ng-container i18n>Nothing found.</ng-container>
+          <button type="button" class="btn btn-ghost" (click)="clear()" i18n>Clear filters</button>
+        } @else {
+          <ng-container i18n>Nothing is published yet.</ng-container>
+        }
+      </p>
+    }
+  }
+</div>

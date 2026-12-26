@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ayrport</title>
+<style>
+  :root{font:15px/1.45 system-ui,sans-serif;color-scheme:light dark;--bg:#fff;--ink:#000;--line:#dedede;--muted:#5c5c5c;--tone:#c40d22}
+  @media(prefers-color-scheme:dark){:root{--bg:#000;--ink:#fff;--line:#2c2c2e;--muted:#a8a8a8;--tone:#ff4d57}}
+  *{box-sizing:border-box}body{margin:0;color:var(--ink);background:var(--bg);overflow-wrap:anywhere}
+  main{max-height:590px;overflow:auto;padding:0 clamp(14px,4vw,26px)}
+  header,article,.brand{display:flex;align-items:center;gap:12px}
+  header,article{flex-wrap:wrap;justify-content:space-between;padding:18px 0}
+  header{position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--line)}
+  .brand{font-weight:800;letter-spacing:-.035em;gap:7px;font-size:17px}
+  svg{width:31px}
+  h1,h2,p{margin:0}h1{font-size:16px;font-weight:580}h2{font-size:19px;letter-spacing:-.02em}
+  article+article{border-top:1px solid var(--line)}article div{flex:1 1 220px}
+  small{color:var(--tone);font-weight:580}p{color:var(--muted);margin:4px 0;unicode-bidi:plaintext}
+  button{font:600 14px system-ui;min-height:44px;border:0;border-radius:999px;color:#fff;background:#e5162b;padding:10px 20px;cursor:pointer}
+  button:hover{background:#cc1024}button:focus-visible,label:focus-within{outline:2px solid var(--tone);outline-offset:3px}
+  label{display:block;border:1.5px dashed var(--line);border-radius:16px;padding:16px;margin:12px 0;cursor:pointer}
+  label.over{border-color:var(--tone)}label strong{display:block;font-weight:600}
+  input{display:block;margin-top:10px;max-width:100%;color:inherit;font:inherit}
+  ::file-selector-button{font:600 14px system-ui;border:1px solid var(--line);border-radius:999px;color:inherit;background:none;padding:8px 16px;margin-right:12px;cursor:pointer}
+  progress{width:100%;accent-color:#e5162b}
+</style>
+<main aria-live="polite">
+<header><span class="brand">
+<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="#ee1c31">
+  <mask id="gap" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
+    <circle cx="32" cy="32" r="25" fill="#fff" stroke="none"/>
+    <path d="M-.6 34.4a32.6 7.2 0 0 0 65.2 0" transform="rotate(-28 32 32)" stroke="#000" stroke-width="7.6"/>
+  </mask>
+  <circle cx="32" cy="32" r="24.8" fill="#ee1c31" stroke="none" mask="url(#gap)"/>
+  <ellipse cx="32" cy="32" rx="32.6" ry="7.2" transform="rotate(-28 32 32)" stroke-width="4.3"/>
+</svg>
+Ayrport</span><h1></h1></header><section></section></main>
+<script>
+'use strict';
+const main=document.querySelector('main'), section=document.querySelector('section');
+let seq=0,ready=false;
+function send(method,params,request=false){
+  if(parent!==window)parent.postMessage({jsonrpc:'2.0',...(request?{id:++seq}:{}),method,params},'*');
+}
+function element(tag,text){
+  const node=document.createElement(tag);
+  node.textContent=typeof text==='string'?text:'';
+  return node;
+}
+// Ayrport's own pages only, never an address that a title's text could bring.
+function link(value){
+  try{
+    const url=new URL(value);
+    if(url.origin==='__APP_ORIGIN__' && !url.username && !url.password &&
+        /^\/(?:(?:games|stories|poetry|graphics|music)\/[a-f\d-]{36}(?:\/(?:play|read))?|w\/[a-z0-9-]{3,40}\/(?:games|works)\/[a-f\d-]{36})$/.test(url.pathname) &&
+        /^(?:\?preview=true&release(?:Id)?=[a-f\d-]{36})?$/.test(url.search) && !url.hash)return url;
+  }catch{}
+}
+function opener(url,text,title){
+  const button=element('button',text);
+  button.setAttribute('aria-label',text+' · '+title);
+  button.onclick=()=>{
+    if(!ready && window.openai?.openExternal)window.openai.openExternal({href:url.href});
+    else send('ui/open-link',{url:url.href},true);
+  };
+  return button;
+}
+function card(row){
+  const item=element('article'), details=element('div');
+  details.append(element('small',row.subtitle),element('h2',row.title));
+  if(row.description)details.append(element('p',row.description));
+  item.append(details);
+  const url=link(row.url);
+  if(url)item.append(opener(url,url.search?'Open preview':url.pathname.startsWith('/w/')?'Open studio':row.needsPurchase?'See the price':'Play',row.title));
+  return item;
+}
+const kinds={picture:['Picture','PNG, JPEG or WebP','.png,.jpg,.jpeg,.webp'],graphic:['Picture','PNG, JPEG, WebP or SVG','.png,.jpg,.jpeg,.webp,.svg'],recording:['Recording','MP3 or WAV','.mp3,.wav'],build:['Build','ZIP with index.html','.zip']};
+// The file goes from here to Ayrport with the key of this one draft. The chat never sees it.
+function box(upload,file,done){
+  const [name,types,accept]=kinds[file.kind]??kinds.build;
+  const area=element('label'), input=element('input'), note=element('p',types);
+  input.type='file';input.accept=accept;
+  area.append(element('strong',file.description||name),note,input);
+  function take(chosen){
+    if(!chosen)return;
+    const bar=element('progress'), request=new XMLHttpRequest();
+    input.disabled=true;note.textContent='Sending '+chosen.name;area.append(bar);
+    request.open('POST',upload.address+'/files/'+Number(file.index));
+    request.setRequestHeader('X-Upload-Link',upload.key);
+    request.setRequestHeader('Content-Type','application/octet-stream');
+    request.upload.onprogress=event=>{if(event.lengthComputable){bar.max=event.total;bar.value=event.loaded}};
+    request.onloadend=()=>{
+      bar.remove();
+      if(request.status===200){note.textContent=chosen.name+' arrived.';input.remove();done();return}
+      let why='It couldn’t be sent. Try again.';
+      try{why=JSON.parse(request.responseText).detail||why}catch{}
+      note.textContent=why;input.disabled=false;input.value='';
+    };
+    request.send(chosen);
+  }
+  input.onchange=()=>take(input.files[0]);
+  area.ondragover=event=>{event.preventDefault();area.classList.add('over')};
+  area.ondragleave=()=>area.classList.remove('over');
+  area.ondrop=event=>{event.preventDefault();area.classList.remove('over');if(!input.disabled)take(event.dataTransfer.files[0])};
+  return area;
+}
+function saved(data){
+  const url=data.previewUrl||data.url, waiting=Array.isArray(data.missingFiles)?data.missingFiles:[];
+  const state=element('p',data.problem||'');
+  section.append(card({title:data.title,subtitle:data.kind+(data.isPublished?' · new version':' · private draft'),url}),state);
+  if(!waiting.length || data.upload?.address!=='__APP_ORIGIN__/api/upload-links')return;
+  let left=waiting.length;
+  const done=()=>{
+    if(--left)return;
+    state.textContent='Everything arrived, and Ayrport is checking it.';
+    const text='I added the files to '+data.title+' on Ayrport.';
+    if(!ready && window.openai?.sendFollowUpMessage)window.openai.sendFollowUpMessage({prompt:text});
+    else send('ui/message',{role:'user',content:[{type:'text',text}]},true);
+  };
+  for(const file of waiting)section.append(box(data.upload,data.kind==='graphic'?{...file,kind:'graphic'}:file,done));
+}
+let shown='';
+function render(data){
+  if(!data || shown===JSON.stringify(data) || !Array.isArray(data.items) && !data.uploadId)return;
+  shown=JSON.stringify(data);
+  document.querySelector('h1').textContent=data.uploadId?'':typeof data.title==='string'?data.title:'';
+  section.replaceChildren();
+  if(data.uploadId)saved(data);
+  else if(!data.items.length)section.append(element('p','Nothing here yet.'));
+  else for(const row of data.items)if(row && typeof row==='object')section.append(card(row));
+}
+window.addEventListener('message',event=>{
+  if(event.source!==parent || event.data?.jsonrpc!=='2.0')return;
+  const {id,result,method,params}=event.data;
+  if(id===1 && result && !ready){
+    ready=true;
+    send('ui/notifications/initialized',{});
+    new ResizeObserver(()=>send('ui/notifications/size-changed',{height:main.offsetHeight})).observe(main);
+  }
+  if(method==='ui/notifications/tool-result')render(params?.structuredContent);
+});
+send('ui/initialize',{appInfo:{name:'Ayrport',version:'1.0.0'},appCapabilities:{},protocolVersion:'2026-01-26'},true);
+window.addEventListener('openai:set_globals',event=>render(event.detail?.globals?.toolOutput));
+render(window.openai?.toolOutput);
+</script>
+</html>

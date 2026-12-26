@@ -1,0 +1,31 @@
+{{- /* Renders nothing: it stops an install whose values contradict each other. */}}
+{{- include "ayrport.validate" . }}
+{{- $v := .Values }}
+{{- $c := $v.config }}
+{{- if and $v.processor.enabled (eq $v.processor.serviceAccount.namespace .Release.Namespace) }}
+{{- fail "processor.serviceAccount.namespace must not be the release's namespace: untrusted packages are processed in a namespace of their own" }}
+{{- end }}
+{{- /* .NET merges lists from two places by index, so each has one. */}}
+{{- range $key, $_ := $c.extraAppSettings }}
+{{- if hasPrefix "catalog" (lower $key) }}
+{{- fail (printf "config.extraAppSettings.%s: set it in config.catalog instead" $key) }}
+{{- else if hasPrefix "gamedelivery" (lower $key) }}
+{{- fail (printf "config.extraAppSettings.%s: set it in gameContent instead" $key) }}
+{{- end }}
+{{- end }}
+{{- $g := $v.gameContent }}
+{{- if and $g.sharedLibraries (not $g.enabled) }}
+{{- fail "gameContent.sharedLibraries requires gameContent.enabled" }}
+{{- end }}
+{{- if $g.enabled }}
+{{- if and (ne $g.scheme "https") (ne $c.environment "Development") }}
+{{- fail "gameContent.scheme must be https outside Development" }}
+{{- end }}
+{{- $rootDomain := $g.rootDomain | lower }}
+{{- range $url := list (include "ayrport.publicUrl" .) (include "ayrport.gameContent.appOrigin" .) $c.accounts.url $c.accounts.issuer }}
+{{- $host := (urlParse $url).hostname | lower }}
+{{- if or (eq $host $rootDomain) (hasSuffix (printf ".%s" $rootDomain) $host) }}
+{{- fail (printf "%s must not be gameContent.rootDomain or under it: game code runs there" $url) }}
+{{- end }}
+{{- end }}
+{{- end }}

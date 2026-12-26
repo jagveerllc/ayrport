@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Ayrport Stories · reference authoring format 1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["formatVersion", "id", "title", "language", "start", "scenes"],
+  "properties": {
+    "formatVersion": {"const": 1},
+    "format": {"enum": ["illustrated-story", "motion-comic", "interactive-fiction", "living-storybook", "cinematic-short", "interactive-documentary"]},
+    "id": {"$ref": "#/$defs/slug"},
+    "title": {"$ref": "#/$defs/title"},
+    "language": {"type": "string", "pattern": "^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8})*$", "maxLength": 35},
+    "direction": {"enum": ["ltr", "rtl"]},
+    "start": {"$ref": "#/$defs/slug"},
+    "migrations": {
+      "type": "object", "maxProperties": 1000, "propertyNames": {"$ref": "#/$defs/slug"},
+      "additionalProperties": {"$ref": "#/$defs/slug"}
+    },
+    "assets": {
+      "type": "array", "uniqueItems": true, "maxItems": 1900,
+      "items": {"type": "string", "pattern": "^(art|audio)/[a-zA-Z0-9_-]+\\.(js|css|webp|png|jpg|svg|txt|md)$"}
+    },
+    "scenes": {"type": "array", "minItems": 1, "maxItems": 1000, "items": {"$ref": "#/$defs/scene"}},
+    "excerpts": {"type": "array", "maxItems": 20, "items": {"$ref": "#/$defs/excerpt"}}
+  },
+  "$defs": {
+    "slug": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "maxLength": 64, "not": {"pattern": "[\\n\\r]"}},
+    "text": {"type": "string", "pattern": "\\S", "maxLength": 4000},
+    "paragraphs": {"type": "array", "minItems": 1, "maxItems": 50, "items": {"$ref": "#/$defs/text"}},
+    "title": {"$ref": "#/$defs/text", "maxLength": 100, "not": {"pattern": "[\\n\\r]"}},
+    "duration": {"type": "number", "exclusiveMinimum": 0, "maximum": 3600},
+    "choice": {
+      "type": "object", "additionalProperties": false, "required": ["id", "label", "next"],
+      "properties": {
+        "id": {"$ref": "#/$defs/slug"},
+        "label": {"$ref": "#/$defs/title"},
+        "next": {"$ref": "#/$defs/slug"}
+      }
+    },
+    "variant": {
+      "type": "object", "additionalProperties": false, "required": ["whenChoiceId", "text"],
+      "properties": {
+        "whenChoiceId": {"$ref": "#/$defs/slug"},
+        "text": {"$ref": "#/$defs/paragraphs"}
+      }
+    },
+    "hotspot": {
+      "type": "object", "additionalProperties": false, "required": ["id", "label", "text"],
+      "dependentRequired": {"x": ["y"], "y": ["x"]},
+      "properties": {
+        "id": {"$ref": "#/$defs/slug"},
+        "label": {"$ref": "#/$defs/title"},
+        "text": {"$ref": "#/$defs/text"},
+        "x": {"type": "number", "minimum": 0, "maximum": 100},
+        "y": {"type": "number", "minimum": 0, "maximum": 100}
+      }
+    },
+    "scene": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title", "text", "description", "durationSeconds"],
+      "not": {"required": ["choices", "next"]},
+      "properties": {
+        "id": {"$ref": "#/$defs/slug"},
+        "chapterId": {"$ref": "#/$defs/slug"},
+        "title": {"$ref": "#/$defs/title"},
+        "description": {"$ref": "#/$defs/text"},
+        "text": {"$ref": "#/$defs/paragraphs"},
+        "paragraphIds": {"type": "array", "minItems": 1, "maxItems": 50, "uniqueItems": true, "items": {"$ref": "#/$defs/slug"}},
+        "paragraphCueSeconds": {"type": "array", "minItems": 1, "maxItems": 50, "items": {"type": "number", "minimum": 0}},
+        "captions": {"$ref": "#/$defs/paragraphs"},
+        "audio": {"type": "string", "pattern": "^audio/[a-zA-Z0-9_-]+\\.mp3$"},
+        "image": {"type": "string", "pattern": "^art/[a-zA-Z0-9_-]+\\.(svg|png|webp|jpg)$"},
+        "motion": {"enum": ["none", "drift", "rise"]},
+        "durationSeconds": {"$ref": "#/$defs/duration"},
+        "next": {"$ref": "#/$defs/slug"},
+        "choices": {"type": "array", "minItems": 2, "maxItems": 8, "items": {"$ref": "#/$defs/choice"}},
+        "variants": {"type": "array", "minItems": 1, "maxItems": 16, "items": {"$ref": "#/$defs/variant"}},
+        "hotspots": {"type": "array", "minItems": 1, "maxItems": 16, "items": {"$ref": "#/$defs/hotspot"}},
+        "interaction": {
+          "type": "object", "additionalProperties": false,
+          "required": ["label", "reveal", "atSeconds"],
+          "properties": {
+            "label": {"$ref": "#/$defs/title"},
+            "reveal": {"$ref": "#/$defs/text"},
+            "atSeconds": {"type": "number", "minimum": 0}
+          }
+        }
+      }
+    },
+    "excerpt": {
+      "type": "object", "additionalProperties": false,
+      "required": ["slug", "title", "scenes", "durationSeconds", "routeId"],
+      "if": {"required": ["suitability"], "properties": {"suitability": {"const": "mature"}}},
+      "then": {"required": ["contentNotes"]},
+      "properties": {
+        "slug": {"$ref": "#/$defs/slug"},
+        "title": {"$ref": "#/$defs/title", "maxLength": 80},
+        "suitability": {"enum": ["general", "mature"]},
+        "contentNotes": {"$ref": "#/$defs/text", "maxLength": 500, "not": {"pattern": "[\\n\\r]"}},
+        "scenes": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/slug"}},
+        "durationSeconds": {"type": "integer", "minimum": 1, "maximum": 120},
+        "routeId": {"$ref": "#/$defs/slug"}
+      }
+    }
+  }
+}

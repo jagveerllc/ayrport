@@ -1,0 +1,28 @@
+import { Component, computed, input } from '@angular/core';
+import { TitleTile } from '@/shared/titles/title-tile';
+import { WorkCover } from './work-cover';
+import { type Card, workPath } from './works';
+
+/** A title of any kind in a list: `<app-work-tile [card]="card" line="Synthwave" />`. */
+@Component({
+  selector: 'app-work-tile',
+  imports: [TitleTile, WorkCover],
+  host: { class: 'block min-w-0' },
+  template: `
+    <app-title-tile
+      [link]="path()"
+      [name]="card().title"
+      [line]="line()"
+      [purchase]="card().purchase"
+    >
+      <app-work-cover [card]="card()" />
+      <ng-container tileExtra><ng-content /></ng-container>
+    </app-title-tile>
+  `,
+})
+export class WorkTile {
+  readonly card = input.required<Card>();
+  /** What stands under the name. */
+  readonly line = input('');
+  protected readonly path = computed(() => workPath(this.card()));
+}

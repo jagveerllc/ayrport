@@ -1,0 +1,66 @@
+{{- if .Values.processingWorker.enabled }}
+{{- $account := include "ayrport.processingWorker.serviceAccountName" . }}
+# The trusted worker. It is the only pod with a Kubernetes token: its Role allows Jobs in the processor's namespace and nothing
+# else. Never two dispatchers at once.
+{{ include "ayrport.backend" (dict "root" . "component" "processing-worker" "role" "worker" "values" .Values.processingWorker
+  "serviceAccount" $account "token" true "strategy" (dict "type" "Recreate")) }}
+{{- if .Values.processingWorker.serviceAccount.create }}
+---
+{{ include "ayrport.serviceAccount" (dict "root" . "component" "processing-worker" "name" $account
+  "annotations" .Values.processingWorker.serviceAccount.annotations) }}
+{{- end }}
+{{- if .Values.networkPolicy.enabled }}
+{{- $np := .Values.networkPolicy }}
+---
+# It accepts no traffic. It reaches DNS, the database, object storage over HTTPS and the Kubernetes API (to create processor
+# Jobs); never the processor's pods, which have no inbound path at all.
+{{ include "ayrport.networkPolicy.head" (list . "processing-worker") }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "ayrport.componentSelectorLabels" (dict "root" . "component" "processing-worker") | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  egress:
+    {{- include "ayrport.networkPolicy.dns" . | nindent 4 }}
+    {{- if .Values.postgresql.enabled }}
+    - to:
+        {{- include "ayrport.networkPolicy.peer" (list . "postgresql") | nindent 8 }}
+      ports:
+        - protocol: TCP
+          port: 5432
+    {{- end }}
+    {{- if $np.allowExternalEgress }}
+    - to:
+        {{- include "ayrport.networkPolicy.anywhere" . | nindent 8 }}
+      ports:
+        - protocol: TCP
+          port: 443
+        - protocol: TCP
+          port: {{ .Values.externalDatabase.port }}
+    {{- end }}
+    {{- if ne (int $np.kubernetesApiPort) 443 }}
+    # The Kubernetes API server.
+    - ports:
+        - protocol: TCP
+          port: {{ $np.kubernetesApiPort }}
+    {{- end }}
+    {{- with $np.extraEgress }}
+    {{- tpl (toYaml .) $ | nindent 4 }}
+    {{- end }}
+{{- if .Values.postgresql.enabled }}
+---
+{{ include "ayrport.networkPolicy.head" (list . "postgresql-processing") }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "ayrport.componentSelectorLabels" (dict "root" . "component" "postgresql") | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        {{- include "ayrport.networkPolicy.peer" (list . "processing-worker") | nindent 8 }}
+      ports:
+        - protocol: TCP
+          port: 5432
+{{- end }}
+{{- end }}
+{{- end }}

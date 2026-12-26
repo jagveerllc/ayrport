@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="640" viewBox="0 0 800 640">
+  <defs>
+    <clipPath id="panel"><rect width="800" height="640" rx="24"/></clipPath>
+    
+  </defs>
+  <g clip-path="url(#panel)">
+    <path fill="#f3b562" d="M0 0H800V640H0Z"/>
+    <rect x="0" y="421" width="800" height="219" fill="#7a402e"/>
+    <path stroke="#a86b47" stroke-width="18" d="M0 430H800M0 583H800"/>
+    <path stroke="#4b2732" stroke-width="4" d="M29 496Q509 482 764 497M128 551Q239 514 713 538"/>
+    <path d="M64 309Q68 415 145 421H205Q276 415 284 309Z" fill="#114b50"/>
+    <ellipse cx="174" cy="308" rx="111" ry="18" fill="#2d7166" stroke="#fff0b7" stroke-width="8"/>
+    <path fill="#f7e7b9" d="M307 414L301 243L331 193L321 145H482L474 193L496 243L493 414Z"/>
+    <path stroke="#bc6e3c" stroke-width="11" d="M317 160H482M307 376H491"/>
+    <path d="M401 333V255M401 275L382 255M401 302L425 277" stroke="#b76b3a" stroke-width="9"/>
+    <circle cx="625" cy="334" r="95" fill="#af3f31"/>
+    <circle cx="625" cy="334" r="72" fill="#fff2ca"/>
+    <path stroke="#773023" stroke-width="13" d="M625 334L673 299M625 334V279"/>
+  </g>
+</svg>

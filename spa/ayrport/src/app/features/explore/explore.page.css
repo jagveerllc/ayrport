@@ -1,0 +1,145 @@
+:host {
+  --view: calc(100dvh - var(--appbar) - env(safe-area-inset-top) - var(--below));
+}
+.feed-swipe {
+  touch-action: pan-x pinch-zoom;
+  overscroll-behavior-y: contain;
+}
+.deck {
+  height: var(--view);
+  min-height: min(230px, var(--view));
+  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+  overflow: hidden;
+  background: #000;
+}
+.wrap {
+  position: relative;
+  width: min(calc(100% - 9rem), 39rem, calc((var(--view) - 7rem) * 0.68));
+  height: min(65rem, 100%);
+  min-width: min(17rem, 70%);
+  min-height: 0;
+  padding-block: 0.5rem 1.5rem;
+}
+@media (min-width: 40rem) and (min-height: 571px) {
+  .wide .wrap {
+    width: min(calc(100% - 9rem), 63rem, calc(var(--view) * 1.25));
+  }
+}
+.card-stage {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-width: 0;
+  height: 100%;
+  min-height: 0;
+}
+.surface {
+  border-radius: 0.625rem;
+  background: var(--color-surface);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .wrap {
+    transform: translateY(var(--pull, 0));
+    transition: transform 0.16s ease-out;
+  }
+  .swiping .wrap {
+    transition: none;
+  }
+}
+.swiping :is(app-gamelet-frame, app-excerpt-frame) {
+  pointer-events: none;
+}
+.resume {
+  display: grid;
+  place-items: center;
+  width: 5.5rem;
+  height: 5.5rem;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+/* ─── What to do with it: beside it, and on a phone below it ─────────────────────────────────────────────── */
+
+.rail {
+  display: flex;
+  flex-direction: column;
+  position: absolute;
+  inset: 0 auto 0 calc(100% + 1.25rem);
+  align-items: center;
+  justify-content: center;
+  gap: min(1.5vh, 0.75rem);
+  user-select: none;
+}
+.rail > * {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.125rem;
+  width: 3.25rem;
+  min-height: 3.25rem;
+  border-radius: 1.625rem;
+  color: #fff;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  touch-action: pan-x pinch-zoom;
+}
+.rail button:disabled {
+  opacity: 0.35;
+}
+.rail button:enabled:hover {
+  background: var(--color-surface-2);
+}
+@media (max-width: 39.99rem) {
+  .wrap {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    padding: 0;
+  }
+  .surface {
+    border-radius: 0;
+  }
+  .rail {
+    padding-inline: clamp(0rem, (100vw - 22rem) / 4, 0.5rem);
+  }
+}
+@media (max-height: 570px) and (orientation: landscape) {
+  .wrap {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(13rem, 38vw, 23rem);
+    grid-template-rows: minmax(0, 1fr) auto;
+    width: min(100%, 60rem);
+    height: 100%;
+    padding: 0;
+  }
+  .card-stage {
+    display: contents;
+  }
+  .surface {
+    grid-row: 1/-1;
+    border-radius: 0;
+  }
+}
+@media (max-width: 39.99rem), (max-height: 570px) and (orientation: landscape) {
+  .rail {
+    position: static;
+    flex-flow: row wrap;
+    justify-content: space-between;
+    gap: 0;
+    padding-bottom: 0.75rem;
+  }
+  .rail > * {
+    width: min(3rem, 14.2%);
+    min-height: 3rem;
+  }
+  /* The numbers are in the buttons' names. */
+  .rail .reaction span {
+    display: none;
+  }
+}

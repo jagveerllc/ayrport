@@ -1,0 +1,298 @@
+@if (!unavailable()) {
+  <section class="wrap-anywhere" aria-label="Publication discussion" i18n-aria-label>
+    <div class="flex items-start justify-between gap-2">
+      <div>
+        <h2 #heading tabindex="-1" class="section-title flex flex-wrap items-baseline gap-2">
+          <ng-container i18n>Comments</ng-container>
+          @if (page()?.comments; as count) {
+            <span class="text-sm font-normal text-fg-3" data-testid="comment-count">{{
+              count
+            }}</span>
+          }
+        </h2>
+        <p class="mt-1 text-sm text-fg-2">
+          @if (story()) {
+            <ng-container i18n>Shared by {{ gameTitle() }} and all its excerpts.</ng-container>
+          } @else {
+            <ng-container i18n>Shared by {{ gameTitle() }} and all its gamelets.</ng-container>
+          }
+        </p>
+      </div>
+      <button
+        type="button"
+        class="btn btn-ghost min-h-11 min-w-11 shrink-0"
+        aria-label="Refresh comments"
+        i18n-aria-label
+        [disabled]="!!pending()"
+        (click)="load()"
+      >
+        <svg
+          width="19"
+          height="19"
+          fill="none"
+          viewBox="0 0 24 24"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M20 5v6h-6M4 19v-6h6M5 8a8 8 0 0 1 15 3M19 16a8 8 0 0 1-15-3" />
+        </svg>
+      </button>
+    </div>
+    @if (page(); as data) {
+      @if (management() && data.canManage) {
+        <label
+          class="flex min-h-11 cursor-pointer items-center gap-3 border-b border-line py-3 text-sm"
+        >
+          <input
+            type="checkbox"
+            role="switch"
+            class="checkbox"
+            [checked]="data.enabled"
+            [disabled]="!!pending()"
+            (click)="$event.preventDefault(); setEnabled(!data.enabled)"
+          />
+          <ng-container i18n>Allow comments on this title</ng-container>
+        </label>
+      }
+      @if (!data.enabled) {
+        <p class="mt-4 text-sm text-fg-2" i18n>The publisher turned comments off.</p>
+      } @else {
+        <app-comment-box
+          class="mt-4"
+          [(text)]="draft"
+          [label]="words()?.label"
+          [placeholder]="words()?.placeholder"
+          [button]="words()?.button"
+          [busy]="pending() === 'post'"
+          [disabled]="(!!pending() && pending() !== 'post') || !!target()?.unavailable"
+          (send)="post($event)"
+          data-testid="post-comment"
+        >
+          @if (target(); as recipient) {
+            <div commentAbove class="mb-2 flex items-center justify-between gap-3">
+              @if (recipient.unavailable) {
+                <span role="alert" class="text-sm text-warning-fg" i18n>
+                  That comment is unavailable. Reply to another comment or cancel this reply to keep
+                  writing a new comment.
+                </span>
+              } @else {
+                <span class="text-sm text-fg-2" i18n
+                  >Replying to
+                  <strong class="text-accent-fg">{{ mention(recipient.author!) }}</strong>
+                </span>
+              }
+              <button
+                type="button"
+                class="btn btn-ghost btn-sm"
+                (click)="cancelReply()"
+                [disabled]="!!pending()"
+                i18n
+              >
+                Cancel
+              </button>
+            </div>
+          }
+          <label class="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-fg-2">
+            <input
+              type="checkbox"
+              class="checkbox"
+              name="spoiler"
+              [ngModel]="spoiler()"
+              (ngModelChange)="spoiler.set($event)"
+              [disabled]="pending() === 'post'"
+            />
+            <ng-container i18n>Contains spoilers</ng-container>
+          </label>
+        </app-comment-box>
+      }
+    }
+    @if (error()) {
+      <p class="mt-3 text-sm text-danger-fg" role="alert">{{ error() }}</p>
+    }
+    <p class="text-sm text-success-fg" [class.mt-3]="!!notice()" role="status">{{ notice() }}</p>
+    @if (pending() === 'refresh' && !page()) {
+      <p class="mt-4 text-sm text-fg-3" role="status" i18n>Loading comments…</p>
+    }
+    @if (page(); as data) {
+      @if (data.enabled) {
+        <ol class="mt-4 divide-y divide-line">
+          @for (root of data.items; track root.id) {
+            <li class="thread">
+              <ng-container
+                [ngTemplateOutlet]="commentRow"
+                [ngTemplateOutletContext]="{ $implicit: root }"
+              />
+              @if (threads()[root.id]; as thread) {
+                <button
+                  type="button"
+                  class="btn btn-ghost btn-sm thread-toggle"
+                  (click)="collapse(root.id)"
+                  [disabled]="!!pending()"
+                  aria-expanded="true"
+                  i18n
+                >
+                  Hide replies
+                </button>
+                <ol class="replies">
+                  @for (item of thread.items; track item.id) {
+                    <li>
+                      <ng-container
+                        [ngTemplateOutlet]="commentRow"
+                        [ngTemplateOutletContext]="{ $implicit: item }"
+                      />
+                    </li>
+                  } @empty {
+                    <li class="text-sm text-fg-3" i18n>No replies to show.</li>
+                  }
+                </ol>
+                @if (thread.nextCursor) {
+                  <button
+                    type="button"
+                    class="btn btn-ghost btn-sm thread-toggle"
+                    (click)="replies(root.id, true)"
+                    [disabled]="!!pending()"
+                    i18n
+                  >
+                    More replies
+                  </button>
+                }
+              } @else if (root.replyCount || (management() && data.canManage)) {
+                <button
+                  type="button"
+                  class="btn btn-ghost btn-sm thread-toggle"
+                  (click)="replies(root.id)"
+                  [disabled]="!!pending()"
+                  aria-expanded="false"
+                >
+                  @if (root.replyCount) {
+                    {{ repliesLabel(root.replyCount) }}
+                  } @else {
+                    <!-- Public reply counts exclude hidden rows. Publishers can still restore them. -->
+                    <ng-container i18n>Check hidden replies</ng-container>
+                  }
+                </button>
+              }
+            </li>
+          } @empty {
+            <li class="border-t border-line py-5 text-sm text-fg-3" i18n>
+              No comments yet. Start the conversation.
+            </li>
+          }
+        </ol>
+        @if (data.nextCursor) {
+          <button
+            type="button"
+            class="btn btn-secondary min-h-11 w-full"
+            (click)="load(true)"
+            [disabled]="!!pending()"
+          >
+            @if (pending() === 'more') {
+              <ng-container i18n>Loading…</ng-container>
+            } @else {
+              <ng-container i18n>More comments</ng-container>
+            }
+          </button>
+        }
+      }
+    }
+  </section>
+} @else {
+  <p class="text-sm text-fg-2" i18n>Comments are unavailable for this title.</p>
+}
+
+<ng-template #commentRow let-row>
+  @if (row.state === 'visible') {
+    <app-comment-row
+      [comment]="row | covered: revealed()"
+      [busy]="!!pending()"
+      (remove)="remove(row)"
+    >
+      @if (row.replyTo; as recipient) {
+        <span commentLead class="font-medium text-accent-fg">{{ mention(recipient) }}&ngsp;</span>
+      }
+      @if (row.spoiler) {
+        <button
+          type="button"
+          class="btn btn-ghost btn-sm"
+          [attr.aria-expanded]="revealed().has(row.id)"
+          (click)="toggleSpoiler(row.id)"
+        >
+          @if (revealed().has(row.id)) {
+            <ng-container i18n>Hide spoiler</ng-container>
+          } @else {
+            <ng-container i18n>Show spoiler</ng-container>
+          }
+        </button>
+      }
+      <button
+        type="button"
+        class="btn btn-ghost btn-sm heart"
+        [attr.aria-pressed]="auth.isAuthenticated() ? !!row.liked : null"
+        [attr.aria-label]="likeLabel(row)"
+        [disabled]="!!pending()"
+        (click)="like(row)"
+      >
+        <svg
+          width="17"
+          height="17"
+          viewBox="0 0 24 24"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linejoin="round"
+          aria-hidden="true"
+          [attr.fill]="row.liked ? 'currentColor' : 'none'"
+        >
+          <path d="M12 21 3.6 12.4C-1 7.1 6.1-.2 12 6 17.9-.2 25 7.1 20.4 12.4Z" />
+        </svg>
+        {{ row.likes }}
+      </button>
+      <button
+        type="button"
+        class="btn btn-ghost btn-sm"
+        (click)="reply(row)"
+        [disabled]="!!pending()"
+        i18n
+      >
+        Reply
+      </button>
+      @if (page()?.canManage && !row.hidden) {
+        <button
+          type="button"
+          class="btn btn-ghost btn-sm"
+          (click)="hide(row, true)"
+          [disabled]="!!pending()"
+          i18n
+        >
+          Hide comment
+        </button>
+      }
+    </app-comment-row>
+  } @else {
+    <div
+      class="flex flex-wrap items-center gap-3 text-sm text-fg-3"
+      [attr.data-comment-id]="row.id"
+    >
+      <span>
+        @if (row.state === 'hidden') {
+          <ng-container i18n>Comment hidden by publisher</ng-container>
+        } @else {
+          <ng-container i18n>Comment removed</ng-container>
+        }
+      </span>
+      @if (row.state === 'hidden' && page()?.canManage) {
+        <button
+          type="button"
+          class="btn btn-ghost btn-sm"
+          (click)="hide(row, false)"
+          [disabled]="!!pending()"
+          i18n
+        >
+          Restore
+        </button>
+      }
+    </div>
+  }
+</ng-template>

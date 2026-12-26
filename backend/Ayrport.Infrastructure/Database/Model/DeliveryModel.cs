@@ -1,0 +1,67 @@
+using Jagveer.Platform.Runtime.Downloads;
+using Microsoft.EntityFrameworkCore;
+
+namespace Ayrport.Infrastructure.Database;
+
+/// <summary>Launches, what they send, and how much a game is played.</summary>
+internal static class DeliveryModel
+{
+    public static void Configure(ModelBuilder model)
+    {
+        model.Entity<GameLaunchRecord>(b =>
+        {
+            b.Property(x => x.ApprovedNotice).HasMaxLength(64);
+            b.ToTable("GameLaunches");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Id).ValueGeneratedNever();
+            b.Property(x => x.TicketHash).HasMaxLength(64).IsRequired();
+            b.Property(x => x.SessionHash).HasMaxLength(64);
+            b.Property(x => x.Subject).HasMaxLength(256);
+            b.HasOne<GameRecord>().WithMany().HasForeignKey(x => x.GameId).OnDelete(DeleteBehavior.Cascade);
+            b.HasIndex(x => x.TicketHash).IsUnique();
+            b.HasIndex(x => x.SessionHash).IsUnique();
+            b.HasIndex(x => x.SessionExpiresAt);
+        });
+        model.AddDownloadTable();
+        model.Entity<GamePlayDayRecord>(b =>
+        {
+            b.HasKey(x => new { x.GameId, x.Day });
+            b.HasOne<GameRecord>().WithMany().HasForeignKey(x => x.GameId).OnDelete(DeleteBehavior.Cascade);
+        });
+        model.Entity<GameDayPlayerRecord>(b =>
+        {
+            b.HasKey(x => new { x.GameId, x.Day, x.SubjectHash });
+            b.Property(x => x.SubjectHash).HasMaxLength(64);
+            b.HasIndex(x => x.Day);
+            b.HasIndex(x => x.SubjectHash);
+            b.HasOne<GameRecord>().WithMany().HasForeignKey(x => x.GameId).OnDelete(DeleteBehavior.Cascade);
+        });
+        model.Entity<GamePlayRecord>(b =>
+        {
+            b.HasKey(x => x.LaunchId);
+            b.Property(x => x.LaunchId).ValueGeneratedNever();
+            b.Property(x => x.Source).HasMaxLength(100);
+            b.Property(x => x.Device).HasMaxLength(16);
+            b.HasIndex(x => new { x.GameId, x.Day });
+            b.HasIndex(x => x.Day);
+            b.HasOne<GameRecord>().WithMany().HasForeignKey(x => x.GameId).OnDelete(DeleteBehavior.Cascade);
+        });
+        model.Entity<GameErrorRecord>(b =>
+        {
+            b.HasKey(x => new { x.GameId, x.Day, x.ReleaseId, x.File, x.Line, x.Column, x.Type });
+            b.Property(x => x.Type).HasMaxLength(32);
+            b.Property(x => x.File).HasMaxLength(240);
+            b.HasIndex(x => x.Day);
+            b.HasOne<GameRecord>().WithMany().HasForeignKey(x => x.GameId).OnDelete(DeleteBehavior.Cascade);
+        });
+        model.Entity<PlayerRecentGameRecord>(b =>
+        {
+            b.HasKey(x => new { x.Subject, x.GameId });
+            b.Property(x => x.Subject).HasMaxLength(256);
+            b.HasIndex(x => new { x.Subject, x.LastPlayedAt });
+            b.HasIndex(x => x.LastPlayedAt);
+            b.HasIndex(x => x.GameId);
+            b.HasOne<GameRecord>().WithMany().HasForeignKey(x => x.GameId).OnDelete(DeleteBehavior.Cascade);
+        });
+    }
+}

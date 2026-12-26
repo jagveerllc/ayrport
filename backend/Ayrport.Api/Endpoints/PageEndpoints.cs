@@ -1,0 +1,71 @@
+using System.Text;
+using Ayrport.Api.Startup;
+using Ayrport.Application.Works;
+using Jagveer.Platform.Contracts;
+using Jagveer.Platform.Contracts.Formats;
+using Jagveer.Platform.Runtime;
+using Jagveer.Platform.Runtime.Accounts;
+using MediatR;
+
+namespace Ayrport.Api.Endpoints;
+
+/// <summary>
+/// What other sites and search engines read of the app's public pages. The web server puts the elements of
+/// <c>/api/pages/...</c> into the page it sends for a title, a collection or a profile, because those readers don't run the app.
+/// </summary>
+public static class PageEndpoints
+{
+    /// <summary>
+    /// Every page of the app but those that start a game, which cost their creator traffic, and a person's own.
+    /// </summary>
+    private const string Robots =
+        """
+        User-agent: *
+        Disallow: /explore
+        Disallow: /games/*/play
+        Disallow: /stories/*/read
+        Disallow: /me/
+        Disallow: /settings/
+        Disallow: /shares
+        Disallow: /signin
+        Disallow: /w/
+
+        """;
+
+    public static void Map(WebApplication app)
+    {
+        var name = app.Services.GetRequiredService<InstanceConfiguration>().Instance.Name ?? "Ayrport";
+        var pages = app.MapGroup("/api/pages").LimitPages();
+        pages.MapGet("/titles/{id:guid}", async (Guid id, HttpContext http, IMediator mediator, CancellationToken ct) =>
+            Head(http, await mediator.Send(new GetTitleHeadQuery(id), ct), name));
+        pages.MapGet("/collections/{id:guid}", async (Guid id, HttpContext http, IMediator mediator,
+            CancellationToken ct) => Head(http, await mediator.Send(new GetCollectionHeadQuery(id), ct), name));
+        pages.MapGet("/jams/{id:guid}", async (Guid id, HttpContext http, IMediator mediator, CancellationToken ct) =>
+            Head(http, await mediator.Send(new GetJamHeadQuery(id), ct), name));
+        pages.MapGet("/profiles/{handle}", async (string handle, HttpContext http, IMediator mediator, CancellationToken ct) =>
+            Head(http, await mediator.Send(new GetProfileHeadQuery(handle), ct), name));
+        // Each reader's browser asks for this one itself, so it counts by address.
+        app.MapGet("/api/pages/titles/{id:guid}/card", async (Guid id, HttpContext http, AppInstance site,
+                IMediator mediator, CancellationToken ct) =>
+            TitleCard.Show(http, site, name, await mediator.Send(new GetPublicTitleQuery(id), ct)))
+            .LimitCatalog();
+
+        app.MapGet("/robots.txt", (AppInstance site, InstanceConfiguration instance) => Results.Text(
+            instance.Enabled("publicAccess") && instance.Enabled("discovery")
+                ? $"{Robots}\nSitemap: {site.PublicUrl}/sitemap.xml\n" : SearchFiles.RobotsForNone));
+        // Reading every title for each request would be the most expensive thing a stranger can ask for.
+        app.MapGet("/sitemap.xml", async (IMediator mediator, CancellationToken ct) =>
+                Results.Text(await mediator.Send(new GetSitemapQuery(), ct), "application/xml", Encoding.UTF8))
+            .CacheOutput(policy => policy.Expire(TimeSpan.FromMinutes(10))).LimitPages();
+    }
+
+    private static IResult Head(HttpContext http, PageHead? head, string app)
+    {
+        if (head is null) return ApiProblems.NotFound();
+        // Elements for another page, never a page of their own.
+        http.Response.Headers.ContentSecurityPolicy = "default-src 'none'; sandbox";
+        http.Response.Headers.CacheControl = "no-store";
+        return Results.Text(head.Page.HeadTags(app) + (head.Listed ? "" : "<meta name=\"robots\" content=\"noindex\">\n"),
+            "text/html", Encoding.UTF8);
+    }
+}

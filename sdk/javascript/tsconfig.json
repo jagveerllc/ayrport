@@ -1,0 +1,13 @@
+{
+  "//": "Checks game and story declarations plus the game SDK usage examples (tsc -p sdk/javascript).",
+  "compilerOptions": {
+    "strict": true,
+    "noEmit": true,
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM"],
+    "types": [],
+    "exactOptionalPropertyTypes": true,
+    "noUncheckedIndexedAccess": true
+  },
+  "files": ["ayrport.v2.d.ts", "ayrport.v2.types-check.ts", "../stories/story.d.ts"]
+}

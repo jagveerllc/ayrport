@@ -1,0 +1,198 @@
+map $http_upgrade $ayrport_connection_upgrade {
+    default upgrade;
+    "" close;
+}
+
+# Ayrport frontend server.
+#
+# The nginx image entrypoint renders this template into /etc/nginx/conf.d/ at
+# startup. Only API_UPSTREAM, PAGE_HEAD_UPSTREAM, CSP_*, GAME_DELIVERY_ROOT_DOMAIN and
+# NGINX_LOCAL_RESOLVERS are substituted (see NGINX_ENVSUBST_FILTER in the
+# Dockerfile); every other $name below is an nginx variable.
+
+# API_UPSTREAM reduced to scheme://host[:port]. Any path is dropped, because a
+# proxy_pass URL built from a variable replaces the request URI. Empty means
+# the /api/ proxy is disabled and those paths return 404.
+map "${API_UPSTREAM}" $ayrport_api_upstream {
+    "~^(?<api_base>https?://[^/]+)" $api_base;
+    default                      "";
+}
+
+# Which public page a request is for, so that it is sent with a head of its own (snippets/page-head.conf). A link to
+# Explore names the game or story it opens with.
+map "${PAGE_HEAD_UPSTREAM}" $page_head_upstream {
+    ""                               $ayrport_api_upstream;
+    "~^(?<page_base>https?://[^/]+)" $page_base;
+    default                          "";
+}
+map $request_uri $page_head {
+    "~^/(?:games|stories|poetry|graphics|images|music)/(?<page_title>[0-9a-f-]{36})(?:/(?:play|read))?/?(?:\?.*)?$" titles/$page_title;
+    "~^/explore/?\?(?:.*&)?(?:game|story)=(?<page_start>[0-9a-f-]{36})(?:&.*)?$" titles/$page_start;
+    "~^/collections/(?<page_list>[0-9a-f-]{36})/?(?:\?.*)?$" collections/$page_list;
+    "~^/u/(?<page_profile>[A-Za-z0-9_-]{1,64})/?(?:\?.*)?$" profiles/$page_profile;
+    "~^/jams/(?<page_jam>[0-9a-f-]{36})/?(?:\?.*)?$" jams/$page_jam;
+    default "";
+}
+
+# The edge preserves Host (including its port) and overwrites X-Forwarded-Proto.
+# Ignore forwarded host headers and reject ambiguous scheme lists.
+map $http_x_forwarded_proto $ayrport_forwarded_proto {
+    https   https;
+    http    http;
+    default $scheme;
+}
+map $ayrport_forwarded_proto $ayrport_hsts {
+    https   "max-age=31536000; includeSubDomains";
+    default "";
+}
+map $ayrport_forwarded_proto $ayrport_socket_scheme {
+    default wss;
+    http ws;
+}
+
+# Strict default policy plus the extra sources from CSP_*_SRC. The SPA has no
+# inline scripts. style-src needs 'unsafe-inline' because Angular injects
+# component styles at runtime. Fonts are the app's own (/fonts/).
+map "" $ayrport_csp {
+    default "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; form-action 'self'; script-src 'self' ${CSP_SCRIPT_SRC}; style-src 'self' 'unsafe-inline'; font-src 'self'; media-src 'self' blob:; img-src 'self' data: blob: ${CSP_IMG_SRC}; connect-src 'self' $ayrport_socket_scheme://$http_host ${CSP_CONNECT_SRC} ${CSP_GAME_SRC}; frame-src 'self' ${CSP_FRAME_SRC} ${CSP_GAME_SRC}; worker-src 'self' blob:; manifest-src 'self'";
+}
+
+# Game launch origins and the shared library origin when nginx is the only
+# entry point (docker compose). Every path goes to the backend, which serves
+# the appropriate files for each host and refuses /api and /health
+# there. The app's own headers (its CSP, X-Frame-Options) must not be added:
+# the backend sets the game content's CSP and frame ancestors itself. In
+# Kubernetes the Ingress or HTTPRoute routes the wildcard host straight to the
+# backend and GAME_DELIVERY_ROOT_DOMAIN stays empty, so this pattern matches
+# no host.
+server {
+    listen 8080;
+    server_name "~^(?:g-l[0-9a-f]{32}|shared)\.\Q${GAME_DELIVERY_ROOT_DOMAIN}\E$";
+
+    server_tokens off;
+    absolute_redirect off;
+
+    resolver ${NGINX_LOCAL_RESOLVERS} valid=10s;
+    resolver_timeout 5s;
+
+    location / {
+        client_max_body_size 1m;
+        include /etc/nginx/snippets/api-proxy.conf;
+    }
+}
+
+# The app, for every other host.
+server {
+    listen 8080 default_server;
+    server_name _;
+    root /usr/share/nginx/html;
+    index index.html;
+
+    server_tokens off;
+    absolute_redirect off;
+
+    # Some identity providers issue large access tokens, which can push the
+    # Authorization header past nginx's default 8k per header line (the
+    # request would get a 400). 32k leaves room.
+    large_client_header_buffers 4 32k;
+
+    # Used when proxy_pass resolves API_UPSTREAM at request time, so a
+    # restarted backend container with a new IP is picked up.
+    resolver ${NGINX_LOCAL_RESOLVERS} valid=10s;
+    resolver_timeout 5s;
+
+    gzip on;
+    gzip_vary on;
+    gzip_proxied any;
+    gzip_comp_level 5;
+    gzip_min_length 1024;
+    gzip_types text/plain text/css text/javascript application/javascript application/json application/manifest+json image/svg+xml;
+
+    # Probe endpoint for this container.
+    location = /health {
+        include /etc/nginx/snippets/security-headers.conf;
+        access_log off;
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+
+    # Backend routes when API_UPSTREAM is set (compose, or Kubernetes without
+    # an Ingress/HTTPRoute). /health/ is proxied too so the stack can be
+    # checked through this port; the backend only reports statuses there. The
+    # chart routes the API, MCP and discovery to the backend.
+    # Only the ZIP upload endpoints accept game packages. nginx's 257 MiB
+    # limit leaves room above the API's 256 MiB body cap; the game media
+    # upload's 17 MiB leaves room for its form around a 16 MiB image, and a
+    # recording's 97 MiB for the API's 96; every other API route stays at
+    # 16 MiB. Regex locations are ordered before static-file rules so API
+    # paths cannot be mistaken for hashed assets.
+    location ~ ^/(?:api/workspaces/[^/]+|mcp)/games/[0-9a-fA-F-]+/uploads/?$ {
+        proxy_request_buffering off;
+        client_max_body_size 257m;
+        include /etc/nginx/snippets/api-proxy.conf;
+    }
+    # A file that someone adds from a chat: a picture, a recording or a build. The API has a limit for each.
+    location ^~ /api/upload-links/files/ {
+        proxy_request_buffering off;
+        client_max_body_size 257m;
+        include /etc/nginx/snippets/api-proxy.conf;
+    }
+    location ~ ^/api/workspaces/[^/]+/games/[0-9a-fA-F-]+/media/?$ {
+        client_max_body_size 17m;
+        include /etc/nginx/snippets/api-proxy.conf;
+    }
+    location ~ ^/api/workspaces/[^/]+/games/[0-9a-fA-F-]+/audio/?$ {
+        proxy_request_buffering off;
+        client_max_body_size 97m;
+        include /etc/nginx/snippets/api-proxy.conf;
+    }
+    location ~ ^/(?:mcp|\.well-known/oauth-protected-resource)(?:/|$) {
+        client_max_body_size 4m;
+        include /etc/nginx/snippets/api-proxy.conf;
+    }
+    location ~ ^/api/ {
+        client_max_body_size 16m;
+        include /etc/nginx/snippets/api-proxy.conf;
+    }
+    location ^~ /health/ {
+        access_log off;
+        include /etc/nginx/snippets/api-proxy.conf;
+    }
+
+    include /etc/nginx/snippets/app-files.conf;
+
+    # The app's own fonts (from pinned packages, renamed only by an upgrade):
+    # a week, then revalidated.
+    location ^~ /fonts/ {
+        try_files $uri =404;
+        add_header Cache-Control "public, max-age=604800";
+        include /etc/nginx/snippets/security-headers.conf;
+    }
+
+    include /etc/nginx/snippets/page-head.conf;
+
+    # The app shell is never cached, so a new release is picked up at once.
+    location = /index.html {
+        root /tmp/instance-shell;
+        ssi on;
+        ssi_silent_errors on;
+        add_header Cache-Control "no-store" always;
+        include /etc/nginx/snippets/security-headers.conf;
+    }
+
+    location = /favicon.ico {
+        include /etc/nginx/snippets/security-headers.conf;
+        access_log off;
+        log_not_found off;
+        try_files $uri =404;
+    }
+
+    # Other static files are revalidated; unknown paths are client-side
+    # routes (/projects/..., /auth/callback, /signin) and fall back to the
+    # app shell.
+    location / {
+        try_files $uri /index.html;
+        add_header Cache-Control "no-cache" always;
+        include /etc/nginx/snippets/security-headers.conf;
+    }
+}

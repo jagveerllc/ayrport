@@ -1,0 +1,28 @@
+apiVersion: v2
+name: ayrport
+description: Ayrport, an open-source platform for publishing and playing browser games, each on its own isolated origin.
+type: application
+# version and appVersion are set from the git tag when a release is packaged
+# (helm package --version X.Y.Z --app-version X.Y.Z).
+version: 0.1.0
+appVersion: "0.1.0"
+kubeVersion: ">=1.27.0-0"
+home: https://github.com/jzingh98/ayrport
+icon: https://raw.githubusercontent.com/jzingh98/ayrport/main/spa/ayrport/public/favicon.svg
+sources:
+  - https://github.com/jzingh98/ayrport
+keywords:
+  - ayrport
+  - games
+  - browser-games
+  - publishing
+maintainers:
+  - name: jzingh98
+    url: https://github.com/jzingh98
+annotations:
+  artifacthub.io/license: AGPL-3.0-only
+  artifacthub.io/links: |
+    - name: Documentation
+      url: https://github.com/jzingh98/ayrport/blob/main/docs/self-hosting.md
+    - name: Configuration reference
+      url: https://github.com/jzingh98/ayrport/blob/main/docs/configuration.md

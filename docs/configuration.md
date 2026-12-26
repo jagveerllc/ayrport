@@ -1,0 +1,290 @@
+---
+title: Configuration reference
+description: "Every Ayrport backend setting: what it accepts, its default, and how the Helm chart and Docker Compose set it."
+---
+
+[Shared settings](shared-settings.md) has what every app reads the same way: the app's address, Accounts, the name and look,
+links, menus, proxies and request limits. This page has the rest. The web app has no settings of its own: it reads what it
+needs from the server (`GET /api/config`). The server checks every setting when it starts, and stops with a message that
+names the key when one is wrong.
+
+- [How settings are supplied](#how-settings-are-supplied)
+- [What people can do here](#what-people-can-do-here)
+- [Database](#database)
+- [Storage and processing](#storage-and-processing)
+- [Retention](#retention)
+- [Stories](#stories)
+- [Game delivery](#game-delivery)
+  - [Shared libraries](#shared-libraries)
+- [Health endpoints](#health-endpoints)
+- [Frontend container](#frontend-container)
+- [Helm Secret keys](#helm-secret-keys)
+
+## How settings are supplied
+
+| Where | How keys are written | Notes |
+|---|---|---|
+| Environment variables | `Accounts__Issuer` (`:` becomes `__`) | What docker compose and the Helm chart use |
+| `/app/config/appsettings.extra.json` | Normal JSON (`{"Accounts": {"Issuer": "…"}}`) | Optional. Loaded **after** environment variables, so a key set here wins over the same key in the environment. The Helm chart renders `config.extraAppSettings` and `config.catalog.labels` into it |
+| `appsettings.json` in the image | | Defaults only; don't edit |
+
+Lists are indexed: `Catalog__EnabledKinds__0`, `Catalog__EnabledKinds__1`.
+ASP.NET Core merges lists from different sources by index, so a shorter list in
+a later source does not remove trailing items from an earlier one. Put a whole
+list in one place.
+
+Columns used below:
+
+- **Env var**: the environment variable.
+- **Helm**: the chart value (under `config` unless noted). Secret values are
+  read from the Secret named by `secrets.existingSecret`, or from the
+  `secrets.*` value when the chart creates the Secret.
+- **Compose**: the variable in `.env` that `compose.yaml` passes through.
+
+Settings marked **secret** should never be put in a ConfigMap or committed.
+
+Several settings exist for a local machine only and are refused outside
+`ASPNETCORE_ENVIRONMENT=Development`: local storage and the local processor, and plain HTTP
+game origins. docker compose runs the backend
+in Development for that reason; the Helm chart runs it in Production and
+rejects those values before anything is deployed. A refused startup exits with
+code 1 after one line on stderr, `Startup failed: …`, listing every failed
+setting.
+
+## What people can do here
+
+[Make an Ayrport your own](customize.md) explains these settings with examples.
+
+| Key | Default | Helm | Notes |
+|---|---|---|---|
+| `ASPNETCORE_ENVIRONMENT` | `Production` | `config.environment` | See above. Compose sets `Development`, which also shows detailed error pages |
+| `Catalog:EnabledKinds` | `[game, story]` | `config.catalog.enabledKinds` | The kinds of title creators can make and players can find: `game`, `story`, `poem`, `image` and `track` ([Studio formats](native-studio.md)) |
+| `Catalog:Labels:<kind>` | none | `config.catalog.labels` | What sorts the titles of a kind: its types of label and their values ([Labels](labels.md)). A list, so it belongs in `appsettings.extra.json`, where the chart puts it |
+| `Features:<name>` | `true` | `config.features.*` | Set one to `false` to turn a part off (below) |
+| `Commerce:Resources:<title ID>` | | `config.commerce.resources` | A title that needs a purchase, and the name of its resource in Accounts ([paid titles and passes](customize.md#paid-titles-and-passes)) |
+| `Operator:Subjects` | none | `config.operator.subjects` | People who choose the titles on the [first page](workspaces.md#operators), run game jams, and can still open and play a title that a moderator has hidden, by their `sub` in Accounts. [Moderating](workspaces.md#moderation) itself happens in Accounts |
+| `Assistants:FileHosts` | `[oaiusercontent.com]` | `config.assistants.fileHosts` | The hosts, with everything below them, where [chatbots keep the files of a chat](agents.md#files-from-a-chat). Ayrport fetches files that an assistant passes on from there only. The default is ChatGPT's |
+| `Logging:LogLevel:*` | `Information` | `config.extraAppSettings.Logging` | Standard ASP.NET Core logging |
+
+| Feature | What turning it off does |
+|---|---|
+| `publicAccess` | Only people signed in can browse, search, open pages and play. Everyone else is asked to sign in |
+| `discovery` | No catalog, Home, Explore, search or collections. Titles open by their address |
+| `delivery` | Nothing can be opened or played, and nothing is listed |
+| `publishing` | No new titles, uploads or changes to what players see. Taking a title offline still works |
+| `processing` | No package, image or music uploads, so only poems can be made |
+
+`apiKeys`, `mcp` and `connectors` are in [Shared settings](shared-settings.md#features).
+
+The menu's page names, for `Navigation:LandingPage`, `Order` and `Hidden`, are `games`, `stories`, `explore`, `studio`,
+`poetry`, `graphics`, `music`, `collections`, `works` (Discover), `home` and `notifications` (the bell). The previous `images` key still selects the Graphics
+page in all three menu settings. Use `graphics` in new configurations.
+
+A workspace's limits come with its plan in
+Accounts, and Ayrport counts what they limit itself ([workspaces](workspaces.md#limits)).
+
+## Database
+
+The catalog's search uses the `pg_trgm` extension, which comes with PostgreSQL. The first
+migration adds it, so the user that runs migrations needs `CREATE` on the database (or an administrator runs
+`CREATE EXTENSION pg_trgm` first).
+
+The settings are the [shared ones](shared-settings.md#database), with one difference:
+
+Every process has its own pool of `Database:MaxPoolSize` connections, and each API replica one more that listens for
+game rooms and live events. Count both for the replicas that a rollout adds. Compose sets
+`DATABASE_MAX_POOL_SIZE` (20).
+
+## Storage and processing
+
+Uploaded ZIPs are untrusted. They are never unpacked by the API: a processor
+checks them (paths, sizes, manifest, file counts) and writes a flat, checked
+inventory, which trusted code verifies again before it commits a release.
+[contracts.md](contracts.md#browser-game-package-and-processing) has the
+package rules. Game images take the same path, with the same settings: the
+processor decodes them and trusted code checks its WebP output
+([media.md](media.md#processing-and-isolation)).
+
+| Key | Default | Env var | Helm | Notes |
+|---|---|---|---|---|
+| `Storage:Mode` | `disabled` | `Storage__Mode` | `config.storage.mode` (`disabled`, `gcs`) | `disabled` refuses uploads (503) and serves no game files. `local` uses the filesystem under `Storage:Root` in **Development only** (Compose). `gcs` uses private Google Cloud Storage buckets. The API streams files to players. Processor Jobs receive short-lived signed URLs for their input and output. |
+| `Storage:Root` | | `Storage__Root` | | `local` only, required there: relative to the content root unless absolute. Compose uses `/app/data` on the `game-data` volume |
+| `Storage:UploadBucket` | | `Storage__UploadBucket` | `config.storage.uploadBucket` | `gcs` only, required there. Uploaded ZIPs, and game images before processing (`media/`) |
+| `Storage:ReleaseBucket` | | `Storage__ReleaseBucket` | `config.storage.releaseBucket` | `gcs` only, required there. Validated release files (`releases/`), their Brotli copies (`encoded/`), game image renditions (`media/`) and optional [shared libraries](#shared-libraries) (`shared/`) |
+| `Processing:Mode` | `disabled` | `Processing__Mode` | `config.processing.mode` (`disabled`, `job`) | `disabled`: uploads refused, and only poems can be made. `local`: a child process with an empty environment on the same machine, **Development only**, with local storage. `job`: one restricted Kubernetes Job per upload, with `gcs` storage |
+| `Processing:WorkerEnabled` | `false` | `Processing__WorkerEnabled` | set by the chart (`processingWorker.enabled`) | True only on the trusted processing worker, which creates the Jobs. Needs `Storage:Mode=gcs`, `Processing:Mode=job` and the three settings below. The public API never runs it |
+| `Processing:Namespace` | | `Processing__Namespace` | `processor.serviceAccount.namespace` | The processor Jobs' namespace. Never the app's |
+| `Processing:Image` | | `Processing__Image` | `processor.image` | The processor image, pinned by digest (the chart refuses a tag) |
+| `Processing:InstanceName` | | `Processing__InstanceName` | the release name | The Jobs' `app.kubernetes.io/instance` label, which the chart's processor NetworkPolicy selects |
+| `Processing:RuntimeClassName` | empty | `Processing__RuntimeClassName` | `config.processing.runtimeClassName` | Optional Kubernetes RuntimeClass for untrusted processor Jobs. Set e.g. `gvisor` where installed. An empty value uses the cluster default |
+| `Processing:JobServiceAccount` | `ayrport-processor` | `Processing__JobServiceAccount` | `processor.serviceAccount.name` (default `<fullname>-processor`) | The Jobs' ServiceAccount: no token, no identity |
+| `Processing:ProcessorPath` | the packaged processor | `Processing__ProcessorPath` | | `local` only: the processor assembly to run |
+
+## Retention
+
+How long Ayrport keeps builds and uploads that nobody can use. **Every period is empty by default, which keeps
+everything: nothing is deleted automatically unless you set a period.** A period is a whole number of days, 1 to 3650;
+anything else stops startup.
+
+| Key | Default | Env var | Helm | Removes, once the period has passed |
+|---|---|---|---|---|
+| `Retention:LapsedPublishingDays` | empty (keep) | `Retention__LapsedPublishingDays` | `config.retention.lapsedPublishingDays` | Every release of the games of a workspace whose publishing right ended. The games, their details and images stay, so restoring the right and uploading again brings them back |
+| `Retention:HiddenGamesDays` | empty (keep) | `Retention__HiddenGamesDays` | `config.retention.hiddenGamesDays` | Every release of a title a moderator has hidden, counted from that decision. Showing it again first keeps them. Consider what your moderation and legal obligations need before setting this |
+| `Retention:InactiveReleasesDays` | empty (keep) | `Retention__InactiveReleasesDays` | `config.retention.inactiveReleasesDays` | A release other than the active one, counted from when it stopped being active or was created without being activated |
+| `Retention:OrphanedUploadsDays` | empty (keep) | `Retention__OrphanedUploadsDays` | `config.retention.orphanedUploadsDays` | Abandoned package and image uploads still waiting or processing after the period. Recent processing, release references, live images and existing renditions prevent expiry. Expired uploads fail (`upload-expired`). The GCS sweep also removes old, untracked temporary objects by exact key and generation. Leave age-only bucket expiry disabled so active jobs keep their sources |
+
+- **Notice.** A period counts from the later of when something entered its state and when the period was first set
+  (Ayrport records that). So setting a period, or shortening one, never removes anything without the whole period's
+  notice: the studio shows the game's editors the date its builds, or an inactive release, will be removed, and
+  they can download each release as a ZIP until then. Clearing a period and setting it again starts afresh.
+- **The worker.** API replicas run an hourly retention pass, one at a time. Processing workers skip this pass. It
+  records each workspace's standing, marks what is due, and then deletes it from storage first and its file and
+  image rows after; the game, its upload history and players' saves stay. Every step can run again
+  safely. Each pass logs one line with its counts (`Retention pass in … ms: …`).
+- **Lapses.** A lapse counts from the right's past paid-through time when it is known, else from when a pass first
+  saw it ended. A right restored before the date stops the clock; a later paid-through time on a lapsed right (a
+  renewal between two passes that has ended again) starts a new period from it.
+- **Fail closed.** A lapsed workspace's builds go only if the pass has just confirmed the right is still ended; when
+  Accounts can't be reached, nothing is removed.
+- **Deleted workspaces** wait for no period. Their titles are erased within minutes
+  ([a deleted workspace](workspaces.md#a-deleted-workspace)).
+
+## Stories
+
+[Stories](story-publications.md) are off until you turn them on, one part at a time if you like. Running the API
+directly with the Development settings turns all four on. Restart every API replica to change them. An unknown key
+under `Stories` stops startup. The usual plan, role, moderation and storage checks still apply.
+
+| Key | Default | Env var | Helm | Compose | Effect |
+|---|---|---|---|---|---|
+| `Stories:Uploads` | false | `Stories__Uploads` | `config.stories.uploads` | `STORIES_UPLOADS` | Story creation, editing, uploads and publication |
+| `Stories:Reading` | false | `Stories__Reading` | `config.stories.reading` | `STORIES_READING` | Detail pages, media, launches and editor previews |
+| `Stories:Discovery` | false | `Stories__Discovery` | `config.stories.discovery` | `STORIES_DISCOVERY` | Combined Home, story catalog, Continue shelf and story feed visibility |
+| `Stories:Excerpts` | false | `Stories__Excerpts` | `config.stories.excerpts` | `STORIES_EXCERPTS` | Sample management and launches |
+| `Stories:DisableWarmup` | false | `Stories__DisableWarmup` | `config.stories.disableWarmup` | `STORIES_DISABLE_WARMUP` | Stop speculative cover and package downloads of games and stories in new Explore results |
+
+`Discovery` decides only what is listed. A public story still opens by its address while `Reading` is on.
+
+## Game delivery
+
+Each launch gets its own browser origin,
+`{Scheme}://g-l<launch id>.{RootDomain}[:{Port}]`, served by the backend and
+framed only by `AppOrigin`. On those hosts the backend serves only the
+validated files of the launched release, refuses `/api`, `/mcp`, OAuth discovery and `/health`, and
+refuses service workers.
+
+| Key | Default | Env var | Helm | Compose | Notes |
+|---|---|---|---|---|---|
+| `GameDelivery:Enabled` | `false` | `GameDelivery__Enabled` | `gameContent.enabled` | fixed `true` | Off: launches answer 503 |
+| `GameDelivery:RootDomain` | | `GameDelivery__RootDomain` | `gameContent.rootDomain` | `GAME_ROOT_DOMAIN` (`games.ayrport.localhost`) | Required when enabled. A DNS name of its own, e.g. `games.example.com`: needs wildcard DNS and a wildcard TLS certificate. In production, prefer a registrable domain other than the app's (startup logs a warning when they share one; see [self-hosting](self-hosting.md#game-delivery)) |
+| `GameDelivery:Scheme` | `https` | `GameDelivery__Scheme` | `gameContent.scheme` | fixed `http` | `http` only in Development |
+| `GameDelivery:Port` | | `GameDelivery__Port` | `gameContent.port` | `HTTP_PORT` | The public port of game origins when it isn't the scheme's default. 1 to 65535 |
+| `GameDelivery:AppOrigin` | | `GameDelivery__AppOrigin` | `gameContent.appOrigin` (default: `config.publicUrl`'s origin) | `http://${APP_HOST}:${HTTP_PORT}` | Required when enabled: exactly the app's origin (no path), the only allowed frame ancestor. HTTPS outside Development. The app's host must not be under `RootDomain` |
+| `GameDelivery:SharedLibraries` | `[]` | `GameDelivery__SharedLibraries__0__Name`, `…__Kind`, `…__Sha256` | `gameContent.sharedLibraries` | | Public files approved for browser caching across launches. Each entry identifies one exact build. |
+| `GameDelivery:RedirectSharedLibraries` | `true` | `GameDelivery__RedirectSharedLibraries` | `gameContent.redirectSharedLibraries` | | Redirect eligible requests and create verified shared copies on demand. Has no effect with an empty list. |
+
+### Shared libraries
+
+**Only approve code you can redistribute publicly.** Anyone can download a shared file once
+Ayrport has verified it, even if its first use came from a private game. Choose a trusted
+export and run `sha256sum index.wasm index.js` on the uncompressed files. Verify the source,
+license and required notices before adding a digest. Keep game-specific code and assets private.
+
+For example, these Helm values match the WebAssembly runtime and JavaScript loader from
+Godot 4.7.2's single-threaded Web release template. Check your own files before using them.
+
+```yaml
+gameContent:
+  enabled: true
+  rootDomain: games.example.com
+  redirectSharedLibraries: false  # Set to true after all replicas have the list.
+  sharedLibraries:
+    - name: godot-4.7.2-runtime
+      kind: wasm
+      sha256: fc74679e3b97f76878947fcd4fbe1268cbfa6188182a2e33bbc3f5dc9bfa57d0
+    - name: godot-4.7.2-loader
+      kind: javascript
+      sha256: 33c94cb3175f3333b82e2a3be5e8e86f77986f0aa2042b1631f6367a4e5bb6ba
+```
+
+Add an entry for each distinct version or build you want browsers to reuse. Supply the whole
+list in one place. The chart requires game delivery and rejects a second list in
+`config.extraAppSettings` when `gameContent.sharedLibraries` is populated.
+
+| Backend key | Helm field | Value |
+|---|---|---|
+| `Name` | `name` | Unique label ignoring case, 1–128 printable characters, no leading or trailing whitespace |
+| `Kind` | `kind` | `wasm` for a `.wasm` file or `javascript` for a self-contained `.js` or `.mjs` file |
+| `Sha256` | `sha256` | Unique SHA-256 of the file, 64 lowercase hexadecimal digits |
+
+The web app fetches the first entry of each kind as soon as somebody arrives, at low priority and at most once a day,
+so that the first game finds its engine in the browser's cache. Browsers that save data or have a slow connection skip
+this. Put the build that most of your games use first.
+
+1. Check that the [game wildcard](self-hosting.md#game-delivery) routes `shared.<RootDomain>`
+   to the API. Deploy the list to every replica with redirects disabled. This prepares the
+   public route and game content policy while keeping requests on each game's origin.
+2. Once every replica has the list, enable redirects. Sessions opened before the policy
+   changed may need a reload. On first authorized use the API verifies the file and stores
+   a copy at `shared/sha256/<digest>` under `Storage:Root` or in the private release bucket.
+   A smaller Brotli copy can sit alongside it with a `.br` suffix. The uncompressed file limit
+   is 64 MiB. If the API cannot prepare a copy it serves the game file normally.
+3. Launch two matching games with browser caching enabled and check the Network panel. The
+   [game host](contracts.md#game-host-and-bridge) checks access each time, then redirects
+   eligible requests to the same public URL. Cache eviction, private browsing or separate
+   cache partitions can cause a repeat download.
+
+To retire a version, first disable redirects on every replica, then remove the entry.
+Disabling redirects alone keeps previously shared files public. Release cleanup leaves
+shared copies in place. Once the entry is gone from all replicas, you can delete its stored
+copies. Browsers can keep a public response cached for a year.
+
+## Health endpoints
+
+The backend serves `/health/live` (the process is up, without touching the
+database) and `/health/ready` (the database answers). API readiness also waits for the initial load of deleted subjects.
+The processing worker exposes only these probe routes. The frontend's nginx serves `/health`.
+None of them is routed by the chart's Ingress or HTTPRoute; probes reach the
+pods directly. The frontend proxies `/health/*` to the backend only when it
+proxies `/api` (compose).
+
+## Frontend container
+
+Preserve `Host` including its port at the edge and overwrite `X-Forwarded-Proto` with the original
+`https` or `http` scheme. The app ignores `X-Forwarded-Host`. HTTPS responses from the frontend
+and the non-development API set one year of HSTS including subdomains. The frontend uses
+`Cross-Origin-Opener-Policy: same-origin-allow-popups` to support sign-in windows.
+
+The nginx image serves the SPA with a strict Content-Security-Policy
+(`script-src 'self'`, no inline scripts) and proxies to the backend when asked.
+
+| Env var | Helm | Notes |
+|---|---|---|
+| `API_UPSTREAM` | `frontend.apiUpstream` (derived) | Backend URL for `/api/`, `/mcp`, OAuth discovery and `/health/`. Empty disables the proxy |
+| `PAGE_HEAD_UPSTREAM` | the backend, or `frontend.apiUpstream` | Backend URL that nginx asks for [the head of a public page](contracts.md#public-pages), `/robots.txt` and `/sitemap.xml`. Empty means `API_UPSTREAM`'s |
+| `CSP_CONNECT_SRC` | derived, plus `frontend.csp.connectSrc` | The origin of `Accounts:Issuer`, where people sign in |
+| `CSP_GAME_SRC` | derived from `gameContent` | The game origins, `https://*.games.example.com`: the app frames games and fetches [shared libraries](#shared-libraries) there |
+| `CSP_FRAME_SRC` | `frontend.csp.frameSrc` | Other origins to frame; usually empty |
+| `CSP_SCRIPT_SRC` | `frontend.csp.scriptSrc` | Extra script sources; usually empty |
+| `INSTANCE_NAME`, `INSTANCE_DESCRIPTION` | from `config.instance` | Page title and description before the app starts. The chart uses `config.branding.tagline` when there is no description |
+| `INSTANCE_FAVICON`, `INSTANCE_SOCIAL_IMAGE` | from `config.branding` | Paths on the app's address. The social image also needs `INSTANCE_ORIGIN` |
+| `INSTANCE_ORIGIN` | from `config.publicUrl` | The app's HTTPS origin, for absolute links in previews |
+| `GAME_DELIVERY_ROOT_DOMAIN` | (not set) | In Compose, nginx forwards `g-l<launch id>.<root>` and `shared.<root>` to `API_UPSTREAM` on the app's public port. In Kubernetes the Ingress or HTTPRoute routes both hosts |
+
+The frontend proxy allows 257 MiB for ZIP uploads under `/api` and `/mcp` and for files sent with an
+[upload link](contracts.md#upload-links), 97 MiB for recordings, 17 MiB for media forms and 4 MiB for MCP messages. An ingress in front needs at least
+the same (`proxy-body-size: 257m` for ingress-nginx) and WebSocket support for
+the game services.
+
+## Helm Secret keys
+
+The chart reads these keys from `secrets.existingSecret`, or creates a Secret
+with them from `secrets.*`:
+
+| Key | Value | Required |
+|---|---|---|
+| `database-password` | `secrets.databasePassword`, generated once for the bundled PostgreSQL | with a database of your own, unless `externalDatabase.existingSecret` (with `passwordKey`) holds it |
+| `accounts-client-secret` | `secrets.accountsClientSecret` | always: the secret of the client `<instance>-service` in Accounts |
+
+A missing required key leaves pods in `CreateContainerConfigError`. The
+migration Job gets a hook-scoped copy of the database password only.

@@ -1,0 +1,31 @@
+// Labels: a publisher picks from the instance's own (examples/labels.json), and people browse by them.
+import { expect, test } from '@playwright/test';
+import { Api } from '../../lib/api.ts';
+import { publishingWorkspace, publishPublic, readyGame } from '../../lib/games.ts';
+import { signIn } from '../../lib/session.ts';
+
+test('a game labelled in the Studio is found by its labels, and an unknown label is refused', async ({ browser, page }) => {
+  const publisher = new Api('publisher');
+  const { slug } = await publisher.personal();
+  const game = await readyGame(publisher, await publishingWorkspace(publisher), 'labelled-game');
+  await publishPublic(publisher, game);
+
+  const studio = await signIn(browser, 'publisher', { path: `/w/${slug}/games/${game.id}` });
+  const labels = studio.page.getByTestId('studio-labels');
+  await labels.getByLabel('Genre').selectOption('Puzzle');
+  await labels.getByLabel('Style').selectOption('2D');
+  await labels.getByLabel('Multiplayer').check();
+  await studio.page.getByRole('button', { name: 'Save details' }).click();
+  await expect.poll(async () => (await publisher.game(game.workspaceId, game.id)).labels)
+    .toEqual({ genre: 'puzzle', style: '2d', multiplayer: true });
+  await studio.context.close();
+
+  await page.goto(`/games?q=${encodeURIComponent(game.title)}&label=genre:puzzle&label=multiplayer:true`);
+  await page.getByRole('link', { name: game.title }).first().click();
+  // Its page says what kind of game it is, and leads to the others like it.
+  await page.getByRole('link', { name: 'Puzzle', exact: true }).click();
+  await expect(page).toHaveURL(/\/games\?label=genre:puzzle$/);
+  await page.goto(`/games?q=${encodeURIComponent(game.title)}&label=genre:racing`);
+  await expect(page.getByText('No games match')).toBeVisible();
+  expect((await page.request.get('/api/games?label=genre:other')).status()).toBe(400);
+});

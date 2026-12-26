@@ -1,0 +1,302 @@
+using System.Data;
+using Ayrport.Application.Access;
+using Ayrport.Application.Common;
+using Ayrport.Application.Workspaces;
+using Ayrport.Domain.Access;
+using FluentValidation;
+using MediatR;
+
+namespace Ayrport.Application.Publishing;
+
+/// <summary>
+/// <c>GET /api/workspaces/{workspaceId}/games/{gameId}</c>: the studio's view of a game, for the editors (not
+/// Viewers) of the workspace that owns it.
+/// </summary>
+public sealed record GetStudioGameQuery(string? Subject, string WorkspaceId, Guid GameId)
+    : IRequest<StudioResult<StudioGameView>>;
+
+public sealed class GetStudioGameQueryHandler(
+    IStudioGameStore store, IGameRepository games, IWorkspaceMemberships memberships, CatalogOptions catalog)
+    : IRequestHandler<GetStudioGameQuery, StudioResult<StudioGameView>>
+{
+    public async Task<StudioResult<StudioGameView>> Handle(GetStudioGameQuery request,
+        CancellationToken cancellationToken)
+    {
+        var game = await store.FindAsync(request.GameId, edit: false, cancellationToken);
+        if (game is null || game.WorkspaceId != request.WorkspaceId ||
+            !await StudioAccess.IsEditorAsync(memberships, game.WorkspaceId, request.Subject, cancellationToken))
+            return StudioOutcome.NotFound;
+        return StudioResult<StudioGameView>.Ok(await StudioGameView.OfAsync(game, games, catalog.Labels, cancellationToken));
+    }
+}
+
+/// <summary>
+/// <c>PUT /api/workspaces/{workspaceId}/games/{gameId}</c>: an editor of a workspace that may publish changes the
+/// game's details. Changes to a live listing take effect immediately. Widening access to Public
+/// requires a separate publication action.
+/// </summary>
+public sealed record UpdateGameCommand(string? Subject, string WorkspaceId, Guid GameId, string? Title,
+    string? Description, GameAudience? Audience, string? StateToken, IReadOnlyList<string>? Labels = null,
+    string? Controls = null, IReadOnlyList<string>? InputDevices = null, bool? MobileFriendly = null,
+    string? DisplayMode = null, bool DraftOnly = false, StoryMetadata? Story = null, string? Kind = null,
+    IReadOnlyList<string>? Tags = null, ContentRating? Rating = null,
+    string? SupportUrl = null, string? Color = null)
+    : IRequest<StudioResult<StudioGameView>>;
+
+public sealed class UpdateGameCommandValidator : AbstractValidator<UpdateGameCommand>
+{
+    public UpdateGameCommandValidator()
+    {
+        ClassLevelCascadeMode = CascadeMode.Stop;
+        RuleFor(x => x.Title).Must(title => !string.IsNullOrWhiteSpace(title) && title.Trim().Length <= 200)
+            .WithMessage(Invalid);
+        RuleFor(x => x.Description).Must(description => description is { Length: <= 2000 })
+            .WithMessage(Invalid);
+        // Without one, the title would become private and go offline.
+        RuleFor(x => x.Audience).Must(audience => audience is { } value && Enum.IsDefined(value))
+            .WithMessage("Choose who can open the title.");
+        RuleFor(x => x.Controls).Must(controls => controls is null || controls.Trim().Length <= GameDetailsText.MaxControls)
+            .WithMessage(Invalid);
+        RuleFor(x => x.InputDevices).Must(GameFacts.InputDevices.IsValid).WithMessage(Invalid);
+        RuleFor(x => x.Tags).Must(GameTags.IsValid).WithMessage(
+            $"Use up to {GameTags.Most} tags of up to {GameTags.MaxLength} characters each.");
+        RuleFor(x => x.Story).Must(story => story is null || story.IsValid())
+            .WithMessage("Provide a valid author, language and duration.");
+        RuleFor(x => x.Rating).Must(rating => rating is null || rating.IsValid()).WithMessage(
+            $"Choose general or mature. Mature titles need content notes, of up to {ContentRating.MaxNotes} characters.");
+        RuleFor(x => x.SupportUrl).Must(url => url is null || SupportLink.Read(url) is not null).WithMessage(
+            $"A support link is a full https address of up to {SupportLink.MaxLength} characters.");
+        RuleFor(x => x.Color).Must(color => color is null || TitleColor.Read(color) is not null)
+            .WithMessage("A color is six digits after #, such as #ffb224.");
+        RuleFor(x => x.DisplayMode).Must(mode => mode is null || GameDisplayModes.IsMode(mode))
+            .WithMessage(Invalid);
+    }
+
+    private const string Invalid = "Check the title, description and controls.";
+}
+
+public sealed class UpdateGameCommandHandler(
+    IStudioGameStore store, IGameRepository games, IWorkspaceMemberships memberships,
+    IWorkspaceEntitlements entitlements, IWorkspaceDirectory directory, IGameLiveDetails live,
+    IUnitOfWork unitOfWork, TimeProvider clock, CatalogOptions catalog, StoryOptions? stories = null)
+    : IRequestHandler<UpdateGameCommand, StudioResult<StudioGameView>>
+{
+    public async Task<StudioResult<StudioGameView>> Handle(UpdateGameCommand request,
+        CancellationToken cancellationToken)
+    {
+        var game = await store.FindAsync(request.GameId, edit: true, cancellationToken);
+        if (game is null || game.WorkspaceId != request.WorkspaceId)
+            return StudioOutcome.NotFound;
+        var decision = await StudioAccess.CanPublishAsync(memberships, entitlements, clock, game.WorkspaceId,
+            request.Subject, cancellationToken);
+        if (decision != AccessDecision.Allowed)
+            return StudioAccess.Refusal(decision);
+        if (game.IsHidden)
+            return StudioOutcome.Hidden;
+        var audience = request.Audience!.Value;
+
+        // Check access first, even for missing or outdated tokens. The tracked row covers races until save.
+        if (request.StateToken != GameExpectation.From(game).Token(game.Id))
+            return StudioOutcome.Conflict;
+
+        // Check the tracked row, so publishing between a key's read and update cannot widen its access.
+        if (request.DraftOnly && (game.IsPublished || audience != game.Audience))
+            return StudioOutcome.PublishedGameEditForbidden;
+        if (game.Kind == PublicationKinds.Story && stories?.Uploads != true)
+            return StudioOutcome.NotFound;
+        if (request.Kind is not null && game.Kind != request.Kind ||
+            !PublicationKinds.Valid(game.Kind, request.Story) ||
+            request.Rating is not null && PublicationKinds.IsNative(game.Kind))
+            return StudioOutcome.InvalidStory;
+        var title = request.Title!.Trim();
+        var description = request.Description!.Trim();
+        var labels = request.Labels is null ? game.Labels : catalog.Labels.Accept(game.Kind, request.Labels);
+        var controls = request.Controls?.Trim() ?? game.Controls;
+        var devices = request.InputDevices is null
+            ? game.InputDevices : GameFacts.InputDevices.Normalize(request.InputDevices);
+        var tags = request.Tags is null ? game.Tags : GameTags.Normalize(request.Tags);
+        var mobile = request.MobileFriendly ?? game.MobileFriendly;
+        var rating = request.Rating ?? game.Rating;
+        var support = request.SupportUrl is null ? game.SupportUrl : SupportLink.Read(request.SupportUrl)!;
+        var color = request.Color is null ? game.Color : TitleColor.Read(request.Color)!;
+        if (audience == GameAudience.Team && game.Audience != GameAudience.Team &&
+            await directory.FindAsync(request.Subject!, game.WorkspaceId, cancellationToken) is not { Kind: "Team" })
+            return StudioOutcome.TeamRequired;
+        var displayMode = request.DisplayMode ?? game.DisplayMode;
+        var listingChanged = game.Title != title || game.Description != description || game.Audience != audience ||
+            !game.Labels.SequenceEqual(labels) || game.Controls != controls ||
+            !game.InputDevices.SequenceEqual(devices) ||
+            !game.Tags.SequenceEqual(tags) || game.MobileFriendly != mobile ||
+            game.Rating != rating || game.SupportUrl != support || game.Color != color ||
+            request.Story?.Matches(game.Story) == false;
+        var offline = audience == GameAudience.Private || audience.IsOpen() && audience > game.Audience;
+        var refreshListing = listingChanged || game.LiveMetadataRevision != game.MetadataRevision;
+        if (!refreshListing && game.DisplayMode == displayMode && !(offline && game.IsPublished))
+            return StudioResult<StudioGameView>.Ok(await StudioGameView.OfAsync(game, games, catalog.Labels, cancellationToken));
+
+        game.DisplayMode = displayMode;
+        if (listingChanged)
+        {
+            game.Title = title;
+            if (request.Story is not null) game.Story = request.Story;
+            game.Rating = rating;
+            game.SupportUrl = support;
+            game.Color = color;
+            game.Description = description;
+            game.Audience = audience;
+            game.Labels = labels;
+            game.Controls = controls;
+            game.InputDevices = devices;
+            game.Tags = tags;
+            game.MobileFriendly = mobile;
+            game.MetadataRevision++;
+        }
+        // Returning to Private takes a game offline. Opening it to more people than those it names, or listing it,
+        // requires a separate Publish action.
+        if (offline)
+        {
+            game.IsPublished = false;
+            game.PublishedAt = null;
+        }
+        game.UpdatedAt = clock.GetUtcNow();
+        if (refreshListing)
+            await live.GoLiveAsync(game.Id, cancellationToken);
+        if (!(await unitOfWork.SaveAsync(SaveConflict.Concurrency, cancellationToken)).IsSaved)
+            return StudioOutcome.Conflict;
+        return StudioResult<StudioGameView>.Ok(await StudioGameView.OfAsync(game, games, catalog.Labels, cancellationToken));
+    }
+}
+
+/// <summary>The Studio listing and build that an editor chose to publish.</summary>
+public sealed record PublicationTarget(int? Revision, int? LiveRevision, GameAudience? Audience, Guid? ActiveReleaseId)
+{
+    public bool Matches(IEditableGame game) =>
+        Revision == game.MetadataRevision && LiveRevision == game.LiveMetadataRevision &&
+        Audience == game.Audience && ActiveReleaseId != null && ActiveReleaseId == game.ActiveReleaseId;
+}
+
+/// <summary>
+/// <c>PUT /api/workspaces/{workspaceId}/games/{gameId}/publication</c>: an editor publishes or unpublishes the game.
+/// Publishing needs a workspace that may publish, an audience, a validated active release, no moderator's decision against it,
+/// and room under the <c>published_games</c> limit, which
+/// is counted under the workspace's quota lock. Unpublishing needs only the editor. <see cref="Published"/> is null
+/// when the request had no body.
+/// </summary>
+public sealed record SetPublicationCommand(string? Subject, string WorkspaceId, Guid GameId, bool? Published,
+    GameExpectation? Expected = null, PublicationTarget? Target = null, bool RequireTarget = false)
+    : IRequest<StudioResult<StudioGameView>>;
+
+public sealed class SetPublicationCommandValidator : AbstractValidator<SetPublicationCommand>
+{
+    public SetPublicationCommandValidator() =>
+        RuleFor(x => x.Published).NotNull().WithMessage(
+            "Say whether the title should be published.");
+}
+
+public sealed class SetPublicationCommandHandler(
+    IStudioGameStore store, IGameRepository games, IWorkspaceMemberships memberships,
+    IWorkspaceEntitlements entitlements, IMakers makers, IUnitOfWork unitOfWork, TimeProvider clock, CatalogOptions catalog,
+    StoryOptions? stories = null)
+    : IRequestHandler<SetPublicationCommand, StudioResult<StudioGameView>>
+{
+    private const SaveConflict Handled = SaveConflict.Concurrency | SaveConflict.SerializationFailure;
+
+    public async Task<StudioResult<StudioGameView>> Handle(SetPublicationCommand request,
+        CancellationToken cancellationToken)
+    {
+        var published = request.Published!.Value;
+        var game = await store.FindAsync(request.GameId, edit: true, cancellationToken);
+        if (game is null || game.WorkspaceId != request.WorkspaceId)
+            return StudioOutcome.NotFound;
+        if (request.Expected is { } expected && !expected.Matches(game))
+            return StudioOutcome.Conflict;
+        var subject = request.Subject!;
+        var membership = await memberships.GetAsync(game.WorkspaceId, subject, cancellationToken);
+        if (membership is not { Role: not WorkspaceRole.Viewer })
+            return StudioOutcome.NotFound;
+
+        if (request.RequireTarget && request.Target?.Matches(game) != true)
+            return StudioOutcome.Conflict;
+        PublishingEntitlement? entitlement = null;
+        if (published)
+        {
+            entitlement = await entitlements.GetAsync(game.WorkspaceId, cancellationToken);
+            var permission = GameAccess.CanPublish(game.WorkspaceId, subject, membership, entitlement,
+                clock.GetUtcNow());
+            if (permission != AccessDecision.Allowed)
+                return StudioAccess.Refusal(permission);
+            if (game.Kind == PublicationKinds.Story && stories?.Uploads != true)
+                return StudioOutcome.NotFound;
+            if (!PublicationKinds.Valid(game.Kind, game.Story))
+                return StudioOutcome.InvalidStory;
+            if (game.Audience == GameAudience.Private)
+                return StudioOutcome.AudienceRequired;
+            if (game.IsHidden)
+                return StudioOutcome.Hidden;
+            var snapshot = await games.GetAsync(game.Id, cancellationToken);
+            if (snapshot is null || !snapshot.Access.HasValidatedRelease)
+                return StudioOutcome.ReleaseRequired;
+            if (game.Audience.IsOpen()) await makers.RequirePublicAsync(game.WorkspaceId, cancellationToken);
+            // MCP already checked its full state token on this tracked row. Studio must
+            // name the target it displayed. Concurrent changes after the read fail on save.
+            if (request.Expected is null && request.Target?.Matches(game) != true)
+                return StudioOutcome.Conflict;
+        }
+        await using var quotaTransaction = published && !game.IsPublished &&
+            entitlement?.Limit("published_games") is not null
+            ? await unitOfWork.BeginAsync(IsolationLevel.ReadCommitted, cancellationToken)
+            : null;
+        if (quotaTransaction is not null &&
+            await store.CountPublishedUnderQuotaLockAsync(game.WorkspaceId, cancellationToken) >=
+            entitlement!.Limit("published_games"))
+            return StudioOutcome.PublishedGameLimit;
+        game.IsPublished = published;
+        game.UpdatedAt = clock.GetUtcNow();
+        game.PublishedAt = published ? game.UpdatedAt : null;
+        if (published && game.Audience == GameAudience.Public)
+            game.FirstPublishedAt ??= game.UpdatedAt;
+        var saved = await unitOfWork.SaveAsync(Handled, cancellationToken);
+        if (saved.IsSaved && quotaTransaction is not null)
+            saved = await quotaTransaction.CommitAsync(Handled, cancellationToken);
+        if (!saved.IsSaved)
+            return saved.Conflict == SaveConflict.Concurrency
+                ? StudioOutcome.Conflict
+                : StudioOutcome.PublicationConflict;
+        return StudioResult<StudioGameView>.Ok(await StudioGameView.OfAsync(game, games, catalog.Labels, cancellationToken));
+    }
+}
+
+/// <summary>
+/// <c>POST /api/workspaces/{workspaceId}/games/return</c>: publishes the titles again that went offline when the
+/// workspace's right to publish ended (<see cref="GameDraft.CanReturn"/>), each under the rules of publishing it by
+/// hand. It stops at the first one that the plan has no room for.
+/// </summary>
+public sealed record RestorePublicationsCommand(string? Subject, string WorkspaceId)
+    : IRequest<StudioResult<RestoredPublications>>;
+
+/// <summary>How many titles are live again, and how many stayed offline.</summary>
+public sealed record RestoredPublications(int Restored, int Offline);
+
+public sealed class RestorePublicationsCommandHandler(ISender sender, IStudioGameStore store)
+    : IRequestHandler<RestorePublicationsCommand, StudioResult<RestoredPublications>>
+{
+    public async Task<StudioResult<RestoredPublications>> Handle(RestorePublicationsCommand request,
+        CancellationToken cancellationToken)
+    {
+        if (await sender.Send(new ListWorkspaceGamesQuery(request.Subject, request.WorkspaceId), cancellationToken)
+            is not { } titles)
+            return StudioOutcome.NotFound;
+        var waiting = titles.Where(title => title.CanReturn).ToArray();
+        var restored = 0;
+        foreach (var title in waiting)
+        {
+            if (await store.FindAsync(title.Id, edit: false, cancellationToken) is not { } game) continue;
+            var outcome = (await sender.Send(new SetPublicationCommand(request.Subject, request.WorkspaceId, title.Id, true,
+                GameExpectation.From(game)), cancellationToken)).Outcome;
+            if (outcome == StudioOutcome.Ok) restored++;
+            else if (restored == 0) return outcome;
+            else break;
+        }
+        return StudioResult<RestoredPublications>.Ok(new(restored, waiting.Length - restored));
+    }
+}

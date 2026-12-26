@@ -1,0 +1,101 @@
+using Jagveer.Platform.Runtime.Handlers;
+using MediatR;
+using Microsoft.Extensions.Options;
+using Ayrport.Api.Endpoints;
+using Ayrport.Api.GameServices;
+using Ayrport.Api.Storage;
+using Ayrport.Application.Access;
+using Ayrport.Application.Activity;
+using Ayrport.Application.Common;
+using Ayrport.Application.Delivery;
+using Ayrport.Application.GameServices;
+using Ayrport.Application.Gamelets;
+using Ayrport.Application.Jams;
+using Ayrport.Application.Media;
+using Ayrport.Application.Players;
+using Ayrport.Application.Plays;
+using Ayrport.Application.Publishing;
+using Ayrport.Application.Retention;
+using Ayrport.Application.Sharing;
+using Ayrport.Application.Works;
+using Ayrport.Application.Workspaces;
+using Ayrport.Infrastructure.Database;
+using Ayrport.Infrastructure.Works;
+
+namespace Ayrport.Api.Startup;
+
+public static class ApplicationServiceCollectionExtensions
+{
+    /// <summary>
+    /// The handlers and validators of Ayrport.Application, and what they use: the stores behind their interfaces (and the
+    /// request's unit of work) are Infrastructure's. What the instance turned off is refused before a validator runs.
+    /// </summary>
+    public static IServiceCollection AddAyrportApplication(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddTransient(typeof(IPipelineBehavior<,>), typeof(InstanceFeatureBehavior<,>));
+        services.AddHandlers(typeof(IUnitOfWork).Assembly);
+
+        services.AddOptions<OperatorOptions>().Bind(configuration.GetSection(OperatorOptions.SectionName)).ValidateOnStart();
+        services.AddSingleton<IValidateOptions<OperatorOptions>, OperatorOptionsValidator>();
+        services.AddSingleton(provider => provider.GetRequiredService<IOptions<OperatorOptions>>().Value);
+        services.AddSingleton(CatalogSettings.Read(configuration));
+        services.AddSingleton(StorySettings.Read(configuration));
+        services.AddHttpContextAccessor();
+        services.AddScoped<INoticeConfirmations, NoticeConfirmations>();
+        services.AddScoped<IGameRepository, GameRepository>();
+        services.AddScoped<IGameletStudio, GameletStudioStore>();
+        services.AddScoped<IExploreSelector, ShuffledExploreSelector>();
+        services.AddScoped<IExploreViewerStore, ExploreViewerStore>();
+        services.AddDiscussion();
+        services.AddScoped<IGameletLaunchStore, GameletLaunchStore>();
+        services.AddScoped<IPlayGrantRepository, PlayGrantRepository>();
+        services.AddScoped<IWorkspaceDeliveryUsage, WorkspaceDownloads>();
+        services.AddScoped<IGameDraftStore, GameDraftStore>();
+        services.AddScoped<IGameMediaRepository, GameMediaRepository>();
+        services.AddScoped<IGameShareRepository, GameShareRepository>();
+        services.AddScoped<IPlayerSaveStore, PlayerSaveStore>();
+        services.AddScoped<IPlayerNameStore, PlayerNameStore>();
+        services.AddScoped<IPlayerDataEraser, PlayerDataEraser>();
+        services.AddScoped<IGameBoardStore, GameBoardStore>();
+        services.AddScoped<PlayStatsStore>();
+        services.AddScoped<IPlayRecorder>(sp => sp.GetRequiredService<PlayStatsStore>());
+        services.AddScoped<IPlayStatsStore>(sp => sp.GetRequiredService<PlayStatsStore>());
+        services.AddScoped<IGameLikes, GameLikesStore>();
+        services.AddScoped<IFeaturedTitles, FeaturedTitles>();
+        services.AddScoped<IJamStore, JamStore>();
+        services.AddScoped<INotificationStore, NotificationStore>();
+        services.AddScoped<IRetentionStore, RetentionStore>();
+        services.AddScoped<IWorkspaceUsageStore, WorkspaceUsageStore>();
+        services.AddScoped<IUnitOfWork, UnitOfWork>();
+        services.AddScoped<IStudioGameStore, StudioGameStore>();
+        services.AddScoped<IGameRetirement, GameRetirement>();
+        services.AddScoped<IGameReleaseStore, GameReleaseStore>();
+        services.AddScoped<IGameLiveDetails, GameLiveDetails>();
+        services.AddScoped<IGameUploadStore, GameUploadStore>();
+        services.AddSingleton<AssemblyScratch>();
+        services.AddScoped<IPackageUploadStorage, PackageUploadStorage>();
+        services.AddScoped<IGameSaveStore, GameSaveStore>();
+        services.AddScoped<GameReadService>();
+        services.AddScoped<IGameServiceAccess, GameServiceAccess>();
+        services.AddScoped<IGameScoreStore, GameScoreStore>();
+        services.AddScoped<IGameAchievementStore, GameAchievementStore>();
+        services.AddScoped<IGamePreferencesStore, GamePreferencesStore>();
+        services.AddScoped<IGameRoomStore, GameRoomStore>();
+        services.AddScoped<ISocketTicketStore, SocketTicketStore>();
+        if (!ProcessingOptions.IsWorker(configuration))
+        {
+            services.AddSingleton<GameRealtimeRelay>();
+            services.AddHostedService(sp => sp.GetRequiredService<GameRealtimeRelay>());
+        }
+        services.AddScoped<GameCatalogService>();
+        services.AddScoped<IWorkCatalog, WorkCatalog>();
+        services.AddScoped<ICollectionStore, CollectionStore>();
+        services.AddScoped<IBookmarkStore, BookmarkStore>();
+        services.AddScoped<IEditionStore, EditionStore>();
+        services.AddScoped<ITrackStore, TrackStore>();
+        services.AddScoped<IPendingWorkStore, PendingWorkStore>();
+        services.AddScoped<WorkFiles>();
+        services.AddScoped<WorkReader>();
+        return services;
+    }
+}

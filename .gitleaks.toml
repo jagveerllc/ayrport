@@ -1,0 +1,11 @@
+# Findings in the files and the history that were checked and are no secrets. Never list a real one: revoke it.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "The name of a browser storage entry"
+regexes = ['''^xygnal\.campaign\.v\d''']
+
+[[allowlists]]
+description = "The made-up token of a connected assistant in ConnectorTests.cs"
+regexes = ['''^jgmcp_fixture\d+$''']

@@ -1,0 +1,7 @@
+Ayrport game SDK
+Copyright (C) 2026 The Ayrport Authors
+SPDX-License-Identifier: Apache-2.0
+
+The Story reader's fonts, Cormorant Garamond and Source Serif 4, are under the
+SIL Open Font License 1.1; their license texts are next to them in
+stories/reader/fonts/.

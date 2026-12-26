@@ -1,0 +1,107 @@
+using Ayrport.Application.Publishing;
+using Microsoft.Extensions.Options;
+
+namespace Ayrport.Api.Storage;
+
+/// <summary>
+/// Uploaded packages (<see cref="IPackageUploadStorage"/>): a file under <c>Storage:Root</c> with local storage and
+/// the local processor in Development, or the upload bucket's source object with GCS and processor Jobs. Any other
+/// combination takes no uploads.
+/// </summary>
+public sealed partial class PackageUploadStorage(
+    IOptions<StorageOptions> storage, IOptions<ProcessingOptions> processing, IHostEnvironment environment,
+    IServiceProvider services, AssemblyScratch scratchRoom) : IPackageUploadStorage
+{
+    private bool Local => storage.Value.Mode == StorageMode.Local &&
+        processing.Value.Mode == ProcessingMode.Local && environment.IsDevelopment();
+
+    private bool Hosted => storage.Value.Mode == StorageMode.Gcs && processing.Value.Mode == ProcessingMode.Job;
+
+    public bool CanUpload => Local || Hosted;
+
+    public Task<StoredPackage> StoreAsync(Guid uploadId, Stream body, long maxBytes, CancellationToken ct = default) =>
+        StoreAsync(uploadId, body, maxBytes, part: false, ct);
+
+    public Task<StoredPackage> StorePartAsync(Guid key, Stream body, long maxBytes, CancellationToken ct) =>
+        StoreAsync(key, body, maxBytes, part: true, ct);
+
+    private Task<StoredPackage> StoreAsync(Guid uploadId, Stream body, long maxBytes, bool part, CancellationToken ct) =>
+        Local ? StoreLocallyAsync(uploadId, body, maxBytes, part, ct) : StoreInBucketAsync(uploadId, body, maxBytes, part, ct);
+
+    private async Task<StoredPackage> StoreLocallyAsync(Guid uploadId, Stream body, long maxBytes, bool part,
+        CancellationToken ct)
+    {
+        var paths = services.GetRequiredService<StoragePaths>();
+        var path = part ? paths.Part(uploadId) : paths.Upload(uploadId);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        await using var content = new UploadBodyStream(body, maxBytes);
+        try
+        {
+            if (!await content.HasContentAsync(ct))
+                return new StoredPackage(PackageStoreOutcome.Empty);
+            await using (var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None,
+                64 * 1024, FileOptions.Asynchronous))
+                await content.CopyToAsync(output, ct);
+            return new StoredPackage(PackageStoreOutcome.Stored, content.Bytes, content.Sha256(),
+                Path.GetRelativePath(paths.Root, path));
+        }
+        catch (UploadTooLargeException)
+        {
+            File.Delete(path);
+            return new StoredPackage(PackageStoreOutcome.TooLarge);
+        }
+        catch
+        {
+            File.Delete(path);
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Straight into the bucket, hashed on the way, so concurrent uploads never fill the pod's disk. The bucket has no
+    /// object until the whole body arrived.
+    /// </summary>
+    private async Task<StoredPackage> StoreInBucketAsync(Guid uploadId, Stream body, long maxBytes, bool part,
+        CancellationToken ct)
+    {
+        var bucket = services.GetRequiredService<IProcessingStorage>();
+        var key = part ? GcsGameStorage.PartKey(uploadId) : GcsGameStorage.SourceKey(uploadId);
+        await using var content = new UploadBodyStream(body, maxBytes);
+        if (!await content.HasContentAsync(ct))
+            return new StoredPackage(PackageStoreOutcome.Empty);
+        try
+        {
+            await bucket.UploadAsync(bucket.UploadBucket, key, content,
+                part ? "application/octet-stream" : "application/zip", ct);
+            return new StoredPackage(PackageStoreOutcome.Stored, content.Bytes, content.Sha256(), key);
+        }
+        catch (UploadTooLargeException)
+        {
+            return new StoredPackage(PackageStoreOutcome.TooLarge);
+        }
+        catch
+        {
+            // The answer to the last chunk can be lost after the object was made.
+            await DeleteSourceAsync(key);
+            throw;
+        }
+    }
+
+    public async Task DiscardAsync(Guid uploadId, CancellationToken ct = default)
+    {
+        if (Local)
+            File.Delete(services.GetRequiredService<StoragePaths>().Upload(uploadId));
+        else
+            await DeleteSourceAsync(GcsGameStorage.SourceKey(uploadId));
+    }
+
+    private async Task DeleteSourceAsync(string key, CancellationToken ct = default)
+    {
+        var bucket = services.GetRequiredService<IProcessingStorage>();
+        try
+        {
+            await bucket.DeleteAsync(bucket.UploadBucket, key, ct);
+        }
+        catch (Exception) { /* Best effort; the request's own failure is what the caller needs. */ }
+    }
+}

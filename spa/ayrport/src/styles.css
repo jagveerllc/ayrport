@@ -1,0 +1,610 @@
+@import 'tailwindcss';
+@import '@jagveer/design/tailwind.css';
+@import '@jagveer/design/instance.css';
+@import './accent.css';
+@import './look.css';
+@import './titles.css';
+@source '../node_modules/@jagveer/platform/fesm2022/*.mjs';
+
+/*
+ * Keep the full game visible, with page gutters available for scrolling. The frame takes the game's display setting
+ * (data-display: 16:9 by default, 4:3, 9:16, or all the room there is); the heading keeps the widescreen width.
+ */
+.player-page {
+  --player-height: max(8rem, min(65dvh, calc(100dvh - 16rem)));
+  --player-ratio: 16 / 9;
+  --player-width: min(calc(100% - 2rem), 68rem, calc(var(--player-height) * 16 / 9));
+  --player-frame-width: min(
+    calc(100% - 2rem),
+    68rem,
+    calc(var(--player-height) * var(--player-ratio))
+  );
+}
+.player-page[data-display='standard'] {
+  --player-ratio: 4 / 3;
+}
+.player-page[data-display='portrait'] {
+  --player-height: max(8rem, min(78dvh, calc(100dvh - 12rem)));
+  --player-ratio: 9 / 16;
+}
+.player-page[data-display='fill'] {
+  --player-height: max(8rem, calc(100dvh - 14rem));
+  --player-width: calc(100% - 2rem);
+  --player-frame-width: calc(100% - 2rem);
+}
+.player-heading,
+.player-note {
+  width: var(--player-width);
+  margin-inline: auto;
+}
+.player-title {
+  flex: 1;
+}
+.player-title h1 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.game-player {
+  width: var(--player-frame-width);
+  margin-inline: auto;
+  aspect-ratio: var(--player-ratio);
+}
+.player-page[data-display='fill']
+  .game-player:not(:fullscreen, .game-player-maximized, .game-player-immersive) {
+  height: var(--player-height);
+  aspect-ratio: auto;
+}
+.player-save {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  flex-shrink: 0;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.player-save time {
+  color: var(--fg-2);
+}
+.player-save button {
+  min-height: 2.75rem;
+  padding-inline: 0.5rem;
+  cursor: pointer;
+}
+.player-save button:hover {
+  color: var(--accent-fg);
+}
+.player-details-icon,
+.player-ratio {
+  display: none;
+}
+/* Match PlayPage.phoneQuery so the ratio button stays available after
+ * switching a touch tablet back to the publisher's original frame. */
+@media (max-width: 48rem),
+  (max-height: 35rem) and (orientation: landscape),
+  (pointer: coarse) and (hover: none) {
+  .player-page[data-display] {
+    --appbar-height: var(--appbar);
+    --player-height: max(
+      8rem,
+      calc(100dvh - var(--appbar-height) - 2.75rem - env(safe-area-inset-bottom))
+    );
+    --player-width: 100%;
+    --player-frame-width: min(100%, calc(var(--player-height) * var(--player-ratio)));
+    padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  .player-page.player-fit {
+    display: flex;
+    flex-direction: column;
+    height: calc(100dvh - var(--appbar-height));
+  }
+  .player-fit .game-player:not(:fullscreen, .game-player-maximized, .game-player-immersive) {
+    flex: 1 0 8rem;
+    width: 100%;
+    aspect-ratio: auto;
+    border: 0;
+    border-radius: 0;
+  }
+  .player-heading,
+  .player-actions,
+  .player-title {
+    display: flex;
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: 0.25rem;
+    margin: 0;
+  }
+  .player-heading {
+    padding-right: 0.25rem;
+  }
+  .player-heading a,
+  .player-heading button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 2.75rem;
+    min-width: 2.75rem;
+    padding-inline: 0.5rem;
+    white-space: nowrap;
+  }
+  .player-title a {
+    flex-shrink: 0;
+  }
+  .player-heading h1 {
+    margin: 0;
+  }
+  .player-note {
+    padding-inline: 1rem;
+  }
+  .player-fit .player-guest {
+    display: none;
+  }
+  .player-ratio {
+    font-variant-numeric: tabular-nums;
+  }
+}
+@media (max-width: 39.99rem) {
+  .player-title {
+    min-width: 2.75rem;
+  }
+  .player-details-icon {
+    display: block;
+  }
+  .player-save {
+    font-size: 0.75rem;
+    gap: 0;
+  }
+  .player-save time,
+  .player-label {
+    display: none;
+  }
+}
+/* In short landscape windows a single player bar replaces the site bar
+ * while playing. Original frame mode and errors retain the full navigation. */
+@media (max-height: 35rem) and (orientation: landscape) {
+  app-shell:has(.player-page.player-fit) > .appbar {
+    display: none;
+  }
+  .player-page.player-fit {
+    --appbar-height: 0px;
+    padding-top: env(safe-area-inset-top);
+  }
+}
+/* Desktop fullscreen reserves a toolbar. On phones the controls are a dialog,
+ * so the game's viewport never changes when the player opens or closes them. */
+.game-player:is(:fullscreen, .game-player-maximized, .game-player-immersive):not(.hidden) {
+  --player-toolbar-height: 2.75rem;
+  --player-top: calc(var(--player-toolbar-height) + env(safe-area-inset-top));
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+  margin: 0;
+  aspect-ratio: auto;
+  border: 0;
+  border-radius: 0;
+}
+.game-player:is(.game-player-maximized, .game-player-immersive):not(.hidden) {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  height: 100dvh;
+}
+.player-toolbar {
+  height: var(--player-toolbar-height);
+}
+/* Keep the iframe absolutely positioned through every transition. Switching
+ * it to a flex item can briefly give the game a zero-height viewport and
+ * leave its renderer blank even after the browser finishes resizing. */
+.game-player > iframe {
+  min-width: 1rem;
+  min-height: 1rem;
+}
+.game-player:is(:fullscreen, .game-player-maximized, .game-player-immersive) > iframe {
+  inset: var(--player-top) auto auto env(safe-area-inset-left);
+  width: calc(100% - env(safe-area-inset-left) - env(safe-area-inset-right));
+  height: calc(100% - var(--player-top) - env(safe-area-inset-bottom));
+}
+.player-progress {
+  top: var(--player-top, 0px);
+}
+.player-progress > * {
+  background: var(--accent);
+}
+.player-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--color-fg-3);
+  font-weight: 600;
+}
+.player-link:hover {
+  color: var(--color-fg);
+}
+.player-name {
+  font-size: 2.125rem;
+  line-height: 1.15;
+}
+.player-starting:not(.player-starting-illustrated) {
+  inset: calc(var(--player-top, 0px) + 0.5rem) 0 auto;
+  display: grid;
+  justify-content: center;
+}
+.player-starting:not(.player-starting-illustrated) > span {
+  padding: 0.375rem 0.875rem;
+  border-radius: 2rem;
+  background: #000;
+  color: #fff;
+}
+/* Match the frame, leaving desktop fullscreen controls and phone cutouts clear. */
+.player-splash {
+  inset: var(--player-top, 0px) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+}
+.player-splash img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.player-show-game {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+}
+/* The name of the game below its picture. */
+.player-starting-illustrated {
+  inset: auto env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 1.5rem;
+  padding: 1rem 1.25rem;
+  background: #000;
+  color: #fff;
+}
+.player-starting-illustrated strong {
+  font-size: clamp(1.5rem, 4vw, 2.5rem);
+  overflow-wrap: anywhere;
+}
+.player-notice {
+  bottom: calc(1rem + env(safe-area-inset-bottom));
+}
+html:has(.game-player-immersive),
+html:has(.game-player-immersive) body,
+html.player-maximized,
+html.player-maximized body {
+  overflow: hidden;
+}
+app-shell:has(.game-player-immersive) > :is(.appbar, .app-footer) {
+  display: none;
+}
+.game-player.game-player-immersive:not(.hidden) {
+  --player-toolbar-height: 0px;
+}
+/* Narrow enough for the outer files of a full-width chessboard. Both edges
+ * are available so controls underneath the tab can always be reached. */
+.player-tab {
+  position: absolute;
+  right: env(safe-area-inset-right);
+  top: 38%;
+  transform: translateY(-50%);
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 18px;
+  height: 52px;
+  border-radius: 10px 0 0 10px;
+  line-height: 1;
+  background: #000;
+  color: #fff;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+@media (orientation: portrait) {
+  .player-tab {
+    top: 21%;
+  }
+}
+.player-tab.tab-left {
+  left: env(safe-area-inset-left);
+  right: auto;
+  border-radius: 0 10px 10px 0;
+}
+.player-tab.tab-left svg:first-child {
+  transform: scaleX(-1);
+}
+.player-tab-warning {
+  pointer-events: none;
+  position: absolute;
+  right: calc(100% + 4px);
+  padding: 0.5rem;
+  border-radius: 0.5rem;
+  background: #000;
+  color: #fff;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+  animation: hide-player-warning 0s 5s forwards;
+}
+.tab-left .player-tab-warning {
+  left: calc(100% + 4px);
+  right: auto;
+}
+@keyframes hide-player-warning {
+  to {
+    visibility: hidden;
+  }
+}
+.game-player-immersive .dialog-backdrop {
+  align-items: center;
+  padding: max(0.5rem, env(safe-area-inset-top)) max(0.5rem, env(safe-area-inset-right))
+    max(0.5rem, env(safe-area-inset-bottom)) max(0.5rem, env(safe-area-inset-left));
+}
+.game-player-immersive .dialog {
+  max-height: 100%;
+  border-radius: 1rem;
+}
+.player-tools .dialog {
+  max-width: 21rem;
+}
+.player-tools .player-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.25rem;
+  width: 100%;
+  padding: 0;
+  margin: 0 0 0.5rem;
+}
+.player-tools .player-title {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.player-tools .player-title h1 {
+  max-width: 100%;
+  margin: 0;
+}
+.player-tools .player-save {
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  font-size: 0.875rem;
+}
+.player-tools .player-save button {
+  margin-left: auto;
+}
+.player-tools .player-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.25rem;
+}
+.player-tools .player-actions a,
+.player-tools .player-heading button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 2.75rem;
+  height: auto;
+  font-size: 0.875rem;
+  padding-inline: 0.25rem;
+  white-space: normal;
+}
+.player-tools .player-label,
+.player-tools .player-save time {
+  display: inline;
+}
+.player-tools .player-details-icon {
+  display: none;
+}
+/* The comments beside or below what is being explored. */
+.conversation .dialog-backdrop {
+  align-items: end;
+  padding: 0;
+}
+.conversation .dialog {
+  width: min(100%, 34rem);
+  max-height: 85dvh;
+  border-radius: 1.35rem 1.35rem 0 0;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+@media (min-width: 900px) {
+  .conversation .dialog-backdrop {
+    align-items: center;
+    justify-content: flex-end;
+    padding: 1rem;
+  }
+  .conversation .dialog {
+    height: 100%;
+    max-height: 100%;
+    width: min(31rem, 47vw);
+    border-radius: 1.25rem;
+  }
+}
+/* A game's logo, where there is no room for its cover. */
+.game-logo {
+  display: block;
+  width: 3.5rem;
+  height: 3.5rem;
+  flex: 0 0 auto;
+  overflow: hidden;
+  border-radius: 0.5rem;
+  background: var(--color-surface-2);
+}
+.game-logo img,
+.game-logo span {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.game-logo span {
+  display: grid;
+  place-items: center;
+  font-size: 1.375rem;
+  font-weight: 900;
+}
+
+/* A title's pictures, enlarged. */
+.gallery-error {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 9rem;
+  background: #000;
+  color: #fff;
+}
+.gallery-caption {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding: 1rem 0;
+}
+.gallery-navigation {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-shrink: 0;
+}
+.gallery-dialog {
+  width: min(90rem, calc(100% - 2rem));
+  max-height: calc(100dvh - 2rem);
+  margin: auto;
+  padding: 1rem 1.5rem 0;
+  border: 0;
+  border-radius: 0.75rem;
+  background: var(--color-surface);
+  color: var(--color-fg);
+}
+.gallery-dialog::backdrop {
+  background: #000000d9;
+}
+.gallery-dialog-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+.gallery-dialog-toolbar p {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.gallery-viewport {
+  max-height: 72dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.gallery-zoomed .gallery-dialog-image {
+  width: 200%;
+  max-width: none;
+  max-height: none;
+  height: auto;
+}
+.gallery-dialog-image {
+  width: 100%;
+  height: min(72dvh, 60rem);
+  object-fit: contain;
+  background: #000;
+  border-radius: 0.5rem;
+}
+@media (max-width: 639px) {
+  .gallery-caption {
+    align-items: flex-start;
+  }
+  .gallery-navigation {
+    gap: 0.375rem;
+  }
+  .gallery-dialog {
+    width: 100%;
+    max-width: 100%;
+    padding: 0.75rem 0 0;
+    border-inline: none;
+    border-radius: 0;
+  }
+  .gallery-dialog-toolbar,
+  .gallery-dialog .gallery-caption {
+    gap: 0.5rem;
+    padding-inline: 0.75rem;
+  }
+  .gallery-dialog-toolbar p {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .gallery-dialog-toolbar .btn,
+  .gallery-navigation .btn {
+    min-height: 2.75rem;
+    min-width: 2.75rem;
+    padding-inline: 0.625rem;
+  }
+  .gallery-viewport {
+    max-height: 65dvh;
+  }
+  .gallery-dialog-image {
+    height: auto;
+    max-height: 65dvh;
+  }
+}
+/* Fit the playable feed below the standard app bar, including on a notched phone. */
+app-shell:has(app-explore) {
+  padding-top: env(safe-area-inset-top);
+}
+
+/* The browser composites the outgoing game as a still, even for an isolated iframe. */
+html[data-explore-slide] {
+  view-transition-name: none;
+}
+html[data-explore-slide] app-explore .deck {
+  view-transition-name: explore-deck;
+}
+html[data-explore-slide]::view-transition {
+  pointer-events: none;
+}
+::view-transition-group(explore-deck) {
+  overflow: clip;
+  animation: none;
+}
+::view-transition-old(explore-deck),
+::view-transition-new(explore-deck) {
+  mix-blend-mode: normal;
+  animation: 320ms cubic-bezier(0.26, 0.7, 0.2, 1) both;
+}
+html[data-explore-slide='up']::view-transition-old(explore-deck) {
+  animation-name: explore-out-up;
+}
+html[data-explore-slide='up']::view-transition-new(explore-deck) {
+  animation-name: explore-in-up;
+}
+html[data-explore-slide='down']::view-transition-old(explore-deck) {
+  animation-name: explore-out-down;
+}
+html[data-explore-slide='down']::view-transition-new(explore-deck) {
+  animation-name: explore-in-down;
+}
+@keyframes explore-out-up {
+  to {
+    transform: translateY(-100%);
+  }
+}
+@keyframes explore-in-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes explore-out-down {
+  to {
+    transform: translateY(100%);
+  }
+}
+@keyframes explore-in-down {
+  from {
+    transform: translateY(-100%);
+  }
+}

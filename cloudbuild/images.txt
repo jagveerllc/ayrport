@@ -1,0 +1,4 @@
+# The images this repository publishes: name, Dockerfile, build context, and the stage if it isn't the last.
+ayrport-backend docker/backend.Dockerfile .
+ayrport-frontend docker/frontend.Dockerfile .
+ayrport-processor docker/backend.Dockerfile . processor

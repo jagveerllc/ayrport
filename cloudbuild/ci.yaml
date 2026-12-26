@@ -1,0 +1,218 @@
+# CI on Cloud Build: every push to main (trigger ci-<repo>), in parallel lines on one machine:
+#
+#   scripts    shellcheck, yamllint, and no secrets in the repository's history
+#   backend    restore, build, missing-migration check and every test, against PostgreSQL 17 and with FFmpeg
+#   frontend   lint, format, typecheck, unit tests and production build of the SPA
+#   sdk        the SDK and its types, the uploaders, creators' downloads, and the end-to-end suite's lint and typecheck
+#   browser    Chromium: the built SPA with API fixtures, and the story tools and reader
+#   chart      helm lint, Kubernetes' schemas and template assertions for every ci/*-values.yaml
+#   images     the images of images.txt, then the compose stack from them with a stand-in for Accounts:
+#              scripts/compose-smoke.sh, and test/e2e's scenarios
+#
+# A failed check doesn't stop the others; the last step fails the build and names them. Test results go to
+# $_CI_REPORTS/$BUILD_ID/ when the trigger sets _CI_REPORTS. Nothing is pushed: publish.yaml publishes. The cb_ functions
+# are lib.sh's. The Godot scenario needs Godot and runs with test/e2e/run.sh only.
+
+substitutions:
+  _REGISTRY: ""
+  _NPM_REGISTRY: ""
+  _NUGET_REPOSITORY: ""
+  _PACKAGE_READER: ""
+  _CI_REPORTS: ""
+  _CONNECTION: ""
+  _TEST_COMMIT: ""
+
+options:
+  logging: CLOUD_LOGGING_ONLY
+  substitutionOption: ALLOW_LOOSE
+  machineType: E2_HIGHCPU_8
+  env:
+    - BUILD_ID=$BUILD_ID
+    - PROJECT_ID=$PROJECT_ID
+    - LOCATION=$LOCATION
+    - COMMIT_SHA=$COMMIT_SHA
+    - REGISTRY=$_REGISTRY
+    - NPM_REGISTRY=$_NPM_REGISTRY
+    - NUGET_REPOSITORY=$_NUGET_REPOSITORY
+    - PACKAGE_READER=$_PACKAGE_READER
+    - CI_REPORTS=$_CI_REPORTS
+    - CONNECTION=$_CONNECTION
+    - REPO_NAME=$REPO_NAME
+    - TEST_COMMIT=$_TEST_COMMIT
+    - DOTNET_NOLOGO=true
+    - DOTNET_CLI_TELEMETRY_OPTOUT=true
+
+timeout: 2700s
+
+steps:
+  # The checks of the source files come before anything writes to the checkout. Then the locked shared packages.
+  - id: scripts
+    name: gcr.io/cloud-builders/docker:20.10.24@sha256:437b6f5371dbf48293e0c5188fb2fe2a3ac2413359b643dcff6d24c099dc7dc6
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        . cloudbuild/lib.sh
+        cb_begin_ci
+        cb_check lint cb_lint
+        cb_check secrets cb_secrets
+        python3 -I cloudbuild/packages.py
+        cb_postgres
+        docker exec ci-postgres createdb -U postgres ayrport_test
+
+  - id: backend
+    waitFor: [scripts]
+    name: mcr.microsoft.com/dotnet/sdk:10.0@sha256:75e4e163eab3277548a21815b44d3ac4aef3ecfd86150ab7543ba9074555dc2e
+    entrypoint: bash
+    env:
+      - AYRPORT_TEST_POSTGRES=Host=ci-postgres;Port=5432;Database=ayrport_test;Username=postgres;Password=postgres
+    args:
+      - -c
+      - |
+        . cloudbuild/lib.sh
+        backend() {
+          apt-get update -qq
+          apt-get install -qq --no-install-recommends -y ffmpeg
+          cd backend
+          dotnet restore --locked-mode -p:NuGetAudit=true -p:NuGetAuditMode=all -warnaserror:NU1903,NU1904
+          dotnet build --no-restore --configuration Release
+          ./scripts/check-migrations.sh --configuration Release --no-build
+          dotnet test --no-build --configuration Release --logger trx --results-directory /workspace/ci-reports/backend
+          # Everything the tests need is here, so a skipped one means it was not found.
+          cb_no_skips /workspace/ci-reports/backend
+        }
+        cb_check backend backend
+
+  - id: frontend
+    waitFor: [scripts]
+    name: mirror.gcr.io/library/node:22-bookworm@sha256:9e8b1147e80ab337b0f2f41bfac690fea276ca07260da6131096cee403152d63
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        . cloudbuild/lib.sh
+        frontend() {
+          cd spa/ayrport
+          npm ci --no-audit --no-fund
+          npm audit --omit=dev --audit-level=high
+          npm run lint
+          npm run format:check
+          npm run typecheck
+          npm run i18n:check
+          npm test -- --watch=false
+          npm run build
+        }
+        cb_check frontend frontend
+
+  - id: sdk
+    waitFor: [scripts]
+    name: mirror.gcr.io/library/node:22-bookworm@sha256:9e8b1147e80ab337b0f2f41bfac690fea276ca07260da6131096cee403152d63
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        . cloudbuild/lib.sh
+        sdk() {
+          node --test sdk/javascript/*.test.mjs sdk/upload/*.test.mjs sdk/stories/bridge/*.test.mjs
+          npx --yes --package typescript@5.9.3 tsc -p sdk/javascript
+          python3 -I -B sdk/upload/test_desktop_upload.py
+          python3 -I -B sdk/downloads.py --check
+          cd test/e2e
+          npm ci --no-audit --no-fund
+          npm run lint
+          npm run typecheck
+        }
+        cb_check sdk sdk
+
+  # The reader's tests assemble real ZIPs and start the local preview tool.
+  - id: browser
+    waitFor: [frontend, sdk]
+    name: mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        . cloudbuild/lib.sh
+        browser() {
+          apt-get update -qq
+          apt-get install -qq --no-install-recommends -y python3-venv
+          python3 -m venv /tmp/stories
+          . /tmp/stories/bin/activate
+          python3 -m pip install --quiet --no-deps --only-binary=:all: --require-hashes -r cloudbuild/stories-requirements.txt
+          python3 -B -m unittest discover -s sdk/stories -v
+          node --test --test-concurrency=1 sdk/stories/reader/*.test.mjs sdk/stories/test/*.test.mjs
+          cd test/e2e
+          CI=true npm run browser -- --output=../../ci-reports/browser
+        }
+        cb_check browser browser
+
+  - id: chart
+    waitFor: [scripts]
+    name: gcr.io/cloud-builders/docker:20.10.24@sha256:437b6f5371dbf48293e0c5188fb2fe2a3ac2413359b643dcff6d24c099dc7dc6
+    entrypoint: bash
+    args: ["-c", ". cloudbuild/lib.sh && cb_check chart cb_charts"]
+
+  # Loaded into the build's Docker as ayrport-<component>:local. The stack runs the API's image with the processor in it.
+  - id: images
+    waitFor: [scripts]
+    name: gcr.io/cloud-builders/docker:20.10.24@sha256:437b6f5371dbf48293e0c5188fb2fe2a3ac2413359b643dcff6d24c099dc7dc6
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        . cloudbuild/lib.sh
+        images() {
+          cb_build_images load
+          docker buildx build --load --target local -t ayrport-backend:local -f docker/backend.Dockerfile .
+        }
+        cb_check images images
+
+  # The stack from those images on the build VM's 127.0.0.1. Its stand-in for Accounts is in the web app's packages, which
+  # the frontend step installed. The browser finds *.localhost by itself; the tests' own requests need the hosts file.
+  - id: stack
+    waitFor: [images, browser]
+    name: gcr.io/cloud-builders/docker:20.10.24@sha256:437b6f5371dbf48293e0c5188fb2fe2a3ac2413359b643dcff6d24c099dc7dc6
+    entrypoint: bash
+    env:
+      - COMPOSE_PROJECT_NAME=ayrport-ci
+      - COMPOSE_FILE=compose.yaml:test/e2e/compose.e2e.yaml:test/load/compose.load.yaml
+      - E2E_IMAGE_PREFIX=ayrport
+      - HTTP_PORT=18080
+      - POSTGRES_PORT=15432
+      - ACCOUNTS_PORT=18081
+      - LOAD_API_PORT=18082
+    args:
+      - -c
+      - |
+        . cloudbuild/lib.sh
+        if cb_failed images; then cb_log "an image failed to build: no stack"; exit 0; fi
+        cb_compose_override > "$${CB_DIR}/compose.engine.yaml"
+        export COMPOSE_FILE="$${COMPOSE_FILE}:$${CB_DIR}/compose.engine.yaml"
+        stack() {
+          docker compose up --no-build --wait --wait-timeout 300
+          cb_install jq
+          cb_host_run "$${CB_DOCKER_IMAGE}" scripts/compose-smoke.sh http://app.ayrport.localhost:18080
+          python3 -I examples/web-game/package.py
+          cb_host_run "$${CB_PLAYWRIGHT_IMAGE}" 'echo "127.0.0.1 app.ayrport.localhost" >> /etc/hosts && cd test/e2e &&
+            COMPOSE_PROJECT_NAME=ayrport-ci HTTP_PORT=18080 ACCOUNTS_PORT=18081 npx playwright test'
+        }
+        cb_check stack stack
+        if cb_failed stack; then docker compose ps -a; docker compose logs --no-color --tail 300; fi
+        docker compose down --volumes >/dev/null 2>&1 || true
+
+  # Test results, whatever the checks found.
+  - id: reports
+    waitFor: [backend, frontend, sdk, browser, chart, stack]
+    name: gcr.io/cloud-builders/docker:20.10.24@sha256:437b6f5371dbf48293e0c5188fb2fe2a3ac2413359b643dcff6d24c099dc7dc6
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        . cloudbuild/lib.sh
+        cb_upload_reports ci-reports
+        cb_upload_reports test/e2e/playwright-report
+
+  - id: ci-verified
+    name: gcr.io/cloud-builders/docker:20.10.24@sha256:437b6f5371dbf48293e0c5188fb2fe2a3ac2413359b643dcff6d24c099dc7dc6
+    entrypoint: bash
+    args: ["-c", ". cloudbuild/lib.sh && cb_verify_ci lint secrets backend frontend sdk browser chart images stack"]

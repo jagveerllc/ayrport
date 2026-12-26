@@ -1,0 +1,245 @@
+<section class="reader" aria-label="Story reader" i18n-aria-label>
+  @if (toolbar() || !ready()) {
+    <header class="toolbar">
+      @if (preview() && studio().length > 1) {
+        <a [appBack]="studio()" aria-label="Back to Studio" i18n-aria-label
+          ><app-icon name="left" /><span class="caption" i18n>Studio</span></a
+        >
+      } @else if (excerpt() && !preview()) {
+        <a
+          [appBack]="['/explore']"
+          [queryParams]="{ story: id(), excerpt: excerpt() }"
+          aria-label="Back to Explore"
+          i18n-aria-label
+          ><app-icon name="left" /><span class="caption" i18n>Explore</span></a
+        >
+      } @else {
+        <a
+          [appBack]="details()"
+          [queryParams]="returnQuery()"
+          aria-label="Exit to story details"
+          i18n-aria-label
+          ><app-icon name="left" /><span class="caption" i18n>Exit</span></a
+        >
+      }
+      <div class="min-w-0 grow sm:flex sm:items-center sm:gap-2">
+        <h1 class="min-w-0 grow truncate font-bold">
+          {{ headline() }}
+        </h1>
+        @if (preview()) {
+          <span
+            class="block truncate text-sm font-bold"
+            title="Bookmarks stay in this preview only"
+            i18n-title
+            i18n
+            >Preview</span
+          >
+        } @else if (ready()) {
+          <span
+            role="status"
+            class="block truncate text-sm text-fg-2"
+            [class.font-bold]="saves.status().warning"
+            [title]="saves.status().detail"
+            >{{ saves.status().label }}</span
+          >
+        }
+      </div>
+      @if (!preview() && ready()) {
+        <button
+          type="button"
+          aria-label="Discussion"
+          i18n-aria-label
+          aria-haspopup="dialog"
+          (click)="discussing.set(true)"
+        >
+          <app-icon name="chat" />
+          <span class="caption" i18n>Discussion</span>
+        </button>
+      }
+      @if (ready()) {
+        @if (speedSupported()) {
+          <label class="speed" title="Playback speed" i18n-title>
+            <svg
+              width="19"
+              height="19"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M5.6 19a9 9 0 1 1 12.8 0M12 13l4-4.5" />
+              <circle cx="12" cy="13" r="1.2" />
+            </svg>
+            <span class="caption" i18n>Speed</span>
+            <select
+              #pace
+              aria-label="Playback speed"
+              i18n-aria-label
+              (change)="changeSpeed(pace.value)"
+            >
+              @for (option of speeds; track option.rate) {
+                <option [value]="option.rate" [selected]="option.rate === speed()">
+                  {{ option.label }}
+                </option>
+              }
+            </select>
+          </label>
+        }
+        <button type="button" [attr.aria-label]="pauseLabel()" (click)="paused.set(!paused())">
+          <app-icon [name]="paused() ? 'play' : 'pause'" />
+          <span class="caption">{{ pauseLabel() }}</span>
+        </button>
+        <button
+          #hide
+          type="button"
+          aria-label="Hide reader controls"
+          i18n-aria-label
+          (click)="showControls(false)"
+        >
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            aria-hidden="true"
+          >
+            <path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6" />
+          </svg>
+        </button>
+      }
+    </header>
+  } @else {
+    <button
+      type="button"
+      #show
+      class="tab dark-area"
+      (click)="showControls(true)"
+      aria-label="Show reader controls"
+      i18n-aria-label
+    >
+      <app-icon name="left" />{{ !preview() && saves.status().warning ? '!' : '' }}
+    </button>
+  }
+  @if (notice(); as ask) {
+    <app-content-notice
+      class="m-auto p-6"
+      [card]="ask.card"
+      [level]="2"
+      (confirmed)="ask.confirmed()"
+    />
+  } @else if (failure(); as failure) {
+    <app-title-unavailable class="m-auto max-w-md p-6" [failure]="failure" [level]="2">
+      <a class="btn btn-secondary" [appBack]="details()" [queryParams]="returnQuery()" i18n
+        >Story details</a
+      >
+    </app-title-unavailable>
+  } @else if (choosePlace(); as pick) {
+    <app-dialog
+      heading="Where would you like to pick up?"
+      i18n-heading
+      (closed)="pick.decide('back')"
+    >
+      <div class="dialog-body">
+        <p class="mb-5 text-fg-2 wrap-anywhere">
+          @if (pick.chapter) {
+            <ng-container i18n>Saved at “{{ pick.chapter }}”.</ng-container>&ngsp;
+          }
+          <ng-container i18n
+            >Trying this scene keeps your bookmark until you choose to replace it.</ng-container
+          >
+        </p>
+        <div class="grid gap-2">
+          <button
+            type="button"
+            class="btn btn-primary"
+            autofocus
+            (click)="pick.decide('resume')"
+            i18n
+          >
+            Resume saved chapter
+          </button>
+          <button type="button" class="btn btn-secondary" (click)="pick.decide('try')" i18n>
+            Try this scene
+          </button>
+          <button type="button" class="btn btn-ghost" (click)="pick.decide('back')" i18n>
+            Back to excerpt
+          </button>
+        </div>
+      </div>
+    </app-dialog>
+  } @else if (!ready()) {
+    <p
+      role="status"
+      class="absolute top-1/2 left-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center gap-3 text-fg-2"
+    >
+      <span class="spinner"></span><ng-container i18n>Opening story…</ng-container>
+    </p>
+  }
+  <!-- A frame that isn't displayed gets the browser's lowest priority: until it is ready this one is only see-through. -->
+  <iframe
+    #reader
+    sandbox="allow-scripts allow-same-origin"
+    allow="autoplay"
+    referrerpolicy="no-referrer"
+    [title]="headline()"
+    data-testid="story-frame"
+    [class.hidden]="!!notice() || !!failure() || !!choosePlace()"
+    [class.opacity-0]="!ready()"
+    [attr.inert]="!ready() || discussing() || paused() || awaiting() ? '' : null"
+    (load)="loaded()"
+  ></iframe>
+  @if (paused() && !discussing()) {
+    <button
+      type="button"
+      class="btn btn-primary absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2"
+      (click)="paused.set(false)"
+      i18n
+    >
+      Resume reading
+    </button>
+  }
+  @if (discussing() && card(); as item) {
+    <app-dialog
+      heading="Comments on {{ item.title }}"
+      i18n-heading
+      (closed)="discussing.set(false)"
+    >
+      <div class="dialog-body overscroll-contain" tabindex="-1" autofocus>
+        <app-discussion [gameId]="item.id" [gameTitle]="item.title" [story]="true" />
+      </div>
+    </app-dialog>
+  }
+  @if (replacePlace(); as replace) {
+    <app-confirm-dialog
+      title="Replace your bookmark?"
+      i18n-title
+      message="Your saved chapter will be replaced with this reading position. Future progress will be saved from here."
+      i18n-message
+      confirmLabel="Replace bookmark"
+      i18n-confirmLabel
+      cancelLabel="Keep existing bookmark"
+      i18n-cancelLabel
+      (confirmed)="replace(true)"
+      (cancelled)="replace(false)"
+    />
+  }
+  @if (awaiting(); as decide) {
+    <app-confirm-dialog
+      title="Leave before saving?"
+      i18n-title
+      message="Your latest place is unconfirmed. If you leave now, you may lose it."
+      i18n-message
+      confirmLabel="Leave story"
+      i18n-confirmLabel
+      cancelLabel="Stay"
+      i18n-cancelLabel
+      (confirmed)="decide(true)"
+      (cancelled)="decide(false)"
+    />
+  }
+</section>

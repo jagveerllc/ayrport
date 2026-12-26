@@ -1,0 +1,40 @@
+{
+  "compileOnSave": false,
+  "compilerOptions": {
+    "strict": true,
+    "noImplicitOverride": true,
+    "noPropertyAccessFromIndexSignature": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "experimentalDecorators": true,
+    "importHelpers": true,
+    "target": "ES2022",
+    "module": "preserve",
+    "paths": {
+      "@/core/*": ["./src/app/core/*"],
+      "@/core/services": ["./src/app/core/services/index.ts"],
+      "@/core/auth": ["./src/app/core/auth/index.ts"],
+      "@/core/config": ["./src/app/core/config/index.ts"],
+      "@/shared/*": ["./src/app/shared/*"],
+      "@/shared/components": ["./src/app/shared/components/index.ts"],
+      "@/features/*": ["./src/app/features/*"],
+      "@/layouts/*": ["./src/app/layouts/*"],
+      "@/layouts": ["./src/app/layouts/index.ts"],
+      "@/api/*": ["./src/app/api/*"]
+    }
+  },
+  "angularCompilerOptions": {
+    "enableI18nLegacyMessageIdFormat": false,
+    "strictInjectionParameters": true,
+    "strictInputAccessModifiers": true,
+    "strictTemplates": true
+  },
+  "files": [],
+  "references": [
+    {
+      "path": "./tsconfig.app.json"
+    }
+  ]
+}

@@ -1,0 +1,83 @@
+{
+  "formatVersion": 1,
+  "format": "cinematic-short",
+  "id": "updraft",
+  "title": "Updraft",
+  "language": "en",
+  "start": "square",
+  "scenes": [
+    {
+      "id": "square",
+      "title": "Before the parade",
+      "text": [
+        "The first balloon slips its knot."
+      ],
+      "paragraphIds": [
+        "square-1"
+      ],
+      "description": "A red balloon drifts above a dark town square at dawn.",
+      "image": "art/one.svg",
+      "durationSeconds": 5,
+      "motion": "rise",
+      "chapterId": "escape",
+      "next": "roof"
+    },
+    {
+      "id": "roof",
+      "title": "Above the roofs",
+      "text": [
+        "The houses grow small enough to carry."
+      ],
+      "paragraphIds": [
+        "roof-1"
+      ],
+      "description": "The red balloon rises past the clock tower.",
+      "image": "art/two.svg",
+      "durationSeconds": 5,
+      "motion": "drift",
+      "chapterId": "escape",
+      "next": "sky"
+    },
+    {
+      "id": "sky",
+      "title": "Morning",
+      "text": [
+        "A new sun clears the hill."
+      ],
+      "paragraphIds": [
+        "sky-1"
+      ],
+      "description": "A white sun rises toward the red balloon.",
+      "image": "art/three.svg",
+      "durationSeconds": 5,
+      "motion": "rise",
+      "chapterId": "flight",
+      "next": "sun"
+    },
+    {
+      "id": "sun",
+      "title": "Eclipse",
+      "text": [
+        "For one breath, the whole town sees red."
+      ],
+      "paragraphIds": [
+        "sun-1"
+      ],
+      "description": "The balloon moves in front of the sun, a small red circle inside a white disk.",
+      "image": "art/four.svg",
+      "durationSeconds": 5,
+      "chapterId": "flight"
+    }
+  ],
+  "excerpts": [
+    {
+      "slug": "square",
+      "title": "Before the parade",
+      "scenes": [
+        "square"
+      ],
+      "durationSeconds": 5,
+      "routeId": "roof"
+    }
+  ]
+}

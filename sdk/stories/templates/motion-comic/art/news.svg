@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="640" viewBox="0 0 800 640">
+  <defs>
+    <clipPath id="panel"><rect width="800" height="640" rx="24"/></clipPath>
+    <pattern id="dots" width="14" height="14" patternUnits="userSpaceOnUse"><circle cx="6" cy="6" r="3" fill="#34213b" opacity=".22"/></pattern>
+  </defs>
+  <g clip-path="url(#panel)">
+    <path fill="#ffd963" d="M0 0H800V640H0Z"/>
+    <circle cx="595" cy="214" r="162" fill="#ff6935"/>
+    <path fill="url(#dots)" d="M0 0H800V640H0Z"/>
+    <path fill="#251b35" d="M0 245H82V143H111V100H125V143H166V332H225V208H430V384H532V340H659V294H800V640H0Z"/>
+    <path stroke="#ffbd45" stroke-width="15" stroke-dasharray="15 22" d="M98 191h66M98 226h66M235 254h156M235 293h130M683 340h117M661 372h117"/>
+    <path d="M0 430L800 368V640H0Z" fill="#141123"/>
+    <g transform="translate(89 107) rotate(-7)">
+      <path fill="#fff3cd" stroke="#141123" stroke-width="8" d="M0 0H540V498H0Z"/>
+      <path stroke="#141123" stroke-width="31" d="M38 44H502"/>
+      <path fill="#ff6935" d="M38 79H360V344H38Z"/>
+      <path fill="#241731" d="M38 258L360 235V344H38Z"/>
+      <path fill="#241731" d="M176 254L190 172H214L228 254Z"/>
+      <circle cx="202" cy="162" r="20" fill="#241731"/>
+      <path stroke="#241731" stroke-dasharray="9 15" stroke-width="118" d="M446 79V344"/>
+      <path stroke="#241731" stroke-dasharray="9 15" stroke-width="466" d="M270 380V458"/>
+    </g>
+  </g>
+</svg>

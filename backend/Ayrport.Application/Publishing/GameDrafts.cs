@@ -1,0 +1,179 @@
+using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
+using Ayrport.Application.Access;
+using Ayrport.Application.Workspaces;
+using Ayrport.Domain.Access;
+using FluentValidation;
+using Jagveer.Platform.Contracts;
+using MediatR;
+
+namespace Ayrport.Application.Publishing;
+
+/// <summary>
+/// A title as its workspace lists it. <paramref name="CanReturn"/>: it went offline when the workspace's right to publish
+/// ended, and nothing but that right keeps it offline.
+/// </summary>
+public sealed record GameDraft(Guid Id, string WorkspaceId, string Slug, string Title, string Description,
+    GameAudience Audience, DateTimeOffset CreatedAt, bool IsPublished = false,
+    bool HasValidatedRelease = false, string Kind = PublicationKinds.Game, StoryMetadata? Story = null,
+    bool IsHidden = false, bool CanReturn = false,
+    [property: JsonConverter(typeof(LabelsJson))] IReadOnlyList<string>? Labels = null);
+
+/// <summary>
+/// What the studio says a title is. <see cref="Offline"/>: it <see cref="GameDraft.CanReturn"/>. <see cref="Hidden"/>: a
+/// moderator hid it, whatever else it is.
+/// </summary>
+public enum TitleState { Draft, Published, Offline, Hidden }
+
+/// <summary>Which of its titles a workspace is looking for: those with every word in their title or slug.</summary>
+public sealed record TitleFilter(IReadOnlyList<string> Words, string? Kind = null, TitleState? State = null,
+    GameAudience? Audience = null);
+
+public enum DraftCreationDecision
+{
+    Created, SignInRequired, NotFound, Forbidden, PublisherOffline, QuotaExceeded, SlugConflict, CreateConflict
+}
+
+public sealed record DraftCreationResult(DraftCreationDecision Decision, GameDraft? Game = null);
+
+public interface IGameDraftStore
+{
+    /// <summary>
+    /// Adds the draft unless the workspace already has <paramref name="limit"/> games (null: no limit), deciding under
+    /// the workspace's quota lock. A slug another game has is <see cref="DraftCreationDecision.SlugConflict"/>; a
+    /// serialization failure (a concurrent creation) is <see cref="DraftCreationDecision.CreateConflict"/>.
+    /// </summary>
+    Task<DraftCreationDecision> CreateWithinLimitAsync(GameDraft draft, int? limit,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>The workspace's titles, most recently changed first.</summary>
+    Task<IReadOnlyList<GameDraft>> ListAsync(string workspaceId, CancellationToken cancellationToken = default,
+        int offset = 0, int limit = int.MaxValue);
+
+    /// <summary>One page of those that <paramref name="filter"/> lets through, in the same order.</summary>
+    Task<ListPage<GameDraft>> PageAsync(string workspaceId, TitleFilter filter, string? cursor, int? limit,
+        CancellationToken cancellationToken = default);
+}
+
+/// <summary>
+/// <c>POST /api/workspaces/{workspaceId}/games</c>: a private, unpublished draft, after current owning-workspace
+/// checks (an editor of a workspace that may publish, within its <c>games</c> limit). Missing details are empty.
+/// </summary>
+public sealed record CreateGameCommand(string? Subject, string WorkspaceId, string Slug, string Title,
+    string Description, string Kind = PublicationKinds.Game, StoryMetadata? Story = null,
+    IReadOnlyList<string>? Labels = null) : IRequest<DraftCreationResult>;
+
+public sealed partial class CreateGameCommandValidator : AbstractValidator<CreateGameCommand>
+{
+    public CreateGameCommandValidator()
+    {
+        ClassLevelCascadeMode = CascadeMode.Stop;
+        RuleFor(x => x).Must(x => PublicationKinds.Valid(x.Kind, x.Story))
+            .WithMessage("Select a game or provide complete story details.");
+        RuleFor(x => x.WorkspaceId).Must(id => !string.IsNullOrWhiteSpace(id) && id.Length <= 64)
+            .WithMessage(Invalid);
+        RuleFor(x => x.Slug).Must(slug => !string.IsNullOrWhiteSpace(slug) && slug.Length <= 120 &&
+                SlugPattern().IsMatch(slug))
+            .WithMessage(Invalid);
+        RuleFor(x => x.Title).Must(title => !string.IsNullOrWhiteSpace(title) && title.Trim().Length <= 200)
+            .WithMessage(Invalid);
+        RuleFor(x => x.Description).Must(description => description.Length <= 2000)
+            .WithMessage(Invalid);
+    }
+
+    private const string Invalid = "Check the title, slug and description.";
+
+    [GeneratedRegex(@"\A[a-z0-9]+(?:-[a-z0-9]+)*\z")]
+    private static partial Regex SlugPattern();
+}
+
+public sealed class CreateGameCommandHandler(
+    IGameDraftStore drafts, IWorkspaceEntitlements entitlements, IWorkspaceMemberships memberships,
+    TimeProvider clock, CatalogOptions catalog, StoryOptions? stories = null) : IRequestHandler<CreateGameCommand, DraftCreationResult>
+{
+    public async Task<DraftCreationResult> Handle(CreateGameCommand request, CancellationToken cancellationToken)
+    {
+        if (request.Subject is not { } subject)
+            return new(DraftCreationDecision.SignInRequired);
+
+        if (request.Kind == PublicationKinds.Story && stories?.Uploads != true)
+            return new(DraftCreationDecision.NotFound);
+
+        var membership = await memberships.GetAsync(request.WorkspaceId, subject, cancellationToken);
+        var entitlement = await entitlements.GetAsync(request.WorkspaceId, cancellationToken);
+        var access = GameAccess.CanPublish(request.WorkspaceId, subject, membership, entitlement, clock.GetUtcNow());
+        if (access != AccessDecision.Allowed)
+            return new(access switch
+            {
+                AccessDecision.NotFound => DraftCreationDecision.NotFound,
+                AccessDecision.Forbidden => DraftCreationDecision.Forbidden,
+                _ => DraftCreationDecision.PublisherOffline
+            });
+
+        var draft = new GameDraft(Guid.NewGuid(), request.WorkspaceId, request.Slug, request.Title.Trim(),
+            request.Description.Trim(), GameAudience.Private, clock.GetUtcNow(), Kind: request.Kind, Story: request.Story,
+            Labels: catalog.Labels.Accept(request.Kind, request.Labels ?? []));
+        var decision = await drafts.CreateWithinLimitAsync(draft, entitlement?.Limit("games"), cancellationToken);
+        return decision == DraftCreationDecision.Created ? new(decision, draft) : new(decision);
+    }
+}
+
+/// <summary>
+/// <c>GET /api/workspaces/{workspaceId}/games</c>: a page of the workspace's titles, most recently changed first, for its
+/// editors (not Viewers). Null for anyone else.
+/// </summary>
+public sealed record PageWorkspaceGamesQuery(string? Subject, string WorkspaceId, string? Query = null, string? Kind = null,
+    string? State = null, string? Audience = null, string? Cursor = null, int? Limit = null)
+    : IRequest<ListPage<GameDraft>?>;
+
+public sealed class PageWorkspaceGamesQueryValidator : AbstractValidator<PageWorkspaceGamesQuery>
+{
+    public PageWorkspaceGamesQueryValidator()
+    {
+        RuleFor(x => x.Query).MaximumLength(CatalogSearch.MaxLength)
+            .WithMessage($"Search for at most {CatalogSearch.MaxLength} characters.");
+        RuleFor(x => x.Kind).Must(kind => kind is null || CatalogOptions.Known(kind))
+            .WithMessage("Use the kind game, story, poem, image or track.");
+        RuleFor(x => x.State).IsEnumName(typeof(TitleState))
+            .WithMessage($"Use the state {string.Join(", ", Enum.GetNames<TitleState>())}.");
+        RuleFor(x => x.Audience).IsEnumName(typeof(GameAudience))
+            .WithMessage($"Use the audience {string.Join(", ", Enum.GetNames<GameAudience>())}.");
+    }
+}
+
+public sealed class PageWorkspaceGamesQueryHandler(IGameDraftStore drafts, IWorkspaceMemberships memberships)
+    : IRequestHandler<PageWorkspaceGamesQuery, ListPage<GameDraft>?>
+{
+    public async Task<ListPage<GameDraft>?> Handle(PageWorkspaceGamesQuery request, CancellationToken cancellationToken)
+    {
+        if (request.Subject is null || await memberships.GetAsync(request.WorkspaceId, request.Subject,
+                cancellationToken) is not { Role: not WorkspaceRole.Viewer })
+            return null;
+        var filter = new TitleFilter(CatalogSearch.WordsOf(request.Query), request.Kind,
+            request.State is { } state ? Enum.Parse<TitleState>(state) : null,
+            request.Audience is { } audience ? Enum.Parse<GameAudience>(audience) : null);
+        return await drafts.PageAsync(request.WorkspaceId, filter, request.Cursor, request.Limit, cancellationToken);
+    }
+}
+
+/// <summary>
+/// The workspace's titles by their number, for assistants and for putting back what went offline. The same people as
+/// <see cref="PageWorkspaceGamesQuery"/>.
+/// </summary>
+public sealed record ListWorkspaceGamesQuery(string? Subject, string WorkspaceId, int Offset = 0, int Limit = int.MaxValue)
+    : IRequest<IReadOnlyList<GameDraft>?>;
+
+public sealed class ListWorkspaceGamesQueryHandler(IGameDraftStore drafts, IWorkspaceMemberships memberships)
+    : IRequestHandler<ListWorkspaceGamesQuery, IReadOnlyList<GameDraft>?>
+{
+    public async Task<IReadOnlyList<GameDraft>?> Handle(ListWorkspaceGamesQuery request,
+        CancellationToken cancellationToken)
+    {
+        if (request.Subject is null)
+            return null;
+        var membership = await memberships.GetAsync(request.WorkspaceId, request.Subject, cancellationToken);
+        return membership is { Role: not WorkspaceRole.Viewer }
+            ? await drafts.ListAsync(request.WorkspaceId, cancellationToken, request.Offset, request.Limit)
+            : null;
+    }
+}

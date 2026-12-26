@@ -1,0 +1,500 @@
+/* Titles in lists, and what the pages of all kinds of titles share. Their colour comes from [appTitleColor]. */
+
+/* ─── In a list ──────────────────────────────────────────────────────────────────────────────────────────── */
+
+.tile {
+  position: relative;
+  display: block;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tile-cover {
+  position: relative;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 0.5rem;
+  background: var(--color-surface-2);
+}
+.tile-cover > :is(app-cover, app-work-cover) {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.tile h3 {
+  margin-top: 0.75rem;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+/* The link covers the tile. What a list adds to a title lies above it. */
+.tile h3 a::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.tile h3 a:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+/* The bookmark comes with the pointer. Once it is set it stays. */
+.tile-save .round {
+  --size: 2.5rem;
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+}
+.tile:not(:hover, :focus-within) .tile-save [aria-pressed='false'] {
+  opacity: 0;
+}
+.tile :is(button, a:not(h3 a)) {
+  position: relative;
+  z-index: 1;
+}
+.tile-line {
+  color: var(--color-fg-3);
+  font-size: 0.9375rem;
+}
+.tile-price {
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(11.25rem, 44%), 1fr));
+  gap: 1.75rem 1.25rem;
+}
+
+/* ─── A row of them ──────────────────────────────────────────────────────────────────────────────────────── */
+
+.shelf {
+  display: block;
+  margin-top: 3.25rem;
+}
+.shelf-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.125rem;
+}
+.shelf-head a {
+  flex: none;
+  padding-block: 0.5rem;
+  color: var(--color-fg-3);
+  font-weight: 600;
+}
+.shelf-head a:hover {
+  color: var(--color-fg);
+}
+.shelf-row {
+  display: grid;
+  grid-template-columns: repeat(var(--titles, 6), minmax(0, 1fr));
+  gap: 1.25rem;
+}
+@media (min-width: 40rem) and (max-width: 74.99rem) {
+  .shelf-row {
+    --titles: 4;
+  }
+}
+@media (min-width: 40rem) {
+  .shelf-row > :nth-child(n + 7) {
+    display: none;
+  }
+}
+@media (min-width: 40rem) and (max-width: 74.99rem) {
+  .shelf-row > :nth-child(n + 5) {
+    display: none;
+  }
+}
+@media (max-width: 39.99rem) {
+  .shelf {
+    margin-top: 1.5rem;
+  }
+  .shelf-head {
+    margin-bottom: 0.75rem;
+  }
+  .shelf-head a {
+    padding-block: 0.25rem;
+    font-size: 0.9375rem;
+  }
+  .shelf-row {
+    display: flex;
+    gap: 0.75rem;
+    margin-inline: calc(-1 * var(--gutter));
+    padding-inline: var(--gutter);
+    overflow-x: auto;
+    scroll-padding-inline: var(--gutter);
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+  }
+  .shelf-row > * {
+    flex: none;
+    width: 9.125rem;
+    scroll-snap-align: start;
+  }
+  .shelf-row .tile h3 {
+    margin-top: 0.5rem;
+    overflow: hidden;
+    font-size: 0.9375rem;
+    letter-spacing: -0.01em;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .shelf-row :is(.tile-line, .tile-price) {
+    font-size: 0.875rem;
+  }
+}
+
+/* ─── The page of a title ────────────────────────────────────────────────────────────────────────────────── */
+
+/* Its name on its colour, with its picture beside it. */
+.title-head {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  background: var(--title, var(--color-surface-2));
+  color: var(--title-words, var(--color-fg));
+  overflow-wrap: anywhere;
+}
+.title-head:not(:has(> :nth-child(2))) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.title-words {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 2.5rem;
+  min-width: 0;
+  min-height: 26.25rem;
+  padding: 2.5rem var(--gutter);
+}
+.title-kind {
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+.title-kind a:hover {
+  text-decoration: underline;
+}
+.title-maker {
+  display: block;
+  font-weight: 500;
+}
+app-made-by app-profile-name {
+  font-size: inherit;
+}
+app-made-by app-profile-picture,
+.made-by,
+.on-phone {
+  display: none;
+}
+/* Its size changes at once, for title-name.ts to measure it. Without this every change is a transition of 0.01 ms for people who
+   want less motion. */
+.title-name,
+.title-name a {
+  transition: none;
+}
+.title-head h1 {
+  font-size: clamp(3.5rem, 7.4vw, 6.625rem);
+}
+.title-head h1[data-long] {
+  font-size: clamp(2.75rem, 5.2vw, 4.75rem);
+}
+.title-about {
+  display: none;
+}
+.title-actions {
+  --size: 3.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 2rem;
+}
+.title-head .round {
+  background: var(--title-words, var(--inverse));
+  color: var(--title-under, var(--on-inverse));
+}
+.title-head :is(.round.bare, .bare .round) {
+  background: none;
+  color: inherit;
+}
+.title-go {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.625rem;
+  min-height: var(--size, 3.75rem);
+  padding-inline: 2.125rem;
+  border-radius: 999px;
+  background: var(--title-words, var(--inverse));
+  color: var(--title-under, var(--on-inverse));
+  font-size: 1.1875rem;
+  font-weight: 700;
+}
+/* On a picture on Home: white Play beside a clear bookmark. */
+.feature-go {
+  --size: 3rem;
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  margin-top: 1rem;
+}
+.feature-go > .title-go,
+.feature-go .round {
+  position: relative;
+}
+.feature-go > .title-go {
+  flex: none;
+  gap: 0.5rem;
+  padding-inline: 1.5rem;
+  background: #fff;
+  color: #000;
+  font-size: 1.0625rem;
+}
+.feature-go .round {
+  background: rgb(255 255 255 / 0.18);
+  color: #fff;
+}
+.title-prices {
+  flex-basis: 100%;
+  font-size: 1.0625rem;
+}
+.title-prices strong {
+  font-size: 1.5rem;
+  letter-spacing: -0.02em;
+}
+/* What is played is red, what is read is black or white. */
+.title-play {
+  background: var(--title-play, var(--accent));
+  color: var(--title-on-play, var(--on-accent));
+}
+.title-picture {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 17.5rem;
+  max-height: 40rem;
+  object-fit: cover;
+}
+/* Without a picture its logo stands there. */
+.title-logo {
+  display: grid;
+  place-self: center;
+  place-items: center;
+  width: min(60%, 18rem);
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 0.625rem;
+  font-size: 6rem;
+  font-weight: 900;
+}
+/* What there is to say about it, and beside it what there is to do. */
+.title-body {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3rem clamp(2rem, 5vw, 4.5rem);
+  padding: 3rem var(--gutter) 4rem;
+}
+.title-body > .wide {
+  grid-column: 1 / -1;
+}
+.title-lead {
+  font-size: 1.5rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+}
+.title-body > * > * + :is(app-game-boards, app-game-achievements):not(:empty) {
+  display: block;
+  margin-top: 3rem;
+}
+.title-body > * > :not(:empty) ~ .title-facts {
+  margin-top: 3rem;
+}
+.title-facts > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 1.5rem;
+  padding-block: 0.75rem;
+  border-bottom: 1px solid var(--color-line);
+}
+.title-facts dt {
+  color: var(--color-fg-3);
+}
+.title-facts dd {
+  font-weight: 600;
+  text-align: end;
+}
+/* Pictures of any shape in rows of one height. */
+.shots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+.shot {
+  flex: var(--ratio) 1 calc(var(--ratio) * 13rem);
+  max-width: calc(var(--ratio) * 26rem);
+  aspect-ratio: var(--ratio);
+  overflow: hidden;
+  border-radius: 0.5rem;
+  background: var(--color-surface-2);
+  cursor: zoom-in;
+}
+.shot img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+/* A list with a line between its rows, each with a round button at its end. */
+.board-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 2rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--color-line);
+}
+.rows > li {
+  display: flex;
+  align-items: center;
+  gap: 1.125rem;
+  padding-block: 0.875rem;
+  border-top: 1px solid var(--color-line);
+}
+.rows {
+  border-bottom: 1px solid var(--color-line);
+}
+.rows-name {
+  display: block;
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+}
+/* The whole row is a link. */
+.rows-link {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rows-link:hover .rows-name {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.rows-text {
+  color: var(--color-fg-3);
+}
+@media (max-width: 63.99rem) {
+  .title-body {
+    grid-template-columns: minmax(0, 1fr);
+    padding-block: 2rem;
+  }
+}
+/* On a phone the title's colour fills the first screen, the bar included. */
+@media (max-width: 47.99rem) {
+  .title-head {
+    display: flex;
+    flex-direction: column;
+    gap: 2.5rem;
+    min-height: calc(100dvh - var(--appbar) - var(--below));
+    padding: 0 1rem 1.25rem;
+  }
+  .title-picture {
+    order: -1;
+    flex: 1 1 20rem;
+    height: auto;
+    min-height: 13rem;
+    max-height: 27.5rem;
+    border-radius: 0.625rem;
+  }
+  .title-words {
+    gap: 0;
+    min-height: 0;
+    padding: 0;
+  }
+  .title-kind {
+    margin-bottom: 0.625rem;
+    font-size: 1rem;
+  }
+  .title-head h1 {
+    font-size: clamp(2.5rem, 14.9vw, 4.25rem);
+  }
+  .title-head h1[data-long] {
+    font-size: clamp(2.25rem, 10.5vw, 3rem);
+  }
+  .title-about {
+    display: block;
+    margin-top: 0.875rem;
+    font-size: 1.0625rem;
+    font-weight: 500;
+    line-height: 1.35;
+  }
+  .title-actions {
+    --size: 3.5rem;
+    gap: 0.625rem;
+    margin-top: 1.25rem;
+  }
+  .title-go {
+    flex: 1;
+    padding-inline: 1rem;
+    font-size: 1.125rem;
+  }
+  /* A poem without a picture starts right below its name. */
+  .title-head:not(:has(> :nth-child(2))) {
+    min-height: 0;
+    padding-top: 2rem;
+  }
+  .title-lead[data-said] {
+    display: none;
+  }
+  .title-maker,
+  .title-watch {
+    display: none;
+  }
+  .made-by {
+    display: block;
+    margin-top: 0.75rem;
+    color: var(--color-fg-3);
+  }
+  .on-phone {
+    display: inline-flex;
+  }
+  .shots {
+    flex-wrap: nowrap;
+    gap: 0.75rem;
+    margin-inline: calc(-1 * var(--gutter));
+    padding-inline: var(--gutter);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .shot {
+    flex: none;
+    height: 14rem;
+    max-width: none;
+  }
+}
+@media (max-width: 47.99rem) {
+  :root[data-title] .appbar {
+    background: var(--title, var(--color-surface-2));
+    color: var(--title-words, var(--color-fg));
+  }
+  :root[data-title] .appbar :is(.appbar-brand, .btn-icon) {
+    color: inherit;
+  }
+  /* The planet's red would be lost on many colours. An instance's own logo stays as it is. */
+  :root[data-title] .appbar app-logo:has([src='/favicon.svg']) {
+    filter: var(--title-logo);
+  }
+  :root[data-title] .appbar :is([data-testid='sign-in'], .avatar) {
+    background: var(--title-words, var(--inverse));
+    color: var(--title-under, var(--on-inverse));
+  }
+  :root[data-title] .bell .dot {
+    background: currentColor;
+  }
+}
+@media (forced-colors: active) {
+  :is(.title-head, .title-go, .tile-cover) {
+    border: 1px solid;
+  }
+}

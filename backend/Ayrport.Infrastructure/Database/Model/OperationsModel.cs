@@ -1,0 +1,27 @@
+using Jagveer.Platform.Runtime.Accounts;
+using Jagveer.Platform.Runtime.Profiles;
+using Microsoft.EntityFrameworkCore;
+
+namespace Ayrport.Infrastructure.Database;
+
+/// <summary>What the app keeps in step with Accounts, and the retention policy.</summary>
+internal static class OperationsModel
+{
+    public static void Configure(ModelBuilder model)
+    {
+        model.AddAccountTables();
+        model.AddProfileTables();
+        model.Entity<RetentionPolicyRecord>(b =>
+        {
+            b.ToTable("RetentionPolicies");
+            b.HasKey(x => x.Category);
+            b.Property(x => x.Category).HasMaxLength(32).ValueGeneratedNever();
+        });
+        model.Entity<WorkspaceRetentionRecord>(b =>
+        {
+            b.ToTable("WorkspaceRetention");
+            b.HasKey(x => x.WorkspaceId);
+            b.Property(x => x.WorkspaceId).HasMaxLength(64).ValueGeneratedNever();
+        });
+    }
+}

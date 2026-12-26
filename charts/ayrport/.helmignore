@@ -1,0 +1,15 @@
+# Patterns to ignore when building packages.
+.DS_Store
+.git/
+.gitignore
+*.swp
+*.bak
+*.tmp
+*.orig
+*~
+.idea/
+.vscode/
+# Values files and checks used by CI to render the chart in several configurations.
+ci/
+# Documentation only: the Job the processing worker creates.
+examples/

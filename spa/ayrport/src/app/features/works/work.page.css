@@ -1,0 +1,180 @@
+/* ─── A track: the whole page is its cover's colour, with the player in it ───────────────────────────────── */
+
+.title-picture:is([data-kind='track'] > *) {
+  aspect-ratio: 1;
+  height: auto;
+  max-height: none;
+}
+.track-line {
+  margin-top: 0.625rem;
+  font-size: 1.0625rem;
+  font-weight: 500;
+}
+.track-time {
+  --seek-rest: color-mix(in srgb, currentColor 18%, transparent);
+  margin-top: 0.5rem;
+}
+.track-time app-seek-bar {
+  --bar: 0.375rem;
+}
+.track-time p {
+  display: flex;
+  justify-content: space-between;
+  margin-top: -0.75rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.track-controls {
+  --size: 3.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  max-width: 26rem;
+  margin-top: 1.5rem;
+}
+.track-play {
+  --size: 5.5rem;
+}
+@media (max-width: 47.99rem) {
+  [data-kind='track'] {
+    gap: 1.5rem;
+  }
+  .title-picture:is([data-kind='track'] > *) {
+    flex: none;
+    border-radius: 0;
+  }
+  [data-kind='track'] .title-kind {
+    display: none;
+  }
+  .title-head[data-kind='track'] h1 {
+    font-size: clamp(2.25rem, 12.8vw, 3.75rem);
+  }
+  [data-kind='track'] .title-words {
+    flex: 1;
+  }
+  [data-kind='track'] .title-words > div:last-child {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+  }
+  .track-controls {
+    flex: 1;
+    width: 100%;
+    max-width: none;
+    padding-inline: 0.375rem;
+  }
+}
+
+/* ─── A graphic: it stands whole on its colour ───────────────────────────────────────────────────────────── */
+
+.stage {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+  padding: 2rem var(--gutter) 1.5rem 0;
+}
+.stage:fullscreen {
+  padding: 2vw;
+  background: #000;
+  color: #fff;
+}
+.frame {
+  flex: 1;
+  height: min(76dvh, 46rem);
+  overflow: auto;
+}
+.frame app-art-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.frame app-art-image.zoomed {
+  width: 200%;
+  height: 200%;
+}
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  font-weight: 600;
+}
+.tool {
+  min-height: 2.75rem;
+  padding-inline: 1rem;
+  border-radius: 999px;
+  font-weight: 600;
+}
+.tool:hover {
+  background: color-mix(in srgb, currentColor 14%, transparent);
+}
+.thumbnails {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 2rem;
+}
+.thumbnails button {
+  width: 5.5rem;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 0.5rem;
+}
+.thumbnails button[aria-current] {
+  outline: 3px solid var(--color-fg);
+  outline-offset: 2px;
+}
+.thumbnails app-art-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+@media (max-width: 47.99rem) {
+  .stage {
+    order: -1;
+    padding: 0;
+  }
+  .frame {
+    flex: none;
+    height: min(55dvh, 100vw);
+  }
+}
+
+/* ─── A poem ─────────────────────────────────────────────────────────────────────────────────────────────── */
+
+.reading {
+  display: grid;
+  gap: 3rem;
+  padding: 4rem var(--gutter) 1rem;
+  scroll-margin-top: var(--appbar);
+}
+.poem {
+  max-width: 34em;
+  font-size: calc(var(--size) * clamp(1.375rem, 2.2vw, 1.875rem));
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.45;
+  tab-size: 4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* The rest of a line that is too long for the screen hangs further in than the line, as in a printed book. */
+.line {
+  --hang: min(var(--indent) * 0.25em + 2em, 40vw);
+  padding-inline-start: var(--hang);
+  text-indent: calc(-1 * var(--hang));
+}
+.poem.lines {
+  max-width: none;
+  white-space: pre;
+  overflow-x: auto;
+  overflow-wrap: normal;
+}
+@media (max-width: 47.99rem) {
+  .reading {
+    padding-top: 2.5rem;
+  }
+}

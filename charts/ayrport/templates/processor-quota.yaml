@@ -1,0 +1,17 @@
+{{- if .Values.processor.enabled }}
+# Caps what processor Jobs can take from the cluster at once.
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: {{ include "ayrport.fullname" . }}-processor
+  namespace: {{ .Values.processor.serviceAccount.namespace }}
+  labels:
+    {{- include "ayrport.componentLabels" (dict "root" . "component" "processor") | nindent 4 }}
+spec:
+  hard:
+    count/jobs.batch: {{ .Values.processor.quota.activeJobs | quote }}
+    pods: {{ .Values.processor.quota.pods | quote }}
+    requests.cpu: {{ .Values.processor.quota.requestsCpu | quote }}
+    requests.memory: {{ .Values.processor.quota.requestsMemory | quote }}
+    limits.memory: {{ .Values.processor.quota.limitsMemory | quote }}
+{{- end }}

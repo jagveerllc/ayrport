@@ -1,0 +1,15 @@
+{
+  "id": "ayrport",
+  "features": [
+    "publish_games"
+  ],
+  "limits": [
+    "games",
+    "published_games",
+    "upload_bytes_mb",
+    "retained_bytes_mb",
+    "monthly_delivery_mb",
+    "members"
+  ],
+  "meters": []
+}

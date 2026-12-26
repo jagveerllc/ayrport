@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <base href="/" />
+    <script src="new-version.js"></script>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- The web server puts a public title's or collection's own title, text and picture here (page-head.conf). -->
+    <!--# block name="app_head" -->
+    <title>Games, stories and pictures · Ayrport</title>
+    <meta
+      name="description"
+      content="Your portal to any world you can imagine. Play a game, read a story or a poem, look at pictures, and publish your own."
+    />
+    <!--# endblock -->
+    <!--# include virtual="/_page_head/$page_head" stub="app_head" -->
+    <meta name="theme-color" content="#000000" />
+    <link rel="icon" href="favicon.ico" sizes="32x32" />
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <link rel="manifest" href="/api/manifest.webmanifest" />
+    <link
+      rel="preload"
+      href="fonts/golos-text-latin-wght-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+  </head>
+  <body>
+    <app-root></app-root>
+  </body>
+</html>

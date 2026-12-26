@@ -1,0 +1,59 @@
+# Not rendered by Helm. This is the Job the processing worker creates for one
+# upload (backend/Ayrport.Api/Storage/ProcessorJobs.cs), in the processor
+# namespace only; the chart's Role, quota and NetworkPolicies are written for
+# it. ${...} stands for one upload's values:
+#   UPLOAD_ID        the upload id, 32 hex digits
+#   NAMESPACE        processor.serviceAccount.namespace
+#   RELEASE          the Helm release name (Processing:InstanceName)
+#   PROCESSOR_SA     processor.serviceAccount.name (Processing:JobServiceAccount)
+#   PROCESSOR_IMAGE  processor.image, pinned by digest (Processing:Image)
+#   SOURCE_URL       a short-lived signed GET URL for this upload's ZIP only
+#   OUTPUT_URL       a short-lived signed PUT URL for this upload's validated.tar only
+# The Job gets no Kubernetes token, no application Secret and no service
+# identity: the two signed URLs are its only capabilities.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ayrport-${UPLOAD_ID}
+  namespace: ${NAMESPACE}
+  labels:
+    app.kubernetes.io/name: ayrport
+    app.kubernetes.io/instance: ${RELEASE}
+    app.kubernetes.io/component: processor
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 600
+  ttlSecondsAfterFinished: 300
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: ayrport
+        app.kubernetes.io/instance: ${RELEASE}
+        app.kubernetes.io/component: processor
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      serviceAccountName: ${PROCESSOR_SA}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: processor
+          image: ${PROCESSOR_IMAGE}
+          command: ["dotnet", "/app/Ayrport.Processor.dll"]
+          args: ["--remote", "${SOURCE_URL}", "${OUTPUT_URL}"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 250m, memory: 512Mi, ephemeral-storage: 1Gi}
+            limits: {cpu: "2", memory: 2Gi, ephemeral-storage: 3Gi}
+          volumeMounts:
+            - {name: scratch, mountPath: /tmp}
+      volumes:
+        - name: scratch
+          emptyDir: {sizeLimit: 2Gi}

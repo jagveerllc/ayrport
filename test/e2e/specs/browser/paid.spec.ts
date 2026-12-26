@@ -1,0 +1,135 @@
+// A title that has to be bought says what it is and what it costs, everywhere. Only the title itself stays closed.
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Page } from '@playwright/test';
+import { config, signedIn } from '../../lib/browser-app.ts';
+
+const kinds = ['game', 'story', 'poem', 'image', 'track'];
+const marketplace = 'https://accounts.example.test/marketplace?product=ayrport&resource=';
+const offer = (label: string, amount: number, kind = 'sale') => ({ label, kind, amount, currency: 'usd' });
+const maker = { id: 'ws_1', kind: 'team', handle: 'tide-works', displayName: 'Tide Works' };
+const details = {
+  description: 'Sail a paper boat through a harbour that remembers every wave.', color: '#0b3d5c', maker, tags: [], likes: 12,
+};
+const picture = {
+  id: 'cover', kind: 'cover', altText: 'A paper boat', public: true,
+  renditions: Object.fromEntries(['full', 'w640', 'w1280', 'preview'].map((name) =>
+    [name, { url: `/api/games/waves/media/cover/${name}`, width: 640, height: 360 }])),
+};
+const edition = {
+  author: 'Ada', language: 'en', direction: 'auto', tags: ['sea'], accessibility: [], allowDownload: false, coverIndex: 0,
+};
+const cover = { id: 'c1', altText: 'A lighthouse', previewUrl: '/api/works/prints/images/c1/preview', fullUrl: '/api/works/prints/images/c1/preview' };
+
+const games = [{
+  ...details, id: 'waves', slug: 'waves', kind: 'game', title: 'Waves', controls: 'Steer with the arrow keys.',
+  media: { gallery: [picture] },
+  purchase: { url: marketplace + 'waves', offers: [offer('Waves', 500), offer('Every game of ours', 200, 'monthly')] },
+}];
+const stories = [{
+  ...details, id: 'harbour', slug: 'harbour', kind: 'story', title: 'Harbour', media: { gallery: [picture] },
+  story: { author: 'Ada', language: 'en', minutes: 6, credits: '', narrated: true, accessibility: [] },
+  purchase: { url: marketplace + 'harbour', offers: [offer('Harbour', 300)] },
+}];
+const works = [
+  { ...details, id: 'tides', kind: 'poem', title: 'Tides', images: [], edition: { ...edition, excerpt: 'The sea\n  turns' },
+    purchase: { url: marketplace + 'tides', offers: [offer('Tides', 100)] } },
+  { ...details, id: 'prints', kind: 'image', title: 'Prints', images: [cover], fileCount: 6, edition,
+    purchase: { url: marketplace + 'prints', offers: [offer('Prints', 900)] } },
+  { ...details, id: 'song', kind: 'track', title: 'Low tide', images: [], clipUrl: '/api/works/song/audio/clip',
+    edition: { ...edition, durationSeconds: 185, clipDurationSeconds: 30 },
+    purchase: { url: marketplace + 'song', offers: [offer('Low tide', 150)] } },
+];
+
+/** What the page asked for, without the lists of titles. */
+async function open(page: Page): Promise<string[]> {
+  const asked: string[] = [];
+  await page.route('**/api/**', (route) => {
+    const { pathname } = new URL(route.request().url());
+    asked.push(`${route.request().method()} ${pathname}`);
+    if (pathname === '/api/config') return route.fulfill({ json: config({ kinds }) });
+    if (/\/(media|images)\//.test(pathname))
+      return route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 9"><path fill="#f2b705" d="M0 0h16v9H0z"/><path fill="#fff" d="m3 6 5-4 5 4z"/></svg>' });
+    if (pathname === '/api/games') return route.fulfill({ json: { items: games, nextCursor: null } });
+    if (pathname === '/api/stories') return route.fulfill({ json: { items: stories, nextCursor: null } });
+    if (pathname === '/api/works') return route.fulfill({ json: { nextCursor: null, items: [
+      ...games.map(({ media: _, ...game }) => ({ ...game, coverUrl: picture.renditions['w640'].url })),
+      ...works.map(({ images, edition, ...work }) =>
+        ({ ...work, author: edition.author, excerpt: 'excerpt' in edition ? edition.excerpt : null, coverUrl: images[0]?.previewUrl })),
+    ] } });
+    const title = [...games, ...stories, ...works].find(({ id }) => pathname.endsWith('/' + id));
+    if (title) return route.fulfill({ json: title });
+    if (/\/(comments|jams)$/.test(pathname)) return route.fulfill({ json: { items: [], nextCursor: null } });
+    if (pathname === '/api/explore/daily') return route.fulfill({ json: { day: '2026-12-22', challenge: null } });
+    return route.fulfill({ json: [] });
+  });
+  return asked;
+}
+
+async function passesAxe(page: Page) {
+  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa', 'best-practice']).analyze();
+  expect(violations.filter(({ impact }) => impact === 'serious' || impact === 'critical')).toEqual([]);
+}
+
+const pages = [
+  { path: '/games/waves', prices: ['Waves $5.00 before tax', 'Every game of ours $2.00 per month before tax'], shows: 'Steer with the arrow keys.' },
+  { path: '/stories/harbour', prices: ['$3.00 before tax'], shows: 'Language' },
+  { path: '/poetry/tides', prices: ['$1.00 before tax'], shows: 'The whole poem opens once you buy it.' },
+  { path: '/graphics/prints', prices: ['$9.00 before tax'], shows: '6 files' },
+  { path: '/music/song', prices: ['$1.50 before tax'], shows: '0:30' },
+];
+
+for (const { path, prices, shows } of pages) {
+  test(`${path} shows a guest what it costs, and a signed-in person where to buy it`, async ({ page, browser }) => {
+    const asked = await open(page);
+    await page.goto(path);
+    await expect(page.getByTestId('prices').getByRole('listitem')).toHaveText(prices);
+    await expect(page.getByText(shows).first()).toBeVisible();
+    await expect(page.getByText(details.description).first()).toBeAttached();
+    await expect(page.getByRole('button', { name: 'Sign in to buy' })).toBeVisible();
+    for (const opener of ['play', 'read', 'like', 'game-like', 'story-like'])
+      await expect(page.getByTestId(opener)).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Full screen' })).toHaveCount(0);
+    await passesAxe(page);
+    // Nothing that only a buyer may read is asked for.
+    expect(asked.filter((url) => /\/(comments|scores|achievements|gamelets|excerpts|cards|audio|launch)\b/.test(url))).toEqual([]);
+
+    const context = await browser.newContext({ viewport: { width: 320, height: 640 } });
+    const phone = await context.newPage();
+    await signedIn(phone);
+    await open(phone);
+    await phone.goto(path);
+    const buy = phone.getByRole('link', { name: 'Buy', exact: true });
+    await expect(buy).toBeVisible();
+    const link = new URL((await buy.getAttribute('href'))!);
+    expect(link.origin + link.pathname).toBe('https://accounts.example.test/marketplace');
+    expect(link.searchParams.get('resource')).toBe(path.split('/')[2]);
+    expect(link.searchParams.get('return')).toContain(path);
+    expect(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await passesAxe(phone);
+    await context.close();
+  });
+}
+
+test('lists say what each title costs, and an address that opens one leads to its page', async ({ page }) => {
+  const asked = await open(page);
+  await page.goto('/games');
+  await expect(page.locator('app-game-tile').filter({ hasText: 'Waves' })).toContainText('$5.00');
+  await page.goto('/works');
+  for (const price of ['$5.00', '$1.00', '$9.00', '$1.50'])
+    await expect(page.getByText(price, { exact: true })).toBeVisible();
+  await passesAxe(page);
+  await page.goto('/games/waves/play');
+  await expect(page).toHaveURL('/games/waves');
+  await page.goto('/stories/harbour/read');
+  await expect(page).toHaveURL('/stories/harbour');
+  await expect(page.getByTestId('prices')).toBeVisible();
+  expect(asked.some((url) => url.endsWith('/launch'))).toBe(false);
+});
+
+test('the sample of a track plays in place of the track', async ({ page }) => {
+  await open(page);
+  const sample = page.waitForRequest('**/api/works/song/audio/clip**');
+  await page.goto('/music/song');
+  await page.getByTestId('listen').click();
+  await sample;
+});

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rocket Run — Ayrport web demo</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="ayrport.v2.js"></script>
+  <script type="module" src="game.mjs"></script>
+</head>
+<body>
+  <main>
+    <h1>Rocket Run</h1>
+    <p>Catch the rocket ten times. Click, tap, or focus it and press Space.</p>
+    <p id="score" role="status">Launches: 0 / 10</p>
+    <div id="space"><button id="rocket" aria-label="Catch the rocket">🚀</button></div>
+    <button id="restart">Start again</button>
+    <section aria-label="Ayrport services" class="services">
+      <h2>Ayrport services</h2>
+      <p id="service-status" role="status">Connecting to Ayrport…</p>
+      <div class="actions"><button id="save">Save progress</button><button id="load">Load progress</button><button id="submit-score">Submit score</button><button id="leaderboard">Leaderboard</button></div>
+      <pre id="scores"></pre>
+      <h3>Multiplayer room</h3>
+      <p>Create a room and invite a friend, or share its ID with another signed-in player of this game. Use separate accounts to test two players.</p>
+      <label for="room">Room ID</label><input id="room" autocomplete="off" />
+      <div class="actions"><button id="create-room">Create room</button><button id="invite">Invite a friend</button><button id="join-room">Join</button><button id="read-room">Read moves</button><button id="send-move">Send a turn</button><button id="connect">Connect live</button><button id="leave">Leave</button></div>
+      <pre id="events" role="log"></pre>
+    </section>
+    <p class="note">A plain JavaScript game. No engine, downloads, or account required.</p>
+  </main>
+</body>
+</html>

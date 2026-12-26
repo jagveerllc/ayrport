@@ -1,0 +1,630 @@
+<section class="page wrap-anywhere">
+  <a class="back" [appBack]="studioLink()">Creator studio</a>
+  @if (work(); as current) {
+    <header class="flex flex-wrap items-start justify-between gap-4">
+      <div>
+        <p class="eyebrow">
+          {{ name(current.kind) }} ·
+          {{ current.isHidden ? 'Hidden' : current.isPublished ? 'Published' : 'Draft' }}
+        </p>
+        <h1 class="page-title page-title-small mt-1">{{ current.title }}</h1>
+      </div>
+      @if (current.isPublished) {
+        <a class="btn btn-secondary" [routerLink]="[previewPath[current.kind], current.id]"
+          >Open published work</a
+        >
+      }
+    </header>
+  }
+  <div class="sticky top-0 z-10 mt-4" aria-live="polite">
+    @if (error()) {
+      <p class="card text-danger-fg" role="alert">{{ error() }}</p>
+    }
+    @if (busy() || notice()) {
+      <p class="card text-fg" role="status">{{ busy() || notice() }}</p>
+    }
+  </div>
+  @if (work(); as item) {
+    @if (item.isHidden) {
+      <app-hidden-notice class="mt-6">
+        Nobody can open this work, and it can’t change. If it is shown again, it is as you left it.
+      </app-hidden-notice>
+    } @else {
+      <div class="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(18rem,1fr)]">
+        <div class="grid min-w-0 gap-6">
+          @if (canWrite()) {
+            <fieldset class="card grid min-w-0 gap-5" [disabled]="!!busy()">
+              <h2 class="section-title">Prepare an edition</h2>
+              <p class="text-sm text-fg-2">
+                Save a private edition, check it on your device, then choose which edition to
+                publish.
+              </p>
+              @if (item.kind === 'poem') {
+                <label class="block"
+                  >Poem
+                  <textarea
+                    class="textarea mt-2 w-full font-serif leading-loose"
+                    rows="14"
+                    maxlength="65536"
+                    [dir]="edition.direction"
+                    [(ngModel)]="edition.text"
+                    placeholder="Paste or write your poem"
+                  ></textarea>
+                </label>
+                <div class="text-xs text-fg-3">
+                  Up to 64 KiB of plain text. Line breaks and indentation are preserved.
+                </div>
+                <label
+                  >Writing direction
+                  <select class="input mt-2" [(ngModel)]="edition.direction">
+                    <option value="auto">Automatic</option>
+                    <option value="ltr">Left to right</option>
+                    <option value="rtl">Right to left</option>
+                  </select>
+                </label>
+                <label
+                  >Excerpt for discovery (optional)
+                  <textarea
+                    class="textarea mt-2"
+                    rows="3"
+                    maxlength="1000"
+                    [dir]="edition.direction"
+                    [(ngModel)]="edition.excerpt"
+                    placeholder="Paste a passage exactly as it appears above"
+                  ></textarea>
+                </label>
+                @if (edition.text) {
+                  <details class="box p-4">
+                    <summary class="cursor-pointer text-sm font-medium">
+                      Phone layout preview
+                    </summary>
+                    <p
+                      class="mx-auto mt-4 max-w-80 font-serif text-lg leading-loose whitespace-pre-wrap wrap-anywhere"
+                      [dir]="edition.direction"
+                      [textContent]="edition.text"
+                    ></p>
+                  </details>
+                }
+              }
+              @if (item.kind === 'track') {
+                <div>
+                  <label class="block"
+                    >Recording
+                    <input
+                      #recording
+                      type="file"
+                      accept=".mp3,.wav,audio/mpeg,audio/wav"
+                      (change)="audioFile = recording.files?.item(0) ?? null"
+                      class="mt-2 block w-full text-sm"
+                    />
+                  </label>
+                  <p class="mt-2 text-xs text-fg-3">
+                    One MP3 or PCM WAV, up to 15 minutes and 96 MiB.
+                  </p>
+                  @if (audioFile) {
+                    <label class="mt-3 block"
+                      ><input type="checkbox" [(ngModel)]="addClip" /> Prepare an excerpt from this
+                      upload</label
+                    >
+                    @if (addClip) {
+                      <div class="mt-3 grid gap-3 sm:grid-cols-2">
+                        <label
+                          >Start (seconds)<input
+                            type="number"
+                            class="input mt-1"
+                            min="0"
+                            max="895"
+                            step="1"
+                            [(ngModel)]="startSeconds"
+                        /></label>
+                        <label
+                          >Length (5–30 seconds)<input
+                            type="number"
+                            class="input mt-1"
+                            min="5"
+                            max="30"
+                            step="1"
+                            [(ngModel)]="durationSeconds"
+                        /></label>
+                      </div>
+                    }
+                  }
+                  <button
+                    class="btn btn-secondary mt-3"
+                    type="button"
+                    [disabled]="!audioFile"
+                    (click)="uploadAudio(recording)"
+                  >
+                    Upload recording
+                  </button>
+                  @if (edition.audioId) {
+                    <p class="mt-2 text-sm text-success-fg">Recording ready</p>
+                    @if (edition.clipAudioId) {
+                      <p class="text-sm">
+                        Excerpt included. Check it in the private preview before publication.
+                      </p>
+                      <button class="link" type="button" (click)="edition.clipAudioId = null">
+                        Remove excerpt
+                      </button>
+                    }
+                  }
+                </div>
+                <label
+                  >Lyrics or transcript
+                  <textarea
+                    class="textarea mt-2"
+                    rows="6"
+                    maxlength="32000"
+                    [(ngModel)]="edition.lyrics"
+                  ></textarea>
+                </label>
+              }
+              @if (item.kind !== 'poem') {
+                <div class="grid min-w-0 gap-4">
+                  <label class="font-medium">
+                    {{ item.kind === 'track' ? 'Cover (optional)' : 'Add graphics' }}
+                    <input
+                      #picture
+                      type="file"
+                      class="mt-2 block w-full text-sm"
+                      [multiple]="item.kind === 'image'"
+                      [accept]="
+                        item.kind === 'image'
+                          ? 'image/png,image/jpeg,image/webp,image/svg+xml,.svg'
+                          : 'image/png,image/jpeg,image/webp'
+                      "
+                      [disabled]="uploadSlots <= pending.length"
+                      (change)="selectFiles(picture)"
+                      aria-describedby="file-help"
+                    />
+                  </label>
+                  <div id="file-help" class="text-xs leading-relaxed text-fg-3">
+                    @if (item.kind === 'image') {
+                      <p>
+                        {{ edition.mediaIds.length }} of {{ limits.maxGalleryImages }} files in this
+                        edition. Mix stills and animated SVGs. Select several at once, then choose a
+                        cover and arrange the order.
+                      </p>
+                      @if (uploadSlots < slots) {
+                        <p>
+                          Up to {{ 2 * limits.maxGalleryImages }} files per post, including earlier
+                          editions. You can add {{ uploadSlots }} more to this edition or reuse
+                          existing artwork below.
+                        </p>
+                      }
+                      <p>
+                        Self-contained SVGs up to {{ maxSvgKiB }} KiB can use animate and
+                        animateTransform. Leave out scripts, stylesheets and external links.
+                      </p>
+                    }
+                    <p>PNG, JPEG or WebP up to {{ limits.maxBytes / 1048576 }} MiB per file.</p>
+                  </div>
+                  @for (entry of pending; track entry) {
+                    <fieldset class="grid min-w-0 gap-3 box p-3">
+                      <legend class="px-1 text-sm font-medium">{{ entry.file.name }}</legend>
+                      <label
+                        >Alternative text
+                        <input
+                          class="input mt-1"
+                          [maxlength]="limits.maxAltText"
+                          [(ngModel)]="entry.alt"
+                          required
+                          placeholder="Describe the artwork and any movement"
+                        />
+                      </label>
+                      <label
+                        >Caption (optional)
+                        <input
+                          class="input mt-1"
+                          [maxlength]="limits.maxCaption"
+                          [(ngModel)]="entry.caption"
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        class="link justify-self-start text-sm"
+                        (click)="pending.splice($index, 1)"
+                      >
+                        Remove file
+                      </button>
+                    </fieldset>
+                  }
+                  @if (pending.length) {
+                    <button
+                      type="button"
+                      class="btn btn-secondary justify-self-start"
+                      [disabled]="!canUpload()"
+                      (click)="uploadGraphics()"
+                    >
+                      {{ item.kind === 'track' ? 'Upload cover' : 'Upload graphics' }}
+                    </button>
+                  }
+                  @for (id of edition.mediaIds; track id; let index = $index) {
+                    @if (image(id); as asset) {
+                      <article class="box p-3">
+                        @if (asset.image; as art) {
+                          <img
+                            class="mx-auto max-h-64 max-w-full object-contain"
+                            [appMediaSrc]="art.renditions.preview?.url ?? art.renditions.full.url"
+                            [alt]="asset.altText"
+                          />
+                        }
+                        @if (asset.image?.renditions?.full?.mediaType === 'image/svg+xml') {
+                          <p class="eyebrow mt-3">
+                            {{ asset.image?.renditions?.full?.animated ? 'Animated SVG' : 'SVG' }}
+                          </p>
+                        }
+                        <p class="mt-3 text-sm">{{ asset.altText }}</p>
+                        @if (asset.caption) {
+                          <p class="text-sm text-fg-2">{{ asset.caption }}</p>
+                        }
+                        <div class="mt-3 flex flex-wrap gap-2">
+                          @if (item.kind === 'image') {
+                            <button
+                              class="btn btn-secondary"
+                              type="button"
+                              [disabled]="index === 0"
+                              (click)="move(index, -1)"
+                            >
+                              Earlier
+                            </button>
+                            <button
+                              class="btn btn-secondary"
+                              type="button"
+                              [disabled]="index === edition.mediaIds.length - 1"
+                              (click)="move(index, 1)"
+                            >
+                              Later
+                            </button>
+                            <button
+                              class="btn btn-secondary"
+                              type="button"
+                              [attr.aria-pressed]="edition.coverIndex === index"
+                              (click)="edition.coverIndex = index"
+                            >
+                              {{ edition.coverIndex === index ? 'Cover' : 'Set as cover' }}
+                            </button>
+                          }
+                          <button type="button" class="btn btn-ghost" (click)="move(index, 0)">
+                            Remove from edition
+                          </button>
+                        </div>
+                      </article>
+                    }
+                  }
+                  @for (asset of media(); track asset.id) {
+                    @if (!edition.mediaIds.includes(asset.id) && asset.status === 'Ready') {
+                      <div class="flex flex-wrap items-center justify-between gap-3">
+                        <button
+                          type="button"
+                          class="link text-left text-sm"
+                          [disabled]="item.kind === 'image' && slots <= pending.length"
+                          (click)="addImage(asset.id)"
+                        >
+                          Use existing artwork · {{ asset.altText }}
+                        </button>
+                        @if (item.kind === 'image') {
+                          <button
+                            type="button"
+                            class="link text-sm"
+                            (click)="confirmDelete.set(asset)"
+                            [attr.aria-label]="'Delete unused file · ' + asset.altText"
+                          >
+                            Delete unused file
+                          </button>
+                        }
+                      </div>
+                    }
+                  }
+                  @if (item.kind === 'image') {
+                    <label
+                      ><input type="checkbox" [(ngModel)]="edition.allowDownload" /> Offer full-size
+                      SVG or WebP downloads</label
+                    >
+                    <p class="text-xs text-fg-3">
+                      Visitors can still save artwork shown on their device.
+                    </p>
+                  }
+                </div>
+              }
+              <div class="grid gap-4 sm:grid-cols-[1fr_8rem]">
+                <label
+                  >Public byline<input
+                    class="input mt-2"
+                    required
+                    maxlength="160"
+                    [(ngModel)]="edition.author"
+                    placeholder="Name or pseudonym"
+                /></label>
+                <label
+                  >Language<input
+                    class="input mt-2"
+                    required
+                    maxlength="35"
+                    [(ngModel)]="edition.language"
+                    placeholder="en"
+                /></label>
+              </div>
+              <label
+                >Content notes
+                <input
+                  class="input mt-2"
+                  maxlength="500"
+                  [(ngModel)]="edition.contentNotes"
+                  placeholder="Any advisories for your audience?"
+                />
+                <span class="mt-1 block text-xs text-fg-3"
+                  >This edition must be suitable for a general audience.</span
+                >
+              </label>
+              <details>
+                <summary class="cursor-pointer font-medium">Credits, rights and discovery</summary>
+                <div class="mt-4 grid gap-4">
+                  <label
+                    >Credits<textarea
+                      class="textarea mt-2"
+                      maxlength="2000"
+                      [(ngModel)]="edition.credits"
+                    ></textarea>
+                  </label>
+                  <label
+                    >License<input class="input mt-2" maxlength="250" [(ngModel)]="edition.license"
+                  /></label>
+                  <label
+                    >Tags, separated by commas<input class="input mt-2" [(ngModel)]="tags"
+                  /></label>
+                  <label
+                    >Accessibility features, separated by commas<input
+                      class="input mt-2"
+                      [(ngModel)]="access"
+                  /></label>
+                  <label
+                    >How it was made<textarea
+                      class="textarea mt-2"
+                      rows="4"
+                      maxlength="4000"
+                      [(ngModel)]="edition.process"
+                      placeholder="Tools, models or methods you want to share"
+                    ></textarea>
+                  </label>
+                  <p class="text-xs text-fg-3">
+                    These details will be visible to your audience. Keep private permissions and
+                    source records elsewhere.
+                  </p>
+                </div>
+              </details>
+              <button
+                type="button"
+                class="btn btn-primary"
+                [disabled]="
+                  !edition.author.trim() ||
+                  !edition.language.trim() ||
+                  (item.kind === 'poem' && !edition.text?.trim()) ||
+                  (item.kind === 'track' && !edition.audioId) ||
+                  (item.kind === 'image' && !edition.mediaIds.length) ||
+                  !!pending.length ||
+                  !!audioFile
+                "
+                (click)="saveEdition()"
+              >
+                Save new edition
+              </button>
+            </fieldset>
+          }
+          <div class="card grid gap-4">
+            <h2 class="section-title">Editions</h2>
+            @for (version of releases(); track version.id) {
+              <article class="border-t border-line pt-3">
+                <p>
+                  {{ version.createdAt | regionDate: 'dateTime' }}
+                  {{ version.id === item.activeReleaseId ? ' · Active' : '' }}
+                  {{ version.id === selectedRelease ? ' · In editor' : '' }}
+                </p>
+                <div class="mt-3 flex flex-wrap gap-2">
+                  <a
+                    class="btn btn-secondary"
+                    target="_blank"
+                    rel="noopener"
+                    [routerLink]="[previewPath[item.kind], item.id]"
+                    [queryParams]="{ preview: true, releaseId: version.id }"
+                    >Private preview ↗</a
+                  >
+                  @if (canWrite()) {
+                    <button
+                      type="button"
+                      class="btn btn-secondary"
+                      [disabled]="!!busy() || hasEdits()"
+                      (click)="loadEdition(version.id)"
+                    >
+                      Open in editor
+                    </button>
+                    @if (version.id !== item.activeReleaseId) {
+                      <button
+                        type="button"
+                        class="btn btn-secondary"
+                        [disabled]="!!busy() || hasEdits()"
+                        (click)="activate(version.id)"
+                      >
+                        {{ item.isPublished ? 'Switch live edition' : 'Make active' }}
+                      </button>
+                      @if (item.kind === 'image' && version.id !== selectedRelease) {
+                        <button
+                          type="button"
+                          class="btn btn-ghost text-danger"
+                          [disabled]="!!busy() || hasEdits()"
+                          (click)="confirmEditionRemoval.set(version)"
+                        >
+                          Delete inactive edition
+                        </button>
+                      }
+                    }
+                  }
+                </div>
+              </article>
+            } @empty {
+              <p class="text-sm text-fg-3">Save an edition to create a private preview.</p>
+            }
+          </div>
+        </div>
+        <aside class="grid min-w-0 gap-6">
+          <fieldset class="card grid min-w-0 gap-4" [disabled]="!!busy() || !canWrite()">
+            <h2 class="section-title">Listing and audience</h2>
+            <label>Title<input class="input mt-2" maxlength="200" [(ngModel)]="title" /></label>
+            <label
+              >Description<textarea
+                class="textarea mt-2"
+                rows="4"
+                maxlength="2000"
+                [(ngModel)]="description"
+              ></textarea>
+            </label>
+            <label
+              >Support link (optional)<input
+                class="input mt-2"
+                type="url"
+                maxlength="500"
+                placeholder="https://ko-fi.com/your-name"
+                aria-describedby="support-url-help"
+                [(ngModel)]="supportUrl"
+              />
+            </label>
+            <p id="support-url-help" class="text-sm text-fg-3">
+              Your own page for tips or a shop. The work's page links to it and names the site.
+            </p>
+            <app-studio-color [base]="base" [title]="title" [(color)]="color" />
+            <app-studio-labels [kind]="item.kind" [(labels)]="labels" />
+            <label
+              >Who can open this work?
+              <select class="input mt-2" [(ngModel)]="audience">
+                <option value="Private">Private draft</option>
+                <option value="People">Invited people</option>
+                @if (workspace?.kind === 'Team') {
+                  <option value="Team">Team</option>
+                }
+                <option value="Unlisted">Anyone with the link, not listed</option>
+                <option value="Public">Everyone</option>
+              </select>
+            </label>
+            @if (item.isPublished) {
+              <p class="text-sm text-fg-2">
+                Saving can change the live listing and access immediately. Returning to private, or
+                opening it to more people, takes the work offline.
+              </p>
+            }
+            @if (conflict()) {
+              <div class="notice notice-info flex-col" role="alert">
+                <p><strong>This work changed.</strong> Your edits are still here.</p>
+                <p>
+                  {{ item.title }} · {{ item.isPublished ? 'Published' : 'Draft' }} ·
+                  {{ item.audience }}
+                </p>
+                <p>
+                  Keep your edited fields or discard them. Both options use the latest audience.
+                  Check who can open the work before saving.
+                </p>
+                <div class="flex flex-wrap gap-2">
+                  <button type="button" class="btn btn-secondary" (click)="keepEdits()">
+                    Keep my edits
+                  </button>
+                  <button type="button" class="btn btn-ghost" (click)="discardEdits()">
+                    Discard my edits
+                  </button>
+                </div>
+              </div>
+            }
+            <button
+              type="button"
+              class="btn btn-secondary"
+              [disabled]="!title.trim() || !listingChanged() || !!conflict()"
+              (click)="saveListing()"
+            >
+              Save listing
+            </button>
+          </fieldset>
+          <div class="card grid gap-4">
+            <h2 class="section-title">Publication</h2>
+            @if (item.isPublished) {
+              <button
+                class="btn btn-secondary"
+                type="button"
+                (click)="publish(false)"
+                [disabled]="!!busy()"
+              >
+                Withdraw work
+              </button>
+            } @else {
+              @if (item.audience === 'Private') {
+                <p class="text-sm text-fg-2">
+                  Choose an audience and save your listing before publishing.
+                </p>
+              }
+              @if (
+                item.activeReleaseId && selectedRelease && selectedRelease !== item.activeReleaseId
+              ) {
+                <p class="text-sm text-fg-2">
+                  Your open edition differs from the active one. Choose an edition before
+                  publishing.
+                </p>
+              }
+              <button
+                class="btn btn-primary"
+                type="button"
+                (click)="publish(true)"
+                [disabled]="
+                  !!busy() ||
+                  hasEdits() ||
+                  !canWrite() ||
+                  item.audience === 'Private' ||
+                  !item.activeReleaseId ||
+                  selectedRelease !== item.activeReleaseId
+                "
+              >
+                Publish active edition
+              </button>
+            }
+          </div>
+          @if (item.audience === 'People') {
+            <app-studio-people [base]="base" [game]="item" [canEdit]="canWrite()" />
+          }
+          @if (workspaces.canManage()) {
+            <app-studio-delete-game
+              [base]="base"
+              [slug]="item.slug"
+              [native]="true"
+              (deleted)="leave()"
+            />
+          }
+        </aside>
+      </div>
+    }
+  }
+</section>
+@if (confirmDelete(); as asset) {
+  <app-confirm-dialog
+    title="Delete this file?"
+    [message]="
+      'This permanently deletes “' +
+      asset.altText +
+      '”. Files used by a saved edition are protected.'
+    "
+    confirmLabel="Delete file"
+    [busy]="!!busy()"
+    (confirmed)="deleteUnused(asset)"
+    (cancelled)="confirmDelete.set(null)"
+  />
+}
+
+@if (confirmEditionRemoval(); as version) {
+  <app-confirm-dialog
+    title="Delete inactive edition?"
+    [message]="
+      'Permanently remove the edition saved on ' +
+      (version.createdAt | regionDate: 'dateTime') +
+      '? This leaves the active edition and all files in place.'
+    "
+    confirmLabel="Delete edition"
+    [busy]="!!busy()"
+    (confirmed)="removeInactiveEdition(version)"
+    (cancelled)="confirmEditionRemoval.set(null)"
+  />
+}
