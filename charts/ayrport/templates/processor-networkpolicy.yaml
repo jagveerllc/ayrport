@@ -1,8 +1,9 @@
 {{- if .Values.processor.enabled }}
 # Rendered whenever the processor is on, whatever networkPolicy.enabled says.
-# A processor Job accepts no traffic and reaches only DNS and public HTTPS
-# (its two signed URLs): no metadata server, private or link-local ranges,
-# pods, Services, the database or the API. A default-deny policy for the
+# A processor Job accepts no traffic. It reaches only the storage of its two
+# signed URLs (processor.storageAddresses) or, without those, DNS and public
+# HTTPS: no metadata server, private or link-local ranges, pods, Services, the
+# database or the API. A default-deny policy for the
 # whole processor namespace is a good addition.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -21,6 +22,16 @@ spec:
     - Egress
   ingress: []
   egress:
+    {{- with .Values.processor.storageAddresses }}
+    - to:
+        {{- range . }}
+        - ipBlock:
+            cidr: {{ . }}/32
+        {{- end }}
+      ports:
+        - protocol: TCP
+          port: 443
+    {{- else }}
     - ports:
         - protocol: UDP
           port: 53
@@ -43,4 +54,5 @@ spec:
       ports:
         - protocol: TCP
           port: 443
+    {{- end }}
 {{- end }}

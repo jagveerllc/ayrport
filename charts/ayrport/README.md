@@ -116,7 +116,7 @@ Both buckets stay private. The API's and the processing worker's identities
 `processingWorker.serviceAccount.annotations`) need read and write access to
 them. The chart renders the worker's Role (Jobs in the processor namespace,
 nothing else), a ResourceQuota and the processor's NetworkPolicy (public HTTPS
-and DNS only). [examples/processor-job.yaml](examples/processor-job.yaml)
+and DNS only, or only the addresses in `processor.storageAddresses`). [examples/processor-job.yaml](examples/processor-job.yaml)
 shows the Job the worker creates.
 
 ## Story publishing

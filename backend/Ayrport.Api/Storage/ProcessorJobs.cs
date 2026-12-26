@@ -29,6 +29,7 @@ public sealed class ProcessorJobs : IDisposable
     private readonly string jobServiceAccount;
     private readonly string? runtimeClassName;
     private readonly string instanceName;
+    private readonly IReadOnlyList<string> storageAddresses;
     private readonly ILogger logger;
     private bool full;
 
@@ -57,6 +58,7 @@ public sealed class ProcessorJobs : IDisposable
         runtimeClassName = string.IsNullOrEmpty(options.RuntimeClassName) ? null : options.RuntimeClassName;
         instanceName = options.InstanceName is { Length: > 0 } instance ? instance :
             throw new InvalidOperationException("Processing:InstanceName is required.");
+        storageAddresses = options.StorageAddresses;
         this.token = token;
         this.logger = logger;
         client = new HttpClient(handler) { BaseAddress = apiServer, Timeout = TimeSpan.FromSeconds(15) };
@@ -195,6 +197,9 @@ public sealed class ProcessorJobs : IDisposable
                         restartPolicy = "Never", automountServiceAccountToken = false,
                         enableServiceLinks = false,
                         serviceAccountName = jobServiceAccount, runtimeClassName,
+                        // The host of the signed URLs, the only one the processor opens (RemotePackageProcessor).
+                        hostAliases = storageAddresses.Count == 0 ? null : storageAddresses
+                            .Select(ip => new { ip, hostnames = new[] { "storage.googleapis.com" } }).ToArray(),
                         securityContext = new { runAsNonRoot = true, runAsUser = 10001L,
                             runAsGroup = 10001L, seccompProfile = new { type = "RuntimeDefault" } },
                         containers = new[]

@@ -463,6 +463,11 @@ processor:
     namespace: ""
     # Defaults to <fullname>-processor.
     name: ""
+  # The IPv4 addresses of Cloud Storage, when the Jobs shall reach nothing else:
+  # no other address and no DNS. On Google Cloud, those of
+  # private.googleapis.com (199.36.153.8 to 199.36.153.11), which subnets with
+  # Private Google Access and a route to them reach. Empty: DNS and public HTTPS.
+  storageAddresses: []
   quota:
     # Processor Jobs at once, finished ones included until they're deleted:
     # the worker deletes each when its result is recorded, and Kubernetes 5

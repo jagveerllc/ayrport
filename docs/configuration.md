@@ -118,6 +118,7 @@ processor decodes them and trusted code checks its WebP output
 | `Processing:InstanceName` | | `Processing__InstanceName` | the release name | The Jobs' `app.kubernetes.io/instance` label, which the chart's processor NetworkPolicy selects |
 | `Processing:RuntimeClassName` | empty | `Processing__RuntimeClassName` | `config.processing.runtimeClassName` | Optional Kubernetes RuntimeClass for untrusted processor Jobs. Set e.g. `gvisor` where installed. An empty value uses the cluster default |
 | `Processing:JobServiceAccount` | `ayrport-processor` | `Processing__JobServiceAccount` | `processor.serviceAccount.name` (default `<fullname>-processor`) | The Jobs' ServiceAccount: no token, no identity |
+| `Processing:StorageAddresses` | empty | `Processing__StorageAddresses__0`, … | `processor.storageAddresses` | The IP addresses at which a Job finds `storage.googleapis.com`. With these it needs no DNS, and the chart's NetworkPolicy lets it reach nothing else. Empty: DNS and public HTTPS |
 | `Processing:ProcessorPath` | the packaged processor | `Processing__ProcessorPath` | | `local` only: the processor assembly to run |
 
 ## Retention

@@ -364,7 +364,11 @@ Uploaded ZIPs are never unpacked by the API.
 
 The chart renders the worker's Role (Jobs in the processor namespace, nothing
 else), a ResourceQuota (`processor.quota`) and the processor's NetworkPolicy:
-DNS and public HTTPS only, no private, link-local or metadata addresses. For
+DNS and public HTTPS only, no private, link-local or metadata addresses. To let
+a Job reach nothing but Cloud Storage, not even DNS, set
+`processor.storageAddresses`: on Google Cloud, `199.36.153.8` to
+`199.36.153.11`, which a subnet with Private Google Access reaches. Try an
+upload after you set it. For
 each upload the worker creates a Job with signed URLs for that upload's ZIP
 and its output only ([example](../charts/ayrport/examples/processor-job.yaml));
 the Job has no token, Secret or identity, a read-only root filesystem, and

@@ -1151,6 +1151,15 @@
             }
           }
         },
+        "storageAddresses": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "string",
+            "pattern": "^([0-9]{1,3}\\.){3}[0-9]{1,3}$"
+          },
+          "description": "The IPv4 addresses of Cloud Storage, when processor Jobs shall reach nothing else."
+        },
         "quota": {
           "type": "object",
           "additionalProperties": false,
