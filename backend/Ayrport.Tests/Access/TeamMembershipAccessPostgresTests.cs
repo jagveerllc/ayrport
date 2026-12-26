@@ -98,6 +98,33 @@ public sealed class TeamMembershipAccessPostgresTests
         ownerSocket.Abort();
     }
 
+    /// <summary>A browser can't send a token with a WebSocket, so to the server nobody is signed in there.</summary>
+    [PostgresFact]
+    public async Task Players_of_a_private_instance_meet_in_a_room()
+    {
+        await using var fixture = await GameFixture.CreateAsync(publicAccess: false);
+        var (owner, member, game) = (fixture.Owner, fixture.Member, fixture.Game);
+        var nobody = fixture.Nobody();
+        var room = (await (await ServiceAsync(owner, game, "createRoom", new { })).Content
+            .ReadFromJsonAsync<JsonElement>()).GetProperty("roomId").GetGuid();
+        Assert.Equal(HttpStatusCode.OK, (await ServiceAsync(member, game, "joinRoom", new { roomId = room })).StatusCode);
+
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using var ownerSocket = await fixture.ConnectAsync(nobody, owner, room, deadline.Token);
+        using var memberSocket = await fixture.ConnectAsync(nobody, member, room, deadline.Token);
+        await SendEventAsync(ownerSocket, 1, deadline.Token);
+        Assert.Contains("\"n\":1", await ReadAsync(memberSocket, deadline.Token));
+
+        // Only that route is open, and what isn't a socket learns nothing there.
+        using var anonymous = nobody.CreateClient();
+        Assert.Equal(HttpStatusCode.NotFound, (await anonymous.GetAsync($"/api/games/{game}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await ServiceAsync(anonymous, game, "socketTicket", new { roomId = room })).StatusCode);
+        foreach (var id in new[] { game, Guid.NewGuid() })
+            Assert.Equal(HttpStatusCode.BadRequest, (await anonymous.GetAsync($"/api/games/{id}/rooms/{room}/socket")).StatusCode);
+        ownerSocket.Abort();
+        memberSocket.Abort();
+    }
+
     [PostgresFact]
     public async Task A_Viewer_plays_and_a_deleted_team_ends_access_for_its_Owner()
     {
@@ -207,7 +234,10 @@ public sealed class TeamMembershipAccessPostgresTests
         public string Team { get; private set; } = null!;
         public Guid Game { get; } = Guid.NewGuid();
 
-        public static async Task<GameFixture> CreateAsync()
+        /// <summary>A host where every request is anonymous.</summary>
+        public WebApplicationFactory<Program> Nobody() => people.Host(null!);
+
+        public static async Task<GameFixture> CreateAsync(bool publicAccess = true)
         {
             var scratch = Path.Combine(Path.GetTempPath(), "ayrport-team-access-" + Guid.NewGuid().ToString("N"));
             TeamPeople? people = null;
@@ -222,7 +252,7 @@ public sealed class TeamMembershipAccessPostgresTests
                         {
                             ["ConnectionStrings:Database"] = connection, ["Database:Migrate"] = "skip",
                             ["Storage:Mode"] = "local", ["Storage:Root"] = scratch,
-                            ["Processing:Mode"] = "disabled",
+                            ["Processing:Mode"] = "disabled", ["Features:publicAccess"] = publicAccess ? "true" : "false",
                             ["GameDelivery:RootDomain"] = "localhost", ["GameDelivery:Enabled"] = "true",
                             ["GameDelivery:Scheme"] = "http", ["GameDelivery:Port"] = "80",
                             ["GameDelivery:AppOrigin"] = "http://localhost"

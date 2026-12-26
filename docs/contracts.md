@@ -734,8 +734,9 @@ launches (an anonymous launch's for its address), before the access recheck: a b
 (five launches of the largest package), then 50 a second (five launches at the per-launch
 rate), and 429 beyond that. A
 ticket redemption (`/__session`) counts for its launch's player (30 a minute; an anonymous
-launch's for its address), under a guard of 300 a minute per address. Game
-hosts reject app `/api` and `/health` routes and service workers. The game's response CSP names
+launch's for its address), under a guard of 300 a minute per address. On a game
+host only the launch, its session and the game's files exist: the app's own routes, such as `/api`,
+`/health`, `/robots.txt` and `/sitemap.xml`, answer 404 there. Service workers are refused. The game's response CSP names
 the app origin as the only frame ancestor. By default it uses `connect-src 'self' blob: data:`:
 a game may fetch its own files and memory, and nothing else.
 

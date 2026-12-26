@@ -10,6 +10,7 @@ using Ayrport.Api.Auth;
 using Ayrport.Api.Delivery;
 using Ayrport.Api.GameServices;
 using Ayrport.Api.Startup;
+using Ayrport.Api.Workspaces;
 using Ayrport.Application.GameServices;
 using Ayrport.Application.Common;
 
@@ -74,6 +75,6 @@ public static class GameServicesEndpoints
             }
             catch (Exception error) when (error is OperationCanceledException or WebSocketException or GameServiceException)
             { socket.Abort(); }
-        }).LimitSocketConnects();
+        }).LimitSocketConnects().WithMetadata(new PrivateInstanceMiddleware.TicketAdmits());
     }
 }

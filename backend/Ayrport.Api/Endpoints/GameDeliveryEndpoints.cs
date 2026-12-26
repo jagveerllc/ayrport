@@ -3,6 +3,7 @@ using System.Text.Json;
 using MediatR;
 using Ayrport.Api.Auth;
 using Ayrport.Api.Delivery;
+using Ayrport.Api.Middleware;
 using Ayrport.Api.Startup;
 using Ayrport.Api.Storage;
 using Ayrport.Application.Delivery;
@@ -29,7 +30,7 @@ public static class GameDeliveryEndpoints
         var settings = app.Services.GetRequiredService<GameDeliverySettings>();
         if (settings.Enabled && settings.SharedLibraries.Count != 0)
             app.MapMethods("/_shared/{sha256}/{filename}", ["GET", "HEAD"], SharedLibraryAsync)
-                .RequireHost(settings.SharedHost).LimitSharedLibraries();
+                .RequireHost(settings.SharedHost).OnGameHosts().LimitSharedLibraries();
 
         app.MapPost("/api/games/{gameId:guid}/launch", (Guid gameId, HttpContext http, IMediator mediator,
             GameDeliverySettings delivery, CancellationToken ct) =>
@@ -48,7 +49,7 @@ public static class GameDeliveryEndpoints
         app.MapGet("/__launch", (HttpContext http, GameDeliverySettings delivery) =>
             delivery.TryGameHost(http.Request.Host.Host, out _)
                 ? LaunchPages.Game(http, delivery, story: http.Request.Query["story"] == "1")
-                : ApiProblems.NotFound());
+                : ApiProblems.NotFound()).OnGameHosts();
 
         app.MapPost("/__session", async (RedeemLaunchBody? body, HttpContext http, GameDeliverySettings delivery,
             IMediator mediator, SubjectRateLimits limits, CancellationToken ct) =>
@@ -82,10 +83,10 @@ public static class GameDeliveryEndpoints
                 SessionCookieOptions(delivery, redeemed.Value.ExpiresAt));
             http.Response.Headers.CacheControl = "no-store";
             return Results.NoContent();
-        }).LimitGameSessions();
+        }).OnGameHosts().LimitGameSessions();
 
         app.MapMethods("/{**filePath}", ["GET", "HEAD"], (string? filePath, HttpContext http, ReleaseFiles files,
-            CancellationToken ct) => files.SendAsync(filePath, http, ct)).LimitGameFiles();
+            CancellationToken ct) => files.SendAsync(filePath, http, ct)).OnGameHosts().LimitGameFiles();
     }
 
     private static async Task<IResult> LaunchAsync(Guid gameId, HttpContext http, IMediator mediator,

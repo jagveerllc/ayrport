@@ -159,8 +159,8 @@ public sealed class PlayerApiPostgresTests
                 Assert.Equal(HttpStatusCode.Forbidden, (await client.SendAsync(worker)).StatusCode);
             }
             foreach (var host in new[] { gameHost, legacyHost })
-                Assert.Equal(HttpStatusCode.NotFound,
-                    (await GameGetAsync(client, host, "/api/config", cookie)).StatusCode);
+                foreach (var path in new[] { "/api/config", "/robots.txt", "/sitemap.xml" })
+                    Assert.Equal(HttpStatusCode.NotFound, (await GameGetAsync(client, host, path, cookie)).StatusCode);
 
             // If-Range must be resolved before metering, for both stale tags and dates.
             var expectedUsage = delivered;

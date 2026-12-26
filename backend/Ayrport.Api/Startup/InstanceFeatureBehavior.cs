@@ -37,7 +37,9 @@ internal sealed class InstanceFeatureBehavior<TRequest, TResponse>(InstanceConfi
                 or ListCollectionsQuery or GetCollectionQuery or SaveCollectionCommand
                 or ListJamsQuery or GetJamQuery or VoteInJamCommand =>
                 configuration.Enabled("discovery") && configuration.Enabled("delivery"),
-            GetGameDetailsQuery or ConfirmNoticeCommand or ReadGameMediaQuery or LaunchGameCommand
+            // Comments go with the title they are about. Deleting or hiding one stays possible.
+            ReadCommentsQuery or ChangeDiscussionCommand { Action: LikeComment }
+                or GetGameDetailsQuery or ConfirmNoticeCommand or ReadGameMediaQuery or LaunchGameCommand
                 or ContinueReadingQuery or ListRecentGamesQuery or CallGameServiceCommand
                 or FindLaunchTicketQuery or RedeemLaunchCommand or FindGameFileSessionQuery or GetGameFileQuery
                 or RenewGameSessionCommand or ReserveDeliveryCommand or LaunchGamelet or FindGameletTicket or RedeemGamelet
