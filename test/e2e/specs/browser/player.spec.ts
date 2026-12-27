@@ -151,6 +151,9 @@ test.describe('touch player', () => {
     await page.setViewportSize({ width: 844, height: 390 });
     await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { left: 47, right: 47, bottom: 21 } });
     await expect.poll(() => frame.boundingBox()).toEqual({ x: 47, y: 0, width: 750, height: 369 });
+    // The game is drawn by a process of its own: a tap is lost until it has drawn the new size.
+    await expect.poll(() => page.frameLocator('iframe').locator('body').evaluate(() => new Promise(drawn =>
+      requestAnimationFrame(() => requestAnimationFrame(() => drawn(innerWidth)))))).toBe(750);
     await page.touchscreen.tap(320, 150);
     await expect(tab).toHaveAccessibleName(/Not saved/);
     await tab.tap();
