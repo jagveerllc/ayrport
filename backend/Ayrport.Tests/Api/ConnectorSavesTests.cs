@@ -340,7 +340,7 @@ public sealed class ConnectorSavesTests : IAsyncLifetime
         });
     }
 
-    [PostgresFact]
+    [AudioPublicationTests.AudioFact(database: true)]
     public async Task A_track_takes_its_recording_from_the_chat_and_its_cover_over_the_link()
     {
         api.Chat = _ => new(HttpStatusCode.OK) { Content = new ByteArrayContent(AudioPublicationTests.Tone(7)) };

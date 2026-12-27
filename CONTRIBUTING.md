@@ -91,7 +91,9 @@ The shared packages translate their own words. Change those there.
    especially authorization, publishing rights, untrusted packages, game
    isolation and anything that must fail closed.
 3. Make sure `./test.sh` passes and, for packaging changes, the chart and
-   compose checks above. CI runs only after a merge to `main`, not on pull requests.
+   compose checks above. Cloud Build runs only after the merge.
+   A pull request runs the tests of the server and the web app on GitHub
+   ([`pull-request.yml`](.github/workflows/pull-request.yml)), without any secret.
 4. Update the docs (`docs/configuration.md` for new settings,
    `docs/contracts.md` when a contract changes).
 5. Open a pull request describing what changed and why.
