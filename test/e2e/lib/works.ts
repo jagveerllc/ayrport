@@ -42,7 +42,7 @@ export async function uploadTrack(publisher: Api, workspaceId: string, workId: s
 /** A work of its kind with its first edition, which previews show at once. */
 export async function draftWork(publisher: Api, workspaceId: string, kind: Kind, content: (workId: string) => Promise<object>): Promise<StudioGame> {
   const { id } = await publisher.post<{ id: string }>(`/workspaces/${workspaceId}/games`, {
-    slug: unique(`${kind}-work`), title: `A ${kind} ${RUN}`, description: `Made for the tests.`, kind,
+    slug: unique(`${publisher.name}-${kind}`), title: `A ${kind} ${RUN}`, description: `Made for the tests.`, kind,
   });
   const edition = await content(id);
   const { stateToken } = await publisher.game(workspaceId, id);
