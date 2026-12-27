@@ -10,6 +10,7 @@ public sealed class AyrportDbContext(DbContextOptions<AyrportDbContext> options)
     public DbSet<GameletRevisionRecord> GameletRevisions => Set<GameletRevisionRecord>();
     public DbSet<GameletLaunchRecord> GameletLaunches => Set<GameletLaunchRecord>();
     public DbSet<GameletCompletionRecord> GameletCompletions => Set<GameletCompletionRecord>();
+    public DbSet<SeenCardRecord> SeenCards => Set<SeenCardRecord>();
     public DbSet<GameRecord> Games => Set<GameRecord>();
     public DbSet<GameReleaseRecord> GameReleases => Set<GameReleaseRecord>();
     public DbSet<ReleaseFileRecord> ReleaseFiles => Set<ReleaseFileRecord>();

@@ -240,7 +240,7 @@ const SAVE_AFTER_MS = 500;
           }
         </div>
 
-        @if (showsExcerpts()) {
+        @if (instance.storyExcerpts) {
           <app-story-excerpts
             class="mt-6 block"
             [excerpts]="current.excerpts"
@@ -397,10 +397,6 @@ export class StoryEditorPage implements OnInit, OnDestroy {
     () => new Set(this.todo().map((problem) => problem.scene))
   );
   protected readonly examples = EXAMPLES;
-  /** Explore leaves out what mature stories offer. */
-  protected readonly showsExcerpts = computed(
-    () => this.instance.storyExcerpts && this.game()?.suitability !== 'mature'
-  );
 
   private readonly author = this.auth.userId() ?? '';
   private readonly drafts = new StoryDrafts(window.indexedDB, this.author, this.gameId);

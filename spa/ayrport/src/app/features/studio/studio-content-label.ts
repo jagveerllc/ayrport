@@ -27,7 +27,7 @@ import type { Suitability } from '@/api/types';
     @if (suitability() === 'mature') {
       <p role="status" class="mt-2 text-xs text-warning-fg">
         {{ story() ? 'Readers' : 'Players' }} confirm the notes before this {{ kind() }} opens. The
-        catalog lists it only for people who ask for mature themes, and Explore leaves it out.
+        catalog and Explore show it only to people who ask for mature themes.
       </p>
     }
     <label class="mt-5 block text-sm font-medium text-fg" for="content-notes"

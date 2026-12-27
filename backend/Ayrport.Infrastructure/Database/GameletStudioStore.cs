@@ -56,8 +56,9 @@ public sealed class GameletStudioStore(AyrportDbContext db) : IGameletStudio
         if (game.HiddenAt != null) return "A moderator has hidden this story.";
         if (!game.IsPublished || game.Audience != GameAudience.Public)
             return "Publish the story publicly before approving this excerpt.";
-        if (game.LiveSuitability != ContentRating.General || declaration?.Suitability != "general")
-            return "Only general-audience stories and excerpts can appear in Explore.";
+        // A story with mature themes asks before it opens. One without can't warn about its scene.
+        if (game.LiveSuitability == ContentRating.General && declaration?.Suitability != ContentRating.General)
+            return "This excerpt has mature themes, and its story doesn't say that it has.";
         return null;
     }
 

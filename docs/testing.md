@@ -31,7 +31,7 @@ Where to look for a behaviour:
 | Launches, game files, saves and ETags, access loss | `PlayerApiPostgresTests`, `SaveHandlersTests`, `PlayerDataPostgresTests` |
 | Publishing, replacement releases, moderation | `PublicReleaseWorkflowPostgresTests`, `ReportableContentPostgresTests`, `HiddenTitleDeliveryPostgresTests`, `GamePackageInspectorTests` |
 | Story publishing, advisory controls and isolated launches | `StoryPublicationTests`, `StoryExcerptTests`, `StoryManifestTests` |
-| Explore's feed: every kind takes turns, the choice of kinds, and cursors | `ExploreFeedTests`, `ExploreCursorTests` |
+| Explore's feed: every kind takes turns, the orders, what people leave out, and cursors | `ExploreFeedTests`, `ExploreChoiceTests`, `ExploreCursorTests` |
 | Processing and verification | `HostedArtifactExtractorTests`, `HostedPackageProcessingPostgresTests` |
 | Brotli copies of release files | `BrotliDeliveryPostgresTests`, `ReleaseEncodingsTests` |
 | Shared library redirects, cache headers and access checks | `SharedLibraryDeliveryTests` |

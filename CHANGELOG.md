@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.44.0 (2026-12-27)
+
+- **Choose how Explore picks titles**, in Settings under **Feed and playback** ([the guide](docs/playing.md#choose-what-explore-shows)):
+  - **Random**, as before and for everybody who doesn't choose.
+  - **Trending**: what people liked and played most in the last seven days.
+  - **Experimental**: new titles, and those that few people have found.
+  - **Personalized**: titles like the ones you liked, saved, played and won, and from creators you follow.
+- **Choose what Explore shows**, on the same page: only creators you follow, no cards you've already seen, no challenges you've won, and
+  titles with mature themes too. These stay out until you turn them on, and each still asks before it opens.
+- Excerpts of stories with mature themes can be published. Only people who turned mature themes on see them.
+- For developers: `GET /api/explore` takes `sort`, `includeMature`, `following` and `hide`, and `PUT /api/explore/seen/{cardId}` marks a
+  card as seen ([the contract](docs/contracts.md#the-explore-feed)). A cursor from an earlier version is a 400: start again without one.
+
 ## 0.43.0 (2026-12-27)
 
 - An assistant can do almost everything on a title's page now ([the guide](docs/agents.md#the-page-of-a-game-or-story)):

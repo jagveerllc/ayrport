@@ -1477,6 +1477,10 @@ namespace Ayrport.Infrastructure.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("ApprovedNotice")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<DateTimeOffset?>("CompletedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -1929,6 +1933,30 @@ namespace Ayrport.Infrastructure.Migrations
                     b.HasKey("Category");
 
                     b.ToTable("RetentionPolicies", (string)null);
+                });
+
+            modelBuilder.Entity("Ayrport.Infrastructure.Database.SeenCardRecord", b =>
+                {
+                    b.Property<string>("Subject")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<Guid>("CardId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("GameId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("SeenAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Subject", "CardId");
+
+                    b.HasIndex("GameId");
+
+                    b.HasIndex("SeenAt");
+
+                    b.ToTable("SeenCards", (string)null);
                 });
 
             modelBuilder.Entity("Ayrport.Infrastructure.Database.WorkspaceRetentionRecord", b =>
@@ -2564,6 +2592,15 @@ namespace Ayrport.Infrastructure.Migrations
                     b.HasOne("Ayrport.Infrastructure.Database.GameReleaseRecord", null)
                         .WithMany()
                         .HasForeignKey("ReleaseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Ayrport.Infrastructure.Database.SeenCardRecord", b =>
+                {
+                    b.HasOne("Ayrport.Infrastructure.Database.GameRecord", null)
+                        .WithMany()
+                        .HasForeignKey("GameId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

@@ -16,14 +16,27 @@ public static class GameletEndpoints
 
     public static void MapGameletEndpoints(this WebApplication app)
     {
-        app.MapGet("/api/explore", async (HttpContext http, int? limit, string? cursor, string? kinds, ISender sender,
-            CancellationToken ct) =>
+        app.MapGet("/api/explore", async (HttpContext http, int? limit, string? cursor, string? kinds, string? sort,
+            bool? includeMature, bool? following, string? hide, ISender sender, CancellationToken ct) =>
         {
-            var page = await sender.Send(new ExploreQuery(http.User.Subject(), limit ?? 8, cursor, kinds?.Split(',')), ct);
+            var page = await sender.Send(new ExploreQuery(http.User.Subject(), limit ?? 8, cursor, kinds?.Split(','), null,
+                sort ?? FeedSorts.Random, includeMature == true, following == true, hide?.Split(',')), ct);
             return page is null
-                ? ApiProblems.Invalid("Use a limit from 1 to 20, kinds such as game,story and a valid cursor.")
+                ? ApiProblems.Invalid("Use a limit from 1 to 20, kinds such as game,story, a known sort and hide, and a valid cursor.")
                 : Results.Ok(page);
         }).LimitCatalog();
+        app.MapPut("/api/explore/seen/{cardId:guid}", async (HttpContext http, Guid cardId, ISender sender, CancellationToken ct) =>
+        {
+            if (http.User.Subject() is not { } subject) return Results.Unauthorized();
+            await sender.Send(new MarkCardSeenCommand(subject, cardId), ct);
+            return Results.NoContent();
+        }).RequireAuthorization().LimitSeenCards();
+        app.MapDelete("/api/explore/seen", async (HttpContext http, ISender sender, CancellationToken ct) =>
+        {
+            if (http.User.Subject() is not { } subject) return Results.Unauthorized();
+            await sender.Send(new ForgetSeenCardsCommand(subject), ct);
+            return Results.NoContent();
+        }).RequireAuthorization().LimitPlayerData();
         app.MapGet("/api/explore/daily", async (HttpContext http, ISender sender, CancellationToken ct) =>
             Results.Ok(await sender.Send(new DailyChallengeQuery(http.User.Subject()), ct)))
             .LimitCatalog();

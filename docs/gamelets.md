@@ -131,7 +131,8 @@ See the [HTTP contract](contracts.md#gamelet-publishing) for revisions, rollback
 ## Opening Explore
 
 Explore also shows stories, poems, graphics and music. The types take turns, and people choose in
-their settings which of them they see.
+[their settings](playing.md#choose-what-explore-shows) which of them they see and in which order. Everybody starts with
+**Random**, where every title is as likely as any other.
 
 On Home and the Games page, Ayrport can prepare the first shuffle and public illustration at low
 priority. On supported browsers it also prepares the isolated launch of its first challenge

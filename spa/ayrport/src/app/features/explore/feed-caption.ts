@@ -48,31 +48,33 @@ import { type ExploreCard, isWork } from './explore-card';
       }
     </div>
     <div class="text-center">
-      <a
-        class="btn btn-primary full"
-        [routerLink]="whole().path"
-        [queryParams]="whole().params"
-        (click)="opened.emit()"
-        data-testid="full-title"
-      >
-        @switch (card().kind) {
-          @case ('game') {
-            <ng-container i18n>Full game</ng-container>
+      @if (!card().requiresAcknowledgement) {
+        <a
+          class="btn btn-primary full"
+          [routerLink]="whole().path"
+          [queryParams]="whole().params"
+          (click)="opened.emit()"
+          data-testid="full-title"
+        >
+          @switch (card().kind) {
+            @case ('game') {
+              <ng-container i18n>Full game</ng-container>
+            }
+            @case ('story') {
+              <ng-container i18n>Full story</ng-container>
+            }
+            @case ('poem') {
+              <ng-container i18n>Full poem</ng-container>
+            }
+            @case ('image') {
+              <ng-container i18n>Full size</ng-container>
+            }
+            @case ('track') {
+              <ng-container i18n>Full track</ng-container>
+            }
           }
-          @case ('story') {
-            <ng-container i18n>Full story</ng-container>
-          }
-          @case ('poem') {
-            <ng-container i18n>Full poem</ng-container>
-          }
-          @case ('image') {
-            <ng-container i18n>Full size</ng-container>
-          }
-          @case ('track') {
-            <ng-container i18n>Full track</ng-container>
-          }
-        }
-      </a>
+        </a>
+      }
       @if (card().completed) {
         <span class="mt-1 block text-sm font-semibold text-success-fg" role="status" i18n
           >Completed</span
@@ -92,10 +94,15 @@ export class FeedCaption {
   readonly opened = output<void>();
   protected readonly time = (seconds: number) => formatDuration(seconds, 'second', 'narrow');
 
-  /** What a poem, graphic or track is, and by whom. The others name the title that they are from. */
+  /**
+   * What a poem, graphic or track is, and by whom. The others name the title that they are from, unless there is nothing else to say.
+   */
   protected readonly byline = computed(() => {
     const card = this.card();
-    return isWork(card) && [kindName(card.kind), card.author].filter(Boolean).join(', ');
+    return (
+      (isWork(card) || card.requiresAcknowledgement) &&
+      [kindName(card.kind), card.author].filter(Boolean).join(', ')
+    );
   });
   /** The page about the title. */
   protected readonly page = computed(() =>

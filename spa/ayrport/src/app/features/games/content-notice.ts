@@ -13,7 +13,7 @@ import type { GameCard } from './game-card';
   imports: [RouterLink],
   template: `
     @let story = card().kind === 'story';
-    <div class="card max-w-xl">
+    <div class="max-w-xl" [class.card]="!inFeed()">
       <p class="eyebrow mb-3" i18n>Mature themes</p>
       <p class="section-title" role="heading" [attr.aria-level]="level()">
         @if (story) {
@@ -39,12 +39,24 @@ import type { GameCard } from './game-card';
             <ng-container i18n>Show this game</ng-container>
           }
         </button>
-        <a
-          class="btn btn-secondary min-h-11"
-          [routerLink]="instance.listPath(story ? 'story' : 'game')"
-          i18n
-          >Go back</a
-        >
+        @if (inFeed()) {
+          <button
+            type="button"
+            class="btn btn-secondary min-h-11"
+            [disabled]="busy()"
+            (click)="skipped.emit()"
+            i18n
+          >
+            Skip
+          </button>
+        } @else {
+          <a
+            class="btn btn-secondary min-h-11"
+            [routerLink]="instance.listPath(story ? 'story' : 'game')"
+            i18n
+            >Go back</a
+          >
+        }
       </div>
     </div>
   `,
@@ -52,9 +64,12 @@ import type { GameCard } from './game-card';
 export class ContentNoticeComponent {
   private readonly http = inject(HttpClient);
   protected readonly instance = inject(Instance);
-  readonly card = input.required<GameCard>();
+  readonly card = input.required<Pick<GameCard, 'id' | 'kind' | 'contentNotes'>>();
   readonly level = input(1);
+  /** On a card of Explore, where the way on is the next card. */
+  readonly inFeed = input(false);
   readonly confirmed = output();
+  readonly skipped = output();
   protected readonly busy = signal(false);
   protected readonly problem = signal('');
 

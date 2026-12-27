@@ -202,7 +202,7 @@ export class StoryDetailPage {
       this.title.set(card.title);
       if (preview || card.purchase) return;
       void this.readBookmarks(card.id, epoch);
-      if (this.instance.storyExcerpts && card.suitability !== 'mature') {
+      if (this.instance.storyExcerpts) {
         this.http
           .get<Sample[]>(
             '/api/stories/' + encodeURIComponent(card.id) + '/excerpts',

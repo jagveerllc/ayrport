@@ -88,8 +88,8 @@ bridge.
 1. Activate the intended release. In **Explore excerpts**, check the declaration, duration, advisory and destination. Create a
    draft, then use **Preview excerpt** and **Continue reading** to test the actual handoff. This opens the matching private
    edition and leaves your regular bookmark alone.
-2. Choose an audience, save the listing and publish the story. Only general-audience excerpts of a public, general-audience
-   story can appear in Explore. An excerpt shares likes and discussion with its parent.
+2. Choose an audience, save the listing and publish the story. Only excerpts of a public story can appear in Explore. If an
+   excerpt has mature themes, give the story [that label](#content-label) too. An excerpt shares likes and discussion with its parent.
 3. Mark **Reviewed for publication** on each sample you checked. Use **Publish excerpt** and confirm its destination. To publish
    several, mark each reviewed draft, then confirm **Publish selected**. Check the result beside each slug. After a partial
    failure, only unchanged failed revisions remain selected. Inspect changed items again before retrying.
@@ -256,7 +256,8 @@ Under **Audience suitability**, say who the game or story is for:
 - **General audience**: anyone can open it. Content notes are optional, for example for flashing lights.
 - **Mature themes**: say in the content notes what to expect, without giving away the ending. People see only the title and
   these notes until they choose to open it, and again when you change the notes. The catalog lists it only for people who
-  turn on **Include titles with mature themes**, and Explore, recommendations and link previews leave it out.
+  turn on **Include titles with mature themes**, and Explore only for those who turn on **Mature themes** in their settings.
+  Recommendations and link previews leave it out.
 
 Keep covers, titles and descriptions suitable for everyone. Material that needs a verified age can't be published.
 

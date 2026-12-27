@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { provideStubAuth, StubAuthProvider } from '@jagveerllc/platform/testing';
 import { provideTestInstance } from '@/core/instance.testing';
 import { ExploreWarmup, feedWarmCount, FIRST_PAGE } from './explore-warmup';
-import { FeedKinds } from './feed-kinds';
+import { FeedChoice } from './feed-choice';
 import { GameletLaunchService, MAX_AGE } from './gamelet-launch';
 
 function setup(mixed = false) {
@@ -94,7 +94,7 @@ describe('Explore preparation on Home and Games', () => {
     } finally {
       Reflect.deleteProperty(document.body, 'moveBefore');
     }
-    TestBed.inject(FeedKinds).show('game', false);
+    TestBed.inject(FeedChoice).show('game', false);
     expect(warmup.take()).toBeNull();
     warmup.navigate('/');
     http.expectOne(FIRST_PAGE + '&kinds=story');

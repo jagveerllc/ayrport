@@ -46,6 +46,8 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped<IGameletStudio, GameletStudioStore>();
         services.AddScoped<IExploreSelector, ShuffledExploreSelector>();
         services.AddScoped<IExploreViewerStore, ExploreViewerStore>();
+        services.AddScoped<IFeedTaste, FeedTaste>();
+        services.AddScoped<ISeenCards, SeenCards>();
         services.AddDiscussion();
         services.AddScoped<IGameletLaunchStore, GameletLaunchStore>();
         services.AddScoped<IPlayGrantRepository, PlayGrantRepository>();

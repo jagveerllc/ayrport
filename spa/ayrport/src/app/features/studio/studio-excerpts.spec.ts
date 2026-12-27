@@ -171,14 +171,27 @@ describe('StudioExcerptsComponent', () => {
     expect(root.textContent).not.toContain('need a draft');
   });
 
-  it('never treats a stale or sensitive excerpt as live', async () => {
+  it('never treats a stale excerpt as live', async () => {
     const stale = makeSlot('signal');
     stale.activeRevisionId = 'draft-signal';
     stale.revisions[0].available = false;
-    const { root, button } = await render({ ...list, items: [stale, list.items[1]] }, true, true);
+    const { root, button } = await render({ ...list, items: [stale] });
     expect(button('Review new build')).toBeTruthy();
     expect(button('Publish excerpt')).toBeUndefined();
-    expect(root.textContent).toContain('Explore requires a general audience');
     expect(root.querySelector('dl')?.textContent).toMatch(/Live\s*0/);
+  });
+
+  it('publishes an excerpt with mature themes only from a story that says it has them', async () => {
+    const [signal] = list.declarations;
+    const mature = {
+      ...list,
+      items: [makeSlot('signal')],
+      declarations: [{ ...signal, suitability: 'mature' }],
+    };
+    const { root } = await render(mature);
+    expect(root.textContent).toContain('Give the story the same content label first.');
+    TestBed.resetTestingModule();
+    const { root: same } = await render(mature, true, true);
+    expect(same.textContent).not.toContain('content label first');
   });
 });

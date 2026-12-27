@@ -22,16 +22,17 @@ import { Dialog, LinkSharing, ToastService, reducedMotion } from '@jagveerllc/pl
 import { inlineErrors } from '@jagveerllc/platform/http';
 import { ReportButton, ReportDialogComponent } from '@jagveerllc/platform/accounts';
 import { DiscussionComponent } from '../discussion/discussion';
+import { ContentNoticeComponent } from '../games/content-notice';
 import { MediaSrcDirective, type MediaImage, thumbnail } from '../games/game-media';
 import { Player } from '../works/player';
-import { cardId, type ExploreCard, type ExplorePageResult, isGame } from './explore-card';
+import { cardId, cardsUrl, type ExploreCard, type ExplorePageResult, isGame } from './explore-card';
 import type { GameletState } from './card-frame';
 import { beatOf, cardLink, cardParams, challenge } from './challenge';
 import { DailyStreak, type DailyChallenge } from './daily-streak';
 import { ExploreWarmup, feedWarmCount, FIRST_PAGE } from './explore-warmup';
 import { ExcerptFrame } from './excerpt-frame';
 import { FeedCaption } from './feed-caption';
-import { FeedKinds } from './feed-kinds';
+import { FeedChoice } from './feed-choice';
 import { FeedWorks } from './feed-works';
 import { formatCount } from '../games/game-card';
 import { GameletFrameComponent, GameletWin, GameletRound, GameletSound } from './gamelet-frame';
@@ -48,10 +49,14 @@ import { formatDuration } from '@/shared/utils/duration';
 
 // Retain the trail across random deck boundaries without retaining any game documents.
 const WINDOW = 256;
+/** How long a card is on screen before it counts as seen. */
+const SEEN_AFTER = 1000;
+
 @Component({
   selector: 'app-explore',
   imports: [
     RouterLink,
+    ContentNoticeComponent,
     FeedCaption,
     GameletFrameComponent,
     Icon,
@@ -80,15 +85,18 @@ export class ExplorePage implements OnDestroy {
   private readonly http = inject(HttpClient);
   private readonly warmup = inject(ExploreWarmup);
   private readonly instance = inject(Instance);
-  protected readonly kinds = inject(FeedKinds);
+  protected readonly choice = inject(FeedChoice);
   protected readonly works = inject(FeedWorks);
   private readonly player = inject(Player);
+  /** The card's title has mature themes, and it waits for the person to say that they want to see it. */
+  protected readonly asks = computed(() => this.current()?.requiresAcknowledgement === true);
   protected readonly isStory = computed(() => this.current()?.kind === 'story');
   /** What is over when it ends, and then waits for the person. After a game the feed goes on by itself. */
   protected readonly stays = computed(() => this.isStory() || this.current()?.kind === 'track');
   /** There is something to pause: a poem and a still picture have nothing. */
   protected readonly plays = computed(() => {
     const card = this.current();
+    if (this.asks()) return false;
     if (card?.kind === 'image')
       return (
         this.works.of(card)?.images.some((image) => image.animated) ??
@@ -169,6 +177,7 @@ export class ExplorePage implements OnDestroy {
   protected readonly hint = computed(() => {
     const card = this.current();
     if (this.feedback()) return this.feedback();
+    if (this.asks()) return '';
     if (card?.beat) return $localize`Beat ${formatDuration(card.beat, 'second')}:time:`;
     if (card?.daily) return $localize`Today’s challenge`;
     if (this.blocked() && card?.kind === 'game') return $localize`Tap game for sound`;
@@ -185,7 +194,9 @@ export class ExplorePage implements OnDestroy {
       !!this.cursor() ||
       this.failed() ||
       this.loading() ||
-      this.cards().length > 1
+      this.cards().length > 1 ||
+      // Past the last one it says that everything was seen.
+      this.choice.hidesSeen()
   );
   /** The next games, however many other cards are before them: they take longest to start. */
   protected readonly upcoming = computed(() =>
@@ -221,11 +232,14 @@ export class ExplorePage implements OnDestroy {
   private readonly cursors = new Set<string>();
   private deferredAdvance = false;
   private readonly seen = new Set<string>();
+  /** The cards that the server knows as seen. */
+  private readonly marked = new Set<string>();
+  protected readonly startingOver = signal(false);
 
   constructor() {
     effect(() => {
       this.auth.userId();
-      this.kinds.query();
+      this.choice.query();
       untracked(() => this.open());
     });
     effect(() => {
@@ -233,6 +247,12 @@ export class ExplorePage implements OnDestroy {
       // The one before too, for the way back.
       const near = this.cards().slice(Math.max(0, this.index() - 1), this.index() + 1);
       untracked(() => this.works.keep(next ? [...near, next] : near));
+    });
+    effect((cleanup) => {
+      const card = this.current();
+      if (!card || !this.choice.hidesSeen() || this.hidden() || this.asks()) return;
+      const timer = setTimeout(() => this.remember(card), SEEN_AFTER);
+      cleanup(() => clearTimeout(timer));
     });
     effect((cleanup) => {
       const owner = this.auth.userId();
@@ -306,7 +326,8 @@ export class ExplorePage implements OnDestroy {
 
   // Only stable IDs are shareable. A Back from the reader can recheck access, including for the first card.
   private pin(card?: ExploreCard): void {
-    const queryParams = card ? cardParams(card) : {};
+    // One that still asks would open with nothing but the question.
+    const queryParams = card && !card.requiresAcknowledgement ? cardParams(card) : {};
     void this.router.navigate([], { relativeTo: this.route, replaceUrl: true, queryParams });
   }
 
@@ -333,6 +354,7 @@ export class ExplorePage implements OnDestroy {
     this.cursors.clear();
     this.deferredAdvance = false;
     this.seen.clear();
+    this.marked.clear();
     const link = this.linked();
     if (!link) {
       this.loadPage(true);
@@ -357,8 +379,13 @@ export class ExplorePage implements OnDestroy {
   /** The first cards. */
   private show(cards: ExploreCard[]): void {
     for (const card of cards) this.seen.add(cardId(card));
-    this.paused.set(this.still(cards[0]));
+    this.prepare(cards[0]);
     this.cards.set(cards);
+  }
+
+  private prepare(card: ExploreCard): void {
+    this.paused.set(this.still(card));
+    this.status.set(card.requiresAcknowledgement ? 'ready' : 'loading');
   }
 
   /** Someone who asked for less motion starts an animation themselves. */
@@ -378,12 +405,12 @@ export class ExplorePage implements OnDestroy {
         missing: $localize`There’s no challenge today. Showing more from Explore.`,
       };
     // Where the cards of the title are, and which of them it is.
-    const find = (list: string, title: string | null, cards: string, id: string | null) =>
-      title && id ? { url: `/api/${list}/${encodeURIComponent(title)}/${cards}`, id } : null;
+    const find = (kind: ExploreCard['kind'], gameId: string | null, id: string | null) =>
+      gameId && id ? { url: cardsUrl({ kind, gameId }), id } : null;
     const link =
-      find('works', query.get('work'), 'cards', query.get('work')) ??
-      find('stories', query.get('story'), 'excerpts', query.get('excerpt')) ??
-      find('games', query.get('game'), 'gamelets', query.get('gamelet'));
+      find('poem', query.get('work'), query.get('work')) ??
+      find('story', query.get('story'), query.get('excerpt')) ??
+      find('game', query.get('game'), query.get('gamelet'));
     if (!link) return null;
     const beat = beatOf(query.get('beat'));
     return {
@@ -404,7 +431,7 @@ export class ExplorePage implements OnDestroy {
     this.failed.set(false);
     const cursor = this.cursor();
     const url =
-      FIRST_PAGE + this.kinds.query() + (cursor ? '&cursor=' + encodeURIComponent(cursor) : '');
+      FIRST_PAGE + this.choice.query() + (cursor ? '&cursor=' + encodeURIComponent(cursor) : '');
     const page =
       (fromHome ? this.warmup.take() : null) ??
       this.http.get<ExplorePageResult>(url, inlineErrors()).pipe(timeout(12000));
@@ -444,6 +471,11 @@ export class ExplorePage implements OnDestroy {
             if (incoming.length) {
               if (this.waitingOutcome) this.pendingEnd.set(this.waitingOutcome);
               else this.move(1);
+            } else if (!nextCursor && this.choice.hidesSeen()) {
+              // Every card there is was seen.
+              this.cards.set([]);
+              this.index.set(0);
+              this.pin();
             }
             this.waitingOutcome = undefined;
           }
@@ -468,6 +500,8 @@ export class ExplorePage implements OnDestroy {
     if (step === 1 && !this.canAdvance() && !this.loading()) return;
     const next = this.index() + step;
     if (next < 0) return;
+    // Who passes a title by without opening it isn't asked about it again.
+    if (step === 1 && this.asks() && this.choice.hidesSeen()) this.remember(this.current()!);
     if (next >= this.cards().length) {
       this.deferredAdvance = true;
       this.waitingOutcome = round;
@@ -478,6 +512,15 @@ export class ExplorePage implements OnDestroy {
       this.showCard(next, round);
       this.detector.detectChanges();
     });
+  }
+
+  /** Tells the server that this card was seen. */
+  private remember(card: ExploreCard): void {
+    const id = cardId(card);
+    if (this.marked.has(id)) return;
+    this.marked.add(id);
+    // A card that couldn't be kept comes up once more, which is no reason to interrupt.
+    this.choice.markSeen(id).subscribe({ error: () => this.marked.delete(id) });
   }
 
   private showCard(next: number, round?: GameletRound): void {
@@ -508,7 +551,6 @@ export class ExplorePage implements OnDestroy {
         },
         won ? 8000 : 2200
       );
-    this.status.set('loading');
     this.audio.set(false);
     if (next >= WINDOW) {
       this.cards.update((list) => list.slice(next - WINDOW + 1));
@@ -516,10 +558,49 @@ export class ExplorePage implements OnDestroy {
     }
     this.index.set(next);
     const current = this.current()!;
-    this.paused.set(this.still(current));
+    this.prepare(current);
     this.pin(current);
     const left = this.cards().length - 1 - next;
     if (left === 0 || (this.cursor() && left < 3)) this.loadPage();
+  }
+
+  /** The person wants to see this title: its cards come again, now with all that is on them. */
+  protected acknowledged(card: ExploreCard): void {
+    this.pending.add(
+      this.http
+        .get<ExploreCard[]>(cardsUrl(card), inlineErrors())
+        .pipe(timeout(12000))
+        .subscribe({
+          next: (rows) => {
+            const full = new Map(rows.map((row) => [cardId(row), row]));
+            this.cards.update((cards) =>
+              cards.map((old) => {
+                const row = old.requiresAcknowledgement && full.get(cardId(old));
+                return row ? ({ ...row, beat: old.beat } as ExploreCard) : old;
+              })
+            );
+            const current = this.current();
+            if (!current || cardId(current) !== cardId(card)) return;
+            this.prepare(current);
+            this.pin(current);
+          },
+          error: () => this.toast.warning($localize`Couldn’t load it. Try again.`),
+        })
+    );
+  }
+
+  protected startOver(): void {
+    this.startingOver.set(true);
+    this.choice.startOver().subscribe({
+      next: () => {
+        this.startingOver.set(false);
+        this.open();
+      },
+      error: () => {
+        this.startingOver.set(false);
+        this.toast.warning($localize`Couldn’t start over. Try again.`);
+      },
+    });
   }
 
   /** Comments, or the report where there are none. Signing in from either comes back to this card. */

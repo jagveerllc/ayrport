@@ -140,8 +140,8 @@ of this declaration. The manifest still has one entry point and the same 32 KiB 
   alternate URL, raw save, objective or achievement is accepted. Each sample requires a
   single-line title of up to 80 characters and a `durationSeconds` integer from 1 to 120.
 - Optional `suitability` is `general` by default. A `mature` excerpt requires a single line of
-  `contentNotes` of up to 500 characters. General excerpts may also supply notes. Explore
-  requires a general audience for the parent and the excerpt.
+  `contentNotes` of up to 500 characters. General excerpts may also supply notes. A mature
+  excerpt can be published only while its story is `mature` too.
 - The processor and trusted verifier reject unknown or repeated story and excerpt fields,
   invalid targets, and any mixture with `gamelets`. The release worker checks the verified
   declarations against the parent kind before accepting the upload. Story declarations are
@@ -404,7 +404,8 @@ Until someone chooses to see such a title, its card and its own page hold only i
 or 404 when the notes are other ones now. This works for stories too. Changed notes ask again, also for a launch that is
 already open. The choice gives no access and is no check of someone's age.
 
-Explore, the first page's rows, similar titles, link previews and embeds never show a mature title.
+[Explore](#the-explore-feed) shows them only with `includeMature=true`. The first page's rows, similar titles, link previews and
+embeds never show a mature title.
 
 ### The first page
 
@@ -686,7 +687,7 @@ the player, keyed by their subject.
   Repeated, it answers zeros. It removes their saves and save requests, preferences, scores,
   achievement unlocks, gamelet progress, bookmarks and collections, play grants, launches
   and socket tickets, their API keys, their "Recently played"
-  (`playHistory` counts its games), their likes, their votes in
+  (`playHistory` counts its games), their likes, the cards they saw in [Explore](#the-explore-feed), their votes in
   [game jams](#game-jams) and their place in
   the games' daily player counts, their choice to be [named](#player-names), and their presence and
   messages in game rooms. The text of their comments goes too, with the likes on them and the likes
@@ -832,15 +833,38 @@ with the same limits and answers. They never reach the API.
 
 ## The Explore feed
 
-`GET /api/explore?limit=8&cursor=…&kinds=game,poem` returns `{items,nextCursor}`, for guests too: public titles of every
+`GET /api/explore?limit=8&cursor=…` returns `{items,nextCursor}`, for guests too: public titles of every
 kind that the instance lists, shuffled. The kinds take turns, so one with few titles is seen as well as one with many.
-Without `kinds` you get all of them. The values are `game`, `story`, `poem`, `image` and `track`; one that the instance
-doesn't list adds nothing.
+These choose what is in it and in which order. The web app sends what the person chose in
+[their settings](playing.md#choose-what-explore-shows):
 
-- Omit the cursor on the first request. Pass the opaque next cursor unchanged until it is null, and keep `kinds` the same
-  across pages. Request again without a cursor for a new shuffle.
+| Parameter | Values |
+|---|---|
+| `kinds` | Some of `game`, `story`, `poem`, `image` and `track`, with commas. One that the instance doesn't list adds nothing. All of them without it |
+| `sort` | `random` (the default), `trending`, `experimental` or `personalized` |
+| `includeMature` | `true` for [titles with mature themes](#mature-themes) too |
+| `following` | `true` for only the titles of people and Teams that the person follows. Empty for a guest |
+| `hide` | Some of `seen` and `won`, with commas: the cards that the person saw, and the challenges that they won. Nothing for a guest |
+
+- Omit the cursor on the first request. Pass the opaque next cursor unchanged until it is null, and keep the other parameters the
+  same across pages. Request again without a cursor for a new shuffle.
+- What the person sees, wins and likes counts from the next shuffle on, so the order stays while they read it.
 - A page may be empty and have a continuation when publishers are offline.
-- A malformed cursor, an unknown kind or a limit outside 1–20 is a 400.
+- A malformed cursor, an unknown kind, `sort` or `hide`, or a limit outside 1–20 is a 400.
+
+Every order is a weighted draw: a title with twice the weight comes before another twice as often. Of five cards of a kind, about one
+is drawn as in `random`.
+
+| `sort` | The weight |
+|---|---|
+| `random` | The same for all |
+| `trending` | Grows with the square of the title's score: the likes of the last seven days, the signed-in players of the last seven whole days, each counted once, and the guests' plays on those days, up to 50 |
+| `experimental` | Up to five times as much for a new title, down to about 2.5 times after 14 days, and less the higher the score |
+| `personalized` | Grows with the square of how well the title suits the person, and a little with the score. It suits them when its labels are those of titles they liked, saved, played or won, rare labels counting more, and when they follow its maker. Titles they know already get no advantage. The same as `trending` for a guest and until the titles they know and the makers they follow are three together |
+
+`PUT /api/explore/seen/{cardId}` marks a card as seen by the signed-in person (204; 90 a minute). The ID is its `gameletId`, or its
+`gameId` if that is null. The web app sends it after a second on screen, and only for people who leave out what they've seen.
+It is kept for 180 days. `DELETE /api/explore/seen` forgets all of the person's (204).
 
 What a card shows depends on its `kind`: one [gamelet](#gamelets) of a game, one approved [excerpt](#story-excerpts) of a
 story, or a whole poem, graphics post or track, whose content is in `GET /api/works/{gameId}`. A game or a story comes
@@ -852,6 +876,7 @@ Every card carries `kind`, `gameId`, `revisionId`, `slug`, `title`, `gameTitle`,
 | Kind | Fields |
 |---|---|
 | `game`, `story` | `gameletId`, `entry`, `discussionEnabled` |
+| `game`, `story` with mature themes | `requiresAcknowledgement: true` until the person confirms the notes: the card then has only the title's name and `contentNotes` |
 | `game` | `achievementId`, `completed` |
 | `poem`, `image`, `track` | `author`, and null for `gameletId` and `entry`. `revisionId` is the release |
 
@@ -859,8 +884,8 @@ For direct links, `GET /api/games/{gameId}/gamelets`, `GET /api/stories/{gameId}
 `GET /api/works/{gameId}/cards` return the cards of one public title as an array. A title that isn't public is a 404.
 
 `GET /api/explore/daily` returns `{day,challenge}`: the UTC date, and the one gamelet that everybody gets on that day, or
-null while no game has one. It is the first of that day's own shuffle, so it only changes during the day when its
-game goes offline or a new one comes before it.
+null while no game has one. It is the first of that day's own random shuffle, so it only changes during the day when its
+game goes offline or a new one comes before it. It never has mature themes.
 
 ## Gamelets
 
@@ -914,8 +939,8 @@ and retry only failed items. Withdrawing an excerpt keeps its slot.
 - 409 `excerpt-limit` when all 20 slots are occupied, including drafts.
 - 409 `excerpt-conflict` for stale state or a changed release, slug, audience or advisory.
 
-Approved excerpts are in [Explore](#the-explore-feed). Both the public parent and the excerpt must be
-general-audience. An excerpt has no reward, progress or completion service.
+Approved excerpts of a public story are in [Explore](#the-explore-feed). One with mature themes needs a story that is
+[`mature`](#mature-themes) too, whose notice comes first. An excerpt has no reward, progress or completion service.
 
 Use `POST /api/stories/{gameId}/excerpts/{gameletId}/launch` with `{revisionId,preview:false}`
 and the same iframe isolation as a gamelet. A workspace editor can use `preview:true`. Only

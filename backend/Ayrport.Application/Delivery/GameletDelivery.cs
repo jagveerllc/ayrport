@@ -6,9 +6,10 @@ using MediatR;
 namespace Ayrport.Application.Delivery;
 
 /// <summary>One ephemeral authorization to deliver one gamelet revision, never a full game session.</summary>
+/// <param name="ApprovedNotice">The content notice that was confirmed when it was issued. The game's own origin gets no cookie of the app.</param>
 public sealed record GameletAttempt(Guid Id, Guid GameId, Guid GameletId, Guid RevisionId,
     string? Subject, bool Preview, DateTimeOffset IssuedAt, DateTimeOffset ExpiresAt,
-    Guid ReleaseId = default);
+    Guid ReleaseId = default, string? ApprovedNotice = null);
 
 public sealed record GameletEntry(string Slug, Guid ReleaseId, long? PackageBytes, bool Excerpt = false);
 public sealed record IssuedGamelet(Guid LaunchId, string Ticket, string BridgeNonce, DateTimeOffset ExpiresAt,
@@ -85,6 +86,7 @@ public sealed class GameletDeliveryHandler(
                 ? DeliveryOutcome.DownloadLimit : DeliveryOutcome.NotFound;
         if (!await meter.MayStartAsync(read.Game.Access.WorkspaceId, read.Entitlement?.DeliveryLimitMb, attempt.Subject, ct))
             return DeliveryOutcome.VisitorDownloadLimit;
+        attempt = attempt with { ApprovedNotice = read.Game.Rating.NoticeVersion() };
 
         var ticket = LaunchTokens.Create();
         if (!await store.AddAsync(attempt, LaunchTokens.Hash(ticket), ct)) return DeliveryOutcome.NotFound;
@@ -104,7 +106,7 @@ public sealed class GameletDeliveryHandler(
         var attempt = request.Attempt;
         var entry = await store.ResolveAsync(attempt, null, ct);
         if (entry == null || entry.ReleaseId != attempt.ReleaseId) return DeliveryOutcome.NotFound;
-        var read = await access.ReadToPlayAsync(attempt.GameId, attempt.Subject, attempt.Preview, ct);
+        var read = await access.ReadToPlayAsync(attempt.GameId, attempt.Subject, attempt.Preview, ct, attempt.ApprovedNotice);
         if (read.Game == null) return DeliveryOutcome.NotFound;
         var session = LaunchTokens.Create();
         if (!await store.RedeemAsync(attempt.Id, LaunchTokens.Hash(session), clock.GetUtcNow(), ct))
@@ -124,7 +126,8 @@ public sealed class GameletDeliveryHandler(
         var attempt = await store.FindAsync(id, LaunchTokens.Hash(request.Session!), false, now, ct);
         if (attempt == null || (await store.ResolveAsync(attempt, null, ct))?.ReleaseId != attempt.ReleaseId)
             return DeliveryOutcome.NotFound;
-        var grant = new LaunchRow(id, attempt.GameId, attempt.ReleaseId, attempt.Subject, attempt.Preview);
+        var grant = new LaunchRow(id, attempt.GameId, attempt.ReleaseId, attempt.Subject, attempt.Preview,
+            ApprovedNotice: attempt.ApprovedNotice);
         return DeliveryResult<GameFileSession>.Ok(new GameFileSession(grant, path, now));
     }
 

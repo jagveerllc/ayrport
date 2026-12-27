@@ -5,7 +5,7 @@ import { inlineErrors } from '@jagveerllc/platform/http';
 import { AuthService } from '@jagveerllc/platform/auth';
 import { thumbnail } from '../games/game-media';
 import { type ExplorePageResult, isGame } from './explore-card';
-import { FeedKinds } from './feed-kinds';
+import { FeedChoice } from './feed-choice';
 import { Instance } from '@/core/instance';
 import {
   canMoveFrame,
@@ -26,8 +26,8 @@ export function feedWarmCount(device: Device): number {
 
 interface WarmPage {
   owner: string | null;
-  /** The kinds it was asked for. */
-  kinds: string;
+  /** What the person had chosen for it. */
+  choice: string;
   started: number;
   page: Observable<ExplorePageResult>;
   pending: Subscription;
@@ -43,7 +43,7 @@ export class ExploreWarmup {
   private readonly pool = inject(GameletLaunchService);
   private readonly device: Device = this.document.defaultView?.navigator ?? {};
   private readonly instance = inject(Instance);
-  private readonly kinds = inject(FeedKinds);
+  private readonly choice = inject(FeedChoice);
   private onHome = false;
   private warm?: WarmPage;
 
@@ -108,10 +108,10 @@ export class ExploreWarmup {
     // NavigationEnd follows catalog initialization. Do not block its rendering or compete for priority.
     const cached: WarmPage = {
       owner: this.auth.userId(),
-      kinds: this.kinds.query(),
+      choice: this.choice.query(),
       started: Date.now(),
       page: this.http
-        .get<ExplorePageResult>(FIRST_PAGE + this.kinds.query(), {
+        .get<ExplorePageResult>(FIRST_PAGE + this.choice.query(), {
           ...inlineErrors(),
           priority: 'low',
         })
@@ -147,7 +147,7 @@ export class ExploreWarmup {
   }
 
   private current(page: WarmPage): boolean {
-    return page.owner === this.auth.userId() && page.kinds === this.kinds.query();
+    return page.owner === this.auth.userId() && page.choice === this.choice.query();
   }
 
   /** Subscribe before dropping our own subscription, including when the first page is in flight. */

@@ -189,7 +189,7 @@ saved at once. Without an account, the browser keeps it.
 |---|---|
 | **General** | The theme, the language and shortcuts of a single key. The same in every app |
 | **Notifications** | What you hear about, and on which device |
-| **Feed and playback** | [Which types Explore shows](playing.md#explore), its sound, and the speed of stories |
+| **Feed and playback** | [How Explore picks titles and what it shows](playing.md#choose-what-explore-shows), its sound, and the speed of stories |
 | **My saves** | Your [cloud saves](playing.md#keep-your-progress): download or delete them |
 | **Your data** | Whether games and scoreboards name you, and deleting your player data |
 | **API keys**, **Connect an assistant** | [How other programs get in](agents.md) |

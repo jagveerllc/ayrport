@@ -20,6 +20,9 @@ interface Card {
   achievementId: string | null;
   completed: boolean;
   warmupAllowed?: boolean;
+  /** It has mature themes, and the person hasn't confirmed its notice yet: there is nothing else about it. */
+  requiresAcknowledgement?: boolean;
+  contentNotes?: string | null;
   /** Only on this page: the time to beat in the link that opened the card, in seconds. */
   beat?: number;
   /** Only on this page: the person's own best time since they opened it. */
@@ -51,6 +54,17 @@ export type ExploreCard = GameCard | StoryCard | WorkCard;
 export interface ExplorePageResult {
   items: ExploreCard[];
   nextCursor: string | null;
+}
+
+/** Every card of the title that this one is from. */
+export function cardsUrl({ kind, gameId }: Pick<ExploreCard, 'kind' | 'gameId'>): string {
+  const [list, cards] =
+    kind === 'game'
+      ? ['games', 'gamelets']
+      : kind === 'story'
+        ? ['stories', 'excerpts']
+        : ['works', 'cards'];
+  return `/api/${list}/${encodeURIComponent(gameId)}/${cards}`;
 }
 
 /** What tells two cards apart: a title can have several scenes, and is itself only one. */

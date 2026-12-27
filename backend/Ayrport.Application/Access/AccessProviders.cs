@@ -220,8 +220,9 @@ public sealed class GameReadService(
     /// (<c>monthly_delivery_mb</c>). The files of what is already open are held to it by their own reservation.
     /// </summary>
     public Task<GameReadResult> ReadToPlayAsync(
-        Guid gameId, string? subject, bool preview = false, CancellationToken cancellationToken = default) =>
-        ReadCoreAsync(gameId, subject, preview, toPlay: true, cancellationToken, approvedNotice: null);
+        Guid gameId, string? subject, bool preview = false, CancellationToken cancellationToken = default,
+        string? approvedNotice = null) =>
+        ReadCoreAsync(gameId, subject, preview, toPlay: true, cancellationToken, approvedNotice);
 
     /// <summary>
     /// The title before its content notice is confirmed: to show that notice, or to report it. Never use it to grant a

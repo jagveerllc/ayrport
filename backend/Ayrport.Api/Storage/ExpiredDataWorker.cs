@@ -1,3 +1,4 @@
+using Ayrport.Application.Gamelets;
 using Ayrport.Application.Plays;
 using Ayrport.Application.Publishing;
 using Ayrport.Application.Sharing;
@@ -58,6 +59,11 @@ public sealed class ExpiredDataWorker(IServiceScopeFactory scopes, TimeProvider 
         {
             var recent = now.AddDays(-PlayStats.RecentDays);
             return db.PlayerRecentGames.Where(r => r.LastPlayedAt < recent).ExecuteDeleteAsync(ct);
+        }),
+        ("seen cards", (db, now, ct) =>
+        {
+            var kept = now.AddDays(-ISeenCards.KeptDays);
+            return db.SeenCards.Where(c => c.SeenAt < kept).ExecuteDeleteAsync(ct);
         }),
         ("ended shares", (db, now, ct) =>
         {

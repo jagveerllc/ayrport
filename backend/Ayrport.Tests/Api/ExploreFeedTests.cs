@@ -106,8 +106,9 @@ public sealed class ExploreFeedTests
         await db.Games.Where(g => g.Id == poem).ExecuteUpdateAsync(s => s.SetProperty(g => g.HiddenAt, DateTimeOffset.UtcNow));
         await db.Games.Where(g => g.Id == graphic).ExecuteUpdateAsync(s => s.SetProperty(g => g.LiveSuitability, "mature"));
         Assert.Equal([track], (await Feed()).Select(c => c.GameId));
-        foreach (var gone in new[] { poem, graphic })
-            Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync($"/api/works/{gone}/cards")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync($"/api/works/{poem}/cards")).StatusCode);
+        var asks = Assert.Single((await guest.GetFromJsonAsync<ExploreCard[]>($"/api/works/{graphic}/cards"))!);
+        Assert.Equal((true, null, null), (asks.RequiresAcknowledgement, asks.Cover, asks.Author));
         people.Accounts.Publishing(workspace, p => p with { Suspended = true });
         Assert.Empty(await Feed());
     }

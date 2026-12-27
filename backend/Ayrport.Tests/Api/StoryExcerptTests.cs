@@ -329,8 +329,15 @@ public sealed class StoryExcerptTests
         var story = await SeedAsync(people, db, workspace);
         var mature = await SeedAsync(people, db, workspace, sampleRating: "mature");
         var draft = await Stage(owner, mature);
-        Assert.Contains("general-audience", draft.Revisions[0].BlockedReason!);
+        Assert.Contains("mature themes", draft.Revisions[0].BlockedReason!);
         Assert.Equal(HttpStatusCode.Conflict, (await Publish(owner, mature, draft)).StatusCode);
+        // A story that says so itself asks its readers first, so its scenes may have them too.
+        await db.Games.Where(g => g.Id == mature.Id).ExecuteUpdateAsync(set => set
+            .SetProperty(g => g.LiveSuitability, ContentRating.Mature).SetProperty(g => g.LiveContentNotes, "Bereavement"));
+        (await Publish(owner, mature, draft)).EnsureSuccessStatusCode();
+        Assert.Empty((await guest.GetFromJsonAsync<ListPage<ExploreCard>>("/api/explore"))!.Items);
+        var asks = Assert.Single((await guest.GetFromJsonAsync<ListPage<ExploreCard>>("/api/explore?includeMature=true"))!.Items);
+        Assert.Equal((mature.Id, true, "Bereavement", ""), (asks.GameId, asks.RequiresAcknowledgement, asks.ContentNotes, asks.Objective));
         await using var host = new AyrportApiFactory(Settings(people.ConnectionString)) { Accounts = people.Accounts };
         using var writer = host.ClientFor(await TestKeys.MakeAsync(owner, workspace, AgentScopes.Read, AgentScopes.Write));
         using var publisher = host.ClientFor(await TestKeys.MakeAsync(owner, workspace, AgentScopes.All));
@@ -387,7 +394,9 @@ public sealed class StoryExcerptTests
         using var sandbox = people.Anonymous();
         var approved = await Open(guest, story.Launch);
         Assert.Equal(HttpStatusCode.NoContent, (await approved.Redeem(sandbox)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await guest.PostAsJsonAsync(paths,
+        var excerpt = await Open(guest, paths, new { revisionId = updated.Revisions[0].Id });
+        Assert.Equal(HttpStatusCode.NoContent, (await excerpt.Redeem(sandbox)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await sandbox.PostAsJsonAsync(paths,
             new { revisionId = updated.Revisions[0].Id })).StatusCode);
         var changed = await Open(guest, story.Launch);
         parent.LiveContentNotes = "New advisory";

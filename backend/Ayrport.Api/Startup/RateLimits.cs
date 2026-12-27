@@ -30,6 +30,10 @@ public static class RateLimits
     public static TBuilder LimitLikes<TBuilder>(this TBuilder endpoint) where TBuilder : IEndpointConventionBuilder =>
         endpoint.Limit("likes", 30);
 
+    /// <summary>A card counts as seen after a second, so nobody sees more than 60 a minute.</summary>
+    public static TBuilder LimitSeenCards<TBuilder>(this TBuilder endpoint) where TBuilder : IEndpointConventionBuilder =>
+        endpoint.Limit("seen-cards", 90);
+
     public static TBuilder LimitLaunches<TBuilder>(this TBuilder endpoint) where TBuilder : IEndpointConventionBuilder =>
         endpoint.Limit("launch", 30);
 

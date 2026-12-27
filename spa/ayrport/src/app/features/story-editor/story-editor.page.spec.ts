@@ -306,14 +306,4 @@ describe('StoryEditorPage', () => {
     expect(scenes()).toEqual(['1 hall']);
     await saved();
   });
-
-  it('offers no excerpts of a mature story', async () => {
-    const mature = { ...game, suitability: 'mature' };
-    const { settle, click, page, saved } = await render([], mature);
-    await settle('[data-testid=story-start]');
-    click('Start with an empty scene');
-    await settle('#scene-title');
-    expect(page.querySelector('app-story-excerpts')).toBeNull();
-    await saved();
-  });
 });

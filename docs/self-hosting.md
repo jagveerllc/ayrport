@@ -480,7 +480,7 @@ that backup and deploy the version it came from.
   player), 30 live-connection handshakes (counted for the ticket's player),
   120 game save requests, 60 requests for the person's own data, 6 exports of it,
   5 package uploads, 20 image uploads, 60 times creating, changing, publishing or deleting a title, 120 changes to galleries,
-  gamelets, collections and jams, and 20 of each sensitive action (reports, invitations, API keys, the choice to be named
+  gamelets, collections and jams, 90 cards of Explore marked as seen, and 20 of each sensitive action (reports, invitations, API keys, the choice to be named
   and deleting data) a minute; browsing the catalog and game
   pages, 120 requests at once and then 2 a second; images, 600 at once and
   then 10 a second, up to 4 GiB a day; 300 game-service calls a minute per person and game; game files per

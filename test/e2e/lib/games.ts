@@ -25,14 +25,25 @@ export const sampleZip = () => readFileSync(sampleZipPath());
 export function markedZip(marker: string): Buffer {
   const index = readFileSync(`${SAMPLE}index.html`, 'utf8').replace('<main>', `<main data-build="${marker}">`);
   if (!index.includes(marker)) throw new Error('examples/web-game/index.html has no <main> to mark');
-  return zip([
-    { name: 'ayrport-game.json', data: readFileSync(`${SAMPLE}ayrport-game.json`) },
-    { name: 'index.html', data: index },
-    { name: 'game.mjs', data: readFileSync(`${SAMPLE}game.mjs`) },
-    { name: 'style.css', data: readFileSync(`${SAMPLE}style.css`) },
-    { name: 'ayrport.v2.js', data: readFileSync(`${ROOT}sdk/javascript/ayrport.v2.js`) },
-  ]);
+  return pack(readFileSync(`${SAMPLE}ayrport-game.json`), index);
 }
+
+/** The sample with its challenge, as `package.py --gamelets` packs it: `quick-catch`, called Quick Catch. */
+export function challengeZip(): Buffer {
+  const manifest = JSON.parse(readFileSync(`${SAMPLE}ayrport-game.json`, 'utf8')) as object;
+  const gamelets = [{ slug: 'quick-catch', title: 'Quick Catch', objective: 'Catch three rockets in 20 seconds.', durationSeconds: 20 }];
+  return pack(JSON.stringify({ ...manifest, gamelets }), readFileSync(`${SAMPLE}index.html`),
+    [{ name: 'gamelet.mjs', data: readFileSync(`${SAMPLE}gamelet.mjs`) }]);
+}
+
+const pack = (manifest: string | Buffer, index: string | Buffer, more: Parameters<typeof zip>[0] = []) => zip([
+  { name: 'ayrport-game.json', data: manifest },
+  { name: 'index.html', data: index },
+  { name: 'game.mjs', data: readFileSync(`${SAMPLE}game.mjs`) },
+  { name: 'style.css', data: readFileSync(`${SAMPLE}style.css`) },
+  { name: 'ayrport.v2.js', data: readFileSync(`${ROOT}sdk/javascript/ayrport.v2.js`) },
+  ...more,
+]);
 
 /** A name unique to this run. */
 export const unique = (base: string) => `${base}-${RUN}`;

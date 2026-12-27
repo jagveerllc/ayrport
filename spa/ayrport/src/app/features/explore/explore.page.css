@@ -36,6 +36,10 @@
   border-radius: 0.625rem;
   background: var(--color-surface);
 }
+/* Its second button would have the colour of the card. */
+.surface app-content-notice {
+  --color-surface-2: var(--color-surface-3);
+}
 @media (prefers-reduced-motion: no-preference) {
   .wrap {
     transform: translateY(var(--pull, 0));

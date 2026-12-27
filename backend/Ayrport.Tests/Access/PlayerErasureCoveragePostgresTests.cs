@@ -36,7 +36,7 @@ public sealed class PlayerErasureCoveragePostgresTests
         "GameSocketTickets.Subject", "GameRooms.Creator", "GameRoomPlayers.Subject", "GameRoomMessages.PlayerId",
         "GameAchievementUnlocks.SubjectHash", "GameDayPlayers.SubjectHash", "PlayerRecentGames.Subject",
         "GameLikes.Subject", "JamVotes.Subject", "AgentKeys.Subject", "NamedPlayers.Subject",
-        "GameletLaunches.Subject", "GameletCompletions.Subject", "GameComments.AuthorSubject", "GameComments.Body",
+        "GameletLaunches.Subject", "GameletCompletions.Subject", "SeenCards.Subject", "GameComments.AuthorSubject", "GameComments.Body",
         "CommentLikes.Subject", "Exhibitions.Owner", "Bookmarks.Owner", "GameShareInvitations.Email", "GameShareInvitations.InvitedByName",
         "NotificationStates.Subject", "NotificationReads.Subject", "PendingWorks.Subject"
     ];
@@ -251,6 +251,7 @@ public sealed class PlayerErasureCoveragePostgresTests
         {
             Subject = Person, GameId = game, LastPlayedAt = Now, Plays = 1
         });
+        db.SeenCards.Add(new SeenCardRecord { Subject = Person, CardId = game, GameId = game, SeenAt = Now });
         db.Set<ApiKey>().Add(new ApiKey
         {
             Id = Guid.NewGuid(), WorkspaceId = Team, Name = "Dashboard", Prefix = "test", Hash = Hash('7'),

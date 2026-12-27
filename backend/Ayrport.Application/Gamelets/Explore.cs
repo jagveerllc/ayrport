@@ -23,64 +23,125 @@ public sealed record Engagement(long Plays, int Likes, int Comments);
 /// <param name="Entry">How a scene starts: <c>project</c> or <c>excerpt</c>. Null without one.</param>
 /// <param name="Author">Whom a poem, graphic or track names itself. Null for the others.</param>
 /// <param name="Color">What the title's page stands on (<see cref="TitleColor"/>). Null for none.</param>
+/// <param name="RequiresAcknowledgement">It has mature themes, and this person hasn't chosen to see it yet: the card has only its name
+/// and <paramref name="ContentNotes"/>.</param>
 public sealed record ExploreCard(Guid GameId, Guid? GameletId, Guid RevisionId, string Kind, string Slug, string Title,
     string Objective, int DurationSeconds, string GameTitle, string GameSlug, MediaImageView? Cover,
     Engagement Counts, bool? Liked, string? AchievementId, bool DiscussionEnabled, bool Completed, string? Entry,
-    bool WarmupAllowed = true, string? Author = null, string? Color = null, bool ForEveryone = false);
+    bool WarmupAllowed = true, string? Author = null, string? Color = null, bool ForEveryone = false,
+    bool RequiresAcknowledgement = false, string? ContentNotes = null);
 
 /// <summary>
-/// <c>GET /api/explore</c>: the feed, or with <paramref name="GameId"/> all that it may show of one title. Null for a cursor, limit or
-/// kind that it doesn't know, and for a title that isn't in it.
+/// The feed's orders (<c>?sort=</c>). In each the kinds take turns, every start is a new shuffle, and one card in five is drawn as in
+/// <see cref="Random"/>, so that nothing is out of reach.
+/// </summary>
+public static class FeedSorts
+{
+    /// <summary>Every title is as likely as any other (the default).</summary>
+    public const string Random = "random";
+
+    /// <summary>What was liked and played most in the last seven days.</summary>
+    public const string Trending = "trending";
+
+    /// <summary>New titles, and those that few people have found.</summary>
+    public const string Experimental = "experimental";
+
+    /// <summary>
+    /// What resembles the titles that this person liked, saved, played and won, and what comes from the people they follow. As
+    /// <see cref="Trending"/> for a visitor, and until there is enough to go by.
+    /// </summary>
+    public const string Personalized = "personalized";
+
+    public static readonly IReadOnlyList<string> All = [Random, Trending, Experimental, Personalized];
+}
+
+/// <summary>What the feed can leave out for a signed-in person (<c>?hide=</c>).</summary>
+public static class FeedHides
+{
+    /// <summary>The cards they have seen (<see cref="MarkCardSeenCommand"/>).</summary>
+    public const string Seen = "seen";
+
+    /// <summary>The challenges they have won.</summary>
+    public const string Won = "won";
+
+    public static readonly IReadOnlyList<string> All = [Seen, Won];
+}
+
+/// <summary>
+/// <c>GET /api/explore</c>: the feed, or with <paramref name="GameId"/> all that it may show of one title. Null for a cursor, limit, kind
+/// or order that it doesn't know, and for a title that isn't in it.
 /// </summary>
 /// <param name="Kinds">Only these kinds of titles. Null for every kind that this instance lists.</param>
+/// <param name="Sort">One of <see cref="FeedSorts"/>.</param>
+/// <param name="IncludeMature">Also titles with mature themes. Each asks before it opens.</param>
+/// <param name="Following">Only titles of the people and Teams that the person follows.</param>
+/// <param name="Hide">Some of <see cref="FeedHides"/>.</param>
 public sealed record ExploreQuery(string? Subject, int Limit, string? Cursor = null, IReadOnlyCollection<string>? Kinds = null,
-    Guid? GameId = null) : IRequest<ListPage<ExploreCard>?>;
+    Guid? GameId = null, string Sort = FeedSorts.Random, bool IncludeMature = false, bool Following = false,
+    IReadOnlyCollection<string>? Hide = null) : IRequest<ListPage<ExploreCard>?>;
 
 /// <param name="Turn">How many cards of its kind the shuffle has up to this one.</param>
 /// <param name="Lane">Where the shuffle has this kind among the others.</param>
 /// <param name="NativeJson">The edition of a poem, graphic or track, without its text.</param>
 public sealed record ExploreCandidate(Guid GameId, string WorkspaceId, string Kind, string GameTitle, string GameSlug,
     Guid? GameletId, Guid RevisionId, string Slug, string Title, string Objective, int DurationSeconds,
-    string? AchievementId, string? NativeJson, long Turn, long Lane, string Color = "");
+    string? AchievementId, string? NativeJson, long Turn, long Lane, string Color = "",
+    string Suitability = ContentRating.General, string ContentNotes = "");
 
 /// <summary>
-/// Where a feed continues: after <see cref="Turn"/> and <see cref="Lane"/> of the shuffle that <see cref="Seed"/> makes. A
+/// Where a feed continues: after <see cref="Turn"/> and <see cref="Lane"/> of the shuffle that <see cref="Seed"/> makes of what was
+/// so at <see cref="At"/>. What someone sees, wins and likes on the way counts the next time, so nothing moves under them. A
 /// pagination hint only. Every page independently checks publication, access and quota.
 /// </summary>
-public readonly record struct ShuffleCursor(long Seed, long Turn, long Lane)
+public readonly record struct ShuffleCursor(long Seed, DateTimeOffset At, long Turn, long Lane)
 {
-    private const int Size = 3 * sizeof(long);
+    private const int Size = 4 * sizeof(long);
 
     /// <summary>A shuffle from its start.</summary>
-    public static ShuffleCursor Start(long seed) => new(seed, 0, 0);
+    public static ShuffleCursor Start(long seed, DateTimeOffset at) => new(seed, at, 0, 0);
 
     /// <summary>A new shuffle without a value; null for a cursor that Ayrport didn't make.</summary>
-    public static ShuffleCursor? Parse(string? value)
+    public static ShuffleCursor? Parse(string? value, DateTimeOffset now)
     {
-        if (value is null) return Start(Random.Shared.NextInt64());
+        if (value is null) return Start(Random.Shared.NextInt64(), now);
         if (value.Length != 2 * Size) return null;
         Span<byte> bytes = stackalloc byte[Size];
         if (Convert.FromHexString(value, bytes, out _, out _) != System.Buffers.OperationStatus.Done) return null;
-        var turn = BinaryPrimitives.ReadInt64BigEndian(bytes[8..]);
-        return turn < 0 ? null
-            : new(BinaryPrimitives.ReadInt64BigEndian(bytes), turn, BinaryPrimitives.ReadInt64BigEndian(bytes[16..]));
+        long Read(ReadOnlySpan<byte> from, int part) => BinaryPrimitives.ReadInt64BigEndian(from[(part * sizeof(long))..]);
+        var (at, turn) = (Read(bytes, 1), Read(bytes, 2));
+        return at < 0 || at > now.UtcTicks || turn < 0 ? null
+            : new(Read(bytes, 0), new DateTimeOffset(at, TimeSpan.Zero), turn, Read(bytes, 3));
     }
 
     public string Encode()
     {
         Span<byte> bytes = stackalloc byte[Size];
         BinaryPrimitives.WriteInt64BigEndian(bytes, Seed);
-        BinaryPrimitives.WriteInt64BigEndian(bytes[8..], Turn);
-        BinaryPrimitives.WriteInt64BigEndian(bytes[16..], Lane);
+        BinaryPrimitives.WriteInt64BigEndian(bytes[8..], At.UtcTicks);
+        BinaryPrimitives.WriteInt64BigEndian(bytes[16..], Turn);
+        BinaryPrimitives.WriteInt64BigEndian(bytes[24..], Lane);
         return Convert.ToHexStringLower(bytes);
     }
 }
 
+/// <summary>What a feed is made of. <see cref="Taste"/> is only for <see cref="FeedSorts.Personalized"/>.</summary>
+public sealed record FeedSelection(IReadOnlyCollection<string> Kinds, Guid? GameId, string? Viewer, string Sort, bool IncludeMature,
+    bool Following, bool HideSeen, bool HideWon, IReadOnlyDictionary<Guid, double> Taste);
+
 public interface IExploreSelector
 {
     /// <summary>The cards after <paramref name="cursor"/>, of one title or of all.</summary>
-    Task<IReadOnlyList<ExploreCandidate>> SelectAsync(Guid? gameId, IReadOnlyCollection<string> kinds, ShuffleCursor cursor,
-        int take, CancellationToken ct);
+    Task<IReadOnlyList<ExploreCandidate>> SelectAsync(FeedSelection feed, ShuffleCursor cursor, int take, CancellationToken ct);
+}
+
+/// <summary>What a person is likely to enjoy, from what Ayrport keeps for them anyway.</summary>
+public interface IFeedTaste
+{
+    /// <summary>
+    /// The titles that suit them, each with how well, up to 1. Without those they know already, and empty while there is too little
+    /// to go by.
+    /// </summary>
+    Task<IReadOnlyDictionary<Guid, double>> ReadAsync(string viewer, DateTimeOffset at, CancellationToken ct);
 }
 
 public interface IExploreViewerStore
@@ -92,38 +153,44 @@ public interface IExploreViewerStore
 public sealed class ExploreHandler(IExploreSelector selector, IExploreViewerStore viewers,
     IWorkspaceEntitlements entitlements, IMakers makers, IWorkspaceDeliveryUsage usage, GameReadService access,
     IGameMediaRepository media, IGameLikes likes, IDiscussionStats discussions, TimeProvider clock, StoryOptions stories,
-    CatalogOptions catalog, Purchases? purchases = null) : IRequestHandler<ExploreQuery, ListPage<ExploreCard>?>
+    CatalogOptions catalog, IFeedTaste taste, INoticeConfirmations notices, Purchases? purchases = null)
+    : IRequestHandler<ExploreQuery, ListPage<ExploreCard>?>
 {
     /// <summary>A card that can be shown, with the edition of a poem, graphic or track.</summary>
     private sealed record Pick(ExploreCandidate Row, NativeEdition? Edition, bool Warmup, bool ForEveryone);
 
     public async Task<ListPage<ExploreCard>?> Handle(ExploreQuery query, CancellationToken ct)
     {
-        if (query.Limit is < 1 or > 20 || ShuffleCursor.Parse(query.Cursor) is not { } cursor ||
-            query.Kinds?.All(CatalogOptions.Known) == false) return null;
+        if (query.Limit is < 1 or > 20 || ShuffleCursor.Parse(query.Cursor, clock.GetUtcNow()) is not { } cursor ||
+            query.Kinds?.All(CatalogOptions.Known) == false || !FeedSorts.All.Contains(query.Sort) ||
+            query.Hide?.All(FeedHides.All.Contains) == false) return null;
         // A story joins with its approved scenes, so it also needs those.
         var kinds = catalog.EnabledKinds.Where(kind => query.Kinds?.Contains(kind) != false &&
             catalog.Discoverable(kind, stories) && (kind != PublicationKinds.Story || stories.Excerpts)).ToArray();
         if (query.GameId is { } id)
         {
-            var read = await access.ReadAsync(id, query.Subject, false, ct);
-            if (read.Game?.Access.Audience != GameAudience.Public || !kinds.Contains(read.Game.Kind) ||
-                read.Game.Rating.IsMature || purchases.Sells(id)) return null;
+            // Also before its notice was confirmed: its cards then say no more than that.
+            var read = await access.ReadNoticeAsync(id, query.Subject, ct);
+            if (read.Game?.Access.Audience != GameAudience.Public || !kinds.Contains(read.Game.Kind) || purchases.Sells(id)) return null;
         }
         if (kinds.Length == 0) return new([], null);
-        var (picks, next) = await PicksAsync(query, kinds, cursor, ct);
+        var feed = new FeedSelection(kinds, query.GameId, query.Subject, query.Sort, query.IncludeMature || query.GameId is not null,
+            query.Following, query.Hide?.Contains(FeedHides.Seen) == true, query.Hide?.Contains(FeedHides.Won) == true,
+            query is { Sort: FeedSorts.Personalized, Subject: { } viewer } ? await taste.ReadAsync(viewer, cursor.At, ct)
+                : new Dictionary<Guid, double>());
+        var (picks, next) = await PicksAsync(query, feed, cursor, ct);
         return new(picks.Count == 0 ? [] : await CardsAsync(picks, query.Subject, ct), next?.Encode());
     }
 
     /// <summary>One page, and where the next one starts, past offline and over-budget publishers. A page can be empty and still continue.</summary>
-    private async Task<(List<Pick> Picks, ShuffleCursor? Next)> PicksAsync(ExploreQuery query, string[] kinds, ShuffleCursor after,
+    private async Task<(List<Pick> Picks, ShuffleCursor? Next)> PicksAsync(ExploreQuery query, FeedSelection feed, ShuffleCursor after,
         CancellationToken ct)
     {
         const int chunk = 64;
         var picks = new List<Pick>(query.Limit);
         for (var batch = 0; batch < 4; batch++)
         {
-            var candidates = await selector.SelectAsync(query.GameId, kinds, after, chunk, ct);
+            var candidates = await selector.SelectAsync(feed, after, chunk, ct);
             if (candidates.Count == 0) return (picks, null);
             var workspaces = candidates.Select(c => c.WorkspaceId).Distinct().ToArray();
             var grants = await entitlements.GetManyAsync(workspaces, ct);
@@ -161,7 +228,13 @@ public sealed class ExploreHandler(IExploreSelector selector, IExploreViewerStor
         var viewer = subject is null ? default : await viewers.StateAsync(subject, titles, scenes, ct);
         return picks.Select(pick =>
         {
-            var (row, edition, warmup, isPublic) = pick;
+            var (row, edition, warmup, forEveryone) = pick;
+            var rating = new ContentRating(row.Suitability, row.ContentNotes);
+            if (rating.NoticeVersion() is { } notice && !notices.Confirmed(row.GameId, notice, subject))
+                return new ExploreCard(row.GameId, row.GameletId, row.RevisionId, row.Kind, row.GameSlug, row.GameTitle, "", 0, row.GameTitle,
+                    row.GameSlug, null, new(0, 0, 0), null, null, false, false, null, WarmupAllowed: false,
+                    RequiresAcknowledgement: true, ContentNotes: rating.Notes);
+            var isPublic = forEveryone && !rating.IsMature;
             var covers = GameMediaViews.Game(pictures.GetValueOrDefault(row.GameId),
                 (image, rendition) => GameMediaViews.PlayerUrl(row.GameId, image.Id, rendition, false), isPublic, 1);
             var counts = totals.GetValueOrDefault(row.GameId) ?? GameCounts.None;
@@ -203,8 +276,9 @@ public sealed class DailyChallengeHandler(ISender sender, TimeProvider clock)
 {
     public async Task<DailyChallenge> Handle(DailyChallengeQuery query, CancellationToken ct)
     {
-        var day = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
-        var shuffle = ShuffleCursor.Start(day.DayNumber).Encode();
+        var now = clock.GetUtcNow();
+        var day = DateOnly.FromDateTime(now.UtcDateTime);
+        var shuffle = ShuffleCursor.Start(day.DayNumber, now).Encode();
         var page = await sender.Send(new ExploreQuery(query.Subject, 1, shuffle, [PublicationKinds.Game]), ct);
         return new(day, page?.Items.FirstOrDefault());
     }

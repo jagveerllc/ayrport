@@ -1,11 +1,14 @@
 using System.Net;
 using System.Net.Http.Json;
 using Ayrport.Application.Delivery;
+using Ayrport.Application.Gamelets;
 using Ayrport.Application.GameServices;
+using Ayrport.Application.Publishing;
 using Ayrport.Application.Workspaces;
 using Ayrport.Domain.Access;
 using Ayrport.Infrastructure.Database;
 using Ayrport.Tests.TestSupport;
+using Jagveer.Platform.Contracts;
 using Microsoft.EntityFrameworkCore;
 
 namespace Ayrport.Tests.Api;
@@ -212,6 +215,60 @@ public sealed class GameletLaunchTests : IDisposable
         Assert.True(lateWin.FirstWin);
         Assert.Null(lateWin.AchievementId);
         Assert.Single(await db.GameAchievementUnlocks.ToListAsync());
+    }
+
+    [PostgresFact]
+    public async Task A_mature_game_is_in_the_feed_only_on_request_and_says_nothing_before_its_notice()
+    {
+        await using var people = await People();
+        await using var db = people.Db();
+        var card = await SeedAsync(people, db, await PlayableGames.PersonalAsync(people.As("publisher")));
+        await PlayableGames.PictureAsync(db, card.GameId);
+        var game = await db.Games.SingleAsync(g => g.Id == card.GameId);
+        (game.LiveSuitability, game.LiveContentNotes) = (ContentRating.Mature, "Violence");
+        await db.SaveChangesAsync();
+        var guest = people.Anonymous();
+        async Task<ExploreCard[]> Feed(HttpClient client, string query) =>
+            [.. (await client.GetFromJsonAsync<ListPage<ExploreCard>>("/api/explore?" + query))!.Items];
+        Assert.Empty(await Feed(guest, "kinds=game"));
+        Assert.Empty(await Feed(guest, "includeMature=false"));
+        Assert.Null((await guest.GetFromJsonAsync<DailyChallenge>("/api/explore/daily"))!.Challenge);
+        var asks = Assert.Single(await Feed(guest, "includeMature=true"));
+        Assert.Equal((card.GameId, card.Id, "Test game", "Test game", "", "Violence"),
+            (asks.GameId, asks.GameletId, asks.GameTitle, asks.Title, asks.Objective, asks.ContentNotes));
+        Assert.Equal((true, null, null, false), (asks.RequiresAcknowledgement, asks.Cover, asks.AchievementId, asks.WarmupAllowed));
+        var sent = await guest.GetStringAsync("/api/explore?includeMature=true");
+        Assert.DoesNotContain("Ride a wave", sent);
+        Assert.DoesNotContain("tide", sent, StringComparison.OrdinalIgnoreCase);
+        // The address of the card asks too.
+        Assert.Equal(asks, Assert.Single((await guest.GetFromJsonAsync<ExploreCard[]>(card.Base))!));
+        Assert.Equal(HttpStatusCode.NotFound, (await guest.PostAsJsonAsync(card.Launch, new { card.RevisionId })).StatusCode);
+
+        var player = people.As("player");
+        using var confirmed = await player.PostAsJsonAsync($"/api/games/{card.GameId}/acknowledge", new { contentNotes = "Violence" });
+        player.DefaultRequestHeaders.Add("Cookie", Assert.Single(confirmed.Headers.GetValues("Set-Cookie")).Split(';')[0]);
+        var shown = Assert.Single(await Feed(player, "includeMature=true"));
+        Assert.Equal(("Tide", "Ride a wave", false), (shown.Title, shown.Objective, shown.RequiresAcknowledgement));
+        Assert.NotNull(shown.Cover);
+        Assert.False(shown.ForEveryone);
+        Assert.Empty(await Feed(player, ""));
+        Assert.Equal("Tide", Assert.Single((await player.GetFromJsonAsync<ExploreCard[]>(card.Base))!).Title);
+
+        // The game's own origin has no cookie of the app: the launch knows what was confirmed.
+        var frame = people.Anonymous();
+        var play = await LaunchAsync(player, card);
+        var later = await LaunchAsync(player, card);
+        var cookie = await RedeemAsync(frame, play);
+        Assert.Equal(HttpStatusCode.OK, (await OpenAsync(frame, play.Document, cookie)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await player.PostAsJsonAsync(card.Complete(play), new { outcome = "won" })).StatusCode);
+        Assert.Empty(await Feed(player, "includeMature=true&hide=won"));
+        Assert.Single(await Feed(player, "includeMature=true&hide=seen"));
+        // A new notice has to be confirmed again, also by who is playing.
+        game.LiveContentNotes = "Violence and grief";
+        await db.SaveChangesAsync();
+        Assert.Equal(HttpStatusCode.NotFound, (await OpenAsync(frame, play.Document, cookie)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await frame.PostAsJsonAsync(later.Session, new { later.Ticket })).StatusCode);
+        Assert.True(Assert.Single(await Feed(player, "includeMature=true")).RequiresAcknowledgement);
     }
 
     [PostgresFact]

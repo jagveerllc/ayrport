@@ -18,10 +18,10 @@ public sealed class ExploreCursorTests
         public List<(string Kinds, long Turn)> Queries { get; } = [];
         public List<long> Seeds { get; } = [];
 
-        public Task<IReadOnlyList<ExploreCandidate>> SelectAsync(Guid? gameId, IReadOnlyCollection<string> kinds,
-            ShuffleCursor cursor, int take, CancellationToken ct)
+        public Task<IReadOnlyList<ExploreCandidate>> SelectAsync(FeedSelection feed, ShuffleCursor cursor, int take,
+            CancellationToken ct)
         {
-            Queries.Add((string.Join(',', kinds), cursor.Turn));
+            Queries.Add((string.Join(',', feed.Kinds), cursor.Turn));
             Seeds.Add(cursor.Seed);
             var count = (int)Math.Min(take, 257 - cursor.Turn);
             return Task.FromResult<IReadOnlyList<ExploreCandidate>>(Enumerable.Range(1, count).Select(offset =>
@@ -62,7 +62,8 @@ public sealed class ExploreCursorTests
         // This instance has no music, so asking for it finds nothing.
         Assert.Empty((await client.GetFromJsonAsync<ListPage<ExploreCard>>("/api/explore?kinds=track"))!.Items);
         Assert.Equal(5, offline.Queries.Count);
-        foreach (var query in new[] { "kinds=unknown", "kinds=", "kinds=game,", "limit=0", "limit=21", "cursor=" + first.NextCursor[..32] })
+        foreach (var query in new[] { "kinds=unknown", "kinds=", "kinds=game,", "limit=0", "limit=21", "cursor=" + first.NextCursor[..32],
+            "sort=newest", "sort=", "hide=liked", "hide=seen," })
             Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/api/explore?" + query)).StatusCode);
     }
 

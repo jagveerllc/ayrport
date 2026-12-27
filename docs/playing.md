@@ -62,8 +62,33 @@ work, the same button lets you send a copyright notice by email without an accou
 poems, graphics and samples of tracks. Swipe up for the next card, or use the arrows. The button beside the title opens the
 whole game, story, poem, picture or track.
 
-To see only some types, open **Settings**, then **Feed and playback**, and turn off the others. Links that someone sends you open
-either way. The same page has the sound of Explore and the speed at which stories play.
+### Choose what Explore shows
+
+Open **Settings**, then **Feed and playback**. **How Explore picks titles** has four orders:
+
+| Order | What comes first |
+|---|---|
+| **Random** | Nothing: every title is as likely as any other. This is what you get until you choose |
+| **Trending** | What people liked and played most in the last seven days |
+| **Experimental** | New titles, and those that few people have found |
+| **Personalized** | Titles like the ones you liked, saved, played and won, and titles from creators you follow. For this, sign in. Until you have liked, saved, played or followed three, it is the same as Trending |
+
+In every order the types take turns, and about one title in five is picked at random, so that you keep finding something else.
+Each time you open Explore, you get a new mix.
+
+The same page has switches for what you want to see:
+
+- **Types of titles**: games, stories, poems, graphics and music. One of them always stays on.
+- **Only creators you follow**: nothing from anybody else.
+- **What you've already seen**: turn it off, and a card you looked at doesn't come again. For this, Ayrport remembers for 180 days
+  which cards you saw. **Start over** forgets them, and so does turning the switch on again.
+- **Challenges you've won**: turn it off to see only the ones you haven't won yet.
+- **Mature themes**: off until you turn it on. Each of these titles still tells you what to expect and asks before it opens.
+
+Without an account you can choose the first three orders, the types and mature themes. Links that someone sends you open whatever you
+chose. The page also has the sound of Explore and the speed at which stories play.
+
+### Challenges
 
 When you win a challenge, **Challenge a friend** sends a link to it with
 the time you took. Your friend plays the same challenge and sees whether they beat it.

@@ -64,6 +64,7 @@ public sealed class PlayerDataEraser(AyrportDbContext db) : IPlayerDataEraser
         var grants = await db.GamePlayGrants.Where(g => g.Subject == subject).ExecuteDeleteAsync(ct);
         await DiscussionModel.ErasePlayerAsync(db, subject, ct);
         await db.GameletCompletions.Where(c => c.Subject == subject).ExecuteDeleteAsync(ct);
+        await db.SeenCards.Where(c => c.Subject == subject).ExecuteDeleteAsync(ct);
         await db.GameletLaunches.Where(l => l.Subject == subject).ExecuteDeleteAsync(ct);
         var launches = await db.GameLaunches.Where(l => l.Subject == subject).ExecuteDeleteAsync(ct);
         await db.GameSocketTickets.Where(t => t.Subject == subject).ExecuteDeleteAsync(ct);

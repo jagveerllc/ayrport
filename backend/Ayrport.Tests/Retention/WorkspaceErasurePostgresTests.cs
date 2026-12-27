@@ -295,6 +295,7 @@ public sealed class WorkspaceErasurePostgresTests
         ["GameletRevisions"] = "0",
         ["GameletLaunches"] = "0",
         ["GameletCompletions"] = "1",
+        ["SeenCards"] = "1",
         ["DiscussionSettings"] = "0",
         ["GameComments"] = "0",
         ["CommentLikes"] = "0",
@@ -363,6 +364,7 @@ public sealed class WorkspaceErasurePostgresTests
             db.Gamelets.Any(t => t.Id == r.GameletId && t.GameId == game))),
         ["GameletLaunches"] = (db, _, game) => Count(db.GameletLaunches.Where(l => l.GameId == game)),
         ["GameletCompletions"] = (db, _, game) => Count(db.GameletCompletions.Where(c => c.GameId == game)),
+        ["SeenCards"] = (db, _, game) => Count(db.SeenCards.Where(c => c.GameId == game)),
         ["DiscussionSettings"] = (db, _, game) => Count(db.Set<DiscussionSetting>().Where(s => s.GameId == game)),
         ["GameComments"] = (db, _, game) => Count(db.Set<GameComment>().Where(c => c.GameId == game)),
         ["CommentLikes"] = (db, _, game) => Count(db.Set<CommentLike>().Where(l => l.GameId == game)),
@@ -545,6 +547,7 @@ public sealed class WorkspaceErasurePostgresTests
         });
         db.GamePlays.Add(new GamePlayRecord { LaunchId = Guid.NewGuid(), GameId = game, Day = today });
         db.GameErrors.Add(new GameErrorRecord { GameId = game, Day = today, Type = "TypeError", File = words + ".js", Plays = 1 });
+        db.SeenCards.Add(new SeenCardRecord { Subject = Player, CardId = game, GameId = game, SeenAt = Start });
         db.PlayerRecentGames.Add(new PlayerRecentGameRecord
         {
             Subject = Player, GameId = game, LastPlayedAt = Start, Plays = 1

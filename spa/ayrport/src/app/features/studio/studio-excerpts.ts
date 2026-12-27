@@ -151,8 +151,8 @@ export class StudioExcerptsComponent {
         reason = 'This build needs a new draft. Review the destination and advisory.';
       else if (!slot && data.items.length >= data.limit)
         reason = 'All slots are in use. Retire an unused slot to create a draft.';
-      else if (this.mature() || declaration.suitability === 'mature')
-        reason = 'Explore requires a general audience for both story and excerpt.';
+      else if (!this.mature() && declaration.suitability === 'mature')
+        reason = 'This excerpt has mature themes. Give the story the same content label first.';
       else if (!this.isPublic()) reason = 'Publish the story publicly first.';
       else if (current?.blockedReason) reason = current.blockedReason;
       else if (!this.instance.opens('story') || !this.instance.lists('story'))

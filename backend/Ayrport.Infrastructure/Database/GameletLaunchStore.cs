@@ -20,7 +20,8 @@ public sealed class GameletLaunchStore(AyrportDbContext db, IGameAchievementStor
             d.ReleaseId == b.Id && d.Slug == t.Slug && d.Sha256 == r.Sha256 &&
             (g.Kind == "game" && d.RouteId == null ||
              g.Kind == "story" && stories.Reading && stories.Excerpts && r.ReleaseId == b.Id &&
-             d.RouteId != null && (preview || stories.Discovery && d.Suitability == "general")))
+             d.RouteId != null && (preview || stories.Discovery &&
+                 (d.Suitability == ContentRating.General || g.LiveSuitability != ContentRating.General))))
         select r;
 
     // The exact revision must still belong to the requested gamelet, even for a Studio preview.
@@ -32,8 +33,7 @@ public sealed class GameletLaunchStore(AyrportDbContext db, IGameAchievementStor
         where (cardId == null || t.Id == cardId) && t.GameId == gameId && t.RetiredAt == null &&
               r.Id == revisionId && g.RetiredAt == null && g.HiddenAt == null &&
               (keyWorkspace == null || g.WorkspaceId == keyWorkspace) &&
-              (preview || (t.ActiveRevisionId == r.Id && g.IsPublished && g.Audience == GameAudience.Public &&
-                  g.LiveSuitability == ContentRating.General))
+              (preview || t.ActiveRevisionId == r.Id && g.IsPublished && g.Audience == GameAudience.Public)
         select new GameletEntry(t.Slug, g.ActiveReleaseId!.Value,
             g.Kind == "game" ? db.ReleaseFiles
                 .Where(f => f.ReleaseId == g.ActiveReleaseId && f.Path == "index.pck")
@@ -58,7 +58,8 @@ public sealed class GameletLaunchStore(AyrportDbContext db, IGameAchievementStor
         {
             Id = attempt.Id, Subject = attempt.Subject, GameId = attempt.GameId, GameletId = attempt.GameletId,
             RevisionId = attempt.RevisionId, Preview = attempt.Preview, IssuedAt = attempt.IssuedAt,
-            ExpiresAt = attempt.ExpiresAt, TicketHash = ticketHash, ReleaseId = attempt.ReleaseId
+            ExpiresAt = attempt.ExpiresAt, TicketHash = ticketHash, ReleaseId = attempt.ReleaseId,
+            ApprovedNotice = attempt.ApprovedNotice
         });
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation })
@@ -77,7 +78,7 @@ public sealed class GameletLaunchStore(AyrportDbContext db, IGameAchievementStor
             ? rows.Where(l => l.TicketHash == hash && l.RedeemedAt == null && l.IssuedAt > earliest)
             : rows.Where(l => l.SessionHash == hash && l.RedeemedAt != null);
         return rows.Select(l => new GameletAttempt(l.Id, l.GameId, l.GameletId, l.RevisionId,
-            l.Subject, l.Preview, l.IssuedAt, l.ExpiresAt, l.ReleaseId)).SingleOrDefaultAsync(ct);
+            l.Subject, l.Preview, l.IssuedAt, l.ExpiresAt, l.ReleaseId, l.ApprovedNotice)).SingleOrDefaultAsync(ct);
     }
 
     public async Task<bool> RedeemAsync(Guid launchId, string sessionHash, DateTimeOffset now, CancellationToken ct)

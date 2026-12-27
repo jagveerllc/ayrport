@@ -25,7 +25,21 @@
                 [mediaPublic]="card.cover.public"
               />
             }
-            @if (card.kind === 'story') {
+            @if (asks()) {
+              <div class="absolute inset-0 grid place-items-center overflow-y-auto p-4">
+                <app-content-notice
+                  [card]="{
+                    id: card.gameId,
+                    kind: card.kind,
+                    contentNotes: card.contentNotes ?? undefined,
+                  }"
+                  [level]="2"
+                  [inFeed]="true"
+                  (confirmed)="acknowledged(card)"
+                  (skipped)="move(1)"
+                />
+              </div>
+            } @else if (card.kind === 'story') {
               <app-excerpt-frame
                 [gameId]="card.gameId"
                 [gameletId]="card.gameletId"
@@ -87,19 +101,21 @@
           />
         </article>
         <nav class="rail" aria-label="Controls" i18n-aria-label data-testid="explore-controls">
-          <button
-            type="button"
-            class="reaction"
-            [attr.aria-pressed]="item.liked"
-            [attr.aria-label]="likeLabel(item)"
-            [disabled]="!!liking()"
-            [title]="item.liked ? unlike : like"
-            (click)="toggleLike(item)"
-            data-testid="explore-like"
-          >
-            <app-icon name="heart" [size]="25" [solid]="!!item.liked" />
-            <span>{{ count(item.counts.likes) }}</span>
-          </button>
+          @if (!asks()) {
+            <button
+              type="button"
+              class="reaction"
+              [attr.aria-pressed]="item.liked"
+              [attr.aria-label]="likeLabel(item)"
+              [disabled]="!!liking()"
+              [title]="item.liked ? unlike : like"
+              (click)="toggleLike(item)"
+              data-testid="explore-like"
+            >
+              <app-icon name="heart" [size]="25" [solid]="!!item.liked" />
+              <span>{{ count(item.counts.likes) }}</span>
+            </button>
+          }
           @if (item.discussionEnabled) {
             <button
               type="button"
@@ -125,18 +141,20 @@
               <app-icon name="flag" [size]="25" />
             </button>
           }
-          <button
-            type="button"
-            class="reaction"
-            [attr.aria-label]="shareLabel(item)"
-            title="Share"
-            i18n-title
-            (click)="share(item)"
-            data-testid="explore-share"
-          >
-            <app-icon name="share" [size]="25" />
-          </button>
-          @if (audio() || isStory()) {
+          @if (!asks()) {
+            <button
+              type="button"
+              class="reaction"
+              [attr.aria-label]="shareLabel(item)"
+              title="Share"
+              i18n-title
+              (click)="share(item)"
+              data-testid="explore-share"
+            >
+              <app-icon name="share" [size]="25" />
+            </button>
+          }
+          @if (audio() || (isStory() && !asks())) {
             <button
               type="button"
               data-testid="explore-sound"
@@ -243,15 +261,27 @@
         @if (failed()) {
           <ng-container i18n>Explore couldn’t load</ng-container>
         } @else {
-          <ng-container i18n>Nothing to explore yet</ng-container>
+          @if (choice.onlyFollowed()) {
+            <ng-container i18n>Nothing new from the creators you follow</ng-container>
+          } @else if (choice.hidesSeen()) {
+            <ng-container i18n>You’ve seen everything</ng-container>
+          } @else {
+            <ng-container i18n>Nothing to explore yet</ng-container>
+          }
         }
       </h2>
       <p class="text-fg-2">
         @if (failed()) {
           <ng-container i18n>Try again or open the catalog.</ng-container>
-        } @else if (kinds.query()) {
-          <ng-container i18n>You turned off some types of titles.</ng-container>
-          <a routerLink="/settings/explore" class="link" i18n>Change what Explore shows</a>
+        } @else if (choice.query()) {
+          @if (choice.hidesSeen()) {
+            <ng-container i18n>Explore leaves out what you’ve already seen.</ng-container>
+          } @else if (choice.narrowed()) {
+            <ng-container i18n>You turned off some types of titles.</ng-container>
+          }
+          <a routerLink="/settings/explore" class="link mt-2 block" i18n
+            >Change what Explore shows</a
+          >
         } @else {
           <ng-container i18n>Find something in the catalog.</ng-container>
         }
@@ -259,6 +289,17 @@
       <div class="flex justify-center gap-3">
         @if (failed()) {
           <button type="button" class="btn btn-secondary" (click)="open()" i18n>Try again</button>
+        } @else if (choice.hidesSeen()) {
+          <button
+            type="button"
+            class="btn btn-secondary"
+            [disabled]="startingOver()"
+            (click)="startOver()"
+            data-testid="start-over"
+            i18n
+          >
+            Start over
+          </button>
         }
         <a routerLink="/" class="btn btn-primary" i18n>Browse the catalog</a>
       </div>
