@@ -9,6 +9,7 @@
   instead of every day. On a small plan it is at most a quarter of the month
   ([one visitor's share](docs/workspaces.md#one-visitors-share)).
 - Changes to galleries, gamelets, collections and jams are limited to 120 a minute per person.
+- The guide to [connecting an assistant](docs/connect.md) has the steps of Gemini's new page.
 - For self-hosters:
   - Ayrport refuses to start when the app's own host is `GameDelivery:RootDomain`. The chart refused it already.
   - The chart's network policies keep the processor and the processing worker away from one more cloud metadata address. With
