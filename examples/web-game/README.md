@@ -26,7 +26,8 @@ and connect live. Rocket catches broadcast live events when connected. **Invite 
 Ayrport's dialog with a link that brings another player of the same game into the room.
 Publish to an audience that includes both players and use separate browser profiles so each can
 sign in independently.
-Preview rooms and scores are separate from published play.
+Preview rooms and scores are separate from published play. The first score in a preview makes the scoreboard `rockets`; make it
+under **Scores** in Creator studio if you publish without trying that.
 
 For standalone gameplay, extract the ZIP and serve the extracted files with a local HTTP
 server. The rocket game works; the optional services report that Ayrport is unavailable.

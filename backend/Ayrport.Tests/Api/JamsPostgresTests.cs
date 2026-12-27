@@ -120,6 +120,10 @@ public sealed class JamsPostgresTests
             await TeamPeople.AssertProblemAsync(await VoteAsync(maker, jam, games[0]), HttpStatusCode.Conflict, "own-entry");
             Assert.Equal(HttpStatusCode.NoContent, (await VoteAsync(maker, jam, games[2])).StatusCode);
         }
+        // An entry that isn't public any more isn't on the page, and takes no votes from those who can still open it.
+        await db.Games.Where(g => g.Id == games[0]).ExecuteUpdateAsync(s => s.SetProperty(g => g.Audience, GameAudience.Unlisted));
+        Assert.Equal(HttpStatusCode.NotFound, (await VoteAsync(voter, jam, games[0])).StatusCode);
+        await db.Games.Where(g => g.Id == games[0]).ExecuteUpdateAsync(s => s.SetProperty(g => g.Audience, GameAudience.Public));
         foreach (var id in new[] { games[0], games[1], games[1], games[2] })
             Assert.Equal(HttpStatusCode.NoContent, (await VoteAsync(voter, jam, id)).StatusCode);
         await TeamPeople.AssertProblemAsync(await VoteAsync(voter, jam, games[3]), HttpStatusCode.Conflict, "no-votes-left");

@@ -21,6 +21,11 @@ internal static class GameServiceLocks
     public static string Preferences(Guid gameId, string subject) =>
         $"preferences:{gameId}:{SecretTokens.Hash(subject)}";
 
+    /// <summary>Making a collection or a bookmark: one at a time per person, for their limits.</summary>
+    public static string Collections(string owner) => $"collections:{SecretTokens.Hash(owner)}";
+
+    public static string Bookmarks(string owner) => $"bookmarks:{SecretTokens.Hash(owner)}";
+
     /// <summary>Takes <paramref name="key"/> until the current transaction ends.</summary>
     public static Task TakeAsync(AyrportDbContext db, string key, CancellationToken ct) =>
         db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))", ct);
@@ -62,12 +67,14 @@ public sealed class GameScoreStore(AyrportDbContext db, IPlayerNameStore names) 
     public async Task<(ScoreSubmission Outcome, SubmittedScoreView? Best)> SubmitAsync(GameServiceCaller caller,
         string board, long score, DateTimeOffset now, CancellationToken ct = default)
     {
-        // A board deleted in the studio between finding it and keeping the score: once more, making it again.
+        // A board deleted in the studio between finding it and keeping the score: look once more.
         for (var attempt = 0; ; attempt++)
         {
             try
             {
                 var settings = await FindBoardAsync(caller.GameId, board, ct);
+                if (settings is null && !caller.Preview)
+                    return (ScoreSubmission.UnknownBoard, null);
                 if (settings is null)
                 {
                     await using var transaction = await db.Database.BeginTransactionAsync(ct);

@@ -60,13 +60,13 @@ public interface ICollectionStore
     /// <summary>The revision of the owner's collection, or null when they have none with this id.</summary>
     Task<long?> RevisionAsync(Guid id, string owner, CancellationToken ct = default);
 
-    Task<int> CountAsync(string owner, CancellationToken ct = default);
-
     /// <summary>
-    /// Creates (<see cref="StoredCollection.Revision"/> 0) or replaces the collection that still has this revision,
-    /// and returns its new revision. Null when it changed meanwhile or the id is taken.
+    /// Creates (<see cref="StoredCollection.Revision"/> 0) or replaces the collection that still has this revision. A
+    /// conflict when it changed meanwhile or the id is taken; a new one needs the owner to have fewer than
+    /// <paramref name="most"/>.
     /// </summary>
-    Task<long?> SaveAsync(StoredCollection collection, DateTimeOffset at, CancellationToken ct = default);
+    Task<CollectionResult> SaveAsync(StoredCollection collection, int most, DateTimeOffset at,
+        CancellationToken ct = default);
 
     Task DeleteAsync(Guid id, string owner, CancellationToken ct = default);
 }
@@ -145,11 +145,9 @@ public sealed class SaveCollectionCommandHandler(ICollectionStore store, IWorkCa
         {
             if (revision != request.Revision) return CollectionOutcome.Conflict;
         }
-        else
+        else if (request.Revision != 0)
         {
-            if (request.Revision != 0) return CollectionOutcome.NotFound;
-            if (await store.CountAsync(owner, cancellationToken) >= MaxCollections)
-                return CollectionOutcome.LimitReached;
+            return CollectionOutcome.NotFound;
         }
         if (request.Visibility != CollectionVisibility.Private)
         {
@@ -160,12 +158,9 @@ public sealed class SaveCollectionCommandHandler(ICollectionStore store, IWorkCa
         if ((await works.ResolveAsync(ids, owner, cancellationToken)).Count != ids.Length)
             return CollectionOutcome.WorkUnavailable;
 
-        var saved = await store.SaveAsync(new StoredCollection(request.Id, owner, request.Title!.Trim(),
+        return await store.SaveAsync(new StoredCollection(request.Id, owner, request.Title!.Trim(),
             request.Introduction?.Trim() ?? "", request.Visibility!, request.Revision, request.CoverId,
-            request.Entries!), clock.GetUtcNow(), cancellationToken);
-        return saved is { } next
-            ? new CollectionResult(CollectionOutcome.Ok, new CollectionSaved(request.Id, next))
-            : CollectionOutcome.Conflict;
+            request.Entries!), MaxCollections, clock.GetUtcNow(), cancellationToken);
     }
 }
 

@@ -33,6 +33,7 @@ declare namespace Ayrport {
     | 'rate-limited'
     | 'invalid-board'
     | 'invalid-score'
+    | 'unknown-board'
     | 'board-limit'
     | 'invalid-achievement'
     | 'unknown-achievement'
@@ -136,8 +137,9 @@ declare namespace Ayrport {
 
   interface BoardOptions {
     /**
-     * 1 to 32 letters, digits, `_` or `-`. The first score makes the board (at most 32 per game) unless the studio
-     * set it up; without a studio title the game's page shows the key with `_` and `-` as spaces.
+     * 1 to 32 letters, digits, `_` or `-`: a board that the studio made (at most 32 per game). Players' scores on any
+     * other are `unknown-board`; in a preview the first score makes the board. Without a studio title the game's page
+     * shows the key with `_` and `-` as spaces.
      */
     board: string;
   }

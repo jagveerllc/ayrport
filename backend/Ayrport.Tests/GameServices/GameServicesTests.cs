@@ -137,6 +137,13 @@ public sealed class GameServicesTests
         var two = await Call(second, "getPlayer", new { });
         Assert.NotEqual(one.GetProperty("playerId").GetString(), two.GetProperty("playerId").GetString());
         Assert.DoesNotContain("player-one", one.GetRawText());
+        // A player's score never puts a board on the game's page; its editor's preview makes the ones that the game uses.
+        var unknown = await second.PostAsJsonAsync(path, new { method = "submitScore", payload = new { board = "main", score = 20 } });
+        Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+        Assert.Contains("unknown-board", await unknown.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.NotFound, (await second.PostAsJsonAsync(path + "?preview=true",
+            new { method = "submitScore", payload = new { board = "main", score = 20 } })).StatusCode);
+        await Call(first, "submitScore", new { board = "main", score = 999 }, true);
         await Call(first, "submitScore", new { board = "main", score = 10 });
         await Call(first, "submitScore", new { board = "main", score = 3 });
         await Task.WhenAll(Enumerable.Range(11, 5).Select(score => Call(first, "submitScore", new { board = "main", score })));
@@ -144,8 +151,6 @@ public sealed class GameServicesTests
         Assert.Equal(15, (await Call(first, "myScore", new { board = "main" })).GetProperty("score").GetInt64());
         var board = await Call(first, "leaderboard", new { board = "main" });
         Assert.Equal(20, board.GetProperty("entries")[0].GetProperty("score").GetInt64());
-        await Call(first, "submitScore", new { board = "main", score = 999 }, true);
-        Assert.Equal(15, (await Call(first, "myScore", new { board = "main" })).GetProperty("score").GetInt64());
         Assert.Equal(HttpStatusCode.BadRequest, (await first.PostAsJsonAsync(path, new { method = "submitScore", payload = new { board = "main", score = 8, subject = "player-two" } })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await first.PostAsJsonAsync(path, new { method = "submitScore", payload = new { board = "main", score = "invalid" } })).StatusCode);
         var room = await Call(first, "createRoom", new { });

@@ -20,7 +20,8 @@ namespace Ayrport.Tests.GameServices;
 /// <summary>
 /// A live socket rechecks access and room membership at most once per <see cref="GameRealtimeRelay.MembershipRecheck"/>
 /// rather than for every event it sends and receives (each check is a control-plane call with a control plane), and
-/// still ends at its first event after that interval once access is gone.
+/// still ends at its first event after that interval once access is gone. A check never holds up the game's events while the
+/// last one still counts.
 /// </summary>
 public sealed class RealtimeRecheckTests
 {
@@ -90,6 +91,18 @@ public sealed class RealtimeRecheckTests
             const string cut = "{\"text\":\"cut \\ud83c\",\"n\":1.10}";
             await SendAsync(socket, $"{{\"type\":\"event\",\"data\":{cut}}}", deadline.Token);
             Assert.Contains($"\"data\":{cut}", await ReadAsync(socket, deadline.Token));
+
+            // The next check starts while the last one still counts, so an answer that takes long holds up no event.
+            await Task.Delay(GameRealtimeRelay.MembershipRecheck / 2 + TimeSpan.FromMilliseconds(200), deadline.Token);
+            checks.Reset();
+            checks.Answer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            for (var i = 20; i < 25; i++)
+            {
+                await SendAsync(socket, $"{{\"type\":\"event\",\"data\":{{\"n\":{i}}}}}", deadline.Token);
+                Assert.Contains($"\"n\":{i}", await ReadAsync(socket, deadline.Token));
+            }
+            Assert.Equal(1, checks.Count);
+            checks.Answer.SetResult();
 
             // Access ends. Within the interval an event may still pass (the documented bound); after it, the next
             // event is checked, refused and ends the socket.
@@ -190,16 +203,20 @@ public sealed class RealtimeRecheckTests
         private int count;
         public int Count => Volatile.Read(ref count);
         public void Increment() => Interlocked.Increment(ref count);
+
+        /// <summary>What an answer waits for, when it has to take long.</summary>
+        public TaskCompletionSource? Answer { get; set; }
         public void Reset() => Interlocked.Exchange(ref count, 0);
     }
 
     /// <summary>Counts entitlement lookups, the part of an access check a control plane answers.</summary>
     private sealed class CountingEntitlements(IWorkspaceEntitlements inner, AccessChecks checks) : IWorkspaceEntitlements
     {
-        public Task<PublishingEntitlement?> GetAsync(string workspaceId, CancellationToken cancellationToken = default)
+        public async Task<PublishingEntitlement?> GetAsync(string workspaceId, CancellationToken cancellationToken = default)
         {
             checks.Increment();
-            return inner.GetAsync(workspaceId, cancellationToken);
+            if (checks.Answer is { } answer) await answer.Task.WaitAsync(cancellationToken);
+            return await inner.GetAsync(workspaceId, cancellationToken);
         }
     }
 }

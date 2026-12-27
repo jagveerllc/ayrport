@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.45.0 (2026-12-27)
+
+- **Only the makers of a game add scoreboards to it.** The boards are on its public page, and until now a player's first score on any name
+  made one. Boards that are there stay. For a new one, make it in Creator studio under **Scores**, with an assistant or a script, or score on
+  it once in a private preview. A player's score on any other board is refused with `unknown-board`, and a deleted board stays deleted
+  ([the guide](docs/game-services.md)).
+- In a room, nobody loses their live connection any more because everybody sends a lot at once, and the regular check of who has access
+  doesn't hold up the game. A player has at most eight live connections, two of them in one game.
+- A personal API key with Write can delete the pictures of a game or story, and with Publish also those of a published one
+  ([the contract](docs/contracts.md#api-keys)).
+- In a game jam, people vote only for entries that are public.
+- Saving a work that you saved before works at the limit of 500 too, and the limits of saved works and collections hold for requests that
+  come at the same moment.
+
 ## 0.44.0 (2026-12-27)
 
 - **Choose how Explore picks titles**, in Settings under **Feed and playback** ([the guide](docs/playing.md#choose-what-explore-shows)):

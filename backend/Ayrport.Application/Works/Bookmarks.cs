@@ -8,10 +8,10 @@ public interface IBookmarkStore
     /// <summary>The saved works, latest first.</summary>
     Task<IReadOnlyList<Guid>> ListAsync(string owner, int take, CancellationToken ct = default);
 
-    Task<int> CountAsync(string owner, CancellationToken ct = default);
-
-    /// <summary>Saves the work; one that is saved already keeps its place.</summary>
-    Task AddAsync(string owner, Guid workId, DateTimeOffset at, CancellationToken ct = default);
+    /// <summary>
+    /// Saves the work; one that is saved already keeps its place. False when the owner has <paramref name="most"/> others.
+    /// </summary>
+    Task<bool> AddAsync(string owner, Guid workId, int most, DateTimeOffset at, CancellationToken ct = default);
 
     Task RemoveAsync(string owner, Guid workId, CancellationToken ct = default);
 }
@@ -46,9 +46,8 @@ public sealed class SaveBookmarkCommandHandler(IBookmarkStore store, IWorkCatalo
         if (request.Subject is not { } owner ||
             !(await works.ResolveAsync([request.WorkId], owner, cancellationToken)).ContainsKey(request.WorkId))
             return BookmarkOutcome.NotFound;
-        if (await store.CountAsync(owner, cancellationToken) >= MaxBookmarks) return BookmarkOutcome.LimitReached;
-        await store.AddAsync(owner, request.WorkId, clock.GetUtcNow(), cancellationToken);
-        return BookmarkOutcome.Ok;
+        return await store.AddAsync(owner, request.WorkId, MaxBookmarks, clock.GetUtcNow(), cancellationToken)
+            ? BookmarkOutcome.Ok : BookmarkOutcome.LimitReached;
     }
 }
 

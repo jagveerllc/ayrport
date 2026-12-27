@@ -58,9 +58,9 @@ public static class GameMediaEndpoints
             IMediator mediator, CancellationToken ct) =>
         {
             var result = await mediator.Send(new DeleteGameMediaCommand(http.User.Subject(), workspaceId, gameId,
-                mediaId), ct);
+                mediaId, http.DraftOnly()), ct);
             return result.Outcome == MediaOutcome.Ok ? Results.NoContent() : Problem(result);
-        }).LimitEdits();
+        }).AllowKeys(AgentScopes.Write).LimitEdits();
 
         // The byte routes answer HEAD exactly as GET (the same access check and headers), without the bytes.
         studio.MapMethods("/{mediaId:guid}/{rendition}", GetOrHead, async (string workspaceId, Guid gameId,

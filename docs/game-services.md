@@ -218,15 +218,17 @@ Do not put progress, credentials, or personal account data in preferences.
   `rank` (1 + the players with a better score: ties share a rank) and `name`, the player's
   handle or null ([player names](#player-names)). Board names use 1–32
   letters/digits/underscores/hyphens. Up to 32 boards per game (published and preview
-  together; 409 `board-limit` for a new 33rd); scores are integers from -1e12 to 1e12.
+  together); scores are integers from -1e12 to 1e12.
 - `scores.format(score, board)`: the score as the board reads, with no request: pass the
   leaderboard answer (its `format` and `decimals`). `integer` reads 12,345; `time` takes
   milliseconds and reads 1:23.456 (1:02:03.456 past an hour); `decimal` reads the score
   over 10^decimals (1234 with 2 decimals reads 12.34).
 
-A board's title, order and format are set in the studio (Scoreboards), before the game's first
-score or later; a board the game makes by scoring is "higher wins" and reads as integers until
-then. Submit times in milliseconds and decimals as integers (a 12.34 s time on a decimal board
+Make each board in the studio (Scoreboards), or with a script or an assistant, before players score on it: a score on a
+board that the game doesn't have is 404 `unknown-board`. The boards are on the game's public page, so players can't add
+any. In a private preview the first score makes its board, "higher wins" and read as integers, up to the 32 (409
+`board-limit`). You set a board's title, order and format when you make it, or later. Submit times in
+milliseconds and decimals as integers (a 12.34 s time on a decimal board
 with 2 decimals is 1234), so no score ever loses precision. Order and format apply immediately.
 Players see new custom titles as soon as you save them.
 
@@ -348,8 +350,8 @@ One live room per trusted player page. The parent maintains the WebSocket and he
 and exchanges a 30-second, single-use connection ticket in the first socket message.
 Tickets never enter the game frame or query strings. OIDC tokens stay in the host app.
 The server accepts only the configured app Origin and rechecks room/game access before it sends or
-delivers an event, at most once every 5 seconds per connection: one successful check covers the
-next 5 seconds. Lost access ends the connection at its first event after that; heartbeat detects
+delivers an event: one successful check covers the next 5 seconds, and in a busy room the next check runs before those are
+over, while events go on. Lost access ends the connection at its first event after that; heartbeat detects
 idle loss. Heartbeats sent more often than every 5 seconds are ignored.
 
 Live events are transient and include the sender's server-derived playerId. They echo to
@@ -359,7 +361,7 @@ messages for moves that must survive disconnection. Reconnect explicitly after r
 An event has at most 2 KiB of data. A player sends at most 20 events a second, and up to 60 at
 once after a quiet moment, so a short stall of the network costs nothing. Above that,
 `broadcast()` fails with `rate-limited` and the event isn't sent. A connection that stays above
-the rate for 10 seconds, or that reads too slowly, is closed. Rooms and messages are shared across
+the rate for 10 seconds, or that falls 480 events behind (everybody in a full room sending 60 at once), is closed. Rooms and messages are shared across
 API replicas through PostgreSQL; live fan-out uses LISTEN/NOTIFY.
 
 This supports real-time event relay and client-side interpolation, not authoritative
@@ -379,8 +381,8 @@ Services are limited to 300 authenticated RPCs per minute per player/game. Socke
 are limited to 30/minute per player, counted for the player their ticket names (a handshake
 carries no sign-in); one over the limit closes with a policy violation (`rate-limited`) and
 leaves its ticket unused. One address may also open at most 300 a minute. These limits are
-counted per API replica. Each replica caps live peers at 1000 and two connections per
-player/game. Expired rooms and tickets are cleaned periodically. Game deletion cascades scores,
+counted per API replica. Each replica caps live peers at 1000, with eight connections per player and two of them in one
+game. Expired rooms and tickets are cleaned periodically. Game deletion cascades scores,
 achievement unlocks, rooms, tickets and preferences. Preview rooms cannot join published sessions.
 Socket disconnects never imply a move was saved.
 
@@ -415,7 +417,8 @@ keep a default branch.
 | `quota-exceeded` | host | The game's 10 save slots are used, or the player has 100 MiB of saves in all titles | No: reuse a slot |
 | `request-key-reused` | host, server | A save's `requestKey` or a message's `requestId` reused with different data | No: use a new key |
 | `rate-limited` | host, server | Over a rate limit, such as 20 live events a second | Later |
-| `board-limit` | server | A score on a 33rd board | No |
+| `unknown-board` | server | A score on a board that the game doesn't have | No: make the board in the studio |
+| `board-limit` | server | A preview's score on a 33rd board | No |
 | `unknown-achievement` | server | An id the game's achievements don't have | No |
 | `room-not-found` | server | No such open room, or the player never joined it or left | No |
 | `room-full` | server | The room has eight players | No |

@@ -288,7 +288,8 @@ public sealed class VoteInJamCommandHandler(IJamStore jams, GameReadService acce
         if (request.Vote)
         {
             var read = await access.ReadAsync(request.GameId, request.Subject, preview: false, cancellationToken);
-            if (read.Game is null) return JamOutcome.NotFound;
+            // Only what everybody finds on the jam's page: not an entry that its publisher shares with a few people now.
+            if (read.Game is not { Access.Audience: GameAudience.Public }) return JamOutcome.NotFound;
             if (await memberships.GetAsync(entry.WorkspaceId, request.Subject, cancellationToken) is not null)
                 return JamOutcome.OwnEntry;
         }

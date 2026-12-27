@@ -68,13 +68,12 @@ public sealed class CollectionStore(AyrportDbContext db, ProfileDirectory people
     public Task<long?> RevisionAsync(Guid id, string owner, CancellationToken ct = default) =>
         Own(id, owner).Select(c => (long?)c.Revision).SingleOrDefaultAsync(ct);
 
-    public Task<int> CountAsync(string owner, CancellationToken ct = default) =>
-        db.Set<ExhibitionRecord>().CountAsync(c => c.Owner == owner, ct);
-
-    public async Task<long?> SaveAsync(StoredCollection collection, DateTimeOffset at, CancellationToken ct = default)
+    public async Task<CollectionResult> SaveAsync(StoredCollection collection, int most, DateTimeOffset at,
+        CancellationToken ct = default)
     {
         var items = JsonSerializer.Serialize(collection.Entries);
         var next = collection.Revision + 1;
+        var saved = new CollectionResult(CollectionOutcome.Ok, new CollectionSaved(collection.Id, next));
         if (collection.Revision != 0)
             return await Own(collection.Id, collection.Owner).Where(c => c.Revision == collection.Revision)
                 .ExecuteUpdateAsync(set => set.SetProperty(c => c.Title, collection.Title)
@@ -83,8 +82,12 @@ public sealed class CollectionStore(AyrportDbContext db, ProfileDirectory people
                     .SetProperty(c => c.ItemsJson, items)
                     .SetProperty(c => c.CoverId, collection.CoverId)
                     .SetProperty(c => c.UpdatedAt, at)
-                    .SetProperty(c => c.Revision, next), ct) == 1 ? next : null;
+                    .SetProperty(c => c.Revision, next), ct) == 1 ? saved : CollectionOutcome.Conflict;
 
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await GameServiceLocks.TakeAsync(db, GameServiceLocks.Collections(collection.Owner), ct);
+        if (await db.Set<ExhibitionRecord>().CountAsync(c => c.Owner == collection.Owner, ct) >= most)
+            return CollectionOutcome.LimitReached;
         db.Set<ExhibitionRecord>().Add(new ExhibitionRecord
         {
             Id = collection.Id, Owner = collection.Owner, Title = collection.Title,
@@ -94,13 +97,14 @@ public sealed class CollectionStore(AyrportDbContext db, ProfileDirectory people
         try
         {
             await db.SaveChangesAsync(ct);
-            return next;
+            await transaction.CommitAsync(ct);
+            return saved;
         }
         catch (DbUpdateException error) when
             (error.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {
             db.ChangeTracker.Clear();
-            return null;
+            return CollectionOutcome.Conflict;
         }
     }
 
@@ -119,13 +123,20 @@ public sealed class BookmarkStore(AyrportDbContext db) : IBookmarkStore
     public async Task<IReadOnlyList<Guid>> ListAsync(string owner, int take, CancellationToken ct = default) =>
         await Of(owner).OrderByDescending(b => b.SavedAt).Select(b => b.GameId).Take(take).ToArrayAsync(ct);
 
-    public Task<int> CountAsync(string owner, CancellationToken ct = default) => Of(owner).CountAsync(ct);
-
-    public Task AddAsync(string owner, Guid workId, DateTimeOffset at, CancellationToken ct = default) =>
-        db.Database.ExecuteSqlInterpolatedAsync($"""
+    public async Task<bool> AddAsync(string owner, Guid workId, int most, DateTimeOffset at,
+        CancellationToken ct = default)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await GameServiceLocks.TakeAsync(db, GameServiceLocks.Bookmarks(owner), ct);
+        if (await Of(owner).AnyAsync(b => b.GameId == workId, ct)) return true;
+        if (await Of(owner).CountAsync(ct) >= most) return false;
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO "Bookmarks" ("Owner", "GameId", "SavedAt")
             VALUES ({owner}, {workId}, {at}) ON CONFLICT DO NOTHING
             """, ct);
+        await transaction.CommitAsync(ct);
+        return true;
+    }
 
     public Task RemoveAsync(string owner, Guid workId, CancellationToken ct = default) =>
         Of(owner).Where(b => b.GameId == workId).ExecuteDeleteAsync(ct);

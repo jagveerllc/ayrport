@@ -40,7 +40,7 @@ Where to look for a behaviour:
 | API keys | `ApiKeyTests` |
 | Team access and share invitations | `TeamMembershipAccessPostgresTests`, `ShareInvitationsPostgresTests` |
 | Accounts and its feeds | `AccountsWorkspaceAccessTests`, `ServingLossConsumerTests` |
-| Game services, rooms, live events | `GameServicesTests`, `GamePreferencesValidationTests`, `RealtimeRecheckTests`, `BridgeCapabilitiesTests` |
+| Game services, rooms, live events | `GameServicesTests`, `GamePreferencesValidationTests`, `RealtimeRecheckTests`, `LivePeersTests`, `BridgeCapabilitiesTests` |
 | Settings and startup | `OptionsValidatorTests`, `StartupValidationTests`, `ExtraAppSettingsTests` |
 | Problem codes are documented | `ProblemCodesDocumentedTests` |
 

@@ -234,7 +234,7 @@ again before saving. **Discard my edits** restores the latest listing.
 
 Beside them, under **Logo and gallery**, add a logo and up to eight images ([media](media.md)). If your game uses the
 [SDK](engines.md#game-services), configure **Scoreboards** and **Achievements** under **Scores**, with the keys the
-game uses.
+game uses. Players' scores count only on boards that are there; scoring in your private preview adds the ones that are missing.
 To [automate this setup](agents.md#set-up-a-game-from-a-script), use a personal API key with
 Read and Write. A published game also requires Publish.
 
@@ -495,4 +495,5 @@ The game was deleted while its upload waited. Create a new game to upload this b
 
 Rocket Run demonstrates cloud saves, scores, rooms and live events. Download the **Sample game** from Creator studio,
 upload the ZIP as it is and follow the steps above. In the private
-preview, catch the rocket ten times and restart. The optional services panel lets you test cloud saves.
+preview, catch the rocket ten times and restart. The optional services panel lets you test cloud saves, and **Submit score** there makes
+the game's scoreboard, `rockets`.

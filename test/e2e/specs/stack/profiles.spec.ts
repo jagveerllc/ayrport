@@ -80,6 +80,7 @@ test('people follow a maker, comment under their handle, and show their name on 
   await page.getByRole('button', { name: 'Post comment' }).click();
   await expect(page.locator('app-comment-row')).toContainText(`@${fan.username}`);
 
+  await maker.ok('PUT', `/workspaces/${game.workspaceId}/games/${game.id}/boards/rings`, { order: 'descending', format: 'integer' });
   await fan.post(`/games/${game.id}/services`, { method: 'submitScore', payload: { board: 'rings', score: 7 } });
   await page.reload();
   await expect(page.getByTestId('game-boards')).toContainText('Anonymous (you)');

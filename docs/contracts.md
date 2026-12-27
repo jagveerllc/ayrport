@@ -521,7 +521,7 @@ and the routes below. Relative paths start at `/api/workspaces/{id}` for the sel
 | `ayrport.read` | Under `games/{gameId}/` use `GET media`, `GET media/{mediaId}`, `GET` or `HEAD media/{mediaId}/{rendition}`, `GET boards` and `GET achievements` |
 | `ayrport.write` | `POST games`, `PUT games/{gameId}`, `POST games/{gameId}/uploads`, `PATCH games/{gameId}/releases/{releaseId}` |
 | `ayrport.write` | [Upload a ZIP in parts](publishing.md#upload-a-zip-in-parts) with `POST games/{gameId}/upload-parts` and `POST games/{gameId}/upload-parts/complete` |
-| `ayrport.write` | Under `games/{gameId}/` use `POST media`, `PATCH media/{mediaId}`, `PUT media/order`, `PUT boards/{board}` and `PUT achievements` |
+| `ayrport.write` | Under `games/{gameId}/` use `POST media`, `PATCH` or `DELETE media/{mediaId}`, `PUT media/order`, `PUT boards/{board}` and `PUT achievements` |
 | `ayrport.read` | `GET games/{gameId}/gamelets` and `POST /api/games/{gameId}/gamelets/{gameletId}/launch` in editor preview mode |
 | `ayrport.write` | `POST games/{gameId}/gamelets` and `POST games/{gameId}/gamelets/{gameletId}/revisions` |
 | `ayrport.write` and `ayrport.publish` | `PUT games/{gameId}/gamelets/{gameletId}/publication` |
@@ -531,7 +531,7 @@ Studio operations still require an editor. Changing the audience, editing a live
 editing its active release requires both Write and Publish. That includes edits to
 [media](media.md#api), [scoreboards](#scoreboards) and [achievements](#achievements) on a
 published game. A key without a scope it needs gets `403 insufficient-scope`.
-Use Studio to delete images or boards. `PUT achievements` replaces the whole list. To preserve
+Use Studio to delete boards. `PUT achievements` replaces the whole list. To preserve
 concurrent edits, read the game's `stateToken` before reading the current list, then pass it
 alongside `achievements` in the PUT body. A stale token returns 409 `game-conflict`.
 
@@ -543,9 +543,9 @@ members, credentials or player data, delete games or report anything.
 ## Scoreboards
 
 A board is a game's named list of players' best scores (`scores.submit`, [SDK setup](engines.md#game-services)).
-A game has at most 32, published and preview partitions together; the first score on a key makes the board, unless
-the studio made it first. To edit or delete a board, an editor needs publishing access and the game must be
-free of a moderator's decision to hide it. Titles, order and format apply
+A game has at most 32, published and preview partitions together. Players can't make one: their score on a key without a board is 404
+`unknown-board`. The first score in a private preview makes the board with the default settings. To edit or
+delete a board, an editor needs publishing access and the game must be free of a moderator's decision to hide it. Titles, order and format apply
 immediately. A title change also updates the listing's metadata revision.
 
 - `title`: up to 40 characters of one line (trimmed; no control, format or private-use characters), or null to
@@ -559,8 +559,8 @@ immediately. A title change also updates the listing's metadata revision.
   `[{board, title, order, format, decimals, players, previewPlayers, createdAt}]` by key.
 - `PUT .../boards/{board}` with `{title?, order, format, decimals?}` sets a board's settings, making it if it is
   new, and answers it as listed; 409 `board-limit` for a 33rd board.
-- `DELETE .../boards/{board}` deletes the board and every score on it (204; 404 when there is none). A game that
-  submits to it again makes it again, with the default settings.
+- `DELETE .../boards/{board}` deletes the board and every score on it (204; 404 when there is none). Players' scores
+  on it are refused from then on.
 - Both answer 403 `publisher-role-required` for Viewers, 402 `publishing-plan-required` while the workspace may not
   publish and 409 `title-hidden` while a moderator hides the title, as every change in the studio does.
 

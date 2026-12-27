@@ -52,7 +52,7 @@ public static class BoardFormats
         format == Decimal ? decimals is >= 1 and <= MaxDecimals : decimals == 0;
 }
 
-/// <summary>A board as stored: its key, settings and when it was made (by the studio or a game's first score).</summary>
+/// <summary>A board as stored: its key, settings and when it was made (by the studio or a preview's first score).</summary>
 public sealed record GameBoardRow(string Board, BoardSettings Settings, DateTimeOffset CreatedAt);
 
 /// <summary>One of a board's top scores on the game's page: its rank, the player (null: anonymous) and whether it is the caller's.</summary>
@@ -90,7 +90,7 @@ public interface IGameBoardStore
 
     /// <summary>
     /// Sets the board's settings, making it when it is new, which needs room under
-    /// <see cref="GameScores.MaxBoards"/> (counted with the boards games make, one creation at a time per game).
+    /// <see cref="GameScores.MaxBoards"/> (counted with the boards previews make, one creation at a time per game).
     /// </summary>
     Task<BoardSave> SaveAsync(Guid gameId, string board, BoardSettings settings, DateTimeOffset now,
         bool draftOnly = false, CancellationToken ct = default);

@@ -1,10 +1,8 @@
 using Jagveer.Platform.Contracts.Problems;
-using System.Collections.Concurrent;
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using System.Threading.Channels;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -27,18 +25,13 @@ public sealed class GameRealtimeRelay(IServiceScopeFactory scopes, TimeProvider 
     /// </summary>
     public static readonly TimeSpan MembershipRecheck = TimeSpan.FromSeconds(5);
 
-    private sealed record Peer(Guid Game, Guid Room, string Subject, bool Preview, Channel<string> Events)
-    {
-        public GameServiceCaller Caller { get; } = new(Game, Subject, Preview);
+    /// <summary>
+    /// A socket in use is checked again this long before its last check runs out, while events go on, so that a slow answer
+    /// doesn't hold up the game.
+    /// </summary>
+    private static readonly TimeSpan CheckAhead = MembershipRecheck / 2;
 
-        /// <summary>UTC ticks until which the last successful check covers this socket.</summary>
-        public long CheckedUntil;
-
-        /// <summary>UTC ticks before which a heartbeat isn't served again.</summary>
-        public long NextHeartbeat;
-    }
-    private readonly ConcurrentDictionary<Guid, Peer> peers = new();
-    private readonly object admission = new();
+    private readonly LivePeers peers = new();
 
     /// <summary>An event as the players of a room get it: the data is the text that the sender's game sent.</summary>
     private sealed record RoomEvent(string Type, Guid RoomId, string PlayerId,
@@ -98,9 +91,8 @@ public sealed class GameRealtimeRelay(IServiceScopeFactory scopes, TimeProvider 
                 connection.Notification += (_, notification) =>
                 {
                     using var message = JsonDocument.Parse(notification.Payload);
-                    var room = message.RootElement.GetProperty("roomId").GetGuid();
-                    foreach (var peer in peers.Values.Where(p => p.Room == room))
-                        if (!peer.Events.Writer.TryWrite(notification.Payload)) peer.Events.Writer.TryComplete();
+                    peers.Deliver(message.RootElement.GetProperty("roomId").GetGuid(),
+                        Encoding.UTF8.GetBytes(notification.Payload));
                 };
                 await using (var command = new NpgsqlCommand($"LISTEN {ChannelName}", connection))
                     await command.ExecuteNonQueryAsync(stoppingToken);
@@ -112,7 +104,7 @@ public sealed class GameRealtimeRelay(IServiceScopeFactory scopes, TimeProvider 
             finally
             {
                 listening = false;
-                foreach (var peer in peers.Values) peer.Events.Writer.TryComplete();
+                peers.EndAll();
             }
             await Task.Delay(TimeSpan.FromSeconds(2), stoppingToken);
         }
@@ -124,29 +116,26 @@ public sealed class GameRealtimeRelay(IServiceScopeFactory scopes, TimeProvider 
     /// </summary>
     public async Task Run(WebSocket socket, SocketTicket ticket, CancellationToken requestAborted)
     {
-        var id = Guid.NewGuid();
-        var peer = new Peer(ticket.GameId, ticket.RoomId, ticket.Subject, ticket.Preview,
-            Channel.CreateBounded<string>(new BoundedChannelOptions(32) { FullMode = BoundedChannelFullMode.Wait }))
+        var peer = new LivePeer(ticket.GameId, ticket.RoomId, ticket.Subject, ticket.Preview,
+            clock.GetUtcNow() + MembershipRecheck);
+        if (!peers.TryAdd(peer))
         {
-            CheckedUntil = (clock.GetUtcNow() + MembershipRecheck).UtcTicks
-        };
-        // Limit duplicate connections on this replica; each trusted player page owns just one socket.
-        lock (admission)
-        {
-            if (!listening || peers.Count >= 1000 || peers.Values.Count(p => p.Game == peer.Game && p.Subject == peer.Subject) >= 2)
-            { socket.Abort(); return; }
-            peers[id] = peer;
+            socket.Abort();
+            return;
         }
+        // Looked at after joining: a relay that stops later ends this socket with the others.
+        if (!listening) peer.End();
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(requestAborted);
         try
         {
             await socket.SendAsync(Encoding.UTF8.GetBytes("{\"type\":\"connected\"}"), WebSocketMessageType.Text, true, lifetime.Token);
             var send = Send(socket, peer, lifetime.Token);
             var receive = Receive(socket, peer, lifetime.Token);
-            await Task.WhenAny(send, receive);
+            await Task.WhenAny(send, receive, peer.Ended);
+            peer.End();
             lifetime.Cancel();
             socket.Abort();
-            await Task.WhenAll(send, receive);
+            await Task.WhenAll(peer.Ended, send, receive);
         }
         catch (Exception error) when (error is OperationCanceledException or WebSocketException or GameServiceException or JsonException or InvalidOperationException)
         { /* A disconnect, invalid command or lost membership terminates this connection. */ }
@@ -159,32 +148,57 @@ public sealed class GameRealtimeRelay(IServiceScopeFactory scopes, TimeProvider 
             // Nobody can say whether the player still has access, so the socket ends; the app reconnects.
             logger.LogWarning(error, "Realtime access check failed. Closing the socket.");
         }
-        finally { lifetime.Cancel(); peers.TryRemove(id, out _); socket.Abort(); }
+        finally { lifetime.Cancel(); peers.Remove(peer); socket.Abort(); }
     }
-    private async Task Send(WebSocket socket, Peer peer, CancellationToken ct)
+
+    private async Task Send(WebSocket socket, LivePeer peer, CancellationToken ct)
     {
-        await foreach (var message in peer.Events.Reader.ReadAllAsync(ct))
+        await foreach (var message in peer.Events.ReadAllAsync(ct))
         {
             if (!await StillMemberAsync(peer, ct)) return;
-            await socket.SendAsync(Encoding.UTF8.GetBytes(message), WebSocketMessageType.Text, true, ct);
+            await socket.SendAsync(message, WebSocketMessageType.Text, true, ct);
         }
     }
 
     /// <summary>
-    /// True while the last successful check covers the socket; otherwise checks again. A failed or throwing check ends
+    /// True while the last successful check covers the socket; otherwise waits for a new one. A failed or throwing check ends
     /// the socket (fail closed); only a recent success is ever reused.
     /// </summary>
-    private async Task<bool> StillMemberAsync(Peer peer, CancellationToken ct)
+    private async Task<bool> StillMemberAsync(LivePeer peer, CancellationToken ct)
+    {
+        var left = Interlocked.Read(ref peer.CheckedUntil) - clock.GetUtcNow().UtcTicks;
+        if (left > CheckAhead.Ticks) return true;
+        Task<bool> check;
+        lock (peer)
+        {
+            if (peer.Check is not { IsCompleted: false }) peer.Check = CheckAsync(peer, ct);
+            check = peer.Check;
+        }
+        return left > 0 || await check;
+    }
+
+    private async Task<bool> CheckAsync(LivePeer peer, CancellationToken ct)
     {
         var now = clock.GetUtcNow();
-        if (now.UtcTicks < Interlocked.Read(ref peer.CheckedUntil)) return true;
-        using var scope = scopes.CreateScope();
-        if (!await scope.ServiceProvider.GetRequiredService<IMediator>()
-                .Send(new IsRoomMemberQuery(peer.Caller, peer.Room), ct)) return false;
-        Interlocked.Exchange(ref peer.CheckedUntil, (now + MembershipRecheck).UtcTicks);
-        return true;
+        try
+        {
+            using var scope = scopes.CreateScope();
+            if (await scope.ServiceProvider.GetRequiredService<IMediator>()
+                    .Send(new IsRoomMemberQuery(peer.Caller, peer.Room), ct))
+            {
+                Interlocked.Exchange(ref peer.CheckedUntil, (now + MembershipRecheck).UtcTicks);
+                return true;
+            }
+            peer.End();
+        }
+        catch (Exception error)
+        {
+            peer.End(error);
+        }
+        return false;
     }
-    private async Task Receive(WebSocket socket, Peer peer, CancellationToken ct)
+
+    private async Task Receive(WebSocket socket, LivePeer peer, CancellationToken ct)
     {
         var buffer = new byte[4096];
         var allowance = new Allowance(clock.GetUtcNow());
@@ -226,7 +240,7 @@ public sealed class GameRealtimeRelay(IServiceScopeFactory scopes, TimeProvider 
             using var scope = scopes.CreateScope();
             var data = GameServiceMethods.MessageData(root);
             var payload = JsonSerializer.Serialize(new RoomEvent("message", peer.Room,
-                GamePlayerIds.For(peer.Game, peer.Subject), data), JsonSerializerOptions.Web);
+                GamePlayerIds.For(peer.Caller.GameId, peer.Caller.Subject), data), JsonSerializerOptions.Web);
             // NOTIFY is transient. Durable moves use sendMessage/readRoom instead.
             var db = scope.ServiceProvider.GetRequiredService<AyrportDbContext>();
             await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_notify({ChannelName}, {payload})", ct);

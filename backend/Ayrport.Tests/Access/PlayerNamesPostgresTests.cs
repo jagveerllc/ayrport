@@ -67,8 +67,9 @@ public sealed class PlayerNamesPostgresTests
         {
             people.Accounts.Publish(workspace);
             game = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public);
-            await new GameBoardStore(db, new PlayerNameStore(db, db.People())).SaveAsync(game, "lap",
-                new BoardSettings(null, BoardOrders.Ascending, BoardFormats.Time, 0), T0);
+            var made = new GameBoardStore(db, new PlayerNameStore(db, db.People()));
+            await made.SaveAsync(game, "lap", new BoardSettings(null, BoardOrders.Ascending, BoardFormats.Time, 0), T0);
+            await made.SaveAsync(game, "coins", BoardSettings.Default, T0);
             var scores = new GameScoreStore(db, new PlayerNameStore(db, db.People()));
             for (var n = 1; n <= 12; n++)
                 await scores.SubmitAsync(new GameServiceCaller(game, $"player-{n}", false), "lap",

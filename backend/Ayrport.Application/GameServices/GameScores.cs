@@ -24,7 +24,7 @@ public sealed record LeaderboardView(IReadOnlyList<RankedScoreView> Entries, str
 
 public static partial class GameScores
 {
-    /// <summary>Boards per game (made by the studio or by a game's first score on them).</summary>
+    /// <summary>Boards per game (made in the studio, or by the first score in a preview).</summary>
     public const int MaxBoards = 32;
 
     public const long MaxAbsoluteScore = 1_000_000_000_000;
@@ -51,7 +51,7 @@ public static partial class GameScores
     private static partial Regex BoardKey();
 }
 
-public enum ScoreSubmission { Kept, BoardLimit }
+public enum ScoreSubmission { Kept, UnknownBoard, BoardLimit }
 
 /// <summary>A player's best on a board with their rank: 1 + the players with a better score.</summary>
 public sealed record MyScoreView(string PlayerId, long Score, DateTimeOffset UpdatedAt, int Rank);
@@ -73,15 +73,18 @@ public interface IGameScoreStore
 
     /// <summary>
     /// Keeps the player's best on the board by its order: their first score, or <paramref name="score"/> when it beats
-    /// the stored one (higher on a descending board, lower on an ascending one). A board's first score makes the board
-    /// with the default settings, which needs room under <see cref="GameScores.MaxBoards"/>; only that step
-    /// serializes on the game.
+    /// the stored one (higher on a descending board, lower on an ascending one). A game's boards are on its public
+    /// page, so players never make one: only the first score in a preview, which needs the game's editors, makes the board,
+    /// with the default settings and room under <see cref="GameScores.MaxBoards"/>. Only that step serializes on the game.
     /// </summary>
     Task<(ScoreSubmission Outcome, SubmittedScoreView? Best)> SubmitAsync(GameServiceCaller caller, string board,
         long score, DateTimeOffset now, CancellationToken ct = default);
 }
 
-/// <summary><c>submitScore</c>: records the player's score; only their best by the board's order is kept.</summary>
+/// <summary>
+/// <c>submitScore</c>: records the player's score; only their best by the board's order is kept. A board the game doesn't
+/// have is 404 <c>unknown-board</c>.
+/// </summary>
 public sealed record SubmitScoreCommand(GameServiceCaller Caller, string Board, long Score)
     : IRequest<SubmittedScoreView>;
 
@@ -92,9 +95,14 @@ public sealed class SubmitScoreCommandHandler(IGameScoreStore scores, TimeProvid
     {
         var (outcome, best) = await scores.SubmitAsync(request.Caller, request.Board, request.Score,
             clock.GetUtcNow(), cancellationToken);
-        return outcome == ScoreSubmission.BoardLimit
-            ? throw new GameServiceException(409, "board-limit", "This game has reached its 32-board limit.")
-            : best!;
+        return outcome switch
+        {
+            ScoreSubmission.UnknownBoard => throw new GameServiceException(404, "unknown-board",
+                "The game has no such scoreboard."),
+            ScoreSubmission.BoardLimit => throw new GameServiceException(409, "board-limit",
+                $"This game has reached its {GameScores.MaxBoards}-board limit."),
+            _ => best!
+        };
     }
 }
 

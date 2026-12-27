@@ -169,8 +169,8 @@ credentials when available and displays the result from a blob URL.
 `…` is `/api/workspaces/{workspaceId}/games/{gameId}`. JSON is camelCase.
 
 Editors can use a [personal API key](contracts.md#api-keys) with Read to list images, poll
-processing and fetch Studio renditions. Uploading, editing and reordering require Write,
-plus Publish if the game is published. Use Studio or [an assistant](agents.md#the-page-of-a-game-or-story) to delete an image.
+processing and fetch Studio renditions. Uploading, editing, reordering and deleting require Write,
+plus Publish if the game is published.
 
 While a moderator hides the game, editors can list its images but cannot upload, edit, reorder
 or delete them. A replacement still processing at that moment cannot displace the current logo.

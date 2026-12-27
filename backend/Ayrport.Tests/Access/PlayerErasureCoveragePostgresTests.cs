@@ -113,7 +113,7 @@ public sealed class PlayerErasureCoveragePostgresTests
 
         // As for a person whose account is gone.
         await using (var db = new AyrportDbContext(options))
-            await new PlayerDataEraser(db).EraseAsync(new PlayerDataScope(Person, VerifiedEmail: null, AccountDeleted: true));
+            await new PlayerDataEraser(db).EraseAsync(new PlayerDataScope(Person, VerifiedEmail: null));
 
         await using (var db = new AyrportDbContext(options))
         {

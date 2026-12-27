@@ -18,6 +18,8 @@ let friendShare = '';
 test.beforeAll(async () => {
   const workspaceId = await publishingWorkspace(publisher);
   game = await readyGame(publisher, workspaceId, 'services');
+  await publisher.ok('PUT', `/workspaces/${workspaceId}/games/${game.id}/boards/rockets`,
+    { title: 'Rockets', order: 'descending', format: 'integer' });
   // People audience: exactly these two players, so one of them can lose access mid-session.
   game = await publishTo(publisher, game, 'People');
   friendSubject = await subjectOf('friend');

@@ -152,6 +152,12 @@ public sealed class GameServiceStorePostgresTests
         var game = await SeedGameAsync(db);
         var store = new GameScoreStore(db, new PlayerNameStore(db, db.People()));
         var ada = new GameServiceCaller(game, "ada", false);
+        var editor = new GameServiceCaller(game, "editor", Preview: true);
+
+        // Players can't put a board on the game's page. A preview by its editors makes the boards that the game uses.
+        Assert.Equal(ScoreSubmission.UnknownBoard, (await store.SubmitAsync(ada, "main", 10, T0)).Outcome);
+        Assert.Equal(0, await db.GameBoards.CountAsync(b => b.GameId == game));
+        Assert.Equal(ScoreSubmission.Kept, (await store.SubmitAsync(editor, "main", 1, T0)).Outcome);
 
         Assert.Equal(ScoreSubmission.Kept, (await store.SubmitAsync(ada, "main", 10, T0)).Outcome);
         Assert.Equal(10, (await store.SubmitAsync(ada, "main", 5, T0.AddSeconds(1))).Best!.Score);
@@ -172,7 +178,7 @@ public sealed class GameServiceStorePostgresTests
         using (var quick = new CancellationTokenSource(TimeSpan.FromSeconds(10)))
             Assert.Equal(ScoreSubmission.Kept, (await store.SubmitAsync(grace, "main", 3, T0, quick.Token)).Outcome);
         // A new board waits for it.
-        var making = store.SubmitAsync(grace, "second", 1, T0);
+        var making = store.SubmitAsync(editor, "second", 1, T0);
         await Task.Delay(500);
         Assert.False(making.IsCompleted);
         await holding.RollbackAsync();
@@ -181,11 +187,8 @@ public sealed class GameServiceStorePostgresTests
         await using var fresh = await OpenAsync(database);
         var counted = new GameScoreStore(fresh, new PlayerNameStore(fresh, fresh.People()));
         for (var n = 2; n < GameScores.MaxBoards; n++)
-            Assert.Equal(ScoreSubmission.Kept, (await counted.SubmitAsync(ada, $"b{n}", n, T0)).Outcome);
-        Assert.Equal(ScoreSubmission.BoardLimit, (await counted.SubmitAsync(ada, "one-too-many", 1, T0)).Outcome);
-        // The preview shares the game's boards: it can score on them, not make a 33rd.
-        Assert.Equal(ScoreSubmission.BoardLimit,
-            (await counted.SubmitAsync(ada with { Preview = true }, "one-too-many", 1, T0)).Outcome);
+            Assert.Equal(ScoreSubmission.Kept, (await counted.SubmitAsync(editor, $"b{n}", n, T0)).Outcome);
+        Assert.Equal(ScoreSubmission.BoardLimit, (await counted.SubmitAsync(editor, "one-too-many", 1, T0)).Outcome);
         Assert.Equal(ScoreSubmission.Kept, (await counted.SubmitAsync(ada with { Preview = true }, "main", 1, T0))
             .Outcome);
         Assert.Equal(["ada", "grace"], (await counted.TopAsync(game, false, "main", BoardSettings.Default, 50, "ada"))
@@ -228,14 +231,15 @@ public sealed class GameServiceStorePostgresTests
         Assert.Equal((3, 58_000L, 59_500L, 2), (listed.Players, listed.TopScore, listed.MyScore, listed.MyRank));
         Assert.Equal(lap, listed.Board.Settings);
 
-        // Deleting the board deletes its scores; the game's next score makes it again with the default settings.
+        // Deleting the board deletes its scores. Players' games don't bring it back; a preview does, with the default settings.
         Assert.True(await new GameBoardStore(db, new PlayerNameStore(db, db.People())).DeleteAsync(game, "lap", T0));
         Assert.False(await new GameBoardStore(db, new PlayerNameStore(db, db.People())).DeleteAsync(game, "lap", T0));
         Assert.Equal(0, await db.GameScores.CountAsync(s => s.GameId == game));
-        await store.SubmitAsync(ada, "lap", 70_000, T0);
+        Assert.Equal(ScoreSubmission.UnknownBoard, (await store.SubmitAsync(ada, "lap", 70_000, T0)).Outcome);
+        await store.SubmitAsync(ada with { Preview = true }, "lap", 70_000, T0);
         Assert.Equal(BoardSettings.Default, await store.FindBoardAsync(game, "lap"));
         var studio = Assert.Single(await new GameBoardStore(db, new PlayerNameStore(db, db.People())).ListStudioAsync(game));
-        Assert.Equal((1, 0), (studio.Players, studio.PreviewPlayers));
+        Assert.Equal((0, 1), (studio.Players, studio.PreviewPlayers));
     }
 
     private static async Task<AyrportDbContext> OpenAsync(TemporaryDatabase database)

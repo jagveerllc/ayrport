@@ -439,7 +439,7 @@ The ones about access and publishing:
 | 403 | `profile-hidden` | The same while a moderator hides the person or Team |
 | 429 | `rate-limited` | Too many requests of one kind. Try again after `Retry-After` seconds |
 | 503 | `accounts-unavailable` | Accounts couldn't answer, so nothing is granted |
-| 409 | `board-limit` | A 33rd board, made in the studio or by a game's first score on it |
+| 409 | `board-limit` | A 33rd board, made in the studio or by the first score on it in a preview |
 | 402 | `publishing-plan-required` | The workspace may not publish now |
 | 402 | `purchase-required` | The title needs a [purchase](#paid-titles) before it starts. Sign in, or follow `links.upgrade` when it is there, and try again after the purchase |
 | 402 | `quota-exceeded`, `published-game-limit` | A limit is reached |

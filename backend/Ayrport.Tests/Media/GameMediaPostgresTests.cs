@@ -73,10 +73,13 @@ public sealed class GameMediaPostgresTests
         var gallery = (await reader.GetFromJsonAsync<StudioMediaListView>(path, Json))!.Items;
         Assert.Equal(order.mediaIds, gallery.Select(media => media.Id));
         Assert.Equal(edit.altText, gallery[0].AltText);
+        await AssertProblemAsync(await reader.DeleteAsync(item), HttpStatusCode.Forbidden, "insufficient-scope");
+        Assert.Equal(HttpStatusCode.NoContent, (await editor.DeleteAsync(item)).StatusCode);
+        Assert.Equal([first], (await reader.GetFromJsonAsync<StudioMediaListView>(path, Json))!.Items.Select(media => media.Id));
     }
 
     [PostgresFact]
-    public async Task Published_art_requires_write_and_publish_and_keys_cannot_delete_it()
+    public async Task Published_art_requires_write_and_publish()
     {
         await using var api = await StartAsync();
         await using var server = api.KeyServer();
@@ -99,7 +102,8 @@ public sealed class GameMediaPostgresTests
         Assert.Equal(HttpStatusCode.OK, (await publisher.PutAsJsonAsync($"{path}/order", order)).StatusCode);
         Assert.Equal(HttpStatusCode.Accepted, (await publisher.PostAsync(path, Form(logo, "logo", "Icon"))).StatusCode);
         Assert.Equal(1, await api.ProcessAllAsync());
-        await AssertProblemAsync(await publisher.DeleteAsync(item), HttpStatusCode.Forbidden, "insufficient-scope");
+        await AssertProblemAsync(await editor.DeleteAsync(item), HttpStatusCode.Forbidden, "insufficient-scope");
+        Assert.Equal(HttpStatusCode.NoContent, (await publisher.DeleteAsync(item)).StatusCode);
     }
 
     [PostgresFact]

@@ -47,7 +47,7 @@ interface BoardForm {
   savedOrder: BoardOrder;
 }
 
-/** Boards per game, made here or by a game's first score on them. */
+/** Boards per game, made here or by the first score on them in a preview. */
 export const MAX_BOARDS = 32;
 export const MAX_BOARD_TITLE = 40;
 const BOARD_KEY = /^[A-Za-z0-9_-]{1,32}$/;
@@ -79,9 +79,9 @@ function sample(format: BoardFormat, decimals: number): string {
           <span class="text-xs text-fg-3">{{ list.length }} of {{ maxBoards }} boards</span>
         </div>
         <p class="mt-2 text-sm text-fg-2">
-          Games make a board with their first score (<code>scores.submit</code>). Set its title,
-          whether higher or lower wins, and how scores read. Title and scoring changes apply as soon
-          as you save.
+          Make a board for each key that your game scores on (<code>scores.submit</code>), or play
+          the game in a preview: a first score there makes its board. Players can't add boards.
+          Title and scoring changes apply as soon as you save.
         </p>
 
         @if (list.length > 0) {
@@ -243,9 +243,9 @@ function sample(format: BoardFormat, decimals: number): string {
           [message]="
             'Its ' +
             (board.players + board.previewPlayers) +
-            ' scores are deleted. If the game submits to ' +
+            ' scores are deleted. Players can no longer score on ' +
             board.board +
-            ' again, the board starts over with default settings.'
+            '.'
           "
           confirmLabel="Delete board"
           [busy]="deleting()"
