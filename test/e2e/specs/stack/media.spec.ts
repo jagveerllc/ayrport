@@ -163,12 +163,15 @@ test('a hidden game’s images are hidden from players and its publisher', async
   expect((await bytes(publisher, studioPath(shot.id))).status).toBe(200);
 });
 
-test('anything but one plain still PNG, JPEG or WebP is refused, and refused uploads leave nothing behind', async ({ browser }) => {
+test('anything but one plain still PNG, JPEG or WebP or a safe drawing is refused, and refused uploads leave nothing behind', async ({ browser }) => {
   const before = (await publisher.studioMedia(game.workspaceId, game.id)).items.length;
   const shotPng = screenshot([90, 90, 90]);
+  const drawing = (extra: string) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360"><rect width="640" height="360" fill="#123456"/>${extra}</svg>`);
   const cases: [string, Parameters<Api['addMedia']>[2], number, string][] = [
-    ['HTML named .png', { file: Buffer.from('<!doctype html><script>alert(1)</script>'), kind: 'screenshot', altText: 'x' }, 415, 'unsupported-image'],
-    ['SVG', { file: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"/>'), name: 'x.svg', type: 'image/svg+xml', kind: 'screenshot', altText: 'x' }, 415, 'unsupported-image'],
+    ['HTML named .png', { file: Buffer.from('<!doctype html><script>alert(1)</script>'), kind: 'screenshot', altText: 'x' }, 422, 'invalid-image'],
+    ['an SVG with a script', { file: drawing('<script>alert(1)</script>'), name: 'x.svg', type: 'image/svg+xml', kind: 'screenshot', altText: 'x' }, 422, 'invalid-image'],
+    ['an SVG with a linked picture', { file: drawing('<image href="https://example.com/x.png" width="9" height="9"/>'), name: 'x.svg', type: 'image/svg+xml', kind: 'screenshot', altText: 'x' }, 422, 'invalid-image'],
+    ['an SVG as the logo', { file: drawing(''), name: 'x.svg', type: 'image/svg+xml', kind: 'logo', altText: 'x' }, 415, 'unsupported-image'],
     ['GIF', { file: Buffer.from('GIF89a\x80\x02\x68\x01\x00\x00\x00;', 'latin1'), name: 'x.gif', type: 'image/gif', kind: 'screenshot', altText: 'x' }, 415, 'unsupported-image'],
     ['a ZIP after the image (polyglot)', { file: Buffer.concat([shotPng, markedZip(`polyglot-${RUN}`)]), kind: 'screenshot', altText: 'x' }, 422, 'invalid-image'],
     ['markup in a metadata chunk (polyglot)', { file: png(640, 360, { text: '<html><script>alert(1)</script></html>' }), kind: 'screenshot', altText: 'x' }, 422, 'invalid-image'],
