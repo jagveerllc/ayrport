@@ -9,6 +9,8 @@ import { LoadErrorComponent } from '@jagveerllc/platform/ui';
 /** A file that a work from a chat still needs, and what became of it on this page. */
 interface WorkFile {
   kind: 'picture' | 'recording' | 'build';
+  /** What a picture of a title's listing is for. */
+  role?: 'logo' | 'illustration' | 'screenshot' | null;
   /** What the assistant says the picture shows. */
   description: string | null;
   received: boolean;
@@ -17,15 +19,37 @@ interface WorkFile {
 interface PendingWork {
   title: string;
   kind: string;
+  /** Pictures for the listing of a title, not a draft of it. */
+  artwork?: boolean;
   files: WorkFile[];
 }
 
-const KINDS: Record<WorkFile['kind'], { name: string; types: string; accept: string }> = {
+interface FileKind {
+  name: string;
+  types: string;
+  accept: string;
+}
+
+const PHOTOS = 'image/png,image/jpeg,image/webp';
+const DRAWINGS = {
+  types: $localize`PNG, JPEG, WebP or SVG, up to 16 MiB.`,
+  accept: PHOTOS + ',image/svg+xml,.svg',
+};
+
+const KINDS: Record<WorkFile['kind'] | 'graphic' | NonNullable<WorkFile['role']>, FileKind> = {
   picture: {
     name: $localize`Picture`,
     types: $localize`PNG, JPEG or WebP, up to 16 MiB.`,
-    accept: 'image/png,image/jpeg,image/webp',
+    accept: PHOTOS,
   },
+  graphic: { name: $localize`Picture`, ...DRAWINGS },
+  logo: {
+    name: $localize`Logo`,
+    types: $localize`PNG, JPEG or WebP, up to 16 MiB. The middle is cut to a square.`,
+    accept: PHOTOS,
+  },
+  illustration: { name: $localize`Illustration`, ...DRAWINGS },
+  screenshot: { name: $localize`Screenshot`, ...DRAWINGS },
   recording: {
     name: $localize`Recording`,
     types: $localize`MP3 or WAV, up to 15 minutes and 96 MiB.`,
@@ -55,7 +79,11 @@ const KINDS: Record<WorkFile['kind'], { name: string; types: string; accept: str
               <p class="page-subtitle">
                 <bdi>{{ work.title }}</bdi>
               </p>
-              <p i18n>Only your workspace sees this draft until you publish it.</p>
+              @if (work.artwork) {
+                <p i18n>Everyone who can open this title sees its pictures.</p>
+              } @else {
+                <p i18n>Only your workspace sees this draft until you publish it.</p>
+              }
             }
           </div>
         </div>
@@ -71,8 +99,7 @@ const KINDS: Record<WorkFile['kind'], { name: string; types: string; accept: str
         } @else if (work(); as work) {
           <ul class="space-y-4">
             @for (file of work.files; track $index) {
-              @let kind =
-                file.kind === 'picture' && work.kind === 'image' ? graphic : kinds[file.kind];
+              @let kind = kindOf(file, work);
               @let sending = progress()[$index];
               <li
                 class="card"
@@ -81,6 +108,9 @@ const KINDS: Record<WorkFile['kind'], { name: string; types: string; accept: str
                 (dragleave)="over.set(null)"
                 (drop)="drop($event, $index)"
               >
+                @if (file.role && file.description) {
+                  <p class="text-sm text-fg-3">{{ kind.name }}</p>
+                }
                 <label class="block font-medium text-fg" [for]="'file-' + $index" dir="auto">{{
                   file.description || kind.name
                 }}</label>
@@ -116,7 +146,13 @@ const KINDS: Record<WorkFile['kind'], { name: string; types: string; accept: str
           @if (done()) {
             <div class="notice notice-success mt-6" role="status" data-testid="send-done">
               <p class="font-medium" i18n>Everything has arrived.</p>
-              <p class="mt-1 text-sm" i18n>Return to your chat and ask for a preview.</p>
+              @if (work.artwork) {
+                <p class="mt-1 text-sm" i18n>
+                  The pictures appear on the title once they have been checked.
+                </p>
+              } @else {
+                <p class="mt-1 text-sm" i18n>Return to your chat and ask for a preview.</p>
+              }
             </div>
           }
         } @else {
@@ -137,12 +173,6 @@ export class SendPage {
   private readonly link = inject(ActivatedRoute).fragment;
   private headers: Record<string, string> = {};
 
-  protected readonly kinds = KINDS;
-  protected readonly graphic = {
-    ...KINDS.picture,
-    accept: KINDS.picture.accept + ',image/svg+xml,.svg',
-    types: $localize`PNG, JPEG, WebP or SVG, up to 16 MiB.`,
-  };
   protected readonly work = signal<PendingWork | null>(null);
   protected readonly ended = signal(false);
   protected readonly error = signal('');
@@ -181,6 +211,11 @@ export class SendPage {
         next: (work) => this.work.set(work),
         error: (error) => this.fail(error, () => this.error.set(errorMessage(error))),
       });
+  }
+
+  protected kindOf(file: WorkFile, work: PendingWork): FileKind {
+    const graphic = file.kind === 'picture' && work.kind === 'image';
+    return KINDS[file.role ?? (graphic ? 'graphic' : file.kind)];
   }
 
   protected choose(event: Event, index: number): void {

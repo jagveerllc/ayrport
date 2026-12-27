@@ -45,8 +45,28 @@ Your instance may have only some of these kinds, and some need more than a works
 processor ([features](configuration.md#what-people-can-do-here)).
 
 Changing a field of a published title shows at once. A title that a [moderator hides](workspaces.md#moderation) is offline
-and can't change until they show it again. Use Studio for invitations, deletion, excerpts of stories, and the logo and gallery
-of a game, which also have an [HTTP API](#set-up-a-game-from-a-script).
+and can't change until they show it again. Use Studio to invite people, to delete a title, a version or a scoreboard, and to choose
+a story's [excerpts](publishing.md#publish-the-story-and-its-excerpts).
+
+### The page of a game or story
+
+- **Pictures.** “Add these pictures to my game: the first as the cover, the others as screenshots.” A page has a logo and up to
+  eight pictures, and the first of them is the cover. The assistant can draw them as SVG, or take PNG, JPEG and WebP
+  [files](#files-from-a-chat). It can also describe them again, change their order and remove some.
+- **Scores.** “Add a scoreboard for the best time, and an achievement for the first win.” The game's code names both, so the assistant
+  sets them up while it writes the game.
+- **Everything else on the page**: the title, description, labels, controls, credits, links, color, and what readers should know
+  about a story.
+
+The pictures, scores and texts belong to the title and not to a version. On a published title a change is visible at once, a new
+picture as soon as Ayrport has checked it.
+
+### Change what you made before
+
+“Make the boat in my game faster.” The assistant reads the version that is there and saves the next one: the text of a poem, the
+lyrics of a track, the scenes of a story, or a game's files. It reads text files of up to 4 MiB, 100,000 characters at a time.
+Pictures, sound and WebAssembly it can only list, so a game that has them needs a new ZIP. A long story, one that another tool
+made, or one with narration is read as files too. Pictures and recordings that stay don't have to be sent again.
 
 ### Files from a chat
 
@@ -58,9 +78,9 @@ A chatbot can write text and drawings into a request, but not every one can hand
   missing. Drop them there. Clients that show widgets have the same box in the chat.
 - **An assistant with a shell**, such as Claude Code or Codex, sends the files itself with the command that comes with the link.
 
-A link works for an hour and without signing in. Whoever has it can add the missing files to that one draft, and nothing else: it
-can't publish, replace a file or read the workspace. When the files are there, Ayrport checks them and makes the version by itself. Ask
-the assistant for a new link when one has ended.
+A link works for an hour and without signing in. Whoever has it can add the missing files to that one draft, or the missing pictures to
+the page of that one title, and nothing else: it can't publish, replace a file or read the workspace. When the files are there, Ayrport
+checks them and makes the version, or puts the pictures on the page, by itself. Ask the assistant for a new link when one has ended.
 
 ## Tool permissions
 
@@ -68,13 +88,14 @@ the assistant for a new link when one has ended.
 |---|---|---|
 | `ayrport.read` | `ayrport_context`, `ayrport_catalog`, `ayrport_play` | Connected workspace, public games, controls and play links |
 | `ayrport.read` for workspace editors | `ayrport_titles`, `ayrport_title`, `ayrport_stats`, `ayrport_upload_status` | Studio listings, private previews, releases, workspace limits and aggregate activity |
-| `ayrport.write` | `ayrport_save_game`, `ayrport_save_story`, `ayrport_save_poem`, `ayrport_save_graphic`, `ayrport_save_track`, `ayrport_edit_title`, `ayrport_edit_release` | New titles and versions as private drafts, listing fields, version numbers and notes |
+| `ayrport.write` | `ayrport_save_game`, `ayrport_save_story`, `ayrport_save_poem`, `ayrport_save_graphic`, `ayrport_save_track`, `ayrport_save_artwork`, `ayrport_edit_artwork`, `ayrport_edit_scoring`, `ayrport_edit_title`, `ayrport_edit_release`, `ayrport_read_version` | New titles and versions as private drafts, what the workspace's own versions contain, the page's texts and pictures, scoreboards and achievements, version numbers and notes |
 | `ayrport.publish` | `ayrport_publish`, `ayrport_unpublish` | Publish for an audience, put another release in place, take a title offline |
 
 Every connection requires read access. Writing or publishing requires current editor access and a
 workspace with publishing rights. Editing a live listing, or the version and notes of a published release, requires
-**both** permissions. Workspace limits and moderators' decisions apply. Player records, saves, source
-downloads, moderation, keys and administrative actions are outside the connector.
+**both** permissions. Workspace limits and moderators' decisions apply. Player records, saves,
+moderation, keys and administrative actions are outside the connector. What an assistant reads, the files of your
+drafts included, goes to its provider.
 
 A save tool without `titleId` makes a new title, and with it adds a version to that title. On a private draft the new version is the
 active one at once. On a published title people keep seeing the published version until `ayrport_publish` puts the new one in place. A poem,
@@ -118,7 +139,7 @@ Use a key for a script, or for a client that takes one instead of signing you in
 
 Use a personal API key on the [HTTP API](contracts.md#api-keys) for
 [logos and gallery images](media.md#seeding-media-for-existing-games), [scoreboards](contracts.md#scoreboards)
-and [achievements](contracts.md#achievements). These operations are available to scripts outside MCP.
+and [achievements](contracts.md#achievements). An assistant has [tools](#the-page-of-a-game-or-story) for them.
 Read lets an editor inspect the current settings. Add Write for a draft and both Write and Publish
 for a published game. A live game's changes apply to its current release too.
 
@@ -159,7 +180,7 @@ ayrport_request -X PUT -H 'Content-Type: application/json' \
   with the upload record. `GET /mcp/games/{gameId}/uploads/{uploadId}` returns its status. Both use the
   grant's workspace. The usual ZIP checks, workspace limits, isolation and retention apply. Text files and scenes are packaged
   into ZIPs before the same checks. All ways to upload share five attempts per minute per subject.
-- `ayrport_save_story`, `_save_graphic`, `_save_track` and `_save_game` list their file fields in `openai/fileParams`. A file is
+- `ayrport_save_story`, `_save_graphic`, `_save_track`, `_save_game` and `_save_artwork` list their file fields in `openai/fileParams`. A file is
   `{download_url, file_id, mime_type, file_name}`, and only `https` addresses of `Assistants:FileHosts` are fetched, redirects included.
 - A version with missing files answers `status: "Waiting"`, `missingFiles` and `upload`: the page for the person, and the address, key
   and command for a client that has the files. The [upload link](contracts.md#upload-links) is that key.

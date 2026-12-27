@@ -51,8 +51,7 @@ public interface IGameDraftStore
         CancellationToken cancellationToken = default);
 
     /// <summary>The workspace's titles, most recently changed first.</summary>
-    Task<IReadOnlyList<GameDraft>> ListAsync(string workspaceId, CancellationToken cancellationToken = default,
-        int offset = 0, int limit = int.MaxValue);
+    Task<IReadOnlyList<GameDraft>> ListAsync(string workspaceId, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// One page of those that <paramref name="filter"/> lets through, in the same order: the one with this number,
@@ -169,11 +168,9 @@ public sealed class PageWorkspaceGamesQueryHandler(IGameDraftStore drafts, IWork
 }
 
 /// <summary>
-/// The workspace's titles by their number, for assistants and for putting back what went offline. The same people as
-/// <see cref="PageWorkspaceGamesQuery"/>.
+/// All of the workspace's titles, for putting back what went offline. The same people as <see cref="PageWorkspaceGamesQuery"/>.
 /// </summary>
-public sealed record ListWorkspaceGamesQuery(string? Subject, string WorkspaceId, int Offset = 0, int Limit = int.MaxValue)
-    : IRequest<IReadOnlyList<GameDraft>?>;
+public sealed record ListWorkspaceGamesQuery(string? Subject, string WorkspaceId) : IRequest<IReadOnlyList<GameDraft>?>;
 
 public sealed class ListWorkspaceGamesQueryHandler(IGameDraftStore drafts, IWorkspaceMemberships memberships)
     : IRequestHandler<ListWorkspaceGamesQuery, IReadOnlyList<GameDraft>?>
@@ -185,7 +182,7 @@ public sealed class ListWorkspaceGamesQueryHandler(IGameDraftStore drafts, IWork
             return null;
         var membership = await memberships.GetAsync(request.WorkspaceId, request.Subject, cancellationToken);
         return membership is { Role: not WorkspaceRole.Viewer }
-            ? await drafts.ListAsync(request.WorkspaceId, cancellationToken, request.Offset, request.Limit)
+            ? await drafts.ListAsync(request.WorkspaceId, cancellationToken)
             : null;
     }
 }

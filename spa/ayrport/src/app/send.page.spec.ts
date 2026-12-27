@@ -41,11 +41,11 @@ describe('SendPage', () => {
     return { fixture, http, page: fixture.nativeElement as HTMLElement };
   }
 
-  function open() {
+  function open(answer: object = work) {
     const rendered = render();
     const request = rendered.http.expectOne('/api/upload-links');
     expect(request.request.headers.get('X-Upload-Link')).toBe('ayrport_send_key');
-    request.flush(work);
+    request.flush(answer);
     rendered.fixture.detectChanges();
     return rendered;
   }
@@ -95,6 +95,34 @@ describe('SendPage', () => {
 
     expect(page.querySelectorAll('input')).toHaveLength(0);
     expect(page.querySelector('[data-testid="send-done"]')).not.toBeNull();
+  });
+
+  it('takes the pictures of a listing, and says who sees them', () => {
+    const picture = { kind: 'picture', received: false };
+    const { fixture, http, page } = open({
+      ...work,
+      kind: 'game',
+      artwork: true,
+      files: [
+        { ...picture, role: 'logo', description: 'A wave' },
+        { ...picture, role: 'screenshot', description: 'The first level' },
+      ],
+    });
+    expect(page.textContent).toContain('Everyone who can open this title');
+    expect(page.textContent).not.toContain('draft');
+    const accepted = [...page.querySelectorAll('input')].map((input) => input.accept);
+    expect(accepted[0]).not.toContain('svg');
+    expect(accepted[1]).toContain('svg');
+    expect(
+      [...page.querySelectorAll('li')].map((item) => item.querySelector('p')?.textContent)
+    ).toEqual(['Logo', 'Screenshot']);
+
+    for (const index of [0, 1]) {
+      choose(page, index);
+      http.expectOne(`/api/upload-links/files/${index}`).flush({});
+    }
+    fixture.detectChanges();
+    expect(page.querySelector('[data-testid="send-done"]')!.textContent).toContain('checked');
   });
 
   it('says why a file was refused and takes another', () => {

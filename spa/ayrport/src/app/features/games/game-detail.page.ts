@@ -20,7 +20,7 @@ import {
 import { SupportLinkComponent } from '@/shared/components/support-link';
 import { ContentNoticeComponent, ContentNotesComponent } from './content-notice';
 import { FeatureButton } from './feature-button';
-import { MediaSrcDirective } from './game-media';
+import { MediaSrcDirective, still } from './game-media';
 import { GameAchievementsComponent } from './game-achievements';
 import { GameBoardsComponent } from './game-boards';
 import { GameGalleryComponent } from './game-gallery';
@@ -133,7 +133,7 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
         @if (item.media?.gallery?.[0]; as cover) {
           <img
             class="title-picture"
-            [appMediaSrc]="cover.renditions.full.url"
+            [appMediaSrc]="still(cover).url"
             [mediaPublic]="cover.public"
             [alt]="cover.altText"
           />
@@ -333,6 +333,7 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
 export class GameDetailPage {
   private readonly http = inject(HttpClient);
   private readonly route = inject(ActivatedRoute);
+  protected readonly still = still;
   protected readonly auth = inject(AuthService);
   private readonly title = inject(PageTitle);
   protected readonly game = signal<GameCard | null>(null);

@@ -12,8 +12,8 @@ game cards and the game's page show them. These files are uploaded through the A
 converted to WebP by the isolated processor, and served through the API with the game's own access rules. Nothing is
 bundled with the SPA.
 
-For a game, choose a still PNG, JPEG or WebP of up to 16 MiB, say in the alternative text what it shows, and wait until it is
-processed. On a published game, players [see the change](#live-images) as soon as it is ready. When an image is refused,
+For a game, choose a still PNG, JPEG or WebP of up to 16 MiB, or for the gallery a [drawing](#svg-graphics), say in the alternative text
+what it shows, and wait until it is processed. On a published game, players [see the change](#live-images) as soon as it is ready. When an image is refused,
 [Problems](#problems) says why. For music, go to [Tracks and clips](#tracks-and-clips).
 
 - [SVG graphics](#svg-graphics)
@@ -29,8 +29,9 @@ processed. On a published game, players [see the change](#live-images) as soon a
 
 ## SVG graphics
 
-Use the `image` publication kind for Graphics. Only these posts accept SVG. Game and story media,
-logos and track covers use the [raster formats](#limits). The API recognizes files by their bytes.
+Graphics (the `image` publication kind) and the galleries of games and stories accept SVG. Logos and
+track covers use the [raster formats](#limits). The API recognizes files by their bytes. On the page of a game or
+story, a moving drawing stands still as the cover, and moves in the gallery only while it is open.
 
 ```xml
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 80">
@@ -169,7 +170,7 @@ credentials when available and displays the result from a blob URL.
 
 Editors can use a [personal API key](contracts.md#api-keys) with Read to list images, poll
 processing and fetch Studio renditions. Uploading, editing and reordering require Write,
-plus Publish if the game is published. Use Studio to delete an image.
+plus Publish if the game is published. Use Studio or [an assistant](agents.md#the-page-of-a-game-or-story) to delete an image.
 
 While a moderator hides the game, editors can list its images but cannot upload, edit, reorder
 or delete them. A replacement still processing at that moment cannot displace the current logo.

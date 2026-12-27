@@ -104,12 +104,13 @@ public sealed class ConnectorTests
         using var app = api.Server(kinds: kind);
         using var http = app.CreateClient();
         await using var client = await ConnectAsync(http);
+        string[] gallery = kind == "story" ? ["ayrport_edit_artwork", "ayrport_save_artwork"] : [];
         Assert.Equal(new[]
         {
-            "ayrport_context", "ayrport_edit_release", "ayrport_edit_title", "ayrport_publish", own, "ayrport_stats",
+            "ayrport_context", "ayrport_edit_release", "ayrport_edit_title", "ayrport_publish", "ayrport_read_version", own, "ayrport_stats",
             "ayrport_title", "ayrport_titles", "ayrport_unpublish", "ayrport_upload_status"
-        }.Order(StringComparer.Ordinal), (await client.ListToolsAsync()).Select(tool => tool.Name).Order(StringComparer.Ordinal));
-        foreach (var name in new[] { "ayrport_catalog", "ayrport_play", "ayrport_save_game", other })
+        }.Concat(gallery).Order(StringComparer.Ordinal), (await client.ListToolsAsync()).Select(tool => tool.Name).Order(StringComparer.Ordinal));
+        foreach (var name in new[] { "ayrport_catalog", "ayrport_play", "ayrport_save_game", "ayrport_edit_scoring", other })
             Assert.Contains("unavailable", await RefusalAsync(client, name, new { }));
         // The desktop helper sends games only, so its route isn't there.
         var routes = app.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>();
@@ -129,7 +130,7 @@ public sealed class ConnectorTests
         using var http = app.CreateClient();
         await using var client = await ConnectAsync(http);
         var tools = await client.ListToolsAsync();
-        Assert.Equal(16, tools.Count);
+        Assert.Equal(20, tools.Count);
         Assert.All(tools, tool =>
         {
             Assert.StartsWith("ayrport_", tool.Name);
@@ -157,7 +158,7 @@ public sealed class ConnectorTests
         Assert.False((await CallAsync(client, "ayrport_context", new { })).GetProperty("studio").GetBoolean());
         api.Role = "owner";
         api.Scopes = "ayrport.read ayrport.write";
-        Assert.Equal(14, (await client.ListToolsAsync()).Count);
+        Assert.Equal(18, (await client.ListToolsAsync()).Count);
         await RefusalAsync(client, "ayrport_publish", new { titleId, stateToken = "unused", audience = "Public" });
         await RefusalAsync(client, "ayrport_unpublish", new { titleId, stateToken = "unused" });
         api.Scopes = "ayrport.read";
@@ -217,7 +218,8 @@ public sealed class ConnectorTests
         Assert.Equal(["zip"], fields["ayrport_save_story"]);
         Assert.Equal(["files"], fields["ayrport_save_graphic"]);
         Assert.Equal(["recording", "cover"], fields["ayrport_save_track"]);
-        Assert.Equal(4, fields.Count);
+        Assert.Equal(["logo", "files"], fields["ayrport_save_artwork"]);
+        Assert.Equal(5, fields.Count);
     }
 
     /// <summary>An address that a page told the assistant to use would carry the chat's contents there.</summary>

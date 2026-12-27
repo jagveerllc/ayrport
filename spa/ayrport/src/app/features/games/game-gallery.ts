@@ -7,8 +7,9 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { reducedMotion } from '@jagveerllc/platform/ui';
 import { Icon } from '@/shared/components/icon';
-import { MediaImage, MediaSrcDirective, kindLabel } from './game-media';
+import { MediaImage, MediaSrcDirective, kindLabel, still } from './game-media';
 
 /** The pictures of a title in rows of one height, in the publisher's order. Each opens larger. */
 @Component({
@@ -90,7 +91,7 @@ import { MediaImage, MediaSrcDirective, kindLabel } from './game-media';
                 <img
                   class="gallery-dialog-image"
                   (mediaError)="fullFailed.set(true); zoomed.set(false)"
-                  [appMediaSrc]="image.renditions.full.url"
+                  [appMediaSrc]="(reducedMotion() ? still(image) : image.renditions.full).url"
                   [mediaPublic]="image.public"
                   [alt]="image.altText"
                   [width]="image.renditions.full.width"
@@ -144,6 +145,9 @@ export class GameGalleryComponent {
   protected readonly current = computed(() => this.images()[this.selected()] ?? this.images()[0]);
   protected readonly fullFailed = linkedSignal({ source: this.current, computation: () => false });
   protected readonly kindLabel = kindLabel;
+  /** A moving drawing moves only here, where closing the picture stops it. */
+  protected readonly still = still;
+  protected readonly reducedMotion = reducedMotion();
   private readonly viewer = viewChild<ElementRef<HTMLDialogElement>>('viewer');
 
   protected readonly galleryLabel = computed(() => $localize`Pictures of ${this.title()}:title:`);

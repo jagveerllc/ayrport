@@ -46,8 +46,10 @@ public sealed class WorkFiles(ISender sender, SubjectRateLimits limits)
             if (content.Length + read > GameMediaLimits.MaxBytes) throw TooLarge();
             content.Write(chunk, 0, read);
         }
+        // Artwork is part of the listing as soon as it is ready. The pictures of a version go with a work that never became one.
         var result = await sender.Send(new UploadGameMediaCommand(work.Subject, work.WorkspaceId, work.GameId,
-            "illustration", file.AltText, file.Caption, content.ToArray(), work.Plan.DraftOnly, work.Id), ct);
+            file.Role ?? "illustration", file.AltText, file.Caption, content.ToArray(), work.Plan.DraftOnly,
+            work.Plan.Artwork ? null : work.Id), ct);
         return result.Outcome == MediaOutcome.Ok ? result.Value!.Id : throw ApiProblems.Of(GameMediaEndpoints.Problem(result));
 
         static ProblemException TooLarge() => ApiProblems.Of(GameMediaEndpoints.TooLarge());

@@ -34,6 +34,11 @@ export interface GameMedia {
   gallery: MediaImage[];
 }
 
+/** The whole picture for a place where nothing may keep moving: a moving drawing has a still copy. */
+export function still({ renditions: { full, preview } }: MediaImage): Rendition {
+  return (full.animated && preview) || full;
+}
+
 /** The smallest rendition that is at least a thumbnail. */
 export function thumbnail(image: MediaImage): Rendition {
   return image.renditions.thumb ?? image.renditions.preview ?? image.renditions.full;

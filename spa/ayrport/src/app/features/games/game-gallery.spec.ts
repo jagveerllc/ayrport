@@ -2,9 +2,9 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideTestInstance } from '@/core/instance.testing';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GameGalleryComponent } from './game-gallery';
-import type { MediaImage } from './game-media';
+import { type MediaImage, still } from './game-media';
 import { stubObjectUrls, testImage } from './media.testing';
 
 describe('GameGalleryComponent', () => {
@@ -44,6 +44,23 @@ describe('GameGalleryComponent', () => {
     const shown = () => dialog.querySelector('.gallery-dialog-image')?.getAttribute('src');
     return { fixture, dialog, press, shown };
   }
+
+  it('lets a moving drawing move only when it is opened, and not for people who asked for less motion', () => {
+    const drawing = testImage('m-1');
+    drawing.renditions.full.animated = true;
+    const moving = '/api/games/g-1/media/m-1/full';
+    expect(still(drawing).url).toBe('/api/games/g-1/media/m-1/preview');
+    expect(still(testImage('m-1')).url).toBe(moving);
+    expect(enlarge([drawing]).shown()).toBe(moving);
+
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.includes('prefers-reduced-motion'),
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    expect(enlarge([drawing]).shown()).toBe('/api/games/g-1/media/m-1/preview');
+    vi.unstubAllGlobals();
+  });
 
   it('shows public images in their order, each with its shape', () => {
     const { element } = render([

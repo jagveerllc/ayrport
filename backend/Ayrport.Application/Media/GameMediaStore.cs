@@ -55,7 +55,7 @@ public interface IGameMediaRepository
         CancellationToken ct = default);
 
     /// <summary>Tombstones an item; the cleanup worker removes its files and rows.</summary>
-    Task<MediaChangeOutcome> DeleteAsync(Guid gameId, Guid mediaId, DateTimeOffset now,
+    Task<MediaChangeOutcome> DeleteAsync(Guid gameId, Guid mediaId, DateTimeOffset now, bool draftOnly = false,
         CancellationToken ct = default);
 }
 

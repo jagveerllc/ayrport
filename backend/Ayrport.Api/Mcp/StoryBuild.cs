@@ -30,7 +30,7 @@ public sealed record StoryScene(
 /// </summary>
 internal static partial class StoryBuild
 {
-    private const int MaxBytes = 2 * 1024 * 1024;
+    internal const int MaxBytes = 2 * 1024 * 1024;
 
     /// <summary>The reader, its fonts and the page, from the download that the Studio offers.</summary>
     private static readonly Lazy<Dictionary<string, byte[]>> Kit = new(() =>
@@ -67,6 +67,40 @@ internal static partial class StoryBuild
     /// <summary>The build, and how many minutes the story takes to read.</summary>
     /// <exception cref="McpException">What to change in the scenes.</exception>
     internal static (MemoryStream Zip, int Minutes) Write(string title, string language, StoryScene[] scenes)
+    {
+        var (story, drawings, minutes) = Compose(title, language, scenes);
+        return (Pack(story, drawings), minutes);
+    }
+
+    /// <summary>
+    /// The scenes that <see cref="Write"/> makes the same <c>story.json</c> of; null when it has more than they can say, such as
+    /// narration, or came from somewhere else.
+    /// </summary>
+    internal static StoryScene[]? Read(byte[] data, IReadOnlyDictionary<string, string> drawings)
+    {
+        try
+        {
+            if (JsonNode.Parse(data) is not JsonObject story || story["scenes"] is not JsonArray items) return null;
+            var ids = items.Select(item => (string?)item!["id"]).ToArray();
+            var interactive = items.Any(item => item!["choices"] is JsonArray);
+            StoryScene[] scenes = [.. items.Select((item, i) => new StoryScene((string?)item!["title"] ?? "",
+                string.Join("\n\n", item["text"]!.AsArray().Select(paragraph => (string?)paragraph)), ids[i],
+                item["choices"] is not JsonArray choices ? null
+                    : [.. choices.Select(choice => new StoryChoice((string?)choice!["label"] ?? "", (string?)choice["next"] ?? ""))],
+                (string?)item["next"] is { } next && (interactive || next != ids.ElementAtOrDefault(i + 1)) ? next : null,
+                (string?)item["image"] is { } image ? drawings.GetValueOrDefault(image) : null,
+                item["image"] is null ? null : (string?)item["description"]))];
+            return JsonNode.DeepEquals(Compose((string?)story["title"] ?? "", (string?)story["language"] ?? "", scenes).Story, story)
+                ? scenes : null;
+        }
+        // Anyone can write a file with this name, so any shape is possible.
+        catch (Exception error) when (error is JsonException or InvalidOperationException or NullReferenceException or ArgumentException or McpException)
+        {
+            return null;
+        }
+    }
+
+    private static (JsonObject Story, Dictionary<string, byte[]> Drawings, int Minutes) Compose(string title, string language, StoryScene[] scenes)
     {
         if (string.IsNullOrWhiteSpace(title) || title.Trim().Length > 100) throw new McpException("Give the story a title of up to 100 characters.");
         if (scenes.Length is 0 or > 300) throw new McpException("Write between 1 and 300 scenes.");
@@ -121,11 +155,11 @@ internal static partial class StoryBuild
             written.Add(item);
         }
         CheckWays(ids, written);
-        return (Pack(new JsonObject
+        return (new JsonObject
         {
             ["formatVersion"] = 1, ["format"] = interactive ? "interactive-fiction" : "illustrated-story", ["id"] = "story",
             ["title"] = title.Trim(), ["language"] = language, ["start"] = ids[0], ["scenes"] = written
-        }, files), Math.Clamp((int)Math.Ceiling(seconds / 60.0), 1, 1440));
+        }, files, Math.Clamp((int)Math.Ceiling(seconds / 60.0), 1, 1440));
     }
 
     /// <summary>Every scene can be reached, and no way leads back: with one start, a story without circles is all reachable.</summary>

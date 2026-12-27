@@ -167,18 +167,20 @@ public sealed class GameMediaRepository(AyrportDbContext db) : IGameMediaReposit
         foreach (var picture in abandoned)
         {
             // DeleteAsync locks the title and checks release references again before queuing blob removal.
-            if (await DeleteAsync(picture.GameId, picture.Id, now, ct) == MediaChangeOutcome.Changed) deleted++;
+            if (await DeleteAsync(picture.GameId, picture.Id, now, ct: ct) == MediaChangeOutcome.Changed) deleted++;
         }
         return deleted;
     }
 
-    public async Task<MediaChangeOutcome> DeleteAsync(Guid gameId, Guid mediaId, DateTimeOffset now,
+    public async Task<MediaChangeOutcome> DeleteAsync(Guid gameId, Guid mediaId, DateTimeOffset now, bool draftOnly = false,
         CancellationToken ct = default)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var game = await LockGameAsync(gameId, ct);
         if (game is null || game.RetiredAt != null)
             return MediaChangeOutcome.NotFound;
+        if (draftOnly && game.IsPublished)
+            return MediaChangeOutcome.PublishRequired;
         if (game.HiddenAt != null)
             return MediaChangeOutcome.Hidden;
         var record = await db.GameMedia.SingleOrDefaultAsync(m =>

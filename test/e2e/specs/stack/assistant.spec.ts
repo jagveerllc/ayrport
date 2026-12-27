@@ -119,6 +119,37 @@ test('the recording and cover of a track come over the link, without signing in'
   await track.context().close();
 });
 
+test('the logo, cover and screenshot of a game go to its page', async ({ browser }) => {
+  const title = `Night ferry ${RUN}`;
+  await spend('upload', 2);
+  const game = await assistant.ready(await assistant.tool('ayrport_save_game', { title, files: [{ path: 'index.html', content: '<!doctype html><title>Ferry</title><p>All aboard.</p>' }] }));
+  // The cover is drawn, and the person drops the rest on the link's page.
+  await spend('media', 3);
+  const saved = await assistant.tool('ayrport_save_artwork', {
+    titleId: game.titleId, logoAltText: 'A small ferry.',
+    pictures: [{ altText: 'A ferry between two moons.', svg: movingCircle.toString() }, { altText: 'The first crossing.', kind: 'screenshot' }],
+  });
+  expect(saved.missingFiles).toMatchObject([{ index: 0, role: 'logo' }, { index: 2, role: 'screenshot' }]);
+  const { page } = await visitor(browser, new URL(saved.upload!.page).pathname + new URL(saved.upload!.page).hash);
+  await expect(page.getByText('Everyone who can open this title sees its pictures.')).toBeVisible();
+  await page.getByLabel('A small ferry.').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: screenshot() });
+  await page.getByLabel('The first crossing.').setInputFiles({ name: 'crossing.png', mimeType: 'image/png', buffer: screenshot() });
+  await expect(page.getByTestId('send-done')).toBeVisible({ timeout: 30_000 });
+  await page.context().close();
+  await assistant.ready(saved);
+
+  await assistant.publish(game);
+  const listing = await publicPage(browser, `/games/${game.titleId}`, title);
+  // The cover moves, but not on the page.
+  await expect(listing.locator('.title-picture')).toHaveAttribute('src', /\/preview$/);
+  await expect(listing.locator('.title-picture')).toHaveAttribute('alt', 'A ferry between two moons.');
+  await expect(listing.locator('.shot')).toHaveCount(1);
+  await listing.getByRole('button', { name: 'Enlarge image: The first crossing.' }).click();
+  await expect(listing.locator('.gallery-dialog-image')).toHaveAttribute('src', /\/full$/);
+  await expect.poll(() => listing.locator('.gallery-dialog-image').evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
+  await listing.context().close();
+});
+
 test('a picture goes into the box that the chat shows', async ({ page }) => {
   const title = `Two suns ${RUN}`;
   await spend('upload');

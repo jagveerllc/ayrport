@@ -10,8 +10,8 @@ namespace Ayrport.Api.Endpoints;
 
 /// <summary>
 /// The files of a <see cref="PendingWork"/>, sent with its link alone: from the page behind the link, from the box in a
-/// chat, or from an assistant's shell. The link adds files to one private draft and does nothing else. It never publishes,
-/// and it ends after an hour.
+/// chat, or from an assistant's shell. The link adds the files that were asked for to one title and does nothing else. It
+/// never publishes a version, and it ends after an hour.
 /// </summary>
 public static class UploadLinkEndpoints
 {
@@ -19,9 +19,11 @@ public static class UploadLinkEndpoints
     public const string Header = "X-Upload-Link";
 
     /// <param name="Kind">See <see cref="WorkFileKinds"/>.</param>
-    private sealed record FileView(string Kind, string? Description, bool Received);
+    /// <param name="Role">What a picture is for a game or story; null for the files of a version.</param>
+    private sealed record FileView(string Kind, string? Role, string? Description, bool Received);
 
-    private sealed record LinkView(string Kind, string Title, string State, string? Problem, DateTimeOffset EndsAt,
+    /// <param name="Artwork">The files are pictures for the listing, not a version that waits for its publication.</param>
+    private sealed record LinkView(string Kind, string Title, bool Artwork, string State, string? Problem, DateTimeOffset EndsAt,
         IEnumerable<FileView> Files);
 
     public static void MapUploadLinkEndpoints(this WebApplication app)
@@ -45,8 +47,9 @@ public static class UploadLinkEndpoints
         return sender.Send(new FindWorkByLinkQuery(http.Request.Headers[Header].ToString()), ct);
     }
 
-    private static LinkView View(PendingWork work) => new(work.Kind, work.Title, work.State.ToString(), work.Problem,
-        work.LinkEndsAt, work.Plan.Files.Select(file => new FileView(file.Kind, file.AltText, file.Id is not null)));
+    private static LinkView View(PendingWork work) => new(work.Kind, work.Title, work.Plan.Artwork, work.State.ToString(),
+        work.Problem, work.LinkEndsAt,
+        work.Plan.Files.Select(file => new FileView(file.Kind, file.Role, file.AltText, file.Id is not null)));
 
     private static IResult Ended() => ApiProblems.Problem(404, "upload-link-ended",
         "This upload link has ended. Go back to your chat and ask for a new one.");

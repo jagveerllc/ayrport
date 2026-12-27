@@ -43,10 +43,15 @@ internal static class ConnectorServer
                 "ayrport_save_poem" => catalog.Enabled(PublicationKinds.Poem) && publishing,
                 "ayrport_save_graphic" => catalog.Enabled(PublicationKinds.Image) && acceptsFiles,
                 "ayrport_save_track" => catalog.Enabled(PublicationKinds.Track) && acceptsFiles,
-                "ayrport_edit_title" or "ayrport_edit_release" or "ayrport_publish" => publishing,
+                "ayrport_save_artwork" => acceptsFiles && HasGallery(catalog, services!),
+                "ayrport_edit_artwork" => publishing && HasGallery(catalog, services!),
+                "ayrport_edit_scoring" => publishing && catalog.Enabled(PublicationKinds.Game),
+                "ayrport_edit_title" or "ayrport_edit_release" or "ayrport_read_version" or "ayrport_publish" => publishing,
                 _ => true
             };
         }
+        static bool HasGallery(CatalogOptions catalog, IServiceProvider services) => catalog.Enabled(PublicationKinds.Game) ||
+            catalog.Enabled(PublicationKinds.Story) && services.GetRequiredService<StoryOptions>().Uploads;
         services.AddHttpContextAccessor();
         services.AddServerInfo("Ayrport", instance).AddMcpServer()
             .WithHttpTransport(o => o.SessionMode = HttpServerSessionMode.Stateless)
@@ -144,7 +149,9 @@ internal static class ConnectorServer
         "ayrport_context" or "ayrport_catalog" or "ayrport_play" => true,
         "ayrport_titles" or "ayrport_title" or "ayrport_stats" or "ayrport_upload_status" => grant.Editor,
         "ayrport_save_game" or "ayrport_save_story" or "ayrport_save_poem" or "ayrport_save_graphic" or "ayrport_save_track"
-            or "ayrport_edit_title" or "ayrport_edit_release" => grant.CanWrite,
+            or "ayrport_save_artwork" or "ayrport_edit_artwork" or "ayrport_edit_scoring" or "ayrport_edit_title" or "ayrport_edit_release"
+            // What is in a title's versions is for those who make them, so this asks for more than the other tools that read.
+            or "ayrport_read_version" => grant.CanWrite,
         "ayrport_publish" or "ayrport_unpublish" => grant.CanPublish,
         _ => false
     };

@@ -1,4 +1,5 @@
 using System.Data;
+using System.Text.Json.Serialization;
 using Ayrport.Application.Access;
 using Ayrport.Application.Common;
 using Ayrport.Application.Publishing;
@@ -13,7 +14,7 @@ namespace Ayrport.Application.Works;
 /// <summary>What a file of a <see cref="PendingWork"/> is.</summary>
 public static class WorkFileKinds
 {
-    /// <summary>A graphic, or the cover of a track.</summary>
+    /// <summary>A graphic, the cover of a track, or artwork of a game or story.</summary>
     public const string Picture = "picture";
 
     /// <summary>The recording of a track.</summary>
@@ -23,16 +24,26 @@ public static class WorkFileKinds
     public const string Build = "build";
 }
 
-/// <summary>A file that a work needs. <see cref="Id"/> is the picture, recording or upload it became, once it arrived.</summary>
+/// <summary>
+/// A file that a work needs. <see cref="Id"/> is the picture, recording or upload it became, once it arrived.
+/// <see cref="Role"/> is what a picture is on the page of a game or story: <c>logo</c>, <c>illustration</c> or
+/// <c>screenshot</c>.
+/// </summary>
 public sealed record WorkFile(string Kind, string? AltText = null, string? Caption = null, Guid? Id = null,
-    Guid? ClipId = null, int? ClipStartSeconds = null, int? ClipDurationSeconds = null);
+    Guid? ClipId = null, int? ClipStartSeconds = null, int? ClipDurationSeconds = null, string? Role = null);
 
 /// <summary>
-/// What an assistant wrote about a work and the files it still needs. <see cref="Edition"/> is null for a build.
+/// What an assistant wrote about a work and the files it still needs. <see cref="Edition"/> is null for a build and for
+/// <see cref="Artwork"/>, the logo and gallery of a game or story, which belong to its listing and make no version.
 /// <see cref="DraftOnly"/>: the assistant may not change a title that is published.
 /// </summary>
-public sealed record WorkPlan(EditionInput? Edition, WorkFile[] Files, string? Version = null, bool DraftOnly = false)
+public sealed record WorkPlan(EditionInput? Edition, WorkFile[] Files, string? Version = null, bool DraftOnly = false,
+    bool Artwork = false)
 {
+    /// <summary>Nothing is on its way any more. A new version can keep every file of the one before it.</summary>
+    [JsonIgnore]
+    public bool Complete => Files.All(file => file.Id is not null);
+
     /// <summary>The edition with its files, or with stand-ins for those that are missing.</summary>
     public EditionInput? WithFiles()
     {
@@ -55,7 +66,7 @@ public enum PendingWorkState
     /// <summary>Every picture and recording arrived. The processor checks them.</summary>
     Checking,
 
-    /// <summary>The build arrived, and its upload says how it goes on.</summary>
+    /// <summary>The build or the artwork arrived. Its upload, or its pictures, say how it goes on.</summary>
     Uploaded,
 
     Failed
@@ -76,7 +87,10 @@ public sealed record PendingWorkCursor(DateTimeOffset CreatedAt, Guid Id);
 
 public interface IPendingWorkStore
 {
-    /// <summary>Adds the work. An earlier one of the title that still waits for files goes, and its link ends.</summary>
+    /// <summary>
+    /// Adds the work. An earlier one of the title that still waits for files goes, and its link ends. Artwork and versions
+    /// don't replace each other.
+    /// </summary>
     Task<bool> TryAddAsync(PendingWork work, string linkHash, DateTimeOffset now, CancellationToken ct = default);
 
     Task<PendingWork?> FindAsync(Guid id, CancellationToken ct = default);
@@ -128,13 +142,14 @@ public sealed class StartWorkCommandHandler(IStudioGameStore games, IPendingWork
         var decision = await StudioAccess.CanPublishAsync(memberships, entitlements, clock, workspaceId, subject, cancellationToken);
         if (decision != AccessDecision.Allowed) return StudioAccess.Refusal(decision);
         if (game.IsHidden) return StudioOutcome.Hidden;
-        if (game.IsPublished && plan.DraftOnly && plan.Edition is not null) return StudioOutcome.PublishedGameEditForbidden;
+        // The build of a published title waits until somebody puts it in place.
+        if (game.IsPublished && plan.DraftOnly && (plan.Edition is not null || plan.Artwork)) return StudioOutcome.PublishedGameEditForbidden;
         if (plan.WithFiles()?.Validate(game.Kind) is { } wrong) throw new RuleException(400, wrong);
 
         var now = clock.GetUtcNow();
         var link = SecretTokens.Create(WorkLinks.Prefix);
         var work = new PendingWork(Guid.CreateVersion7(now), gameId, workspaceId, game.Kind, game.Title, subject,
-            PendingWorkState.Waiting, plan, null, now + WorkLinks.Lifetime);
+            plan.Complete ? PendingWorkState.Checking : PendingWorkState.Waiting, plan, null, now + WorkLinks.Lifetime);
         if (!await works.TryAddAsync(work, SecretTokens.Hash(link), now, cancellationToken)) return StudioOutcome.UploadsBusy;
         return StudioResult<StartedWork>.Ok(new(work, link));
     }
@@ -182,11 +197,12 @@ public sealed class AttachWorkFileCommandHandler(IPendingWorkStore works, IUnitO
             work.Plan.Files[request.Index].Id is not null) return null;
         WorkFile[] files = [.. work.Plan.Files];
         files[request.Index] = files[request.Index] with { Id = request.Id, ClipId = request.ClipId };
+        var plan = work.Plan with { Files = files };
         work = work with
         {
-            Plan = work.Plan with { Files = files },
-            State = files.Any(file => file.Id is null) ? PendingWorkState.Waiting
-                : work.Plan.Edition is null ? PendingWorkState.Uploaded : PendingWorkState.Checking
+            Plan = plan,
+            State = !plan.Complete ? PendingWorkState.Waiting
+                : plan.Edition is null ? PendingWorkState.Uploaded : PendingWorkState.Checking
         };
         await works.UpdateAsync(work, cancellationToken);
         await transaction.CommitAsync(SaveConflict.None, cancellationToken);
@@ -246,8 +262,8 @@ public sealed class FinishWorkCommandHandler(IPendingWorkStore works, ISender se
 }
 
 /// <summary>
-/// How a version that an assistant or a script sent gets on: <c>Waiting</c> for files, <c>Pending</c>, <c>Processing</c>,
-/// <c>Ready</c> with its release, or <c>Failed</c> with the reason.
+/// How a version or the artwork that an assistant or a script sent gets on: <c>Waiting</c> for files, <c>Pending</c>, <c>Processing</c>,
+/// <c>Ready</c>, a version with its release, or <c>Failed</c> with the reason.
 /// </summary>
 public sealed record WorkStatus(Guid Id, string Status, Guid? ReleaseId = null, string? Problem = null,
     PendingWork? Work = null);
@@ -273,6 +289,13 @@ public sealed class GetWorkStatusQueryHandler(IPendingWorkStore works, IStudioGa
                 PendingWorkState.Failed => "Failed",
                 _ => "Processing"
             }, Problem: work.Problem, Work: work);
+        if (work is { Plan.Artwork: true })
+            return await works.FilesStateAsync(work, cancellationToken) switch
+            {
+                WorkFilesState.Ready => new(id, "Ready", Work: work),
+                WorkFilesState.Checking => new(id, "Processing", Work: work),
+                _ => new(id, "Failed", Problem: "A picture couldn't be used, or somebody removed it meanwhile.", Work: work)
+            };
         if (await uploads.GetAsync(work?.Plan.Files[0].Id ?? id, gameId, workspaceId, cancellationToken) is { } upload)
             return new(id, upload.Status, upload.ReleaseId, upload.Detail);
         return await works.IsReleasedAsync(gameId, id, cancellationToken) ? new(id, "Ready", id) : null;

@@ -122,11 +122,17 @@ describe('StudioMediaEditorComponent', () => {
     );
   });
 
-  it('refuses files that are not PNG, JPEG or WebP, or too large, before uploading', async () => {
+  it('refuses files of another kind, or too large, before uploading', async () => {
     const { fixture, element } = await render([]);
-    chooseFile(element, new File(['<svg/>'], 'logo.svg', { type: 'image/svg+xml' }));
+    chooseFile(element, new File(['GIF'], 'shot.gif', { type: 'image/gif' }));
     await settle(fixture);
-    expect(element.querySelector('[role="alert"]')!.textContent).toContain('SVG, GIF');
+    expect(element.querySelector('[role="alert"]')!.textContent).toContain('WebP or SVG');
+
+    const drawing = new File(['<svg/>'], 'scene.svg', { type: 'image/svg+xml' });
+    Object.defineProperty(drawing, 'size', { value: DEFAULT_MEDIA_LIMITS.maxSvgBytes + 1 });
+    chooseFile(element, drawing);
+    await settle(fixture);
+    expect(element.querySelector('[role="alert"]')!.textContent).toContain('at most 512 KiB');
 
     const huge = new File(['x'], 'huge.png', { type: 'image/png' });
     Object.defineProperty(huge, 'size', { value: DEFAULT_MEDIA_LIMITS.maxBytes + 1 });
@@ -136,6 +142,22 @@ describe('StudioMediaEditorComponent', () => {
     expect(element.querySelector<HTMLButtonElement>('[data-testid="media-upload"]')!.disabled).toBe(
       true
     );
+  });
+
+  it('takes a drawing for the gallery and not for the logo', async () => {
+    const { fixture, element } = await render([]);
+    chooseFile(element, new File(['<svg/>'], 'scene.svg', { type: 'image/svg+xml' }));
+    await settle(fixture);
+    expect(element.querySelector('[role="alert"]')).toBeNull();
+    expect(element.querySelector('img[alt="The chosen image"]')).not.toBeNull();
+
+    const kind = element.querySelector<HTMLSelectElement>('#media-kind')!;
+    kind.value = 'logo';
+    kind.dispatchEvent(new Event('change'));
+    await settle(fixture);
+    expect(element.querySelector('[role="alert"]')!.textContent).toContain('for the logo');
+    expect(element.querySelector('img[alt="The chosen image"]')).toBeNull();
+    expect(element.querySelector<HTMLInputElement>('#media-file')!.accept).not.toContain('svg');
   });
 
   it('uploads with alt text, polls until the image is ready, and reports the change', async () => {

@@ -1,6 +1,6 @@
 import { Component, computed, input, signal } from '@angular/core';
 import { type GameCard, needsNotice } from '../games/game-card';
-import { MediaSrcDirective } from '../games/game-media';
+import { MediaSrcDirective, still } from '../games/game-media';
 
 /** A static, access-checked image. No story script, package or narration on discovery surfaces. */
 @Component({
@@ -11,7 +11,7 @@ import { MediaSrcDirective } from '../games/game-media';
       <img
         class="h-full w-full object-cover"
         [style.object-position]="top() ? '50% 14%' : null"
-        [appMediaSrc]="((large() ? null : art.renditions.preview) ?? art.renditions.full).url"
+        [appMediaSrc]="((large() ? null : art.renditions.preview) ?? still(art)).url"
         [alt]="decorative() ? '' : art.altText"
         [mediaPublic]="art.public"
         [mediaOptional]="true"
@@ -41,6 +41,7 @@ export class CoverComponent {
   readonly top = input(false);
   /** Its whole size, where it is as wide as the page. */
   readonly large = input(false);
+  protected readonly still = still;
   readonly failed = signal('');
   readonly image = computed(() => {
     const card = this.card();

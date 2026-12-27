@@ -254,7 +254,9 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog, Sto
             else if (pictures.TryGetValue(row.Id, out var images) &&
                 images.FirstOrDefault(i => i.Status == GameMediaStatus.Ready && i.Renditions.Count != 0) is { } image)
             {
-                url = GameMediaViews.PlayerUrl(row.Id, image.Id, image.Renditions.MinBy(r => Math.Abs(r.Width - 600))!.Name, false);
+                // Where a link is shown elsewhere, an SVG isn't: its smaller renditions are WebP.
+                var renditions = image.SourceFormat.IsSvg() ? image.Renditions.Where(r => r.Name != "full") : image.Renditions;
+                url = GameMediaViews.PlayerUrl(row.Id, image.Id, renditions.MinBy(r => Math.Abs(r.Width - 600))!.Name, false);
                 alt = image.AltText;
             }
             result.Add(new(row.Id, row.Kind, row.Title, row.Description, native?.Author ?? row.Story?.Author,

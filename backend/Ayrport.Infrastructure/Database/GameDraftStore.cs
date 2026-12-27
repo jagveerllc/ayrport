@@ -59,9 +59,8 @@ public sealed class GameDraftStore(AyrportDbContext db, CatalogOptions catalog) 
         }
     }
 
-    public Task<IReadOnlyList<GameDraft>> ListAsync(string workspaceId, CancellationToken cancellationToken = default,
-        int offset = 0, int limit = int.MaxValue) =>
-        ReadAsync(StudioTitle.In(db, workspaceId, catalog), offset, limit, cancellationToken);
+    public Task<IReadOnlyList<GameDraft>> ListAsync(string workspaceId, CancellationToken cancellationToken = default) =>
+        ReadAsync(StudioTitle.In(db, workspaceId, catalog), 0, int.MaxValue, cancellationToken);
 
     public async Task<TitlePage> PageAsync(string workspaceId, TitleFilter filter, string? cursor, int? page, int? limit,
         CancellationToken cancellationToken = default)

@@ -67,16 +67,17 @@ connector can open a public player link or a Studio preview link. It never issue
 ### Upload links
 
 A save tool that misses files returns a link, `{App:PublicUrl}/send#{key}`. The key works for an hour, on these two routes only, and takes
-the files of one draft in the name of the person who connected the assistant. Send it as `X-Upload-Link`. Any origin may call them, because
+the files of one draft, or pictures for the page of one title, in the name of the person who connected the assistant. Send it as `X-Upload-Link`. Any origin may call them, because
 the box in a chat has an origin of its own. No cookie or token is read.
 
 | Request | Answer |
 |---|---|
-| `GET /api/upload-links` | `{kind, title, state, problem, endsAt, files: [{kind, description, received}]}`. A file's `kind` is `picture`, `recording` or `build`, and `state` is `Waiting` for files, `Checking` pictures and recordings, `Uploaded` for a build that the processor has, or `Failed` with a `problem` |
+| `GET /api/upload-links` | `{kind, title, artwork, state, problem, endsAt, files: [{kind, role, description, received}]}`. A file's `kind` is `picture`, `recording` or `build`. With `artwork` the files are pictures for the page, and each has a `role`: `logo`, `illustration` or `screenshot`. `state` is `Waiting` for files, `Checking` pictures and recordings, `Uploaded` for a build that the processor has, or `Failed` with a `problem` |
 | `POST /api/upload-links/files/{index}` | The same, after it took the raw body as the file at that place in `files`, counted from 0. A file that has arrived already is a 409 |
 
-A key that never was one, or has ended, is a 404 `upload-link-ended`. It ends after an hour, when the version is made, and when the assistant
-saves the same title again before a file came. The limits and checks are those of the Studio's uploads. The person's
+A key that never was one, or has ended, is a 404 `upload-link-ended`. It ends after an hour, when the version is made or the last picture for a page
+came, and when the assistant asks for a new one for the same title before a file came. A title can have a link for a version and one for its
+page at the same time. The limits and checks are those of the Studio's uploads. The person's
 role and the workspace's publishing right are asked again for each file. A link can't replace a file, read the workspace or publish. A plan whose files never
 came is deleted a day after its link was made.
 
@@ -266,7 +267,7 @@ counts. The titles of a [deleted workspace](workspaces.md#a-deleted-workspace) d
 | `POST .../uploads[?version=]`, `GET .../uploads/{uploadId}` | Bounded ZIP upload, with an optional version label for its release, and processing status |
 | `GET\|POST .../media`, `GET\|PATCH\|DELETE .../media/{mediaId}`, `PUT .../media/order` | Logos, galleries and graphics posts support upload (checked and converted by the processor, then polled), alt text and captions, order, removal ([media.md](media.md)) |
 | `GET /api/works/{gameId}/images/{mediaId}/{rendition}` | [Graphics](native-studio.md#publishing-api) keep the `image` kind and existing URLs. Each edition can mix up to eight files. The `preview` is a still WebP and `full` serves WebP or [self-contained SVG](media.md#svg-graphics). |
-| `GET /api/games/{gameId}/media/{mediaId}/{rendition}`, `GET .../media/{mediaId}/{rendition}` | WebP bytes for players (the access of `GET /api/games/{gameId}`) and WebP or SVG in Studio. `HEAD` returns the same headers without the bytes. |
+| `GET /api/games/{gameId}/media/{mediaId}/{rendition}`, `GET .../media/{mediaId}/{rendition}` | WebP bytes (the access of `GET /api/games/{gameId}` for players), or [SVG](media.md#svg-graphics) for the `full` rendition of a drawing. `HEAD` returns the same headers without the bytes. |
 | `GET .../releases`, `PATCH\|DELETE .../releases/{releaseId}`, `PUT .../active-release` | Validated releases (`{id, createdAt, sha256, bytes, version, notes}`), editing the version and notes ([workspaces.md](workspaces.md#release-versions-and-notes)), activation (409 `title-hidden` while a moderator hides the title) and inactive-release cleanup |
 | `GET .../releases/{releaseId}/package`, `GET .../retention` | A release's files as a ZIP for its editors; the retention notice ([above](#retention)) |
 | `GET .../stats[?days=30]` | The game's plays for its editors over the last 1 to 30 UTC days ([below](#plays)) |

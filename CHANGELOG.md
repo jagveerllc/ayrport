@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.43.0 (2026-12-27)
+
+- An assistant can do almost everything on a title's page now ([the guide](docs/agents.md#the-page-of-a-game-or-story)):
+  - It adds the logo, cover and screenshots of a game or story. It draws them, takes them from the chat, or gives you a link where you
+    drop them. It can also describe them again, put them in order and remove some.
+  - It sets up a game's scoreboards and achievements.
+  - It changes a story's author, credits, language and reading time, and the support link and color of a page.
+- An assistant can change what you made before: it reads the text of a poem, the lyrics of a track, the scenes of a story or the files of a
+  game from the version that is there. This needs the permission to write drafts, which connections you made earlier may have already.
+- A new version of a graphic can keep pictures that are there, and one of a track its recording, so nobody has to send them again. The
+  byline and the other details stay unless the assistant changes them.
+- An assistant finds a title by its name, kind or state.
+- The gallery of a game or story takes [SVG drawings](docs/media.md#svg-graphics) too. A moving one moves only while somebody has it open.
+- For developers: `GET /api/upload-links` also answers `artwork`, and a `role` for each picture.
+
 ## 0.42.0 (2026-12-27)
 
 - Your titles in the creator studio have numbered pages, above and below the list, and say how many there are. The page is in the

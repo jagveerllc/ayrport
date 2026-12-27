@@ -50,17 +50,19 @@ public sealed class UploadGameMediaCommandHandler(
             game is not null && Publishing.PublicationKinds.IsNative(game.Kind) && kind == GameMediaKind.Logo)
             return MediaOutcome.NotFound;
 
+        // A logo is cut to a square, and a track's cover goes to players of music that take no SVG.
+        var drawn = kind != GameMediaKind.Logo && game?.Kind != Publishing.PublicationKinds.Track;
         ImageHeader header;
         try
         {
-            header = game?.Kind == Publishing.PublicationKinds.Image && VectorGraphic.LooksLikeXml(request.Content)
+            header = drawn && VectorGraphic.LooksLikeXml(request.Content)
                 ? VectorGraphic.Read(request.Content).Header
                 : ImageHeaderInspector.Inspect(request.Content, kind.Profile());
         }
         catch (MediaRejectedException rejected)
         {
             return new MediaResult<StudioMediaView>(MediaOutcome.Rejected, Code: rejected.Code,
-                Message: game?.Kind == Publishing.PublicationKinds.Image && rejected.Code == MediaRejectedException.Unsupported
+                Message: drawn && rejected.Code == MediaRejectedException.Unsupported
                     ? "Upload an SVG, PNG, JPEG or WebP graphic." : rejected.Message);
         }
 

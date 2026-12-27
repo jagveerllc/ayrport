@@ -74,10 +74,11 @@ function card(row){
   if(url)item.append(opener(url,url.search?'Open preview':url.pathname.startsWith('/w/')?'Open studio':row.needsPurchase?'See the price':'Play',row.title));
   return item;
 }
-const kinds={picture:['Picture','PNG, JPEG or WebP','.png,.jpg,.jpeg,.webp'],graphic:['Picture','PNG, JPEG, WebP or SVG','.png,.jpg,.jpeg,.webp,.svg'],recording:['Recording','MP3 or WAV','.mp3,.wav'],build:['Build','ZIP with index.html','.zip']};
+const drawn=['Picture','PNG, JPEG, WebP or SVG','.png,.jpg,.jpeg,.webp,.svg'];
+const kinds={logo:['Logo','Square PNG, JPEG or WebP','.png,.jpg,.jpeg,.webp'],illustration:drawn,screenshot:drawn,graphic:drawn,picture:['Picture','PNG, JPEG or WebP','.png,.jpg,.jpeg,.webp'],recording:['Recording','MP3 or WAV','.mp3,.wav'],build:['Build','ZIP with index.html','.zip']};
 // The file goes from here to Ayrport with the key of this one draft. The chat never sees it.
 function box(upload,file,done){
-  const [name,types,accept]=kinds[file.kind]??kinds.build;
+  const [name,types,accept]=kinds[file.role]??kinds[file.kind]??kinds.build;
   const area=element('label'), input=element('input'), note=element('p',types);
   input.type='file';input.accept=accept;
   area.append(element('strong',file.description||name),note,input);
@@ -107,7 +108,7 @@ function box(upload,file,done){
 function saved(data){
   const url=data.previewUrl||data.url, waiting=Array.isArray(data.missingFiles)?data.missingFiles:[];
   const state=element('p',data.problem||'');
-  section.append(card({title:data.title,subtitle:data.kind+(data.isPublished?' · new version':' · private draft'),url}),state);
+  section.append(card({title:data.title,subtitle:data.kind+(!data.isPublished?' · private draft':data.artwork?' · new pictures':' · new version'),url}),state);
   if(!waiting.length || data.upload?.address!=='__APP_ORIGIN__/api/upload-links')return;
   let left=waiting.length;
   const done=()=>{

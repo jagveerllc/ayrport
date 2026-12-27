@@ -80,7 +80,7 @@ bridge.
 
 1. Choose a ZIP you built yourself in **Browser build**. The story editor's builds are already there.
 2. Put a portrait illustration first in the gallery for the cover. Add a landscape illustration and representative scene stills
-   with alternative text. Upload PNG, JPEG or WebP here. Keep SVG inside the isolated web package.
+   with alternative text. PNG, JPEG, WebP and [simple SVG drawings](media.md#svg-graphics) work.
 3. Check each release using **Open private preview** or **Preview this release**. Reading progress in previews is temporary.
 
 ### Publish the story and its excerpts

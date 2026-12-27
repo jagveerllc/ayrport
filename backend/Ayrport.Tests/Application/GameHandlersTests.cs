@@ -370,10 +370,10 @@ public sealed class GameHandlersTests
         }
 
         public Task<IReadOnlyList<GameDraft>> ListAsync(string workspaceId,
-            CancellationToken cancellationToken = default, int offset = 0, int limit = int.MaxValue)
+            CancellationToken cancellationToken = default)
         {
             Lists++;
-            return Task.FromResult<IReadOnlyList<GameDraft>>(List.Skip(offset).Take(limit).ToList());
+            return Task.FromResult<IReadOnlyList<GameDraft>>([.. List]);
         }
 
         public Task<TitlePage> PageAsync(string workspaceId, TitleFilter filter, string? cursor, int? page, int? limit,

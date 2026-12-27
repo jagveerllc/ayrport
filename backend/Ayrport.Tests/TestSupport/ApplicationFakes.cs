@@ -129,7 +129,7 @@ public sealed class FakeReadyMedia : IGameMediaRepository
     public Task<MediaChangeOutcome> ReorderAsync(Guid gameId, IReadOnlyList<Guid> mediaIds, DateTimeOffset now, bool draftOnly,
         CancellationToken ct = default) => throw new NotSupportedException();
 
-    public Task<MediaChangeOutcome> DeleteAsync(Guid gameId, Guid mediaId, DateTimeOffset now,
+    public Task<MediaChangeOutcome> DeleteAsync(Guid gameId, Guid mediaId, DateTimeOffset now, bool draftOnly = false,
         CancellationToken ct = default) => throw new NotSupportedException();
 }
 

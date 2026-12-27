@@ -9,6 +9,15 @@ using ModelContextProtocol.Server;
 
 namespace Ayrport.Api.Mcp;
 
+/// <summary>What a story says about itself on its page. A field that is left out stays.</summary>
+public sealed record StoryChange(
+    [property: Description("The byline")] string? Author = null,
+    [property: Description("A language tag such as en or pt-BR")] string? Language = null,
+    [property: Description("How long it takes to read")] int? Minutes = null,
+    [property: Description("Who else to thank. Empty text removes it.")] string? Credits = null,
+    [property: Description("It is read aloud")] bool? Narrated = null,
+    [property: Description("What helps people read it, such as captions, up to 12")] string[]? Accessibility = null);
+
 public sealed partial class ConnectorTools
 {
     private static void RequireLiveEdit(AgentGrant grant)
@@ -18,7 +27,7 @@ public sealed partial class ConnectorTools
 
     [McpServerTool(Name = "ayrport_edit_title", Title = "Edit a title's listing", ReadOnly = false, Destructive = true, OpenWorld = true)]
     [McpMeta("securitySchemes", JsonValue = Write)]
-    [Description("Change the fields that you send, and only those. On a published title the change is visible at once and also needs publishing permission. The words, pictures and files are in versions: use a save tool with titleId for them.")]
+    [Description("Change the fields that you send, and only those. On a published title the change is visible at once and also needs publishing permission. The words and files are in versions: use a save tool with titleId for them, and ayrport_save_artwork for the pictures of a game or story.")]
     public Task<CallToolResult> Edit(Guid titleId, [Description(TokenHint)] string stateToken,
         [Description("The name")] string? title = null, string? description = null,
         [Description("Every label it should have, by the keys from ayrport_context: {\"genre\":\"puzzle\",\"multiplayer\":false}")] Dictionary<string, JsonElement>? labels = null,
@@ -28,18 +37,30 @@ public sealed partial class ConnectorTools
         [Description("The frame of a game: wide, standard, portrait or fill")] string? displayMode = null,
         [Description("For a game or story: general, or mature with content notes")] string? suitability = null,
         [Description("What to know before opening a game or story")] string? contentNotes = null,
+        [Description("The maker's own page for tips or a shop: a full https address. Empty text removes it.")] string? supportUrl = null,
+        [Description("The page's color, such as #ffb224. Empty text removes it.")] string? color = null,
+        [Description("For a story: the fields that change")] StoryChange? story = null,
         CancellationToken ct = default) => Execute(async grant =>
     {
         if (title == null && description == null && labels == null && tags == null && controls == null && inputDevices == null &&
-            mobileFriendly == null && displayMode == null && suitability == null && contentNotes == null)
+            mobileFriendly == null && displayMode == null && suitability == null && contentNotes == null &&
+            supportUrl == null && color == null && story == null)
             throw new McpException("Send at least one field to change.");
         var before = await ForChangeAsync(grant, titleId, stateToken, ct);
+        if (story != null && before.Story == null) throw new McpException("Only a story has these details.");
         if (before.IsPublished) RequireLiveEdit(grant);
         return Result(Title(grant, Value(await sender.Send(new UpdateGameCommand(grant.Subject, grant.WorkspaceId, titleId,
             title ?? before.Title, description ?? before.Description, before.Audience, stateToken,
-            labels is null ? null : LabelsJson.Read(labels), controls, inputDevices, mobileFriendly, displayMode, Story: before.Story, Tags: tags,
+            labels is null ? null : LabelsJson.Read(labels), controls, inputDevices, mobileFriendly, displayMode,
+            Story: story == null ? before.Story : before.Story! with
+            {
+                Author = story.Author ?? before.Story.Author, Language = story.Language ?? before.Story.Language,
+                Minutes = story.Minutes ?? before.Story.Minutes, Credits = story.Credits ?? before.Story.Credits,
+                Narrated = story.Narrated ?? before.Story.Narrated, Accessibility = story.Accessibility ?? before.Story.Accessibility
+            }, Tags: tags,
             Rating: suitability == null && contentNotes == null ? null
-                : new(suitability ?? before.Suitability, contentNotes?.Trim() ?? before.ContentNotes)), ct))));
+                : new(suitability ?? before.Suitability, contentNotes?.Trim() ?? before.ContentNotes),
+            SupportUrl: supportUrl, Color: color), ct))));
     });
 
     [McpServerTool(Name = "ayrport_edit_release", Title = "Edit a release's version and notes", ReadOnly = false, Destructive = true, OpenWorld = true)]

@@ -46,6 +46,7 @@ public static class StorageServiceCollectionExtensions
             services.AddSingleton<IGameMediaStorage, DisabledGameMediaStorage>();
         var processUploads = instance.Enabled("processing");
         services.AddSingleton<AudioStorage>();
+        services.AddSingleton<ReleaseStorage>();
         services.AddSingleton<ITrackFiles>(sp => sp.GetRequiredService<AudioStorage>());
         if (processUploads && instance.Enabled("publishing") &&
             (processing.WorkerEnabled || processing.Mode == ProcessingMode.Local && environment.IsDevelopment()))

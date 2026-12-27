@@ -364,10 +364,7 @@ public sealed class PublishingQuotaPostgresTests
         await fixture.Db.SaveChangesAsync();
         var drafts = new GameDraftStore(fixture.Db, new CatalogOptions());
         var store = new GameReleaseStore(fixture.Db);
-        var first = await drafts.ListAsync(fixture.WorkspaceId, offset: 0, limit: 21);
-        var last = await drafts.ListAsync(fixture.WorkspaceId, offset: 20, limit: 21);
-        Assert.Equal(21, first.Count);
-        Assert.Equal(gameIds, first.Take(20).Concat(last).Select(g => g.Id));
+        Assert.Equal(gameIds, (await drafts.ListAsync(fixture.WorkspaceId)).Select(g => g.Id));
         var start = await drafts.PageAsync(fixture.WorkspaceId, new([]), null, null, 20);
         var end = await drafts.PageAsync(fixture.WorkspaceId, new([]), start.NextCursor, null, 20);
         Assert.Equal(20, start.Items.Count);

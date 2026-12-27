@@ -107,6 +107,33 @@ public sealed class StoryBuildTests
         Assert.Contains("300 scenes", Refusal([.. Enumerable.Repeat(hall, 301)]));
     }
 
+    [Fact]
+    public void Scenes_are_read_back_only_when_they_make_the_same_story()
+    {
+        static (byte[] Story, Dictionary<string, string> Files) Built(params StoryScene[] scenes)
+        {
+            var files = Unpack(StoryBuild.Write("The lamp", "en", scenes).Zip);
+            return (Encoding.UTF8.GetBytes(files["story.json"]), files);
+        }
+
+        var (told, drawings) = Built(new("Dusk", "Rain.\n\nWind.", Svg: Drawing, AltText: "A lamp"), new("Night", "Dark."));
+        var scenes = StoryBuild.Read(told, drawings)!;
+        Assert.Equal([new("Dusk", "Rain.\n\nWind.", "scene-1", null, null, Drawing, "A lamp"), new("Night", "Dark.", "scene-2")], scenes);
+
+        var (chosen, none) = Built(new("Door", "Rain.", "door", [new("Go in", "hall"), new("Wait", "porch")]),
+            new("Hall", "Coats.", "hall", Next: "porch"), new("Porch", "Wind.", "porch"));
+        scenes = StoryBuild.Read(chosen, none)!;
+        Assert.Equal(["hall", "porch"], scenes[0].Choices!.Select(choice => choice.Next));
+        Assert.Equal((null, "porch", null), (scenes[0].Next, scenes[1].Next, scenes[2].Next));
+
+        // Without its drawing, with narration, or in another shape, saving the scenes again would lose something.
+        Assert.Null(StoryBuild.Read(told, new Dictionary<string, string>()));
+        var shared = JsonNode.Parse(File.ReadAllText(Path.Combine(Repository.Root, "test", "fixtures", "story-package.json")))!;
+        Assert.Null(StoryBuild.Read(Encoding.UTF8.GetBytes(shared["story"]!.ToJsonString()), new Dictionary<string, string> { ["art/door.svg"] = Drawing }));
+        foreach (var other in new[] { "", "[]", "{}", """{"scenes":1}""", """{"scenes":[]}""", """{"scenes":[null]}""", """{"scenes":[{"text":"a"}]}""", """{"scenes":[{"id":{},"text":[1]}]}""" })
+            Assert.Null(StoryBuild.Read(Encoding.UTF8.GetBytes(other), new Dictionary<string, string>()));
+    }
+
     /// <summary>The page has the story inside a script element, which nothing in a story may end.</summary>
     [Fact]
     public void Nothing_in_a_story_leaves_the_data_of_its_page()

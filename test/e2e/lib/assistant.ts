@@ -12,7 +12,7 @@ export type Saved = {
   releaseId: string | null;
   previewUrl: string | null;
   problem: string | null;
-  missingFiles: { index: number; kind: string; description: string | null }[] | null;
+  missingFiles: { index: number; kind: string; role: string | null; description: string | null }[] | null;
   upload: { page: string; address: string; key: string; command: string } | null;
 };
 export type ToolResult<T> = { isError?: boolean; content: { text: string }[]; structuredContent: T };

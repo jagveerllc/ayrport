@@ -14,10 +14,12 @@ import { errorMessage, inlineErrors } from '@jagveerllc/platform/http';
 import { ToastService } from '@jagveerllc/platform/ui';
 import { firstValueFrom } from 'rxjs';
 import type { MediaKind } from '@/features/games/game-media';
-import { type MediaLimits, type StudioMedia, inFlight } from './studio-media';
+import { type MediaLimits, type StudioMedia, inFlight, maxSvgKiB } from './studio-media';
 
 const ACCEPTED_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 const ACCEPTED_EXTENSIONS = /\.(png|jpe?g|webp)$/i;
+const isSvg = (file: File): boolean => file.type === 'image/svg+xml' || /\.svg$/i.test(file.name);
+
 /** Adds an image to a title's logo or gallery. The server checks and converts it afterwards. */
 @Component({
   selector: 'app-studio-media-upload',
@@ -31,7 +33,7 @@ const ACCEPTED_EXTENSIONS = /\.(png|jpe?g|webp)$/i;
         name="kind"
         class="mt-2 select"
         [(ngModel)]="kind"
-        (ngModelChange)="error.set('')"
+        (ngModelChange)="kindChosen()"
       >
         <option value="screenshot">
           {{ story() ? 'Scene still' : 'Gameplay screenshot' }}
@@ -45,13 +47,21 @@ const ACCEPTED_EXTENSIONS = /\.(png|jpe?g|webp)$/i;
       <input
         id="media-file"
         type="file"
-        accept="image/png,image/jpeg,image/webp"
+        [accept]="
+          'image/png,image/jpeg,image/webp' + (kind === 'logo' ? '' : ',image/svg+xml,.svg')
+        "
         (change)="chooseFile($event)"
         class="mt-2 block w-full text-sm text-fg-2 file:mr-4 file:rounded-full file:border-0 file:bg-surface-2 file:px-4 file:py-2 file:text-fg"
       />
       <p class="mt-2 text-xs text-fg-3">
         PNG, JPEG or WebP, up to {{ limits().maxBytes / 1048576 }} MiB and
-        {{ limits().maxSide }} pixels on a side. Logos are cropped to a square.
+        {{ limits().maxSide }} pixels on a side.
+        @if (kind === 'logo') {
+          Logos are cropped to a square.
+        } @else {
+          Or an SVG drawing of up to {{ maxSvgKiB(limits()) }} KiB, without scripts, text or linked
+          files.
+        }
       </p>
       @if (previewUrl(); as url) {
         <img
@@ -115,6 +125,7 @@ export class StudioMediaUploadComponent implements OnInit, OnDestroy {
   readonly canEdit = input(false);
   readonly uploaded = output<StudioMedia>();
 
+  protected readonly maxSvgKiB = maxSvgKiB;
   protected readonly error = signal('');
   protected readonly uploading = signal(false);
   protected readonly selectedFile = signal<File | null>(null);
@@ -167,30 +178,41 @@ export class StudioMediaUploadComponent implements OnInit, OnDestroy {
   }
 
   protected chooseFile(event: Event): void {
-    const input = event.target as HTMLInputElement;
-    this.fileInput = input;
-    const file = input.files?.[0] ?? null;
+    this.fileInput = event.target as HTMLInputElement;
+    this.take(this.fileInput.files?.[0] ?? null);
+  }
+
+  /** A drawing that was chosen for the gallery can't be the logo. */
+  protected kindChosen(): void {
     this.error.set('');
-    this.selectedFile.set(null);
-    this.setPreview(null);
-    if (!file) return;
-    const typeAccepted = file.type
-      ? ACCEPTED_TYPES.includes(file.type)
-      : ACCEPTED_EXTENSIONS.test(file.name);
-    if (!typeAccepted) {
-      this.error.set(
-        'Choose a PNG, JPEG or WebP image. SVG, GIF and other formats aren’t accepted.'
-      );
-      input.value = '';
-      return;
-    }
-    if (file.size === 0 || file.size > this.limits().maxBytes) {
-      this.error.set(`Choose a nonempty image of at most ${this.limits().maxBytes / 1048576} MiB.`);
-      input.value = '';
-      return;
-    }
-    this.selectedFile.set(file);
-    this.setPreview(URL.createObjectURL(file));
+    const file = this.selectedFile();
+    if (file) this.take(file);
+  }
+
+  private take(file: File | null): void {
+    const problem = file && this.problemWith(file);
+    this.error.set(problem ?? '');
+    this.selectedFile.set(problem ? null : file);
+    this.setPreview(file && !problem ? URL.createObjectURL(file) : null);
+    if (problem && this.fileInput) this.fileInput.value = '';
+  }
+
+  private problemWith(file: File): string | null {
+    const svg = isSvg(file);
+    if (svg && this.kind === 'logo') return 'Choose a PNG, JPEG or WebP image for the logo.';
+    if (
+      !svg &&
+      !(file.type ? ACCEPTED_TYPES.includes(file.type) : ACCEPTED_EXTENSIONS.test(file.name))
+    )
+      return this.kind === 'logo'
+        ? 'Choose a PNG, JPEG or WebP image.'
+        : 'Choose a PNG, JPEG, WebP or SVG image.';
+    if (file.size === 0) return 'This file is empty. Choose another.';
+    if (svg && file.size > maxSvgKiB(this.limits()) * 1024)
+      return `Choose an SVG drawing of at most ${maxSvgKiB(this.limits())} KiB.`;
+    if (file.size > this.limits().maxBytes)
+      return `Choose an image of at most ${this.limits().maxBytes / 1048576} MiB.`;
+    return null;
   }
 
   protected async upload(): Promise<void> {

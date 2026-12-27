@@ -5,7 +5,6 @@ using Ayrport.Api.Storage;
 using Ayrport.Application.Publishing;
 using Ayrport.Application.Retention;
 using MediatR;
-using Microsoft.Extensions.Options;
 
 namespace Ayrport.Api.Endpoints;
 
@@ -38,8 +37,7 @@ public static class RetentionEndpoints
     /// and no caching.
     /// </summary>
     private static async Task DownloadAsync(string workspaceId, Guid gameId, Guid releaseId, HttpContext http,
-        IMediator mediator, IOptions<StorageOptions> storage, IServiceProvider services, IHostEnvironment environment,
-        ILoggerFactory loggers, CancellationToken ct)
+        IMediator mediator, ReleaseStorage releases, ILoggerFactory loggers, CancellationToken ct)
     {
         var result = await mediator.Send(new GetReleasePackageQuery(http.User.Subject(), workspaceId, gameId,
             releaseId), ct);
@@ -55,11 +53,7 @@ public static class RetentionEndpoints
             await ApiProblems.NotFound().ExecuteAsync(http);
             return;
         }
-        var local = storage.Value.Mode == StorageMode.Local && environment.IsDevelopment();
-        var paths = local ? services.GetRequiredService<StoragePaths>() : null;
-        var gcs = storage.Value.Mode == StorageMode.Gcs ? services.GetRequiredService<IProcessingStorage>() : null;
-        if ((paths is null && gcs is null) ||
-            paths is not null && package.Files.Any(file => !File.Exists(LocalPath(paths, releaseId, file.Path))))
+        if (!releases.CanRead(releaseId, package.Files.Select(file => file.Path)))
         {
             await ApiProblems.Problem(503, "package-unavailable",
                 "This package can't be read right now. Try again later.")
@@ -83,15 +77,7 @@ public static class RetentionEndpoints
                 {
                     var entry = zip.CreateEntry(file.Path, CompressionLevel.Fastest);
                     await using var output = await entry.OpenAsync(ct);
-                    if (paths is not null)
-                    {
-                        await using var input = new FileStream(LocalPath(paths, releaseId, file.Path),
-                            FileMode.Open, FileAccess.Read, FileShare.Read, 64 * 1024, FileOptions.Asynchronous);
-                        await input.CopyToAsync(output, ct);
-                    }
-                    else
-                        await gcs!.DownloadAsync(gcs.ReleaseBucket,
-                            GcsGameStorage.ReleaseKey(releaseId, file.Path), output, ct);
+                    await releases.CopyAsync(releaseId, file.Path, output, ct);
                 }
             await body.FlushAsync(ct);
         }
@@ -104,9 +90,6 @@ public static class RetentionEndpoints
             http.Abort();
         }
     }
-
-    private static string LocalPath(StoragePaths paths, Guid releaseId, string path) =>
-        Path.Combine(paths.Release(releaseId), path.Replace('/', Path.DirectorySeparatorChar));
 
     /// <summary>
     /// The response body for <see cref="ZipArchive"/>: its asynchronous writes go straight through, and the few bytes

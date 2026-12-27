@@ -47,6 +47,9 @@ export const DEFAULT_MEDIA_LIMITS = {
   minGalleryShortSide: 180,
 } satisfies MediaLimits;
 
+export const maxSvgKiB = (limits: MediaLimits): number =>
+  (limits.maxSvgBytes ?? DEFAULT_MEDIA_LIMITS.maxSvgBytes) / 1024;
+
 /** Why the processor didn't accept an upload that the server took: a code on the image, not a refused request. */
 export function processingErrorMessage(
   code: string | null,
@@ -54,9 +57,9 @@ export function processingErrorMessage(
 ): string {
   switch (code) {
     case 'image-too-large':
-      return `Images can be at most ${limits.maxBytes / 1048576} MiB.`;
+      return `Images can be at most ${limits.maxBytes / 1048576} MiB, and SVG drawings ${maxSvgKiB(limits)} KiB.`;
     case 'unsupported-image':
-      return 'Choose a PNG, JPEG or WebP image. SVG, GIF and other formats aren’t accepted.';
+      return 'Choose a PNG, JPEG or WebP image. In a gallery, SVG works too.';
     case 'invalid-image':
       return (
         'This file isn’t a single, complete still image. Export it again as a PNG, JPEG or WebP, ' +

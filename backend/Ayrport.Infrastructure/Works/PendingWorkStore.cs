@@ -17,7 +17,11 @@ public sealed class PendingWorkStore(AyrportDbContext db) : IPendingWorkStore
         await WorkspaceQuotaLock.AcquireAsync(db, work.WorkspaceId, ct);
         // Serialize the replacement with the last file being attached. If that file
         // wins, its row now counts as Checking. A refusal rolls back both writes.
-        await db.PendingWorks.Where(w => w.GameId == work.GameId && w.State == PendingWorkState.Waiting).ExecuteDeleteAsync(ct);
+        var waiting = await db.PendingWorks.FromSql($"""
+            SELECT * FROM "PendingWorks" WHERE "GameId" = {work.GameId} AND "State" = 'Waiting' ORDER BY "Id" FOR UPDATE
+            """).AsNoTracking().ToListAsync(ct);
+        var replaced = waiting.Where(w => Read(w.PlanJson).Artwork == work.Plan.Artwork).Select(w => w.Id).ToArray();
+        await db.PendingWorks.Where(w => replaced.Contains(w.Id)).ExecuteDeleteAsync(ct);
         var workspace = db.PendingWorks.Where(w => db.Games.Any(g => g.Id == w.GameId && g.WorkspaceId == work.WorkspaceId));
         await workspace.Where(w => w.State == PendingWorkState.Waiting && w.LinkEndsAt <= now)
             .ExecuteUpdateAsync(set => set.SetProperty(w => w.State, PendingWorkState.Failed)
@@ -95,8 +99,10 @@ public sealed class PendingWorkStore(AyrportDbContext db) : IPendingWorkStore
             await db.Games.AsNoTracking().Where(g => g.Id == work.GameId && g.RetiredAt == null)
                 .Select(g => new { g.WorkspaceId, g.Kind, g.Title }).SingleOrDefaultAsync(ct) is not { } game) return null;
         return new(work.Id, work.GameId, game.WorkspaceId, game.Kind, game.Title, work.Subject, work.State,
-            JsonSerializer.Deserialize<WorkPlan>(work.PlanJson, JsonSerializerOptions.Web)!, work.Problem, work.LinkEndsAt);
+            Read(work.PlanJson), work.Problem, work.LinkEndsAt);
     }
+
+    private static WorkPlan Read(string plan) => JsonSerializer.Deserialize<WorkPlan>(plan, JsonSerializerOptions.Web)!;
 
     private static string Write(WorkPlan plan) => JsonSerializer.Serialize(plan, JsonSerializerOptions.Web);
 }
