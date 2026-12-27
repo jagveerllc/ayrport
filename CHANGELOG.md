@@ -13,6 +13,8 @@
   byline and the other details stay unless the assistant changes them.
 - An assistant finds a title by its name, kind or state.
 - The gallery of a game or story takes [SVG drawings](docs/media.md#svg-graphics) too. A moving one moves only while somebody has it open.
+- **Connecting Gemini starts on its new page**, Customize → Connectors. The Connect page has the steps, and its button opens that page.
+- A notification that names a page of the app by its complete address opens that page.
 - For developers: `GET /api/upload-links` also answers `artwork`, and a `role` for each picture.
 
 ## 0.42.0 (2026-12-27)
