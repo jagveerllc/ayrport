@@ -21,20 +21,20 @@ public static class JamEndpoints
 
         jams.MapPost("", async (JamBody body, HttpContext http, ISender sender, CancellationToken ct) =>
             await sender.Send(Save(http, null, body), ct) is { } jam
-                ? Results.Created($"/api/jams/{jam.Id}", jam) : ApiProblems.NotFound()).RequireAuthorization();
+                ? Results.Created($"/api/jams/{jam.Id}", jam) : ApiProblems.NotFound()).RequireAuthorization().LimitEdits();
         jams.MapPut("/{id:guid}", async (Guid id, JamBody body, HttpContext http, ISender sender, CancellationToken ct) =>
             await sender.Send(Save(http, id, body), ct) is { } jam ? Results.Ok(jam) : ApiProblems.NotFound())
-            .RequireAuthorization();
+            .RequireAuthorization().LimitEdits();
         jams.MapDelete("/{id:guid}", async (Guid id, HttpContext http, ISender sender, CancellationToken ct) =>
             await sender.Send(new DeleteJamCommand(http.User.Subject(), id), ct) ? Results.NoContent() : ApiProblems.NotFound())
-            .RequireAuthorization();
+            .RequireAuthorization().LimitEdits();
 
         jams.MapPut("/{id:guid}/entries/{gameId:guid}", async (Guid id, Guid gameId, HttpContext http, ISender sender,
             CancellationToken ct) => Answer(await sender.Send(new EnterJamCommand(http.User.Subject(), id, gameId), ct)))
-            .RequireAuthorization();
+            .RequireAuthorization().LimitEdits();
         jams.MapDelete("/{id:guid}/entries/{gameId:guid}", async (Guid id, Guid gameId, HttpContext http, ISender sender,
             CancellationToken ct) => Answer(await sender.Send(new LeaveJamCommand(http.User.Subject(), id, gameId), ct)))
-            .RequireAuthorization();
+            .RequireAuthorization().LimitEdits();
 
         app.MapPut("/api/jams/{id:guid}/votes/{gameId:guid}", (Guid id, Guid gameId, HttpContext http, ISender sender,
             CancellationToken ct) => VoteAsync(id, gameId, true, http, sender, ct)).RequireAuthorization().LimitLikes();

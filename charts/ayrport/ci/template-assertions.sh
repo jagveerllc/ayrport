@@ -69,15 +69,16 @@ expect_lacks "...and no identity" "$processor" "annotations:"
 expect_has "there are only so many" "$(doc ResourceQuota t-ayrport-processor <<<"$published")" "namespace: ayrport-process" 'count/jobs.batch: "4"'
 expect_has "a processor reaches public HTTPS and DNS alone, whatever networkPolicy.enabled says" \
   "$(rendered "${publishing[@]}" --set networkPolicy.enabled=false | doc NetworkPolicy t-ayrport-processor)" \
-  "namespace: ayrport-process" "ingress: []" "- 10.0.0.0/8" "- 169.254.0.0/16" "- fc00::/7" "port: 443"
+  "namespace: ayrport-process" "ingress: []" "- 10.0.0.0/8" "- 169.254.0.0/16" "- 168.63.129.16/32" "- fc00::/7" "port: 443"
 storage=("${publishing[@]}" --set 'processor.storageAddresses={199.36.153.8,199.36.153.9}')
 expect_has "...or its storage alone" "$(rendered "${storage[@]}" | doc NetworkPolicy t-ayrport-processor)" "cidr: 199.36.153.8/32" "cidr: 199.36.153.9/32" "port: 443"
 expect_lacks "...without DNS or another address" "$(rendered "${storage[@]}" | doc NetworkPolicy t-ayrport-processor)" "0.0.0.0/0" "::/0" "port: 53"
 expect_has "...which the worker tells its Jobs" "$(rendered "${storage[@]}" | doc Deployment t-ayrport-processing-worker)" "name: Processing__StorageAddresses__1" 'value: "199.36.153.9"'
 expect_has "the worker reaches the Kubernetes API too, and nobody reaches it" "$(doc NetworkPolicy t-ayrport-processing-worker <<<"$published")" "policyTypes: [Ingress, Egress]" "port: 6443"
 expect_lacks "...by any port" "$(doc NetworkPolicy t-ayrport-processing-worker <<<"$published")" "ingress:"
-expect_lacks "allowExternalEgress=false is for the worker too" \
-  "$(rendered "${publishing[@]}" --set networkPolicy.allowExternalEgress=false | doc NetworkPolicy t-ayrport-processing-worker)" "0.0.0.0/0"
+worker_alone=$(rendered "${publishing[@]}" --set networkPolicy.allowExternalEgress=false | doc NetworkPolicy t-ayrport-processing-worker)
+expect_lacks "allowExternalEgress=false is for the worker too" "$worker_alone" "port: 443" "port: 5432"
+expect_has "...but for the Kubernetes API, and never on a metadata server" "$worker_alone" "port: 6443" "- 169.254.0.0/16" "- 168.63.129.16/32"
 expect_refused "extraEnv of the worker isn't another place for a setting" "set it in config instead" "${publishing[@]}" \
   --set 'processingWorker.extraEnv[0].name=Accounts__Url,processingWorker.extraEnv[0].value=x'
 while read -r description message values; do

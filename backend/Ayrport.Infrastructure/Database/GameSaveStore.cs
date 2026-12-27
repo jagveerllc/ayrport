@@ -39,7 +39,9 @@ public sealed class GameSaveStore(AyrportDbContext db) : IGameSaveStore
 
     public async Task<SaveWriteOutcome> WriteAsync(SaveWrite write, CancellationToken ct = default)
     {
-        // Read before the transaction, or two titles that save at the same moment would conflict over it.
+        // What the others take up on the disk, which PostgreSQL knows without reading them. The new one counts as it was sent,
+        // so the limit may come up to one save early. Read before the transaction, or two titles that save at the same moment
+        // would conflict over it: together they can pass the limit by what is on its way.
         var others = await db.Database.SqlQuery<long>($"""
             SELECT COALESCE(SUM(pg_column_size("DataJson")), 0) AS "Value" FROM "GameSaves"
             WHERE "Subject" = {write.Subject} AND NOT ("GameId" = {write.GameId} AND "Slot" = {write.Slot})

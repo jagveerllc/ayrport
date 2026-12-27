@@ -79,8 +79,8 @@ public sealed class GameDeliveryOptionsValidator(IHostEnvironment environment) :
             failures.Add("GameDelivery:AppOrigin must be the app's origin, such as https://app.example.com.");
         else if (origin.Scheme != Uri.UriSchemeHttps && !(environment.IsDevelopment() && origin.Scheme == Uri.UriSchemeHttp))
             failures.Add("GameDelivery:AppOrigin must be HTTPS (HTTP only in Development).");
-        else if (root.Length > 0 && origin.Host.EndsWith("." + root, StringComparison.OrdinalIgnoreCase))
-            failures.Add("GameDelivery:AppOrigin must not be under GameDelivery:RootDomain.");
+        else if (root.Length > 0 && ("." + origin.Host).EndsWith("." + root, StringComparison.OrdinalIgnoreCase))
+            failures.Add("GameDelivery:AppOrigin must not be GameDelivery:RootDomain or under it: game code runs there.");
 
         return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
     }

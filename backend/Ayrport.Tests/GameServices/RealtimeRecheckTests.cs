@@ -42,7 +42,7 @@ public sealed class RealtimeRecheckTests
             {
                 ["ConnectionStrings:Database"] = connection, ["Database:Migrate"] = "skip",
                 ["Processing:Mode"] = "disabled",
-                ["GameDelivery:RootDomain"] = "localhost",
+                ["GameDelivery:RootDomain"] = "games.localhost",
                 ["GameDelivery:Enabled"] = "true", ["GameDelivery:Scheme"] = "http",
                 ["GameDelivery:AppOrigin"] = "http://localhost"
             }));

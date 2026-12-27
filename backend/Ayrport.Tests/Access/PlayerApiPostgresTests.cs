@@ -52,7 +52,7 @@ public sealed class PlayerApiPostgresTests
                     ["Storage:Mode"] = "local",
                     ["Storage:Root"] = scratch,
                     ["Processing:Mode"] = "disabled",
-                    ["GameDelivery:RootDomain"] = "localhost",
+                    ["GameDelivery:RootDomain"] = "games.localhost",
                     ["GameDelivery:Enabled"] = "true",
                     ["GameDelivery:Scheme"] = "http",
                     ["GameDelivery:Port"] = "80",
@@ -99,7 +99,7 @@ public sealed class PlayerApiPostgresTests
 
         try
         {
-            var legacyHost = $"g-{gameId:N}.localhost";
+            var legacyHost = $"g-{gameId:N}.games.localhost";
             var noCookie = await GameGetAsync(client, legacyHost, "/index.html");
             Assert.Equal(HttpStatusCode.NotFound, noCookie.StatusCode);
 
@@ -132,7 +132,7 @@ public sealed class PlayerApiPostgresTests
             Assert.StartsWith("ayrport-game=", cookie);
             Assert.Equal(HttpStatusCode.NotFound, (await RedeemAsync(client, gameHost, ticket)).StatusCode);
 
-            var otherHost = $"g-l{Guid.NewGuid():N}.localhost";
+            var otherHost = $"g-l{Guid.NewGuid():N}.games.localhost";
             Assert.Equal(HttpStatusCode.NotFound,
                 (await GameGetAsync(client, otherHost, "/index.html", cookie)).StatusCode);
             var asset = await GameGetAsync(client, gameHost, "/index.html", cookie);

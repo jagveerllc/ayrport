@@ -479,7 +479,8 @@ that backup and deploy the version it came from.
   anonymous callers: 30 launches a minute (including editor previews), 30 ticket redemptions on game origins (counted for the launch's
   player), 30 live-connection handshakes (counted for the ticket's player),
   120 game save requests, 60 requests for the person's own data, 6 exports of it,
-  5 package uploads, 20 image uploads, 60 times creating, changing, publishing or deleting a title, and 20 of each sensitive action (reports, invitations, API keys, the choice to be named
+  5 package uploads, 20 image uploads, 60 times creating, changing, publishing or deleting a title, 120 changes to galleries,
+  gamelets, collections and jams, and 20 of each sensitive action (reports, invitations, API keys, the choice to be named
   and deleting data) a minute; browsing the catalog and game
   pages, 120 requests at once and then 2 a second; images, 600 at once and
   then 10 a second, up to 4 GiB a day; 300 game-service calls a minute per person and game; game files per
@@ -497,9 +498,9 @@ that backup and deploy the version it came from.
   connection is rechecked at most every 5 seconds.
 - Workspace limits are in [workspaces.md](workspaces.md#limits).
 - One processing worker, and at most `processor.quota.activeJobs` processor
-  Jobs at once, one per package upload and one per game image
-  ([media.md](media.md#processing-and-isolation)). Workspaces take turns, so one that sends many
-  files at once waits for itself and doesn't hold up the others. Finished Jobs count too
+  Jobs at once, one per package upload, image and recording
+  ([media.md](media.md#processing-and-isolation)). Workspaces take turns, whatever they send, so one that sends many
+  files at once waits for itself and doesn't hold up the others. What finds no place waits for one. Finished Jobs count too
   until they are deleted: the worker deletes each as soon as its result is
   recorded (ready, or failed for any reason), and Kubernetes deletes any it
   missed 5 minutes after it finished (`ttlSecondsAfterFinished: 300`). A

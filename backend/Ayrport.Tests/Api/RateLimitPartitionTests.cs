@@ -46,7 +46,11 @@ public sealed class RateLimitPartitionTests
         { "POST", "/api/workspaces/{workspaceId}/games/", "title-changes" },
         { "PUT", "/api/workspaces/{workspaceId}/games/{gameId:guid}", "title-changes" },
         { "PUT", "/api/workspaces/{workspaceId}/games/{gameId:guid}/publication", "title-changes" },
-        { "POST", "/api/workspaces/{workspaceId}/games/{gameId:guid}/delete", "title-changes" }
+        { "POST", "/api/workspaces/{workspaceId}/games/{gameId:guid}/delete", "title-changes" },
+        { "PATCH", "/api/workspaces/{workspaceId}/games/{gameId:guid}/media/{mediaId:guid}", "edits" },
+        { "DELETE", "/api/workspaces/{workspaceId}/games/{gameId:guid}/media/{mediaId:guid}", "edits" },
+        { "PUT", "/api/collections/{id:guid}", "edits" },
+        { "PUT", "/api/jams/{id:guid}/entries/{gameId:guid}", "edits" }
     };
 
     [Fact]

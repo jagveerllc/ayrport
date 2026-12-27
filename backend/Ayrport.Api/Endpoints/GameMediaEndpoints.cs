@@ -47,12 +47,12 @@ public static class GameMediaEndpoints
                 return ApiProblems.Invalid("Send altText and caption.");
             return Studio(http, await mediator.Send(new UpdateGameMediaCommand(http.User.Subject(), workspaceId,
                 gameId, mediaId, body.AltText, body.Caption, body.Kind, http.DraftOnly()), ct));
-        }).AllowKeys(AgentScopes.Write);
+        }).AllowKeys(AgentScopes.Write).LimitEdits();
 
         studio.MapPut("/order", async (string workspaceId, Guid gameId, ReorderGameMediaBody? body,
             HttpContext http, IMediator mediator, CancellationToken ct) =>
             Studio(http, await mediator.Send(new ReorderGameMediaCommand(http.User.Subject(), workspaceId, gameId,
-                body?.MediaIds, http.DraftOnly()), ct))).AllowKeys(AgentScopes.Write);
+                body?.MediaIds, http.DraftOnly()), ct))).AllowKeys(AgentScopes.Write).LimitEdits();
 
         studio.MapDelete("/{mediaId:guid}", async (string workspaceId, Guid gameId, Guid mediaId, HttpContext http,
             IMediator mediator, CancellationToken ct) =>
@@ -60,7 +60,7 @@ public static class GameMediaEndpoints
             var result = await mediator.Send(new DeleteGameMediaCommand(http.User.Subject(), workspaceId, gameId,
                 mediaId), ct);
             return result.Outcome == MediaOutcome.Ok ? Results.NoContent() : Problem(result);
-        });
+        }).LimitEdits();
 
         // The byte routes answer HEAD exactly as GET (the same access check and headers), without the bytes.
         studio.MapMethods("/{mediaId:guid}/{rendition}", GetOrHead, async (string workspaceId, Guid gameId,

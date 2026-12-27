@@ -124,7 +124,8 @@ public sealed class LocalMediaProcessing(
 /// <summary>
 /// The processing worker's media pipeline: one restricted Job per image with two signed URLs, then the same
 /// verification as locally on the Job's TAR, renditions copied to the release bucket, and the commit. A Job is
-/// deleted as soon as its result is recorded, so media Jobs don't hold the processor namespace's Job quota.
+/// deleted as soon as its result is recorded, so media Jobs don't hold the processor namespace's Job quota. An image that
+/// still fails after <see cref="HostedPackageProcessing.MaxProcessingTime"/> ends as failed, as a package does.
 /// </summary>
 public sealed class HostedMediaProcessing(
     IServiceScopeFactory scopes, ProcessorJobs jobs, IProcessingStorage storage, TimeProvider clock,
@@ -132,19 +133,28 @@ public sealed class HostedMediaProcessing(
 {
     private const long MaxOutputBytes = 3 * GameMediaLimits.MaxRenditionBytes + 256 * 1024;
 
-    public async Task<IReadOnlyList<Guid>> ListActiveAsync(CancellationToken ct)
-    {
-        using var scope = scopes.CreateScope();
-        return await ProcessingTurns.MediaAsync(scope.ServiceProvider.GetRequiredService<AyrportDbContext>(), 25, ct);
-    }
-
-    public async Task ProcessOneAsync(Guid mediaId, CancellationToken ct)
+    /// <summary>False when every place for a Job is taken, so the image waits.</summary>
+    public async Task<bool> ProcessOneAsync(Guid mediaId, CancellationToken ct)
     {
         using var scope = scopes.CreateScope();
         var pipeline = new GameMediaPipeline(scope.ServiceProvider.GetRequiredService<AyrportDbContext>());
         var media = await pipeline.GetActiveAsync(mediaId, ct);
         if (media is null || !await pipeline.StartAsync(media, clock.GetUtcNow(), ct))
-            return;
+            return true;
+        try { return await AttemptAsync(scope.ServiceProvider, pipeline, media, ct); }
+        catch (Exception error) when (!ct.IsCancellationRequested &&
+            media.StartedAt < clock.GetUtcNow() - HostedPackageProcessing.MaxProcessingTime)
+        {
+            logger.LogError(error, "Game media {MediaId} still fails after {Time}", media.Id, HostedPackageProcessing.MaxProcessingTime);
+            await pipeline.MarkFailedAsync(media.Id, PackageRejections.ProcessingFailed, clock.GetUtcNow(), ct);
+            await FinishAsync(media.Id, ProcessorJobs.MediaName(media.Id), ct);
+            return true;
+        }
+    }
+
+    private async Task<bool> AttemptAsync(IServiceProvider services, GameMediaPipeline pipeline, GameMediaRecord media,
+        CancellationToken ct)
+    {
         var name = ProcessorJobs.MediaName(media.Id);
         var profile = media.Kind.Profile(media.SourceFormat);
         var state = await jobs.GetAsync(name, ct);
@@ -154,17 +164,17 @@ public sealed class HostedMediaProcessing(
                 TimeSpan.FromMinutes(30), ct);
             var output = await storage.SignWriteAsync(storage.UploadBucket, GameMediaKeys.Output(media.Id),
                 TimeSpan.FromMinutes(30), ct);
-            await jobs.CreateAsync(name,
-                ["--media-remote", profile.Argument(), source, output], ct);
-            return;
+            if (await jobs.CreateAsync(name, ["--media-remote", profile.Argument(), source, output], ct)) return true;
+            await pipeline.RequeueAsync(media.Id, ct);
+            return false;
         }
         if (state == ProcessorJobState.Running)
-            return;
+            return true;
         if (state == ProcessorJobState.Failed)
         {
             await pipeline.MarkFailedAsync(media.Id, PackageRejections.ProcessingFailed, clock.GetUtcNow(), ct);
             await FinishAsync(media.Id, name, ct);
-            return;
+            return true;
         }
 
         var scratch = Path.Combine(Path.GetTempPath(), "ayrport-media-" + media.Id.ToString("N"));
@@ -182,7 +192,7 @@ public sealed class HostedMediaProcessing(
                 await pipeline.MarkFailedAsync(media.Id, code, clock.GetUtcNow(), ct);
             else
             {
-                var limit = await RetainedLimitAsync(scope.ServiceProvider, pipeline, media.Id, ct);
+                var limit = await RetainedLimitAsync(services, pipeline, media.Id, ct);
                 foreach (var rendition in processed.Inventory!.Renditions)
                 {
                     await using var file = File.OpenRead(Path.Combine(scratch,
@@ -210,6 +220,7 @@ public sealed class HostedMediaProcessing(
             if (Directory.Exists(scratch)) Directory.Delete(scratch, recursive: true);
         }
         await FinishAsync(media.Id, name, ct);
+        return true;
     }
 
     // Retry once a minute if the worker stopped after recording the final status

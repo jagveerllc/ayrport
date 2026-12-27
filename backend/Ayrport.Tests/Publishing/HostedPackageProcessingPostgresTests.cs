@@ -416,61 +416,111 @@ public sealed class HostedPackageProcessingPostgresTests
         Assert.Equal(GameUploadStatus.Failed, (await fixture.UploadAsync(upload)).Status);
     }
 
-    /// <summary>One workspace's hundred uploads don't make everybody else wait for all of them.</summary>
+    /// <summary>One workspace's hundred uploads don't make everybody else wait for all of them, whatever they are.</summary>
     [PostgresFact]
     public async Task Workspaces_take_turns_for_the_places()
     {
-        await using var flood = await Fixture.CreateAsync();
-        await using var other = await Fixture.CreateAsync();
-        Assert.NotEqual(flood.WorkspaceId, other.WorkspaceId);
-        // Long ago, so that they come before whatever other tests are waiting for.
-        var at = DateTimeOffset.UtcNow.AddYears(-1);
-        var (many, one) = (new Kinds([], [], []), new Kinds([], [], []));
+        await using var temporary = await TemporaryDatabase.CreateAsync(PostgresFactAttribute.ServerConnectionString);
+        await using var flood = await Fixture.CreateAsync(connection: temporary.ConnectionString);
+        await using var other = await Fixture.CreateAsync(connection: temporary.ConnectionString);
+        var at = DateTimeOffset.UtcNow.AddHours(-2);
         var (title, track) = (await flood.AddGameAsync(), await flood.AddGameAsync(kind: PublicationKinds.Track));
+        List<Guid> pictures = [], recordings = [];
         for (var n = 0; n < 40; n++)
         {
-            many.Packages.Add(await flood.AddUploadAsync(title, at.AddSeconds(n)));
-            many.Media.Add(await flood.AddMediaUploadAsync(title, at.AddSeconds(n)));
-            many.Tracks.Add(await flood.AddTrackUploadAsync(track, at.AddSeconds(n)));
+            pictures.Add(await flood.AddMediaUploadAsync(title, at.AddSeconds(n)));
+            recordings.Add(await flood.AddTrackUploadAsync(track, at.AddMinutes(1).AddSeconds(n)));
         }
-        one.Packages.Add(await other.AddUploadAsync(await other.AddGameAsync(), at.AddHours(1)));
-        one.Media.Add(await other.AddMediaUploadAsync(await other.AddGameAsync(), at.AddHours(1)));
-        one.Tracks.Add(await other.AddTrackUploadAsync(at: at.AddHours(1)));
+        var build = await flood.AddUploadAsync(title, at.AddMinutes(30));
+        var theirs = await other.AddMediaUploadAsync(await other.AddGameAsync(), at.AddHours(1));
+        var last = await other.AddTrackUploadAsync(at: at.AddHours(1));
 
-        using var scope = flood.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<AyrportDbContext>();
-        void AssertSecond(IReadOnlyList<Guid> turns, List<Guid> flooded, Guid late)
+        async Task<IReadOnlyList<ProcessingTurn>> NextAsync(bool tracks = true)
         {
-            Assert.Equal(25, turns.Count);
-            Assert.Equal([flooded[0], late, flooded[1]], turns.Where(id => id == late || flooded.Contains(id)).Take(3));
+            using var scope = flood.Services.CreateScope();
+            return await ProcessingTurns.NextAsync(scope.ServiceProvider.GetRequiredService<AyrportDbContext>(), tracks, 25, default);
         }
-        AssertSecond(await ProcessingTurns.PackagesAsync(db, 25, CancellationToken.None), many.Packages, one.Packages[0]);
-        AssertSecond(await ProcessingTurns.MediaAsync(db, 25, CancellationToken.None), many.Media, one.Media[0]);
-        AssertSecond(await ProcessingTurns.TracksAsync(db, 25, CancellationToken.None), many.Tracks, one.Tracks[0]);
+        var turns = await NextAsync();
+        Assert.Equal(25, turns.Count);
+        Assert.Equal([new(ProcessingKind.Package, build, false), new(ProcessingKind.Media, theirs, false),
+            new(ProcessingKind.Media, pictures[0], false), new(ProcessingKind.Track, last, false),
+            new(ProcessingKind.Media, pictures[1], false)], turns.Take(5));
+        Assert.DoesNotContain(await NextAsync(tracks: false), t => t.Kind == ProcessingKind.Track);
 
-        // One of theirs is inside a Job already: the other workspace is next.
-        await flood.Processing.ProcessOneAsync(many.Packages[0], CancellationToken.None);
-        var next = await ProcessingTurns.PackagesAsync(db, 25, CancellationToken.None);
-        Assert.Equal([one.Packages[0], many.Packages[1]],
-            next.Where(id => id == one.Packages[0] || many.Packages.Contains(id)).Take(2));
+        // What was started is always there, however many wait, and is a turn of its workspace already.
+        await flood.Media.ProcessOneAsync(pictures[39], default);
+        await flood.Tracks.ProcessAsync(recordings[39], default);
+        turns = await NextAsync();
+        Assert.Equal(27, turns.Count);
+        Assert.Equal([new(ProcessingKind.Media, pictures[39], true), new(ProcessingKind.Track, recordings[39], true),
+            new(ProcessingKind.Media, theirs, false), new(ProcessingKind.Track, last, false),
+            new(ProcessingKind.Package, build, false)], turns.Take(5));
     }
 
-    private sealed record Kinds(List<Guid> Packages, List<Guid> Media, List<Guid> Tracks);
+    /// <summary>A finished Job holds its place until it is collected, so that comes first.</summary>
+    [PostgresFact]
+    public async Task Every_upload_gets_a_place_although_there_are_two()
+    {
+        await using var temporary = await TemporaryDatabase.CreateAsync(PostgresFactAttribute.ServerConnectionString);
+        await using var fixture = await Fixture.CreateAsync(connection: temporary.ConnectionString);
+        var (title, track) = (await fixture.AddGameAsync(), await fixture.AddGameAsync(kind: PublicationKinds.Track));
+        for (var n = 0; n < 30; n++) await fixture.AddMediaUploadAsync(title, DateTimeOffset.UtcNow.AddHours(-1).AddSeconds(n));
+        await fixture.AddTrackUploadAsync(track);
+        var build = await fixture.AddUploadAsync(title);
+        fixture.Kubernetes.Places = 2;
+        using var worker = ActivatorUtilities.CreateInstance<HostedProcessingWorker>(fixture.Services, fixture.Processing, fixture.Media,
+            fixture.Tracks, TimeProvider.System, NullLogger<HostedProcessingWorker>.Instance);
+
+        await worker.PassAsync(default);
+        Assert.Equal(GameUploadStatus.Processing, (await fixture.UploadAsync(build)).Status);
+        using var scope = fixture.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AyrportDbContext>();
+        Assert.Equal(1, await db.GameMedia.CountAsync(m => m.Status == GameMediaStatus.Processing));
+        Assert.Equal(29, await db.GameMedia.CountAsync(m => m.Status == GameMediaStatus.Pending && m.StartedAt == null));
+        // One Job more than there are places is asked for, not one for each that waits.
+        Assert.Equal(3, fixture.Kubernetes.Requests.Count(r => r.Method == "POST"));
+
+        // 32 uploads, two at a time.
+        for (var pass = 1; pass <= 16; pass++) await worker.PassAsync(default);
+        Assert.Equal(30, await db.GameMedia.CountAsync(m => m.Status == GameMediaStatus.Failed));
+        Assert.Equal(1, await db.AudioAssets.CountAsync(a => a.Status == "Failed"));
+        Assert.Equal(GameUploadStatus.Failed, (await fixture.UploadAsync(build)).Status);
+    }
+
+    [PostgresFact]
+    public async Task A_picture_that_keeps_failing_ends_as_failed()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        var picture = await fixture.AddMediaUploadAsync(await fixture.AddGameAsync(), DateTimeOffset.UtcNow);
+        using var scope = fixture.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AyrportDbContext>();
+        // Its Job says that it succeeded, and there is no output.
+        fixture.Kubernetes.State = "succeeded";
+        await Assert.ThrowsAsync<IOException>(() => fixture.Media.ProcessOneAsync(picture, default));
+        Assert.Equal(GameMediaStatus.Processing, (await db.GameMedia.AsNoTracking().SingleAsync(m => m.Id == picture)).Status);
+
+        await db.GameMedia.Where(m => m.Id == picture).ExecuteUpdateAsync(set => set.SetProperty(m => m.StartedAt,
+            DateTimeOffset.UtcNow - HostedPackageProcessing.MaxProcessingTime - TimeSpan.FromMinutes(1)));
+        Assert.True(await fixture.Media.ProcessOneAsync(picture, default));
+        Assert.Equal(GameMediaStatus.Failed, (await db.GameMedia.AsNoTracking().SingleAsync(m => m.Id == picture)).Status);
+        Assert.Single(fixture.Kubernetes.Requests, r => r.Method == "DELETE");
+    }
 
     private sealed class Fixture : IAsyncDisposable
     {
         private const string Publisher = "hosted-publisher";
         public required ServiceProvider Services { get; init; }
         public required HostedPackageProcessing Processing { get; init; }
+        public required HostedMediaProcessing Media { get; init; }
         public required AudioProcessing Tracks { get; init; }
         public required KubernetesApi Kubernetes { get; init; }
         public required MemoryStorage Storage { get; init; }
         public required SwitchableEntitlements Entitlements { get; init; }
         public required string WorkspaceId { get; init; }
 
-        public static async Task<Fixture> CreateAsync(Dictionary<string, int?>? limits = null)
+        public static async Task<Fixture> CreateAsync(Dictionary<string, int?>? limits = null, string? connection = null)
         {
-            var connection = PostgresFactAttribute.ServerConnectionString;
+            connection ??= PostgresFactAttribute.ServerConnectionString;
             var accounts = new TestAccounts();
             var entitlements = new SwitchableEntitlements(accounts);
             var kubernetes = new KubernetesApi();
@@ -499,6 +549,8 @@ public sealed class HostedPackageProcessingPostgresTests
                 WorkspaceId = workspaceId,
                 Processing = new HostedPackageProcessing(provider.GetRequiredService<IServiceScopeFactory>(), jobs,
                     storage, TimeProvider.System, NullLogger<HostedPackageProcessing>.Instance),
+                Media = new HostedMediaProcessing(provider.GetRequiredService<IServiceScopeFactory>(), jobs,
+                    storage, TimeProvider.System, NullLogger<HostedMediaProcessing>.Instance),
                 Tracks = new AudioProcessing(provider.GetRequiredService<IServiceScopeFactory>(),
                     new AudioStorage(provider, Options.Create(new StorageOptions { Mode = StorageMode.Gcs }),
                         Options.Create(processing)),
@@ -684,13 +736,18 @@ public sealed class HostedPackageProcessingPostgresTests
 
     private sealed record KubernetesRequest(string Method, string Path, string? Authorization, string? Body);
 
-    /// <summary>The batch/v1 Jobs routes the worker calls, answering one Job in <see cref="State"/>.</summary>
+    /// <summary>
+    /// The batch/v1 Jobs routes the worker calls, answering one Job in <see cref="State"/>. With <see cref="Places"/> it keeps
+    /// the Jobs that it was asked for, up to so many, and each fails at once.
+    /// </summary>
     private sealed class KubernetesApi : HttpMessageHandler
     {
         public ConcurrentQueue<KubernetesRequest> Requests { get; } = new();
         public string State { get; set; } = "missing";
         public HttpStatusCode DeleteStatus { get; set; } = HttpStatusCode.OK;
         public bool QuotaIsFull { get; set; }
+        public int? Places { get; set; }
+        private readonly HashSet<string> held = [];
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
@@ -698,6 +755,18 @@ public sealed class HostedPackageProcessingPostgresTests
                 request.Headers.Authorization?.ToString(),
                 request.Content is null ? null : await request.Content.ReadAsStringAsync(ct)));
             Assert.Equal("Bearer worker-token", request.Headers.Authorization?.ToString());
+            if (Places is { } places)
+            {
+                var job = request.RequestUri.Segments[^1];
+                if (request.Method == HttpMethod.Post)
+                {
+                    using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(ct));
+                    QuotaIsFull = held.Count >= places;
+                    if (!QuotaIsFull) held.Add(body.RootElement.GetProperty("metadata").GetProperty("name").GetString()!);
+                }
+                else if (request.Method == HttpMethod.Delete) held.Remove(job);
+                else State = held.Contains(job) ? "failed" : "missing";
+            }
             if (request.Method == HttpMethod.Post)
                 return QuotaIsFull
                     ? new HttpResponseMessage(HttpStatusCode.Forbidden)

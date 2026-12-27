@@ -69,7 +69,7 @@ public sealed class BrotliDeliveryPostgresTests
                     ["Storage:Mode"] = "local",
                     ["Storage:Root"] = scratch,
                     ["Processing:Mode"] = "disabled",
-                    ["GameDelivery:RootDomain"] = "localhost",
+                    ["GameDelivery:RootDomain"] = "games.localhost",
                     ["GameDelivery:Enabled"] = "true",
                     ["GameDelivery:Scheme"] = "http",
                     ["GameDelivery:Port"] = "80",

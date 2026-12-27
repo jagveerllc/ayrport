@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.42.0 (2026-12-27)
+
+- Uploads can't get stuck behind each other any more. With processing in Kubernetes Jobs, pictures waiting for a place could keep the
+  results of finished ones from being collected, and a recording had no turn at all. Now finished work is always collected first, and
+  packages, pictures and recordings share the places, a workspace at a time.
+- One visitor's share of a publisher's monthly downloads is smaller over time: a tenth at once, as before, and as much again over 15 days
+  instead of every day. On a small plan it is at most a quarter of the month
+  ([one visitor's share](docs/workspaces.md#one-visitors-share)).
+- Changes to galleries, gamelets, collections and jams are limited to 120 a minute per person.
+- For self-hosters:
+  - Ayrport refuses to start when the app's own host is `GameDelivery:RootDomain`. The chart refused it already.
+  - The chart's network policies keep the processor and the processing worker away from one more cloud metadata address. With
+    `networkPolicy.kubernetesApiPort`, the worker reaches the Kubernetes API anywhere but there.
+
 ## 0.41.0 (2026-12-27)
 
 - On an instance that only its members can open (`Features:publicAccess` set to `false`), players can meet in a game's rooms. Before, every

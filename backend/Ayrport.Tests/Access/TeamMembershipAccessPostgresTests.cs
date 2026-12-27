@@ -253,7 +253,7 @@ public sealed class TeamMembershipAccessPostgresTests
                             ["ConnectionStrings:Database"] = connection, ["Database:Migrate"] = "skip",
                             ["Storage:Mode"] = "local", ["Storage:Root"] = scratch,
                             ["Processing:Mode"] = "disabled", ["Features:publicAccess"] = publicAccess ? "true" : "false",
-                            ["GameDelivery:RootDomain"] = "localhost", ["GameDelivery:Enabled"] = "true",
+                            ["GameDelivery:RootDomain"] = "games.localhost", ["GameDelivery:Enabled"] = "true",
                             ["GameDelivery:Scheme"] = "http", ["GameDelivery:Port"] = "80",
                             ["GameDelivery:AppOrigin"] = "http://localhost"
                         }));

@@ -50,7 +50,11 @@ public static class StorageServiceCollectionExtensions
         if (processUploads && instance.Enabled("publishing") &&
             (processing.WorkerEnabled || processing.Mode == ProcessingMode.Local && environment.IsDevelopment()))
         {
-            if (CatalogSettings.Read(configuration).Enabled(PublicationKinds.Track)) services.AddHostedService<AudioProcessing>();
+            if (CatalogSettings.Read(configuration).Enabled(PublicationKinds.Track))
+            {
+                services.AddSingleton<AudioProcessing>();
+                services.AddHostedService(sp => sp.GetRequiredService<AudioProcessing>());
+            }
             services.AddHostedService<PendingWorkProcessing>();
         }
         if (processing.WorkerEnabled)

@@ -57,12 +57,12 @@ public static class GameletEndpoints
         studio.MapPost("", async (HttpContext http, string workspaceId, Guid gameId,
             GameletDraft body, ISender sender, CancellationToken ct) => Answer(await sender.Send(
                 new ChangeGamelet(http.User.Subject(), workspaceId, gameId, GameletChange.Create, Draft: body, Story: story), ct), 201, story))
-            .WithMetadata(new RequestSizeLimitAttribute(MaxBody)).AllowKeys(AgentScopes.Write);
+            .WithMetadata(new RequestSizeLimitAttribute(MaxBody)).AllowKeys(AgentScopes.Write).LimitEdits();
         studio.MapPost("/{gameletId:guid}/revisions", async (HttpContext http, string workspaceId, Guid gameId,
             Guid gameletId, GameletDraft body, ISender sender, CancellationToken ct) => Answer(await sender.Send(
                 new ChangeGamelet(http.User.Subject(), workspaceId, gameId, GameletChange.Revise, gameletId, body,
                     body.StateToken, Story: story), ct), 201, story))
-            .WithMetadata(new RequestSizeLimitAttribute(MaxBody)).AllowKeys(AgentScopes.Write);
+            .WithMetadata(new RequestSizeLimitAttribute(MaxBody)).AllowKeys(AgentScopes.Write).LimitEdits();
 
         studio.MapPut("/{gameletId:guid}/publication", async (HttpContext http, string workspaceId, Guid gameId,
             Guid gameletId, Publication body, ISender sender, CancellationToken ct) =>
@@ -70,12 +70,12 @@ public static class GameletEndpoints
             if (http.DraftOnly()) return ApiProblems.PublishedGameEditForbidden();
             return Answer(await sender.Send(new ChangeGamelet(http.User.Subject(), workspaceId, gameId,
                 GameletChange.Publish, gameletId, StateToken: body.StateToken, RevisionId: body.RevisionId, Story: story), ct), 200, story);
-        }).AllowKeys(AgentScopes.Write);
+        }).AllowKeys(AgentScopes.Write).LimitEdits();
 
         studio.MapDelete("/{gameletId:guid}", async (HttpContext http, string workspaceId, Guid gameId,
             Guid gameletId, Guid stateToken, ISender sender, CancellationToken ct) => Answer(await sender.Send(
                 new ChangeGamelet(http.User.Subject(), workspaceId, gameId, GameletChange.Retire, gameletId,
-                    StateToken: stateToken, Story: story), ct), 204, story));
+                    StateToken: stateToken, Story: story), ct), 204, story)).LimitEdits();
     }
 
     private static IResult Answer(GameletAnswer answer, int status, bool story) => answer.Result switch

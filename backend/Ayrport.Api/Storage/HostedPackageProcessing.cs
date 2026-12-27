@@ -25,28 +25,30 @@ public sealed class HostedPackageProcessing(
 
     private static readonly FileExtensionContentTypeProvider ContentTypes = new();
 
-    public async Task ProcessOneAsync(Guid uploadId, CancellationToken ct)
+    /// <summary>False when every place for a Job is taken, so the upload waits.</summary>
+    public async Task<bool> ProcessOneAsync(Guid uploadId, CancellationToken ct)
     {
         using var scope = scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AyrportDbContext>();
         var committer = ReleaseCommitter.For(scope.ServiceProvider, clock, logger);
         var upload = await db.GameUploads.AsNoTracking().SingleOrDefaultAsync(u => u.Id == uploadId &&
             (u.Status == GameUploadStatus.Pending || u.Status == GameUploadStatus.Processing), ct);
-        if (upload is null) return;
+        if (upload is null) return true;
         if (upload.Status == GameUploadStatus.Pending && !await UploadTransitions.StartAsync(db, upload.Id,
                 GameUploadStatus.Pending, upload.StartedAt, clock.GetUtcNow(), ct))
-            return;
-        try { await AttemptAsync(db, committer, upload, ct); }
+            return true;
+        try { return await AttemptAsync(db, committer, upload, ct); }
         catch (Exception error) when (!ct.IsCancellationRequested &&
             upload.StartedAt < clock.GetUtcNow() - MaxProcessingTime)
         {
             logger.LogError(error, "Upload {UploadId} still fails after {Time}", upload.Id, MaxProcessingTime);
             await committer.FailAsync(upload.Id, PackageRejections.ProcessingFailed, ct);
             await CleanUpAsync(upload.Id, ct);
+            return true;
         }
     }
 
-    private async Task AttemptAsync(AyrportDbContext db, ReleaseCommitter committer, GameUploadRecord upload,
+    private async Task<bool> AttemptAsync(AyrportDbContext db, ReleaseCommitter committer, GameUploadRecord upload,
         CancellationToken ct)
     {
         var state = await jobs.GetAsync(upload.Id, ct);
@@ -57,16 +59,16 @@ public sealed class HostedPackageProcessing(
             var output = await storage.SignWriteAsync(storage.UploadBucket,
                 GcsGameStorage.OutputKey(upload.Id), TimeSpan.FromMinutes(30), ct);
             // Waiting for a place isn't processing time.
-            if (!await jobs.CreateAsync(upload.Id, source, output, ct))
-                await UploadTransitions.RequeueAsync(db, upload.Id, ct);
-            return;
+            if (await jobs.CreateAsync(upload.Id, source, output, ct)) return true;
+            await UploadTransitions.RequeueAsync(db, upload.Id, ct);
+            return false;
         }
-        if (state == ProcessorJobState.Running) return;
+        if (state == ProcessorJobState.Running) return true;
         if (state == ProcessorJobState.Failed)
         {
             await committer.FailAsync(upload.Id, PackageRejections.ProcessingFailed, ct);
             await CleanUpAsync(upload.Id, ct);
-            return;
+            return true;
         }
 
         var scratch = Path.Combine(Path.GetTempPath(), "ayrport-" + upload.Id.ToString("N"));
@@ -89,16 +91,16 @@ public sealed class HostedPackageProcessing(
             await RetainedStorageQuota.EnsureFitsAsync(db, upload.WorkspaceId, package.TotalBytes,
                 (await committer.RightsAsync(upload, ct)).RetainedLimitMb, ct);
             await using var lease = await ProcessingLease.TryTakeAsync(db, $"release:{upload.Id:N}", ct);
-            if (lease is null) return;
+            if (lease is null) return true;
             ct = lease.Token;
             // Record ownership before any copies. A crash must leave the prefixes discoverable even
             // when retirement or retention ends this upload before its next processing attempt.
             if (await db.GameUploads.Where(u => u.Id == upload.Id && u.Status == GameUploadStatus.Processing)
                     .ExecuteUpdateAsync(s => s.SetProperty(u => u.ReleaseCopiesPending, true), ct) != 1)
-                return;
+                return true;
             // The chart drains older workers (Recreate). Also defer to an existing legacy copy lock.
             // This statement is only a probe. The committed lease coordinates current workers.
-            if (!await TryClaimCopiesAsync(db, upload.Id, ct)) return;
+            if (!await TryClaimCopiesAsync(db, upload.Id, ct)) return true;
             await Parallel.ForEachAsync(package.Files,
                 new ParallelOptions { MaxDegreeOfParallelism = 6, CancellationToken = ct },
                 async (file, token) =>
@@ -123,7 +125,7 @@ public sealed class HostedPackageProcessing(
             var rights = await committer.RightsAsync(upload, ct);
             await using var commit = await db.Database.BeginTransactionAsync(ct);
             if (!await lease.StillHeldAsync(ct) || !await TryClaimCopiesAsync(db, upload.Id, ct))
-                return;
+                return true;
             // CommitAsync checks the upload status atomically. An expired upload follows the
             // refusal path below so its copies, processor job and temporary objects are removed.
             await committer.CommitAsync(upload, package, brotli, $"releases/{upload.Id:N}", rights, ct);
@@ -146,6 +148,7 @@ public sealed class HostedPackageProcessing(
         // Reached only once the result is recorded; any other failure leaves the upload Processing and its Job in
         // place (and its source and output in the bucket) for the next pass.
         await CleanUpAsync(upload.Id, workerToken);
+        return true;
     }
 
     private async Task CleanUpAsync(Guid uploadId, CancellationToken ct)

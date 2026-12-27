@@ -39,8 +39,10 @@ spec:
           port: {{ .Values.externalDatabase.port }}
     {{- end }}
     {{- if ne (int $np.kubernetesApiPort) 443 }}
-    # The Kubernetes API server.
-    - ports:
+    # The Kubernetes API server, whose address the chart doesn't know.
+    - to:
+        {{- include "ayrport.networkPolicy.anywhere" . | nindent 8 }}
+      ports:
         - protocol: TCP
           port: {{ $np.kubernetesApiPort }}
     {{- end }}

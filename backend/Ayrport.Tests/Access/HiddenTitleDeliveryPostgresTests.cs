@@ -127,7 +127,7 @@ public sealed class HiddenTitleDeliveryPostgresTests
                 ["Storage:Mode"] = "local",
                 ["Storage:Root"] = Root,
                 ["Processing:Mode"] = "disabled",
-                ["GameDelivery:RootDomain"] = "localhost",
+                ["GameDelivery:RootDomain"] = "games.localhost",
                 ["GameDelivery:Enabled"] = "true",
                 ["GameDelivery:Scheme"] = "http",
                 ["GameDelivery:AppOrigin"] = "http://localhost"

@@ -324,6 +324,12 @@ public sealed class GameMediaPipeline(AyrportDbContext db)
         }
     }
 
+    /// <summary>Puts an image back in the queue: there is no place for its Job yet, and waiting isn't processing time.</summary>
+    public Task RequeueAsync(Guid mediaId, CancellationToken ct) =>
+        db.GameMedia.Where(m => m.Id == mediaId && m.Status == GameMediaStatus.Processing)
+            .ExecuteUpdateAsync(set => set.SetProperty(m => m.Status, GameMediaStatus.Pending)
+                .SetProperty(m => m.StartedAt, (DateTimeOffset?)null), ct);
+
     /// <summary>The workspace that owns a media item's game, whose limits apply to it.</summary>
     public Task<string> WorkspaceOfAsync(Guid mediaId, CancellationToken ct) =>
         db.GameMedia.Where(m => m.Id == mediaId)

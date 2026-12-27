@@ -40,6 +40,13 @@ public static class RateLimits
     public static TBuilder LimitTitleChanges<TBuilder>(this TBuilder endpoint) where TBuilder : IEndpointConventionBuilder =>
         endpoint.Limit("title-changes", 60);
 
+    /// <summary>
+    /// What a publisher or player changes around titles: a gallery's texts and order, gamelets, collections and jams. More than
+    /// titles themselves, because a script may go through all of a workspace's.
+    /// </summary>
+    public static TBuilder LimitEdits<TBuilder>(this TBuilder endpoint) where TBuilder : IEndpointConventionBuilder =>
+        endpoint.Limit("edits", 120);
+
     /// <summary>Pictures and music: a publisher can fill a gallery in one sitting.</summary>
     public static TBuilder LimitMediaUploads<TBuilder>(this TBuilder endpoint) where TBuilder : IEndpointConventionBuilder =>
         endpoint.Limit("media-upload", 20);
@@ -189,21 +196,35 @@ public sealed class SubjectRateLimits : IDisposable
 
     /// <summary>
     /// One visitor's share of what a workspace's plan lets be downloaded in a month (<c>monthly_delivery_mb</c>): this part of
-    /// it at once, and as much again over a day. Without it one address could use up the month in minutes, and every title of
-    /// that workspace would be paused until the 1st.
+    /// it at once, and as much again over <see cref="VisitorShareDays"/>, so three tenths of the month. Without it one address
+    /// could use up the month in minutes, and every title of that workspace would be paused until the 1st. Each replica counts
+    /// on its own, so with two of them it is six tenths, which still leaves something for everybody else.
     /// </summary>
-    public const int VisitorSharePerDay = 10;
+    public const int VisitorSharePart = 10;
 
-    /// <summary>A share is never less than the largest package unpacked, so anything can be opened once.</summary>
+    public const int VisitorShareDays = 15;
+
+    /// <summary>
+    /// A share is never less than the largest package unpacked, so anything can be opened once, unless that is itself more than
+    /// a quarter of a small plan's month.
+    /// </summary>
     public const int LeastVisitorShareMb = (int)(Ayrport.Application.Publishing.GamePackageInspector.MaxExpandedBytes / (1024 * 1024));
 
     private readonly PartitionedRateLimiter<Share> downloads = PartitionedRateLimiter.Create<Share, Share>(
-        share => RateLimitPartition.GetTokenBucketLimiter(share, _ => PerDay(share.Kib)));
+        share => RateLimitPartition.GetTokenBucketLimiter(share, _ => VisitorShare(share.LimitMb)));
 
     /// <summary>What one visitor may download of a workspace with this limit, in KiB: the unit that a limiter can count in.</summary>
     private readonly record struct Share(string Visitor, string WorkspaceId, int LimitMb)
     {
-        public int Kib => 1024 * Math.Max(LeastVisitorShareMb, Math.Min(LimitMb, 1024 * 1024) / VisitorSharePerDay);
+        public int Kib { get; } = VisitorShare(LimitMb).TokenLimit;
+    }
+
+    /// <summary>The share under a plan with this limit, in KiB.</summary>
+    public static TokenBucketRateLimiterOptions VisitorShare(int limitMb)
+    {
+        var month = 1024 * Math.Clamp(limitMb, 1, 1024 * 1024);
+        var part = month / VisitorSharePart;
+        return Hourly(Math.Max(part, Math.Min(1024 * LeastVisitorShareMb, month / 4)), part / (24 * VisitorShareDays));
     }
 
     /// <summary>
@@ -230,7 +251,7 @@ public sealed class SubjectRateLimits : IDisposable
     public const int PicturesPerDayMb = 4096;
 
     private readonly PartitionedRateLimiter<string> pictures = PartitionedRateLimiter.Create<string, string>(
-        partition => RateLimitPartition.GetTokenBucketLimiter(partition, _ => PerDay(1024 * PicturesPerDayMb)));
+        partition => RateLimitPartition.GetTokenBucketLimiter(partition, _ => Hourly(1024 * PicturesPerDayMb, 1024 * PicturesPerDayMb / 24)));
 
     public bool TryLoadPicture(string partition, long bytes)
     {
@@ -240,10 +261,10 @@ public sealed class SubjectRateLimits : IDisposable
 
     private static int Kib(long bytes) => (int)((bytes + 1023) / 1024);
 
-    /// <summary>All of it at once, then again over a day.</summary>
-    private static TokenBucketRateLimiterOptions PerDay(int permits) => new()
+    /// <summary>All of it at once, then so much an hour.</summary>
+    private static TokenBucketRateLimiterOptions Hourly(int permits, int refill) => new()
     {
-        TokenLimit = permits, TokensPerPeriod = permits / 24, ReplenishmentPeriod = TimeSpan.FromHours(1), QueueLimit = 0
+        TokenLimit = permits, TokensPerPeriod = Math.Max(1, refill), ReplenishmentPeriod = TimeSpan.FromHours(1), QueueLimit = 0
     };
 
     // One budget for browser, CI, desktop ZIPs and in-chat files.

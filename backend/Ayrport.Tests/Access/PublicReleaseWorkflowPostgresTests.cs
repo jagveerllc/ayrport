@@ -57,7 +57,7 @@ public sealed class PublicReleaseWorkflowPostgresTests
                     ["Storage:Mode"] = "local",
                     ["Storage:Root"] = scratch,
                     ["Processing:Mode"] = "disabled",
-                    ["GameDelivery:RootDomain"] = "localhost",
+                    ["GameDelivery:RootDomain"] = "games.localhost",
                     ["GameDelivery:Enabled"] = "true",
                     ["GameDelivery:Scheme"] = "http",
                     ["GameDelivery:AppOrigin"] = "http://localhost"
@@ -174,8 +174,9 @@ public sealed class PublicReleaseWorkflowPostgresTests
             // A browser cookie jar must retain both launches. Previously the second
             // Set-Cookie silently replaced the normal play session on the same origin.
             var cookies = new CookieContainer();
-            var publicOrigin = new Uri(publicLaunchBody.RootElement.GetProperty("contentOrigin").GetString()!);
-            var candidateOrigin = new Uri(candidateLaunchBody.RootElement.GetProperty("contentOrigin").GetString()!);
+            // Browsers trust *.localhost as they do HTTPS. This jar keeps a Secure cookie back unless the address says so.
+            var publicOrigin = new Uri("https://" + gameHost);
+            var candidateOrigin = new Uri("https://" + candidateHost);
             cookies.SetCookies(publicOrigin, publicRedeem.Headers.GetValues("Set-Cookie").Single());
             cookies.SetCookies(candidateOrigin, candidateRedeem.Headers.GetValues("Set-Cookie").Single());
             Assert.Equal(oldHtml, await (await GameGetAsync(client, gameHost,

@@ -66,7 +66,8 @@ public sealed class OptionsValidatorTests
     [InlineData("Production", "games.example.com", "https", "http://app.example.com", "GameDelivery:AppOrigin")]
     [InlineData("Production", "games.example.com", "https", "https://app.example.com/studio", "GameDelivery:AppOrigin")]
     [InlineData("Production", "games.example.com", "https", "", "GameDelivery:AppOrigin")]
-    [InlineData("Development", "example.com", "https", "https://app.example.com", "GameDelivery:AppOrigin must not be under")]
+    [InlineData("Development", "example.com", "https", "https://app.example.com", "GameDelivery:AppOrigin must not be")]
+    [InlineData("Production", "app.example.com", "https", "https://app.example.com", "GameDelivery:AppOrigin must not be")]
     public void GameDelivery_refuses_an_unsafe_origin_setup(
         string environment, string root, string scheme, string appOrigin, string message)
     {

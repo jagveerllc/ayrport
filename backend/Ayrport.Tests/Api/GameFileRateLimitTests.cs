@@ -73,10 +73,27 @@ public sealed class GameFileRateLimitTests
         Assert.True(limits.TryDownload("ip:203.0.113.9", "ws_other", 5120, mib));
         Assert.True(limits.TryDownload("ip:203.0.113.10", "ws_free", 5120, mib));
         Assert.True(limits.TryDownload("sub:ada", "ws_free", 5120, mib));
-        // Whatever the plan, the largest package can be opened once.
-        Assert.True(limits.TryDownload("sub:ada", "ws_small", 1, GamePackageInspector.MaxExpandedBytes));
+        // The largest package can be opened once, but a visitor never gets more than a quarter of a small plan.
+        Assert.True(limits.TryDownload("sub:ada", "ws_own", 2048, GamePackageInspector.MaxExpandedBytes));
+        Assert.True(limits.TryDownload("sub:ada", "ws_small", 1000, 249 * mib));
+        Assert.False(limits.TryDownload("sub:ada", "ws_small", 1000, 2 * mib));
         Assert.True(limits.TryDownload("sub:ada", "ws_large", 102_400, 10_239 * mib));
         Assert.False(limits.TryDownload("sub:ada", "ws_large", 102_400, 2 * mib));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(1000)]
+    [InlineData(5120)]
+    [InlineData(102_400)]
+    [InlineData(int.MaxValue)]
+    public void A_visitor_never_gets_a_workspaces_whole_month(int limitMb)
+    {
+        var share = SubjectRateLimits.VisitorShare(limitMb);
+        var month = 1024L * Math.Min(limitMb, 1024 * 1024);
+        var most = share.TokenLimit + 31L * (TimeSpan.FromDays(1) / share.ReplenishmentPeriod) * share.TokensPerPeriod;
+        // From one replica. In a small plan the share itself is up to a quarter, and refills no faster.
+        Assert.InRange(most, 0.29 * month, (limitMb < 5120 ? 0.99 : 0.31) * month);
     }
 
     [Fact]

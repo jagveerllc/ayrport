@@ -129,7 +129,7 @@ public sealed class SubjectRateLimitPostgresTests
                     {
                         ["ConnectionStrings:Database"] = connection, ["Database:Migrate"] = "skip",
                         ["Processing:Mode"] = "disabled",
-                        ["GameDelivery:RootDomain"] = "localhost",
+                        ["GameDelivery:RootDomain"] = "games.localhost",
                         ["GameDelivery:Enabled"] = "true", ["GameDelivery:Scheme"] = "http",
                         ["GameDelivery:AppOrigin"] = "http://localhost"
                     }));
@@ -211,7 +211,7 @@ public sealed class SubjectRateLimitPostgresTests
             HttpMethod? method = null)
         {
             using var request = new HttpRequestMessage(method ?? HttpMethod.Head, "/index.html");
-            request.Headers.Host = $"g-l{session.Launch:N}.localhost";
+            request.Headers.Host = $"g-l{session.Launch:N}.games.localhost";
             request.Headers.Add("Cookie", "ayrport-game=" + session.Session);
             request.Headers.Add("X-Forwarded-For", address);
             using var response = await Client.SendAsync(request);
@@ -227,7 +227,7 @@ public sealed class SubjectRateLimitPostgresTests
             {
                 Content = JsonContent.Create(new { ticket })
             };
-            request.Headers.Host = $"g-l{launch:N}.localhost";
+            request.Headers.Host = $"g-l{launch:N}.games.localhost";
             request.Headers.Add("X-Forwarded-For", address);
             using var response = await Client.SendAsync(request);
             return response.StatusCode;

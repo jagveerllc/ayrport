@@ -133,7 +133,7 @@ public sealed class PublishingQuotaPostgresTests
                 Assert.True(TryDownload(512 * 1024 * 1024));
                 foreach (var (method, path) in requests)
                 {
-                    // It refills by a few KiB a second.
+                    // It refills once an hour.
                     while (TryDownload(1024)) { }
                     using var response = await client.SendAsync(new HttpRequestMessage(method, path));
                     var body = await response.Content.ReadAsStringAsync();
@@ -485,7 +485,7 @@ public sealed class PublishingQuotaPostgresTests
                         ["Storage:Root"] = scratch,
                         ["Processing:Mode"] = "disabled",
                         ["GameDelivery:Enabled"] = "true",
-                        ["GameDelivery:RootDomain"] = "localhost",
+                        ["GameDelivery:RootDomain"] = "games.localhost",
                         ["GameDelivery:Scheme"] = "http",
                         ["GameDelivery:Port"] = "80",
                         ["GameDelivery:AppOrigin"] = "http://localhost"

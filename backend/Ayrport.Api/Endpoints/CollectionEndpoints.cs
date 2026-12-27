@@ -38,12 +38,12 @@ public static class CollectionEndpoints
                     "A work in this collection is no longer available. Remove it and save again."),
                 _ => ApiProblems.NotFound()
             };
-        }).RequireAuthorization().WithMetadata(new RequestSizeLimitAttribute(128 * 1024));
+        }).RequireAuthorization().LimitEdits().WithMetadata(new RequestSizeLimitAttribute(128 * 1024));
         collections.MapDelete("/{id:guid}", async (Guid id, HttpContext http, IMediator mediator,
             CancellationToken ct) =>
         {
             await mediator.Send(new DeleteCollectionCommand(http.User.Subject(), id), ct);
             return Results.NoContent();
-        }).RequireAuthorization();
+        }).RequireAuthorization().LimitEdits();
     }
 }
