@@ -433,7 +433,7 @@ public sealed class HostedPackageProcessingPostgresTests
         }
         var build = await flood.AddUploadAsync(title, at.AddMinutes(30));
         var theirs = await other.AddMediaUploadAsync(await other.AddGameAsync(), at.AddHours(1));
-        var last = await other.AddTrackUploadAsync(at: at.AddHours(1));
+        var last = await other.AddTrackUploadAsync(at: at.AddHours(1).AddSeconds(1));
 
         async Task<IReadOnlyList<ProcessingTurn>> NextAsync(bool tracks = true)
         {
