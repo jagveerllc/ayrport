@@ -23,7 +23,7 @@ public sealed partial class ConnectorTools
 
     [McpServerTool(Name = "ayrport_read_version", Title = "Read what is in a version", ReadOnly = true, Destructive = false, OpenWorld = false)]
     [McpMeta("securitySchemes", JsonValue = Write)]
-    [Description("Read the contents of one of the workspace's own titles, to make its next version from them: the text of a poem, the pictures of a graphic, the lyrics of a track, the scenes of a story as ayrport_save_story takes them, or the files of a game, with the text of those that fit. Name files in paths to read them. Pictures, sound and other binary files are only listed.")]
+    [Description("Read the contents of one of the workspace's own titles, to make its next version from them: the text of a poem, the pictures of a graphic, the lyrics of a track, the scenes of a story in the form in which they are saved, or the files of a game, with the text of those that fit. Name files in paths to read them. Pictures, sound and other binary files are only listed.")]
     public Task<CallToolResult> ReadVersion(Guid titleId, [Description("A release from ayrport_title. The newest, unless given.")] Guid? releaseId = null,
         [Description("Up to 20 files of a game or story to read")] string[]? paths = null,
         [Description("With one path: where to go on in a long file, from its nextOffset")] int offset = 0,

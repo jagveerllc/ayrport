@@ -65,7 +65,7 @@ public sealed partial class ConnectorTools
 
     [McpServerTool(Name = "ayrport_edit_artwork", Title = "Edit a title's pictures", ReadOnly = false, Destructive = true, OpenWorld = true)]
     [McpMeta("securitySchemes", JsonValue = Write)]
-    [Description("Change the descriptions, captions and order of a game's or story's pictures, or remove some. ayrport_title lists them. Leave out what stays. On a published title the change is visible at once and also needs publishing permission. Remove a picture only when the person asked for it: it can't be brought back.")]
+    [Description("Change the descriptions, captions and order of a game's or story's pictures, or remove some. Leave out what stays. On a published title the change is visible at once and also needs publishing permission. Remove a picture only when the person asked for it: it can't be brought back.")]
     public Task<CallToolResult> EditArtwork(Guid titleId, [Description(TokenHint)] string stateToken, ArtworkChange[]? pictures = null,
         [Description("Ids of gallery pictures in their new order, the cover first. Those left out follow as they are.")] Guid[]? order = null,
         [Description("Ids of the pictures or logo to remove")] Guid[]? remove = null, CancellationToken ct = default) => Execute(async grant =>

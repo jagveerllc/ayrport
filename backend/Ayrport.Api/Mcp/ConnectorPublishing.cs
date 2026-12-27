@@ -27,7 +27,7 @@ public sealed partial class ConnectorTools
 
     [McpServerTool(Name = "ayrport_edit_title", Title = "Edit a title's listing", ReadOnly = false, Destructive = true, OpenWorld = true)]
     [McpMeta("securitySchemes", JsonValue = Write)]
-    [Description("Change the fields that you send, and only those. On a published title the change is visible at once and also needs publishing permission. The words and files are in versions: use a save tool with titleId for them, and ayrport_save_artwork for the pictures of a game or story.")]
+    [Description("Change the fields that you send, and only those. On a published title the change is visible at once and also needs publishing permission. The words and files of a title are in its versions, and the pictures of a game or story are its artwork: neither changes here.")]
     public Task<CallToolResult> Edit(Guid titleId, [Description(TokenHint)] string stateToken,
         [Description("The name")] string? title = null, string? description = null,
         [Description("Every label it should have, by the keys from ayrport_context: {\"genre\":\"puzzle\",\"multiplayer\":false}")] Dictionary<string, JsonElement>? labels = null,
