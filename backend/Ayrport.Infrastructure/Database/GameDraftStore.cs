@@ -2,7 +2,6 @@ using System.Data;
 using System.Linq.Expressions;
 using Ayrport.Application.Publishing;
 using Ayrport.Domain.Access;
-using Jagveer.Platform.Contracts;
 using Jagveer.Platform.Runtime.Database;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -60,16 +59,11 @@ public sealed class GameDraftStore(AyrportDbContext db, CatalogOptions catalog) 
         }
     }
 
-    public async Task<IReadOnlyList<GameDraft>> ListAsync(string workspaceId, CancellationToken cancellationToken = default,
-        int offset = 0, int limit = int.MaxValue)
-    {
-        var drafts = await StudioTitle.In(db, workspaceId, catalog)
-            .OrderByDescending(x => x.Game.UpdatedAt).ThenBy(x => x.Game.Id).Skip(offset).Take(limit)
-            .Select(Draft).ToListAsync(cancellationToken);
-        return [.. drafts.Select(Offered)];
-    }
+    public Task<IReadOnlyList<GameDraft>> ListAsync(string workspaceId, CancellationToken cancellationToken = default,
+        int offset = 0, int limit = int.MaxValue) =>
+        ReadAsync(StudioTitle.In(db, workspaceId, catalog), offset, limit, cancellationToken);
 
-    public async Task<ListPage<GameDraft>> PageAsync(string workspaceId, TitleFilter filter, string? cursor, int? limit,
+    public async Task<TitlePage> PageAsync(string workspaceId, TitleFilter filter, string? cursor, int? page, int? limit,
         CancellationToken cancellationToken = default)
     {
         var titles = StudioTitle.In(db, workspaceId, catalog);
@@ -79,7 +73,22 @@ public sealed class GameDraftStore(AyrportDbContext db, CatalogOptions catalog) 
         foreach (var pattern in filter.Words.Select(CatalogNames.Containing))
             titles = titles.Where(x => EF.Functions.ILike(x.Game.Title, pattern, "\\") ||
                 EF.Functions.ILike(x.Game.Slug, pattern, "\\"));
-        return (await LastChanged.PageAsync(titles, Draft, cursor, limit, cancellationToken)).Select(Offered);
+        var total = await titles.CountAsync(cancellationToken);
+        if (page is not { } number)
+        {
+            var next = await LastChanged.PageAsync(titles, Draft, cursor, limit, cancellationToken);
+            return new([.. next.Items.Select(Offered)], next.NextCursor, total);
+        }
+        var size = Math.Clamp(limit ?? 50, 1, 100);
+        return new(await ReadAsync(titles, (number - 1) * size, size, cancellationToken), null, total);
+    }
+
+    private async Task<IReadOnlyList<GameDraft>> ReadAsync(IQueryable<StudioTitle> titles, int offset, int limit,
+        CancellationToken cancellationToken)
+    {
+        var drafts = await titles.OrderByDescending(x => x.Game.UpdatedAt).ThenBy(x => x.Game.Id).Skip(offset).Take(limit)
+            .Select(Draft).ToListAsync(cancellationToken);
+        return [.. drafts.Select(Offered)];
     }
 
     /// <summary>With the labels that the operator offers now.</summary>

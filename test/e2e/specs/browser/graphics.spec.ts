@@ -115,7 +115,7 @@ test('a publisher uploads a batch with separate descriptions, then chooses the c
     if (url === '/api/workspaces') return route.fulfill({json: [
       { id: 'team', name: 'Arcade', slug: 'arcade', role: 'Owner', kind: 'Team', canPublish: true },
     ]});
-    if (url === '/api/workspaces/team/games') return route.fulfill({json: { items: [draft], nextCursor: null }});
+    if (url === '/api/workspaces/team/games') return route.fulfill({json: { items: [draft], nextCursor: null, total: 1 }});
     if (url === '/api/workspaces/team/usage') return route.fulfill({json: {
       games: 1, publishedGames: 0, retainedBytes: 10, deliveredBytesThisMonth: 0, limits: {},
     }});

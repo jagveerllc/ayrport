@@ -2,6 +2,9 @@
 
 ## 0.42.0 (2026-12-27)
 
+- Your titles in the creator studio have numbered pages, above and below the list, and say how many there are. The page is in the
+  address, next to the search and the filters, so Back and a bookmark lead to it.
+- Every status there has a color of its own: blue for a draft, green for published, gray for offline and orange for hidden.
 - Uploads can't get stuck behind each other any more. With processing in Kubernetes Jobs, pictures waiting for a place could keep the
   results of finished ones from being collected, and a recording had no turn at all. Now finished work is always collected first, and
   packages, pictures and recordings share the places, a workspace at a time.
@@ -10,6 +13,7 @@
   ([one visitor's share](docs/workspaces.md#one-visitors-share)).
 - Changes to galleries, gamelets, collections and jams are limited to 120 a minute per person.
 - The guide to [connecting an assistant](docs/connect.md) has the steps of Gemini's new page.
+- For developers: `GET /api/workspaces/{id}/games` takes `page`, and always answers the `total`.
 - For self-hosters:
   - Ayrport refuses to start when the app's own host is `GameDelivery:RootDomain`. The chart refused it already.
   - The chart's network policies keep the processor and the processing worker away from one more cloud metadata address. With

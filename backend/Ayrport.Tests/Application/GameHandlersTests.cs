@@ -121,12 +121,12 @@ public sealed class GameHandlersTests
         Assert.Null(await handler.Handle(new ListWorkspaceGamesQuery(null, Workspace), CancellationToken.None));
         Assert.Equal(1, drafts.Lists);
 
-        var asked = new PageWorkspaceGamesQuery("editor", Workspace, " Sea  shore ", "poem", "Offline", "Team", "after", 20);
+        var asked = new PageWorkspaceGamesQuery("editor", Workspace, " Sea  shore ", "poem", "Offline", "Team", "after", 3, 20);
         Assert.NotNull(await pages.Handle(asked, CancellationToken.None));
-        var (filter, cursor, limit) = Assert.Single(drafts.Pages);
+        var (filter, cursor, page, limit) = Assert.Single(drafts.Pages);
         Assert.Equal(["Sea", "shore"], filter.Words);
-        Assert.Equal(("poem", TitleState.Offline, GameAudience.Team, "after", 20),
-            (filter.Kind, filter.State, filter.Audience, cursor, limit));
+        Assert.Equal(("poem", TitleState.Offline, GameAudience.Team, "after", 3, 20),
+            (filter.Kind, filter.State, filter.Audience, cursor, page, limit));
         foreach (var subject in new[] { "viewer", "stranger", null })
             Assert.Null(await pages.Handle(asked with { Subject = subject }, CancellationToken.None));
         Assert.Single(drafts.Pages);
@@ -145,6 +145,11 @@ public sealed class GameHandlersTests
             Assert.Equal("Use the state Draft, Published, Offline, Hidden.", Validators.MessageOf(validator, all with { State = state }));
         Assert.Equal("Use the audience Private, People, Team, Unlisted, Public.",
             Validators.MessageOf(validator, all with { Audience = "4" }));
+        Assert.Null(Validators.MessageOf(validator, all with { Page = 100_000 }));
+        foreach (var page in new[] { 0, 100_001 })
+            Assert.Equal("Use a page from 1 to 100000.", Validators.MessageOf(validator, all with { Page = page }));
+        Assert.Equal("Use a page or a cursor, not both.",
+            Validators.MessageOf(validator, all with { Page = 1, Cursor = "after" }));
     }
 
     [Fact]
@@ -355,7 +360,7 @@ public sealed class GameHandlersTests
         public List<(GameDraft, int?)> Created { get; } = [];
         public IReadOnlyList<GameDraft> List { get; } = [];
         public int Lists { get; private set; }
-        public List<(TitleFilter, string?, int?)> Pages { get; } = [];
+        public List<(TitleFilter, string?, int?, int?)> Pages { get; } = [];
 
         public Task<DraftCreationDecision> CreateWithinLimitAsync(GameDraft draft, int? limit,
             CancellationToken cancellationToken = default)
@@ -371,11 +376,11 @@ public sealed class GameHandlersTests
             return Task.FromResult<IReadOnlyList<GameDraft>>(List.Skip(offset).Take(limit).ToList());
         }
 
-        public Task<ListPage<GameDraft>> PageAsync(string workspaceId, TitleFilter filter, string? cursor, int? limit,
+        public Task<TitlePage> PageAsync(string workspaceId, TitleFilter filter, string? cursor, int? page, int? limit,
             CancellationToken cancellationToken = default)
         {
-            Pages.Add((filter, cursor, limit));
-            return Task.FromResult(new ListPage<GameDraft>(List, null));
+            Pages.Add((filter, cursor, page, limit));
+            return Task.FromResult(new TitlePage(List, null, List.Count));
         }
     }
 }

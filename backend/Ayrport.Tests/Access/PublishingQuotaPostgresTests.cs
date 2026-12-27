@@ -368,11 +368,18 @@ public sealed class PublishingQuotaPostgresTests
         var last = await drafts.ListAsync(fixture.WorkspaceId, offset: 20, limit: 21);
         Assert.Equal(21, first.Count);
         Assert.Equal(gameIds, first.Take(20).Concat(last).Select(g => g.Id));
-        var start = await drafts.PageAsync(fixture.WorkspaceId, new([]), null, 20);
-        var end = await drafts.PageAsync(fixture.WorkspaceId, new([]), start.NextCursor, 20);
+        var start = await drafts.PageAsync(fixture.WorkspaceId, new([]), null, null, 20);
+        var end = await drafts.PageAsync(fixture.WorkspaceId, new([]), start.NextCursor, null, 20);
         Assert.Equal(20, start.Items.Count);
         Assert.Null(end.NextCursor);
         Assert.Equal(gameIds, start.Items.Concat(end.Items).Select(g => g.Id));
+        Assert.Equal((23, 23), (start.Total, end.Total));
+        var pages = new List<TitlePage>();
+        for (var page = 1; page <= 4; page++)
+            pages.Add(await drafts.PageAsync(fixture.WorkspaceId, new([]), null, page, 10));
+        Assert.Equal([10, 10, 3, 0], pages.Select(page => page.Items.Count));
+        Assert.Equal(gameIds, pages.SelectMany(page => page.Items).Select(g => g.Id));
+        Assert.All(pages, page => Assert.Equal((23, null), (page.Total, page.NextCursor)));
         var builds = await store.ListValidatedReleasesAsync(gameIds[0], offset: 0, limit: 9);
         var tail = await store.ListValidatedReleasesAsync(gameIds[0], offset: 8, limit: 9);
         Assert.Equal(9, builds.Count);
@@ -402,7 +409,7 @@ public sealed class PublishingQuotaPostgresTests
         await fixture.Db.SaveChangesAsync();
         var drafts = new GameDraftStore(fixture.Db, new CatalogOptions(["game", "poem"]));
         async Task FindsAsync(TitleFilter filter, params string[] titles) => Assert.Equal(titles.Order(),
-            (await drafts.PageAsync(fixture.WorkspaceId, filter, null, null)).Items.Select(g => g.Title).Order());
+            (await drafts.PageAsync(fixture.WorkspaceId, filter, null, 1, null)).Items.Select(g => g.Title).Order());
 
         await FindsAsync(new(["TIDE"]), "Tide 100%", "Night Tide", "Tide Mill", "Low Water", "Flood Tide");
         await FindsAsync(new(["tide", "night"]), "Night Tide");
@@ -418,10 +425,13 @@ public sealed class PublishingQuotaPostgresTests
         await FindsAsync(new(["tide"], "poem", TitleState.Published));
 
         var games = $"/api/workspaces/{fixture.WorkspaceId}/games";
-        var found = await fixture.Client.GetFromJsonAsync<ListPage<JsonElement>>(
-            games + "?q=tide&kind=game&state=Published&audience=Public&limit=1");
-        Assert.Equal("Night Tide", Assert.Single(found!.Items).GetProperty("title").GetString());
-        foreach (var wrong in new[] { "state=Live", "audience=0", "kind=film", "cursor=x" })
+        var found = await fixture.Client.GetFromJsonAsync<JsonElement>(
+            games + "?q=tide&kind=game&state=Published&audience=Public&page=1&limit=1");
+        Assert.Equal("Night Tide", Assert.Single(found.GetProperty("items").EnumerateArray()).GetProperty("title").GetString());
+        // The total is of what was found, not of what is on the page. This instance has no poems.
+        var second = await fixture.Client.GetFromJsonAsync<JsonElement>(games + "?q=tide&page=2&limit=2");
+        Assert.Equal((2, 4), (second.GetProperty("items").GetArrayLength(), second.GetProperty("total").GetInt32()));
+        foreach (var wrong in new[] { "state=Live", "audience=0", "kind=film", "cursor=x", "page=0", "page=x" })
             Assert.Equal(HttpStatusCode.BadRequest, (await fixture.Client.GetAsync($"{games}?{wrong}")).StatusCode);
     }
 

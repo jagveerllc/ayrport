@@ -4,7 +4,6 @@ using Ayrport.Application.Access;
 using Ayrport.Application.Workspaces;
 using Ayrport.Domain.Access;
 using FluentValidation;
-using Jagveer.Platform.Contracts;
 using MediatR;
 
 namespace Ayrport.Application.Publishing;
@@ -29,6 +28,11 @@ public enum TitleState { Draft, Published, Offline, Hidden }
 public sealed record TitleFilter(IReadOnlyList<string> Words, string? Kind = null, TitleState? State = null,
     GameAudience? Audience = null);
 
+/// <summary>
+/// One page of a workspace's titles. <paramref name="Total"/> is how many the filter lets through on all pages.
+/// </summary>
+public sealed record TitlePage(IReadOnlyList<GameDraft> Items, string? NextCursor, int Total);
+
 public enum DraftCreationDecision
 {
     Created, SignInRequired, NotFound, Forbidden, PublisherOffline, QuotaExceeded, SlugConflict, CreateConflict
@@ -50,8 +54,11 @@ public interface IGameDraftStore
     Task<IReadOnlyList<GameDraft>> ListAsync(string workspaceId, CancellationToken cancellationToken = default,
         int offset = 0, int limit = int.MaxValue);
 
-    /// <summary>One page of those that <paramref name="filter"/> lets through, in the same order.</summary>
-    Task<ListPage<GameDraft>> PageAsync(string workspaceId, TitleFilter filter, string? cursor, int? limit,
+    /// <summary>
+    /// One page of those that <paramref name="filter"/> lets through, in the same order: the one with this number,
+    /// counted from 1, or the one after <paramref name="cursor"/>.
+    /// </summary>
+    Task<TitlePage> PageAsync(string workspaceId, TitleFilter filter, string? cursor, int? page, int? limit,
         CancellationToken cancellationToken = default);
 }
 
@@ -123,11 +130,13 @@ public sealed class CreateGameCommandHandler(
 /// editors (not Viewers). Null for anyone else.
 /// </summary>
 public sealed record PageWorkspaceGamesQuery(string? Subject, string WorkspaceId, string? Query = null, string? Kind = null,
-    string? State = null, string? Audience = null, string? Cursor = null, int? Limit = null)
-    : IRequest<ListPage<GameDraft>?>;
+    string? State = null, string? Audience = null, string? Cursor = null, int? Page = null, int? Limit = null)
+    : IRequest<TitlePage?>;
 
 public sealed class PageWorkspaceGamesQueryValidator : AbstractValidator<PageWorkspaceGamesQuery>
 {
+    private const int MaxPage = 100_000;
+
     public PageWorkspaceGamesQueryValidator()
     {
         RuleFor(x => x.Query).MaximumLength(CatalogSearch.MaxLength)
@@ -138,13 +147,15 @@ public sealed class PageWorkspaceGamesQueryValidator : AbstractValidator<PageWor
             .WithMessage($"Use the state {string.Join(", ", Enum.GetNames<TitleState>())}.");
         RuleFor(x => x.Audience).IsEnumName(typeof(GameAudience))
             .WithMessage($"Use the audience {string.Join(", ", Enum.GetNames<GameAudience>())}.");
+        RuleFor(x => x.Page).InclusiveBetween(1, MaxPage).WithMessage($"Use a page from 1 to {MaxPage}.");
+        RuleFor(x => x.Page).Null().When(x => x.Cursor is not null).WithMessage("Use a page or a cursor, not both.");
     }
 }
 
 public sealed class PageWorkspaceGamesQueryHandler(IGameDraftStore drafts, IWorkspaceMemberships memberships)
-    : IRequestHandler<PageWorkspaceGamesQuery, ListPage<GameDraft>?>
+    : IRequestHandler<PageWorkspaceGamesQuery, TitlePage?>
 {
-    public async Task<ListPage<GameDraft>?> Handle(PageWorkspaceGamesQuery request, CancellationToken cancellationToken)
+    public async Task<TitlePage?> Handle(PageWorkspaceGamesQuery request, CancellationToken cancellationToken)
     {
         if (request.Subject is null || await memberships.GetAsync(request.WorkspaceId, request.Subject,
                 cancellationToken) is not { Role: not WorkspaceRole.Viewer })
@@ -152,7 +163,8 @@ public sealed class PageWorkspaceGamesQueryHandler(IGameDraftStore drafts, IWork
         var filter = new TitleFilter(CatalogSearch.WordsOf(request.Query), request.Kind,
             request.State is { } state ? Enum.Parse<TitleState>(state) : null,
             request.Audience is { } audience ? Enum.Parse<GameAudience>(audience) : null);
-        return await drafts.PageAsync(request.WorkspaceId, filter, request.Cursor, request.Limit, cancellationToken);
+        return await drafts.PageAsync(request.WorkspaceId, filter, request.Cursor, request.Page, request.Limit,
+            cancellationToken);
     }
 }
 
