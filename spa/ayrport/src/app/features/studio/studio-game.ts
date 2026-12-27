@@ -71,6 +71,20 @@ export type StudioTitle = Pick<
   canReturn: boolean;
 };
 
+/** The Studio's word for what a title is, and the badge's color. A moderator's decision comes before everything else. */
+export const studioStatus = ({
+  isHidden,
+  isPublished,
+  canReturn,
+}: Pick<StudioTitle, 'isHidden' | 'isPublished' | 'canReturn'>) =>
+  isHidden
+    ? { name: 'Hidden', look: 'badge-danger' }
+    : isPublished
+      ? { name: 'Published', look: 'badge-success' }
+      : canReturn
+        ? { name: 'Offline', look: '' }
+        : { name: 'Draft', look: 'badge-info' };
+
 /** The Studio uses English display names. The wire kind stays stable for existing titles. */
 export const studioKind = (kind: PublicationKind) => (kind === 'image' ? 'graphic' : kind);
 

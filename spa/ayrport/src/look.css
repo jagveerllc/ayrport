@@ -649,6 +649,22 @@ app-shell:not(.managing) .appbar-inner > :not(.appbar-brand, nav, div) {
   font-size: 0.8125rem;
   font-weight: 600;
 }
+/* The pages of a list. All of them fit on a line of the narrowest phone. */
+.pages {
+  display: grid;
+  grid-auto-columns: minmax(0, 2.75rem);
+  grid-auto-flow: column;
+  gap: 0.125rem;
+}
+.pages .btn {
+  width: 100%;
+  padding-inline: 0;
+  font-variant-numeric: tabular-nums;
+}
+.pages [aria-current] {
+  background: var(--inverse);
+  color: var(--on-inverse);
+}
 .avatar {
   font-weight: 700;
   --tw-ring-shadow: none;

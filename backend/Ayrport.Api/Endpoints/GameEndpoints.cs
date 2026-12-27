@@ -49,9 +49,9 @@ public static class GameEndpoints
         }).AllowKeys(AgentScopes.Write).LimitTitleChanges();
 
         studio.MapGet("", async (string workspaceId, string? q, string? kind, string? state, string? audience,
-            string? cursor, int? limit, HttpContext http, IMediator mediator, CancellationToken ct) =>
+            string? cursor, int? page, int? limit, HttpContext http, IMediator mediator, CancellationToken ct) =>
             await mediator.Send(new PageWorkspaceGamesQuery(http.User.Subject(), workspaceId, q, kind, state, audience,
-                cursor, limit), ct) is { } titles
+                cursor, page, limit), ct) is { } titles
                 ? Results.Ok(titles) : ApiProblems.NotFound()).AllowKeys(AgentScopes.Read);
 
         app.MapGet("/api/games/{gameId:guid}", async (Guid gameId, HttpContext http, IMediator mediator,

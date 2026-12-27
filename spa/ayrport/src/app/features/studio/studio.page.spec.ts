@@ -33,7 +33,7 @@ const usage = {
   hidden: false,
 };
 
-const page = (items: unknown[], nextCursor: string | null = null) => ({ items, nextCursor });
+const page = (items: unknown[]) => ({ items, nextCursor: null, total: items.length });
 
 /** The one request for titles that is waiting. */
 const titles = (http: HttpTestingController) =>

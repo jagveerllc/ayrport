@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.42.0 (2026-12-27)
+
+- Your titles in the creator studio have numbered pages, above and below the list, and say how many there are. The page is in the
+  address, next to the search and the filters, so Back and a bookmark lead to it.
+- Every status there has a color of its own: blue for a draft, green for published, gray for offline and orange for hidden.
+- For developers: `GET /api/workspaces/{id}/games` takes `page`, and always answers the `total`.
+
 ## 0.41.0 (2026-12-27)
 
 - On an instance that only its members can open (`Features:publicAccess` set to `false`), players can meet in a game's rooms. Before, every

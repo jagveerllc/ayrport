@@ -1,5 +1,5 @@
 import { Location } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
+import { httpResource } from '@angular/common/http';
 import {
   Component,
   ElementRef,
@@ -9,20 +9,21 @@ import {
   effect,
   inject,
   input,
+  linkedSignal,
   untracked,
   viewChild,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { inlineErrors } from '@jagveerllc/platform/http';
-import { LoadMore, type Page, pagedList } from '@jagveerllc/platform/lists';
-import { LoadErrorComponent } from '@jagveerllc/platform/ui';
-import { firstValueFrom } from 'rxjs';
+import { ActivatedRoute, type Params, Router, RouterLink } from '@angular/router';
+import { errorMessage, inlineErrors } from '@jagveerllc/platform/http';
+import { formatNumber } from '@jagveerllc/platform/i18n';
+import { Announcer, LoadErrorComponent } from '@jagveerllc/platform/ui';
 import type { Workspace } from '@/api/types';
 import { Instance } from '@/core/instance';
 import { Icon } from '@/shared/components/icon';
 import { typedSearch, typingPause } from '@/shared/utils/typed-search';
-import { type StudioTitle, isNative, studioKind, studioPath } from './studio-game';
+import { type StudioTitle, isNative, studioKind, studioPath, studioStatus } from './studio-game';
+import { StudioPager } from './studio-pager';
 
 /** What the list can be narrowed to, by its name in the address and in the API. */
 interface Filter {
@@ -32,10 +33,14 @@ interface Filter {
   options: readonly { value: string; label: string }[];
 }
 
-/** Where somebody left the list to open a title. The list's entry in the browser's history has it, for the way back. */
-interface Place {
-  pages: number;
-  title: string;
+/** One page of the list, and what it is a page of. */
+interface Listing {
+  items: readonly StudioTitle[];
+  /** How many titles there are on all pages. */
+  total: number;
+  page: number;
+  asked: Record<string, string>;
+  workspace: string;
 }
 
 /** How many titles a page of the list has. */
@@ -45,10 +50,10 @@ const same = (...values: string[]) => values.map((value) => ({ value, label: val
 
 const capitalized = (text: string) => text[0].toUpperCase() + text.slice(1);
 
-/** The workspace's titles, last changed first. The search and the filters are in the page's address. */
+/** The workspace's titles, last changed first. The search, the filters and the page are in the address. */
 @Component({
   selector: 'app-studio-titles',
-  imports: [Icon, LoadErrorComponent, LoadMore, RouterLink],
+  imports: [Icon, LoadErrorComponent, RouterLink, StudioPager],
   template: `
     <h2 class="section-title mb-5">Your titles</h2>
     @if (searchable()) {
@@ -92,23 +97,36 @@ const capitalized = (text: string) => text[0].toUpperCase() + text.slice(1);
         </div>
       </form>
     }
-    @if (titles.error(); as error) {
-      <app-load-error [message]="error" (retry)="titles.load()" />
-    } @else {
-      <div #list class="grid gap-2" [attr.aria-busy]="titles.loading()">
-        @for (title of titles.items(); track title.id) {
+    @if (error(); as error) {
+      <app-load-error [message]="error" (retry)="reload()" />
+    } @else if (!shown()) {
+      <p class="text-fg-2" role="status">Loading titles…</p>
+    } @else if (shown()?.total) {
+      <div class="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <p
+          #count
+          tabindex="-1"
+          class="scroll-mt-24 text-sm text-fg-2 focus:outline-none"
+          data-testid="titles-count"
+        >
+          {{ summary() }}
+        </p>
+        @if (pages() > 1) {
+          <app-studio-pager
+            #above
+            label="Pages, above the titles"
+            [page]="page()"
+            [pages]="pages()"
+          />
+        }
+      </div>
+      <div class="grid gap-2" [attr.aria-busy]="list.isLoading()">
+        @for (title of shown()?.items; track title.id) {
+          @let status = statusOf(title);
           <article class="card" data-testid="studio-title">
             <div class="flex flex-wrap items-start justify-between gap-3">
               <h3 class="card-title">{{ title.title }}</h3>
-              <span class="badge">{{
-                title.isHidden
-                  ? 'Hidden'
-                  : title.isPublished
-                    ? 'Published'
-                    : title.canReturn
-                      ? 'Offline'
-                      : 'Draft'
-              }}</span>
+              <span class="badge" [class]="status.look">{{ status.name }}</span>
             </div>
             <p class="mt-2 line-clamp-3 text-fg-2">
               {{ title.description || 'No description yet.' }}
@@ -130,29 +148,31 @@ const capitalized = (text: string) => text[0].toUpperCase() + text.slice(1);
           </article>
         }
       </div>
-      @if (titles.loading()) {
-        @if (!titles.items().length) {
-          <p class="text-fg-2" role="status">Loading titles…</p>
-        }
-      } @else if (!titles.items().length) {
-        <div class="card text-fg-2">
-          @if (filtered()) {
-            <p role="status">None of your titles match.</p>
-            <button type="button" class="btn btn-secondary mt-4" (click)="clear()">
-              Show all titles
-            </button>
-          } @else {
-            <p>
-              {{
-                canCreate()
-                  ? 'Nothing here yet. Start your first draft in the form.'
-                  : 'Nothing here yet.'
-              }}
-            </p>
-          }
-        </div>
+      @if (pages() > 1) {
+        <app-studio-pager
+          class="mt-4 flex justify-center"
+          label="Pages, below the titles"
+          [page]="page()"
+          [pages]="pages()"
+        />
       }
-      <app-load-more [list]="titles" [within]="list" label="More titles" />
+    } @else {
+      <div class="card text-fg-2">
+        @if (filtered()) {
+          <p role="status">None of your titles match.</p>
+          <button type="button" class="btn btn-secondary mt-4" (click)="clear()">
+            Show all titles
+          </button>
+        } @else {
+          <p>
+            {{
+              canCreate()
+                ? 'Nothing here yet. Start your first draft in the form.'
+                : 'Nothing here yet.'
+            }}
+          </p>
+        }
+      </div>
     }
   `,
 })
@@ -162,16 +182,17 @@ export class StudioTitles {
   /** Whether there is anything to search through. */
   readonly searchable = input(true);
 
-  private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly instance = inject(Instance);
   private readonly location = inject(Location);
   private readonly injector = inject(Injector);
+  private readonly announcer = inject(Announcer);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   protected readonly name = studioKind;
   protected readonly native = isNative;
   protected readonly path = studioPath;
+  protected readonly statusOf = studioStatus;
 
   /** A kind is a choice where there are several. */
   protected readonly filters: readonly Filter[] = [
@@ -203,72 +224,115 @@ export class StudioTitles {
     initialValue: this.route.snapshot.queryParamMap,
   });
   /** What the address asks for, in the API's words. */
-  protected readonly asked = computed(() => {
-    const asked: Record<string, string> = {};
-    const q = this.params().get('q')?.trim().slice(0, 100);
-    if (q) asked['q'] = q;
-    for (const { key, options } of this.filters) {
-      const value = this.params().get(key);
-      if (options.some((option) => option.value === value)) asked[key] = value!;
-    }
-    return asked;
+  protected readonly asked = computed(
+    () => {
+      const asked: Record<string, string> = {};
+      const q = this.params().get('q')?.trim().slice(0, 100);
+      if (q) asked['q'] = q;
+      for (const { key, options } of this.filters) {
+        const value = this.params().get(key);
+        if (options.some((option) => option.value === value)) asked[key] = value!;
+      }
+      return asked;
+    },
+    { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) }
+  );
+  protected readonly page = computed(() => {
+    const page = this.params().get('page') ?? '';
+    return /^[1-9]\d{0,4}$/.test(page) ? Number(page) : 1;
   });
   protected readonly filtered = computed(() => Object.keys(this.asked()).length > 0);
   protected readonly typed = typedSearch(() => this.asked()['q'] ?? '');
   private readonly pause = typingPause();
 
-  protected readonly titles = pagedList<StudioTitle>({
-    fetch: (cursor) =>
-      firstValueFrom(
-        this.http.get<Page<StudioTitle>>(
-          `/api/workspaces/${encodeURIComponent(this.workspace().id)}/games`,
-          { ...inlineErrors(), params: { ...this.asked(), limit: PAGE, ...(cursor && { cursor }) } }
-        )
-      ),
-    noun: ['title', 'titles'],
-  });
   private readonly workspaceId = computed(() => this.workspace().id);
-  /** The workspace whose titles are on the page. */
-  private shown?: string;
-  private place = (this.location.getState() as { studioTitles?: Place } | null)?.studioTitles;
+  protected readonly list = httpResource<Pick<Listing, 'items' | 'total'>>(() => ({
+    url: `/api/workspaces/${encodeURIComponent(this.workspaceId())}/games`,
+    params: { ...this.asked(), page: this.page(), limit: PAGE },
+    ...inlineErrors(),
+  }));
+  protected readonly error = computed(() => {
+    const error = this.list.error();
+    return error && errorMessage(error);
+  });
+  /** What is on the page stays until the next answer is there, unless it is another workspace's. */
+  protected readonly shown = linkedSignal<Listing | undefined, Listing | undefined>({
+    source: () =>
+      this.list.hasValue()
+        ? {
+            ...this.list.value(),
+            page: this.page(),
+            asked: this.asked(),
+            workspace: this.workspaceId(),
+          }
+        : undefined,
+    computation: (answer, before) =>
+      answer ?? (before?.value?.workspace === this.workspaceId() ? before.value : undefined),
+  });
+  protected readonly pages = computed(() => Math.ceil((this.shown()?.total ?? 0) / PAGE));
+  protected readonly summary = computed(() => {
+    const { items, total, page } = this.shown()!;
+    const titles = `${formatNumber(total)} ${total === 1 ? 'title' : 'titles'}`;
+    const first = (page - 1) * PAGE + 1;
+    return this.pages() > 1 && items.length
+      ? `${formatNumber(first)}–${formatNumber(first + items.length - 1)} of ${titles}`
+      : titles;
+  });
+  private readonly count = viewChild<ElementRef<HTMLElement>>('count');
+  private readonly above = viewChild('above', { read: ElementRef<HTMLElement> });
+  /** The title that somebody opened from here. The list's entry in the browser's history has it, for the way back. */
+  private opened = (this.location.getState() as { studioTitle?: string } | null)?.studioTitle;
 
   constructor() {
-    const asked = computed(() => JSON.stringify(this.asked()));
+    let before: Listing | undefined;
     effect(() => {
-      asked();
-      this.workspaceId();
-      untracked(() => this.reload());
+      const now = this.shown();
+      if (!now || now === before) return;
+      // The last page went, or the address was typed.
+      if (now.total && !now.items.length) return untracked(() => this.show({ page: this.pages() }));
+      const turned = before?.asked === now.asked && before.page !== now.page;
+      before = now;
+      untracked(() => {
+        const { opened } = this;
+        this.opened = undefined;
+        if (opened) this.afterRender(() => this.returnTo(opened));
+        else if (turned) this.afterRender(() => this.arrive());
+      });
     });
   }
 
-  /** Reads the list again. What is on the page stays until the answer is there, unless it is another workspace's. */
+  /** Reads the page again. */
   reload(): void {
-    const workspace = this.workspaceId();
-    const place = this.place;
-    this.place = undefined;
-    void this.titles
-      .load({ keep: this.shown === workspace, pages: place?.pages })
-      .then((loaded) => {
-        if (loaded && place) this.returnTo(place.title);
-      });
-    this.shown = workspace;
+    this.list.reload();
   }
 
   protected leave(title: string): void {
     this.location.replaceState(this.location.path(true), '', {
       ...(this.location.getState() as object | null),
-      studioTitles: { pages: this.titles.pages, title } satisfies Place,
+      studioTitle: title,
     });
   }
 
   private returnTo(title: string): void {
-    const show = () => {
-      const links = this.host.querySelectorAll<HTMLElement>('[data-title]');
-      const link = [...links].find(({ dataset }) => dataset['title'] === title);
-      link?.scrollIntoView({ block: 'center', behavior: 'instant' });
-      link?.focus({ preventScroll: true });
-    };
-    afterNextRender(show, { injector: this.injector });
+    const links = this.host.querySelectorAll<HTMLElement>('[data-title]');
+    const link = [...links].find(({ dataset }) => dataset['title'] === title);
+    link?.scrollIntoView({ block: 'center', behavior: 'instant' });
+    link?.focus({ preventScroll: true });
+  }
+
+  /** On another page. Who turned it above the list can go on turning. Everybody else starts at the top. */
+  private arrive(): void {
+    if (this.above()?.nativeElement.contains(document.activeElement)) {
+      this.announcer.announce(`Page ${this.page()} of ${this.pages()}`);
+      return;
+    }
+    const count = this.count()?.nativeElement;
+    count?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    count?.focus({ preventScroll: true });
+  }
+
+  private afterRender(run: () => void): void {
+    afterNextRender(run, { injector: this.injector });
   }
 
   /** Searches once typing pauses. */
@@ -285,14 +349,18 @@ export class StudioTitles {
     this.narrow({ [key]: value || null });
   }
 
-  /** Shows the list with these changes to what the address asks for. */
+  /** Shows the first page of the list with these changes to what the address asks for. */
   private narrow(change: Partial<Record<Filter['key'] | 'q', string | null>>): void {
     this.pause.cancel();
+    this.show({ q: this.typed().trim() || null, ...change, page: null });
+  }
+
+  private show(queryParams: Params): void {
     void this.router.navigate([], {
       relativeTo: this.route,
       replaceUrl: true,
       queryParamsHandling: 'merge',
-      queryParams: { q: this.typed().trim() || null, ...change },
+      queryParams,
     });
   }
 

@@ -60,7 +60,9 @@ describe('Poetry journal Studio', () => {
     const fixture = TestBed.createComponent(StudioPage);
     fixture.detectChanges();
     const http = TestBed.inject(HttpTestingController);
-    http.expectOne((request) => request.url === base).flush({ items: [draft], nextCursor: null });
+    http
+      .expectOne((request) => request.url === base)
+      .flush({ items: [draft], nextCursor: null, total: 1 });
     http.expectOne('/api/workspaces/ws-1/usage').flush({
       games: 1,
       publishedGames: 0,

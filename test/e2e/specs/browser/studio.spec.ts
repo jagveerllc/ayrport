@@ -17,7 +17,7 @@ async function studio(context: BrowserContext) {
     '/api/config': config(),
     '/api/workspaces': [{ id: 'team', name: 'Arcade', slug: 'arcade', role: 'Owner', kind: 'Team', canPublish: true }],
     '/api/workspaces/team/usage': { games: 1, publishedGames: 1, retainedBytes: 10, deliveredBytesThisMonth: 0, limits: {} },
-    '/api/workspaces/team/games': { items: [game], nextCursor: null },
+    '/api/workspaces/team/games': { items: [game], nextCursor: null, total: 1 },
     [api]: game,
     [api + '/stats']: { plays: 0, daily: [], allTimePlays: 0, days: 30, signedInPlays: 0, players: 0, releases: [] },
     [api + '/achievements']: { achievements: [] },
@@ -99,54 +99,76 @@ test('a slow, refused save retains the draft and Stay preserves the original his
   await expect(page.getByRole('link', { name: /Manage game/ })).toBeVisible();
 });
 
-test('the search for a title is there again after opening one, and leaves a new draft alone', async ({ context, page }) => {
+test('a long list of titles has pages, and is where it was after opening one', async ({ context, page }) => {
   await studio(context);
   const asked: string[] = [];
-  const titles = Array.from({ length: 45 }, (_, i) => ({ ...initial, id: `g-${i + 1}`, slug: `orbit-${i + 1}`, title: `Orbit ${i + 1}` }));
+  const titles = Array.from({ length: 912 }, (_, i) => ({
+    ...initial, id: `g-${i + 1}`, slug: `orbit-${i + 1}`, title: `Orbit ${i + 1}`, isPublished: i % 2 === 0
+  }));
   await context.route('**/api/workspaces/team/games?*', route => {
     const query = new URL(route.request().url()).searchParams;
     asked.push(query.toString());
-    const found = titles.filter(title => title.title.toLowerCase().includes(query.get('q') ?? ''));
-    const from = Number(query.get('cursor') ?? 0);
-    const next = from + Number(query.get('limit'));
-    return route.fulfill({ json: { items: found.slice(from, next), nextCursor: next < found.length ? String(next) : null } });
+    const found = titles.filter(title => title.title.toLowerCase().includes(query.get('q') ?? '') &&
+      (!query.get('state') || title.isPublished === (query.get('state') === 'Published')));
+    const [number, limit] = [Number(query.get('page')), Number(query.get('limit'))];
+    return route.fulfill({ json: { items: found.slice((number - 1) * limit, number * limit), nextCursor: null, total: found.length } });
   });
   await page.goto('/w/arcade');
   const cards = page.getByTestId('studio-title');
+  const count = page.getByTestId('titles-count');
+  const above = page.getByRole('navigation', { name: 'Pages, above the titles' });
+  const below = page.getByRole('navigation', { name: 'Pages, below the titles' });
   await expect(cards).toHaveCount(20);
-  await page.getByRole('button', { name: 'More titles' }).click();
-  await expect(cards).toHaveCount(40);
-  await page.getByRole('button', { name: 'More titles' }).press('Enter');
-  await expect(cards).toHaveCount(45);
-  // The button is gone: the keyboard goes on with the first title it brought.
-  await expect(cards.nth(40).getByRole('link')).toBeFocused();
+  await expect(count).toHaveText('1–20 of 912 titles');
+  await expect(above).toBeInViewport();
+  await expect(above.getByRole('link', { name: 'Page 1', exact: true })).toHaveAttribute('aria-current', 'page');
 
+  // With the keyboard, Enter turns page after page.
+  const next = above.getByRole('link', { name: 'Next page' });
+  await next.press('Enter');
+  await expect(count).toHaveText('21–40 of 912 titles');
+  await next.press('Enter');
+  await expect(count).toHaveText('41–60 of 912 titles');
+  await expect(next).toBeFocused();
+  await expect(page).toHaveURL('/w/arcade?page=3');
+
+  // From the end of the list, the next page starts at its top.
+  await below.getByRole('link', { name: 'Page 46' }).click();
+  await expect(count).toHaveText('901–912 of 912 titles');
+  await expect(count).toBeFocused();
+  await expect(count).toBeInViewport();
+  await expect(cards.first()).toContainText('Orbit 901');
+  await expect(next).toHaveAttribute('aria-disabled', 'true');
+  await page.goBack();
+  await expect(cards.first()).toContainText('Orbit 41');
+  await expect(page).toHaveURL('/w/arcade?page=3');
+
+  // Another search or filter starts at its first page.
   await page.locator('#game-title').fill('A new one');
   await page.getByRole('searchbox', { name: 'Search your titles' }).fill('orbit 4');
-  await expect(cards).toHaveCount(7);
+  await expect(count).toHaveText('1–20 of 111 titles');
   await page.getByLabel('Status').selectOption('Published');
+  await expect(count).toHaveText('1–20 of 55 titles');
   await expect(page).toHaveURL('/w/arcade?q=orbit%204&state=Published');
-  await expect.poll(() => asked.at(-1)).toBe('q=orbit+4&state=Published&limit=20');
+  expect(asked.at(-1)).toBe('q=orbit+4&state=Published&page=1&limit=20');
   await expect(page.locator('#game-title')).toHaveValue('A new one');
 
+  // The way back leads to the page, and on it to the title that was open.
   await page.locator('#game-title').fill('');
   await page.locator('#game-slug').fill('');
-  await cards.first().getByRole('link').click();
-  await expect(page).toHaveURL(/games\/g-4$/);
-  await page.goBack();
-  await expect(cards).toHaveCount(7);
-  await expect(page.getByRole('searchbox', { name: 'Search your titles' })).toHaveValue('orbit 4');
-  await expect(page.getByLabel('Status')).toHaveValue('Published');
-  await expect(cards.first().getByRole('link')).toBeFocused();
-
-  // Far down a long list, the way back leads to the title that was open.
-  await page.getByRole('searchbox', { name: 'Search your titles' }).fill('');
-  await page.getByRole('button', { name: 'More titles' }).click();
-  await cards.nth(33).getByRole('link').click();
-  await expect(page).toHaveURL(/games\/g-34$/);
-  await page.getByRole('link', { name: 'Creator studio' }).click();
-  await expect(page).toHaveURL('/w/arcade?state=Published');
-  await expect(cards).toHaveCount(40);
-  await expect(cards.nth(33).getByRole('link')).toBeFocused();
-  await expect(cards.nth(33)).toBeInViewport();
+  await above.getByRole('link', { name: 'Page 2' }).click();
+  await expect(count).toHaveText('21–40 of 55 titles');
+  const opened = cards.nth(13);
+  const name = await opened.getByRole('heading').innerText();
+  for (const back of [() => page.goBack(), () => page.getByRole('link', { name: 'Creator studio' }).click()]) {
+    await opened.getByRole('link').click();
+    await expect(page).toHaveURL(/games\/g-\d+$/);
+    await back();
+    await expect(page).toHaveURL('/w/arcade?q=orbit%204&state=Published&page=2');
+    await expect(page.getByRole('searchbox', { name: 'Search your titles' })).toHaveValue('orbit 4');
+    await expect(page.getByLabel('Status')).toHaveValue('Published');
+    await expect(opened.getByRole('heading')).toHaveText(name);
+    await expect(opened.getByRole('link')).toBeFocused();
+    await expect(opened).toBeInViewport();
+  }
 });
