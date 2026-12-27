@@ -35,8 +35,9 @@ export async function expectUnplayable(page: Page, gameId: string, options: { pr
   await expect(page.locator(GAME_FRAME)).toBeHidden();
 }
 
-/** Catches the rocket `times` times and checks the counter. */
+/** Catches the rocket `times` times and checks the counter. The rocket is there before the script that counts. */
 export async function catchRocket(frame: FrameLocator, times: number): Promise<void> {
+  await expect(serviceStatus(frame)).not.toHaveText('Connecting to Ayrport…', { timeout: 15_000 });
   for (let i = 0; i < times; i++) await frame.locator('#rocket').click();
   await expect(frame.locator('#score')).toHaveText(times === 10 ? 'Mission complete! Ten rockets caught.' : `Launches: ${times} / 10`);
 }
