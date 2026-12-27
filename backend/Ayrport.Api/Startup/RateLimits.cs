@@ -61,7 +61,7 @@ public static class RateLimits
         : Address(context);
 
     private static string Address(HttpContext context) =>
-        "ip:" + (context.Connection.RemoteIpAddress?.ToString() ?? "unknown");
+        "ip:" + RateLimitSetup.AddressOf(context);
 
     /// <summary>
     /// A ticket redemption (<c>/__session</c>) or a WebSocket handshake carries no token, so the route's own policy
