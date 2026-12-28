@@ -9,6 +9,7 @@ using Ayrport.Tests.TestSupport;
 using Jagveer.Platform.Contracts.Accounts;
 using Jagveer.Platform.Runtime.Accounts;
 using MediatR;
+using Jagveer.Platform.Runtime.Profiles;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using static Ayrport.Tests.Media.GameMediaApi;
@@ -152,7 +153,14 @@ public sealed class CollectionCoverPostgresTests
         await ChangeAsync(api, id, "unlisted", 1);
         Assert.Equal((HttpStatusCode.OK, "no-store, private"), await SeeAsync(null));
         await ChangeAsync(api, id, "public", 2);
-        Assert.Equal((HttpStatusCode.OK, "public, max-age=300"), await SeeAsync(null));
+        foreach (var reader in new[] { null, Owner, Stranger })
+            Assert.Equal((HttpStatusCode.OK, "public, max-age=300"), await SeeAsync(reader));
+        async Task HideOwnerAsync(bool hidden) => await api.DbAsync(db => db.Set<Profile>().Where(p => p.Sub == Owner)
+            .ExecuteUpdateAsync(set => set.SetProperty(p => p.Hidden, hidden)));
+        await HideOwnerAsync(true);
+        Assert.Equal(HttpStatusCode.NotFound, (await SeeAsync(null)).Item1);
+        Assert.Equal((HttpStatusCode.OK, "no-store, private"), await SeeAsync(Owner));
+        await HideOwnerAsync(false);
         await api.DbAsync(db => db.Set<ExhibitionRecord>().ExecuteUpdateAsync(set => set.SetProperty(c => c.HiddenAt, DateTimeOffset.UtcNow)));
         Assert.Equal(HttpStatusCode.NotFound, (await SeeAsync(null)).Item1);
         Assert.Equal((HttpStatusCode.OK, "no-store, private"), await SeeAsync(Owner));

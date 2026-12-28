@@ -1,11 +1,13 @@
 using Ayrport.Api.Auth;
 using Ayrport.Api.Startup;
 using Ayrport.Application.Media;
+using Ayrport.Application.Publishing;
 using Ayrport.Application.Works;
 using Ayrport.Application.Workspaces;
 using Jagveer.Platform.Runtime.SignIn;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.OutputCaching;
 
 namespace Ayrport.Api.Endpoints;
 
@@ -24,9 +26,11 @@ public static class CollectionEndpoints
         collections.MapGet("", async (string? q, string? kind, string? color, string? maker, bool? mine, bool? following, string? sort,
             string? cursor, HttpContext http, IMediator mediator, CancellationToken ct) =>
         {
+            // Others may wait for this answer. When the one who asked first leaves, that mustn't end their requests too.
+            if (http.Features.Get<IOutputCacheFeature>()?.Context.AllowCacheStorage == true) ct = CancellationToken.None;
             return await mediator.Send(new ListCollectionsQuery(http.User.Subject(), q, kind, color, maker, mine == true,
                 following == true, sort ?? CollectionSorts.New, cursor), ct) is { } page ? Results.Ok(page) : ApiProblems.NotFound();
-        }).AllowKeys(AgentScopes.Read);
+        }).AllowKeys(AgentScopes.Read).CacheOutput(VisitorsShare);
         collections.MapPost("/resolve", async (Guid[] ids, HttpContext http, IMediator mediator, CancellationToken ct) =>
             Results.Ok(await mediator.Send(new ResolveCollectionsQuery(http.User.Subject(), ids), ct))).WithMetadata(new RequestSizeLimitAttribute(8192));
         collections.MapGet("/{id:guid}", async (Guid id, HttpContext http, IMediator mediator, CancellationToken ct) =>
@@ -65,6 +69,26 @@ public static class CollectionEndpoints
         }).RequireAuthorization().LimitEdits();
         MapCovers(app);
     }
+
+    /// <summary>
+    /// On a busy day most people come without an account and see the same few pages. Only they share an answer, for as long as
+    /// one that was withdrawn can still be listed. It opens for nobody by then.
+    /// </summary>
+    private static void VisitorsShare(OutputCachePolicyBuilder policy) => policy.Expire(TimeSpan.FromSeconds(30)).SetVaryByHost(false)
+        .With(context => context.HttpContext.Request.Query.All(asked => asked.Value.Count == 1 &&
+            SharedQuestions.GetValueOrDefault(asked.Key)?.Contains(asked.Value.ToString()) == true))
+        // Shuffled again, the list has another order. A few orders are enough for that.
+        .VaryByValue(http => new("order", http.Request.Query["sort"] == CollectionSorts.Shuffle ? $"{Random.Shared.Next(16)}" : ""));
+
+    /// <summary>
+    /// The questions that have a shared answer: each parameter once, spelled as the web app does. An answer is kept under the
+    /// exact text of its question, so anything looser would let a stranger fill the memory.
+    /// </summary>
+    private static readonly Dictionary<string, IReadOnlyList<string>> SharedQuestions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["kind"] = [PublicationKinds.Game, PublicationKinds.Story, PublicationKinds.Poem, PublicationKinds.Image, PublicationKinds.Track],
+        ["color"] = ColorFamilies.All, ["sort"] = [CollectionSorts.New, CollectionSorts.Shuffle]
+    };
 
     private static void MapCovers(WebApplication app)
     {

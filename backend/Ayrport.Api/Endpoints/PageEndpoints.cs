@@ -54,9 +54,10 @@ public static class PageEndpoints
             instance.Enabled("publicAccess") && instance.Enabled("discovery")
                 ? $"{Robots}\nSitemap: {site.PublicUrl}/sitemap.xml\n" : SearchFiles.RobotsForNone));
         // Reading every title for each request would be the most expensive thing a stranger can ask for.
-        app.MapGet("/sitemap.xml", async (IMediator mediator, CancellationToken ct) =>
-                Results.Text(await mediator.Send(new GetSitemapQuery(), ct), "application/xml", Encoding.UTF8))
-            .CacheOutput(policy => policy.Expire(TimeSpan.FromMinutes(10))).LimitPages();
+        // So there is one answer for everybody, whatever they add to the address, and it goes on when who asked first leaves.
+        app.MapGet("/sitemap.xml", async (IMediator mediator) =>
+                Results.Text(await mediator.Send(new GetSitemapQuery(), CancellationToken.None), "application/xml", Encoding.UTF8))
+            .CacheOutput(policy => policy.Expire(TimeSpan.FromMinutes(10)).SetVaryByQuery([]).SetVaryByHost(false)).LimitPages();
     }
 
     private static IResult Head(HttpContext http, PageHead? head, string app)

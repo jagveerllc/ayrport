@@ -109,7 +109,8 @@ public readonly record struct ShuffleCursor(long Seed, DateTimeOffset At, long T
         if (Convert.FromHexString(value, bytes, out _, out _) != System.Buffers.OperationStatus.Done) return null;
         long Read(ReadOnlySpan<byte> from, int part) => BinaryPrimitives.ReadInt64BigEndian(from[(part * sizeof(long))..]);
         var (at, turn) = (Read(bytes, 1), Read(bytes, 2));
-        return at < 0 || at > now.UtcTicks || turn < 0 ? null
+        // A feed looks back a week from it.
+        return at < TimeSpan.TicksPerDay * 7 || at > now.UtcTicks || turn < 0 ? null
             : new(Read(bytes, 0), new DateTimeOffset(at, TimeSpan.Zero), turn, Read(bytes, 3));
     }
 

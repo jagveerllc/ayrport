@@ -2,6 +2,7 @@ using Jagveer.Platform.Runtime.Accounts;
 using Jagveer.Platform.Runtime.SignIn;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.OutputCaching;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -28,6 +29,9 @@ public sealed class AyrportApiFactory(
 
     /// <summary>Who has which workspaces. Null keeps Ayrport's own client, for a test that answers its HTTP calls.</summary>
     public TestAccounts? Accounts { get; set; } = new();
+
+    /// <summary>Where answers that visitors share are kept: nowhere, so that every test sees what is there now.</summary>
+    public IOutputCacheStore Answers { get; init; } = new NothingKept();
 
     protected override IHost CreateHost(IHostBuilder builder)
     {
@@ -64,6 +68,7 @@ public sealed class AyrportApiFactory(
         {
             // Its timer would keep each stopped app in memory for two minutes.
             services.ConfigureHttpClientDefaults(http => http.SetHandlerLifetime(Timeout.InfiniteTimeSpan));
+            services.AddSingleton(Answers);
             foreach (var worker in services.Where(IsWorker).ToList())
                 services.Remove(worker);
             if (builder.GetSetting("ConnectionStrings:Database") == UnusedDatabase)
@@ -82,6 +87,17 @@ public sealed class AyrportApiFactory(
     {
         public Task<bool> ContainsAsync(string sub, CancellationToken ct) => Task.FromResult(false);
     }
+}
+
+/// <summary>Keeps no answer.</summary>
+public sealed class NothingKept : IOutputCacheStore
+{
+    public ValueTask EvictByTagAsync(string tag, CancellationToken cancellationToken) => ValueTask.CompletedTask;
+
+    public ValueTask<byte[]?> GetAsync(string key, CancellationToken cancellationToken) => ValueTask.FromResult<byte[]?>(null);
+
+    public ValueTask SetAsync(string key, byte[] value, string[]? tags, TimeSpan validFor, CancellationToken cancellationToken) =>
+        ValueTask.CompletedTask;
 }
 
 /// <summary>A host environment for constructing validators and services directly.</summary>

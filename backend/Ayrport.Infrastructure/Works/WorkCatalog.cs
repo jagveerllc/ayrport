@@ -151,21 +151,48 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog, Sto
     }
 
     public async Task<IReadOnlyDictionary<Guid, string>> KindsAsync(IReadOnlyCollection<Guid> ids, string? viewer,
-        CancellationToken ct = default)
+        CancellationToken ct = default) => (await AdmittedAsync(ids, viewer, ct)).Kinds;
+
+    public async Task<WorkLook> LookAsync(IReadOnlyCollection<Guid> ids,
+        Func<IReadOnlyDictionary<Guid, string>, IEnumerable<Guid>> choose, string? viewer, CancellationToken ct = default)
     {
-        if (ids.Count == 0 || !On) return new Dictionary<Guid, string>();
+        var (kinds, publishers) = await AdmittedAsync(ids, viewer, ct);
+        var chosen = kinds.Count == 0 ? [] : choose(kinds).Distinct().ToArray();
+        if (chosen.Length == 0) return new(kinds, new Dictionary<Guid, WorkCard>());
+        var rows = await LoadAsync(Eligible().Where(g => chosen.Contains(g.Id)), ct);
+        return new(kinds, (await CardsAsync(rows, viewer, ct, publishers: publishers)).ToDictionary(x => x.Id));
+    }
+
+    private async Task<(IReadOnlyDictionary<Guid, string> Kinds, Publishers Publishers)> AdmittedAsync(IReadOnlyCollection<Guid> ids,
+        string? viewer, CancellationToken ct)
+    {
+        if (ids.Count == 0 || !On) return (new Dictionary<Guid, string>(), Publishers.None);
         var rows = await Eligible().Where(g => ids.Contains(g.Id))
             .Select(g => new
             {
                 g.Id, g.Kind, g.WorkspaceId, g.LiveStory, g.LiveSuitability,
                 HasEdition = db.GameReleases.Any(r => r.GameId == g.Id && r.Id == g.ActiveReleaseId && r.NativeJson != null)
             }).ToArrayAsync(ct);
-        var workspaces = rows.Select(r => r.WorkspaceId).Distinct().ToArray();
-        var grants = await entitlements.GetManyAsync(workspaces, ct);
-        var seen = await makers.FindAsync(workspaces, viewer, ct);
-        var used = await usage.GetManyAsync(workspaces, ct);
-        return rows.Where(r => (r.HasEdition || !PublicationKinds.IsNative(r.Kind)) && seen.ContainsKey(r.WorkspaceId) && Admits(r.Id, r.Kind, r.WorkspaceId, r.LiveStory, r.LiveSuitability,
-            grants.GetValueOrDefault(r.WorkspaceId), used.GetValueOrDefault(r.WorkspaceId), viewer)).ToDictionary(r => r.Id, r => r.Kind);
+        var publishers = await PublishersAsync(rows.Select(r => r.WorkspaceId), viewer, ct);
+        return (rows.Where(r => (r.HasEdition || !PublicationKinds.IsNative(r.Kind)) && publishers.Seen.ContainsKey(r.WorkspaceId) &&
+            Admits(r.Id, r.Kind, r.WorkspaceId, r.LiveStory, r.LiveSuitability, publishers.Grants.GetValueOrDefault(r.WorkspaceId),
+                publishers.Used.GetValueOrDefault(r.WorkspaceId), viewer)).ToDictionary(r => r.Id, r => r.Kind), publishers);
+    }
+
+    /// <summary>What decides about the works of some workspaces, as it is now. Never kept for a later request.</summary>
+    /// <param name="Seen">Those whose profile the viewer sees.</param>
+    /// <param name="Used">What each delivered this month.</param>
+    private sealed record Publishers(IReadOnlyDictionary<string, PublishingEntitlement?> Grants,
+        IReadOnlyDictionary<string, Maker> Seen, IReadOnlyDictionary<string, long> Used)
+    {
+        public static readonly Publishers None = new(new Dictionary<string, PublishingEntitlement?>(),
+            new Dictionary<string, Maker>(), new Dictionary<string, long>());
+    }
+
+    private async Task<Publishers> PublishersAsync(IEnumerable<string> workspaces, string? viewer, CancellationToken ct)
+    {
+        var ids = workspaces.Distinct().ToArray();
+        return new(await entitlements.GetManyAsync(ids, ct), await makers.FindAsync(ids, viewer, ct), await usage.GetManyAsync(ids, ct));
     }
 
     public async Task<OpenTitle?> FindOpenAsync(Guid id, CancellationToken ct = default)
@@ -244,14 +271,12 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog, Sto
 
     /// <param name="paused">Also the works whose workspace has no downloads left this month.</param>
     /// <param name="team">The Team whose own works these are.</param>
+    /// <param name="publishers">What this request knows about their publishers already.</param>
     private async Task<List<WorkCard>> CardsAsync(Listing[] rows, string? subject, CancellationToken ct, bool paused = false,
-        WorkspaceMembership? team = null)
+        WorkspaceMembership? team = null, Publishers? publishers = null)
     {
         if (rows.Length == 0) return [];
-        var ids = rows.Select(r => r.Workspace).Distinct().ToArray();
-        var grants = await entitlements.GetManyAsync(ids, ct);
-        var seen = await makers.FindAsync(ids, subject, ct);
-        var used = await usage.GetManyAsync(ids, ct);
+        var (grants, seen, used) = publishers ?? await PublishersAsync(rows.Select(r => r.Workspace), subject, ct);
         var pictures = await media.ListLiveAsync(rows.Where(r => !PublicationKinds.IsNative(r.Kind)).Select(r => r.Id).ToArray(), ct);
         var result = new List<WorkCard>();
         foreach (var row in rows)

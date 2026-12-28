@@ -82,6 +82,8 @@ public sealed partial class ConnectorTools
         Guid[] gone = [.. (remove ?? []).Distinct()], first = [.. (order ?? []).Distinct()];
         if ((pictures ?? []).Select(change => change.Id).Concat(gone).Concat(first).Where(id => !items.ContainsKey(id)).ToArray() is [var odd, ..])
             throw new McpException($"The title has no picture {odd}. ayrport_title lists them.");
+        if ((pictures ?? []).Select(change => change.Id).Concat(gone).GroupBy(id => id).FirstOrDefault(same => same.Count() > 1) is { Key: var twice })
+            throw new McpException($"Send one change for picture {twice}, with all that changes.");
         if (first.Any(id => gone.Contains(id) || items[id].Kind == "logo"))
             throw new McpException("The order has gallery pictures only: no logo, and none that you remove.");
         var changes = (pictures ?? []).Select(change =>

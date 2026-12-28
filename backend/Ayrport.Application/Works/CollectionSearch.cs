@@ -115,10 +115,13 @@ public sealed class CollectionCards(IWorkCatalog works)
         CancellationToken ct)
     {
         if (collections.Count == 0) return [];
-        var kinds = await works.KindsAsync(collections.SelectMany(c => c.Entries.Select(e => e.Id)).Distinct().ToArray(), viewer, ct);
-        var looked = collections.ToDictionary(c => c.Id, c => Varied(c, kinds).Take(Candidates).ToArray());
-        var cards = await works.ResolveAsync(looked.Values.SelectMany(ids => ids).Distinct().ToArray(), viewer, ct);
-        return [.. collections.Select(c => Of(c, kinds, looked[c.Id], cards, viewer))];
+        Dictionary<Guid, Guid[]> looked = [];
+        var (kinds, cards) = await works.LookAsync(collections.SelectMany(c => c.Entries.Select(e => e.Id)).Distinct().ToArray(), kinds =>
+        {
+            looked = collections.ToDictionary(c => c.Id, c => Varied(c, kinds).Take(Candidates).ToArray());
+            return looked.Values.SelectMany(ids => ids);
+        }, viewer, ct);
+        return [.. collections.Select(c => Of(c, kinds, looked.GetValueOrDefault(c.Id, []), cards, viewer))];
     }
 
     private static CollectionCard Of(StoredCollection collection, IReadOnlyDictionary<Guid, string> kinds, Guid[] looked,

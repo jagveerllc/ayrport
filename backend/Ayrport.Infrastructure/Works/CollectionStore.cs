@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using Ayrport.Application.Access;
 using Ayrport.Application.Media;
+using Ayrport.Application.Publishing;
 using Ayrport.Application.Works;
 using Ayrport.Domain.Access;
 using Ayrport.Domain.Media;
@@ -52,7 +53,8 @@ public sealed class CollectionStore(AyrportDbContext db, ProfileDirectory people
         {
             var pattern = CatalogNames.Containing(word);
             var named = await db.Games.Where(g => g.IsPublished && g.Audience == GameAudience.Public && g.HiddenAt == null &&
-                    g.RetiredAt == null && EF.Functions.ILike(g.LiveNames, pattern, "\\"))
+                    g.RetiredAt == null && g.LiveSuitability == ContentRating.General && seen.Any(p => p.Id == g.WorkspaceId) &&
+                    EF.Functions.ILike(g.LiveNames, pattern, "\\"))
                 .OrderByDescending(g => g.FirstPublishedAt).Take(MaxNamed).Select(g => g.Id).ToArrayAsync(ct);
             found = found.Where(c => EF.Functions.ILike(c.Title, pattern, "\\") || EF.Functions.ILike(c.Introduction, pattern, "\\") ||
                 c.WorkIds.Any(id => named.Contains(id)) ||

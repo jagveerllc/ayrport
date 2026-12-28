@@ -132,7 +132,9 @@ public sealed class ReadCollectionCoverQueryHandler(ICollectionStore collections
             picture.Id != request.PictureId || picture.Renditions.FirstOrDefault(r => r.Name == request.Rendition) is not { } rendition)
             return MediaOutcome.NotFound;
         if (!storage.CanRead) return MediaOutcome.Unavailable;
-        var shared = found.Visibility == CollectionVisibility.Public && !found.Hidden;
+        // Somebody whose profile is hidden still sees their own public collection, and visitors don't.
+        var shared = found.Visibility == CollectionVisibility.Public &&
+            (request.Viewer is null || await collections.FindVisibleAsync(request.Id, null, cancellationToken) is not null);
         return MediaResult<MediaReadGrant>.Ok(new(picture.Id, rendition, shared, shared ? GameMediaAccess.PublicMaxAgeSeconds : 0));
     }
 }

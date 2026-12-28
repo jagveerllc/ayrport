@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.48.0 (2026-12-28)
+
+- **The Collections page holds more visitors.** A page asks Accounts once about the makers of its titles instead of twice, and visitors
+  without an account share an answer for 30 seconds. For them, a collection that was just published or withdrawn shows or goes that much later
+  ([the API](docs/catalog.md#the-same-from-the-api)).
+- Searching for a title no longer finds collections in which you can't see it: one with mature themes, or by somebody whose profile is hidden.
+- The Collections page never shows what the last person saw after they signed out, also when the new list can't be read. With reduced motion, the
+  pictures on a card stay where they are.
+- The cover of a public collection isn't kept in shared caches while its owner's profile is hidden.
+- For assistants: `ayrport_edit_artwork` refuses two changes for one picture. Before, the second undid the first.
+- A wrong cursor for Explore answers 400 instead of 500.
+
 ## 0.47.0 (2026-12-28)
 
 - **Collections are a place to explore.** They stand in a grid now, each with its cover, its color and a few of the titles inside, which

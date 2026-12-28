@@ -95,6 +95,11 @@ public sealed class ConnectorStudioTests : ConnectorWorkshop
         Assert.Contains("no picture", await RefusalAsync(mcp, "ayrport_edit_artwork", new { titleId, stateToken, remove = new[] { ids[0], Guid.NewGuid() } }));
         Assert.Contains("no picture", await RefusalAsync(mcp, "ayrport_edit_artwork", new { titleId, stateToken, remove = new[] { Guid.Empty } }));
         Assert.Contains("none that you remove", await RefusalAsync(mcp, "ayrport_edit_artwork", new { titleId, stateToken, remove = new[] { ids[0] }, order = new[] { ids[0] } }));
+        foreach (var (pictures, remove) in new (object[], Guid[])[]
+                 {
+                     ([new { id = ids[1], altText = "Second" }, new { id = ids[1], caption = "" }], []), ([new { id = ids[0], altText = "First" }], [ids[0]])
+                 })
+            Assert.Contains("one change for picture", await RefusalAsync(mcp, "ayrport_edit_artwork", new { titleId, stateToken, pictures, remove }));
         await RefusalAsync(mcp, "ayrport_edit_artwork", new { titleId, stateToken });
         Assert.Equal(["One", "Two", "Three"], Texts(await PicturesAsync(titleId)));
 

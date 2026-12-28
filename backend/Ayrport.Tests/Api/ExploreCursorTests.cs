@@ -63,7 +63,7 @@ public sealed class ExploreCursorTests
         Assert.Empty((await client.GetFromJsonAsync<ListPage<ExploreCard>>("/api/explore?kinds=track"))!.Items);
         Assert.Equal(5, offline.Queries.Count);
         foreach (var query in new[] { "kinds=unknown", "kinds=", "kinds=game,", "limit=0", "limit=21", "cursor=" + first.NextCursor[..32],
-            "sort=newest", "sort=", "hide=liked", "hide=seen," })
+            "cursor=" + ShuffleCursor.Start(1, DateTimeOffset.MinValue.AddDays(6)).Encode(), "sort=newest", "sort=", "hide=liked", "hide=seen," })
             Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/api/explore?" + query)).StatusCode);
     }
 

@@ -111,7 +111,9 @@ under `/api/bookmarks/collections`. To check up to 100 references that you keep 
 `/api/works/resolve` or `/api/collections/resolve`. What the caller can't open is left out.
 
 `GET /api/collections` returns up to 24 public collections in `items`, with a `nextCursor` as above. `total` counts what matches on
-all pages, and `colors` names the families of colors that would find something.
+all pages, and `colors` names the families of colors that would find something. Visitors without an account share the first
+page for 30 seconds, also one of a kind, a color or an order. A collection or work that was withdrawn can still be listed that long, but it
+opens for nobody.
 
 | Parameter | What it does |
 | --- | --- |
@@ -121,7 +123,7 @@ all pages, and `colors` names the families of colors that would find something.
 | `maker` | The collections of one [profile](contracts.md#people), by its `id` |
 | `following` | `true` for the people that the signed-in person follows |
 | `mine` | `true` for the signed-in person's own ones, also those that others can't see |
-| `sort` | `new` (the default), or `shuffle`: another order for each query, which its cursor continues |
+| `sort` | `new` (the default), or `shuffle`: another order each time, which its cursor continues |
 
 A card has the collection's `cover`, `color`, `maker`, the number of `works` that the caller can open, their `kinds`, and up to three
 of them with a picture in `peek`.

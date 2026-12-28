@@ -121,19 +121,21 @@ app-collection-card {
 .collection-peek > :nth-child(3) {
   --turn: 7deg;
 }
-.collection-card:is(:hover, :focus-within) .collection-peek > :first-child {
-  --x: -26cqi;
-  --y: -2cqi;
-  --turn: -12deg;
-}
-.collection-card:is(:hover, :focus-within) .collection-peek > :nth-child(2) {
-  --x: -13cqi;
-  --y: -6cqi;
-  --turn: -2deg;
-}
-.collection-card:is(:hover, :focus-within) .collection-peek > :nth-child(3) {
-  --y: -3cqi;
-  --turn: 9deg;
+@media (prefers-reduced-motion: no-preference) {
+  .collection-card:is(:hover, :focus-within) .collection-peek > :first-child {
+    --x: -26cqi;
+    --y: -2cqi;
+    --turn: -12deg;
+  }
+  .collection-card:is(:hover, :focus-within) .collection-peek > :nth-child(2) {
+    --x: -13cqi;
+    --y: -6cqi;
+    --turn: -2deg;
+  }
+  .collection-card:is(:hover, :focus-within) .collection-peek > :nth-child(3) {
+    --y: -3cqi;
+    --turn: 9deg;
+  }
 }
 /* On any picture, so in black. */
 .collection-card .round {

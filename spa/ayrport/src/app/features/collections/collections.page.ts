@@ -73,6 +73,8 @@ export class CollectionsPage {
       .filter(([key]) => this.found().includes(key) || key === this.color())
       .map(([key, color]) => ({ key, ...color }))
   );
+  /** Whose the list is. */
+  private reader = this.auth.userId();
   /** Goes up with every shuffle, so that all cards are dealt anew. */
   protected readonly deal = signal(0);
   /** A title that the person is about to put into one of their collections. */
@@ -128,8 +130,14 @@ export class CollectionsPage {
 
   private async load(): Promise<void> {
     const shuffled = this.shuffled();
-    // What shows stays until the next ones are there.
-    if ((await this.list.load({ keep: true })) && shuffled) this.deal.update((n) => n + 1);
+    // What shows stays until the next ones are there, but never what somebody else was shown.
+    const keep = this.auth.userId() === this.reader;
+    this.reader = this.auth.userId();
+    if (!keep) {
+      this.total.set(0);
+      this.found.set([]);
+    }
+    if ((await this.list.load({ keep })) && shuffled) this.deal.update((n) => n + 1);
   }
 
   private async read(cursor?: string): Promise<CollectionPage> {

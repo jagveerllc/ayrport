@@ -67,6 +67,10 @@ public sealed record WorkSearch(string? Kind, IReadOnlyList<string> Words, strin
 /// <summary>A title that anyone with its link may open. <paramref name="Listed"/> says whether it is public too.</summary>
 public sealed record OpenTitle(WorkCard Card, bool Listed);
 
+/// <param name="Kinds">Of every work that was looked at and can be shown.</param>
+/// <param name="Cards">Of the chosen ones, without what they cost.</param>
+public sealed record WorkLook(IReadOnlyDictionary<Guid, string> Kinds, IReadOnlyDictionary<Guid, WorkCard> Cards);
+
 /// <summary>
 /// Works that <paramref name="viewer"/> may open now or could buy: the public ones, or a Team's own. A collection or a bookmark is an ordering of works,
 /// never access to them, so both resolve their works here each time.
@@ -81,6 +85,13 @@ public interface IWorkCatalog
 
     /// <summary>The kinds of those works that <see cref="ResolveAsync"/> would show, without their cards.</summary>
     Task<IReadOnlyDictionary<Guid, string>> KindsAsync(IReadOnlyCollection<Guid> ids, string? viewer, CancellationToken ct = default);
+
+    /// <summary>
+    /// The kinds of the works that can be shown, and the cards of those that <paramref name="choose"/> picks from them. What
+    /// their publishers may do is asked once for both.
+    /// </summary>
+    Task<WorkLook> LookAsync(IReadOnlyCollection<Guid> ids, Func<IReadOnlyDictionary<Guid, string>, IEnumerable<Guid>> choose,
+        string? viewer, CancellationToken ct = default);
 
     /// <summary>
     /// A public or unlisted work as everyone sees it, or null. Also while its workspace has no traffic left this month: play pauses then,

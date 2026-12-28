@@ -113,6 +113,25 @@ describe('CollectionsPage', () => {
     expect(element.contains(first)).toBe(false);
   });
 
+  it('never shows what somebody else was shown, also when the next list can’t be read', async () => {
+    const auth = new StubAuthProvider().signIn();
+    const { element, http, settle, answer } = await open('/collections?mine=true', auth);
+    http.expectOne('/api/bookmarks/collections').flush([]);
+    await answer([], { items: [testCard('1', { mine: true })] });
+    expect(names(element)).toEqual(['Collection 1']);
+    expect(element.querySelectorAll('.color-row a')).toHaveLength(2);
+    await auth.logout();
+    await settle();
+    expect(names(element)).toEqual([]);
+    http
+      .expectOne((r) => r.url === '/api/collections')
+      .flush(null, { status: 503, statusText: 'Unavailable' });
+    await settle();
+    expect(names(element)).toEqual([]);
+    expect(element.querySelectorAll('.color-row a')).toHaveLength(0);
+    expect(element.textContent).not.toContain('1 collection');
+  });
+
   it('leads to the person’s own collections with a title to add', async () => {
     const { element, http, settle, answer, link } = await open(
       '/collections?mine=true&add=w-1',

@@ -91,7 +91,8 @@ scenarios on every push to `main`: run them before one that changes behaviour, a
 - A game never gets the person's token or another game's data. The bridge checks exact origin, frame, nonce, method and
   payload, and makes every API call itself. Tickets are one-use; cookies are host-only; only the app may frame a game.
 - Access is rechecked on every request: audience, moderation, an active publishing right (its end is exclusive). When
-  Accounts can't answer, refuse.
+  Accounts can't answer, refuse. Only the first page of public collections and the sitemap are shared for a while
+  (docs/contracts.md), and only with questions of a few exact values: a kept answer has nothing of one person's in it.
 
 ## Don'ts
 

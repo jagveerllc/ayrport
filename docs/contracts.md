@@ -44,7 +44,10 @@ Common tasks: [make requests with an API key](#api-keys) · [find a route](#api-
   publishing right never republishes games by itself. The one bounded reuse of a check is a live
   game-services socket: a successful access and room check covers it for at most 5 seconds
   (`GameRealtimeRelay.MembershipRecheck`), so a lost right, a removal or a hidden title ends it at
-  its first event no more than 5 seconds after the change. Every HTTP request is still checked.
+  its first event no more than 5 seconds after the change. Every HTTP request is still checked. Two lists
+  of what is public may be older: visitors without an account share the first page of
+  [collections](catalog.md#the-same-from-the-api) for 30 seconds, and everybody the sitemap for ten minutes. What they link to is checked
+  when it is opened.
 - The app keeps its OIDC token in its own origin and sends it only to `/api` there. A game runs in
   a sandboxed iframe on its own origin, with its own CSP and permissions headers, no app token and
   a host-only [game cookie](#game-host-and-bridge). A state-changing `/api` request a browser marks

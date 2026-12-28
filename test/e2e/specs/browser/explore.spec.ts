@@ -765,8 +765,11 @@ test('poster fallback never runs a second game or blocks rapid navigation', asyn
   await page.goto('/explore');
   const frame = page.getByTestId('gamelet-frame');
   await expect(frame).toBeVisible();
-  await page.getByTestId('explore-next').press('Enter');
-  await page.keyboard.press('PageDown');
+  // At once: a key that comes just as the next game takes the keyboard focus can reach neither of them.
+  await page.getByTestId('explore-next').evaluate((next: HTMLElement) => {
+    next.click();
+    next.dispatchEvent(new KeyboardEvent('keydown', { key: 'PageDown', bubbles: true }));
+  });
   await expect(frame).toHaveAttribute('title', 'Go for gold');
   await expect(page.locator('iframe:not([hidden])')).toHaveCount(1);
   await page.keyboard.press('PageUp');

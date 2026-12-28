@@ -51,6 +51,9 @@ public sealed class TestAccounts : IWorkspaceDirectory, IWorkspaceEntitlements, 
     /// <summary>Who bought what there.</summary>
     public ConcurrentDictionary<(string Resource, string Subject), DateTimeOffset> Purchases { get; } = [];
 
+    /// <summary>How often somebody asked what a workspace may publish.</summary>
+    public int PublishingQuestions { get; private set; }
+
     private readonly Lock gate = new();
     private readonly List<Workspace> workspaces = [];
 
@@ -131,7 +134,10 @@ public sealed class TestAccounts : IWorkspaceDirectory, IWorkspaceEntitlements, 
     Task<PublishingEntitlement?> IWorkspaceEntitlements.GetAsync(string workspaceId, CancellationToken cancellationToken)
     {
         lock (gate)
+        {
+            PublishingQuestions++;
             return Task.FromResult(Known(workspaceId)?.Publishing);
+        }
     }
 
     Task<WorkspaceMembership?> IWorkspaceMemberships.GetAsync(string workspaceId, string subject,

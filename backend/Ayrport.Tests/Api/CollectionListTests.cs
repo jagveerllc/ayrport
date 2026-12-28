@@ -1,11 +1,13 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Ayrport.Application.Publishing;
 using Ayrport.Application.Works;
 using Ayrport.Domain.Access;
 using Ayrport.Infrastructure.Database;
 using Ayrport.Tests.TestSupport;
 using Jagveer.Platform.Contracts.Accounts;
+using Jagveer.Platform.Runtime.Profiles;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 
@@ -124,6 +126,15 @@ public sealed class CollectionListTests
         await TeamPeople.AssertProblemAsync(await ada.PutAsJsonAsync($"/api/collections/{Guid.NewGuid()}",
             new { title = "Red", visibility = "private", color = "red", revision = 0, items = Array.Empty<object>() }),
             HttpStatusCode.BadRequest, "invalid-request");
+
+        // A title that the card leaves out doesn't lead to a collection either.
+        await db.Games.Where(g => g.Id == waves).ExecuteUpdateAsync(set => set.SetProperty(g => g.LiveSuitability, ContentRating.Mature));
+        Assert.Empty(Ids(await ReadAsync(guest, "?q=waves")));
+        await db.Games.Where(g => g.Id == waves).ExecuteUpdateAsync(set => set.SetProperty(g => g.LiveSuitability, ContentRating.General));
+        await db.Set<Profile>().Where(p => p.Id == workspace).ExecuteUpdateAsync(set => set.SetProperty(p => p.Hidden, true));
+        Assert.Empty(Ids(await ReadAsync(guest, "?q=waves")));
+        await db.Set<Profile>().Where(p => p.Id == workspace).ExecuteUpdateAsync(set => set.SetProperty(p => p.Hidden, false));
+        Assert.Equal([coast], Ids(await ReadAsync(guest, "?q=waves")));
 
         // A work that is taken away counts no more, and neither does its picture.
         await db.Games.Where(g => g.Id == waves).ExecuteUpdateAsync(set => set.SetProperty(g => g.IsPublished, false));
