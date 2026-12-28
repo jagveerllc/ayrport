@@ -44,6 +44,43 @@ public sealed class CrossSiteRequestGuardTests
     }
 
     [Fact]
+    public async Task Only_the_installations_website_passes_on_a_choice_about_analytics()
+    {
+        var settings = AyrportApiFactory.Production(new()
+        {
+            ["App:PublicUrl"] = "https://app.example.com",
+            ["Analytics:Enabled"] = "true",
+            ["Analytics:Website"] = "https://example.com",
+            ["Analytics:MeasurementId"] = "G-ABC12345XY",
+            ["Analytics:ApiSecret"] = new string('t', 22)
+        });
+        await using var factory = new AyrportApiFactory(settings, "Production");
+        using var client = factory.CreateClient();
+        client.BaseAddress = new Uri("https://app.example.com");
+        client.DefaultRequestHeaders.Add("Sec-Fetch-Site", "same-site");
+        client.DefaultRequestHeaders.Add("Sec-Fetch-Mode", "cors");
+        client.DefaultRequestHeaders.Add("Origin", "https://play.games.example.com");
+        const string path = "/api/measurement/consent";
+        await AssertRefusedAsync(await client.PostAsync(path, null));
+        client.DefaultRequestHeaders.Remove("Origin");
+        client.DefaultRequestHeaders.Add("Origin", "https://example.com");
+        await AssertRefusedAsync(await client.PostAsync($"/api/games/{Guid.NewGuid()}/launch", null));
+        long expiry = DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 900;
+        var response = await client.PostAsync(path, new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["consent"] = $"v1.yes.{expiry}",
+            ["context"] = $"v1.G-ABC12345XY.123.456.789.{expiry}"
+        }));
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal("https://example.com", Assert.Single(response.Headers.GetValues("Access-Control-Allow-Origin")));
+        Assert.Equal(2, response.Headers.GetValues("Set-Cookie").Count());
+        Assert.All(response.Headers.GetValues("Set-Cookie"), value => Assert.DoesNotContain("domain=", value));
+        var revoked = await client.PostAsync(path, null);
+        Assert.Equal(HttpStatusCode.NoContent, revoked.StatusCode);
+        Assert.Equal(3, revoked.Headers.GetValues("Set-Cookie").Count());
+    }
+
+    [Fact]
     public async Task Every_unsafe_method_and_an_upload_form_are_guarded()
     {
         await using var factory = Factory();

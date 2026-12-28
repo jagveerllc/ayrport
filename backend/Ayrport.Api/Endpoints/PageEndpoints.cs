@@ -36,8 +36,17 @@ public static class PageEndpoints
     {
         var name = app.Services.GetRequiredService<InstanceConfiguration>().Instance.Name ?? "Ayrport";
         var pages = app.MapGroup("/api/pages").LimitPages();
-        pages.MapGet("/titles/{id:guid}", async (Guid id, HttpContext http, IMediator mediator, CancellationToken ct) =>
-            Head(http, await mediator.Send(new GetTitleHeadQuery(id), ct), name));
+        pages.MapGet("/titles/{id:guid}", async (Guid id, HttpContext http, AppInstance site, IMediator mediator, CancellationToken ct) =>
+            Head(http, await mediator.Send(new GetTitleHeadQuery(id), ct), name, site));
+        pages.MapGet("/titles/{id:guid}/preview", async (Guid id, HttpContext http, AppInstance site, IMediator mediator, CancellationToken ct) =>
+        {
+            var preview = await mediator.Send(new GetTitlePreviewQuery(id), ct);
+            if (preview is null) return ApiProblems.NotFound();
+            http.Response.Headers.ContentSecurityPolicy = "default-src 'none'; sandbox";
+            http.Response.Headers.CacheControl = "no-store";
+            http.Response.Headers["X-Robots-Tag"] = "noindex";
+            return Results.Text(PublicTitleHtml.Body(preview, site), "text/html", Encoding.UTF8);
+        });
         pages.MapGet("/collections/{id:guid}", async (Guid id, HttpContext http, IMediator mediator,
             CancellationToken ct) => Head(http, await mediator.Send(new GetCollectionHeadQuery(id), ct), name));
         pages.MapGet("/jams/{id:guid}", async (Guid id, HttpContext http, IMediator mediator, CancellationToken ct) =>
@@ -60,13 +69,15 @@ public static class PageEndpoints
             .CacheOutput(policy => policy.Expire(TimeSpan.FromMinutes(10)).SetVaryByQuery([]).SetVaryByHost(false)).LimitPages();
     }
 
-    private static IResult Head(HttpContext http, PageHead? head, string app)
+    private static IResult Head(HttpContext http, PageHead? head, string app, AppInstance? site = null)
     {
         if (head is null) return ApiProblems.NotFound();
         // Elements for another page, never a page of their own.
         http.Response.Headers.ContentSecurityPolicy = "default-src 'none'; sandbox";
         http.Response.Headers.CacheControl = "no-store";
-        return Results.Text(head.Page.HeadTags(app) + (head.Listed ? "" : "<meta name=\"robots\" content=\"noindex\">\n"),
+        var data = head is { Listed: true, Title: { } title } && site is not null
+            ? PublicTitleHtml.StructuredData(title, site) : "";
+        return Results.Text(head.Page.HeadTags(app) + data + (head.Listed ? "" : "<meta name=\"robots\" content=\"noindex\">\n"),
             "text/html", Encoding.UTF8);
     }
 }

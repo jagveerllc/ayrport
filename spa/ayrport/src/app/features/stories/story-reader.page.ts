@@ -28,6 +28,7 @@ import { STORY_SPEED, STORY_SPEEDS } from '@/core/preferences';
 import type { GameLifecycle, LaunchResponse } from '@/core/player-bridge';
 import { Dialog } from '@jagveerllc/platform/ui';
 import { inlineErrors } from '@jagveerllc/platform/http';
+import { BrowserActions } from '@jagveerllc/platform/measurement';
 import { ConfirmDialogComponent } from '@jagveerllc/platform/ui';
 import { DiscussionComponent } from '../discussion/discussion';
 import { ContentNoticeComponent } from '../games/content-notice';
@@ -179,6 +180,7 @@ export class StoryReaderPage implements OnDestroy {
     decide: (choice: 'resume' | 'try' | 'back') => void;
   } | null>(null);
   protected readonly replacePlace = signal<((accept: boolean) => void) | null>(null);
+  private readonly browserActions = inject(BrowserActions);
   protected readonly auth = inject(AuthService);
   private readonly title = inject(PageTitle);
   private readonly http = inject(HttpClient);
@@ -314,6 +316,8 @@ export class StoryReaderPage implements OnDestroy {
   protected loaded() {
     if (!this.session.bridge || this.frame.nativeElement.contentDocument?.URL === 'about:blank')
       return;
+    if (!this.ready() && !this.preview() && !this.query().has('excerpt'))
+      this.browserActions.count('story_opened');
     this.ready.set(true);
   }
   private stop() {

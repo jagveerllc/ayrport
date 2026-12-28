@@ -1050,3 +1050,15 @@ same player and a live, redeemed, non-preview session that was served the full, 
 must still be active and validated, and the public game's published gamelet must still match its
 declaration. Ineligible launches or challenges return 404. Reporting a win does not consume
 delivery quota or start another play.
+
+### Public title previews
+
+A listed title’s canonical URL stays the same when its name changes. Links of the form
+`/games/foldwright--{id}` redirect to `/games/{id}` with HTTP 308, preserving the query. The same alias
+works for stories, music, graphics and poetry. Only the original address belongs in the public sitemap.
+
+The public head includes JSON-LD for the medium. Before the app mounts, nginx can also include
+`GET /api/pages/titles/{id}/preview`. This returns static HTML for a listed title, with a description,
+available cover, controls and public screenshots for games, and links to other public titles. It never
+launches the game. The app replaces this HTML on startup. A failed preview leaves the app shell intact.
+Unlisted, private and restricted titles never get this preview, even for their publisher.

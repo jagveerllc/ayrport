@@ -9,7 +9,7 @@ namespace Ayrport.Application.Works;
 
 /// <summary>A page that people without an account can open, as link previews and search engines read it.</summary>
 /// <param name="Listed">False for an unlisted title or collection: anyone with its link may open it, but no search may find it.</param>
-public sealed record PageHead(PublicPage Page, bool Listed = true);
+public sealed record PageHead(PublicPage Page, bool Listed = true, WorkCard? Title = null);
 
 /// <summary>A public work's address and when it last got a new release.</summary>
 public sealed record WorkPage(Guid Id, string Kind, DateTimeOffset UpdatedAt);
@@ -32,7 +32,7 @@ public sealed class GetTitleHeadQueryHandler(IWorkCatalog works, AppInstance app
         {
             Image = PageAddresses.Picture(app, work), ImageText = work.Alt,
             PublishedAt = written ? work.PublishedAt : null
-        }, listed);
+        }, listed, listed ? work : null);
     }
 }
 

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.50.0 (2026-12-29)
+
+- **Search engines can read a listed title's page.** It has the title, description, cover, controls and screenshots before the app starts,
+  and structured data for its kind. Unlisted, private and restricted titles stay out ([how](docs/contracts.md#public-title-previews)).
+- **A link can say what it leads to**: `/games/foldwright--<id>` goes to `/games/<id>`, for stories, music, graphics and poetry too.
+  Renaming a title breaks no link.
+- **An installation with a website of its own can count a few actions with Google Analytics**, for people who accepted it there. It is off
+  by default, and then nothing goes to Google. The actions are a game that starts, a finished gamelet, an opened story, music that plays, a
+  copied link and a publication. The app never loads a script of Google's, and API keys and assistants never count ([the
+  settings](docs/shared-settings.md#google-analytics)).
+- Search engines leave the app's other pages out, except public collections and profiles. There are icons in 48 and 96 pixels too.
+- The shared packages are 0.1.6.
+
 ## 0.49.0 (2026-12-28)
 
 - **A workspace without a download limit can still be protected from a single visitor.** `RateLimits:VisitorDownloadsMb` (chart

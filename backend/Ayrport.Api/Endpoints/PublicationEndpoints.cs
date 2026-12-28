@@ -1,3 +1,4 @@
+using Jagveer.Platform.Runtime.Measurement;
 using System.Text.Json.Serialization;
 using Jagveer.Platform.Runtime.SignIn;
 using MediatR;
@@ -48,7 +49,7 @@ public static class PublicationEndpoints
         studio.MapPut("/{gameId:guid}/publication", async (string workspaceId, Guid gameId,
             SetPublicationBody? body, HttpContext http, IMediator mediator, CancellationToken ct) =>
             StudioProblems.Answer(await mediator.Send(new SetPublicationCommand(http.User.Subject(), workspaceId, gameId,
-                body?.Published, Target: body?.Expected, RequireTarget: http.User.IsKey()), ct)))
+                body?.Published, Target: body?.Expected, RequireTarget: http.User.IsKey()), ct))).MeasureOnSuccess("publication_completed", (answer, _) => answer is StudioGameView { IsPublished: true })
             .AllowKeys(AgentScopes.Publish).LimitTitleChanges();
 
         studio.MapPost("/return", async (string workspaceId, HttpContext http, ISender sender, CancellationToken ct) =>

@@ -37,6 +37,11 @@ public sealed class PublicPagesPostgresTests
         Assert.Contains($"<meta property=\"og:image\" content=\"{App}/api/games/{game}/media/{cover}/w640\">", head);
         Assert.Contains("<meta property=\"og:image:alt\" content=\"A boat\">", head);
         Assert.DoesNotContain("noindex", head);
+        Assert.Contains("application/ld+json", head);
+        Assert.Contains("VideoGame", head);
+        var preview = await guest.GetStringAsync($"/api/pages/titles/{game}/preview");
+        Assert.Contains("<h1 dir=\"auto\">Waves &amp; &lt;Wind&gt;</h1>", preview);
+        Assert.DoesNotContain("Ours", preview);
 
         await db.Games.Where(g => g.Id == story).ExecuteUpdateAsync(s => s.SetProperty(g => g.FirstPublishedAt, g => g.CreatedAt));
         var written = await guest.GetStringAsync($"/api/pages/titles/{story}");
@@ -44,7 +49,10 @@ public sealed class PublicPagesPostgresTests
         Assert.Contains("<meta property=\"og:type\" content=\"article\">", written);
 
         foreach (var id in new[] { mature, team, Guid.NewGuid() })
+        {
             Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync($"/api/pages/titles/{id}")).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync($"/api/pages/titles/{id}/preview")).StatusCode);
+        }
         // Not even to someone who may open it: other sites would show it to everybody.
         using var member = people.As("curator");
         Assert.Equal(HttpStatusCode.NotFound, (await member.GetAsync($"/api/pages/titles/{team}")).StatusCode);
@@ -112,6 +120,8 @@ public sealed class PublicPagesPostgresTests
         var head = await guest.GetStringAsync($"/api/pages/titles/{game}");
         Assert.Contains("<title>Playtest · Ayrport</title>", head);
         Assert.Contains("<meta name=\"robots\" content=\"noindex\">", head);
+        Assert.DoesNotContain("application/ld+json", head);
+        Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync($"/api/pages/titles/{game}/preview")).StatusCode);
 
         Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync($"/api/pages/titles/{game}/card")).StatusCode);
         foreach (var list in new[] { "/api/games", "/api/works", "/sitemap.xml" })

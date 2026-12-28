@@ -1,3 +1,4 @@
+using Jagveer.Platform.Runtime.Measurement;
 using Ayrport.Api.Auth;
 using Ayrport.Api.Delivery;
 using Ayrport.Api.Middleware;
@@ -27,10 +28,10 @@ public static class GameletLaunchEndpoints
                 IssueAsync(gameId, gameletId, body, http, delivery, sender, true, ct))
             .AllowKeys(AgentScopes.Read).LimitGameletLaunches().WithMetadata(new RequestSizeLimitAttribute(2048));
         app.MapGet(Base + "/progress", ProgressAsync).RequireAuthorization().LimitPlayerData();
-        app.MapPost(Base + "/{gameletId:guid}/launches/{launchId:guid}/complete", CompleteAsync)
+        app.MapPost(Base + "/{gameletId:guid}/launches/{launchId:guid}/complete", CompleteAsync).MeasureOnSuccess("gamelet_completed")
             .RequireAuthorization().LimitPlayerData().WithMetadata(new RequestSizeLimitAttribute(1024));
 
-        app.MapPost("/api/games/{gameId:guid}/launches/{launchId:guid}/gamelets/{slug}/complete", CompleteInGameAsync)
+        app.MapPost("/api/games/{gameId:guid}/launches/{launchId:guid}/gamelets/{slug}/complete", CompleteInGameAsync).MeasureOnSuccess("gamelet_completed")
             .RequireAuthorization().LimitPlayerData().WithMetadata(new RequestSizeLimitAttribute(1024));
         app.MapGet("/__gamelet", Bootstrap).OnGameHosts();
         app.MapPost("/__gamelet/session", RedeemAsync).OnGameHosts().LimitGameSessions()

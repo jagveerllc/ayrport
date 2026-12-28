@@ -628,3 +628,19 @@ html[data-explore-slide='down']::view-transition-new(explore-deck) {
     transform: translateY(-100%);
   }
 }
+
+/* Angular replaces this anonymous public preview when it mounts the title page. */
+.public-title-preview {
+  margin: 2rem auto;
+  max-width: 44rem;
+  padding-inline: 1rem;
+  overflow-wrap: anywhere;
+}
+.public-title-preview img {
+  max-width: 100%;
+  margin-block: 1rem;
+  border-radius: 0.75rem;
+}
+.public-title-preview + .instance-loading {
+  display: none;
+}

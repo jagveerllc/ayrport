@@ -20,6 +20,7 @@ using Jagveer.Platform.Runtime.Email;
 using Jagveer.Platform.Runtime.Handlers;
 using Jagveer.Platform.Runtime.Hosting;
 using Jagveer.Platform.Runtime.Keys;
+using Jagveer.Platform.Runtime.Measurement;
 using Jagveer.Platform.Runtime.Problems;
 using Jagveer.Platform.Runtime.Profiles;
 using Jagveer.Platform.Runtime.RateLimits;
@@ -105,6 +106,7 @@ try
         app.MapReports();
         app.MapProfiles();
         app.MapSettings();
+        app.MapBrowserActions("game_started", "story_opened", "music_played", "title_shared");
         app.MapAyrportMcp();
         app.MapAyrportEndpoints();
     }

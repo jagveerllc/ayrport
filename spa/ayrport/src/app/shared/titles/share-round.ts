@@ -1,4 +1,5 @@
 import { Component, inject, input } from '@angular/core';
+import { BrowserActions } from '@jagveerllc/platform/measurement';
 import { LinkSharing, ToastService } from '@jagveerllc/platform/ui';
 import { Icon } from '../components/icon';
 
@@ -15,6 +16,7 @@ import { Icon } from '../components/icon';
   `,
 })
 export class ShareRound {
+  private readonly browserActions = inject(BrowserActions);
   private readonly sharing = inject(LinkSharing);
   private readonly toast = inject(ToastService);
   /** What is shared, for the share sheet. */
@@ -25,6 +27,9 @@ export class ShareRound {
 
   protected async share(): Promise<void> {
     const shared = await this.sharing.share({ title: this.title(), url: this.url() });
-    if (shared === 'copied') this.toast.success($localize`Link copied`);
+    if (shared === 'copied') {
+      this.browserActions.count('title_shared');
+      this.toast.success($localize`Link copied`);
+    }
   }
 }

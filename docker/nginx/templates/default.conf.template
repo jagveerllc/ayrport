@@ -37,6 +37,13 @@ map $request_uri $page_head {
     default "";
 }
 
+# Only a title detail page gets the public body. Play, read, Explore and private
+# routes must not issue another request. The SSI subrequest carries no cookies.
+map $request_uri $title_preview {
+    "~^/(?:games|stories|poetry|graphics|images|music)/(?<preview_title>[0-9a-f-]{36})/?(?:\?.*)?$" titles/$preview_title/preview;
+    default "";
+}
+
 # The edge preserves Host (including its port) and overwrites X-Forwarded-Proto.
 # Ignore forwarded host headers and reject ambiguous scheme lists.
 map $http_x_forwarded_proto $ayrport_forwarded_proto {
@@ -172,6 +179,12 @@ server {
         try_files $uri =404;
         add_header Cache-Control "public, max-age=604800";
         include /etc/nginx/snippets/security-headers.conf;
+    }
+
+    # Human-readable links contain the stable ID. Renaming a work never breaks a link.
+    # Redirect before loading the app. Only the original canonical URL is in the sitemap.
+    location ~ "^/(?<medium>games|stories|poetry|graphics|music)/[a-z0-9][a-z0-9-]{0,119}--(?<work_id>[0-9a-f-]{36})/?$" {
+        return 308 /$medium/$work_id$is_args$args;
     }
 
     include /etc/nginx/snippets/page-head.conf;

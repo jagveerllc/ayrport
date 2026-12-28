@@ -1,6 +1,7 @@
 using Ayrport.Api.Delivery;
 using Jagveer.Platform.Contracts.Problems;
 using Jagveer.Platform.Runtime.Accounts;
+using Jagveer.Platform.Runtime.Measurement;
 using Microsoft.AspNetCore.Cors.Infrastructure;
 
 namespace Ayrport.Api.Middleware;
@@ -35,6 +36,8 @@ public static class CrossSiteRequestGuard
             if (!HttpMethods.IsGet(request.Method) && !HttpMethods.IsHead(request.Method) &&
                 !HttpMethods.IsOptions(request.Method) && !HttpMethods.IsTrace(request.Method) &&
                 request.Path.StartsWithSegments("/api") && context.GetEndpoint()?.Metadata.GetMetadata<ICorsMetadata>() is null &&
+                // The website passes on what a person chose there. The origins of games can't.
+                !context.IsWebsiteChoice() &&
                 IsRefused(request, trusted.Value))
             {
                 throw new ProblemException("cross-site-request", StatusCodes.Status403Forbidden,

@@ -13,6 +13,7 @@ import { NavigationEnd, NavigationStart, Router, RouterLink } from '@angular/rou
 import { firstValueFrom, Subscription } from 'rxjs';
 import { AuthService } from '@jagveerllc/platform/auth';
 import { inlineErrors } from '@jagveerllc/platform/http';
+import { BrowserActions } from '@jagveerllc/platform/measurement';
 import { Instance } from '@/core/instance';
 import { kindName } from '@/core/kinds';
 import { Icon } from '@/shared/components/icon';
@@ -22,6 +23,7 @@ import { ArtImage, duration, workPath, type Work } from './works';
 @Injectable({ providedIn: 'root' })
 export class Player {
   private readonly http = inject(HttpClient);
+  private readonly browserActions = inject(BrowserActions);
   private readonly auth = inject(AuthService);
   private audio?: HTMLAudioElement;
   private objectUrl = '';
@@ -99,6 +101,10 @@ export class Player {
     this.queue.update((q) => q.filter((w) => w.id !== work.id));
     const audio = (this.audio = new Audio());
     audio.preload = 'none';
+    audio.onplaying = () => {
+      if (this.audio === audio && work.kind === 'track') this.browserActions.count('music_played');
+      audio.onplaying = null;
+    };
     audio.onplay = () => {
       if (this.audio === audio) {
         this.playing.set(true);

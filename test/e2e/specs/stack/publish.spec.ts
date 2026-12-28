@@ -104,9 +104,20 @@ test('a link to the public game shows what it is, and search engines find it', a
   expect(page).toContain(`<title>${title} · Ayrport</title>`);
   expect(page).toContain(`<link rel="canonical" href="${APP}/games/${gameId}">`);
   expect(page).toContain('<meta property="og:description"');
+  expect(page).toContain('<script type="application/ld+json">');
+  expect(page).toContain('<main class="public-title-preview">');
+  expect(page).toContain(`<h1 dir="auto">${title}</h1>`);
+  const alias = await request.get(`${APP}/games/rocket-run--${gameId}?utm_source=guide`, { maxRedirects: 0 });
+  expect(alias.status()).toBe(308);
+  expect(new URL(alias.headers()['location']!, APP).href).toBe(`${APP}/games/${gameId}?utm_source=guide`);
+  expect(page).not.toContain('content="noindex');
   // The app's own head is for every other page, a title that isn't public included.
-  for (const path of ['/', '/games', `/games/${crypto.randomUUID()}`])
-    expect(await (await request.get(APP + path)).text()).toContain('<title>Games, stories and pictures · Ayrport</title>');
+  for (const path of ['/', '/games', `/games/${crypto.randomUUID()}`]) {
+    const fallback = await (await request.get(APP + path)).text();
+    expect(fallback).toContain('<title>Games, stories and music in your browser | Ayrport</title>');
+    expect(fallback).toContain('content="noindex, follow"');
+    expect(fallback).not.toContain('<main class="public-title-preview">');
+  }
   expect(await (await request.get(`${APP}/robots.txt`)).text()).toContain(`Sitemap: ${APP}/sitemap.xml`);
   expect((await request.get(`${APP}/sitemap.xml`)).headers()['content-type']).toContain('application/xml');
 });

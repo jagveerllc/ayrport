@@ -11,6 +11,7 @@ import {
   untracked,
 } from '@angular/core';
 import { inlineErrors } from '@jagveerllc/platform/http';
+import { BrowserActions } from '@jagveerllc/platform/measurement';
 import { Instance } from '@/core/instance';
 import { Icon } from '@/shared/components/icon';
 import { MediaSrcDirective } from '../games/game-media';
@@ -147,6 +148,7 @@ export class TrackFrame {
 
   protected readonly document = inject(DOCUMENT);
   private readonly http = inject(HttpClient);
+  private readonly browserActions = inject(BrowserActions);
   private readonly player = inject(Player);
   private readonly publicAccess = inject(Instance).publicAccess;
   protected readonly hidden = signal(this.document.hidden);
@@ -212,7 +214,10 @@ export class TrackFrame {
   /** Loads the sound. Returns what stops it. */
   private open(url: string): () => void {
     const audio = new Audio();
+    let started = false;
     audio.onplaying = () => {
+      if (!started) this.browserActions.count('music_played');
+      started = true;
       this.blocked.set(false);
       this.playing.set(true);
       this.stateChange.emit('started');

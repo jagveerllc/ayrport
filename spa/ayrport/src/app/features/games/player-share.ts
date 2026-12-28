@@ -1,4 +1,5 @@
 import { Component, computed, inject, input, signal } from '@angular/core';
+import { BrowserActions } from '@jagveerllc/platform/measurement';
 import { LinkSharing } from '@jagveerllc/platform/ui';
 
 /** Shares the link of the game that is being played. On a phone it is only an icon. */
@@ -36,6 +37,7 @@ import { LinkSharing } from '@jagveerllc/platform/ui';
   `,
 })
 export class PlayerShare {
+  private readonly browserActions = inject(BrowserActions);
   private readonly sharing = inject(LinkSharing);
   readonly game = input.required<{ id: string; title: string }>();
   protected readonly copied = signal(false);
@@ -46,6 +48,7 @@ export class PlayerShare {
   protected async share(): Promise<void> {
     const { id, title } = this.game();
     if ((await this.sharing.share({ title, url: '/games/' + id })) !== 'copied') return;
+    this.browserActions.count('title_shared');
     this.copied.set(true);
     setTimeout(() => this.copied.set(false), 2000);
   }

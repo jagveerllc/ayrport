@@ -24,6 +24,7 @@ import { DiscussionComponent } from '@/features/discussion/discussion';
 import { ConfirmDialogComponent, Dialog, ToastService } from '@jagveerllc/platform/ui';
 import { inlineErrors } from '@jagveerllc/platform/http';
 import { AuthService } from '@jagveerllc/platform/auth';
+import { BrowserActions } from '@jagveerllc/platform/measurement';
 import { AUTOSAVE, AutosaveStore } from '@/core/autosave-store';
 import { ROOM } from '@/core/game-services-bridge';
 import { Icon } from '@/shared/components/icon';
@@ -417,6 +418,7 @@ export class PlayPage implements OnInit, OnDestroy {
     : null;
   private readonly document = inject(DOCUMENT);
   private readonly injector = inject(Injector);
+  private readonly browserActions = inject(BrowserActions);
   protected readonly auth = inject(AuthService);
   private readonly title = inject(PageTitle);
   protected readonly game = signal<GameCard | null>(null);
@@ -668,6 +670,7 @@ export class PlayPage implements OnInit, OnDestroy {
       this.frame?.nativeElement.contentDocument?.URL === 'about:blank'
     )
       return;
+    if (!this.ready() && !this.preview) this.browserActions.count('game_started');
     this.ready.set(true);
     this.loading.set(false);
     // Browsers ignore focus() while the frame is still visibility:hidden.
