@@ -526,6 +526,12 @@ and the routes below. Relative paths start at `/api/workspaces/{id}` for the sel
 | `ayrport.write` | `POST games/{gameId}/gamelets` and `POST games/{gameId}/gamelets/{gameletId}/revisions` |
 | `ayrport.write` and `ayrport.publish` | `PUT games/{gameId}/gamelets/{gameletId}/publication` |
 | `ayrport.publish` | `PUT games/{gameId}/active-release` and `PUT games/{gameId}/publication` |
+| `ayrport.read` | `GET /api/collections` and `GET /api/collections/{id}`, with a key of a Personal workspace |
+| `ayrport.write` | `PUT /api/collections/{id}` for a private collection, with a key of a Personal workspace. A shared one also needs `ayrport.publish` |
+
+[Collections](catalog.md#curate-a-collection) belong to a person, not to a workspace. A key made in a Team's workspace
+gets `403 insufficient-scope` for them. With a key of their Personal workspace, a script sees and saves the collections of
+the key's owner. Only the owner can delete one, in the app.
 
 Studio operations still require an editor. Changing the audience, editing a live listing or
 editing its active release requires both Write and Publish. That includes edits to
@@ -538,7 +544,7 @@ alongside `achievements` in the PUT body. A stale token returns 409 `game-confli
 Supply the game's current
 `stateToken` for edits and activation. Include the [reviewed target](#publication) when
 publishing or unpublishing. Reload and review again after a conflict. API keys cannot manage
-members, credentials or player data, delete games or report anything.
+members, credentials or player data, delete games or collections, or report anything.
 
 ## Scoreboards
 

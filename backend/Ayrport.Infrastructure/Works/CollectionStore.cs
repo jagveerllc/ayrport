@@ -65,8 +65,8 @@ public sealed class CollectionStore(AyrportDbContext db, ProfileDirectory people
             : null;
     }
 
-    public Task<long?> RevisionAsync(Guid id, string owner, CancellationToken ct = default) =>
-        Own(id, owner).Select(c => (long?)c.Revision).SingleOrDefaultAsync(ct);
+    public Task<OwnCollection?> FindOwnAsync(Guid id, string owner, CancellationToken ct = default) =>
+        Own(id, owner).Select(c => new OwnCollection(c.Revision, c.Visibility)).SingleOrDefaultAsync(ct);
 
     public async Task<CollectionResult> SaveAsync(StoredCollection collection, int most, DateTimeOffset at,
         CancellationToken ct = default)

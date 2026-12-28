@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.46.0 (2026-12-28)
+
+- **A script can make your collections.** An API key of your Personal workspace reads and saves them: with Write a private one, and with Publish
+  too one that others can see. A key of a Team's workspace can't, and only you can delete a collection
+  ([the contract](docs/contracts.md#api-keys)).
+
 ## 0.45.1 (2026-12-28)
 
 - **The whole title of a game is readable while you play it.** It has a line of its own now, below the buttons. Before, a laptop showed only

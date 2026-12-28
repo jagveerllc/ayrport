@@ -95,10 +95,12 @@ that you keep elsewhere, post a JSON array of their UUIDs to `/api/works/resolve
 **Collections** are `GET /api/collections` (`maker` with a profile's `id` keeps one's) and `GET`, `PUT` or `DELETE` at
 `/api/collections/{uuid}`. To create one, choose a new UUID and send `revision` zero, `title`, `introduction`, `visibility`
 (`private`, `unlisted` or `public`), `coverId` or null, and `items` in order, each with `id` and `note`. To change it, send the
-revision that you read. Each read builds the cards from what is public then.
+revision that you read. Each read builds the cards from what is public then. A script can read and save your collections with an
+[API key](contracts.md#api-keys) of your Personal workspace.
 
 | HTTP code | Problem | Meaning |
 | --- | --- | --- |
+| 403 | `insufficient-scope` | The API key is of a Team's workspace, or lacks a permission: Write to save, and Publish as well when others can see the collection |
 | 404 | `not-found` | The work or collection doesn't exist, or the caller may not see it |
 | 409 | `collection-conflict` | The collection changed since the revision that was sent. Reload it before you try again |
 | 409 | `collection-limit` | The person has 50 collections |
