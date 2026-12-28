@@ -41,6 +41,7 @@ describe('StudioKeysPage', () => {
   it('makes a key for uploading in the chosen workspace', async () => {
     const { page, find, http } = await render(testWorkspace());
     expect(page.textContent).not.toContain('require editor access');
+    expect(page.textContent).not.toContain('collections');
     const name = find<HTMLInputElement>('api-key-name');
     name.value = 'Build pipeline';
     name.dispatchEvent(new Event('input'));
@@ -52,6 +53,11 @@ describe('StudioKeysPage', () => {
       scopes: ['ayrport.read', 'ayrport.write'],
       expiresInDays: 90,
     });
+  });
+
+  it('says that a key of the Personal workspace reaches the collections', async () => {
+    const { page } = await render(testWorkspace({ kind: 'Personal' }));
+    expect(page.textContent).toContain('also reads your collections');
   });
 
   it.each([

@@ -2,12 +2,12 @@
 
 ## 0.46.0 (2026-12-28)
 
-- **An installation can run up to four API replicas**, for example with an autoscaler, and one visitor still can't use up what a workspace's
-  titles may be downloaded in a month. Each replica now gives a visitor a twentieth of the month instead of a tenth
+- **An installation can run four API replicas**, and one visitor still can't use up what a workspace's titles may be downloaded in a month
+  (with a limit of 5 GB or more). Each replica now gives a visitor a twentieth of the month instead of a tenth
   ([the guide](docs/workspaces.md#one-visitors-share)).
 - **A script can make your collections.** An API key of your Personal workspace reads and saves them: with Write a private one, and with Publish
-  too one that others can see. A key of a Team's workspace can't, and only you can delete a collection
-  ([the contract](docs/contracts.md#api-keys)).
+  too one that others can see. A key of a Team's workspace can't, and only you can delete a collection.
+  Keys that you have already can do this too ([the contract](docs/contracts.md#api-keys)).
 
 ## 0.45.1 (2026-12-28)
 

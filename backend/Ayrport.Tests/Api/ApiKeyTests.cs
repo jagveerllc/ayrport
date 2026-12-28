@@ -314,6 +314,11 @@ public sealed class ApiKeyTests
         Assert.Equal(HttpStatusCode.NotFound, (await stranger.GetAsync(path)).StatusCode);
         Assert.Empty((await Read(stranger, "/api/collections")).EnumerateArray());
         Assert.Equal("Shore", (await Read(owner, path)).GetProperty("title").GetString());
+
+        // A key does no more than its person may do now: without the right to publish it only reads.
+        people.Accounts.Publishing(workspace, right => right with { CanPublish = false });
+        await Refused(await editor.PutAsJsonAsync(path, draft with { revision = 4 }));
+        Assert.Equal(4, (await Read(editor, path)).GetProperty("revision").GetInt64());
     }
 
     [PostgresFact]

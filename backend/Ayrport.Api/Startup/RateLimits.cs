@@ -202,8 +202,8 @@ public sealed class SubjectRateLimits : IDisposable
     /// One visitor's share of what a workspace's plan lets be downloaded in a month (<c>monthly_delivery_mb</c>): this part of
     /// it at once, and as much again over <see cref="VisitorShareDays"/>, so three twentieths of the month. Without it one address
     /// could use up the month in minutes, and every title of that workspace would be paused until the 1st. Each replica counts
-    /// on its own, so with four of them it is six tenths, or eight of a plan so small that the largest package decides, which
-    /// still leaves something for everybody else.
+    /// on its own, so with four of them it is six tenths, or eight of a 5 GB plan, where the largest package decides. That still
+    /// leaves something for everybody else.
     /// </summary>
     public const int VisitorSharePart = 20;
 

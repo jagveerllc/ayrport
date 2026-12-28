@@ -27,8 +27,12 @@ public static class CollectionEndpoints
         collections.MapPut("/{id:guid}", async (Guid id, CollectionBody body, HttpContext http, IMediator mediator,
             CancellationToken ct) =>
         {
+            // What the key's person may do now, not only what the key was made with.
+            var grant = AgentGrant.Of(http.User);
+            if (grant is { CanWrite: false })
+                return ApiProblems.Problem(403, "insufficient-scope", "This key can't save collections any more.");
             var result = await mediator.Send(new SaveCollectionCommand(http.User.Subject(), id, body.Title,
-                body.Introduction, body.Visibility, body.Items, body.CoverId, body.Revision, http.DraftOnly()), ct);
+                body.Introduction, body.Visibility, body.Items, body.CoverId, body.Revision, grant is { CanPublish: false }), ct);
             return result.Outcome switch
             {
                 CollectionOutcome.Ok => Results.Ok(result.Value),

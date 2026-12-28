@@ -12,11 +12,17 @@ import { WorkspaceService } from '@/core/workspaces/workspace.service';
       @if (!canWrite()) {
         <p i18n>Writing and publishing require editor access and a workspace that can publish.</p>
       }
+      @if (workspaces.current() && !workspaces.team()) {
+        <p i18n>
+          A key of your Personal workspace also reads your collections, saves private ones with
+          Write, and shares them with Write and Publish.
+        </p>
+      }
     </app-api-keys-page>
   `,
 })
 export class StudioKeysPage {
-  private readonly workspaces = inject(WorkspaceService);
+  protected readonly workspaces = inject(WorkspaceService);
   protected readonly canWrite = computed(
     () => this.workspaces.canPublish() && this.workspaces.canEdit()
   );
