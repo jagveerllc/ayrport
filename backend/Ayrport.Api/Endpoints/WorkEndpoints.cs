@@ -8,7 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Ayrport.Api.Endpoints;
 
-/// <summary>The mixed catalog of public works, and the works a person saved.</summary>
+/// <summary>The mixed catalog of public works, and the works and collections a person saved.</summary>
 public static class WorkEndpoints
 {
     public static void Map(WebApplication app)
@@ -45,6 +45,21 @@ public static class WorkEndpoints
         saved.MapDelete("/{id:guid}", async (Guid id, HttpContext http, IMediator mediator, CancellationToken ct) =>
         {
             await mediator.Send(new RemoveBookmarkCommand(http.User.Subject(), id), ct);
+            return Results.NoContent();
+        });
+        saved.MapGet("/collections", async (HttpContext http, IMediator mediator, CancellationToken ct) =>
+            Results.Ok(await mediator.Send(new ListSavedCollectionsQuery(http.User.Subject()), ct)));
+        saved.MapPut("/collections/{id:guid}", async (Guid id, HttpContext http, IMediator mediator, CancellationToken ct) =>
+            await mediator.Send(new KeepCollectionCommand(http.User.Subject(), id), ct) switch
+            {
+                BookmarkOutcome.Ok => Results.NoContent(),
+                BookmarkOutcome.LimitReached => ApiProblems.Problem(409, "bookmark-limit",
+                    $"You can save up to {KeepCollectionCommandHandler.MaxCollections} collections. Remove one first."),
+                _ => ApiProblems.NotFound()
+            });
+        saved.MapDelete("/collections/{id:guid}", async (Guid id, HttpContext http, IMediator mediator, CancellationToken ct) =>
+        {
+            await mediator.Send(new DropCollectionCommand(http.User.Subject(), id), ct);
             return Results.NoContent();
         });
     }

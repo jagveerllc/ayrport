@@ -77,6 +77,9 @@ public interface IWorkCatalog
     Task<IReadOnlyDictionary<Guid, WorkCard>> ResolveAsync(IReadOnlyCollection<Guid> ids, string? viewer,
         CancellationToken ct = default);
 
+    /// <summary>The kinds of those works that <see cref="ResolveAsync"/> would show, without their cards.</summary>
+    Task<IReadOnlyDictionary<Guid, string>> KindsAsync(IReadOnlyCollection<Guid> ids, string? viewer, CancellationToken ct = default);
+
     /// <summary>
     /// A public or unlisted work as everyone sees it, or null. Also while its workspace has no traffic left this month: play pauses then,
     /// and the page stays.

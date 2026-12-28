@@ -109,11 +109,13 @@ public sealed class ReportableContent(AyrportDbContext db, ProfileDirectory peop
     private async Task<ReportedItem?> CopyCollectionAsync(Guid id, string reporter, CancellationToken ct)
     {
         if (await collections.FindVisibleAsync(id, reporter, ct) is not { } collection) return null;
-        return new ReportedItem(CollectionKind, id.ToString(), $"{collection.Revision}", PageAddresses.Collection(app, id))
+        var picture = collection.Picture is { } cover && storage.CanRead ? cover : null;
+        return new ReportedItem(CollectionKind, id.ToString(), Version([collection.Revision, picture?.Id]), PageAddresses.Collection(app, id))
         {
             Author = new ReportedAuthor(Sub: collection.Owner),
             Title = collection.Title,
-            Text = Lines([collection.Introduction, .. collection.Entries.Select(entry => entry.Note)])
+            Text = Lines([collection.Introduction, collection.Picture?.AltText, .. collection.Entries.Select(entry => entry.Note)]),
+            Images = picture is null ? [] : [await PictureAsync(picture.Id, ct)]
         };
     }
 
@@ -128,12 +130,15 @@ public sealed class ReportableContent(AyrportDbContext db, ProfileDirectory peop
         var pictures = new List<ReportedImage>();
         foreach (var item in shown.Where(item => item.Status == GameMediaStatus.Ready &&
                      item.Renditions.Any(r => r.Name == "preview")).Take(MaxPictures))
-        {
-            using var content = new MemoryStream();
-            await storage.CopyRenditionAsync(item.Id, "preview", content, ct);
-            pictures.Add(new ReportedImage("image/webp", content.ToArray()));
-        }
+            pictures.Add(await PictureAsync(item.Id, ct));
         return pictures;
+    }
+
+    private async Task<ReportedImage> PictureAsync(Guid id, CancellationToken ct)
+    {
+        using var content = new MemoryStream();
+        await storage.CopyRenditionAsync(id, "preview", content, ct);
+        return new ReportedImage("image/webp", content.ToArray());
     }
 
     private static string Lines(IEnumerable<string?> parts) =>

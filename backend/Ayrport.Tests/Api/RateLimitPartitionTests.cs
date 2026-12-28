@@ -50,6 +50,8 @@ public sealed class RateLimitPartitionTests
         { "PATCH", "/api/workspaces/{workspaceId}/games/{gameId:guid}/media/{mediaId:guid}", "edits" },
         { "DELETE", "/api/workspaces/{workspaceId}/games/{gameId:guid}/media/{mediaId:guid}", "edits" },
         { "PUT", "/api/collections/{id:guid}", "edits" },
+        { "PUT", "/api/collections/{id:guid}/cover/", "media-upload" },
+        { "GET", "/api/collections/{id:guid}/cover/{pictureId:guid}/{rendition}", "media-bytes" },
         { "PUT", "/api/jams/{id:guid}/entries/{gameId:guid}", "edits" }
     };
 

@@ -92,6 +92,8 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped<GameCatalogService>();
         services.AddScoped<IWorkCatalog, WorkCatalog>();
         services.AddScoped<ICollectionStore, CollectionStore>();
+        services.AddScoped<ICollectionCoverStore, CollectionCoverStore>();
+        services.AddScoped<CollectionCards>();
         services.AddScoped<IBookmarkStore, BookmarkStore>();
         services.AddScoped<IEditionStore, EditionStore>();
         services.AddScoped<ITrackStore, TrackStore>();

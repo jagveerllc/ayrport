@@ -79,7 +79,8 @@ internal static class GameModel
         });
         model.Entity<GameMediaRecord>(b =>
         {
-            b.ToTable("GameMedia");
+            b.ToTable("GameMedia", table => table.HasCheckConstraint("CK_GameMedia_Owner",
+                "(\"GameId\" IS NULL) <> (\"CollectionId\" IS NULL)"));
             b.HasIndex(x => x.PendingWorkId).HasFilter("\"PendingWorkId\" IS NOT NULL AND \"DeletedAt\" IS NULL");
             b.HasKey(x => x.Id);
             b.Property(x => x.Id).ValueGeneratedNever();
@@ -100,6 +101,7 @@ internal static class GameModel
             // Stored files outlive rows only through the cleanup worker, so a game can't silently drop them.
             b.HasOne<GameRecord>().WithMany().HasForeignKey(x => x.GameId).OnDelete(DeleteBehavior.Restrict);
             b.HasIndex(x => new { x.GameId, x.Kind, x.Position });
+            b.HasIndex(x => x.CollectionId).HasFilter("\"CollectionId\" IS NOT NULL AND \"DeletedAt\" IS NULL");
             // What players see of a game (GameMediaRepository.ListLiveAsync).
             b.HasIndex(x => x.GameId).HasFilter("\"IsLive\"").HasDatabaseName("IX_GameMedia_Live");
             b.HasIndex(x => new { x.Status, x.CreatedAt });

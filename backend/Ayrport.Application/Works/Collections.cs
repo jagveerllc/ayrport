@@ -1,4 +1,5 @@
 using Ayrport.Application.Access;
+using Ayrport.Application.Publishing;
 using Ayrport.Domain.Access;
 using FluentValidation;
 using Jagveer.Platform.Contracts;
@@ -20,18 +21,32 @@ public static class CollectionVisibility
 /// <summary>One work of a collection, with its owner's note. A reference, never a copy of the work.</summary>
 public sealed record CollectionEntry(Guid Id, string? Note);
 
-/// <param name="Hidden">Only its owner still sees it: a moderator hid it.</param>
-public sealed record CollectionSummary(Guid Id, string Title, string Introduction, string Visibility, bool Mine,
-    bool Hidden, ProfileSummary? Maker);
 public sealed record CollectionItem(WorkCard Work, string? Note);
 
 /// <summary>A collection as its viewer sees it: only the works they may open.</summary>
+/// <param name="Hidden">Only its owner still sees it: a moderator hid it.</param>
+/// <param name="CoverId">The work that its owner chose for the cover.</param>
+/// <param name="Color">What its owner lets it stand on (<see cref="TitleColor"/>). Null for none.</param>
+/// <param name="Upload">For its owner, a picture that isn't the cover: still being checked, or refused.</param>
+/// <param name="Saved">The viewer saved it.</param>
 public sealed record CollectionView(Guid Id, string Title, string Introduction, string Visibility, long Revision,
-    bool Mine, bool Hidden, Guid? CoverId, ProfileSummary? Maker, IReadOnlyList<CollectionItem> Items);
+    bool Mine, bool Hidden, Guid? CoverId, ProfileSummary? Maker, IReadOnlyList<CollectionItem> Items, string? Color,
+    CollectionCover? Cover, CoverUpload? Upload, bool Saved);
 
+/// <param name="Color">As it is stored: empty for none.</param>
+/// <param name="Picture">The cover that its owner uploaded.</param>
 public sealed record StoredCollection(Guid Id, string Owner, string Title, string Introduction, string Visibility,
     long Revision, Guid? CoverId, IReadOnlyList<CollectionEntry> Entries, bool Hidden = false,
-    ProfileSummary? Maker = null);
+    ProfileSummary? Maker = null, string Color = "", CollectionPicture? Picture = null, CoverUpload? Upload = null,
+    bool Saved = false)
+{
+    /// <summary>Anyone who has its address may open it.</summary>
+    public bool IsOpen => Visibility != CollectionVisibility.Private && !Hidden;
+
+    /// <summary>Its owner, as next to a title that is as open as this.</summary>
+    public ProfileSummary? ShownMaker =>
+        Visibility == CollectionVisibility.Public ? Maker : Maker?.NextTo(GameAudience.Unlisted);
+}
 
 public sealed record OwnCollection(long Revision, string Visibility);
 
@@ -48,10 +63,13 @@ public sealed record CollectionResult(CollectionOutcome Outcome, CollectionSaved
 public interface ICollectionStore
 {
     /// <summary>
-    /// The viewer's own collections and then the public ones, latest first, or only the public ones of one profile. Leaves
-    /// out deleted owners, those whom the viewer doesn't see and what a moderator hid.
+    /// One page of the public collections, or of the viewer's own. Leaves out deleted owners, those whom the viewer doesn't
+    /// see and what a moderator hid, except from its owner's own.
     /// </summary>
-    Task<IReadOnlyList<CollectionSummary>> ListAsync(string? viewer, string? maker, int take, CancellationToken ct = default);
+    Task<CollectionMatches> PageAsync(CollectionSearch search, string? viewer, CancellationToken ct = default);
+
+    /// <summary>Those of the given collections that the viewer may open, in the order asked.</summary>
+    Task<IReadOnlyList<StoredCollection>> FindVisibleAsync(IReadOnlyList<Guid> ids, string? viewer, CancellationToken ct = default);
 
     /// <summary>The pages of the public collections, latest first.</summary>
     Task<IReadOnlyList<CollectionPage>> ListPublicAsync(int most, CancellationToken ct = default);
@@ -67,24 +85,12 @@ public interface ICollectionStore
     /// conflict when it changed meanwhile or the id is taken; a new one needs the owner to have fewer than
     /// <paramref name="most"/>.
     /// </summary>
-    Task<CollectionResult> SaveAsync(StoredCollection collection, int most, DateTimeOffset at,
+    /// <param name="kinds">The kinds of its works, each once.</param>
+    Task<CollectionResult> SaveAsync(StoredCollection collection, IReadOnlyList<string> kinds, int most, DateTimeOffset at,
         CancellationToken ct = default);
 
-    Task DeleteAsync(Guid id, string owner, CancellationToken ct = default);
-}
-
-/// <summary><c>GET /api/collections</c>.</summary>
-/// <param name="Maker">Only the public ones of this profile.</param>
-public sealed record ListCollectionsQuery(string? Viewer, string? Maker) : IRequest<IReadOnlyList<CollectionSummary>>;
-
-public sealed class ListCollectionsQueryHandler(ICollectionStore store)
-    : IRequestHandler<ListCollectionsQuery, IReadOnlyList<CollectionSummary>>
-{
-    public const int MaxListed = 100;
-
-    public Task<IReadOnlyList<CollectionSummary>> Handle(ListCollectionsQuery request,
-        CancellationToken cancellationToken) =>
-        store.ListAsync(request.Viewer, request.Maker, MaxListed, cancellationToken);
+    /// <summary>Its cover's files go after it.</summary>
+    Task DeleteAsync(Guid id, string owner, DateTimeOffset at, CancellationToken ct = default);
 }
 
 /// <summary><c>GET /api/collections/{id}</c>: null when the viewer may not open it.</summary>
@@ -98,11 +104,12 @@ public sealed class GetCollectionQueryHandler(ICollectionStore store, IWorkCatal
         if (await store.FindVisibleAsync(request.Id, request.Viewer, cancellationToken) is not { } found) return null;
         var cards = await works.ResolveAsync(found.Entries.Select(e => e.Id).ToArray(), request.Viewer,
             cancellationToken);
+        var mine = found.Owner == request.Viewer;
         return new CollectionView(found.Id, found.Title, found.Introduction, found.Visibility, found.Revision,
-            found.Owner == request.Viewer, found.Hidden, found.CoverId is { } cover && cards.ContainsKey(cover) ? cover : null,
-            found.Visibility == CollectionVisibility.Public ? found.Maker : found.Maker?.NextTo(GameAudience.Unlisted),
+            mine, found.Hidden, found.CoverId is { } cover && cards.ContainsKey(cover) ? cover : null, found.ShownMaker,
             found.Entries.Where(e => cards.ContainsKey(e.Id))
-                .Select(e => new CollectionItem(cards[e.Id], e.Note)).ToArray());
+                .Select(e => new CollectionItem(cards[e.Id], e.Note)).ToArray(),
+            TitleColor.Shown(found.Color), CollectionCover.Of(found, cards), mine ? found.Upload : null, found.Saved);
     }
 }
 
@@ -112,7 +119,7 @@ public sealed class GetCollectionQueryHandler(ICollectionStore store, IWorkCatal
 /// </summary>
 /// <param name="PrivateOnly">For a key that may not publish: it neither shares a collection nor changes a shared one.</param>
 public sealed record SaveCollectionCommand(string? Subject, Guid Id, string? Title, string? Introduction,
-    string? Visibility, IReadOnlyList<CollectionEntry>? Entries, Guid? CoverId, long Revision, bool PrivateOnly = false)
+    string? Visibility, IReadOnlyList<CollectionEntry>? Entries, Guid? CoverId, string? Color, long Revision, bool PrivateOnly = false)
     : IRequest<CollectionResult>;
 
 public sealed class SaveCollectionCommandValidator : AbstractValidator<SaveCollectionCommand>
@@ -134,6 +141,8 @@ public sealed class SaveCollectionCommandValidator : AbstractValidator<SaveColle
         RuleFor(x => x.CoverId).Must((request, cover) =>
                 cover is null || request.Entries?.Any(e => e?.Id == cover) == true)
             .WithMessage("The cover must be one of the works.");
+        RuleFor(x => x.Color).Must(color => color is null || TitleColor.Read(color) is not null)
+            .WithMessage("Use a color such as #1b3a5c, or none.");
     }
 }
 
@@ -161,22 +170,24 @@ public sealed class SaveCollectionCommandHandler(ICollectionStore store, IWorkCa
             await people.RequirePublicPersonAsync(owner, cancellationToken);
         }
         var ids = request.Entries!.Select(e => e.Id).ToArray();
-        if ((await works.ResolveAsync(ids, owner, cancellationToken)).Count != ids.Length)
+        var kinds = await works.KindsAsync(ids, owner, cancellationToken);
+        if (kinds.Count != ids.Length)
             return CollectionOutcome.WorkUnavailable;
 
         return await store.SaveAsync(new StoredCollection(request.Id, owner, request.Title!.Trim(),
             request.Introduction?.Trim() ?? "", request.Visibility!, request.Revision, request.CoverId,
-            request.Entries!), MaxCollections, clock.GetUtcNow(), cancellationToken);
+            request.Entries!, Color: TitleColor.Read(request.Color ?? "")!), kinds.Values.Distinct().Order(StringComparer.Ordinal).ToArray(),
+            MaxCollections, clock.GetUtcNow(), cancellationToken);
     }
 }
 
 /// <summary><c>DELETE /api/collections/{id}</c>. Idempotent.</summary>
 public sealed record DeleteCollectionCommand(string? Subject, Guid Id) : IRequest;
 
-public sealed class DeleteCollectionCommandHandler(ICollectionStore store) : IRequestHandler<DeleteCollectionCommand>
+public sealed class DeleteCollectionCommandHandler(ICollectionStore store, TimeProvider clock) : IRequestHandler<DeleteCollectionCommand>
 {
     public async Task Handle(DeleteCollectionCommand request, CancellationToken cancellationToken)
     {
-        if (request.Subject is { } owner) await store.DeleteAsync(request.Id, owner, cancellationToken);
+        if (request.Subject is { } owner) await store.DeleteAsync(request.Id, owner, clock.GetUtcNow(), cancellationToken);
     }
 }

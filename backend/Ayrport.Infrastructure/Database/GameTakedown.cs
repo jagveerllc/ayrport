@@ -49,7 +49,7 @@ public static class GameTakedown
                 .SetProperty(r => r.Version, (string?)null).SetProperty(r => r.Notes, (string?)null), ct);
         await db.Set<ReleaseGameletRecord>()
             .Where(d => db.GameReleases.Any(r => r.Id == d.ReleaseId && games.Contains(r.GameId))).ExecuteDeleteAsync(ct);
-        await db.GameMedia.Where(m => games.Contains(m.GameId) && m.DeletedAt == null)
+        await db.GameMedia.Where(m => games.Contains(m.GameId!.Value) && m.DeletedAt == null)
             .ExecuteUpdateAsync(set => set.SetProperty(m => m.DeletedAt, now), ct);
         await db.GameBoards.Where(b => games.Contains(b.GameId))
             .ExecuteUpdateAsync(set => set.SetProperty(b => b.Title, (string?)null), ct);

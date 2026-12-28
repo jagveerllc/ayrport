@@ -3,13 +3,21 @@ using Ayrport.Domain.Media;
 namespace Ayrport.Infrastructure.Database;
 
 /// <summary>
-/// One uploaded game image. Its bytes never change: replacing an image adds a row. Deleting sets
-/// <see cref="DeletedAt"/>, which hides it at once; the cleanup worker then removes its files and the row.
+/// One uploaded image of a game, or the cover of a collection. Its bytes never change: replacing an image adds a row.
+/// Deleting sets <see cref="DeletedAt"/>, which hides it at once; the cleanup worker then removes its files and the row.
 /// </summary>
 public sealed class GameMediaRecord
 {
     public Guid Id { get; set; }
-    public Guid GameId { get; set; }
+
+    /// <summary>The game it belongs to. Null for a collection's cover.</summary>
+    public Guid? GameId { get; set; }
+
+    /// <summary>
+    /// The collection whose cover it is. Not a foreign key: the collection can go at once, and its picture's files after it.
+    /// </summary>
+    public Guid? CollectionId { get; set; }
+
     /// <summary>Only for assistant uploads. Keep the origin when an unfinished work is removed.</summary>
     public Guid? PendingWorkId { get; set; }
     public GameMediaKind Kind { get; set; }

@@ -1,3 +1,4 @@
+using Ayrport.Application.Publishing;
 using Microsoft.EntityFrameworkCore;
 
 namespace Ayrport.Infrastructure.Database;
@@ -78,6 +79,15 @@ internal static class PlayerModel
             b.HasIndex(x => new { x.Owner, x.UpdatedAt });
             b.HasIndex(x => new { x.Visibility, x.UpdatedAt });
             b.Property(x => x.Revision).IsConcurrencyToken();
+            b.Property(x => x.Color).HasMaxLength(TitleColor.Length).HasDefaultValue("");
+            b.Property(x => x.WorkIds).HasDefaultValueSql("'{}'");
+            b.Property(x => x.Kinds).HasDefaultValueSql("'{}'");
+        });
+        model.Entity<SavedCollectionRecord>(b =>
+        {
+            b.ToTable("SavedCollections");
+            b.HasKey(x => new { x.Owner, x.CollectionId });
+            b.HasOne<ExhibitionRecord>().WithMany().HasForeignKey(x => x.CollectionId).OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

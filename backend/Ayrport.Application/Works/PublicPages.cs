@@ -54,13 +54,11 @@ public sealed class GetCollectionHeadQueryHandler(ISender sender, AppInstance ap
     public async Task<PageHead?> Handle(GetCollectionHeadQuery request, CancellationToken cancellationToken)
     {
         if (await sender.Send(new GetCollectionQuery(null, request.Id), cancellationToken) is not { } collection) return null;
-        var works = collection.Items.Select(i => i.Work).ToArray();
-        var cover = works.FirstOrDefault(w => w.Id == collection.CoverId) ?? works.FirstOrDefault(w => w.CoverUrl != null);
         var description = collection.Introduction.Length > 0
-            ? collection.Introduction : string.Join(", ", works.Select(w => w.Title));
+            ? collection.Introduction : string.Join(", ", collection.Items.Select(i => i.Work.Title));
         return new(new PublicPage(collection.Title, description, PageAddresses.Collection(app, collection.Id))
         {
-            Image = cover is null ? null : PageAddresses.Picture(app, cover), ImageText = cover?.Alt
+            Image = collection.Cover is { } cover ? app.PublicUrl + cover.Url : null, ImageText = collection.Cover?.Alt
         }, collection.Visibility == CollectionVisibility.Public);
     }
 }

@@ -1,7 +1,10 @@
 namespace Ayrport.Domain.Media;
 
-/// <summary>What a game image is for. A game has one logo and an ordered gallery of the others.</summary>
-public enum GameMediaKind { Logo, Illustration, Screenshot }
+/// <summary>
+/// What an image is for. A game has one logo and an ordered gallery of illustrations and screenshots. A collection has a
+/// cover, which goes through the same processing.
+/// </summary>
+public enum GameMediaKind { Logo, Illustration, Screenshot, Cover }
 
 /// <summary>
 /// An upload is <see cref="Pending"/> until the isolated processor takes it, then <see cref="Ready"/> (part of the
@@ -28,11 +31,12 @@ public static class GameMediaKinds
         _ => "gallery"
     };
 
-    /// <summary>The wire name, as the API and the multipart <c>kind</c> field spell it.</summary>
+    /// <summary>The wire name, as the API and the multipart <c>kind</c> field spell it. No title has a cover of its own.</summary>
     public static string ToWire(this GameMediaKind kind) => kind switch
     {
         GameMediaKind.Logo => "logo",
         GameMediaKind.Illustration => "illustration",
+        GameMediaKind.Cover => "cover",
         _ => "screenshot"
     };
 

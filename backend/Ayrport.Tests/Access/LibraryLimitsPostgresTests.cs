@@ -27,7 +27,7 @@ public sealed class LibraryLimitsPostgresTests
         {
             await using var own = Open();
             return await new CollectionStore(own, own.People()).SaveAsync(
-                new StoredCollection(id, "ada", "Tides", "", CollectionVisibility.Private, revision, null, []), 2, T0);
+                new StoredCollection(id, "ada", "Tides", "", CollectionVisibility.Private, revision, null, []), [], 2, T0);
         }
         var made = await Task.WhenAll(games.Select(id => Collect(id)));
         Assert.Equal(2, made.Count(result => result is { Outcome: CollectionOutcome.Ok, Value.Revision: 1 }));
@@ -47,5 +47,17 @@ public sealed class LibraryLimitsPostgresTests
         // A work that is saved already is no new one.
         Assert.True(await Save(games[Array.IndexOf(saved, true)]));
         Assert.Equal(2, await db.Set<BookmarkRecord>().CountAsync());
+
+        var shared = made.Where(result => result.Outcome == CollectionOutcome.Ok).Select(result => result.Value!.Id).ToArray();
+        async Task<bool> Keep(Guid collection)
+        {
+            await using var own = Open();
+            return await new BookmarkStore(own).AddCollectionAsync("bea", collection, 1, T0);
+        }
+        var kept = await Task.WhenAll(shared.Select(Keep));
+        Assert.Equal(1, kept.Count(done => done));
+        Assert.True(await Keep(shared[Array.IndexOf(kept, true)]));
+        Assert.Equal(1, await db.Set<SavedCollectionRecord>().CountAsync());
+        Assert.Empty(await new BookmarkStore(db).ListCollectionsAsync("ada", 10));
     }
 }

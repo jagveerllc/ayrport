@@ -73,7 +73,7 @@ public sealed class WorkCatalogTests
         Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync(collection)).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await owner.PutAsJsonAsync(collection, draft)).StatusCode);
         (await owner.PutAsJsonAsync(collection, draft with { revision = 1, visibility = "unlisted" })).EnsureSuccessStatusCode();
-        Assert.Empty(await guest.GetFromJsonAsync<JsonElement[]>("/api/collections") ?? throw new InvalidOperationException());
+        Assert.Empty((await guest.GetFromJsonAsync<JsonElement>("/api/collections")).GetProperty("items").EnumerateArray());
         Assert.Contains("Retreating tide", await guest.GetStringAsync(collection));
         Assert.Equal(HttpStatusCode.NotFound, (await owner.PutAsJsonAsync($"/api/bookmarks/{hidden}", new {})).StatusCode);
         (await owner.PutAsJsonAsync($"/api/bookmarks/{id}", new {})).EnsureSuccessStatusCode();

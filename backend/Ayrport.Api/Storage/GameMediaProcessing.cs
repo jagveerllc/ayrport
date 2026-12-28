@@ -30,12 +30,12 @@ public sealed class ChildProcessMediaRunner(
 /// <summary>What both media pipelines share.</summary>
 internal static class MediaCommits
 {
-    /// <summary>The owning workspace's <c>retained_bytes_mb</c>, read now; a control-plane outage throws.</summary>
+    /// <summary>The owning workspace's <c>retained_bytes_mb</c>, read now; a control-plane outage throws. Null for no limit.</summary>
     public static async Task<int?> RetainedLimitAsync(IServiceProvider services, GameMediaPipeline pipeline,
         Guid mediaId, CancellationToken ct)
     {
-        var entitlement = await services.GetRequiredService<IWorkspaceEntitlements>()
-            .GetAsync(await pipeline.WorkspaceOfAsync(mediaId, ct), ct);
+        if (await pipeline.WorkspaceOfAsync(mediaId, ct) is not { } workspace) return null;
+        var entitlement = await services.GetRequiredService<IWorkspaceEntitlements>().GetAsync(workspace, ct);
         return entitlement?.Limit("retained_bytes_mb");
     }
 

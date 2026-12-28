@@ -13,6 +13,7 @@ public sealed record ProcessingTurn(ProcessingKind Kind, Guid Id, bool Started);
 /// is collected, and then the uploads that wait for one of the few places. For those, workspaces take turns: everybody's
 /// first upload, then everybody's second. So a workspace that sends a thousand files at once waits for itself, and nobody
 /// else does. What was started counts as a turn already, and a workspace's builds come before its pictures and recordings.
+/// A collection's cover belongs to a person, who takes turns like a workspace.
 /// </summary>
 public static class ProcessingTurns
 {
@@ -23,8 +24,8 @@ public static class ProcessingTurns
                 SELECT {(int)ProcessingKind.Package} AS "Kind", "Id", "WorkspaceId", "Status", "CreatedAt" FROM "GameUploads"
                 WHERE "Status" IN ('Pending', 'Processing')
                 UNION ALL
-                SELECT {(int)ProcessingKind.Media}, m."Id", g."WorkspaceId", m."Status", m."CreatedAt"
-                FROM "GameMedia" m JOIN "Games" g ON g."Id" = m."GameId"
+                SELECT {(int)ProcessingKind.Media}, m."Id", COALESCE(g."WorkspaceId", m."CreatedBySubject"), m."Status", m."CreatedAt"
+                FROM "GameMedia" m LEFT JOIN "Games" g ON g."Id" = m."GameId"
                 WHERE m."DeletedAt" IS NULL AND m."Status" IN ('Pending', 'Processing')
                 UNION ALL
                 SELECT {(int)ProcessingKind.Track}, a."Id", g."WorkspaceId", a."Status", a."CreatedAt"

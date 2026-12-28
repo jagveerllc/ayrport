@@ -16,7 +16,7 @@ public sealed class GameMediaRepository(AyrportDbContext db) : IGameMediaReposit
     {
         var ids = gameIds.Distinct().ToArray();
         var items = ids.Length == 0 ? [] : await ItemsAsync(db.GameMedia.AsNoTracking().Where(m =>
-            ids.Contains(m.GameId) && m.DeletedAt == null && m.Status == GameMediaStatus.Ready), ct);
+            ids.Contains(m.GameId!.Value) && m.DeletedAt == null && m.Status == GameMediaStatus.Ready), ct);
         return ids.ToDictionary(id => id,
             id => (IReadOnlyList<GameMediaItem>)items.Where(item => item.GameId == id).ToList());
     }
@@ -26,7 +26,7 @@ public sealed class GameMediaRepository(AyrportDbContext db) : IGameMediaReposit
     {
         var ids = gameIds.Distinct().ToArray();
         var items = ids.Length == 0 ? [] : await LiveItemsAsync(db.GameMedia.AsNoTracking().Where(m =>
-            ids.Contains(m.GameId) && m.IsLive), ct);
+            ids.Contains(m.GameId!.Value) && m.IsLive), ct);
         return ids.ToDictionary(id => id,
             id => (IReadOnlyList<GameMediaItem>)items.Where(item => item.GameId == id).ToList());
     }
@@ -162,7 +162,7 @@ public sealed class GameMediaRepository(AyrportDbContext db) : IGameMediaReposit
                 !db.GameReleases.Any(r => r.GameId == m.GameId && r.IsValidated && r.NativeJson != null &&
                     r.NativeJson.Contains(m.Id.ToString())) &&
                 db.Games.Any(g => g.Id == m.GameId && g.HiddenAt == null && g.RetiredAt == null))
-            .OrderBy(m => m.CreatedAt).Take(100).Select(m => new { m.Id, m.GameId }).ToListAsync(ct);
+            .OrderBy(m => m.CreatedAt).Take(100).Select(m => new { m.Id, GameId = m.GameId!.Value }).ToListAsync(ct);
         var deleted = 0;
         foreach (var picture in abandoned)
         {
@@ -250,7 +250,7 @@ public sealed class GameMediaRepository(AyrportDbContext db) : IGameMediaReposit
         return records
             .OrderBy(m => m.LiveKind == GameMediaKind.Logo ? 0 : 1).ThenBy(m => m.LivePosition)
             .ThenBy(m => m.CreatedAt).ThenBy(m => m.Id)
-            .Select(record => new GameMediaItem(record.Id, record.GameId, record.LiveKind, record.LivePosition,
+            .Select(record => new GameMediaItem(record.Id, record.GameId!.Value, record.LiveKind, record.LivePosition,
                 record.LiveAltText, record.LiveCaption, GameMediaStatus.Ready, null, record.SourceFormat,
                 record.SourceWidth, record.SourceHeight, record.CreatedAt, byMedia[record.Id]
                     .OrderBy(r => r.Name, StringComparer.Ordinal)
@@ -260,7 +260,7 @@ public sealed class GameMediaRepository(AyrportDbContext db) : IGameMediaReposit
     }
 
     private static GameMediaItem ToItem(GameMediaRecord record, IReadOnlyList<GameMediaRendition> renditions) =>
-        new(record.Id, record.GameId, record.Kind, record.Position, record.AltText, record.Caption, record.Status,
+        new(record.Id, record.GameId!.Value, record.Kind, record.Position, record.AltText, record.Caption, record.Status,
             record.ErrorCode, record.SourceFormat, record.SourceWidth, record.SourceHeight, record.CreatedAt,
             renditions);
 }
@@ -332,15 +332,18 @@ public sealed class GameMediaPipeline(AyrportDbContext db)
             .ExecuteUpdateAsync(set => set.SetProperty(m => m.Status, GameMediaStatus.Pending)
                 .SetProperty(m => m.StartedAt, (DateTimeOffset?)null), ct);
 
-    /// <summary>The workspace that owns a media item's game, whose limits apply to it.</summary>
-    public Task<string> WorkspaceOfAsync(Guid mediaId, CancellationToken ct) =>
+    /// <summary>
+    /// The workspace that owns a media item's game, whose limits apply to it. Null for a collection's cover: a person has few of
+    /// those, so they count toward no limit.
+    /// </summary>
+    public Task<string?> WorkspaceOfAsync(Guid mediaId, CancellationToken ct) =>
         db.GameMedia.Where(m => m.Id == mediaId)
-            .Join(db.Games, m => m.GameId, g => g.Id, (_, g) => g.WorkspaceId).SingleAsync(ct);
+            .Select(m => db.Games.Where(g => g.Id == m.GameId).Select(g => g.WorkspaceId).FirstOrDefault()).SingleAsync(ct);
 
     /// <summary>
-    /// Makes a verified upload visible: the renditions, <see cref="GameMediaStatus.Ready"/>, the metadata revision
-    /// bump, and for a logo the tombstoning of the one it replaces, all in one
-    /// transaction. The renditions count toward the workspace's <c>retained_bytes_mb</c>
+    /// Makes a verified upload visible: the renditions, <see cref="GameMediaStatus.Ready"/>, a game's metadata revision
+    /// bump, and for a logo or a cover the tombstoning of the one it replaces, all in one
+    /// transaction. A game's renditions count toward the workspace's <c>retained_bytes_mb</c>
     /// (<paramref name="retainedLimitMb"/>, null: unlimited), checked under its quota lock as packages are.
     /// </summary>
     public async Task<MediaCommitOutcome> CommitReadyAsync(Guid mediaId, MediaInventory inventory, int? retainedLimitMb,
@@ -354,15 +357,18 @@ public sealed class GameMediaPipeline(AyrportDbContext db)
                 m.Status == GameMediaStatus.Processing, ct);
             if (media is null)
                 return MediaCommitOutcome.Gone;
-            var game = await db.Games.SingleAsync(g => g.Id == media.GameId, ct);
-            // RefreshListingAsync changes the game's version below, so a
-            // moderator's decision at the same time conflicts, and the retry sees it before replacing a logo.
-            if (game.HiddenAt != null)
-                return MediaCommitOutcome.Hidden;
-            await WorkspaceQuotaLock.AcquireAsync(db, game.WorkspaceId, ct);
-            if (!await RetainedStorage.FitsAsync(db, game.WorkspaceId, inventory.Renditions.Sum(r => r.Bytes),
-                    retainedLimitMb, ct))
-                return MediaCommitOutcome.QuotaExceeded;
+            var game = media.CollectionId is null ? await db.Games.SingleAsync(g => g.Id == media.GameId, ct) : null;
+            if (game is not null)
+            {
+                // RefreshListingAsync changes the game's version below, so a
+                // moderator's decision at the same time conflicts, and the retry sees it before replacing a logo.
+                if (game.HiddenAt != null)
+                    return MediaCommitOutcome.Hidden;
+                await WorkspaceQuotaLock.AcquireAsync(db, game.WorkspaceId, ct);
+                if (!await RetainedStorage.FitsAsync(db, game.WorkspaceId, inventory.Renditions.Sum(r => r.Bytes),
+                        retainedLimitMb, ct))
+                    return MediaCommitOutcome.QuotaExceeded;
+            }
             media.Status = GameMediaStatus.Ready;
             media.ErrorCode = null;
             media.ProcessedAt = now;
@@ -373,13 +379,14 @@ public sealed class GameMediaPipeline(AyrportDbContext db)
                     MediaId = mediaId, Name = rendition.Name, Width = rendition.Width,
                     Height = rendition.Height, Bytes = rendition.Bytes, Sha256 = rendition.Sha256
                 });
-            if (media.Kind == GameMediaKind.Logo)
+            if (media.Kind is GameMediaKind.Logo or GameMediaKind.Cover)
                 foreach (var previous in await db.GameMedia.Where(m => m.GameId == media.GameId &&
-                             m.Kind == GameMediaKind.Logo && m.Id != mediaId && m.DeletedAt == null &&
+                             m.CollectionId == media.CollectionId && m.Kind == media.Kind && m.Id != mediaId && m.DeletedAt == null &&
                              m.Status != GameMediaStatus.Pending && m.Status != GameMediaStatus.Processing)
                              .ToListAsync(ct))
                     previous.DeletedAt = now;
-            await GameLiveDetails.RefreshListingAsync(db, game, now, ct);
+            if (game is not null)
+                await GameLiveDetails.RefreshListingAsync(db, game, now, ct);
             try
             {
                 await db.SaveChangesAsync(ct);

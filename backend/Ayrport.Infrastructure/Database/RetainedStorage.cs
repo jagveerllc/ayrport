@@ -22,7 +22,7 @@ public static class RetainedStorage
             .SumAsync(r => (long?)r.NativeBytes, ct) ?? 0;
         var media = await (from rendition in db.GameMediaRenditions.AsNoTracking()
                            join item in db.GameMedia.AsNoTracking() on rendition.MediaId equals item.Id
-                           where games.Contains(item.GameId)
+                           where games.Contains(item.GameId!.Value)
                            select (long?)rendition.Bytes).SumAsync(ct) ?? 0;
         var audio = await db.AudioAssets.AsNoTracking().Where(a => games.Contains(a.GameId))
             .SumAsync(a => (long?)(a.Bytes + a.ClipBytes), ct) ?? 0;

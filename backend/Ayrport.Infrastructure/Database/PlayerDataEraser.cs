@@ -56,6 +56,10 @@ public sealed class PlayerDataEraser(AyrportDbContext db) : IPlayerDataEraser
         var subject = scope.Subject;
 
         await db.Set<ExhibitionRecord>().Where(x => x.Owner == subject).ExecuteDeleteAsync(ct);
+        // The cleanup worker takes the files of their covers away, and then these rows.
+        await db.GameMedia.Where(m => m.CollectionId != null && m.CreatedBySubject == subject && m.DeletedAt == null)
+            .ExecuteUpdateAsync(set => set.SetProperty(m => m.DeletedAt, m => DateTimeOffset.UtcNow), ct);
+        await db.Set<SavedCollectionRecord>().Where(x => x.Owner == subject).ExecuteDeleteAsync(ct);
         await db.Set<BookmarkRecord>().Where(x => x.Owner == subject).ExecuteDeleteAsync(ct);
         await db.GameSaveMutations.Where(m => m.Subject == subject).ExecuteDeleteAsync(ct);
         var saves = await db.GameSaves.Where(s => s.Subject == subject).ExecuteDeleteAsync(ct);

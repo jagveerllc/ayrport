@@ -145,6 +145,13 @@ namespace Ayrport.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("Color")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(7)
+                        .HasColumnType("character varying(7)")
+                        .HasDefaultValue("");
+
                     b.Property<Guid?>("CoverId")
                         .HasColumnType("uuid");
 
@@ -158,6 +165,12 @@ namespace Ayrport.Infrastructure.Migrations
                     b.Property<string>("ItemsJson")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.PrimitiveCollection<string[]>("Kinds")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text[]")
+                        .HasDefaultValueSql("'{}'");
 
                     b.Property<string>("Owner")
                         .IsRequired()
@@ -177,6 +190,12 @@ namespace Ayrport.Infrastructure.Migrations
                     b.Property<string>("Visibility")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.PrimitiveCollection<Guid[]>("WorkIds")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid[]")
+                        .HasDefaultValueSql("'{}'");
 
                     b.HasKey("Id");
 
@@ -469,6 +488,9 @@ namespace Ayrport.Infrastructure.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<Guid?>("CollectionId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -484,7 +506,7 @@ namespace Ayrport.Infrastructure.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
-                    b.Property<Guid>("GameId")
+                    b.Property<Guid?>("GameId")
                         .HasColumnType("uuid");
 
                     b.Property<bool>("IsLive")
@@ -558,6 +580,9 @@ namespace Ayrport.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CollectionId")
+                        .HasFilter("\"CollectionId\" IS NOT NULL AND \"DeletedAt\" IS NULL");
+
                     b.HasIndex("DeletedAt")
                         .HasFilter("\"DeletedAt\" IS NOT NULL");
 
@@ -572,7 +597,10 @@ namespace Ayrport.Infrastructure.Migrations
 
                     b.HasIndex("GameId", "Kind", "Position");
 
-                    b.ToTable("GameMedia", (string)null);
+                    b.ToTable("GameMedia", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_GameMedia_Owner", "(\"GameId\" IS NULL) <> (\"CollectionId\" IS NULL)");
+                        });
                 });
 
             modelBuilder.Entity("Ayrport.Infrastructure.Database.GameMediaRenditionRecord", b =>
@@ -1935,6 +1963,24 @@ namespace Ayrport.Infrastructure.Migrations
                     b.ToTable("RetentionPolicies", (string)null);
                 });
 
+            modelBuilder.Entity("Ayrport.Infrastructure.Database.SavedCollectionRecord", b =>
+                {
+                    b.Property<string>("Owner")
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("CollectionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("SavedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Owner", "CollectionId");
+
+                    b.HasIndex("CollectionId");
+
+                    b.ToTable("SavedCollections", (string)null);
+                });
+
             modelBuilder.Entity("Ayrport.Infrastructure.Database.SeenCardRecord", b =>
                 {
                     b.Property<string>("Subject")
@@ -2349,8 +2395,7 @@ namespace Ayrport.Infrastructure.Migrations
                     b.HasOne("Ayrport.Infrastructure.Database.GameRecord", null)
                         .WithMany()
                         .HasForeignKey("GameId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("Ayrport.Infrastructure.Database.GameMediaRenditionRecord", b =>
@@ -2592,6 +2637,15 @@ namespace Ayrport.Infrastructure.Migrations
                     b.HasOne("Ayrport.Infrastructure.Database.GameReleaseRecord", null)
                         .WithMany()
                         .HasForeignKey("ReleaseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Ayrport.Infrastructure.Database.SavedCollectionRecord", b =>
+                {
+                    b.HasOne("Ayrport.Infrastructure.Database.ExhibitionRecord", null)
+                        .WithMany()
+                        .HasForeignKey("CollectionId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

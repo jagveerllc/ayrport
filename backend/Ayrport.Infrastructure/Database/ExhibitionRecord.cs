@@ -9,7 +9,16 @@ public sealed class ExhibitionRecord
     public string Introduction { get; set; } = "";
     public string Visibility { get; set; } = "private";
     public string ItemsJson { get; set; } = "[]";
+
+    /// <summary>The works of <see cref="ItemsJson"/> and their kinds, which never change: what the list of collections looks for.</summary>
+    public Guid[] WorkIds { get; set; } = [];
+    public string[] Kinds { get; set; } = [];
+
+    /// <summary>The work whose picture is the cover, when the owner uploaded none.</summary>
     public Guid? CoverId { get; set; }
+
+    /// <summary>What the collection stands on (<see cref="Application.Publishing.TitleColor"/>). Empty for none.</summary>
+    public string Color { get; set; } = "";
     public long Revision { get; set; }
 
     /// <summary>When a moderator hid it from everyone but its owner.</summary>
@@ -21,5 +30,13 @@ public sealed class BookmarkRecord
 {
     public required string Owner { get; init; }
     public Guid GameId { get; init; }
+    public DateTimeOffset SavedAt { get; init; }
+}
+
+/// <summary>A collection that a person saved, usually somebody else's.</summary>
+public sealed class SavedCollectionRecord
+{
+    public required string Owner { get; init; }
+    public Guid CollectionId { get; init; }
     public DateTimeOffset SavedAt { get; init; }
 }

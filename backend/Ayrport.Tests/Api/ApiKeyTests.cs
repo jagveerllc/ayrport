@@ -277,10 +277,13 @@ public sealed class ApiKeyTests
         await Refused(await publisher.PutAsJsonAsync(path, draft));
         await Refused(await writer.PutAsJsonAsync(path, draft with { visibility = "public" }));
         await Refused(await writer.PutAsJsonAsync(path, draft with { visibility = "unlisted" }));
-        Assert.Empty((await Read(owner, "/api/collections")).EnumerateArray());
+        Assert.Empty((await Read(owner, "/api/collections?mine=true")).GetProperty("items").EnumerateArray());
         Assert.Equal(HttpStatusCode.OK, (await writer.PutAsJsonAsync(path, draft)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await writer.PutAsJsonAsync(path, draft with { title = "Coast", revision = 1 })).StatusCode);
-        Assert.Equal("Coast", Assert.Single((await Read(reader, "/api/collections")).EnumerateArray()).GetProperty("title").GetString());
+        Assert.Equal("Coast", Assert.Single((await Read(reader, "/api/collections?mine=true")).GetProperty("items").EnumerateArray())
+            .GetProperty("title").GetString());
+        // It isn't public, so it isn't among everybody's.
+        Assert.Empty((await Read(reader, "/api/collections")).GetProperty("items").EnumerateArray());
         Assert.True((await Read(reader, path)).GetProperty("mine").GetBoolean());
         await Refused(await writer.PutAsJsonAsync(path, draft with { revision = 2, visibility = "public" }));
         Assert.Equal(HttpStatusCode.OK, (await editor.PutAsJsonAsync(path, draft with { revision = 2, visibility = "public" })).StatusCode);
@@ -312,7 +315,7 @@ public sealed class ApiKeyTests
             HttpStatusCode.Conflict, "collection-conflict");
         Assert.Equal(HttpStatusCode.OK, (await editor.PutAsJsonAsync(path, draft with { revision = 3 })).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await stranger.GetAsync(path)).StatusCode);
-        Assert.Empty((await Read(stranger, "/api/collections")).EnumerateArray());
+        Assert.Empty((await Read(stranger, "/api/collections")).GetProperty("items").EnumerateArray());
         Assert.Equal("Shore", (await Read(owner, path)).GetProperty("title").GetString());
 
         // A key does no more than its person may do now: without the right to publish it only reads.

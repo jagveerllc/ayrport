@@ -150,6 +150,24 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog, Sto
         return (await PricedAsync(await CardsAsync(rows, viewer, ct), viewer, ct)).ToDictionary(x => x.Id);
     }
 
+    public async Task<IReadOnlyDictionary<Guid, string>> KindsAsync(IReadOnlyCollection<Guid> ids, string? viewer,
+        CancellationToken ct = default)
+    {
+        if (ids.Count == 0 || !On) return new Dictionary<Guid, string>();
+        var rows = await Eligible().Where(g => ids.Contains(g.Id))
+            .Select(g => new
+            {
+                g.Id, g.Kind, g.WorkspaceId, g.LiveStory, g.LiveSuitability,
+                HasEdition = db.GameReleases.Any(r => r.GameId == g.Id && r.Id == g.ActiveReleaseId && r.NativeJson != null)
+            }).ToArrayAsync(ct);
+        var workspaces = rows.Select(r => r.WorkspaceId).Distinct().ToArray();
+        var grants = await entitlements.GetManyAsync(workspaces, ct);
+        var seen = await makers.FindAsync(workspaces, viewer, ct);
+        var used = await usage.GetManyAsync(workspaces, ct);
+        return rows.Where(r => (r.HasEdition || !PublicationKinds.IsNative(r.Kind)) && seen.ContainsKey(r.WorkspaceId) && Admits(r.Id, r.Kind, r.WorkspaceId, r.LiveStory, r.LiveSuitability,
+            grants.GetValueOrDefault(r.WorkspaceId), used.GetValueOrDefault(r.WorkspaceId), viewer)).ToDictionary(r => r.Id, r => r.Kind);
+    }
+
     public async Task<OpenTitle?> FindOpenAsync(Guid id, CancellationToken ct = default)
     {
         if (!On) return null;
@@ -188,6 +206,13 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog, Sto
     /// </summary>
     private static bool Suits(string kind, StoryMetadata? story, string suitability, bool own = false) =>
         (own || suitability == ContentRating.General) && (kind != PublicationKinds.Story || story?.IsValid() == true);
+
+    /// <summary>Whether a list for this viewer, who sees its maker, has it now.</summary>
+    private bool Admits(Guid id, string kind, string workspace, StoryMetadata? story, string suitability, PublishingEntitlement? grant,
+        long used, string? subject, bool paused = false, WorkspaceMembership? team = null) =>
+        catalog.Discoverable(kind, stories) && Suits(kind, story, suitability, team is not null) &&
+        (paused || grant?.HasDeliveryLeft(used, team is null ? 1 : DownloadMeter.MemberFactor) == true) &&
+        IsServed(id, workspace, grant, subject, team);
 
     /// <summary>Whether its publisher may serve it now, for a viewer who sees its maker.</summary>
     private bool IsServed(Guid id, string workspace, PublishingEntitlement? grant, string? subject,
@@ -233,9 +258,8 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog, Sto
         {
             var grant = grants.GetValueOrDefault(row.Workspace);
             // A Team's members see its works also while its profile is hidden or it has none.
-            if (!seen.TryGetValue(row.Workspace, out var maker) && team is null || !catalog.Discoverable(row.Kind, stories) || !Suits(row.Kind, row.Story, row.Rating.Suitability, team is not null) ||
-                !paused && grant?.HasDeliveryLeft(used.GetValueOrDefault(row.Workspace), team is null ? 1 : DownloadMeter.MemberFactor) != true ||
-                !IsServed(row.Id, row.Workspace, grant, subject, team)) continue;
+            if (!seen.TryGetValue(row.Workspace, out var maker) && team is null || !Admits(row.Id, row.Kind, row.Workspace, row.Story,
+                    row.Rating.Suitability, grant, used.GetValueOrDefault(row.Workspace), subject, paused, team)) continue;
             var native = NativeEdition.Read(row.NativeJson);
             if (PublicationKinds.IsNative(row.Kind) && native == null) continue;
             var by = maker?.NextTo(row.Audience);

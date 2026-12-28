@@ -37,7 +37,7 @@ public sealed class PlayerErasureCoveragePostgresTests
         "GameAchievementUnlocks.SubjectHash", "GameDayPlayers.SubjectHash", "PlayerRecentGames.Subject",
         "GameLikes.Subject", "JamVotes.Subject", "AgentKeys.Subject", "NamedPlayers.Subject",
         "GameletLaunches.Subject", "GameletCompletions.Subject", "SeenCards.Subject", "GameComments.AuthorSubject", "GameComments.Body",
-        "CommentLikes.Subject", "Exhibitions.Owner", "Bookmarks.Owner", "GameShareInvitations.Email", "GameShareInvitations.InvitedByName",
+        "CommentLikes.Subject", "Exhibitions.Owner", "Bookmarks.Owner", "SavedCollections.Owner", "GameShareInvitations.Email", "GameShareInvitations.InvitedByName",
         "NotificationStates.Subject", "NotificationReads.Subject", "PendingWorks.Subject"
     ];
 
@@ -49,7 +49,7 @@ public sealed class PlayerErasureCoveragePostgresTests
         ["GameUploads.CreatedBySubject"] =
             "the workspace's upload history; the processing worker checks the uploader's right when an upload in " +
             "flight finishes. Never shown",
-        ["GameMedia.CreatedBySubject"] = "the workspace's image history. Never shown",
+        ["GameMedia.CreatedBySubject"] = "the workspace's image history. Never shown. A collection's cover goes with its files, in a minute",
         ["GameShareInvitations.InvitedBySubject"] =
             "invitations they sent stay for their games, without their name. Never shown",
         ["GameShareInvitations.RespondedBySubject"] =
@@ -124,7 +124,10 @@ public sealed class PlayerErasureCoveragePostgresTests
             // accepted; the one they withdrew as an editor stays.
             Assert.Equal(new[] { "someone@example.com", "withdrawn@example.com" }, await db.GameShareInvitations
                 .Where(i => i.Email != "olive@example.com").OrderBy(i => i.Email).Select(i => i.Email).ToListAsync());
+            // The cover of their collection waits for the cleanup worker, and the workspace's pictures stay.
+            Assert.Equal([GameMediaKind.Cover], await db.GameMedia.Where(m => m.DeletedAt != null).Select(m => m.Kind).ToListAsync());
             // Everyone else's data stays.
+            Assert.Equal(Other, (await db.Set<ExhibitionRecord>().SingleAsync()).Owner);
             Assert.Equal(1, await db.GameSaves.CountAsync(s => s.Subject == Other));
             Assert.Equal(1, await db.GamePlayGrants.CountAsync(g => g.Subject == Other));
             Assert.Equal(1, await db.GameLikes.CountAsync(l => l.Subject == Other));
@@ -257,7 +260,15 @@ public sealed class PlayerErasureCoveragePostgresTests
             Id = Guid.NewGuid(), WorkspaceId = Team, Name = "Dashboard", Prefix = "test", Hash = Hash('7'),
             Scopes = ["ayrport.read"], Subject = Person, CreatedAt = Now, ExpiresAt = Now.AddDays(30)
         });
-        db.Set<ExhibitionRecord>().Add(new ExhibitionRecord { Id = Guid.NewGuid(), Owner = Person, Title = "Quiet games", UpdatedAt = Now });
+        var (own, shared) = (Guid.NewGuid(), Guid.NewGuid());
+        db.Set<ExhibitionRecord>().Add(new ExhibitionRecord { Id = own, Owner = Person, Title = "Quiet games", UpdatedAt = Now });
+        db.Set<ExhibitionRecord>().Add(new ExhibitionRecord { Id = shared, Owner = Other, Title = "Loud games", UpdatedAt = Now });
+        db.Set<SavedCollectionRecord>().Add(new SavedCollectionRecord { Owner = Person, CollectionId = shared, SavedAt = Now });
+        db.GameMedia.Add(new GameMediaRecord
+        {
+            Id = Guid.NewGuid(), CollectionId = own, Kind = GameMediaKind.Cover, AltText = "", Status = GameMediaStatus.Ready,
+            SourceFormat = ImageFormat.Png, SourceSha256 = Hash('8'), CreatedBySubject = Person, CreatedAt = Now
+        });
         db.Set<BookmarkRecord>().Add(new BookmarkRecord { Owner = Person, GameId = game, SavedAt = Now });
         // Share invitations: pending to an address only their people share recorded (Accounts' feed has
         // none), one they accepted, one they sent as an editor and one they withdrew, and one for someone else.

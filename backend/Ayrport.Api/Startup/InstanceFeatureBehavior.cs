@@ -34,7 +34,8 @@ internal sealed class InstanceFeatureBehavior<TRequest, TResponse>(InstanceConfi
                 configuration.Enabled("publishing") && configuration.Enabled("discovery") && configuration.Enabled("delivery"),
             ChangeDiscussionCommand { Action: PostComment } => configuration.Enabled("publishing") && configuration.Enabled("delivery"),
             ListCatalogQuery or ListSimilarGamesQuery or ExploreQuery or MarkCardSeenCommand or ListWorksQuery or ResolveWorksQuery
-                or ListCollectionsQuery or GetCollectionQuery or SaveCollectionCommand
+                or ListCollectionsQuery or ResolveCollectionsQuery or GetCollectionQuery or SaveCollectionCommand or ReadCollectionCoverQuery
+                or ListSavedCollectionsQuery or KeepCollectionCommand
                 or ListJamsQuery or GetJamQuery or VoteInJamCommand =>
                 configuration.Enabled("discovery") && configuration.Enabled("delivery"),
             // Comments go with the title they are about. Deleting or hiding one stays possible.
@@ -44,7 +45,7 @@ internal sealed class InstanceFeatureBehavior<TRequest, TResponse>(InstanceConfi
                 or FindLaunchTicketQuery or RedeemLaunchCommand or FindGameFileSessionQuery or GetGameFileQuery
                 or RenewGameSessionCommand or ReserveDeliveryCommand or LaunchGamelet or FindGameletTicket or RedeemGamelet
                 or FindProjectFileSession or GetWorkQuery or ReadWorkImageQuery or OpenTrackQuery => configuration.Enabled("delivery"),
-            UploadPackageCommand or StoreUploadPartCommand or UploadGameMediaCommand or UploadTrackCommand or StartWorkCommand =>
+            UploadPackageCommand or StoreUploadPartCommand or UploadGameMediaCommand or UploadCollectionCoverCommand or UploadTrackCommand or StartWorkCommand =>
                 configuration.Enabled("publishing") && configuration.Enabled("processing"),
             CreateGameCommand or CreateEditionCommand or GetTrackStatusQuery or UpdateGameCommand or ActivateReleaseCommand or UpdateReleaseDetailsCommand
                 or UpdateGameMediaCommand or ReorderGameMediaCommand or SaveBoardCommand or SaveAchievementsCommand
