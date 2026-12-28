@@ -87,7 +87,7 @@ import { DISPLAY_MODES, type GameCard, needsNotice } from './game-card';
       @if (ready() && !preview) {
         <button
           type="button"
-          class="btn btn-ghost min-h-11"
+          class="btn btn-ghost player-comments min-h-11"
           aria-label="Comments"
           i18n-aria-label
           aria-haspopup="dialog"
@@ -113,21 +113,21 @@ import { DISPLAY_MODES, type GameCard, needsNotice } from './game-card';
       }
     </ng-template>
     <ng-template #heading>
-      <div class="player-heading mb-5 flex flex-wrap items-center justify-between gap-4">
-        <div class="player-title min-w-0">
-          <a [appBack]="history.list() ?? list" class="player-link" [attr.aria-label]="backLabel()">
-            <app-icon name="left" />
-            <span class="player-label">{{ backLabel() }}</span>
-          </a>
-          <h1 class="player-name heavy">{{ headline() }}</h1>
-        </div>
-        @if (game(); as item) {
+      <div class="player-heading mb-5 flex flex-wrap items-center justify-between gap-x-4">
+        <a [appBack]="history.list() ?? list" class="player-link" [attr.aria-label]="backLabel()">
+          <app-icon name="left" />
+          <span class="player-label">{{ backLabel() }}</span>
+        </a>
+        <div class="player-title flex flex-wrap items-center gap-x-4">
+          <h1 class="player-name heavy min-w-0">{{ headline() }}</h1>
           @if (ready() && (immersive() || !screen.filled())) {
             <app-save-badge [saves]="saves" (startFresh)="confirmFresh.set(true)" />
           }
-          <div class="player-actions flex flex-wrap items-center gap-4">
+        </div>
+        @if (game(); as item) {
+          <div class="player-actions flex flex-wrap items-center gap-2">
             <a
-              class="player-link"
+              class="player-link px-1"
               [appBack]="['/games', item.id]"
               [queryParams]="preview ? { preview: true, release } : {}"
               aria-label="Game details"

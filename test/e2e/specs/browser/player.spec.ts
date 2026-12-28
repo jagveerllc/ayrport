@@ -177,3 +177,64 @@ test('a desktop frame returns to its original size after a small window', async 
   await page.setViewportSize({ width: 1280, height: 720 });
   await expect.poll(() => frame.boundingBox()).toEqual(initial);
 });
+
+test('the whole title is readable at every size, and a save never moves the game', async ({ page }) => {
+  const title = 'Wick Against the Rain';
+  await page.route('**/api/games/orbit', route => route.fulfill({ json: { ...game, title } }));
+  let saved = () => {};
+  await page.route('**/api/games/orbit/saves/autosave', async (route) => {
+    if (route.request().method() !== 'GET') await new Promise<void>(resolve => { saved = resolve; });
+    await route.fulfill({ json: { updatedAt: '2026-01-01T02:15:00Z', revision: '"1"' } });
+  });
+  await page.goto('/games/orbit/play');
+  const heading = page.getByRole('heading', { name: title });
+  const status = page.getByTestId('save-status');
+  const frame = page.getByTestId('game-frame');
+  await expect(status).toBeVisible();
+  for (const [width, height] of [[1920, 970], [1440, 790], [1280, 720], [1366, 625], [1280, 590], [800, 900]]) {
+    await page.setViewportSize({ width, height });
+    // One line of it, with nothing cut off and nothing over it.
+    await expect.poll(() => heading.evaluate((name) => {
+      const box = name.getBoundingClientRect();
+      const letters = document.createRange();
+      letters.selectNodeContents(name);
+      return {
+        cut: name.scrollWidth > name.clientWidth,
+        lines: letters.getClientRects().length,
+        covered: [...document.querySelectorAll('.player-heading :is(a, button, .player-save)')].filter((other) => {
+          const o = other.getBoundingClientRect();
+          return o.left < box.right && o.right > box.left && o.top < box.bottom - 1 && o.bottom > box.top + 1;
+        }).length,
+      };
+    }), `${width}x${height}`).toEqual({ cut: false, lines: 1, covered: 0 });
+    const place = await frame.boundingBox();
+    expect(place!.y + place!.height, `${width}x${height}`).toBeLessThanOrEqual(height);
+    await page.frameLocator('iframe').locator('body').click();
+    await expect(status).toHaveText(/Saving/);
+    expect(await frame.boundingBox()).toEqual(place);
+    saved();
+    await expect(status).toContainText('Saved to your account');
+    expect(await frame.boundingBox()).toEqual(place);
+  }
+});
+
+test.describe('the name on a phone', () => {
+  test.use({ viewport: { width: 320, height: 568 }, hasTouch: true, isMobile: true });
+
+  test('is whole in the controls and above the original frame', async ({ page }) => {
+    const title = 'Wick Against the Rain';
+    await page.route('**/api/games/orbit', route => route.fulfill({ json: { ...game, title } }));
+    await page.goto('/games/orbit/play');
+    const heading = page.getByRole('heading', { name: title });
+    const whole = () => heading.evaluate(name => name.clientWidth > 0 && name.scrollWidth <= name.clientWidth);
+    await page.getByRole('button', { name: /Ayrport controls/ }).tap();
+    await expect.poll(whole).toBe(true);
+    await page.getByRole('button', { name: 'Use original 16:9 frame' }).tap();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    for (const [width, height] of [[320, 568], [390, 844], [844, 390], [768, 1024]]) {
+      await page.setViewportSize({ width, height });
+      await expect.poll(whole, `${width}x${height}`).toBe(true);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    }
+  });
+});

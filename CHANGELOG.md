@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.45.1 (2026-12-28)
+
+- **The whole title of a game is readable while you play it.** It has a line of its own now, below the buttons. Before, a laptop showed only
+  a few letters of it, and a phone with the game in its original shape none. The game no longer moves when the words about your last save change.
+- With the keyboard, everything in **Report a bug** can be reached.
+
 ## 0.45.0 (2026-12-27)
 
 - **Only the makers of a game add scoreboards to it.** The boards are on its public page, and until now a player's first score on any name
