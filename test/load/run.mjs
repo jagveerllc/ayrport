@@ -5,7 +5,8 @@
 //
 //   node test/load/run.mjs [--base http://127.0.0.1:8082] [--seconds 20] [--concurrency 8] [--games 2000]
 //                          [--visitors 2000] [--scenarios first-page,last-page,any-page,details]
-//                          [--accounts http://127.0.0.1:8181] [--json results.json]
+//                          [--json results.json]
+//   node test/load/run.mjs --teams [--accounts http://127.0.0.1:8181]    the 200 Teams that seed.sql's games belong to
 import { createHash } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
@@ -13,6 +14,7 @@ import { parseArgs } from 'node:util';
 const { values } = parseArgs({
   options: {
     base: { type: 'string', default: process.env.LOAD_BASE || 'http://127.0.0.1:8082' },
+    teams: { type: 'boolean', default: false },
     accounts: { type: 'string', default: 'http://127.0.0.1:8181' },
     seconds: { type: 'string', default: '20' },
     warmup: { type: 'string', default: '3' },
@@ -35,21 +37,24 @@ const gameId = (n) => {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 };
 
-// The stand-in for Accounts lets the 200 workspaces of seed.sql's games publish.
-const known = await fetch(`${values.accounts}/_workspaces`, {
-  method: 'PUT',
-  body: JSON.stringify({
-    workspaces: Array.from({ length: 200 }, (_, i) => ({
-      workspaceId: `ws_load_${i + 1}`,
-      slug: `load-studio-${i + 1}`,
-      name: `Load studio ${i + 1}`,
-      kind: 'Team',
-      members: {},
-      canServe: true,
-    })),
-  }),
-});
-if (!known.ok) throw new Error(`${values.accounts}: ${known.status} ${await known.text()}`);
+// The stand-in for Accounts makes up the ids of its Teams, so it makes them first, and seed.sql reads them from a table.
+if (values.teams) {
+  const make = async (path, body) => {
+    const response = await fetch(`${values.accounts}/test/${path}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    });
+    if (!response.ok) throw new Error(`${path}: ${response.status} ${await response.text()}`);
+    return response.json();
+  };
+  await make('people', { username: 'load-owner' });
+  const rows = [];
+  for (let n = 1; n <= 200; n++) {
+    const { id } = await make('teams', { name: `Load studio ${n}`, slug: `load-studio-${n}`, owner: 'load-owner', members: {} });
+    rows.push(`(${n}, '${id}')`);
+  }
+  console.log(`CREATE TABLE load_teams (n int PRIMARY KEY, id text NOT NULL);\nINSERT INTO load_teams VALUES ${rows.join(', ')};`);
+  process.exit(0);
+}
 
 const random = (n) => Math.floor(Math.random() * n);
 

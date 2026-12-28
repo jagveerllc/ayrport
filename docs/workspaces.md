@@ -370,13 +370,14 @@ and each player has at most 10 save slots of 1 MiB per game, and 100 MiB in all 
 
 ### One visitor's share
 
-One visitor can't use up what a workspace's titles may be downloaded in a month. Each has a share of it: a tenth of
+One visitor can't use up what a workspace's titles may be downloaded in a month. Each has a share of it: a twentieth of
 `monthly_delivery_mb`, or 512 MiB (the largest package unpacked) where that is more, but never more than a quarter. It can go at
-once. Then a tenth of the month comes back over 15 days, so one visitor gets about three tenths of a month.
+once. Then a twentieth of the month comes back over 15 days, so one visitor gets about three twentieths of a month.
 Then launches and further files of that workspace get `429` `visitor-download-limit`, for this visitor only. Someone signed in has a
 share of their own. Everybody signed out behind one address has one together, so a class behind one school's address may
 have to sign in. The workspace's own members have no share, and neither is there one without a `monthly_delivery_mb`. Each API replica
-counts on its own and starts again when it restarts: with two of them, a visitor can get twice as much.
+counts on its own and starts again when it restarts: with two of them, a visitor can get twice as much. Four leave something for
+everybody else, more don't.
 
 ## Moderation
 

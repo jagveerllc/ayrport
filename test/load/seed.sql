@@ -1,5 +1,5 @@
 -- A realistic public catalog for the load tests (test/load/README.md): :games public games (2,000 by default) spread
--- over 200 Team workspaces (run.mjs tells the stand-in for Accounts about those), each published, with an active
+-- over 200 Team workspaces (load_teams, which `run.mjs --teams` prints), each published, with an active
 -- validated release of five files, and a ready logo and screenshot with their renditions (rows only: the load tests
 -- read the catalog and details, not image bytes). Ids derive from md5, so the tool can name games without asking. Run
 -- it again and it changes nothing.
@@ -13,21 +13,24 @@
 BEGIN;
 
 CREATE TEMP TABLE load_games ON COMMIT DROP AS
-SELECT n,
-       md5('load-game-' || n)::uuid AS game,
-       md5('load-release-' || n)::uuid AS release,
-       md5('load-logo-' || n)::uuid AS logo,
-       md5('load-shot-' || n)::uuid AS shot,
-       encode(sha256(convert_to('load-release-' || n, 'UTF8')), 'hex') AS sha,
-       'ws_load_' || (1 + (n - 1) % 200) AS workspace
-FROM generate_series(1, :games) AS n;
+SELECT g.n,
+       md5('load-game-' || g.n)::uuid AS game,
+       md5('load-release-' || g.n)::uuid AS release,
+       md5('load-logo-' || g.n)::uuid AS logo,
+       md5('load-shot-' || g.n)::uuid AS shot,
+       encode(sha256(convert_to('load-release-' || g.n, 'UTF8')), 'hex') AS sha,
+       load_teams.id AS workspace
+FROM generate_series(1, :games) AS g(n)
+JOIN load_teams ON load_teams.n = 1 + (g.n - 1) % 200;
 
-INSERT INTO "Games" ("Id", "WorkspaceId", "Slug", "Title", "Description", "Audience", "IsPublished",
-                     "IsModerationSuspended", "ActiveReleaseId", "MetadataRevision", "CreatedAt", "UpdatedAt")
-SELECT game, workspace, 'load-game-' || n, 'Load game ' || n,
-       'A game seeded for the catalog load test, number ' || n || '. ' || repeat('It has a longer description. ', 8),
-       'Public', true, false, release, 1, now() - interval '300 days', now() - n * interval '1 minute'
-FROM load_games
+INSERT INTO "Games" ("Id", "WorkspaceId", "Slug", "Title", "LiveTitle", "Description", "LiveDescription", "Audience",
+                     "IsPublished", "MobileFriendly", "LiveMobileFriendly", "ActiveReleaseId", "CreatedAt", "UpdatedAt",
+                     "FirstPublishedAt", "PublishedAt")
+SELECT game, workspace, 'load-game-' || n, 'Load game ' || n, 'Load game ' || n, text, text, 'Public',
+       true, true, true, release, now() - interval '300 days', updated, updated, updated
+FROM load_games,
+     LATERAL (SELECT 'A game seeded for the catalog load test, number ' || n || '. ' || repeat('It has a longer description. ', 8) AS text,
+                     now() - n * interval '1 minute' AS updated) AS made
 ON CONFLICT DO NOTHING;
 
 -- A public game is listed together with the Team that made it.
@@ -52,10 +55,10 @@ ON CONFLICT DO NOTHING;
 
 INSERT INTO "GameMedia" ("Id", "GameId", "Kind", "Position", "AltText", "Caption", "Status", "SourceFormat",
                          "SourceWidth", "SourceHeight", "SourceBytes", "SourceSha256", "CreatedBySubject",
-                         "CreatedAt", "ProcessedAt")
+                         "CreatedAt", "ProcessedAt", "IsLive", "LiveKind", "LivePosition", "LiveAltText", "LiveCaption")
 SELECT id, game, kind, 0, alt, caption, 'Ready', 'Png', width, height, 200000,
        encode(sha256(convert_to(id::text, 'UTF8')), 'hex'), 'load-publisher',
-       now() - interval '300 days', now() - interval '300 days'
+       now() - interval '300 days', now() - interval '300 days', true, kind, 0, alt, caption
 FROM (SELECT logo AS id, game, 'Logo' AS kind, 'The logo of load game ' || n AS alt, NULL AS caption,
              512 AS width, 512 AS height FROM load_games
       UNION ALL

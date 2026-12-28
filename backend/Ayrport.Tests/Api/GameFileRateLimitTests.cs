@@ -59,7 +59,7 @@ public sealed class GameFileRateLimitTests
     }
 
     [Fact]
-    public void A_visitor_gets_a_tenth_of_a_workspaces_monthly_downloads_at_once()
+    public void A_visitor_gets_a_twentieth_of_a_workspaces_monthly_downloads_at_once()
     {
         const long mib = 1024 * 1024;
         using var limits = new SubjectRateLimits();
@@ -77,8 +77,11 @@ public sealed class GameFileRateLimitTests
         Assert.True(limits.TryDownload("sub:ada", "ws_own", 2048, GamePackageInspector.MaxExpandedBytes));
         Assert.True(limits.TryDownload("sub:ada", "ws_small", 1000, 249 * mib));
         Assert.False(limits.TryDownload("sub:ada", "ws_small", 1000, 2 * mib));
-        Assert.True(limits.TryDownload("sub:ada", "ws_large", 102_400, 10_239 * mib));
+        Assert.True(limits.TryDownload("sub:ada", "ws_large", 102_400, 5_119 * mib));
         Assert.False(limits.TryDownload("sub:ada", "ws_large", 102_400, 2 * mib));
+        // Four replicas, each with what it gives at once and in a month, leave a fifth of Free's month to everybody else.
+        var share = SubjectRateLimits.VisitorShare(5120);
+        Assert.InRange(4L * (share.TokenLimit + 24 * 30 * share.TokensPerPeriod), 1, 1024 * 5120 * 4 / 5);
     }
 
     [Theory]
@@ -92,8 +95,8 @@ public sealed class GameFileRateLimitTests
         var share = SubjectRateLimits.VisitorShare(limitMb);
         var month = 1024L * Math.Min(limitMb, 1024 * 1024);
         var most = share.TokenLimit + 31L * (TimeSpan.FromDays(1) / share.ReplenishmentPeriod) * share.TokensPerPeriod;
-        // From one replica. In a small plan the share itself is up to a quarter, and refills no faster.
-        Assert.InRange(most, 0.29 * month, (limitMb < 5120 ? 0.99 : 0.31) * month);
+        // From one replica. In Free the largest package decides, and in a smaller plan the share itself is up to a quarter.
+        Assert.InRange(most, 0.15 * month, limitMb switch { < 5120 => 0.99, 5120 => 0.21, _ => 0.16 } * month);
     }
 
     [Fact]

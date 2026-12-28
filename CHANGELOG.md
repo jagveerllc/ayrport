@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.46.0 (2026-12-28)
+
+- **An installation can run up to four API replicas**, for example with an autoscaler, and one visitor still can't use up what a workspace's
+  titles may be downloaded in a month. Each replica now gives a visitor a twentieth of the month instead of a tenth
+  ([the guide](docs/workspaces.md#one-visitors-share)).
+
 ## 0.45.1 (2026-12-28)
 
 - **The whole title of a game is readable while you play it.** It has a line of its own now, below the buttons. Before, a laptop showed only
