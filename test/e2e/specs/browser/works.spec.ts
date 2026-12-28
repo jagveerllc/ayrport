@@ -51,7 +51,7 @@ test('a journal offers text, optional credits and private bookmarks without game
   const before = await size();
   await page.getByRole('button',{name:'Larger text'}).tap();
   await expect.poll(size).toBeGreaterThan(before);
-  await page.goto('/collections');
+  await page.goto('/saved');
   await expect(page.getByRole('link',{name:/Low water/})).toBeVisible();
   await page.goto('/games');
   await expect(page.getByText('Page not found',{exact:true})).toBeVisible();

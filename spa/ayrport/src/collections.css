@@ -1,0 +1,326 @@
+/* Collections: a card for each in a list, and what their own pages add to those of a title. Their colour comes from [appTitleColor]. */
+
+.collection-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(17rem, 44%), 1fr));
+  gap: 1.25rem;
+}
+app-collection-card {
+  display: block;
+  min-width: 0;
+  container-type: inline-size;
+}
+/* They are dealt one after the other, each from its own side. */
+.collection-tiles > app-collection-card {
+  animation: deal 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.15) backwards;
+  animation-delay: calc(var(--at, 0) * 28ms);
+}
+.collection-tiles > :nth-child(3n + 1) {
+  --lean: -4deg;
+}
+.collection-tiles > :nth-child(3n + 2) {
+  --lean: 2deg;
+}
+@keyframes deal {
+  from {
+    opacity: 0;
+    transform: translateY(3rem) rotate(var(--lean, 4deg)) scale(0.94);
+  }
+}
+/* The first one of a page. */
+.collection-tiles > .lead {
+  grid-column: span 2;
+  grid-row: span 2;
+}
+.collection-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  border-radius: 0.875rem;
+  background: var(--title, var(--color-surface-2));
+  color: var(--title-words, var(--color-fg));
+  transition: transform 0.25s ease;
+}
+.collection-cover {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+}
+/* The picture goes over into the colour that the name stands on. */
+.collection-cover > app-collection-image {
+  position: absolute;
+  inset: 0;
+  mask-image: linear-gradient(#000 62%, transparent);
+}
+.collection-cover > app-collection-image img {
+  transition: transform 0.6s ease;
+}
+.collection-words {
+  padding: 0.75rem 6.5cqi 6cqi;
+}
+.collection-words h3 {
+  font-size: clamp(1.1875rem, 9.4cqi, 2.125rem);
+  line-height: 1;
+}
+.lead .collection-words h3 {
+  font-size: clamp(1.75rem, 9.4cqi, 4.25rem);
+}
+/* The link covers the card. The bookmark lies above it. */
+.collection-words a::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+.collection-about {
+  display: -webkit-box;
+  margin-top: 0.75rem;
+  overflow: hidden;
+  font-size: 1.0625rem;
+  font-weight: 500;
+  line-height: 1.4;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.collection-facts {
+  margin-top: 0.5rem;
+  font-size: clamp(0.8125rem, 4.6cqi, 1rem);
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+/* A few titles from inside, like cards in a hand. They spread under the pointer. */
+.collection-peek {
+  position: absolute;
+  right: 6.5cqi;
+  bottom: 0;
+  display: flex;
+}
+.collection-peek > * {
+  width: 25cqi;
+  max-width: 11rem;
+  aspect-ratio: 4 / 3;
+  margin-left: -16cqi;
+  border-radius: 0.5rem;
+  box-shadow: 0 0 0 2px var(--title, var(--color-surface-2));
+  transform: translate(var(--x, 0), var(--y, 0)) rotate(var(--turn, 0deg));
+  transition: transform 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.4);
+}
+/* No room for them and the bookmark. */
+@container (max-width: 10rem) {
+  .collection-peek {
+    display: none;
+  }
+}
+.collection-peek > :first-child {
+  --turn: -7deg;
+}
+.collection-peek > :nth-child(3) {
+  --turn: 7deg;
+}
+.collection-card:is(:hover, :focus-within) .collection-peek > :first-child {
+  --x: -26cqi;
+  --y: -2cqi;
+  --turn: -12deg;
+}
+.collection-card:is(:hover, :focus-within) .collection-peek > :nth-child(2) {
+  --x: -13cqi;
+  --y: -6cqi;
+  --turn: -2deg;
+}
+.collection-card:is(:hover, :focus-within) .collection-peek > :nth-child(3) {
+  --y: -3cqi;
+  --turn: 9deg;
+}
+/* On any picture, so in black. */
+.collection-card .round {
+  --size: 2.5rem;
+  position: absolute;
+  top: 0.625rem;
+  right: 0.625rem;
+  z-index: 2;
+  background: rgb(0 0 0 / 0.65);
+  color: #fff;
+}
+.collection-card:has(a:focus-visible) {
+  outline: 3px solid var(--inverse);
+  outline-offset: 3px;
+}
+.collection-words a:focus-visible {
+  outline: none;
+}
+@media (hover: hover) {
+  .collection-card:not(:hover, :focus-within) .round[aria-pressed='false'] {
+    opacity: 0;
+  }
+  .collection-card:hover {
+    transform: translateY(-0.25rem);
+  }
+  .collection-card:hover > .collection-cover > app-collection-image img {
+    transform: scale(1.05);
+  }
+}
+@media (max-width: 39.99rem) {
+  .collection-tiles {
+    gap: 0.75rem;
+  }
+  .collection-card .round {
+    --size: 2.25rem;
+    top: 0.375rem;
+    right: 0.375rem;
+  }
+}
+@media (forced-colors: active) {
+  .collection-card {
+    border: 1px solid;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .collection-tiles > app-collection-card {
+    animation: none;
+  }
+  .collection-card:hover,
+  .collection-card:hover > .collection-cover > app-collection-image img {
+    transform: none;
+  }
+}
+
+/* ─── Exploring them ─────────────────────────────────────────────────────────────────────────────────────── */
+
+.new-collection {
+  flex: none;
+  gap: 0.375rem;
+  min-height: 3.5rem;
+}
+.color-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+}
+.color-row .swatch {
+  inline-size: 2rem;
+  block-size: 2rem;
+  border: 0;
+}
+.collection-tiles[aria-busy='true'] {
+  opacity: 0.6;
+  transition: opacity 0.2s ease 0.25s;
+}
+@media (max-width: 39.99rem) {
+  /* All colours on one line below the rest. */
+  .color-row {
+    flex-wrap: nowrap;
+    order: 1;
+    justify-content: space-between;
+    width: 100%;
+    margin-bottom: 0.375rem;
+  }
+  .color-row .swatch {
+    flex: 0 1 2rem;
+    block-size: auto;
+    aspect-ratio: 1;
+  }
+  .new-collection {
+    width: 3rem;
+    min-height: 3rem;
+    padding: 0;
+  }
+  .new-collection span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+/* ─── The page of one ────────────────────────────────────────────────────────────────────────────────────── */
+
+.collection-head app-profile-name {
+  font-size: inherit;
+}
+.collection-head app-profile-picture {
+  display: none;
+}
+/* Four in a row, or two, never three and one below. */
+.collection-tiles.others {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (min-width: 64rem) {
+  .collection-tiles.others {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@media (max-width: 47.99rem) {
+  /* What is inside starts on the first screen. */
+  .collection-head {
+    gap: 1.25rem;
+    min-height: 0;
+  }
+  .collection-head .title-picture {
+    flex: none;
+    height: 42dvh;
+  }
+  /* The kit's rule leaves them out beside a title. Here nothing else says them. */
+  .collection-head .title-maker {
+    display: block;
+  }
+}
+
+/* ─── Making one ─────────────────────────────────────────────────────────────────────────────────────────── */
+
+/* The form, and beside it the card that it makes. */
+.collection-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2rem clamp(2rem, 6vw, 6rem);
+  max-width: 68rem;
+}
+.collection-form fieldset {
+  min-width: 0;
+}
+.collection-preview {
+  width: min(100%, 15rem);
+}
+/* What the person saved, a few lines of it. */
+.saved-works {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  max-height: 12rem;
+  margin: -0.25rem;
+  padding: 0.25rem;
+  overflow-y: auto;
+}
+/* Saving stays in reach however long the list is. */
+.collection-bar {
+  position: sticky;
+  bottom: var(--below);
+  z-index: 2;
+  padding-block: 1rem;
+  background: var(--color-canvas);
+}
+.collection-form .entry-cover {
+  flex: none;
+  align-self: start;
+  width: 5.5rem;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 0.5rem;
+}
+@media (min-width: 56rem) {
+  .collection-form {
+    grid-template-columns: minmax(0, 1fr) 20rem;
+  }
+  .collection-preview {
+    position: sticky;
+    top: calc(var(--appbar) + 1.5rem);
+    grid-column: 2;
+    grid-row: 1;
+    align-self: start;
+    width: auto;
+  }
+}

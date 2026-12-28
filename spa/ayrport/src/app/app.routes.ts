@@ -66,7 +66,10 @@ export function pages({ catalog, storyExcerpts }: Settings): RoutePolicy {
       'settings/api-keys': 'apiKeys',
       works: 'discovery',
       collections: 'discovery',
+      'collections/new': 'discovery',
       'collections/:id': 'discovery',
+      'collections/:id/edit': 'discovery',
+      saved: 'discovery',
       'u/:handle': 'discovery',
       'games/:gameId': 'delivery',
       'games/:gameId/play': 'delivery',
@@ -152,13 +155,32 @@ const catalogRoutes: Routes = [
     path: 'collections',
     title: $localize`Collections`,
     data: visit('list'),
-    loadComponent: () => import('./features/works/collections.page').then((m) => m.CollectionsPage),
+    loadComponent: () =>
+      import('./features/collections/collections.page').then((m) => m.CollectionsPage),
   },
+  ...[
+    { path: 'collections/new', title: $localize`New collection` },
+    { path: 'collections/:id/edit', title: $localize`Edit collection` },
+  ].map((page) => ({
+    ...page,
+    data: visit('play'),
+    canActivate: [authGuard],
+    canDeactivate: [unsavedChangesGuard],
+    loadComponent: () =>
+      import('./features/collections/collection-editor.page').then((m) => m.CollectionEditorPage),
+  })),
   {
     path: 'collections/:id',
     title: $localize`Collection`,
     data: visit('list'),
-    loadComponent: () => import('./features/works/collections.page').then((m) => m.CollectionsPage),
+    loadComponent: () =>
+      import('./features/collections/collection.page').then((m) => m.CollectionPage),
+  },
+  {
+    path: 'saved',
+    title: $localize`Saved`,
+    data: visit('list'),
+    loadComponent: () => import('./features/collections/saved.page').then((m) => m.SavedPage),
   },
   {
     // The page names itself after whom it shows.

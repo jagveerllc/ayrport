@@ -1,0 +1,173 @@
+<section class="page wrap-anywhere">
+  @if (stored(); as collection) {
+    <a
+      class="back"
+      [appBack]="collection.revision ? ['/collections', collection.id] : '/collections'"
+      >{{ collection.revision ? collection.title : collectionsLabel }}</a
+    >
+    <header class="mast">
+      <h1 class="heavy giant">
+        @if (collection.revision) {
+          <ng-container i18n>Edit collection</ng-container>
+        } @else {
+          <ng-container i18n>New collection</ng-container>
+        }
+      </h1>
+    </header>
+    <div class="collection-form">
+      <div class="collection-preview" aria-hidden="true" inert>
+        <app-collection-card [card]="preview()" [still]="true" />
+      </div>
+      <form class="grid min-w-0 grid-cols-1 gap-8" (ngSubmit)="save()">
+        <div class="grid gap-5">
+          <label class="label"
+            ><ng-container i18n>Title</ng-container
+            ><input
+              class="input mt-1.5 w-full font-normal"
+              name="title"
+              required
+              maxlength="120"
+              [(ngModel)]="title"
+          /></label>
+          <label class="label"
+            ><ng-container i18n>Introduction</ng-container
+            ><textarea
+              class="input mt-1.5 min-h-28 w-full font-normal"
+              name="introduction"
+              maxlength="1500"
+              [(ngModel)]="introduction"
+            ></textarea>
+          </label>
+          <label class="label"
+            ><ng-container i18n>Who can see this collection?</ng-container>
+            <select
+              class="select mt-1.5 w-full font-normal"
+              name="visibility"
+              [(ngModel)]="visibility"
+            >
+              @for (option of audiences; track option.key) {
+                <option [value]="option.key">{{ option.label }}</option>
+              }
+            </select>
+          </label>
+        </div>
+        <app-cover-choice
+          [works]="works()"
+          [(uploaded)]="uploaded"
+          [(upload)]="upload"
+          [(coverId)]="coverId"
+          [(color)]="color"
+        />
+        <div>
+          <h2 class="section-title mb-4" i18n>What is inside</h2>
+          <h3 class="card-title mb-3" i18n>Choose from your saved works</h3>
+          <div class="saved-works">
+            @for (work of saved(); track work.id) {
+              <button type="button" class="chip" (click)="add(work)">
+                <app-icon name="plus" [size]="16" />{{ work.title }}
+              </button>
+            }
+            @if (!saved().length) {
+              <a class="link" routerLink="/works" i18n>Discover works to save</a>
+            }
+          </div>
+          @if (items().length) {
+            <ol class="rows mt-6">
+              @for (item of items(); track item.work.id) {
+                <li>
+                  <app-work-cover class="entry-cover" [card]="item.work" />
+                  <div class="min-w-0 flex-1">
+                    <h3 class="rows-name">{{ item.work.title }}</h3>
+                    <p class="rows-text">{{ kindName(item.work.kind) }}</p>
+                    <input
+                      class="input mt-2 w-full"
+                      [name]="'note-' + item.work.id"
+                      [attr.aria-label]="noteLabel(item)"
+                      placeholder="Why is it here? (optional)"
+                      i18n-placeholder
+                      maxlength="500"
+                      [ngModel]="item.note"
+                      (ngModelChange)="write(item, $event)"
+                    />
+                    <div class="mt-2 flex flex-wrap gap-1">
+                      <button
+                        type="button"
+                        class="btn btn-ghost btn-sm"
+                        [disabled]="$first"
+                        (click)="move($index, $index - 1)"
+                        i18n
+                      >
+                        Move up
+                      </button>
+                      <button
+                        type="button"
+                        class="btn btn-ghost btn-sm"
+                        [disabled]="$last"
+                        (click)="move($index, $index + 1)"
+                        i18n
+                      >
+                        Move down
+                      </button>
+                      <button
+                        type="button"
+                        class="btn btn-ghost btn-sm"
+                        (click)="remove(item)"
+                        i18n
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  </div>
+                </li>
+              }
+            </ol>
+          } @else {
+            <p class="text-fg-2 mt-6" i18n>No works to show yet.</p>
+          }
+        </div>
+        @if (collection.revision) {
+          <button type="button" class="btn btn-ghost justify-self-start" (click)="delete()" i18n>
+            Delete collection
+          </button>
+        }
+        <div class="collection-bar">
+          @if (problem()) {
+            <p class="mb-3 font-semibold" role="alert">{{ problem() }}</p>
+          }
+          <div class="flex flex-wrap gap-2">
+            <button
+              type="submit"
+              class="btn btn-primary btn-lg"
+              [disabled]="busy() || !title().trim()"
+              i18n
+            >
+              Save collection
+            </button>
+            <a
+              class="btn btn-secondary btn-lg"
+              [appBack]="collection.revision ? ['/collections', collection.id] : '/collections'"
+              i18n
+              >Cancel</a
+            >
+          </div>
+        </div>
+      </form>
+    </div>
+  } @else {
+    <a class="back" appBack="/collections" i18n>Collections</a>
+    @if (missing()) {
+      <p class="font-semibold" role="status" i18n>
+        This selection is unavailable. It may have been withdrawn or made private.
+      </p>
+    } @else if (failure()) {
+      <app-load-error
+        message="Could not load this page."
+        i18n-message
+        [detail]="failure()"
+        (retry)="retry()"
+      />
+    } @else {
+      <p role="status" i18n>Loading…</p>
+    }
+  }
+</section>

@@ -1,0 +1,152 @@
+<section class="page">
+  <header class="mast">
+    <h1 class="heavy giant" i18n>Collections</h1>
+    <form class="finder" role="search" (submit)="$event.preventDefault(); search(query.value)">
+      <label class="find">
+        <span class="sr-only" i18n>Search collections</span>
+        <app-icon name="search" [weight]="2.2" />
+        <input
+          #query
+          type="search"
+          class="input"
+          maxlength="100"
+          placeholder="Name, maker or title"
+          i18n-placeholder
+          [value]="typed()"
+          (input)="type(query.value)"
+        />
+      </label>
+      <a
+        class="btn btn-primary new-collection"
+        routerLink="/collections/new"
+        [queryParams]="{ add: candidate()?.id }"
+      >
+        <app-icon name="plus" [weight]="2.6" />
+        <span i18n>New collection</span>
+      </a>
+    </form>
+  </header>
+  <nav class="chips" aria-label="Which collections" i18n-aria-label>
+    <a
+      class="chip"
+      routerLink="."
+      queryParamsHandling="merge"
+      [queryParams]="{ kind: null, mine: null, following: null, add: null }"
+      [attr.aria-current]="!kind() && !mine() && !following() ? 'page' : null"
+      i18n="everything|"
+      >All</a
+    >
+    @if (kinds.length > 1) {
+      @for (medium of kinds; track medium.kind) {
+        <a
+          class="chip"
+          routerLink="."
+          queryParamsHandling="merge"
+          [queryParams]="{ kind: kind() === medium.kind ? null : medium.kind }"
+          [attr.aria-current]="kind() === medium.kind ? 'true' : null"
+          >{{ medium.label }}</a
+        >
+      }
+    }
+    @if (auth.userId()) {
+      <a
+        class="chip"
+        routerLink="."
+        queryParamsHandling="merge"
+        [queryParams]="{ following: following() ? null : true, mine: null }"
+        [attr.aria-current]="following() ? 'true' : null"
+        i18n
+        >Following</a
+      >
+      <a
+        class="chip"
+        routerLink="."
+        queryParamsHandling="merge"
+        [queryParams]="{ mine: mine() ? null : true, following: null }"
+        [attr.aria-current]="mine() ? 'true' : null"
+        i18n
+        >Yours</a
+      >
+    }
+    <a class="chip" routerLink="/saved"
+      ><app-icon name="save" [size]="18" /><ng-container i18n>Saved</ng-container></a
+    >
+  </nav>
+  @if (candidate(); as card) {
+    <p class="mb-6 text-lg font-semibold" i18n>
+      Choose a collection for <strong>{{ card.title }}</strong> or start a new one.
+    </p>
+  }
+  <div class="listed">
+    <nav class="flex flex-wrap items-center gap-x-5" aria-label="Sort collections" i18n-aria-label>
+      <a
+        routerLink="."
+        queryParamsHandling="merge"
+        [queryParams]="{ sort: null }"
+        [attr.aria-current]="shuffled() ? null : 'page'"
+        i18n
+        >Newest</a
+      >
+      <button type="button" class="chip" [disabled]="list.loading()" (click)="shuffle()">
+        <app-icon name="shuffle" [size]="18" />
+        <ng-container i18n>Shuffle</ng-container>
+      </button>
+    </nav>
+    @if (colors().length > 1 || color()) {
+      <nav class="color-row" aria-label="Color" i18n-aria-label>
+        @for (option of colors(); track option.key) {
+          <a
+            class="swatch"
+            routerLink="."
+            queryParamsHandling="merge"
+            [queryParams]="{ color: color() === option.key ? null : option.key }"
+            [attr.aria-current]="color() === option.key ? 'true' : null"
+            [style.background]="option.shown"
+            [title]="option.name"
+            ><span class="sr-only">{{ option.name }}</span></a
+          >
+        }
+      </nav>
+    }
+    <p role="status">
+      @if (list.loading() && !list.items().length) {
+        <ng-container i18n>Loading…</ng-container>
+      } @else if (list.items().length) {
+        {{ countLine() }}
+      }
+    </p>
+  </div>
+  @if (list.error(); as error) {
+    <app-load-error [message]="error" (retry)="list.load()" />
+  }
+  <h2 class="sr-only" i18n>All collections</h2>
+  @if (!list.items().length && !list.loading() && !list.error()) {
+    <p class="text-fg-2">
+      @if (mine() && !auth.userId()) {
+        <button type="button" class="btn btn-secondary" (click)="auth.login()" i18n>
+          Sign in to curate
+        </button>
+      } @else if (mine()) {
+        <ng-container i18n>You have no collection like this yet.</ng-container>
+      } @else if (following()) {
+        <ng-container i18n>Nothing here from anyone you follow.</ng-container>
+      } @else {
+        <ng-container i18n>No collections found. Try another search.</ng-container>
+      }
+    </p>
+  }
+  @for (dealt of [deal()]; track dealt) {
+    <div #tiles class="collection-tiles" [attr.aria-busy]="list.loading()">
+      @for (card of list.items(); track card.id) {
+        <app-collection-card
+          [card]="card"
+          [lead]="$first && front() && list.items().length > 2"
+          [style.--at]="$index % 24"
+          [link]="candidate() ? ['/collections', card.id, 'edit'] : undefined"
+          [query]="{ add: candidate()?.id }"
+        />
+      }
+    </div>
+    <app-load-more [list]="list" [within]="tiles" label="More collections" i18n-label />
+  }
+</section>

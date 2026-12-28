@@ -68,7 +68,9 @@ public sealed class CollectionListTests
         var picture = await PlayableGames.PictureAsync(db, waves);
         await db.Games.Where(g => g.Id == waves).ExecuteUpdateAsync(set => set.SetProperty(g => g.LiveColor, "#123456"));
         var maze = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "Maze");
-        await PlayableGames.PictureAsync(db, maze);
+        var small = await PlayableGames.PictureAsync(db, maze);
+        db.GameMediaRenditions.Add(new() { MediaId = small, Name = "thumb", Width = 480, Height = 270, Bytes = 60, Sha256 = new string('e', 64) });
+        await db.SaveChangesAsync();
         var tides = await PlayableGames.PoemAsync(db, workspace, GameAudience.Public, "Tides",
             new() { Author = "A", Language = "en", Text = "The sea", Excerpt = "The sea" });
 
@@ -83,14 +85,15 @@ public sealed class CollectionListTests
         Assert.Equal((3, JsonValueKind.Null), (all.GetProperty("total").GetInt32(), all.GetProperty("nextCursor").ValueKind));
         Assert.Equal(["red", "blue"], all.GetProperty("colors").EnumerateArray().Select(c => c.GetString()));
         var card = all.GetProperty("items")[2];
-        Assert.Equal(("#1b3a8c", 3, false, false), (card.GetProperty("color").GetString(), card.GetProperty("works").GetInt32(),
-            card.GetProperty("mine").GetBoolean(), card.GetProperty("saved").GetBoolean()));
+        Assert.Equal(("#1b3a8c", 3, false), (card.GetProperty("color").GetString(), card.GetProperty("works").GetInt32(),
+            card.GetProperty("mine").GetBoolean()));
         Assert.Equal(["game", "poem"], card.GetProperty("kinds").EnumerateArray().Select(k => k.GetString()));
-        // Nobody chose a cover, so it is the first work that has a picture, with that work's color. The peeks are others.
+        // Nobody chose a cover, so it is the first work that has a picture, with that work's color. The peeks are others, small.
         Assert.Equal(($"/api/games/{waves}/media/{picture}/w640", "A boat", false, "#123456"), (card.GetProperty("cover").GetProperty("url").GetString(),
             card.GetProperty("cover").GetProperty("alt").GetString(), card.GetProperty("cover").GetProperty("uploaded").GetBoolean(),
             card.GetProperty("cover").GetProperty("color").GetString()));
         Assert.Equal([maze], card.GetProperty("peek").EnumerateArray().Select(p => p.GetProperty("id").GetGuid()));
+        Assert.Equal($"/api/games/{maze}/media/{small}/thumb", card.GetProperty("peek")[0].GetProperty("imageUrl").GetString());
         Assert.Equal(JsonValueKind.Null, all.GetProperty("items")[0].GetProperty("cover").ValueKind);
 
         foreach (var (query, found) in new (string, Guid[])[]
@@ -198,10 +201,6 @@ public sealed class CollectionListTests
             Assert.Equal(HttpStatusCode.NoContent, await KeepAsync(bea, id));
         Assert.Equal([link, first], await SavedAsync(bea));
         Assert.Empty(await SavedAsync(ada));
-        Assert.True((await ReadAsync(bea)).GetProperty("items")[0].GetProperty("saved").GetBoolean());
-        Assert.True((await ReadAsync(bea, $"/{link}")).GetProperty("saved").GetBoolean());
-        foreach (var other in new[] { ada, guest })
-            Assert.False((await ReadAsync(other)).GetProperty("items")[0].GetProperty("saved").GetBoolean());
         // The works they saved are another list.
         Assert.Empty((await bea.GetFromJsonAsync<JsonElement>("/api/bookmarks")).EnumerateArray());
 

@@ -269,10 +269,11 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog, Sto
                     null, null, row.Published));
                 continue;
             }
-            string? url = null, alt = null;
+            string? url = null, thumb = null, alt = null;
             if (native?.Images.ElementAtOrDefault(native.CoverIndex) is { } cover)
             {
-                url = $"/api/works/{row.Id}/images/{cover.Id}/preview?releaseId={row.ReleaseId}";
+                string Address(string rendition) => $"/api/works/{row.Id}/images/{cover.Id}/{rendition}?releaseId={row.ReleaseId}";
+                (url, thumb) = (Address("preview"), Address("thumb"));
                 alt = cover.AltText;
             }
             else if (pictures.TryGetValue(row.Id, out var images) &&
@@ -280,7 +281,8 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog, Sto
             {
                 // Where a link is shown elsewhere, an SVG isn't: its smaller renditions are WebP.
                 var renditions = image.SourceFormat.IsSvg() ? image.Renditions.Where(r => r.Name != "full") : image.Renditions;
-                url = GameMediaViews.PlayerUrl(row.Id, image.Id, renditions.MinBy(r => Math.Abs(r.Width - 600))!.Name, false);
+                string Address(GameMediaRendition rendition) => GameMediaViews.PlayerUrl(row.Id, image.Id, rendition.Name, false);
+                (url, thumb) = (Address(renditions.MinBy(r => Math.Abs(r.Width - 600))!), Address(renditions.MinBy(r => r.Width)!));
                 alt = image.AltText;
             }
             result.Add(new(row.Id, row.Kind, row.Title, row.Description, native?.Author ?? row.Story?.Author,
@@ -288,7 +290,8 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog, Sto
                 native?.ContentNotes ?? (row.Rating.Notes is { Length: > 0 } notes ? notes : null),
                 url, alt, native?.Excerpt, native?.DurationSeconds, row.Published,
                 row.Kind == PublicationKinds.Image ? native?.Images.Length : null,
-                row.Kind == PublicationKinds.Image && native?.Images.Any(i => i.Animated) == true, TitleColor.Shown(row.Color)));
+                row.Kind == PublicationKinds.Image && native?.Images.Any(i => i.Animated) == true, TitleColor.Shown(row.Color),
+                ThumbUrl: thumb));
         }
         return result;
     }

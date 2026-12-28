@@ -28,21 +28,16 @@ public sealed record CollectionItem(WorkCard Work, string? Note);
 /// <param name="CoverId">The work that its owner chose for the cover.</param>
 /// <param name="Color">What its owner lets it stand on (<see cref="TitleColor"/>). Null for none.</param>
 /// <param name="Upload">For its owner, a picture that isn't the cover: still being checked, or refused.</param>
-/// <param name="Saved">The viewer saved it.</param>
 public sealed record CollectionView(Guid Id, string Title, string Introduction, string Visibility, long Revision,
     bool Mine, bool Hidden, Guid? CoverId, ProfileSummary? Maker, IReadOnlyList<CollectionItem> Items, string? Color,
-    CollectionCover? Cover, CoverUpload? Upload, bool Saved);
+    CollectionCover? Cover, CoverUpload? Upload);
 
 /// <param name="Color">As it is stored: empty for none.</param>
 /// <param name="Picture">The cover that its owner uploaded.</param>
 public sealed record StoredCollection(Guid Id, string Owner, string Title, string Introduction, string Visibility,
     long Revision, Guid? CoverId, IReadOnlyList<CollectionEntry> Entries, bool Hidden = false,
-    ProfileSummary? Maker = null, string Color = "", CollectionPicture? Picture = null, CoverUpload? Upload = null,
-    bool Saved = false)
+    ProfileSummary? Maker = null, string Color = "", CollectionPicture? Picture = null, CoverUpload? Upload = null)
 {
-    /// <summary>Anyone who has its address may open it.</summary>
-    public bool IsOpen => Visibility != CollectionVisibility.Private && !Hidden;
-
     /// <summary>Its owner, as next to a title that is as open as this.</summary>
     public ProfileSummary? ShownMaker =>
         Visibility == CollectionVisibility.Public ? Maker : Maker?.NextTo(GameAudience.Unlisted);
@@ -109,7 +104,7 @@ public sealed class GetCollectionQueryHandler(ICollectionStore store, IWorkCatal
             mine, found.Hidden, found.CoverId is { } cover && cards.ContainsKey(cover) ? cover : null, found.ShownMaker,
             found.Entries.Where(e => cards.ContainsKey(e.Id))
                 .Select(e => new CollectionItem(cards[e.Id], e.Note)).ToArray(),
-            TitleColor.Shown(found.Color), CollectionCover.Of(found, cards), mine ? found.Upload : null, found.Saved);
+            TitleColor.Shown(found.Color), CollectionCover.Of(found, cards), mine ? found.Upload : null);
     }
 }
 

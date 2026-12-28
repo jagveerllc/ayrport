@@ -9,17 +9,16 @@ namespace Ayrport.Application.Works;
 
 /// <summary>A small picture of a work, for the card of a collection it is in.</summary>
 /// <param name="Color">What the work's page stands on. Null for none.</param>
-public sealed record CollectionPeek(Guid Id, string Kind, string Title, string CoverUrl, string? Color);
+public sealed record CollectionPeek(Guid Id, string Kind, string Title, string ImageUrl, string? Color);
 
 /// <summary>What a list shows of a collection.</summary>
 /// <param name="Hidden">Only its owner still sees it: a moderator hid it.</param>
 /// <param name="Works">How many of its works the viewer may open.</param>
 /// <param name="Kinds">The kinds of those works, the most frequent first.</param>
 /// <param name="Peek">A few of its works that have a picture, other than the cover, of as many kinds as possible.</param>
-/// <param name="Saved">The viewer saved it.</param>
 public sealed record CollectionCard(Guid Id, string Title, string Introduction, string Visibility, bool Mine, bool Hidden,
     ProfileSummary? Maker, string? Color, CollectionCover? Cover, int Works, IReadOnlyList<string> Kinds,
-    IReadOnlyList<CollectionPeek> Peek, bool Saved);
+    IReadOnlyList<CollectionPeek> Peek);
 
 /// <param name="Total">How many collections match, on all pages.</param>
 /// <param name="Colors">The color families (<see cref="ColorFamilies"/>) that a choice of color would find something in.</param>
@@ -129,10 +128,10 @@ public sealed class CollectionCards(IWorkCatalog works)
         var cover = CollectionCover.Of(collection, cards);
         var peek = looked.Select(cards.GetValueOrDefault).OfType<WorkCard>()
             .Where(work => work.CoverUrl is not null && work.CoverUrl != cover?.Url).Take(Peeks)
-            .Select(work => new CollectionPeek(work.Id, work.Kind, work.Title, work.CoverUrl!, work.Color));
+            .Select(work => new CollectionPeek(work.Id, work.Kind, work.Title, work.ThumbUrl ?? work.CoverUrl!, work.Color));
         return new CollectionCard(collection.Id, collection.Title, collection.Introduction, collection.Visibility,
             collection.Owner == viewer, collection.Hidden, collection.ShownMaker, TitleColor.Shown(collection.Color), cover,
-            shown.Length, [.. shown.CountBy(kind => kind).OrderByDescending(k => k.Value).Select(k => k.Key)], [.. peek], collection.Saved);
+            shown.Length, [.. shown.CountBy(kind => kind).OrderByDescending(k => k.Value).Select(k => k.Key)], [.. peek]);
     }
 
     /// <summary>The chosen cover first, and then the first work of each kind, the second of each, and so on.</summary>

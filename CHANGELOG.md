@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.47.0 (2026-12-28)
+
+- **Collections are a place to explore.** They stand in a grid now, each with its cover, its color and a few of the titles inside, which
+  spread like a hand of cards. Search for a name, a maker or a title inside, choose a kind or a color, or shuffle them. A collection's own page
+  opens with its cover on its color, sorts its titles by kind, opens any of them with **Surprise me**, and leads to others
+  ([the guide](docs/catalog.md#explore-collections)).
+- **Give your collection a cover and a color.** Upload a picture or take that of a title inside. Ayrport suggests colors that go with it, and the
+  card beside the form shows what others will see ([the guide](docs/catalog.md#curate-a-collection)).
+- **Save collections**, as you save titles. Both are on one page, **Saved**, which is in your menu too. Without an account, your browser keeps them.
+- For scripts: `GET /api/collections` answers `{items, nextCursor, total, colors}` instead of a list, and its cards are smaller. A collection
+  has a `color`, its own cover is at `/api/collections/{id}/cover`, and saved collections are at `/api/bookmarks/collections`
+  ([the API](docs/catalog.md#the-same-from-the-api)).
+- The update adds a table and some columns. Going back to 0.46.0 is safe.
+
 ## 0.46.0 (2026-12-28)
 
 - **An installation can run four API replicas**, and one visitor still can't use up what a workspace's titles may be downloaded in a month

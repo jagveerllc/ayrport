@@ -204,7 +204,8 @@ public sealed class NativePublicationTests
             Assert.Equal(2, locked.GetProperty("fileCount").GetInt32());
             Assert.False(locked.GetProperty("edition").GetProperty("allowDownload").GetBoolean());
             Assert.Contains("resource=dawn", locked.GetProperty("purchase").GetProperty("url").GetString());
-            Assert.Equal(HttpStatusCode.OK, (await visitor.GetAsync(cover.GetProperty("previewUrl").GetString())).StatusCode);
+            foreach (var small in new[] { "/preview", "/thumb" })
+                Assert.Equal(HttpStatusCode.OK, (await visitor.GetAsync(Image(vector).Replace("/full", small))).StatusCode);
             foreach (var kept in new[] { Image(vector), Image(vector) + "&download=true", Image(portrait), Image(portrait).Replace("/full", "/preview") })
                 Assert.Equal(HttpStatusCode.NotFound, (await visitor.GetAsync(kept)).StatusCode);
         }

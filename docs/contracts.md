@@ -266,7 +266,7 @@ counts. The titles of a [deleted workspace](workspaces.md#a-deleted-workspace) d
 | `GET\|PUT /api/workspaces/{id}/games/{gameId}` | Studio metadata, audience, [labels](labels.md#label-a-title), the game page's details and its display setting ([below](#game-page-details)) |
 | `POST .../uploads[?version=]`, `GET .../uploads/{uploadId}` | Bounded ZIP upload, with an optional version label for its release, and processing status |
 | `GET\|POST .../media`, `GET\|PATCH\|DELETE .../media/{mediaId}`, `PUT .../media/order` | Logos, galleries and graphics posts support upload (checked and converted by the processor, then polled), alt text and captions, order, removal ([media.md](media.md)) |
-| `GET /api/works/{gameId}/images/{mediaId}/{rendition}` | [Graphics](native-studio.md#publishing-api) keep the `image` kind and existing URLs. Each edition can mix up to eight files. The `preview` is a still WebP and `full` serves WebP or [self-contained SVG](media.md#svg-graphics). |
+| `GET /api/works/{gameId}/images/{mediaId}/{rendition}` | [Graphics](native-studio.md#publishing-api) keep the `image` kind and existing URLs. Each edition can mix up to eight files. The `preview` and the small `thumb` are still WebPs, and `full` serves WebP or [self-contained SVG](media.md#svg-graphics). |
 | `GET /api/games/{gameId}/media/{mediaId}/{rendition}`, `GET .../media/{mediaId}/{rendition}` | WebP bytes (the access of `GET /api/games/{gameId}` for players), or [SVG](media.md#svg-graphics) for the `full` rendition of a drawing. `HEAD` returns the same headers without the bytes. |
 | `GET .../releases`, `PATCH\|DELETE .../releases/{releaseId}`, `PUT .../active-release` | Validated releases (`{id, createdAt, sha256, bytes, version, notes}`), editing the version and notes ([workspaces.md](workspaces.md#release-versions-and-notes)), activation (409 `title-hidden` while a moderator hides the title) and inactive-release cleanup |
 | `GET .../releases/{releaseId}/package`, `GET .../retention` | A release's files as a ZIP for its editors; the retention notice ([above](#retention)) |
@@ -527,7 +527,7 @@ and the routes below. Relative paths start at `/api/workspaces/{id}` for the sel
 | `ayrport.write` and `ayrport.publish` | `PUT games/{gameId}/gamelets/{gameletId}/publication` |
 | `ayrport.publish` | `PUT games/{gameId}/active-release` and `PUT games/{gameId}/publication` |
 | `ayrport.read` | `GET /api/collections` and `GET /api/collections/{id}`, with a key of a Personal workspace |
-| `ayrport.write` | `PUT /api/collections/{id}` for a private collection, with a key of a Personal workspace. A shared one also needs `ayrport.publish` |
+| `ayrport.write` | `PUT /api/collections/{id}`, and `PUT` or `DELETE` at its `/cover`, for a private collection, with a key of a Personal workspace. A shared one also needs `ayrport.publish` |
 
 [Collections](catalog.md#curate-a-collection) belong to a person, not to a workspace. A key made in a Team's workspace
 gets `403 insufficient-scope` for them. With a key of their Personal workspace, a script sees and saves the collections of
@@ -691,7 +691,7 @@ the player, keyed by their subject.
   `{deleted: {saves, preferences, scores, rooms, playGrants, invitations, launches,
   playHistory, apiKeys, likes, achievements}}`.
   Repeated, it answers zeros. It removes their saves and save requests, preferences, scores,
-  achievement unlocks, gamelet progress, bookmarks and collections, play grants, launches
+  achievement unlocks, gamelet progress, bookmarks and collections with their covers, play grants, launches
   and socket tickets, their API keys, their "Recently played"
   (`playHistory` counts its games), their likes, the cards they saw in [Explore](#the-explore-feed), their votes in
   [game jams](#game-jams) and their place in

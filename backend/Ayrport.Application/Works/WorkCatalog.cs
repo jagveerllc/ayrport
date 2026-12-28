@@ -16,10 +16,12 @@ namespace Ayrport.Application.Works;
 /// <param name="Author">Whom the work itself names as its author, when it does. <paramref name="Maker"/> publishes it.</param>
 /// <param name="Color">What its page stands on (<see cref="TitleColor"/>). Null for none.</param>
 /// <param name="Purchase">What it costs and where to buy it, for a viewer who has to before they can open it.</param>
+/// <param name="ThumbUrl">Its cover as small as there is, for where many show at once.</param>
 public sealed record WorkCard(Guid Id, string Kind, string Title, string Description, string? Author, ProfileSummary? Maker,
     string? Language, [property: JsonConverter(typeof(LabelsJson))] IReadOnlyList<string> Labels, string? ContentNotes, string? CoverUrl, string? Alt,
     string? Excerpt, int? DurationSeconds, DateTimeOffset? PublishedAt,
-    int? FileCount = null, bool Animated = false, string? Color = null, PartForSale? Purchase = null);
+    int? FileCount = null, bool Animated = false, string? Color = null, PartForSale? Purchase = null,
+    [property: JsonIgnore] string? ThumbUrl = null);
 
 public static class WorkSorts
 {

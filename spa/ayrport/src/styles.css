@@ -4,6 +4,7 @@
 @import './accent.css';
 @import './look.css';
 @import './titles.css';
+@import './collections.css';
 @source '../node_modules/@jagveerllc/platform/fesm2022/*.mjs';
 
 /*

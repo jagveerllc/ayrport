@@ -109,7 +109,7 @@ public sealed record WorkImage(MediaReadGrant Grant, string? DownloadName);
 
 /// <summary>
 /// <c>GET|HEAD /api/works/{gameId}/images/{mediaId}/{rendition}</c>: an image of the edition. Only a full image can be
-/// downloaded, and only when the edition allows it. Of a paid work that isn't bought yet there is only the preview of its cover. A HEAD (<see cref="Metered"/> false) counts nothing.
+/// downloaded, and only when the edition allows it. Of a paid work that isn't bought yet there are only the small sizes of its cover. A HEAD (<see cref="Metered"/> false) counts nothing.
 /// </summary>
 public sealed record ReadWorkImageQuery(WorkRequest Work, Guid MediaId, string Rendition, bool Download, bool Metered)
     : IRequest<WorkReadResult<WorkImage>>;
@@ -119,10 +119,10 @@ public sealed class ReadWorkImageQueryHandler(WorkReader reader, IGameMediaRepos
 {
     public async Task<WorkReadResult<WorkImage>> Handle(ReadWorkImageQuery request, CancellationToken cancellationToken)
     {
-        if (request.Rendition is not ("full" or "preview")) return WorkReadOutcome.NotFound;
+        if (!MediaRenditions.IsName(request.Rendition)) return WorkReadOutcome.NotFound;
         var read = await reader.OpenAsync(request.Work, cancellationToken);
         if (read.Value is not { } work) return read.Outcome;
-        if (work.Locked && request.Rendition != "preview" ||
+        if (work.Locked && request.Rendition == "full" ||
             request.Download && (!work.Edition.AllowDownload || request.Rendition != "full") ||
             !work.Edition.Images.Any(image => image.Id == request.MediaId)) return WorkReadOutcome.NotFound;
         var image = await media.GetAsync(request.Work.GameId, request.MediaId, cancellationToken);

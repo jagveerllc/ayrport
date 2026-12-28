@@ -27,6 +27,9 @@ what it shows, and wait until it is processed. On a published game, players [see
 - [Seeding media for existing games](#seeding-media-for-existing-games)
 - [Tracks and clips](#tracks-and-clips)
 
+The picture that somebody uploads for a [collection](catalog.md#curate-a-collection) takes the same path, with the limits of an
+illustration. It counts toward no workspace, because a collection belongs to a person.
+
 ## SVG graphics
 
 Graphics (the `image` publication kind) and the galleries of games and stories accept SVG. Logos and
@@ -144,7 +147,8 @@ until their cache entry expires.
 | Route | Access |
 |---|---|
 | Player: `/api/games/{gameId}/media/{mediaId}/{rendition}` | Exactly as `GET /api/games/{gameId}`, with the same optional `?preview=true`: the audience (private, people, team, unlisted, public), publication, whether a moderator hides the game, the publisher's paid-through boundary and the delivery allowance |
-| Graphic at `/api/works/{gameId}/images/{mediaId}/{rendition}` | Requires access to this edition. Only its selected files can be read. Before a [purchase](workspaces.md#paid-titles) there is only the `preview` of its cover. |
+| Graphic at `/api/works/{gameId}/images/{mediaId}/{rendition}` | Requires access to this edition. Only its selected files can be read. Before a [purchase](workspaces.md#paid-titles) there are only the `preview` and `thumb` of its cover. |
+| Cover of a [collection](catalog.md#curate-a-collection) at `/api/collections/{id}/cover/{pictureId}/{rendition}` | Whoever can open the collection. Only the picture that is its cover now |
 | Studio: `/api/workspaces/{workspaceId}/games/{gameId}/media/{mediaId}/{rendition}` | Owners, Admins and Members of the game's workspace, also after its publishing right has lapsed; nobody while a moderator hides the game |
 
 A private game's media is never served anonymously. Each route answers `HEAD` exactly as `GET`, after the same access
@@ -153,7 +157,7 @@ check and with the same headers and the rendition's `Content-Length`, but withou
 `If-None-Match` answers `304` after the access check).
 
 The player route allows shared caching only for public titles without a content notice, also when the title has to be bought:
-its pictures are there to show what it is. It sends `Cache-Control: public, max-age=300`. The cache lifetime ends at the publisher's paid-through boundary
+its pictures are there to show what it is. The cover of a public collection may be cached too. Both send `Cache-Control: public, max-age=300`. The cache lifetime ends at the publisher's paid-through boundary
 if that comes sooner. A takedown can leave a cached image visible for up to five minutes.
 
 Other images, including previews and artwork for unlisted titles, use `private, no-store` with

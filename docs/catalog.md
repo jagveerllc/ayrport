@@ -4,6 +4,7 @@ description: "Find games, stories, poems, graphics and music, save what you like
 ---
 
 - [Discover work](#discover-work)
+- [Explore collections](#explore-collections)
 - [Save for later](#save-for-later)
 - [Curate a collection](#curate-a-collection)
 - [The same from the API](#the-same-from-the-api)
@@ -40,21 +41,37 @@ after what is playing. Closing the player ends the music and clears the queue.
 
 To see one work at a time instead of a list, open [Explore](playing.md#explore).
 
+## Explore collections
+
+**Collections** shows what people put together, each with its cover, its color and a few of the works inside.
+
+- Search for a name, who made it or a title that is inside.
+- Choose a kind of work, or a color.
+- **Shuffle** deals them in another order each time.
+- **Following** has those of people you follow, and **Yours** your own, once you sign in.
+
+Open one to see everything in it, with its maker's notes. **Surprise me** opens any of its works.
+
 ## Save for later
 
-Select the save button on a work's cover or page. You find what you saved under **Saved works** on the **Collections** page.
+Select the save button on the cover or the page of a work or a collection. You find both under **Saved**, on the **Collections**
+page and in your menu.
 
-Without an account, up to 100 saved works stay in your browser. After you sign in, choose **Import saves from this browser** on the
-same page to copy them into your account, which holds up to 500. If that fails, they stay in the browser.
+Without an account, up to 100 works and 100 collections stay in your browser. After you sign in, choose **Import saves from this
+browser** on the same page to copy them into your account, which holds up to 500 works and 100 collections. If that fails, they stay
+in the browser. Nobody else sees what you saved.
 
 ## Curate a collection
 
-A collection is a list of works in your order, with a title, an introduction, a cover and your notes.
+A collection is a list of works in your order, with a title, an introduction, a cover, a color and your notes.
 
 1. Save the works you want in it.
 2. Open **Collections** and choose **New collection**. Or choose **Add to collection** on a work's page.
-3. Add your saved works, put them in order, write notes and choose a cover.
-4. Choose who can see it:
+3. Add your saved works, put them in order and write notes. The card beside the form shows what others will see.
+4. Choose a cover: a picture of your own, or that of a work inside. A picture of your own is a PNG, JPEG or WebP of up to 16 MiB and at
+   least 320 × 180 pixels. Wide ones fit best. It is checked first, so it shows a moment after you save.
+5. Choose a color. Ayrport suggests some from the cover. The name stands on it, in black or white, whichever is easier to read.
+6. Choose who can see it:
    - **Only me**.
    - **Anyone with the link**. Search engines don't find it.
    - **Everyone**. It is listed on the Collections page and on your profile, and search engines can find it.
@@ -89,20 +106,42 @@ make a page shorter. Deduplicate by ID.
 collections that a work is in, each curator once. Collections count while they are among the 100 changed last. The service ranks
 in windows of 4,096 titles of each kind, the newest first.
 
-**Bookmarks** are `GET /api/bookmarks`, `PUT /api/bookmarks/{id}` and `DELETE /api/bookmarks/{id}`. To check up to 100 references
-that you keep elsewhere, post a JSON array of their UUIDs to `/api/works/resolve`.
+**Bookmarks** are `GET /api/bookmarks`, `PUT /api/bookmarks/{id}` and `DELETE /api/bookmarks/{id}`, and for collections the same
+under `/api/bookmarks/collections`. To check up to 100 references that you keep elsewhere, post a JSON array of their UUIDs to
+`/api/works/resolve` or `/api/collections/resolve`. What the caller can't open is left out.
 
-**Collections** are `GET /api/collections` (`maker` with a profile's `id` keeps one's) and `GET`, `PUT` or `DELETE` at
-`/api/collections/{uuid}`. To create one, choose a new UUID and send `revision` zero, `title`, `introduction`, `visibility`
-(`private`, `unlisted` or `public`), `coverId` or null, and `items` in order, each with `id` and `note`. To change it, send the
-revision that you read. Each read builds the cards from what is public then. A script can read and save your collections with an
-[API key](contracts.md#api-keys) of your Personal workspace.
+`GET /api/collections` returns up to 24 public collections in `items`, with a `nextCursor` as above. `total` counts what matches on
+all pages, and `colors` names the families of colors that would find something.
+
+| Parameter | What it does |
+| --- | --- |
+| `q` | Words in the title, the introduction, its maker or the titles inside |
+| `kind` | Those with a work of this kind |
+| `color` | `red`, `orange`, `yellow`, `green`, `teal`, `blue`, `purple`, `pink` or `gray` |
+| `maker` | The collections of one [profile](contracts.md#people), by its `id` |
+| `following` | `true` for the people that the signed-in person follows |
+| `mine` | `true` for the signed-in person's own ones, also those that others can't see |
+| `sort` | `new` (the default), or `shuffle`: another order for each query, which its cursor continues |
+
+A card has the collection's `cover`, `color`, `maker`, the number of `works` that the caller can open, their `kinds`, and up to three
+of them with a picture in `peek`.
+
+**One collection** is `GET`, `PUT` or `DELETE` at `/api/collections/{uuid}`. To create one, choose a new UUID and send `revision`
+zero, `title`, `introduction`, `visibility` (`private`, `unlisted` or `public`), `color` (`#rrggbb` or null), `coverId` (the work whose
+picture is the cover, or null) and `items` in order, each with `id` and `note`. To change it, send the revision that you read. Each read
+builds the cards from what is public then.
+
+**A cover of your own** is `PUT /api/collections/{uuid}/cover` with `multipart/form-data`: `file`, and `altText` for people who can't
+see it. It answers 202, and `GET /api/collections/{uuid}` has it in `upload` for its owner until it is the cover, or with the reason why
+it can't be ([problems](media.md#problems)). `DELETE` at the same address goes back to the picture of a work.
+
+A script can read and save your collections and their covers with an [API key](contracts.md#api-keys) of your Personal workspace.
 
 | HTTP code | Problem | Meaning |
 | --- | --- | --- |
-| 403 | `insufficient-scope` | The API key is of a Team's workspace, or lacks a permission: Write to save, and Publish as well when others can see the collection |
+| 403 | `insufficient-scope` | The API key is of a Team's workspace, or lacks a permission: Write to save a collection or its cover, and Publish as well when others can see it |
 | 404 | `not-found` | The work or collection doesn't exist, or the caller may not see it |
 | 409 | `collection-conflict` | The collection changed since the revision that was sent. Reload it before you try again |
 | 409 | `collection-limit` | The person has 50 collections |
 | 409 | `work-unavailable` | The collection names a work that is no longer public |
-| 409 | `bookmark-limit` | The person has 500 bookmarks |
+| 409 | `bookmark-limit` | The person saved 500 works, or 100 collections |

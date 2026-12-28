@@ -1,12 +1,14 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Ayrport.Application.Media;
 using Ayrport.Application.Works;
 using Ayrport.Domain.Media;
 using Ayrport.Infrastructure.Database;
 using Ayrport.Tests.TestSupport;
 using Jagveer.Platform.Contracts.Accounts;
 using Jagveer.Platform.Runtime.Accounts;
+using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using static Ayrport.Tests.Media.GameMediaApi;
@@ -159,6 +161,20 @@ public sealed class CollectionCoverPostgresTests
         Assert.Equal(2, await api.SweepAsync());
         Assert.Equal(0, await api.DbAsync(db => db.GameMedia.CountAsync()));
         Assert.Empty(Directory.EnumerateFiles(api.Root, "*", SearchOption.AllDirectories));
+    }
+
+    [PostgresFact]
+    public async Task A_key_that_may_not_publish_gives_a_picture_only_to_a_private_collection()
+    {
+        await using var api = await OpenAsync();
+        using var scope = api.Services.CreateScope();
+        var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
+        foreach (var (visibility, outcome) in new[] { ("public", MediaOutcome.PublishRequired), ("unlisted", MediaOutcome.PublishRequired), ("private", MediaOutcome.Ok) })
+        {
+            var id = await SaveAsync(api, visibility);
+            Assert.Equal(outcome, (await mediator.Send(new UploadCollectionCoverCommand(Owner, id, "", TestImages.Png(1280, 720), PrivateOnly: true))).Outcome);
+            Assert.Equal(outcome, await mediator.Send(new RemoveCollectionCoverCommand(Owner, id, PrivateOnly: true)));
+        }
     }
 
     [PostgresFact]

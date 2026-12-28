@@ -285,12 +285,15 @@ public sealed class ApiKeyTests
         // It isn't public, so it isn't among everybody's.
         Assert.Empty((await Read(reader, "/api/collections")).GetProperty("items").EnumerateArray());
         Assert.True((await Read(reader, path)).GetProperty("mine").GetBoolean());
+        await Refused(await reader.DeleteAsync(path + "/cover"));
+        Assert.Equal(HttpStatusCode.NoContent, (await writer.DeleteAsync(path + "/cover")).StatusCode);
         await Refused(await writer.PutAsJsonAsync(path, draft with { revision = 2, visibility = "public" }));
         Assert.Equal(HttpStatusCode.OK, (await editor.PutAsJsonAsync(path, draft with { revision = 2, visibility = "public" })).StatusCode);
 
         // A shared one is not for a key without Publish any more, not even to take it back.
         await Refused(await writer.PutAsJsonAsync(path, draft with { title = "Changed", revision = 3, visibility = "public" }));
         await Refused(await writer.PutAsJsonAsync(path, draft with { revision = 3 }));
+        await Refused(await writer.DeleteAsync(path + "/cover"));
         await TeamPeople.AssertProblemAsync(await writer.PutAsJsonAsync(path, draft with { revision = 2 }),
             HttpStatusCode.Conflict, "collection-conflict");
         var shared = await Read(people.As("stranger"), path);
@@ -302,6 +305,7 @@ public sealed class ApiKeyTests
         using var teamKey = await Key(owner, team, AgentScopes.All);
         await Refused(await teamKey.GetAsync("/api/collections"));
         await Refused(await teamKey.GetAsync(path));
+        await Refused(await teamKey.DeleteAsync(path + "/cover"));
         await Refused(await teamKey.PutAsJsonAsync($"/api/collections/{Guid.NewGuid()}", draft));
         await Refused(await teamKey.PutAsJsonAsync(path, draft with { revision = 3 }));
 

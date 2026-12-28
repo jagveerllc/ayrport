@@ -67,14 +67,14 @@ public sealed class CollectionStore(AyrportDbContext db, ProfileDirectory people
         // The ones with the words in their title come first. Both orders keep the newest first where they decide nothing.
         var order = sort == CollectionSorts.Shuffle ? matches.OrderBy(k => Dealt(k.Id, at)) : matches.OrderByDescending(k => k.Named);
         var ids = order.Skip(page * CollectionSearch.Size).Take(CollectionSearch.Size).Select(k => k.Id).ToArray();
-        return new CollectionMatches(await LoadAsync(db.Set<ExhibitionRecord>().AsNoTracking(), ids, viewer, ct),
+        return new CollectionMatches(await LoadAsync(db.Set<ExhibitionRecord>().AsNoTracking(), ids, ct),
             matches.Length > (page + 1) * CollectionSearch.Size, matches.Length,
             [.. ColorFamilies.All.Where(family => keys.Any(k => k.Family == family))]);
     }
 
     public async Task<IReadOnlyList<StoredCollection>> FindVisibleAsync(IReadOnlyList<Guid> ids, string? viewer,
         CancellationToken ct = default) =>
-        ids.Count == 0 ? [] : await LoadAsync(Visible(db, viewer, await people.SeenByAsync(viewer, ct), byAddress: true), ids, viewer, ct);
+        ids.Count == 0 ? [] : await LoadAsync(Visible(db, viewer, await people.SeenByAsync(viewer, ct), byAddress: true), ids, ct);
 
     /// <summary>A place in the shuffled list that began at <paramref name="at"/>: the same on every server, whatever is added meanwhile.</summary>
     private static ulong Dealt(Guid id, DateTimeOffset at)
@@ -87,12 +87,10 @@ public sealed class CollectionStore(AyrportDbContext db, ProfileDirectory people
 
     /// <summary>Those of <paramref name="ids"/> that are among <paramref name="collections"/>, in that order.</summary>
     private async Task<IReadOnlyList<StoredCollection>> LoadAsync(IQueryable<ExhibitionRecord> collections, IReadOnlyList<Guid> ids,
-        string? viewer, CancellationToken ct)
+        CancellationToken ct)
     {
         var rows = await With(collections.Where(c => ids.Contains(c.Id))).ToDictionaryAsync(x => x.Row.Id, ct);
         var pictures = (await CollectionCoverStore.UploadsAsync(db, rows.Keys, ct)).ToLookup(p => p.CollectionId);
-        var saved = viewer is null ? [] : await db.Set<SavedCollectionRecord>()
-            .Where(s => s.Owner == viewer && ids.Contains(s.CollectionId)).Select(s => s.CollectionId).ToHashSetAsync(ct);
         return [.. ids.Where(rows.ContainsKey).Select(id =>
         {
             var row = rows[id].Row;
@@ -100,7 +98,7 @@ public sealed class CollectionStore(AyrportDbContext db, ProfileDirectory people
             return new StoredCollection(row.Id, row.Owner, row.Title, row.Introduction, row.Visibility, row.Revision, row.CoverId,
                 Entries(row.ItemsJson), rows[id].Hidden, rows[id].Maker?.Summary(), row.Color,
                 uploads.Select(u => u.Picture).FirstOrDefault(p => p is not null),
-                uploads.Select(u => u.Upload).FirstOrDefault(u => u is not null), saved.Contains(id));
+                uploads.Select(u => u.Upload).FirstOrDefault(u => u is not null));
         })];
     }
 

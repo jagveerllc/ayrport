@@ -498,3 +498,26 @@ app-made-by app-profile-picture,
     border: 1px solid;
   }
 }
+
+/* A color to choose. */
+.swatch {
+  flex: none;
+  inline-size: 2.75rem;
+  block-size: 2.75rem;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--color-line);
+  border-radius: 50%;
+  cursor: pointer;
+  forced-color-adjust: none;
+}
+.swatch:is([aria-pressed='true'], [aria-current='true']) {
+  outline: 2px solid var(--color-fg);
+  outline-offset: 2px;
+}
+.swatch::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+.swatch::-webkit-color-swatch {
+  border: 0;
+}

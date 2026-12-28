@@ -280,7 +280,11 @@
     </div>
     <div>
       @if (!preview()) {
-        <a class="btn btn-secondary" routerLink="/collections" [queryParams]="{ add: w.id }" i18n
+        <a
+          class="btn btn-secondary"
+          routerLink="/collections"
+          [queryParams]="{ mine: true, add: w.id }"
+          i18n
           >Add to collection</a
         >
       }

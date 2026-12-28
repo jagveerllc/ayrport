@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideTestApp } from '@jagveerllc/platform/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 import { provideTestInstance } from '@/core/instance.testing';
+import { testCard } from '../collections/collections.testing';
 import { MakerPage } from './maker.page';
 
 const profile = {
@@ -51,14 +52,15 @@ describe('MakerPage', () => {
     http.expectOne('/api/works?maker=ws_1').flush({ items: [poem], nextCursor: null });
     http
       .expectOne('/api/collections?maker=ws_1')
-      .flush([{ id: 'c1', title: 'Night songs', introduction: 'For late hours' }]);
+      .flush({ items: [testCard('c1', { title: 'Night songs' })], nextCursor: null });
     await settle();
     http.expectOne('/api/bookmarks').flush([]);
+    http.expectOne('/api/bookmarks/collections').flush([]);
     expect(element.querySelector('h1')!.textContent).toBe('Moonlit');
     expect(element.querySelector('app-work-card h3 a')!.getAttribute('href')).toBe('/poetry/p1');
-    const collection = element.querySelector('[data-testid="maker-collections"] a')!;
-    expect(collection.querySelector('.rows-name')!.textContent).toBe('Night songs');
-    expect(collection.getAttribute('href')).toBe('/collections/c1');
+    const link = element.querySelector('[data-testid="maker-collections"] h3 a')!;
+    expect(link.textContent.trim()).toBe('Night songs');
+    expect(link.getAttribute('href')).toBe('/collections/c1');
   });
 
   it('asks for nothing else when there is nobody', async () => {

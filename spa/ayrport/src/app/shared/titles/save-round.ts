@@ -1,9 +1,10 @@
-import { Component, computed, inject, input } from '@angular/core';
+import { Component, Injector, computed, inject, input, untracked } from '@angular/core';
 import { ToastService } from '@jagveerllc/platform/ui';
-import { type Card, Library } from '@/features/works/works';
+import type { Saves } from '@/core/saves';
+import { Library } from '@/features/works/works';
 import { Icon } from '../components/icon';
 
-/** The round button that keeps a title among the person's saved ones. */
+/** The round button that keeps a title, or with `[within]` something else, among what the person saved. */
 @Component({
   selector: 'app-save-round',
   imports: [Icon],
@@ -14,7 +15,7 @@ import { Icon } from '../components/icon';
       class="round"
       data-testid="save"
       [attr.aria-pressed]="saved()"
-      [disabled]="library.busy()"
+      [disabled]="saves().busy()"
       (click)="toggle()"
     >
       <app-icon name="save" [size]="icon()" [solid]="saved()" />
@@ -22,12 +23,17 @@ import { Icon } from '../components/icon';
     </button>
   `,
 })
-export class SaveRound {
-  protected readonly library = inject(Library);
+export class SaveRound<T extends { id: string; title: string }> {
   private readonly toast = inject(ToastService);
-  readonly card = input.required<Card>();
+  private readonly injector = inject(Injector);
+  readonly card = input.required<T>();
+  readonly within = input<Saves<T>>();
   readonly icon = input(22);
-  protected readonly saved = computed(() => this.library.has(this.card().id));
+  // The library reads what the person saved, so it is made only where a title needs it.
+  protected readonly saves = computed(
+    () => this.within() ?? untracked(() => this.injector.get(Library) as unknown as Saves<T>)
+  );
+  protected readonly saved = computed(() => this.saves().has(this.card().id));
   protected readonly label = computed(() =>
     this.saved()
       ? $localize`Remove bookmark for ${this.card().title}:title:`
@@ -35,8 +41,9 @@ export class SaveRound {
   );
 
   protected async toggle(): Promise<void> {
-    await this.library.toggle(this.card());
-    const error = this.library.error();
+    const saves = this.saves();
+    await saves.toggle(this.card());
+    const error = saves.error();
     if (error) this.toast.error(error);
   }
 }

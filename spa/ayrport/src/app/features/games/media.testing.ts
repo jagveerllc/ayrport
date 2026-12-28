@@ -1,6 +1,7 @@
 /**
  * Test helpers for game media. Not imported by application code.
  */
+import { vi } from 'vitest';
 import type { MediaImage, MediaKind } from './game-media';
 
 /** A ready image whose renditions live under `/api/games/g-1/media/<id>/`. */
@@ -46,4 +47,29 @@ export function stubObjectUrls() {
     value: (url: string) => revoked.push(url),
   });
   return { created, revoked };
+}
+
+/**
+ * Stands in for pictures and the canvas, since jsdom draws nothing. What it returns sets the red, green and blue of the
+ * larger left part of every picture, and of the rest. End the test with `vi.unstubAllGlobals()` and `vi.restoreAllMocks()`.
+ */
+export function stubPictures(): (halves: number[][]) => void {
+  let halves = [
+    [128, 128, 128],
+    [128, 128, 128],
+  ];
+  vi.stubGlobal(
+    'Image',
+    class {
+      src = '';
+      decode = () => Promise.resolve();
+    }
+  );
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+    drawImage: vi.fn(),
+    getImageData: () => ({
+      data: Array.from({ length: 64 * 48 }, (_, i) => [...halves[i % 64 < 40 ? 0 : 1], 255]).flat(),
+    }),
+  } as unknown as RenderingContext);
+  return (now) => (halves = now);
 }

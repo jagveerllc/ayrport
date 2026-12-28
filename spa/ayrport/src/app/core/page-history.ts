@@ -36,7 +36,8 @@ import { WorkspaceService } from '@/core/workspaces/workspace.service';
 
 /**
  * What a page is on the way to a title and back, as its route's data says. A `list` and a `title` page stay as they
- * were left, for the way back. A `play` page never does, and a link back from it takes it out of the history.
+ * were left, for the way back. A `play` page never does, nor one to edit something, and a link back from it takes it out
+ * of the history.
  */
 export type VisitKind = 'list' | 'title' | 'play';
 

@@ -3,7 +3,7 @@ import { Component, inject, input, model, signal } from '@angular/core';
 import { inlineErrors } from '@jagveerllc/platform/http';
 import { firstValueFrom } from 'rxjs';
 import { TitleColor } from '@/shared/titles/title-color';
-import { colorsOf } from './cover-colors';
+import { colorsOf } from '@/shared/titles/cover-colors';
 import type { StudioMediaList } from './studio-media';
 
 /** The color that a title's page stands on, which its publisher picks or takes from the cover. */
@@ -55,27 +55,6 @@ import type { StudioMediaList } from './studio-media';
     </fieldset>
   `,
   styles: `
-    .swatch {
-      inline-size: 2.75rem;
-      block-size: 2.75rem;
-      flex: none;
-      padding: 0;
-      overflow: hidden;
-      border: 1px solid var(--color-line);
-      border-radius: 50%;
-      cursor: pointer;
-      forced-color-adjust: none;
-    }
-    .swatch[aria-pressed='true'] {
-      outline: 2px solid var(--color-fg);
-      outline-offset: 2px;
-    }
-    .swatch::-webkit-color-swatch-wrapper {
-      padding: 0;
-    }
-    .swatch::-webkit-color-swatch {
-      border: 0;
-    }
     .sample {
       display: flex;
       align-items: center;

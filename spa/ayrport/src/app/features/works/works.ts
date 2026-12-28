@@ -1,9 +1,8 @@
-import { Component, effect, inject, Injectable, input, signal, untracked } from '@angular/core';
+import { Component, effect, inject, Injectable, input, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { firstValueFrom } from 'rxjs';
 import { AuthService } from '@jagveerllc/platform/auth';
-import { Instance } from '@/core/instance';
 import { media } from '@/core/kinds';
+import { Saves } from '@/core/saves';
 import { inlineErrors } from '@jagveerllc/platform/http';
 import type { ProfileSummary } from '@jagveerllc/platform/profiles';
 import type { PublicationKind } from '@/api/types';
@@ -95,108 +94,17 @@ export const poemLines = (text: string) =>
   }));
 export const duration = (seconds: number) =>
   Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2, '0');
-export function readIds(key: string): string[] {
-  try {
-    const ids: unknown = JSON.parse(localStorage.getItem(key) ?? '[]');
-    return Array.isArray(ids)
-      ? ids.filter((x) => typeof x === 'string' && /^[a-f0-9-]{36}$/i.test(x)).slice(0, 100)
-      : [];
-  } catch {
-    return [];
-  }
-}
 
+/** The titles that somebody saved. */
 @Injectable({ providedIn: 'root' })
-export class Library {
-  readonly auth = inject(AuthService);
-  private readonly http = inject(HttpClient);
-  private readonly key = 'ayrport.' + inject(Instance).id + '.guest-saves';
-  readonly saved = signal<Card[]>([]);
-  readonly guest = signal(readIds(this.key));
-  readonly error = signal('');
-  readonly busy = signal(false);
-  private generation = 0;
+export class Library extends Saves<Card> {
   constructor() {
-    effect(() => {
-      const user = this.auth.userId();
-      const loading = this.auth.loading();
-      untracked(() => {
-        this.saved.set([]);
-        this.error.set('');
-        this.generation++;
-        if (!loading) void this.reload(user);
-      });
-    });
-  }
-  private async reload(user: string | null) {
-    const n = ++this.generation;
-    if (!user && !this.guest().length) return;
-    try {
-      const cards = await firstValueFrom(
-        user
-          ? this.http.get<Card[]>('/api/bookmarks', inlineErrors())
-          : this.http.post<Card[]>('/api/works/resolve', this.guest(), inlineErrors())
-      );
-      if (n === this.generation) this.saved.set(cards);
-    } catch {
-      if (n === this.generation) this.error.set($localize`Saved works could not be loaded.`);
-    }
-  }
-  has(id: string) {
-    return this.saved().some((s) => s.id === id);
-  }
-  async toggle(card: Card) {
-    if (this.busy()) return;
-    const user = this.auth.userId();
-    const saved = this.has(card.id);
-    this.busy.set(true);
-    this.error.set('');
-    this.generation++;
-    try {
-      if (user) {
-        const path = '/api/bookmarks/' + card.id;
-        await firstValueFrom(
-          saved ? this.http.delete(path, inlineErrors()) : this.http.put(path, {}, inlineErrors())
-        );
-      } else {
-        const ids = this.guest().filter((i) => i !== card.id);
-        if (!saved) ids.unshift(card.id);
-        if (ids.length > 100) throw new Error();
-        localStorage.setItem(this.key, JSON.stringify(ids));
-        this.guest.set(ids);
-      }
-      if (user === this.auth.userId())
-        this.saved.update((cards) =>
-          saved ? cards.filter((c) => c.id !== card.id) : [card, ...cards]
-        );
-    } catch {
-      this.error.set($localize`Could not update your saved works. Please try again.`);
-    } finally {
-      this.busy.set(false);
-    }
-  }
-  async import() {
-    const user = this.auth.userId();
-    if (!user || this.busy()) return;
-    this.busy.set(true);
-    this.error.set('');
-    try {
-      for (const id of this.guest()) {
-        if (this.auth.userId() !== user) return;
-        await firstValueFrom(this.http.put('/api/bookmarks/' + id, {}, inlineErrors()));
-        if (this.auth.userId() !== user) return;
-        const ids = this.guest().filter((i) => i !== id);
-        localStorage.setItem(this.key, JSON.stringify(ids));
-        this.guest.set(ids);
-      }
-    } catch {
-      this.error.set(
-        $localize`Some titles could not be imported. Your remaining local saves are intact.`
-      );
-    } finally {
-      this.busy.set(false);
-      if (user === this.auth.userId()) void this.reload(user);
-    }
+    super(
+      'guest-saves',
+      '/api/bookmarks',
+      '/api/works/resolve',
+      $localize`Saved works could not be loaded.`
+    );
   }
 }
 

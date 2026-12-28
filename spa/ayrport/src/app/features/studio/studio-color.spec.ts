@@ -2,29 +2,16 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { stubObjectUrls, testImage } from '../games/media.testing';
+import { stubObjectUrls, stubPictures, testImage } from '../games/media.testing';
 import { StudioColorComponent } from './studio-color';
 
 describe('StudioColorComponent', () => {
-  /** The color of the picture's left half, and of its right half: jsdom draws nothing itself. */
-  let halves: number[][];
+  let show: ReturnType<typeof stubPictures>;
   const base = '/api/workspaces/ws-1/games/g-1';
 
   beforeEach(() => {
     stubObjectUrls();
-    const data = () =>
-      Array.from({ length: 64 * 48 }, (_, i) => [...halves[i % 64 < 40 ? 0 : 1], 255]).flat();
-    vi.stubGlobal(
-      'Image',
-      class {
-        src = '';
-        decode = () => Promise.resolve();
-      }
-    );
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
-      drawImage: vi.fn(),
-      getImageData: () => ({ data: data() }),
-    } as unknown as RenderingContext);
+    show = stubPictures();
     TestBed.configureTestingModule({
       providers: [provideHttpClient(), provideHttpClientTesting()],
     });
@@ -60,10 +47,10 @@ describe('StudioColorComponent', () => {
 
   it('suggests the colors of the first picture, and takes the first until another is picked', async () => {
     const { fixture, element, button, settle, http } = render();
-    halves = [
+    show([
       [200, 90, 20],
       [30, 80, 180],
-    ];
+    ]);
     button('Suggest')!.click();
     http
       .expectOne(base + '/media')
@@ -92,10 +79,10 @@ describe('StudioColorComponent', () => {
     http.expectOne(base + '/media').flush({ items: [] });
     await settle();
     expect(said()).toContain('Add a cover first');
-    halves = [
+    show([
       [120, 120, 120],
       [240, 240, 240],
-    ];
+    ]);
     button('Suggest')!.click();
     http.expectOne(base + '/media').flush({ items: [ready('m-1', 1)] });
     await Promise.resolve();

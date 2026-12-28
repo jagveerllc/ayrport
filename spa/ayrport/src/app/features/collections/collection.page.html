@@ -1,0 +1,140 @@
+@if (collection(); as c) {
+  <header class="title-head collection-head" [appTitleColor]="color()">
+    <div class="title-words">
+      <div class="title-kind">
+        <a appBack="/collections" i18n>Collection</a>, {{ titleCount(c.items.length) }}
+        @if (c.maker; as maker) {
+          <app-profile-name class="title-maker" data-testid="collection-maker" [profile]="maker" />
+        }
+        @if (c.mine && c.visibility !== 'public') {
+          <span class="title-maker">{{ audienceName(c.visibility) }}</span>
+        }
+      </div>
+      <div>
+        <h1 class="heavy" [appTitleName]="c.title">{{ c.title }}</h1>
+        <div class="title-actions">
+          @if (items().length > 1) {
+            <button type="button" class="title-go title-play" (click)="surprise()">
+              <app-icon name="shuffle" [size]="24" [weight]="2.4" />
+              <ng-container i18n>Surprise me</ng-container>
+            </button>
+          }
+          <app-save-round [card]="card()" [within]="saves" />
+          @if (c.visibility !== 'private') {
+            <app-share-round [title]="c.title" [url]="'/collections/' + c.id" />
+          }
+          @if (c.mine) {
+            <a class="round" [routerLink]="['/collections', c.id, 'edit']">
+              <app-icon name="pencil" [size]="22" />
+              <span class="sr-only" i18n>Edit collection</span>
+            </a>
+          }
+        </div>
+      </div>
+    </div>
+    @if (c.cover; as cover) {
+      <app-collection-image
+        class="title-picture"
+        [url]="cover.fullUrl"
+        [alt]="cover.alt"
+        [open]="open()"
+        [eager]="true"
+      />
+    }
+  </header>
+  <div class="page">
+    @if (c.hidden) {
+      <app-hidden-notice i18n>Nobody else can see this collection.</app-hidden-notice>
+    }
+    @if (c.upload; as upload) {
+      <p class="mb-6 font-semibold" role="status">
+        @if (upload.status === 'Failed') {
+          <ng-container i18n>The new cover could not be used. Try another picture.</ng-container>
+        } @else {
+          <ng-container i18n
+            >The new cover is being checked. It shows here in a moment.</ng-container
+          >
+        }
+      </p>
+    }
+    @if (c.introduction) {
+      <p
+        class="title-lead mb-8 max-w-4xl whitespace-pre-wrap wrap-anywhere"
+        [textContent]="c.introduction"
+      ></p>
+    }
+    @if (kinds().length) {
+      <div class="chips" role="group" aria-label="Medium" i18n-aria-label>
+        <button
+          type="button"
+          class="chip"
+          [attr.aria-pressed]="!kind()"
+          (click)="kind.set(null)"
+          i18n="everything|"
+        >
+          All
+        </button>
+        @for (medium of kinds(); track medium.kind) {
+          <button
+            type="button"
+            class="chip"
+            [attr.aria-pressed]="kind() === medium.kind"
+            (click)="kind.set(medium.kind)"
+          >
+            {{ medium.label }}
+          </button>
+        }
+      </div>
+    }
+    <h2 class="sr-only" i18n>All works</h2>
+    <div class="tiles">
+      @for (item of items(); track item.work.id) {
+        <app-work-card [card]="item.work" [mixed]="true" [note]="item.note ?? ''" />
+      }
+    </div>
+    @if (!c.items.length) {
+      <p class="text-fg-2" i18n>No works to show yet.</p>
+    }
+    @if (!c.mine) {
+      <div class="mt-12">
+        <app-report-button
+          heading="Report this collection"
+          i18n-heading
+          kind="collection"
+          [itemId]="c.id"
+        />
+      </div>
+    }
+    @if (others().length) {
+      <section class="shelf" aria-labelledby="other-collections">
+        <div class="shelf-head">
+          <h2 id="other-collections" class="section-title" i18n>More to explore</h2>
+          <a routerLink="/collections" i18n>All collections</a>
+        </div>
+        <div class="collection-tiles others">
+          @for (other of others(); track other.id) {
+            <app-collection-card [card]="other" [style.--at]="$index" />
+          }
+        </div>
+      </section>
+    }
+  </div>
+} @else {
+  <section class="page">
+    <a class="back" appBack="/collections" i18n>Collections</a>
+    @if (missing()) {
+      <p class="font-semibold" role="status" i18n>
+        This selection is unavailable. It may have been withdrawn or made private.
+      </p>
+    } @else if (failure()) {
+      <app-load-error
+        message="Could not load this page."
+        i18n-message
+        [detail]="failure()"
+        (retry)="retry()"
+      />
+    } @else {
+      <p role="status" i18n>Loading…</p>
+    }
+  </section>
+}

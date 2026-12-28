@@ -78,6 +78,8 @@ test('every page passes axe, menus open and at a phone width', async ({ browser 
     ["a maker's page", `/u/${personal.slug}`],
     ['someone who is not here', '/u/nobody-here'],
     ['Collections', '/collections'],
+    ['a new collection', '/collections/new'],
+    ['what they saved', '/saved'],
     ["a game's page", `/games/${game.id}`],
     ['Game jams', '/jams'],
     ['a game jam with an entry', `/jams/${jam.id}`],
@@ -180,9 +182,10 @@ test('stories, poems, graphics, music and collections pass axe, for players and 
   });
   const collection = crypto.randomUUID();
   await demo.put(`/collections/${collection}`, {
-    title: 'By the sea', introduction: 'Quiet things.', visibility: 'public', revision: 0, coverId: image.id,
+    title: 'By the sea', introduction: 'Quiet things.', visibility: 'public', revision: 0, coverId: image.id, color: '#f4a7b9',
     items: [poem, image, track].map(({ id }) => ({ id, note: 'Look.' })),
   });
+  await demo.put(`/bookmarks/collections/${collection}`, {});
 
   const { upload } = await (await Assistant.of(demo)).tool('ayrport_save_track', { title: 'Another track', coverAltText: 'A cover' });
 
@@ -199,7 +202,10 @@ test('stories, poems, graphics, music and collections pass axe, for players and 
     ['a poem in Explore', `/explore?work=${poem.id}`],
     ['a graphics post in Explore', `/explore?work=${image.id}`],
     ['a track in Explore', `/explore?work=${track.id}`],
+    ['collections of each color', '/collections?mine=true'],
     ['a collection', `/collections/${collection}`],
+    ['a collection to edit', `/collections/${collection}/edit`],
+    ['a saved collection', '/saved'],
     ['a poem in the Studio', `${studio}/works/${poem.id}`],
     ['a graphics post in the Studio', `${studio}/works/${image.id}`],
     ['a track in the Studio', `${studio}/works/${track.id}`],
