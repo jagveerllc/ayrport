@@ -33,9 +33,11 @@ public sealed record StoredCollection(Guid Id, string Owner, string Title, strin
     long Revision, Guid? CoverId, IReadOnlyList<CollectionEntry> Entries, bool Hidden = false,
     ProfileSummary? Maker = null);
 
+public sealed record OwnCollection(long Revision, string Visibility);
+
 public sealed record CollectionSaved(Guid Id, long Revision);
 
-public enum CollectionOutcome { Ok, NotFound, Conflict, LimitReached, WorkUnavailable }
+public enum CollectionOutcome { Ok, NotFound, Conflict, LimitReached, WorkUnavailable, PublishNeeded }
 
 public sealed record CollectionResult(CollectionOutcome Outcome, CollectionSaved? Value = null)
 {
@@ -57,8 +59,8 @@ public interface ICollectionStore
     /// <summary>A collection the viewer may open: their own, a public or an unlisted one.</summary>
     Task<StoredCollection?> FindVisibleAsync(Guid id, string? viewer, CancellationToken ct = default);
 
-    /// <summary>The revision of the owner's collection, or null when they have none with this id.</summary>
-    Task<long?> RevisionAsync(Guid id, string owner, CancellationToken ct = default);
+    /// <summary>The owner's collection as it is now, or null when they have none with this id.</summary>
+    Task<OwnCollection?> FindOwnAsync(Guid id, string owner, CancellationToken ct = default);
 
     /// <summary>
     /// Creates (<see cref="StoredCollection.Revision"/> 0) or replaces the collection that still has this revision. A
@@ -108,8 +110,10 @@ public sealed class GetCollectionQueryHandler(ICollectionStore store, IWorkCatal
 /// <c>PUT /api/collections/{id}</c>: creates the owner's collection (<see cref="Revision"/> 0) or replaces the one they
 /// last read. Sharing it needs publishing to be on, and a handle.
 /// </summary>
+/// <param name="PrivateOnly">For a key that may not publish: it neither shares a collection nor changes a shared one.</param>
 public sealed record SaveCollectionCommand(string? Subject, Guid Id, string? Title, string? Introduction,
-    string? Visibility, IReadOnlyList<CollectionEntry>? Entries, Guid? CoverId, long Revision) : IRequest<CollectionResult>;
+    string? Visibility, IReadOnlyList<CollectionEntry>? Entries, Guid? CoverId, long Revision, bool PrivateOnly = false)
+    : IRequest<CollectionResult>;
 
 public sealed class SaveCollectionCommandValidator : AbstractValidator<SaveCollectionCommand>
 {
@@ -141,9 +145,10 @@ public sealed class SaveCollectionCommandHandler(ICollectionStore store, IWorkCa
     public async Task<CollectionResult> Handle(SaveCollectionCommand request, CancellationToken cancellationToken)
     {
         if (request.Subject is not { } owner) return CollectionOutcome.NotFound;
-        if (await store.RevisionAsync(request.Id, owner, cancellationToken) is { } revision)
+        if (await store.FindOwnAsync(request.Id, owner, cancellationToken) is { } own)
         {
-            if (revision != request.Revision) return CollectionOutcome.Conflict;
+            if (own.Revision != request.Revision) return CollectionOutcome.Conflict;
+            if (request.PrivateOnly && own.Visibility != CollectionVisibility.Private) return CollectionOutcome.PublishNeeded;
         }
         else if (request.Revision != 0)
         {
@@ -151,6 +156,7 @@ public sealed class SaveCollectionCommandHandler(ICollectionStore store, IWorkCa
         }
         if (request.Visibility != CollectionVisibility.Private)
         {
+            if (request.PrivateOnly) return CollectionOutcome.PublishNeeded;
             if (!instance.Enabled("publishing")) return CollectionOutcome.NotFound;
             await people.RequirePublicPersonAsync(owner, cancellationToken);
         }

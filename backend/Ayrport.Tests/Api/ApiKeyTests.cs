@@ -246,6 +246,77 @@ public sealed class ApiKeyTests
     }
 
     [PostgresFact]
+    public async Task Keys_of_a_Personal_workspace_read_and_save_their_owners_collections_and_share_them_only_with_Publish()
+    {
+        await using var people = await People();
+        var owner = people.As("publisher");
+        var workspace = await PlayableGames.PersonalAsync(owner);
+        var team = people.Accounts.Team("studio-team", "publisher");
+        Guid game;
+        await using (var db = people.Db())
+        {
+            people.Accounts.Publish(workspace);
+            people.Accounts.Publish(team);
+            game = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public);
+        }
+        await using var host = new AyrportApiFactory(Settings(people.ConnectionString)) { Accounts = people.Accounts };
+        async Task<HttpClient> Key(HttpClient person, string where, params string[] scopes) =>
+            host.ClientFor(await TestKeys.MakeAsync(person, where, scopes));
+        using var reader = await Key(owner, workspace, AgentScopes.Read);
+        using var writer = await Key(owner, workspace, AgentScopes.Read, AgentScopes.Write);
+        using var publisher = await Key(owner, workspace, AgentScopes.Read, AgentScopes.Publish);
+        using var editor = await Key(owner, workspace, AgentScopes.All);
+        var draft = new { title = "Shore", revision = 0, visibility = "private", items = new[] { new { id = game, note = "First" } } };
+        static Task Refused(HttpResponseMessage response) =>
+            TeamPeople.AssertProblemAsync(response, HttpStatusCode.Forbidden, "insufficient-scope");
+        async Task<JsonElement> Read(HttpClient client, string address) => await client.GetFromJsonAsync<JsonElement>(address);
+
+        // Saving needs Write, and sharing Publish as well.
+        var path = $"/api/collections/{Guid.NewGuid()}";
+        await Refused(await reader.PutAsJsonAsync(path, draft));
+        await Refused(await publisher.PutAsJsonAsync(path, draft));
+        await Refused(await writer.PutAsJsonAsync(path, draft with { visibility = "public" }));
+        await Refused(await writer.PutAsJsonAsync(path, draft with { visibility = "unlisted" }));
+        Assert.Empty((await Read(owner, "/api/collections")).EnumerateArray());
+        Assert.Equal(HttpStatusCode.OK, (await writer.PutAsJsonAsync(path, draft)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await writer.PutAsJsonAsync(path, draft with { title = "Coast", revision = 1 })).StatusCode);
+        Assert.Equal("Coast", Assert.Single((await Read(reader, "/api/collections")).EnumerateArray()).GetProperty("title").GetString());
+        Assert.True((await Read(reader, path)).GetProperty("mine").GetBoolean());
+        await Refused(await writer.PutAsJsonAsync(path, draft with { revision = 2, visibility = "public" }));
+        Assert.Equal(HttpStatusCode.OK, (await editor.PutAsJsonAsync(path, draft with { revision = 2, visibility = "public" })).StatusCode);
+
+        // A shared one is not for a key without Publish any more, not even to take it back.
+        await Refused(await writer.PutAsJsonAsync(path, draft with { title = "Changed", revision = 3, visibility = "public" }));
+        await Refused(await writer.PutAsJsonAsync(path, draft with { revision = 3 }));
+        await TeamPeople.AssertProblemAsync(await writer.PutAsJsonAsync(path, draft with { revision = 2 }),
+            HttpStatusCode.Conflict, "collection-conflict");
+        var shared = await Read(people.As("stranger"), path);
+        Assert.Equal(("Shore", 3L, false), (shared.GetProperty("title").GetString(), shared.GetProperty("revision").GetInt64(),
+            shared.GetProperty("mine").GetBoolean()));
+        await Refused(await editor.DeleteAsync(path));
+
+        // A Team's key reaches none of them, whatever it may do in the Team.
+        using var teamKey = await Key(owner, team, AgentScopes.All);
+        await Refused(await teamKey.GetAsync("/api/collections"));
+        await Refused(await teamKey.GetAsync(path));
+        await Refused(await teamKey.PutAsJsonAsync($"/api/collections/{Guid.NewGuid()}", draft));
+        await Refused(await teamKey.PutAsJsonAsync(path, draft with { revision = 3 }));
+
+        // Somebody else's key sees what everybody sees, and changes nothing.
+        var other = people.As("other");
+        var elsewhere = await PlayableGames.PersonalAsync(other);
+        people.Accounts.Publish(elsewhere);
+        using var stranger = await Key(other, elsewhere, AgentScopes.All);
+        Assert.Equal(HttpStatusCode.NotFound, (await stranger.PutAsJsonAsync(path, draft with { title = "Mine", revision = 3 })).StatusCode);
+        await TeamPeople.AssertProblemAsync(await stranger.PutAsJsonAsync(path, draft with { title = "Mine" }),
+            HttpStatusCode.Conflict, "collection-conflict");
+        Assert.Equal(HttpStatusCode.OK, (await editor.PutAsJsonAsync(path, draft with { revision = 3 })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await stranger.GetAsync(path)).StatusCode);
+        Assert.Empty((await Read(stranger, "/api/collections")).EnumerateArray());
+        Assert.Equal("Shore", (await Read(owner, path)).GetProperty("title").GetString());
+    }
+
+    [PostgresFact]
     public async Task Keys_manage_board_and_achievement_definitions_within_their_workspace_and_scope()
     {
         await using var people = await People();

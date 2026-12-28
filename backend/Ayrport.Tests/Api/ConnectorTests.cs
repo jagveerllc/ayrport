@@ -70,7 +70,7 @@ public sealed class ConnectorTests
         Assert.All(await client.ListToolsAsync(), tool => Assert.All(
             [tool.ProtocolTool.Annotations?.ReadOnlyHint, tool.ProtocolTool.Annotations?.DestructiveHint, tool.ProtocolTool.Annotations?.OpenWorldHint],
             hint => Assert.NotNull(hint)));
-        foreach (var path in new[] { "/api/workspaces", $"/api/workspaces/{Team}/games", $"/api/workspaces/{Team}/api-keys", "/api/me/data" })
+        foreach (var path in new[] { "/api/workspaces", $"/api/workspaces/{Team}/games", $"/api/workspaces/{Team}/api-keys", "/api/me/data", "/api/collections" })
             await TeamPeople.AssertProblemAsync(await http.GetAsync(path), HttpStatusCode.Forbidden, "insufficient-scope");
 
         // Without connections, the address still takes API keys, and this token opens nothing.
