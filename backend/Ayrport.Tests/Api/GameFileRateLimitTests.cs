@@ -3,6 +3,7 @@ using System.Net;
 using Ayrport.Api.Startup;
 using Ayrport.Application.Publishing;
 using Ayrport.Tests.TestSupport;
+using Jagveer.Platform.Runtime.Downloads;
 
 namespace Ayrport.Tests.Api;
 
@@ -59,45 +60,8 @@ public sealed class GameFileRateLimitTests
     }
 
     [Fact]
-    public void A_visitor_gets_a_twentieth_of_a_workspaces_monthly_downloads_at_once()
-    {
-        const long mib = 1024 * 1024;
-        using var limits = new SubjectRateLimits();
-        // Free's 5 GiB: 512 MiB, then nothing, and only of this workspace.
-        for (var i = 0; i < 512; i++)
-        {
-            Assert.Equal(512 - i >= 32, limits.HasShareLeft("ip:203.0.113.9", "ws_free", 5120));
-            Assert.True(limits.TryDownload("ip:203.0.113.9", "ws_free", 5120, mib));
-        }
-        Assert.False(limits.TryDownload("ip:203.0.113.9", "ws_free", 5120, mib));
-        Assert.True(limits.TryDownload("ip:203.0.113.9", "ws_other", 5120, mib));
-        Assert.True(limits.TryDownload("ip:203.0.113.10", "ws_free", 5120, mib));
-        Assert.True(limits.TryDownload("sub:ada", "ws_free", 5120, mib));
-        // The largest package can be opened once, but a visitor never gets more than a quarter of a small plan.
-        Assert.True(limits.TryDownload("sub:ada", "ws_own", 2048, GamePackageInspector.MaxExpandedBytes));
-        Assert.True(limits.TryDownload("sub:ada", "ws_small", 1000, 249 * mib));
-        Assert.False(limits.TryDownload("sub:ada", "ws_small", 1000, 2 * mib));
-        Assert.True(limits.TryDownload("sub:ada", "ws_large", 102_400, 5_119 * mib));
-        Assert.False(limits.TryDownload("sub:ada", "ws_large", 102_400, 2 * mib));
-        // Four replicas, each with what it gives at once and in a month, leave a fifth of Free's month to everybody else.
-        var share = SubjectRateLimits.VisitorShare(5120);
-        Assert.InRange(4L * (share.TokenLimit + 24 * 30 * share.TokensPerPeriod), 1, 1024 * 5120 * 4 / 5);
-    }
-
-    [Theory]
-    [InlineData(1)]
-    [InlineData(1000)]
-    [InlineData(5120)]
-    [InlineData(102_400)]
-    [InlineData(int.MaxValue)]
-    public void A_visitor_never_gets_a_workspaces_whole_month(int limitMb)
-    {
-        var share = SubjectRateLimits.VisitorShare(limitMb);
-        var month = 1024L * Math.Min(limitMb, 1024 * 1024);
-        var most = share.TokenLimit + 31L * (TimeSpan.FromDays(1) / share.ReplenishmentPeriod) * share.TokensPerPeriod;
-        // From one replica. In Free the largest package decides, and in a smaller plan the share itself is up to a quarter.
-        Assert.InRange(most, 0.15 * month, limitMb switch { < 5120 => 0.99, 5120 => 0.21, _ => 0.16 } * month);
-    }
+    public void A_visitor_can_open_the_largest_package_whatever_the_plan() =>
+        Assert.True(GamePackageInspector.MaxExpandedBytes <= VisitorShares.LeastMb * 1024L * 1024);
 
     [Fact]
     public void A_visitor_loads_four_gibibytes_of_pictures_at_once()

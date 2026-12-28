@@ -3,6 +3,7 @@ using Ayrport.Application.Access;
 using Ayrport.Application.Delivery;
 using Jagveer.Platform.Contracts.Problems;
 using Jagveer.Platform.Runtime.Accounts;
+using Jagveer.Platform.Runtime.Downloads;
 using Jagveer.Platform.Runtime.Problems;
 
 namespace Ayrport.Api.Endpoints;
@@ -51,7 +52,7 @@ public static class ApiProblems
     public static IResult DownloadLimitReached() => Problem(429, "download-limit",
         "This title was played or opened as often as its workspace's plan includes in a month. It is back on the 1st.");
 
-    /// <summary>One visitor's share of a workspace's downloads is used up (<see cref="SubjectRateLimits.TryDownload"/>).</summary>
+    /// <summary>One visitor's share of a workspace's downloads is used up (<see cref="VisitorShares"/>).</summary>
     public static IResult VisitorDownloadLimitReached(string? subject) => Problem(429, "visitor-download-limit",
         subject is null
             ? "This connection has downloaded as much of this publisher's titles as one visitor can for now. Sign in to go on, or come back later."

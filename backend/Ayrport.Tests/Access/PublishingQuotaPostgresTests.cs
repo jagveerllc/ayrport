@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Jagveer.Platform.Contracts;
+using Jagveer.Platform.Runtime.Downloads;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -107,11 +108,15 @@ public sealed class PublishingQuotaPostgresTests
         }
     }
 
-    [PostgresFact]
-    public async Task One_visitor_cant_use_up_a_months_downloads()
+    /// <summary>Half a gibibyte: what the plan's limit comes to, or the setting where the plan has none.</summary>
+    [PostgresTheory]
+    [InlineData(5120, null)]
+    [InlineData(null, 512)]
+    [InlineData(null, null)]
+    public async Task One_visitor_cant_use_up_a_months_downloads(int? planMb, int? shareMb)
     {
-        const int limitMb = 5120;
-        var fixture = await QuotaFixture.CreateAsync(new() { ["monthly_delivery_mb"] = limitMb });
+        var hasShare = planMb != null || shareMb != null;
+        var fixture = await QuotaFixture.CreateAsync(planMb is { } limit ? new() { ["monthly_delivery_mb"] = limit } : []);
         await using (fixture)
         {
             var game = await PlayableGames.SeedAsync(fixture.Db, fixture.WorkspaceId, GameAudience.Public);
@@ -123,18 +128,19 @@ public sealed class PublishingQuotaPostgresTests
             {
                 await using var host = fixture.Factory.WithWebHostBuilder(builder => builder
                     .UseSetting("Catalog:EnabledKinds:0", "game").UseSetting("Catalog:EnabledKinds:1", "poem")
+                    .UseSetting("RateLimits:VisitorDownloadsMb", shareMb?.ToString())
                     .ConfigureTestServices(services => services.Configure<TestAuthentication.TestSubjectOptions>(
                         TestAuthentication.SchemeName, o => o.Subject = subject)));
                 using var client = host.CreateClient();
-                var limits = host.Services.GetRequiredService<SubjectRateLimits>();
+                var shares = host.Services.GetRequiredService<VisitorShares>();
                 bool TryDownload(int bytes) =>
-                    limits.TryDownload(subject is null ? "ip:unknown" : "sub:" + subject, fixture.WorkspaceId, limitMb, bytes);
+                    shares.TryTake(subject is null ? "ip:unknown" : "sub:" + subject, fixture.WorkspaceId, planMb, bytes);
                 // They have downloaded half a gibibyte of this workspace.
                 Assert.True(TryDownload(512 * 1024 * 1024));
                 foreach (var (method, path) in requests)
                 {
                     // It refills once an hour.
-                    while (TryDownload(1024)) { }
+                    while (hasShare && TryDownload(1024)) { }
                     using var response = await client.SendAsync(new HttpRequestMessage(method, path));
                     var body = await response.Content.ReadAsStringAsync();
                     Assert.True(status == response.StatusCode, $"{path} for {subject}: {response.StatusCode} {body}");
@@ -143,8 +149,11 @@ public sealed class PublishingQuotaPostgresTests
                 }
             }
 
-            await AssertAsync(null, HttpStatusCode.TooManyRequests, "visitor-download-limit");
-            await AssertAsync("a-player", HttpStatusCode.TooManyRequests, "visitor-download-limit");
+            var (status, code) = hasShare
+                ? (HttpStatusCode.TooManyRequests, "visitor-download-limit")
+                : (HttpStatusCode.OK, null);
+            await AssertAsync(null, status, code);
+            await AssertAsync("a-player", status, code);
             // The workspace's own people have no share, only the month.
             await AssertAsync("quota-publisher", HttpStatusCode.OK, null);
         }

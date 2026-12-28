@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.49.0 (2026-12-28)
+
+- **A workspace without a download limit can still be protected from a single visitor.** `RateLimits:VisitorDownloadsMb` (chart
+  `config.rateLimits.visitorDownloadsMb`) is what one visitor may download at once of such a workspace, and again over 15 days. It is off by
+  default, and the same in every app that keeps files. With a download limit, a visitor's share is a part of it, as before
+  ([the guide](docs/workspaces.md#one-visitors-share)).
+- The shared packages are 0.1.5.
+
 ## 0.48.0 (2026-12-28)
 
 - **The Collections page holds more visitors.** A page asks Accounts once about the makers of its titles instead of twice, and visitors

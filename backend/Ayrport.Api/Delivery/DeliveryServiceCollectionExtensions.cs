@@ -22,6 +22,7 @@ public static class DeliveryServiceCollectionExtensions
         services.AddSingleton<GameDeliverySettings>();
         services.AddSingleton<SharedLibraryStore>();
         services.AddSingleton<DeliveryHealth>();
+        services.TryAddSingleton<VisitorShares>();
         services.TryAddSingleton<DownloadMeter>();
         services.AddScoped<ReleaseFiles>();
         services.AddScoped<WorkspaceDownloads>();

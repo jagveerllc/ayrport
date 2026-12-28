@@ -174,9 +174,8 @@ public static class RateLimits
 /// <summary>
 /// Limits applied inside a handler, once it knows whom a request is for: a ticket redemption (<c>/__session</c>) by its
 /// launch's player, a WebSocket handshake by its ticket's player, each 30 a minute, and game file requests by their
-/// launch's player across all their launches (anonymous launches by address), and what one visitor downloads of one
-/// workspace's titles. The routes' own policies only guard
-/// against floods from one address (<see cref="RateLimits.AddressGuardPerMinute"/>) or, for game files, count each
+/// launch's player across all their launches (anonymous launches by address). The routes' own policies only guard against
+/// floods from one address (<see cref="RateLimits.AddressGuardPerMinute"/>) or, for game files, count each
 /// launch on its own.
 /// </summary>
 public sealed class SubjectRateLimits : IDisposable
@@ -197,57 +196,6 @@ public sealed class SubjectRateLimits : IDisposable
     /// gets 30 fresh bursts of 2,000.
     /// </summary>
     public const int FilesPerSecond = 50;
-
-    /// <summary>
-    /// One visitor's share of what a workspace's plan lets be downloaded in a month (<c>monthly_delivery_mb</c>): this part of
-    /// it at once, and as much again over <see cref="VisitorShareDays"/>, so three twentieths of the month. Without it one address
-    /// could use up the month in minutes, and every title of that workspace would be paused until the 1st. Each replica counts
-    /// on its own, so with four of them it is six tenths, or eight of a 5 GB plan, where the largest package decides. That still
-    /// leaves something for everybody else.
-    /// </summary>
-    public const int VisitorSharePart = 20;
-
-    public const int VisitorShareDays = 15;
-
-    /// <summary>
-    /// A share is never less than the largest package unpacked, so anything can be opened once, unless that is itself more than
-    /// a quarter of a small plan's month.
-    /// </summary>
-    public const int LeastVisitorShareMb = (int)(Ayrport.Application.Publishing.GamePackageInspector.MaxExpandedBytes / (1024 * 1024));
-
-    private readonly PartitionedRateLimiter<Share> downloads = PartitionedRateLimiter.Create<Share, Share>(
-        share => RateLimitPartition.GetTokenBucketLimiter(share, _ => VisitorShare(share.LimitMb)));
-
-    /// <summary>What one visitor may download of a workspace with this limit, in KiB: the unit that a limiter can count in.</summary>
-    private readonly record struct Share(string Visitor, string WorkspaceId, int LimitMb)
-    {
-        public int Kib { get; } = VisitorShare(LimitMb).TokenLimit;
-    }
-
-    /// <summary>The share under a plan with this limit, in KiB.</summary>
-    public static TokenBucketRateLimiterOptions VisitorShare(int limitMb)
-    {
-        var month = 1024 * Math.Clamp(limitMb, 1, 1024 * 1024);
-        var part = month / VisitorSharePart;
-        return Hourly(Math.Max(part, Math.Min(1024 * LeastVisitorShareMb, month / 4)), part / (24 * VisitorShareDays));
-    }
-
-    /// <summary>
-    /// Takes <paramref name="bytes"/> from the share of <paramref name="partition"/> (<see cref="RateLimits.Partition"/>).
-    /// </summary>
-    public bool TryDownload(string partition, string workspaceId, int limitMb, long bytes)
-    {
-        var share = new Share(partition, workspaceId, limitMb);
-        using var lease = downloads.AttemptAcquire(share, Math.Min(Kib(bytes), share.Kib));
-        return lease.IsAcquired;
-    }
-
-    /// <summary>Whether enough of it is left to open something: a sixteenth.</summary>
-    public bool HasShareLeft(string partition, string workspaceId, int limitMb)
-    {
-        var share = new Share(partition, workspaceId, limitMb);
-        return downloads.GetStatistics(share) is not { } now || now.CurrentAvailablePermits >= share.Kib / 16;
-    }
 
     /// <summary>
     /// Pictures count toward nobody's month, and one can have 4 MiB. <see cref="RateLimits.LimitMediaBytes"/> alone would let one
@@ -324,7 +272,6 @@ public sealed class SubjectRateLimits : IDisposable
 
     public void Dispose()
     {
-        downloads.Dispose();
         pictures.Dispose();
         uploads.Dispose();
         sessions.Dispose();
