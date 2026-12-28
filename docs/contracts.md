@@ -526,7 +526,7 @@ and the routes below. Relative paths start at `/api/workspaces/{id}` for the sel
 | `ayrport.write` | `POST games/{gameId}/gamelets` and `POST games/{gameId}/gamelets/{gameletId}/revisions` |
 | `ayrport.write` and `ayrport.publish` | `PUT games/{gameId}/gamelets/{gameletId}/publication` |
 | `ayrport.publish` | `PUT games/{gameId}/active-release` and `PUT games/{gameId}/publication` |
-| `ayrport.read` | `GET /api/collections` and `GET /api/collections/{id}`, with a key of a Personal workspace |
+| `ayrport.read` | `GET /api/collections`, `GET /api/collections/{id}` and `GET` or `HEAD` of its cover, with a key of a Personal workspace |
 | `ayrport.write` | `PUT /api/collections/{id}`, and `PUT` or `DELETE` at its `/cover`, for a private collection, with a key of a Personal workspace. A shared one also needs `ayrport.publish` |
 
 [Collections](catalog.md#curate-a-collection) belong to a person, not to a workspace. A key made in a Team's workspace

@@ -141,7 +141,8 @@ server {
         client_max_body_size 257m;
         include /etc/nginx/snippets/api-proxy.conf;
     }
-    location ~ ^/api/workspaces/[^/]+/games/[0-9a-fA-F-]+/media/?$ {
+    # A picture of up to 16 MiB in a form.
+    location ~ ^/api/(?:workspaces/[^/]+/games/[0-9a-fA-F-]+/media|collections/[0-9a-fA-F-]+/cover)/?$ {
         client_max_body_size 17m;
         include /etc/nginx/snippets/api-proxy.conf;
     }

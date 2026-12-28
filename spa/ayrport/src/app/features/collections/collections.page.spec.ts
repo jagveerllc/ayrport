@@ -120,10 +120,12 @@ describe('CollectionsPage', () => {
     );
     http.expectOne('/api/bookmarks/collections').flush([]);
     http.expectOne('/api/works/resolve').flush([testWork('w-1', { title: 'Tide' })]);
-    expect(await answer(['1'])).toEqual({ mine: 'true' });
+    const items = [testCard('1', { mine: true }), testCard('2')];
+    expect(await answer([], { items })).toEqual({ mine: 'true' });
     await settle();
     expect(element.textContent).toContain('Choose a collection for Tide');
     expect(link('Collection 1').getAttribute('href')).toBe('/collections/1/edit?add=w-1');
+    expect(link('Collection 2').getAttribute('href')).toBe('/collections/2');
     expect(link('New collection').getAttribute('href')).toBe('/collections/new?add=w-1');
     expect(link('Yours').getAttribute('aria-current')).toBe('true');
   });

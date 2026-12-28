@@ -12,7 +12,8 @@
 - For scripts: `GET /api/collections` answers `{items, nextCursor, total, colors}` instead of a list, and its cards are smaller. A collection
   has a `color`, its own cover is at `/api/collections/{id}/cover`, and saved collections are at `/api/bookmarks/collections`
   ([the API](docs/catalog.md#the-same-from-the-api)).
-- The update adds a table and some columns. Going back to 0.46.0 is safe.
+- A picture that is deleted or replaced while it is being checked makes room for the next one at once. Before, it held its place for some minutes.
+- The update adds a table and some columns. You can go back to 0.46.0 while no collection's cover is being checked: it can't read one that is.
 
 ## 0.46.0 (2026-12-28)
 

@@ -97,6 +97,10 @@ public sealed class CollectionCoverPostgresTests
         var kept = await ReadAsync(api, id);
         Assert.Equal((url, "Failed", "invalid-image"), (kept.GetProperty("cover").GetProperty("url").GetString(),
             kept.GetProperty("upload").GetProperty("status").GetString(), kept.GetProperty("upload").GetProperty("errorCode").GetString()));
+        // Its owner saw that when they save the collection again.
+        await ChangeAsync(api, id, "public", 1);
+        kept = await ReadAsync(api, id);
+        Assert.Equal((url, JsonValueKind.Null), (kept.GetProperty("cover").GetProperty("url").GetString(), kept.GetProperty("upload").ValueKind));
         var next = await ReadyAsync(api, id);
         Assert.NotEqual(url, next);
         Assert.Equal(JsonValueKind.Null, (await ReadAsync(api, id)).GetProperty("upload").ValueKind);
@@ -161,6 +165,19 @@ public sealed class CollectionCoverPostgresTests
         Assert.Equal(2, await api.SweepAsync());
         Assert.Equal(0, await api.DbAsync(db => db.GameMedia.CountAsync()));
         Assert.Empty(Directory.EnumerateFiles(api.Root, "*", SearchOption.AllDirectories));
+    }
+
+    [PostgresFact]
+    public async Task A_cover_whose_collection_is_gone_is_cleaned_up()
+    {
+        await using var api = await OpenAsync();
+        var (gone, kept) = (await SaveAsync(api), await SaveAsync(api));
+        await ReadyAsync(api, gone);
+        var url = await ReadyAsync(api, kept);
+        await api.DbAsync(db => db.Set<ExhibitionRecord>().Where(c => c.Id == gone).ExecuteDeleteAsync());
+        Assert.Equal(1, await api.SweepAsync());
+        using var served = await api.GetAsync(url, null);
+        Assert.Equal(HttpStatusCode.OK, served.StatusCode);
     }
 
     [PostgresFact]

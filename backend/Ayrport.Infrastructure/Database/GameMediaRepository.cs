@@ -2,6 +2,7 @@ using System.Data;
 using Ayrport.Application.Media;
 using Ayrport.Application.Publishing;
 using Ayrport.Domain.Media;
+using Ayrport.Infrastructure.Works;
 using Microsoft.EntityFrameworkCore;
 
 namespace Ayrport.Infrastructure.Database;
@@ -282,6 +283,9 @@ public enum MediaCommitOutcome
 /// recording failures, and purging tombstones once their files are gone.</summary>
 public sealed class GameMediaPipeline(AyrportDbContext db)
 {
+    /// <summary>A Job ends by itself well within this time.</summary>
+    private static readonly TimeSpan StopTime = TimeSpan.FromMinutes(15);
+
     /// <summary>Takes the oldest pending upload, or one whose processing went stale, and marks it processing.</summary>
     public async Task<GameMediaRecord?> ClaimNextAsync(DateTimeOffset now, TimeSpan staleAfter, CancellationToken ct)
     {
@@ -411,13 +415,33 @@ public sealed class GameMediaPipeline(AyrportDbContext db)
                 .SetProperty(m => m.ProcessedAt, now), ct);
     }
 
+    /// <summary>Images that were deleted, or replaced by another upload, while they were processed.</summary>
+    public async Task<IReadOnlyList<Guid>> ListDeletedInProcessingAsync(CancellationToken ct) =>
+        await db.GameMedia.AsNoTracking().Where(m => m.DeletedAt != null && m.Status == GameMediaStatus.Processing)
+            .OrderBy(m => m.DeletedAt).Take(50).Select(m => m.Id).ToListAsync(ct);
+
+    /// <summary>The Job of a deleted image is gone, so the image's files can go too.</summary>
+    public Task StoppedAsync(Guid mediaId, DateTimeOffset now, CancellationToken ct) =>
+        db.GameMedia.Where(m => m.Id == mediaId && m.DeletedAt != null && m.Status == GameMediaStatus.Processing)
+            .ExecuteUpdateAsync(set => set.SetProperty(m => m.Status, GameMediaStatus.Failed)
+                .SetProperty(m => m.ProcessedAt, now), ct);
+
     /// <summary>
-    /// Deleted images whose files can go: not live, or of a retired game (whose images players never see again).
+    /// Deleted images whose files can go: not live, or of a retired game (whose images players never see again). One that
+    /// was deleted while it was processed waits until its Job is gone, for <see cref="StopTime"/> at most.
     /// </summary>
-    public async Task<IReadOnlyList<Guid>> ListTombstonesAsync(int take, CancellationToken ct) =>
+    public async Task<IReadOnlyList<Guid>> ListTombstonesAsync(int take, DateTimeOffset now, CancellationToken ct) =>
         await db.GameMedia.AsNoTracking().Where(m => m.DeletedAt != null &&
+                (m.Status != GameMediaStatus.Processing || m.DeletedAt < now - StopTime) &&
                 (!m.IsLive || db.Games.Any(g => g.Id == m.GameId && g.RetiredAt != null)))
             .OrderBy(m => m.DeletedAt).Take(take).Select(m => m.Id).ToListAsync(ct);
+
+    /// <summary>
+    /// Deletes covers whose collection is gone. Deleting a collection deletes its cover: this finds what an older version left.
+    /// </summary>
+    public Task<int> DropOrphansAsync(DateTimeOffset now, CancellationToken ct) =>
+        CollectionCoverStore.DropAsync(db.GameMedia.Where(m => m.CollectionId != null &&
+            !db.Set<ExhibitionRecord>().Any(c => c.Id == m.CollectionId)), now, ct);
 
     /// <summary>Removes a tombstoned item's rows once its files are gone.</summary>
     public async Task PurgeAsync(Guid mediaId, CancellationToken ct)

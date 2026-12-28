@@ -44,7 +44,7 @@ export interface NewCover {
           <input type="file" class="sr-only" [accept]="types" (change)="pick($event)" />
           <ng-container i18n>Choose a picture</ng-container>
         </label>
-        @if (own()) {
+        @if (own() || checking()) {
           <button type="button" class="btn btn-ghost" (click)="clear()" i18n>Remove picture</button>
         }
       </div>
@@ -54,12 +54,15 @@ export interface NewCover {
       @if (problem()) {
         <p class="field-error mt-2" role="alert">{{ problem() }}</p>
       }
+      @if (checking() && !upload()) {
+        <p class="hint mt-2" i18n>The picture that you uploaded is still being checked.</p>
+      }
       @if (upload(); as upload) {
         <label class="label mt-4 block"
           ><ng-container i18n>What does it show? (optional)</ng-container>
           <input
             class="input mt-1.5 w-full font-normal"
-            maxlength="300"
+            maxlength="250"
             [ngModel]="upload.alt"
             (ngModelChange)="this.upload.set({ file: upload.file, url: upload.url, alt: $event })"
           />
@@ -176,6 +179,8 @@ export class CoverChoice {
   readonly works = input.required<Card[]>();
   /** The picture that the owner uploaded before, as long as they keep it. */
   readonly uploaded = model.required<Cover | null>();
+  /** They uploaded one that is still being checked, and keep it too. */
+  readonly checking = model.required<boolean>();
   /** One that goes up when the collection is saved. */
   readonly upload = model.required<NewCover | null>();
   /** The title whose picture they chose. */
@@ -243,12 +248,14 @@ export class CoverChoice {
   protected clear(): void {
     this.letGo();
     this.uploaded.set(null);
+    this.checking.set(false);
     void this.follow();
   }
 
   protected take(work: Card): void {
     this.letGo();
     this.uploaded.set(null);
+    this.checking.set(false);
     this.coverId.set(work.id);
     void this.follow();
   }

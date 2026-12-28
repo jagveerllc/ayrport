@@ -75,4 +75,38 @@ describe('SavedPage', () => {
     expect(element.querySelectorAll('app-collection-card')).toHaveLength(2);
     expect(element.textContent).not.toContain('Import saves');
   });
+
+  it('leaves out what is gone when it brings along the rest', async () => {
+    const gone = ID.replace('aff', 'bff');
+    const { element, http, settle, stored } = setUp(new StubAuthProvider().signIn(), [gone, ID]);
+    http.expectOne('/api/bookmarks').flush([]);
+    http.expectOne('/api/bookmarks/collections').flush([]);
+    await settle();
+    [...element.querySelectorAll('button')].find((b) => b.textContent.includes('Import'))!.click();
+    await settle();
+    http
+      .expectOne('/api/bookmarks/collections/' + gone)
+      .flush(null, { status: 404, statusText: 'Not Found' });
+    await settle();
+    http.expectOne('/api/bookmarks/collections/' + ID).flush(null);
+    await settle();
+    http.expectOne('/api/bookmarks/collections').flush([testCard(ID)]);
+    await settle();
+    expect(stored()).toEqual([]);
+    expect(element.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('knows what was saved before when somebody saves while the list is on its way', async () => {
+    const { http, settle } = setUp(new StubAuthProvider().signIn());
+    http.expectOne('/api/bookmarks').flush([]);
+    const list = http.expectOne('/api/bookmarks/collections');
+    const saves = TestBed.inject(SavedCollections);
+    void saves.toggle(testCard(ID));
+    http.expectOne('/api/bookmarks/collections/' + ID).flush(null);
+    list.flush([testCard('1')]);
+    await settle();
+    http.expectOne('/api/bookmarks/collections').flush([testCard(ID), testCard('1')]);
+    await settle();
+    expect([saves.has('1'), saves.has(ID), saves.loading()]).toEqual([true, true, false]);
+  });
 });

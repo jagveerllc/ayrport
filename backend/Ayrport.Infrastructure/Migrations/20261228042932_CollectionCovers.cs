@@ -47,6 +47,19 @@ namespace Ayrport.Infrastructure.Migrations
                 nullable: false,
                 defaultValueSql: "'{}'");
 
+            // What is in the collections, which only their JSON says so far.
+            migrationBuilder.Sql("""
+                UPDATE "Exhibitions" c SET "WorkIds" = i.works, "Kinds" = i.kinds
+                FROM (
+                    SELECT e."Id", array_agg((item.value ->> 'Id')::uuid ORDER BY item.ordinality) AS works,
+                        COALESCE(array_agg(DISTINCT g."Kind") FILTER (WHERE g."Kind" IS NOT NULL), '{}') AS kinds
+                    FROM "Exhibitions" e CROSS JOIN LATERAL jsonb_array_elements(e."ItemsJson"::jsonb) WITH ORDINALITY AS item
+                        LEFT JOIN "Games" g ON g."Id" = (item.value ->> 'Id')::uuid
+                    GROUP BY e."Id"
+                ) i
+                WHERE i."Id" = c."Id"
+                """);
+
             migrationBuilder.CreateTable(
                 name: "SavedCollections",
                 columns: table => new

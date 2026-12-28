@@ -178,6 +178,45 @@ describe('CollectionEditorPage', () => {
     http.match(() => true);
   });
 
+  it('keeps a cover that is still being checked, until the person takes it away', async () => {
+    const { element, http, settle, press, write } = await open('/collections/c-1/edit');
+    const checked = testCollection({ upload: { status: 'Processing' } });
+    http.expectOne('/api/collections/c-1').flush(checked);
+    await settle();
+    expect(element.querySelector('app-cover-choice')!.textContent).toContain('being checked');
+    await write('[name="title"]', 'Sea and poems');
+    await press('Save collection');
+    http.expectOne('/api/collections/c-1').flush({ revision: 2 });
+    await settle();
+    http.expectNone('/api/collections/c-1/cover');
+    expect(TestBed.inject(Router).url).toBe('/collections/c-1');
+  });
+
+  it('takes away a cover that is still being checked', async () => {
+    const { element, http, settle, press } = await open('/collections/c-1/edit');
+    const checked = testCollection({ upload: { status: 'Pending' } });
+    http.expectOne('/api/collections/c-1').flush(checked);
+    await settle();
+    await press('Remove picture');
+    expect(element.querySelector('app-cover-choice')!.textContent).not.toContain('being checked');
+    await press('Save collection');
+    http.expectOne('/api/collections/c-1').flush({ revision: 2 });
+    await settle();
+    const removed = http.expectOne('/api/collections/c-1/cover');
+    expect(removed.request.method).toBe('DELETE');
+    removed.flush(null);
+    await settle();
+  });
+
+  it('says that a title could not be added', async () => {
+    const { element, http, settle } = await open('/collections/c-1/edit?add=new');
+    http.expectOne('/api/collections/c-1').flush(testCollection());
+    await settle();
+    http.expectOne('/api/works/resolve').flush(null, { status: 503, statusText: 'Unavailable' });
+    await settle();
+    expect(element.querySelector('form [role="alert"]')!.textContent.trim()).not.toBe('');
+  });
+
   it('refuses a picture that the server would refuse', async () => {
     const { element, settle, choose } = await open('/collections/new');
     await settle();

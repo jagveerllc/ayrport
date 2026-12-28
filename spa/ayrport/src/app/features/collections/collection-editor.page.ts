@@ -63,6 +63,8 @@ export class CollectionEditorPage {
   protected readonly coverId = signal<string | null>(null);
   protected readonly color = signal('');
   protected readonly uploaded = signal<Cover | null>(null);
+  /** A cover that was uploaded before is still being checked. */
+  protected readonly checking = signal(false);
   protected readonly upload = signal<NewCover | null>(null);
 
   protected readonly missing = signal(false);
@@ -220,10 +222,13 @@ export class CollectionEditorPage {
   }
 
   private changed(): boolean {
+    return this.body() !== this.before || !!this.upload() || this.dropped(this.stored()!);
+  }
+
+  /** The person took away the picture that they uploaded before. */
+  private dropped(stored: Collection): boolean {
     return (
-      this.body() !== this.before ||
-      !!this.upload() ||
-      (!!this.stored()?.cover?.uploaded && !this.uploaded())
+      (!!stored.cover?.uploaded && !this.uploaded()) || (isChecking(stored) && !this.checking())
     );
   }
 
@@ -234,7 +239,7 @@ export class CollectionEditorPage {
       form.append('file', upload.file, upload.file.name);
       form.append('altText', upload.alt.trim());
       await firstValueFrom(this.http.put(url, form, inlineErrors()));
-    } else if (!this.uploaded() && (stored.cover?.uploaded || stored.upload)) {
+    } else if (this.dropped(stored)) {
       await firstValueFrom(this.http.delete(url, inlineErrors()));
     } else return;
     this.upload.set(null);
@@ -276,19 +281,30 @@ export class CollectionEditorPage {
     this.coverId.set(collection.coverId);
     this.color.set(collection.color ?? '');
     this.uploaded.set(collection.cover?.uploaded ? collection.cover : null);
+    this.checking.set(isChecking(collection));
     this.upload.set(null);
     this.before = this.body();
     this.stored.set(collection);
   }
 
   private async addById(id: string, version: number): Promise<void> {
-    const [work] = await firstValueFrom(
-      this.http.post<Card[]>('/api/works/resolve', [id], inlineErrors())
-    );
+    let work: Card | undefined;
+    try {
+      [work] = await firstValueFrom(
+        this.http.post<Card[]>('/api/works/resolve', [id], inlineErrors())
+      );
+    } catch (error) {
+      if (version === this.version) this.problem.set(errorMessage(error));
+      return;
+    }
     if (version !== this.version) return;
     if (work) this.add(work);
     else this.problem.set($localize`This title can’t be added any more.`);
   }
+}
+
+function isChecking({ upload }: Collection): boolean {
+  return !!upload && upload.status !== 'Failed';
 }
 
 function blank(): Collection {

@@ -487,6 +487,35 @@ public sealed class HostedPackageProcessingPostgresTests
         Assert.Equal(GameUploadStatus.Failed, (await fixture.UploadAsync(build)).Status);
     }
 
+    /// <summary>One person who chooses a cover again and again would otherwise fill every place.</summary>
+    [PostgresFact]
+    public async Task A_picture_that_is_replaced_while_it_is_processed_gives_its_place_back()
+    {
+        await using var temporary = await TemporaryDatabase.CreateAsync(PostgresFactAttribute.ServerConnectionString);
+        await using var fixture = await Fixture.CreateAsync(connection: temporary.ConnectionString);
+        var title = await fixture.AddGameAsync();
+        fixture.Kubernetes.Places = 1;
+        using var worker = ActivatorUtilities.CreateInstance<HostedProcessingWorker>(fixture.Services, fixture.Processing, fixture.Media,
+            fixture.Tracks, TimeProvider.System, NullLogger<HostedProcessingWorker>.Instance);
+        using var scope = fixture.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AyrportDbContext>();
+        var pipeline = new GameMediaPipeline(db);
+        var first = await fixture.AddMediaUploadAsync(title, DateTimeOffset.UtcNow);
+        await worker.PassAsync(default);
+
+        var now = DateTimeOffset.UtcNow;
+        await db.GameMedia.Where(m => m.Id == first).ExecuteUpdateAsync(set => set.SetProperty(m => m.DeletedAt, now));
+        var next = await fixture.AddMediaUploadAsync(title, now);
+        // Its files stay for as long as its Job may still run.
+        Assert.Empty(await pipeline.ListTombstonesAsync(20, now, default));
+        Assert.Equal([first], await pipeline.ListTombstonesAsync(20, now.AddMinutes(16), default));
+
+        await worker.PassAsync(default);
+        Assert.EndsWith(ProcessorJobs.MediaName(first), Assert.Single(fixture.Kubernetes.Requests, r => r.Method == "DELETE").Path.Split('?')[0]);
+        Assert.Equal(GameMediaStatus.Processing, await db.GameMedia.Where(m => m.Id == next).Select(m => m.Status).SingleAsync());
+        Assert.Equal([first], await pipeline.ListTombstonesAsync(20, now, default));
+    }
+
     [PostgresFact]
     public async Task A_picture_that_keeps_failing_ends_as_failed()
     {

@@ -223,6 +223,28 @@ public sealed class HostedMediaProcessing(
         return true;
     }
 
+    /// <summary>
+    /// Stops the Jobs of images that were deleted or replaced meanwhile. Such a Job would hold one of the few places until it
+    /// expires, and one person who changes their mind a few times would keep everybody waiting.
+    /// </summary>
+    public async Task StopDeletedAsync(CancellationToken ct)
+    {
+        using var scope = scopes.CreateScope();
+        var pipeline = new GameMediaPipeline(scope.ServiceProvider.GetRequiredService<AyrportDbContext>());
+        foreach (var id in await pipeline.ListDeletedInProcessingAsync(ct))
+        {
+            try
+            {
+                await jobs.DeleteAsync(ProcessorJobs.MediaName(id), ct);
+                await pipeline.StoppedAsync(id, clock.GetUtcNow(), ct);
+            }
+            catch (Exception error) when (!ct.IsCancellationRequested)
+            {
+                logger.LogWarning(error, "Could not stop the processing of deleted media {MediaId}", id);
+            }
+        }
+    }
+
     // Retry once a minute if the worker stopped after recording the final status
     // but before deleting the temporary upload objects. Never touch renditions.
     public async Task SweepArtifactsAsync(CancellationToken ct)
@@ -295,7 +317,7 @@ public static class MediaArtifactExtractor
 }
 
 /// <summary>Removes tombstoned media: its files from storage first, then its rows.</summary>
-public sealed class GameMediaCleanup(IServiceScopeFactory scopes, IGameMediaStorage storage,
+public sealed class GameMediaCleanup(IServiceScopeFactory scopes, IGameMediaStorage storage, TimeProvider clock,
     ILogger<GameMediaCleanup> logger)
 {
     public async Task<int> SweepAsync(CancellationToken ct)
@@ -308,7 +330,8 @@ public sealed class GameMediaCleanup(IServiceScopeFactory scopes, IGameMediaStor
     {
         var pipeline = new GameMediaPipeline(db);
         var purged = 0;
-        foreach (var mediaId in await pipeline.ListTombstonesAsync(20, ct))
+        await pipeline.DropOrphansAsync(clock.GetUtcNow(), ct);
+        foreach (var mediaId in await pipeline.ListTombstonesAsync(20, clock.GetUtcNow(), ct))
         {
             try
             {

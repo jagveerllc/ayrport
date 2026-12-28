@@ -1,7 +1,7 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, type HttpErrorResponse } from '@angular/common/http';
 import { effect, inject, signal, untracked } from '@angular/core';
 import { AuthService } from '@jagveerllc/platform/auth';
-import { inlineErrors } from '@jagveerllc/platform/http';
+import { inlineErrors, isNotFound } from '@jagveerllc/platform/http';
 import { firstValueFrom } from 'rxjs';
 import { Instance } from './instance';
 
@@ -94,6 +94,8 @@ export abstract class Saves<T extends { id: string }> {
       this.error.set($localize`Could not change what you saved. Please try again.`);
     } finally {
       this.busy.set(false);
+      // The list was on its way, and what it says is older than this.
+      if (this.loading() && user === this.auth.userId()) void this.reload(user);
     }
   }
 
@@ -111,7 +113,12 @@ export abstract class Saves<T extends { id: string }> {
     try {
       for (const id of this.guest()) {
         if (this.auth.userId() !== user) return;
-        await firstValueFrom(this.http.put(`${this.path}/${id}`, {}, inlineErrors()));
+        try {
+          await firstValueFrom(this.http.put(`${this.path}/${id}`, {}, inlineErrors()));
+        } catch (error) {
+          // It is gone, so there is nothing left to bring along.
+          if (!isNotFound(error as HttpErrorResponse)) throw error;
+        }
         if (this.auth.userId() !== user) return;
         this.keep(this.guest().filter((other) => other !== id));
       }

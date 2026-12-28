@@ -133,7 +133,8 @@ public sealed class CollectionStore(AyrportDbContext db, ProfileDirectory people
         var next = collection.Revision + 1;
         var saved = new CollectionResult(CollectionOutcome.Ok, new CollectionSaved(collection.Id, next));
         if (collection.Revision != 0)
-            return await Own(collection.Id, collection.Owner).Where(c => c.Revision == collection.Revision)
+        {
+            if (await Own(collection.Id, collection.Owner).Where(c => c.Revision == collection.Revision)
                 .ExecuteUpdateAsync(set => set.SetProperty(c => c.Title, collection.Title)
                     .SetProperty(c => c.Introduction, collection.Introduction)
                     .SetProperty(c => c.Visibility, collection.Visibility)
@@ -143,7 +144,12 @@ public sealed class CollectionStore(AyrportDbContext db, ProfileDirectory people
                     .SetProperty(c => c.CoverId, collection.CoverId)
                     .SetProperty(c => c.Color, collection.Color)
                     .SetProperty(c => c.UpdatedAt, at)
-                    .SetProperty(c => c.Revision, next), ct) == 1 ? saved : CollectionOutcome.Conflict;
+                    .SetProperty(c => c.Revision, next), ct) == 0) return CollectionOutcome.Conflict;
+            // Its owner saw that their last upload could not be used.
+            await CollectionCoverStore.DropAsync(db.GameMedia.Where(m => m.CollectionId == collection.Id &&
+                m.Status == GameMediaStatus.Failed), at, ct);
+            return saved;
+        }
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await GameServiceLocks.TakeAsync(db, GameServiceLocks.Collections(collection.Owner), ct);

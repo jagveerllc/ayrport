@@ -35,9 +35,13 @@ public sealed class HostedProcessingWorker(
         }
     }
 
-    /// <summary>Collects what finished, which frees its places, and then fills them until one is refused.</summary>
+    /// <summary>
+    /// Stops what nobody needs any more and collects what finished, which frees their places, and then fills them until one is
+    /// refused.
+    /// </summary>
     public async Task PassAsync(CancellationToken ct)
     {
+        await media.StopDeletedAsync(ct);
         IReadOnlyList<ProcessingTurn> turns;
         using (var scope = scopes.CreateScope())
             turns = await ProcessingTurns.NextAsync(scope.ServiceProvider.GetRequiredService<AyrportDbContext>(), tracks is not null, 25, ct);

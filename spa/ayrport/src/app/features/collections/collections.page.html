@@ -142,8 +142,8 @@
           [card]="card"
           [lead]="$first && front() && list.items().length > 2"
           [style.--at]="$index % 24"
-          [link]="candidate() ? ['/collections', card.id, 'edit'] : undefined"
-          [query]="{ add: candidate()?.id }"
+          [link]="candidate() && card.mine ? ['/collections', card.id, 'edit'] : undefined"
+          [query]="card.mine ? { add: candidate()?.id } : undefined"
         />
       }
     </div>
