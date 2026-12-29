@@ -26,6 +26,11 @@ expect_lacks "the private paths have no public route" "$selection" /internal/adm
 expect_refused "extra settings cannot override delegation" "set it in config.administration" --set config.extraAppSettings.Administration.Enabled=true
 expect_refused "extra environment cannot override delegation" "set it in config.administration" --set 'backend.extraEnv[0].name=Administration__Enabled' --set-string 'backend.extraEnv[0].value=true'
 
+support=$(rendered "${publishing[@]}" --set 'backend.extraEnv[0].name=AdministrationSupport__Enabled' --set-string 'backend.extraEnv[0].value=true')
+expect_has "Support is its own section" "$(doc Deployment t-ayrport-backend <<<"$support")" 'name: AdministrationSupport__Enabled'
+expect_lacks "the processor does not run Support" "$(doc Deployment t-ayrport-processing-worker <<<"$support")" AdministrationSupport__
+expect_refused "no colon override" "set it in config.administration" --set 'config.extraAppSettings.Administration:Enabled=true'
+
 echo "# Founding catalog"
 
 curated=$(rendered "${publishing[@]}" --set config.foundingCatalog.enabled=true \

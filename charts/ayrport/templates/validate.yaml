@@ -19,7 +19,7 @@
 {{- range $values.extraEnv }}
 {{- if hasPrefix "foundingcatalog" (lower .name) }}
 {{- fail (printf "%s.extraEnv.%s: set it in config.foundingCatalog instead" $component .name) }}
-{{- else if hasPrefix "administration" (lower .name) }}
+{{- else if regexMatch "^administration($|:|__)" (lower .name) }}
 {{- fail (printf "%s.extraEnv.%s: set it in config.administration instead" $component .name) }}
 {{- end }}
 {{- end }}
@@ -31,7 +31,7 @@
 {{- fail (printf "config.extraAppSettings.%s: set it in config.catalog instead" $key) }}
 {{- else if hasPrefix "foundingcatalog" (lower $key) }}
 {{- fail (printf "config.extraAppSettings.%s: set it in config.foundingCatalog instead" $key) }}
-{{- else if hasPrefix "administration" (lower $key) }}
+{{- else if regexMatch "^administration($|:|__)" (lower $key) }}
 {{- fail (printf "config.extraAppSettings.%s: set it in config.administration instead" $key) }}
 {{- else if hasPrefix "gamedelivery" (lower $key) }}
 {{- fail (printf "config.extraAppSettings.%s: set it in gameContent instead" $key) }}
