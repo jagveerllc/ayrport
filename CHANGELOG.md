@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.52.1 (2026-12-29)
+
+- A new content rating sends a title on sale back to review, as it did for stories. Until then nobody can buy it.
+- The check that Accounts makes before a payment answers every request without its key like an address that doesn't exist, whatever the
+  request holds. Its key can't have spaces.
+- A game's page loads again when somebody else signs in.
+
 ## 0.52.0 (2026-12-29)
 
 - **Creators can sell a title and take tips in Studio**, in an installation with the creator marketplace in Accounts

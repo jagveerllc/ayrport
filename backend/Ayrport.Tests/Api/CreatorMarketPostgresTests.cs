@@ -225,6 +225,28 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
     }
 
     [PostgresFact]
+    public async Task A_new_content_rating_sends_a_title_on_sale_back_to_review()
+    {
+        await using var people = await StartAsync();
+        await using var db = people.Db();
+        var workspace = people.Accounts.Team("works", "owner");
+        people.Accounts.Publish(workspace);
+        var id = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "Sail");
+        var game = db.Games.Local.Single(g => g.Id == id);
+        game.CreatorProduct = "ayrport";
+        await db.SaveChangesAsync();
+        using var owner = people.As("owner");
+        await using var scope = people.Services.CreateAsyncScope();
+        var market = scope.ServiceProvider.GetRequiredService<CreatorMarket>();
+        game.LiveDescription = "Another description";
+        await db.SaveChangesAsync();
+        Assert.False(await market.Bindings.WaitingAsync(id, default));
+        (game.LiveSuitability, game.LiveContentNotes) = (ContentRating.Mature, "Violence");
+        await db.SaveChangesAsync();
+        Assert.True(await market.Bindings.WaitingAsync(id, default));
+    }
+
+    [PostgresFact]
     public async Task Free_gamelets_and_excerpts_only_serve_their_own_inventory_even_with_a_parent_cookie_path()
     {
         await using var people = await StartAsync();

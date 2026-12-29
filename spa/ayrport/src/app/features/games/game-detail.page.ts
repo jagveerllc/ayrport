@@ -1,5 +1,14 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { combineLatest, firstValueFrom } from 'rxjs';
@@ -398,6 +407,14 @@ export class GameDetailPage {
         this.release = this.preview ? query.get('release') : null;
         void this.load(params.get('gameId') ?? '');
       });
+    // Somebody else signed in, or nobody is any more: what they bought and liked is another answer.
+    let viewer = this.auth.userId();
+    effect(() => {
+      const now = this.auth.userId();
+      if (now === viewer) return;
+      viewer = now;
+      untracked(() => void this.load(this.gameId()));
+    });
   }
 
   protected showComments(): void {

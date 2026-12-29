@@ -66,8 +66,9 @@ their samples can join Explore.
    submission is declined or you pause sales.
 3. Publish the title and any samples in Studio. Once the offer is approved, publish it separately. If publication
    fails after the purchase check was set, the title stays protected. Refresh the listing to check its status.
-4. Update the price or pause new sales in Studio. Activating a different release or renaming the title requires a new
-   submission. Existing buyers keep their license when sales pause. Hidden, withdrawn or offline titles remain unavailable.
+4. Update the price or pause new sales in Studio. Activating a different release, renaming the title or changing its
+   content rating requires a new submission. Existing buyers keep their license when sales pause. Hidden, withdrawn or
+   offline titles remain unavailable.
 
 One owner of a workspace sells a title and gets its earnings. The workspace's other owners can submit an update at the same price
 and pause the offer. Only the seller can change the price, publish or resume it.

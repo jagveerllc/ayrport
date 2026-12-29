@@ -29,6 +29,8 @@ public sealed partial class CreatorMarketPostgresTests
             version, kind="sale", subject="buyer" };
         const string path = "/api/commerce/delivery-check";
         Assert.Equal(HttpStatusCode.NotFound,(await service.PostAsJsonAsync(path,request)).StatusCode);
+        foreach (var body in new HttpContent?[] { null, new StringContent("{"), JsonContent.Create("x"), new StringContent("{", null, "application/json") })
+            Assert.Equal(HttpStatusCode.NotFound,(await service.PostAsync(path,body)).StatusCode);
         service.DefaultRequestHeaders.Add("X-Delivery-Key",new string('k',32));
         Assert.Equal(HttpStatusCode.NotFound,(await service.PostAsJsonAsync(path,request with {version=Guid.NewGuid()})).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound,(await service.PostAsJsonAsync(path,request with {kind="tip"})).StatusCode);

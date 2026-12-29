@@ -136,7 +136,8 @@ public sealed class UpdateGameCommandHandler(
         if (!refreshListing && game.DisplayMode == displayMode && !(offline && game.IsPublished))
             return StudioResult<StudioGameView>.Ok(await StudioGameView.OfAsync(game, games, catalog.Labels, cancellationToken, market));
 
-        var withdraw = game.IsPublished && (offline || game.Title != title || game.Audience != audience);
+        var withdraw = game.IsPublished && (offline || game.Title != title || game.Audience != audience ||
+            game.Rating.Suitability != rating.Suitability);
         game.DisplayMode = displayMode;
         if (listingChanged)
         {

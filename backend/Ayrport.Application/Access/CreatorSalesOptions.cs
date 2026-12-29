@@ -17,8 +17,9 @@ public sealed class CreatorSalesOptionsValidator : IValidateOptions<CreatorSales
 {
     public ValidateOptionsResult Validate(string? name, CreatorSalesOptions options) =>
         !options.CreatorSales || options.DeliveryCheckKey is
-            { Length: >= CreatorSalesOptions.MinimumKeyLength and <= CreatorSalesOptions.MaximumKeyLength }
+            { Length: >= CreatorSalesOptions.MinimumKeyLength and <= CreatorSalesOptions.MaximumKeyLength } key &&
+            key.All(c => c is > ' ' and <= '~')
             ? ValidateOptionsResult.Success
-            : ValidateOptionsResult.Fail("Commerce:DeliveryCheckKey must have 32 to 256 characters when Commerce:CreatorSales is on. " +
+            : ValidateOptionsResult.Fail("Commerce:DeliveryCheckKey must have 32 to 256 letters, digits or signs, without spaces, when Commerce:CreatorSales is on. " +
                 "Accounts has the same value in Marketplace:DeliveryChecks:<product>:Secret.");
 }

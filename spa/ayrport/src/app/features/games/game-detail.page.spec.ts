@@ -40,6 +40,7 @@ function setup(signedIn: boolean, gameId = game.id) {
   const query = new BehaviorSubject(convertToParamMap({}));
   const params = new BehaviorSubject(convertToParamMap({ gameId }));
   const login = vi.fn();
+  const userId = signal<string | null>(signedIn ? 'member' : null);
   TestBed.configureTestingModule({
     imports: [GameDetailPage],
     providers: [
@@ -63,7 +64,7 @@ function setup(signedIn: boolean, gameId = game.id) {
         useValue: {
           loading: signal(false),
           isAuthenticated: signal(signedIn),
-          userId: signal(signedIn ? 'member' : null),
+          userId,
           login,
         },
       },
@@ -77,7 +78,7 @@ function setup(signedIn: boolean, gameId = game.id) {
     await fixture.whenStable();
     fixture.detectChanges();
   };
-  return { fixture, http, element, params, query, login, settle };
+  return { fixture, http, element, params, query, login, userId, settle };
 }
 
 describe('GameDetailPage', () => {
@@ -105,6 +106,15 @@ describe('GameDetailPage', () => {
     ).toBeTruthy();
     element.querySelector<HTMLButtonElement>('[data-testid="buy"]')!.click();
     expect(login).toHaveBeenCalled();
+  });
+
+  it('asks again when somebody else is signed in', async () => {
+    const { http, settle, userId } = setup(true);
+    await settle();
+    http.expectOne('/api/games/' + game.id);
+    userId.set('another');
+    await settle();
+    http.expectOne('/api/games/' + game.id);
   });
 
   it('offers tips independently and leaves unavailable titles locked', async () => {

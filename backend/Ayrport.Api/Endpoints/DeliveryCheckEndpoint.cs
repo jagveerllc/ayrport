@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using Ayrport.Application.Access;
 using Ayrport.Domain.Access;
 
@@ -16,14 +17,20 @@ internal static class DeliveryCheckEndpoint
             .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(2048));
     }
 
-    private static async Task<IResult> Verify(HttpContext http, Check body, CreatorSalesOptions sales,
+    private static async Task<IResult> Verify(HttpContext http, CreatorSalesOptions sales,
         GameReadService access, CreatorMarket market, CancellationToken ct)
     {
         http.Response.Headers.CacheControl = "no-store";
+        // The key comes first: without it, no body gets another answer than an address that doesn't exist.
         if (!sales.CreatorSales ||
             !http.Request.Headers.TryGetValue("X-Delivery-Key", out var key) || key.Count != 1 ||
             !CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(sales.DeliveryCheckKey), Encoding.UTF8.GetBytes(key.ToString())) ||
-            !Guid.TryParseExact(body.Id, "N", out _) || body.Product != market.Product ||
+            !http.Request.HasJsonContentType())
+            return Results.NotFound();
+        Check? body;
+        try { body = await http.Request.ReadFromJsonAsync<Check>(ct); }
+        catch (JsonException) { return Results.NotFound(); }
+        if (body == null || !Guid.TryParseExact(body.Id, "N", out _) || body.Product != market.Product ||
             body.Resource is not { Length: 38 } || !Guid.TryParseExact(body.Resource.AsSpan(6), "N", out var id) ||
             TitleBinding.Resource(id) != body.Resource || !market.Enabled(id) ||
             !Guid.TryParse(body.Version, out var version) || string.IsNullOrWhiteSpace(body.Subject) ||
