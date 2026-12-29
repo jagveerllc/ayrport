@@ -137,6 +137,12 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
             </div>
           }
         </div>
+        @if (game().saleBound && selectedId() && game().activeReleaseId !== selectedId()) {
+          <p class="mt-4 text-sm text-fg-2">
+            Only the owner can activate a paid replacement. Submit this release in Sales and tips
+            and wait for approval first.
+          </p>
+        }
         @if (game().isPublished && selectedId() && game().activeReleaseId !== selectedId()) {
           <p class="mt-4 text-sm text-fg-2">
             Activating this release makes it live for new
@@ -205,7 +211,7 @@ export class StudioReleasesComponent implements OnInit, OnDestroy {
 
   protected readonly isStory = computed(() => this.game().kind === 'story');
   protected readonly label = computed(() => (this.isStory() ? 'story' : 'game'));
-  protected readonly releases = signal<GameRelease[]>([]);
+  readonly releases = signal<GameRelease[]>([]);
   readonly loading = signal(false);
   readonly error = signal('');
   protected readonly selectedId = signal<string | null>(null);

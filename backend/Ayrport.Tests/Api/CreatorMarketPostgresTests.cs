@@ -17,12 +17,17 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Ayrport.Tests.Api;
 
 /// <summary>The API uses the real service transport against synthetic listing and grant responses.</summary>
-public sealed class CreatorMarketPostgresTests : IDisposable
+public sealed partial class CreatorMarketPostgresTests : IDisposable
 {
     private readonly string root = Directory.CreateTempSubdirectory().FullName;
     private readonly List<(string Path, JsonElement Body)> calls = [];
     private readonly HashSet<string> bought = [];
     private string state = "new";
+    private Guid? listingVersion;
+    private bool excerpts = true;
+    private bool discovery = true;
+    private bool publishing = true;
+    private bool deliveryFeature = true;
     private bool closed;
     private bool offline;
     private bool enabled = true;
@@ -36,14 +41,23 @@ public sealed class CreatorMarketPostgresTests : IDisposable
             ["ConnectionStrings:Database"] = connection, ["Storage:Mode"] = "local", ["Storage:Root"] = root,
             ["GameDelivery:Enabled"] = delivery.ToString(), ["GameDelivery:RootDomain"] = "games.example.test",
             ["GameDelivery:Scheme"] = "https", ["GameDelivery:AppOrigin"] = "https://app.example.test",
-            ["Stories:Reading"] = "true", ["Stories:Discovery"] = "true", ["Stories:Excerpts"] = "true",
+            ["Stories:Reading"] = "true", ["Stories:Discovery"] = "true", ["Stories:Excerpts"] = excerpts.ToString(),
+            ["Features:discovery"] = discovery.ToString(), ["Features:publishing"] = publishing.ToString(),
+            ["Features:delivery"] = deliveryFeature.ToString(),
             ["Catalog:EnabledKinds:0"] = "game", ["Catalog:EnabledKinds:1"] = "story",
             ["Catalog:EnabledKinds:2"] = "poem", ["Catalog:EnabledKinds:3"] = "image",
+            ["Commerce:DeliveryCheckKey"] = new string('k', 32),
             ["Catalog:EnabledKinds:4"] = "track", ["Commerce:CreatorSales"] = enabled.ToString()
         }, configure: builder =>
         {
             builder.UseTestSubject(subject, claims);
-            builder.ConfigureTestServices(s => s.AddSingleton(new StubAccounts(Reply).Transport));
+            builder.ConfigureTestServices(s =>
+            {
+                var transport = new StubAccounts(Reply).Transport;
+                s.AddSingleton(transport);
+                s.AddSingleton(new Jagveer.Platform.Accounts.Client.CommerceClient(transport, "ayrport"));
+                if (meter != null) s.AddSingleton(meter);
+            });
         }));
 
     private HttpResponseMessage Reply(HttpRequestMessage request)
@@ -57,10 +71,12 @@ public sealed class CreatorMarketPostgresTests : IDisposable
         var product = body.GetProperty("product").GetString();
         Assert.Equal("ayrport", product);
         var resource = body.GetProperty("resource").GetString()!;
-        var version = body.GetProperty("version").GetGuid();
         Assert.StartsWith("title-", resource);
         if (offline) return new(HttpStatusCode.ServiceUnavailable);
         HttpResponseMessage Json(object value) => StubAccounts.Json(JsonSerializer.Serialize(value));
+        if (path == "/v1/commerce/access")
+            return Json(new { granted = body.GetProperty("accountSub").GetString() == "buyer" && bought.Contains(resource) });
+        var version = body.GetProperty("version").GetGuid();
         if (path == "/v1/commerce/quote")
         {
             var granted = body.GetProperty("accountSub").GetString() == "buyer" && bought.Contains(resource);
@@ -85,7 +101,7 @@ public sealed class CreatorMarketPostgresTests : IDisposable
         else Assert.Equal("/v1/commerce/listings/status", path);
         var policy = new CreatorPolicy(1000, 99, 19999, 1000, 21, 14, 1);
         return Json(new { id = state == "new" ? "" : $"listing-{Guid.NewGuid():N}", product, resource, kind,
-            state, label = "Sail", amount = 300, currency = "usd", revision = state == "new" ? 0 : 1, version,
+            state, label = "Sail", amount = 300, currency = "usd", revision = state == "new" ? 0 : 1, version = listingVersion ?? version,
             fee = 30, policy = JsonSerializer.SerializeToElement(policy, JsonSerializerOptions.Web) });
     }
 
@@ -122,6 +138,7 @@ public sealed class CreatorMarketPostgresTests : IDisposable
         await using var db = people.Db();
         var id = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, false, "Sail");
         var release = db.Games.Local.Single().ActiveReleaseId!.Value;
+        await SeedEntryPointAsync(db, release);
         var listing = $"/api/games/{id}/listing";
         var studio = $"/api/workspaces/{workspace}/games/{id}";
         using var owner = people.As("owner");
@@ -239,6 +256,19 @@ public sealed class CreatorMarketPostgresTests : IDisposable
             }
             await File.WriteAllTextAsync(Path.Combine(folder, "index.html"), "paid story");
             await db.SaveChangesAsync();
+            if (story)
+            {
+                // Removal after the listing preflight but before the first paid binding.
+                await using var check = people.Services.CreateAsyncScope();
+                var bindings = check.ServiceProvider.GetRequiredService<ITitleBindings>();
+                Assert.Null(await bindings.SampleIssueAsync(id, release, "story", true, default));
+                await db.Gamelets.Where(t => t.Id == slot.Id)
+                    .ExecuteUpdateAsync(set => set.SetProperty(t => t.ActiveRevisionId, (Guid?)null));
+                Assert.False(await bindings.BindAsync(parent, "ayrport", true, default));
+                Assert.False(await db.Games.AnyAsync(g => g.Id == id && g.CreatorSale));
+                await db.Gamelets.Where(t => t.Id == slot.Id)
+                    .ExecuteUpdateAsync(set => set.SetProperty(t => t.ActiveRevisionId, revision.Id));
+            }
             state = "approved";
             await Read(await owner.PostAsJsonAsync(listing, body with { action = "publish", revision = 1 }));
             var title = $"/api/{(story ? "stories" : "games")}/{id}";
@@ -264,6 +294,32 @@ public sealed class CreatorMarketPostgresTests : IDisposable
             Assert.Equal(HttpStatusCode.NotFound, (await FileRequest(sample)).StatusCode);
             if (story)
             {
+                File.Delete(Path.Combine(folder, sample));
+                var missingSample = await Read(await guest.GetAsync(title));
+                Assert.Equal("",missingSample.GetProperty("purchase").GetProperty("url").GetString());
+                await File.WriteAllTextAsync(Path.Combine(folder, sample), "free demo");
+                excerpts = false;
+                var replica = people.Host("buyer");
+                using var reader = replica.CreateClient();
+                var before = calls.Count;
+                Assert.Equal(HttpStatusCode.NotFound,
+                    (await reader.PostAsJsonAsync($"{clips}/{slot.Id}/launch", new { revisionId = revision.Id })).StatusCode);
+                var feed = await Read(await reader.GetAsync("/api/explore?kinds=story"));
+                Assert.Empty(feed.GetProperty("items").EnumerateArray());
+                var unavailable = await Read(await reader.GetAsync(title));
+                Assert.Equal("", unavailable.GetProperty("purchase").GetProperty("url").GetString());
+                bought.Add(TitleBinding.Resource(id));
+                var owned = await Read(await reader.GetAsync(title));
+                Assert.Equal(JsonValueKind.Null, owned.GetProperty("purchase").ValueKind);
+                Assert.DoesNotContain(calls.Skip(before), c => c.Path == "/v1/commerce/quote");
+                await using var restart = replica.Services.CreateAsyncScope();
+                var disabledMarket = restart.ServiceProvider.GetRequiredService<CreatorMarket>();
+                await disabledMarket.WithdrawDisabledAsync(default);
+                Assert.True(await disabledMarket.Bindings.WaitingAsync(id, default));
+                await disabledMarket.FlushAsync(null, default);
+                Assert.False(await disabledMarket.Bindings.WaitingAsync(id, default));
+                excerpts = true;
+
                 // Simulate losing the connection as soon as the store commits. The outbox
                 // must already exist even though the application handler never ran.
                 var retired = await new GameletStudioStore(db).SaveAsync(new("owner", workspace, id,
@@ -279,6 +335,48 @@ public sealed class CreatorMarketPostgresTests : IDisposable
             Assert.True(await withdrawals.Bindings.WaitingAsync(id, default));
             await withdrawals.FlushAsync(null, default);
             Assert.False(await withdrawals.Bindings.WaitingAsync(id, default));
+        }
+    }
+
+    [PostgresFact]
+    public async Task Disabled_instance_features_keep_owner_status_and_pause_but_close_new_sales()
+    {
+        await using var people = await StartAsync();
+        var workspace = people.Accounts.Team("works", "owner");
+        people.Accounts.Publish(workspace);
+        await using var db = people.Db();
+        var id = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, true, "Sail");
+        var release = db.Games.Local.Single().ActiveReleaseId!.Value;
+        await SeedEntryPointAsync(db, release);
+        using var owner = people.As("owner");
+        var game = $"/api/games/{id}";
+        var listing = game + "/listing";
+        state = "approved";
+        var body = new { action = "publish", kind = "sale", version = release, revision = 1 };
+        await Read(await owner.PostAsJsonAsync(listing, body));
+        foreach (var disabled in new[] { "discovery", "publishing", "delivery" })
+        {
+            state = "active";
+            discovery = disabled != "discovery";
+            publishing = disabled != "publishing";
+            deliveryFeature = disabled != "delivery";
+            using var restricted = people.As("owner");
+            using var buyer = people.As("buyer");
+            var before = calls.Count;
+            if (deliveryFeature)
+            {
+                var page = await Read(await buyer.GetAsync(game));
+                Assert.Equal("", page.GetProperty("purchase").GetProperty("url").GetString());
+            }
+            else Assert.Equal(HttpStatusCode.NotFound, (await buyer.GetAsync(game)).StatusCode);
+            Assert.DoesNotContain(calls.Skip(before), c => c.Path == "/v1/commerce/quote");
+            var status = await Read(await restricted.PostAsJsonAsync(listing + "/status", new { kind = "sale" }));
+            Assert.Equal("active", status.GetProperty("state").GetString());
+            Assert.Equal(HttpStatusCode.NotFound, (await buyer.PostAsJsonAsync(listing, body with { action = "pause" })).StatusCode);
+            var result = await Read(await restricted.PostAsJsonAsync(listing, body with { action = "pause" }));
+            Assert.Equal("paused", result.GetProperty("state").GetString());
+            Assert.Equal(HttpStatusCode.NotFound,
+                (await restricted.PostAsJsonAsync(listing, body with { action = "resume" })).StatusCode);
         }
     }
 
@@ -376,6 +474,17 @@ public sealed class CreatorMarketPostgresTests : IDisposable
         bought.Clear();
         Assert.Equal(HttpStatusCode.NotFound, (await buyer.GetAsync($"{sound}/{audio}")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await buyer.GetAsync($"{imagePath}/{other}/full")).StatusCode);
+
+        // A free clip and cover must not advertise full works that storage can no longer serve.
+        File.Delete(Path.Combine(root, $"audio/{audio:N}/stream.mp3"));
+        File.Delete(Path.Combine(root, GameMediaKeys.Rendition(other, "full")));
+        foreach (var id in new[] { song, art })
+        {
+            var unavailable = await Read(await guest.GetAsync($"/api/works/{id}"));
+            Assert.Equal("", unavailable.GetProperty("purchase").GetProperty("url").GetString());
+        }
+        Assert.Equal("clip", await guest.GetStringAsync($"{sound}/{clip}"));
+        Assert.Equal("Wave", await guest.GetStringAsync($"{imagePath}/{cover}/full?download=true"));
     }
 
     [Fact]

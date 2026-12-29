@@ -168,7 +168,7 @@ public sealed class GameRepository(AyrportDbContext db, ProfileDirectory people,
         row.DisplayMode, row.ReleasedAt, row.Kind, row.Story, row.Tags, row.Rating,
         row.SupportUrl, Color: row.Color)
         {
-            Binding = row.Sale || row.Tips ? new(row.Id, row.Version, row.Product, row.Sale, row.Tips, row.Kind) : null
+            Binding = row.Sale || row.Tips ? new(row.Id, row.Version, row.Product, row.Sale, row.Tips, row.Kind, WorkspaceId: row.WorkspaceId) : null
         };
 
     private sealed record GameRow(Guid Id, string WorkspaceId, string Slug, string Title,

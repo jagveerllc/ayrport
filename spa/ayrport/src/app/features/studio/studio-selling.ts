@@ -64,7 +64,20 @@ export class StudioSelling {
   private readonly http = inject(HttpClient);
   private readonly workspaces = inject(WorkspaceService);
   readonly item = input.required<Title>();
+  readonly releases = input<readonly { id: string; version?: string | null }[]>([]);
   readonly bound = output<void>();
+  protected readonly candidate = signal('');
+  protected readonly alternatives = computed(() =>
+    this.releases().filter((release) => release.id !== this.item().activeReleaseId)
+  );
+  protected readonly replacement = computed(() => {
+    const selection = this.candidate();
+    return this.sale() &&
+      this.item().saleBound &&
+      this.alternatives().some((r) => r.id === selection)
+      ? selection
+      : '';
+  });
   protected readonly seller = computed(() => {
     const account = this.workspaces.accountUrl('account');
     return account && this.workspaces.accountLink(new URL('/marketplace?view=sell', account).href);
@@ -90,7 +103,7 @@ export class StudioSelling {
   protected readonly endpoint = computed(
     () => '/api/games/' + encodeURIComponent(this.item().id) + '/listing'
   );
-  private readonly version = computed(() => this.item().activeReleaseId);
+  private readonly version = computed(() => this.replacement() || this.item().activeReleaseId);
   protected readonly eligible = computed(() => this.version() && this.item().audience === 'Public');
   protected readonly submit = computed(() => {
     const offer = this.listing();
@@ -105,7 +118,11 @@ export class StudioSelling {
   });
   protected readonly editable = computed(() => {
     const offer = this.listing();
-    return offer && (this.submit() || ['approved', 'active', 'paused'].includes(offer.state));
+    return (
+      offer &&
+      (this.submit() ||
+        (!this.replacement() && ['approved', 'active', 'paused'].includes(offer.state)))
+    );
   });
   protected readonly changed = computed(() => this.amount() !== this.listing()?.amount);
   protected readonly status: Record<Listing['state'], string> = {
@@ -123,15 +140,20 @@ export class StudioSelling {
     effect((cleanup) => {
       this.refresh();
       const kind = this.kind();
+      const replacement = this.replacement();
       const item = this.item();
       this.error.set('');
       this.notice.set('');
       this.listing.set(null);
       this.loading.set(false);
-      if (!item.activeReleaseId) return;
+      if (!item.activeReleaseId && !replacement) return;
       this.loading.set(true);
       const request = this.http
-        .post<Listing>(this.endpoint() + '/status', { kind }, inlineErrors())
+        .post<Listing>(
+          this.endpoint() + '/status',
+          { kind, ...(replacement && { replacement }) },
+          inlineErrors()
+        )
         .subscribe({
           next: (offer) => {
             this.loading.set(false);
@@ -157,7 +179,9 @@ export class StudioSelling {
       offer = this.listing(),
       kind = this.kind();
     const version = item.activeReleaseId;
-    if (!version || !offer || offer.kind !== kind || this.saving() || this.loading()) return;
+    const replacement = this.replacement();
+    if (!version && !(replacement && action === 'submit')) return;
+    if (!offer || offer.kind !== kind || this.saving() || this.loading()) return;
     const priced = action === 'submit' || action === 'price';
     if (
       action !== 'pause' &&
@@ -173,6 +197,7 @@ export class StudioSelling {
       action,
       revision: offer.revision,
       version,
+      ...(action === 'submit' && replacement && { replacement }),
       ...(priced && { amount: this.amount() }),
     };
     this.saving.set(true);

@@ -3,6 +3,7 @@ using Ayrport.Application.Access;
 using Ayrport.Application.Common;
 using Ayrport.Domain.Access;
 using FluentValidation;
+using Jagveer.Platform.Contracts.Problems;
 using MediatR;
 
 namespace Ayrport.Application.Publishing;
@@ -60,11 +61,24 @@ public sealed class ActivateReleaseCommandHandler(
         if (release is null)
             return StudioOutcome.ReleaseNotFound;
 
-        if (market is not null && game.ActiveReleaseId != release.Id)
+        // Grants follow the title. Never change what an existing buyer receives until
+        // Accounts has approved this exact edition for the owner and title. Keep the
+        // prior build active (and exempt from retention) during review or an outage.
+        if (game.CreatorSale && game.ActiveReleaseId != release.Id)
         {
-            if (game.CreatorSale && await market.Bindings.SampleIssueAsync(game.Id, release.Id, game.Kind,
+            if (market is null || !market.Enabled(game.Id) || market.Product != game.CreatorProduct ||
+                await memberships.GetAsync(game.WorkspaceId, request.Subject, cancellationToken)
+                    is not { Role: WorkspaceRole.Owner } owner ||
+                owner.WorkspaceId != game.WorkspaceId || owner.Subject != request.Subject)
+                return StudioOutcome.NotFound;
+            if (await market.Bindings.SampleIssueAsync(game.Id, release.Id, game.Kind,
                 live: false, cancellationToken) is { } issue)
-                throw new Jagveer.Platform.Contracts.Problems.RuleException(400, issue);
+                throw new RuleException(400, issue);
+            var approval = await market.SendAsync(game, request.Subject, "sale", null, null, 0,
+                cancellationToken, release.Id);
+            if (approval.State != "approved" || approval.Version != release.Id.ToString() ||
+                approval.Label != game.Title)
+                throw new RuleException(409, "Submit this release in Sales and tips and wait for approval before activating it.");
         }
         // One transaction, the release claimed first: a retention pass removing inactive releases either removed it
         // already (it is gone, as for any removed release) or waits and then passes it by, so the game never gets an

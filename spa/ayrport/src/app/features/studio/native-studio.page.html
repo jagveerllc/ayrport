@@ -413,6 +413,12 @@
           }
           <div class="card grid gap-4">
             <h2 class="section-title">Editions</h2>
+            @if (item.saleBound) {
+              <p class="text-sm text-fg-2">
+                Only the owner can activate a paid replacement. Submit the new edition in Sales and
+                tips and wait for approval first.
+              </p>
+            }
             @for (version of releases(); track version.id) {
               <article class="border-t border-line pt-3">
                 <p>
@@ -542,7 +548,7 @@
             </button>
           </fieldset>
           @if (item.creatorSales && workspaces.isOwner()) {
-            <app-studio-selling [item]="item" (bound)="protect()" />
+            <app-studio-selling [item]="item" [releases]="releases()" (bound)="protect()" />
           }
           <div class="card grid gap-4">
             <h2 class="section-title">Publication</h2>

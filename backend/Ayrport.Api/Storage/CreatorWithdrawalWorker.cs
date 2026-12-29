@@ -8,12 +8,19 @@ public sealed class CreatorWithdrawalWorker(IServiceScopeFactory scopes, TimePro
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        var checkConfiguration = true;
         while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
                 await using var scope = scopes.CreateAsyncScope();
-                await scope.ServiceProvider.GetRequiredService<CreatorMarket>().FlushAsync(null, stoppingToken);
+                var market = scope.ServiceProvider.GetRequiredService<CreatorMarket>();
+                if (checkConfiguration)
+                {
+                    await market.WithdrawDisabledAsync(stoppingToken);
+                    checkConfiguration = false;
+                }
+                await market.FlushAsync(null, stoppingToken);
             }
             catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
             {

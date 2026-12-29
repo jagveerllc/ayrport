@@ -21,8 +21,11 @@ as its free cover or a poem with an optional excerpt. Submit a new paid draft be
 An assistant can [save a poem, graphics or a track from a chat](agents.md#from-a-chat-to-ayrport) in the same way, with the files you add
 to its link.
 
-Selecting an edition on a published work can change what readers see immediately. To stage a change for review, withdraw the work
-first. When a change fails, read [Troubleshooting and verification](#troubleshooting-and-verification) before you try again.
+Activating an edition on a published work can change what readers see immediately. For a paid work, the workspace owner
+must [submit each replacement for review](creator-marketplace.md#replace-a-paid-release) in **Sales and tips** before
+activation. Keep the current edition published during review so existing buyers retain access. This approval also applies
+when an import or a replacement after retention is the only available edition.
+When a change fails, read [Troubleshooting and verification](#troubleshooting-and-verification) before you try again.
 
 ## Free space on a graphics post
 

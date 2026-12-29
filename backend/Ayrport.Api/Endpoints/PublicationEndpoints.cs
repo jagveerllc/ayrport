@@ -30,19 +30,20 @@ public sealed record DeleteGameBody(string? Confirm);
 public static class PublicationEndpoints
 {
     [System.Text.Json.Serialization.JsonUnmappedMemberHandling(System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow)]
-    public sealed record ListingBody(string Kind, string Action, long Revision, Guid Version, long? Amount = null);
-    public sealed record ListingStatus(string Kind);
+    public sealed record ListingBody(string Kind, string Action, long Revision,
+        [property: JsonRequired] Guid? Version, long? Amount = null, Guid? Replacement = null);
+    public sealed record ListingStatus(string Kind, Guid? Replacement = null);
 
     public static void MapPublicationEndpoints(this WebApplication app)
     {
         var listing = app.MapGroup("/api/games/{gameId:guid}/listing").RequireAuthorization()
             .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(1024));
         listing.MapPost("/status", async (HttpContext http, Guid gameId, ListingStatus body, ISender sender, CancellationToken ct) =>
-            await sender.Send(new ManageListing(http.User.Subject(), gameId, body.Kind), ct) is { } result
+            await sender.Send(new ManageListing(http.User.Subject(), gameId, body.Kind, Replacement: body.Replacement), ct) is { } result
                 ? Results.Ok(result) : ApiProblems.NotFound()).LimitCatalog();
         listing.MapPost("", async (HttpContext http, Guid gameId, ListingBody body, ISender sender, CancellationToken ct) =>
             await sender.Send(new ManageListing(http.User.Subject(), gameId, body.Kind, body.Action, body.Amount,
-                body.Revision, body.Version), ct) is { } result ? Results.Ok(result) : ApiProblems.NotFound()).LimitTitleChanges();
+                body.Revision, body.Version, body.Replacement), ct) is { } result ? Results.Ok(result) : ApiProblems.NotFound()).LimitTitleChanges();
 
         var studio = app.MapGroup("/api/workspaces/{workspaceId}/games").RequireAuthorization();
 

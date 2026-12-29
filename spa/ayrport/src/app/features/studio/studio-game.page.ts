@@ -337,7 +337,11 @@ export class StudioPartDirective {
         @if (canSell()) {
           <div appStudioPart="sales" [open]="tab()">
             @if (opened().has('sales')) {
-              <app-studio-selling [item]="item" (bound)="protect()" />
+              <app-studio-selling
+                [item]="item"
+                [releases]="releaseList.releases()"
+                (bound)="protect()"
+              />
             }
           </div>
         }

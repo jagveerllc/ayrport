@@ -169,3 +169,63 @@ it('blocks a missing music sample while keeping tips independent', () => {
   fixture.detectChanges();
   expect(page.textContent).toContain('Tips never change access');
 });
+
+it('submits a separate replacement without publishing or activating it during review', () => {
+  const { fixture, page, http, show, button } = setup({ isPublished: true, saleBound: true });
+  fixture.componentRef.setInput('releases', [{ id: 'release' }, { id: 'revised' }]);
+  show({ revision: 3, state: 'active', amount: 350 });
+  const choice = page.querySelector('select')!;
+  choice.value = 'revised';
+  choice.dispatchEvent(new Event('change'));
+  fixture.detectChanges();
+  const status = http.expectOne(url + '/status');
+  expect(status.request.body).toEqual({ kind: 'sale', replacement: 'revised' });
+  status.flush({ ...offer, revision: 3, state: 'active', amount: 350 });
+  fixture.detectChanges();
+  button('Submit for review').click();
+  const submit = http.expectOne(url);
+  expect(submit.request.body).toMatchObject({
+    version: 'release',
+    replacement: 'revised',
+    action: 'submit',
+    amount: 350,
+  });
+  submit.flush({ ...offer, version: 'revised', state: 'pending', revision: 4, amount: 350 });
+  fixture.detectChanges();
+  expect(page.textContent).toContain('In review');
+  expect(page.textContent).not.toContain('Publish offer');
+  button('Refresh').click();
+  fixture.detectChanges();
+  http
+    .expectOne(url + '/status')
+    .flush({ ...offer, version: 'revised', state: 'approved', revision: 5, amount: 350 });
+  fixture.detectChanges();
+  expect(page.textContent).toContain('Activate this release');
+  expect(page.textContent).not.toContain('Publish offer');
+});
+
+it('can request review after retention removed the active release without activating the replacement', () => {
+  const { fixture, page, http, button } = setup({ activeReleaseId: null, saleBound: true });
+  fixture.componentRef.setInput('releases', [{ id: 'restored' }]);
+  fixture.detectChanges();
+  const choice = page.querySelector('select')!;
+  choice.value = 'restored';
+  choice.dispatchEvent(new Event('change'));
+  fixture.detectChanges();
+  const status = http.expectOne(url + '/status');
+  expect(status.request.body).toEqual({ kind: 'sale', replacement: 'restored' });
+  status.flush({ ...offer, revision: 3, state: 'paused', amount: 350 });
+  fixture.detectChanges();
+  button('Submit for review').click();
+  const submit = http.expectOne(url);
+  expect(submit.request.body).toMatchObject({
+    version: null,
+    replacement: 'restored',
+    action: 'submit',
+    amount: 350,
+  });
+  submit.flush({ ...offer, version: 'restored', state: 'pending', revision: 4, amount: 350 });
+  fixture.detectChanges();
+  expect(page.textContent).toContain('In review');
+  expect(page.textContent).not.toContain('Publish offer');
+});

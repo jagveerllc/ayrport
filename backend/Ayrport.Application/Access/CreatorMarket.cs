@@ -1,7 +1,11 @@
 using Ayrport.Application.Delivery;
 using Ayrport.Application.Publishing;
+using Ayrport.Application.Works;
+using Ayrport.Domain.Access;
 using Jagveer.Platform.Accounts.Client;
+using Jagveer.Platform.Contracts;
 using Jagveer.Platform.Contracts.Accounts;
+using Jagveer.Platform.Runtime;
 using Jagveer.Platform.Contracts.Problems;
 using Jagveer.Platform.Runtime.Accounts;
 using Microsoft.Extensions.Logging;
@@ -9,7 +13,8 @@ using Microsoft.Extensions.Logging;
 namespace Ayrport.Application.Access;
 
 /// <summary>Local access policy. The offer's availability never decides whether a title is paid.</summary>
-public sealed record TitleBinding(Guid Id, Guid? Version, string? Product, bool Sale, bool Tips, string Kind, bool Pending = false)
+public sealed record TitleBinding(Guid Id, Guid? Version, string? Product, bool Sale, bool Tips, string Kind,
+    bool Pending = false, string? WorkspaceId = null)
 {
     public static string Resource(Guid id) => $"title-{id:N}";
 }
@@ -20,6 +25,7 @@ public interface ITitleBindings
 {
     Task<IReadOnlyList<ListingWithdrawal>> ClaimAsync(string product, Guid? id, CancellationToken ct);
     Task ConfirmAsync(Guid receipt, CancellationToken ct);
+    Task WithdrawDisabledAsync(string product, bool unavailable, CancellationToken ct);
     Task<bool> WaitingAsync(Guid id, CancellationToken ct);
     Task<IReadOnlyDictionary<Guid, TitleBinding>> FindAsync(Guid[] ids, CancellationToken ct);
     Task<bool> BindAsync(IEditableGame title, string product, bool sale, CancellationToken ct);
@@ -41,7 +47,8 @@ public sealed record TitlePrice(PartForSale? Purchase, PartForSale? Tip)
 
 /// <summary>The signed service connection and product identity are the same ones used for workspace rights.</summary>
 public sealed class CreatorMarket(ITitleBindings bindings, AccountsTransport accounts, AppInstance app, AccountLinks links,
-    CreatorSales settings, Purchases legacy, CommerceClient commerce, ILogger<CreatorMarket> logger, IGameDeliveryConfig delivery)
+    InstanceConfiguration instance, CreatorSales settings, Purchases legacy, CommerceClient commerce, ILogger<CreatorMarket> logger, IGameDeliveryConfig delivery,
+    ILaunchStore launches, IEditionStore editions, IDeliveryMeter meter, IWorkspaceEntitlements entitlements, TimeProvider clock)
 {
     public bool Enabled(Guid id) => settings.Enabled && !legacy.Sells(id);
     public bool CanDeliver(string kind) => kind switch
@@ -51,6 +58,16 @@ public sealed class CreatorMarket(ITitleBindings bindings, AccountsTransport acc
         PublicationKinds.Track or PublicationKinds.Image => delivery.CanServeFiles,
         _ => false
     };
+
+    private bool SalesAvailable => settings.Enabled && instance.Enabled("publishing") &&
+        instance.Enabled("discovery") && instance.Enabled("delivery");
+
+    // A deployment can disable free excerpts without changing any title records.
+    public Task WithdrawDisabledAsync(CancellationToken ct) => bindings.WithdrawDisabledAsync(app.Id, !SalesAvailable, ct);
+
+    public async Task<bool> IsSampleEligibleAsync(TitleBinding title, CancellationToken ct) =>
+        !title.Sale || title.Kind != PublicationKinds.Story || title.Version is { } release &&
+        await bindings.SampleIssueAsync(title.Id, release, title.Kind, live: true, ct) is null;
 
     public string Product => app.Id;
     public ITitleBindings Bindings => bindings;
@@ -62,13 +79,71 @@ public sealed class CreatorMarket(ITitleBindings bindings, AccountsTransport acc
     private static AccountsUnavailableException Invalid() =>
         new(new HttpRequestException("Accounts did not confirm the title, its offer or its purchase."));
 
-    public async Task<TitlePrice> PriceAsync(TitleBinding title, string? subject, bool maySell, CancellationToken ct)
+    // No quota is consumed by checking. Recheck on each real launch and file request.
+    public async Task<bool> CanStartAsync(TitleBinding title, string? subject, CancellationToken ct) =>
+        title.WorkspaceId is { } workspace &&
+        await CanStartAsync(title, subject, await entitlements.GetAsync(workspace, ct), ct);
+
+    private async Task<bool> CanStartAsync(TitleBinding title, string? subject, PublishingEntitlement? grant, CancellationToken ct)
+    {
+        if (!SalesAvailable || !CanDeliver(title.Kind) || title.Pending || title.Version is not { } release ||
+            grant is null || grant.WorkspaceId != title.WorkspaceId || !grant.IsActiveAt(clock.GetUtcNow()) ||
+            !await meter.MayStartAsync(grant.WorkspaceId, grant.DeliveryLimitMb, subject, ct)) return false;
+        // Use the same validated inventory and local storage check as delivery.
+        if (title.Kind is PublicationKinds.Game or PublicationKinds.Story)
+            return delivery.HasFile(release, "index.html") &&
+                await launches.FindFileAsync(title.Id, release, "index.html", ct) is { Bytes: > 0 };
+
+        var stored = await editions.FindAsync(title.Id, release, preview: false, ct);
+        if (NativeEdition.Read(stored?.Json) is not { } edition ||
+            title.Sale && edition.SaleIssue(title.Kind) != null) return false;
+        if (title.Kind == PublicationKinds.Track)
+        {
+            if (edition.AudioId is not { } audio || !delivery.HasTrack(audio) ||
+                await editions.TrackAsync(title.Id, audio, ct) == null) return false;
+            if (edition.ClipAudioId is { } clip && (!delivery.HasTrack(clip) ||
+                await editions.ClipAsync(title.Id, audio, clip, ct) == null)) return false;
+        }
+        if (edition.Images.Length == 0) return title.Kind != PublicationKinds.Image;
+        var ids = edition.Images.Select(image => image.Id).Distinct().ToArray();
+        var ready = await editions.ImagesAsync(title.Id, ids, ct);
+        return ready.Count == ids.Length &&
+            ready.Values.All(image => delivery.HasGraphic(image.Id, image.MediaType == "image/svg+xml"));
+    }
+
+    public async Task<TitlePrice> PriceAsync(TitleBinding title, string? subject, bool maySell, CancellationToken ct,
+        PublishingEntitlement? grant = null)
+    {
+        var show = maySell && (grant is null ? await CanStartAsync(title, subject, ct)
+            : await CanStartAsync(title, subject, grant, ct)) && await IsSampleEligibleAsync(title, ct);
+        return await FetchPriceAsync(title, subject, show, ct);
+    }
+
+    internal async Task<IReadOnlyDictionary<Guid, PartForSale>> PricesAsync(TitleBinding[] titles, string? subject,
+        bool maySell, CancellationToken ct)
+    {
+        if (titles.Length == 0) return new Dictionary<Guid, PartForSale>();
+        var workspaces = titles.Select(t => t.WorkspaceId).OfType<string>().Distinct().ToArray();
+        var grants = await entitlements.GetManyAsync(workspaces, ct);
+        // The inventory and excerpt checks share a scoped DbContext. Only the independent
+        // requests to Accounts can run in parallel.
+        var eligible = new HashSet<Guid>();
+        foreach (var title in titles)
+            if (maySell && title.WorkspaceId is { } workspace &&
+                await CanStartAsync(title, subject, grants.GetValueOrDefault(workspace), ct) &&
+                await IsSampleEligibleAsync(title, ct))
+                eligible.Add(title.Id);
+        var prices = await Task.WhenAll(titles.Select(async t =>
+            (t.Id, (await FetchPriceAsync(t, subject, eligible.Contains(t.Id), ct)).Purchase)));
+        return prices.Where(p => p.Purchase != null).ToDictionary(p => p.Id, p => p.Purchase!);
+    }
+
+    private async Task<TitlePrice> FetchPriceAsync(TitleBinding title, string? subject, bool show, CancellationToken ct)
     {
         if (title.Product != app.Id || title.Version is not { } version || legacy.Sells(title.Id))
             throw Invalid();
         var resource = TitleBinding.Resource(title.Id);
         // When sales close, keep verifying existing licenses. A tip never locks a free title.
-        var show = settings.Enabled && maySell && !title.Pending && CanDeliver(title.Kind);
         if (!show)
         {
             var locked = title.Sale && (subject is null || !await commerce.HasAccessAsync(resource, subject, ct));
@@ -98,12 +173,12 @@ public sealed class CreatorMarket(ITitleBindings bindings, AccountsTransport acc
         Guid.TryParseExact(id.AsSpan(8), "N", out _);
 
     public async Task<CreatorListing> SendAsync(IEditableGame title, string subject, string kind, string? action,
-        long? amount, long revision, CancellationToken ct)
+        long? amount, long revision, CancellationToken ct, Guid? replacement = null)
     {
         var resource = TitleBinding.Resource(title.Id);
         var product = app.Id;
         var workspaceId = title.WorkspaceId;
-        var version = title.ActiveReleaseId;
+        var version = replacement ?? title.ActiveReleaseId;
         var answer = action is null
             ? await accounts.SendAsync<CreatorListing>(HttpMethod.Post, "v1/commerce/listings/status",
                 new { product, resource, kind, accountSub = subject, workspaceId, version }, ct)

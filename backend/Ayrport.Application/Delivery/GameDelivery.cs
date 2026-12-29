@@ -21,6 +21,9 @@ public interface IGameDeliveryConfig
 
     /// <summary>The release's file is in storage now. A bucket is trusted to have what a release lists.</summary>
     bool HasFile(Guid releaseId, string path);
+
+    bool HasTrack(Guid audioId);
+    bool HasGraphic(Guid mediaId, bool svg);
 }
 
 /// <summary>
@@ -170,8 +173,14 @@ public sealed class LaunchGameCommandHandler(
             return DeliveryOutcome.NotFound;
         var read = await access.ReadToPlayAsync(request.GameId, request.Subject, request.Preview, cancellationToken);
         if (read.Unbought?.Kind == (request.Story ? "story" : "game"))
+        {
+            if (read.Unbought.Binding?.Sale == true &&
+                !await meter.MayStartAsync(read.Unbought.Access.WorkspaceId, read.Entitlement?.DeliveryLimitMb,
+                    request.Subject, cancellationToken))
+                return DeliveryOutcome.VisitorDownloadLimit;
             return new DeliveryResult<IssuedLaunch>(DeliveryOutcome.PurchaseRequired)
                 { PurchaseUrl = read.Unbought.Purchase?.Url };
+        }
         if (read.Game is null)
             return read.Decision == AccessDecision.DownloadLimit
                 ? DeliveryOutcome.DownloadLimit

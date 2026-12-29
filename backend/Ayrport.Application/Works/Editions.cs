@@ -140,7 +140,8 @@ public sealed class CreateEditionCommandHandler(IStudioGameStore games, IEdition
             return EditionOutcome.StorageFull;
 
         var now = clock.GetUtcNow();
-        var activate = !game.IsPublished && (drafted is not null || game.ActiveReleaseId is null);
+        // Imported drafts must pass the same approval gate as editions saved in Studio.
+        var activate = !game.CreatorSale && !game.IsPublished && (drafted is not null || game.ActiveReleaseId is null);
         var edition = new NewEdition(drafted?.ReleaseId ?? Guid.NewGuid(), gameId, json, utf8.Length,
             Convert.ToHexStringLower(SHA256.HashData(utf8)), now, activate,
             ReleaseDetails.Version(drafted?.Version));

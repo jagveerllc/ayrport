@@ -68,7 +68,27 @@ their samples can join Explore.
 4. Update the price or pause new sales in Studio. Activating a different release or renaming the title requires a new
    submission. Existing buyers keep their license when sales pause. Hidden, withdrawn or offline titles remain unavailable.
 
+### Replace a paid release
+
+1. Upload a new build or save a new edition. Preview it privately. The active release remains available to
+   existing buyers unless a moderator hides the title or it goes offline.
+2. In **Sales and tips**, choose **Personal license** and select the replacement under **Release for marketplace
+   review**. Verify the price and submit it. This stops new sales during review. Rejected or pending versions
+   cannot replace the release buyers receive.
+3. When the new release is approved, the workspace owner can activate that exact build or edition. A changed
+   title needs another review. If Accounts is unavailable, activation waits and the current release stays active.
+4. Publish the new story excerpt where applicable, then return to **Sales and tips** and publish the approved offer.
+   Buyers who already have a license receive the approved update without paying again.
+
+If retention removed all builds, upload a new build or save a new edition, then select it for review.
+No one receives the replacement until approval, activation and republication. The title stays bound to
+its existing licenses throughout recovery.
+
 ## Operator setup
+
+Configure a private HTTPS route for Accounts to POST to `/api/commerce/delivery-check`. Restrict it to the Accounts server. Inject a dedicated high-entropy key (at least 32 random bytes, hex encoded) via `Commerce__DeliveryCheckKey` and the matching Accounts `Marketplace__DeliveryChecks__<product>__Secret`. Set `Marketplace__DeliveryChecks__<product>__Url` there to the full route. Use Kubernetes Secret references through `api.extraEnv`, protect the header `X-Delivery-Key` from logging and keep it out of the SPA. No key or a failed check means checkout is unavailable. The endpoint checks the requested release and the buyer’s current delivery allowance without serving content.
+
+Visitor allowances are local to the serving process. For a test pilot, run one API replica or consistently route both the buyer’s requests and the server delivery check to the same process by buyer identity. Cookie affinity alone does not route the server request. The inventory checks verify local files and trust the recorded inventory for bucket storage. Monitor failed reads and pause affected sales.
 
 Apply the `CreatorListings` database migration and deploy the matching API to every replica before enabling creator sales.
 In Accounts, configure the test marketplace for the same instance, with verified sellers, terms, approval and checkout
@@ -88,11 +108,28 @@ sales hides listing actions and purchase links. A bound sale still requires a cu
 and retain the binding across restores or rollbacks. Never run a server version that predates these checks against
 a catalog containing creator sales.
 
+Disabling publishing, discovery or delivery closes new creator checkout links, including direct links.
+Owners can still inspect or pause offers while creator sales are configured. A paid story also needs
+reading, story discovery and excerpts enabled, with a published excerpt of the active release. On startup
+the withdrawal worker queues affected offers for closure in Accounts. Keep the worker and Accounts online.
+After restoring the feature, verify the sample and resume the offer in Studio.
+
+Ayrport checks the visitor’s download allowance before issuing a purchase opportunity. This includes
+title links and paid offers in the catalog and Explore. It also checks the release inventory and local
+game or story entry point, or the native edition and its required media. With bucket storage, the
+validated inventory remains authoritative until the actual download. Keep objects available and
+monitor storage errors. A missing paid file closes the purchase link while eligible free samples
+remain readable. An existing license survives these checks. Delivery still uses the current limits.
+
 ### Service contract
 
 Studio sends `POST /api/games/{id}/listing/status` with `kind` set to `sale` or `tip`. Changes use
 `POST /api/games/{id}/listing` with the kind, `action` (`submit`, `publish`, `price`, `pause` or `resume`), current
 `revision` and `version` (the active release UUID). Submit and price also take `amount` in integer cents.
+For a title already bound to a sale, sale status and submission can additionally specify `replacement`, the UUID
+of a different validated release of the same title. On submission, `version` still identifies the current release.
+After retention removed all builds, submit an explicit `version: null` together with `replacement`.
+The API checks both and sends the replacement ID to Accounts for review. This action alone never activates it.
 Only the signed-in workspace owner can manage offers. The API supplies identity, workspace, instance, resource,
 artifact type and title from trusted records. Status includes the Accounts policy and any `sampleIssue`.
 `saleBound` means a license is required even if no offer is currently available.

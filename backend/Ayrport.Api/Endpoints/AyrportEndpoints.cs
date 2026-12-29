@@ -20,6 +20,7 @@ public static class AyrportEndpoints
         app.MapDiscussionEndpoints();
         app.MapGameletLaunchEndpoints();
         app.MapPublicationEndpoints();
+        app.MapDeliveryCheck();
         app.MapReleaseActivationEndpoints();
         app.MapGameSaveEndpoints();
         app.MapGameServicesEndpoints();

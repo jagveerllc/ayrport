@@ -346,7 +346,7 @@ public sealed class GameReadService(
                 maker is not null && await PlayReturnsAtAsync(entitlement, subject: null, cancellationToken) is null;
             var price = market is null ? new TitlePrice(bound.Sale ? TitlePrice.Closed : null, null)
                 : await market.PriceAsync(bound, subject,
-                    maySell && !await market.Bindings.WaitingAsync(bound.Id, cancellationToken), cancellationToken);
+                    maySell && !await market.Bindings.WaitingAsync(bound.Id, cancellationToken), cancellationToken, entitlement);
             game = game with { Purchase = price.Purchase, Tip = price.Tip };
             if (price.Purchase is not null)
                 return new(null, AccessDecision.NotFound, entitlement) { Maker = maker, Unbought = game };

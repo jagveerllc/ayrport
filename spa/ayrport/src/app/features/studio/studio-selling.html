@@ -1,6 +1,6 @@
 <header class="flex flex-wrap items-center justify-between gap-2">
   <h2 class="section-title">Sales and tips</h2>
-  @if (item().activeReleaseId) {
+  @if (item().activeReleaseId || replacement()) {
     <button
       type="button"
       class="btn btn-ghost"
@@ -66,9 +66,52 @@
     </p>
   }
 </div>
+@if (sale() && item().saleBound && alternatives().length) {
+  <label class="block text-sm font-semibold">
+    Release for marketplace review
+    <select
+      #target
+      class="input mt-2"
+      [disabled]="saving()"
+      [value]="replacement()"
+      (change)="candidate.set(target.value)"
+    >
+      <option value="">
+        {{
+          item().activeReleaseId
+            ? 'Current release · ' + item().activeReleaseId
+            : 'Choose a replacement'
+        }}
+      </option>
+      @for (release of alternatives(); track release.id) {
+        <option [value]="release.id">
+          {{ release.version || 'Replacement' }} · {{ release.id }}
+        </option>
+      }
+    </select>
+  </label>
+  @if (replacement()) {
+    <p class="text-sm text-fg-2">
+      @if (item().activeReleaseId) {
+        Submitting a replacement stops new sales. Existing buyers keep the current release during
+        review.
+      } @else {
+        This title stays offline during review. Existing buyers keep their licenses.
+      }
+      Once approved, activate the replacement and publish its offer.
+    </p>
+  }
+}
 @if (!eligible()) {
   <p class="text-sm text-fg-2">
-    Choose Public as the audience, save the listing and select an active release first.
+    @if (sale() && item().saleBound && !item().activeReleaseId) {
+      Choose Public as the audience and select a validated replacement for review.
+      @if (!alternatives().length) {
+        Upload a new build or save a new edition first.
+      }
+    } @else {
+      Choose Public as the audience, save the listing and select an active release first.
+    }
   </p>
 }
 @if (error()) {
@@ -84,6 +127,14 @@
       <p class="text-sm text-fg-2">Revision {{ offer.revision }} · {{ money(offer.amount) }}</p>
     }
   </div>
+  @if (offer.revision && offer.version !== item().activeReleaseId) {
+    <p class="text-sm">
+      Reviewed release · {{ offer.version }}
+      @if (offer.state === 'approved') {
+        · Activate this release before publishing its offer.
+      }
+    </p>
+  }
   @if (offer.reason) {
     <p class="text-sm">{{ offer.reason }}</p>
   }
@@ -93,10 +144,12 @@
   @if (eligible() && !offer.sampleIssue && editable()) {
     @if (submit() && offer.revision && offer.state !== 'rejected') {
       <p class="text-sm">
-        The title or release changed. Submit the current version for another review.
+        The title or release changed. Submit the selected version for another review.
       </p>
     }
-    <p class="text-xs text-fg-3">Active release · {{ item().activeReleaseId }}</p>
+    <p class="text-xs text-fg-3">
+      Selected release · {{ replacement() || item().activeReleaseId }}
+    </p>
     @let policy = offer.policy;
     <label class="block text-sm font-semibold">
       {{ sale() ? 'License price' : 'Tip amount' }} (USD)
@@ -159,7 +212,7 @@
       }
     }
   }
-  @if (offer.state === 'active') {
+  @if (offer.state === 'active' && item().activeReleaseId) {
     <button type="button" class="btn btn-secondary" [disabled]="saving()" (click)="save('pause')">
       {{ sale() ? 'Pause sales' : 'Pause tips' }}
     </button>

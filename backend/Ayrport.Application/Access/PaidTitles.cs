@@ -29,11 +29,9 @@ public static class PaidTitles
         var ids = titles.Distinct().ToArray();
         if (market is not null && ids.Length > 0)
         {
-            var bound = (await market.Bindings.FindAsync(ids, ct)).Values.Where(t => t.Sale);
-            var prices = await Task.WhenAll(bound.Select(async t =>
-                (t.Id, (await market.PriceAsync(t, subject, maySell, ct)).Purchase)));
-            foreach (var (id, price) in prices)
-                if (price is not null) found[id] = price;
+            var bound = (await market.Bindings.FindAsync(ids, ct)).Values.Where(t => t.Sale).ToArray();
+            foreach (var (id, price) in await market.PricesAsync(bound, subject, maySell, ct))
+                found[id] = price;
         }
         var sold = ids.Where(title => purchases.Sells(title)).ToArray();
         var bought = await Task.WhenAll(sold.Select(title => purchases.HasAsync(title, subject, ct)));
