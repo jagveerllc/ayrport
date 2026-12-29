@@ -15,6 +15,7 @@ public sealed class FoundingCatalogTests : IDisposable
     private readonly string root = Directory.CreateTempSubdirectory().FullName;
     private string? workspace;
     private string? automation;
+    private bool delegated;
 
     public void Dispose() => Directory.Delete(root, recursive: true);
 
@@ -31,15 +32,25 @@ public sealed class FoundingCatalogTests : IDisposable
         };
         if (workspace != null) settings["FoundingCatalog:WorkspaceIds:0"] = workspace;
         if (automation != null) settings["FoundingCatalog:AutomationIds:0"] = automation;
+        if (delegated)
+        {
+            settings["Administration:Enabled"] = "true";
+            settings["Administration:Subjects:0"] = "outsider";
+            settings["Administration:SigningKey"] = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+            settings["Operator:Subjects:0"] = "outsider";
+        }
         return settings;
     }
 
     private Task<TeamPeople> People() => TeamPeople.CreateAsync((connection, subject, claims) =>
         new AyrportApiFactory(Settings(connection), configure: builder => builder.UseTestSubject(subject, claims)));
 
-    [PostgresFact]
-    public async Task Workspace_publisher_and_named_automation_are_independent_checks()
+    [PostgresTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Workspace_publisher_and_named_automation_are_independent_checks(bool delegateOperators)
     {
+        delegated = delegateOperators;
         await using var people = await People();
         workspace = people.Accounts.Team("founders", "founder", ("outsider", WorkspaceRole.Member));
         var other = people.Accounts.Team("other", "founder");

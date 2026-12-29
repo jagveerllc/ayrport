@@ -89,7 +89,7 @@ public sealed class ListSelectionsQueryHandler(AdministrationAccess administrati
 
     public async Task<ListPage<SelectionItem>?> Handle(ListSelectionsQuery request, CancellationToken cancellationToken)
     {
-        if (!await administration.AdmitsAsync(request.Subject, cancellationToken)) return null;
+        if (!await administration.AdmitsAsync(request.Subject, "titles.read", cancellationToken)) return null;
         var query = request.Query?.Trim() ?? "";
         Guid? after = request.Cursor is { } cursor ? Guid.ParseExact(cursor, "N") : null;
         var items = new List<SelectionItem>();
@@ -143,7 +143,8 @@ public sealed class SelectTitleCommandHandler(AdministrationAccess administratio
 {
     public async Task<SelectionResult> Handle(SelectTitleCommand request, CancellationToken cancellationToken)
     {
-        if (!await administration.AdmitsAsync(request.Subject, cancellationToken)) return new(SelectionOutcome.NotFound);
+        var capability = request.Featured ? "titles.feature" : "titles.unfeature";
+        if (!await administration.AdmitsAsync(request.Subject, capability, cancellationToken)) return new(SelectionOutcome.NotFound);
         var fingerprint = Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(request)));
         await using var transaction = await work.BeginAsync(IsolationLevel.ReadCommitted, cancellationToken);
         if (await receipts.LockRequestAsync(request.RequestId, cancellationToken) is { } receipt)

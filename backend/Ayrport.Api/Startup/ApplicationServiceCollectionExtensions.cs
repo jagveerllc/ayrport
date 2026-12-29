@@ -39,15 +39,19 @@ public static class ApplicationServiceCollectionExtensions
         services.AddTransient(typeof(IPipelineBehavior<,>), typeof(InstanceFeatureBehavior<,>));
         services.AddHandlers(typeof(IUnitOfWork).Assembly);
 
-        services.AddOptions<OperatorOptions>().Bind(configuration.GetSection(OperatorOptions.SectionName)).ValidateOnStart();
-        services.AddSingleton<IValidateOptions<OperatorOptions>, OperatorOptionsValidator>();
         // Once delegated, the public app no longer confers operator rights, including advance themes
         // and hidden-title review. Ordinary editor rights still come from membership.
-        services.AddSingleton(provider => provider.GetRequiredService<AdministrationOptions>().Enabled
-            ? new OperatorOptions() : provider.GetRequiredService<IOptions<OperatorOptions>>().Value);
+        services.AddOptions<OperatorOptions>().Bind(configuration.GetSection(OperatorOptions.SectionName))
+            .PostConfigure<AdministrationOptions>((operators, administration) =>
+            {
+                if (administration.Enabled) operators.Subjects = [];
+            }).ValidateOnStart();
+        services.AddSingleton<IValidateOptions<OperatorOptions>, OperatorOptionsValidator>();
+        services.AddSingleton(provider => provider.GetRequiredService<IOptions<OperatorOptions>>().Value);
         services.AddOptions<AdministrationOptions>().Bind(configuration.GetSection(AdministrationOptions.SectionName)).ValidateOnStart();
         services.AddSingleton<IValidateOptions<AdministrationOptions>, AdministrationOptionsValidator>();
         services.AddSingleton(provider => provider.GetRequiredService<IOptions<AdministrationOptions>>().Value);
+        services.AddScoped<IAdministrationDelegation, AdministrationEndpoints.SignedRequest>();
         services.AddScoped<AdministrationAccess>();
         services.AddScoped<IAdministrationReceipts, AdministrationReceipts>();
         services.AddScoped<IJamAdministration, JamAdministration>();

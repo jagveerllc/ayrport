@@ -13,15 +13,21 @@ public sealed class AdministrationOptions
     public string SigningKey { get; set; } = "";
 }
 
+public interface IAdministrationDelegation
+{
+    bool Authorizes(string subject, string capability);
+}
+
 /// <summary>Request-scoped. Check the same local rights before every operation, including withdrawals and retries.</summary>
 public sealed class AdministrationAccess(AdministrationOptions options, IDeletedAccounts deleted,
-    IPlayerAdmission? admission = null)
+    IAdministrationDelegation delegation, IPlayerAdmission? admission = null)
 {
     private string? admitted;
 
-    public async Task<bool> AdmitsAsync(string? subject, CancellationToken ct)
+    public async Task<bool> AdmitsAsync(string? subject, string capability, CancellationToken ct)
     {
-        if (!options.Enabled || string.IsNullOrWhiteSpace(subject)) return false;
+        if (!options.Enabled || string.IsNullOrWhiteSpace(subject) ||
+            !delegation.Authorizes(subject, capability)) return false;
         if (subject == admitted) return true;
         if (!options.Subjects.Contains(subject, StringComparer.Ordinal) ||
             await deleted.ContainsAsync(subject, ct) ||

@@ -19,6 +19,12 @@ internal static class AdministrationEndpoints
 {
     private sealed record Capability(string Name);
     private sealed record Delegation(string Subject, string? RequestId, string? BodyHash);
+    internal sealed class SignedRequest(IHttpContextAccessor http) : IAdministrationDelegation
+    {
+        public bool Authorizes(string subject, string capability) =>
+            http.HttpContext is { } context && context.Features.Get<Delegation>()?.Subject == subject &&
+            context.GetEndpoint()?.Metadata.GetMetadata<Capability>()?.Name == capability;
+    }
     private sealed record Change(string ItemId, string Revision, string Reason, Guid RequestId,
         Dictionary<string, string>? Values = null);
     private static readonly JsonSerializerOptions Wire = new(JsonSerializerDefaults.Web)
@@ -106,8 +112,7 @@ internal static class AdministrationEndpoints
             }
             if (!jwt.TryGetPayloadValue<string>("capability", out var grant) || grant != capability.Name ||
                 capability.Name != "manifest" && (!jwt.TryGetPayloadValue<string>("manifest_sha256", out var digest) ||
-                    digest != manifestHash) ||
-                !await http.RequestServices.GetRequiredService<AdministrationAccess>().AdmitsAsync(jwt.Subject, http.RequestAborted))
+                    digest != manifestHash))
             {
                 await Denied().ExecuteAsync(http);
                 return;
@@ -116,6 +121,12 @@ internal static class AdministrationEndpoints
             jwt.TryGetPayloadValue<string>("body_sha256", out var hash);
             http.Features.Set(new Delegation(jwt.Subject, id, hash));
             request.Headers.Remove("Authorization");
+            if (!await http.RequestServices.GetRequiredService<AdministrationAccess>()
+                .AdmitsAsync(jwt.Subject, capability.Name, http.RequestAborted))
+            {
+                await Denied().ExecuteAsync(http);
+                return;
+            }
             await next(http);
         });
     }

@@ -9,6 +9,8 @@ using Ayrport.Tests.TestSupport;
 using Jagveer.Platform.Contracts;
 using Jagveer.Platform.Runtime.Accounts;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 
@@ -91,6 +93,15 @@ public sealed partial class AdministrationEndpointsTests
         Assert.True(response.Headers.CacheControl?.NoStore);
         Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
         Assert.Equal(Manifest, await response.Content.ReadAsByteArrayAsync());
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var services = scope.ServiceProvider;
+            Assert.Empty(services.GetRequiredService<IOptions<OperatorOptions>>().Value.Subjects);
+            Assert.False(services.GetRequiredService<OperatorOptions>().IsOperator("legacy"));
+            var admission = services.GetRequiredService<AdministrationAccess>();
+            Assert.False(await admission.AdmitsAsync(Operator, "titles.feature", CancellationToken.None));
+            Assert.False(await admission.AdmitsAsync(Operator, "jams.create", CancellationToken.None));
+        }
 
         foreach (var denied in new[]
         {

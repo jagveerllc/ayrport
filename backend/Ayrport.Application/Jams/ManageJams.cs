@@ -58,7 +58,8 @@ public sealed class ListManagedJamsHandler(AdministrationOptions options, Admini
 
     public async Task<ListPage<JamItem>?> Handle(ListManagedJams request, CancellationToken ct)
     {
-        if (!options.JamsEnabled || !await access.AdmitsAsync(request.Subject, ct)) return null;
+        var capability = request.Entries ? "jam-entries.read" : "jams.read";
+        if (!options.JamsEnabled || !await access.AdmitsAsync(request.Subject, capability, ct)) return null;
         var search = request.Query?.Trim() ?? "";
         if (request.Entries)
         {
@@ -139,7 +140,8 @@ public sealed class ManageJamHandler(AdministrationOptions options, Administrati
 {
     public async Task<SelectionResult> Handle(ManageJam request, CancellationToken ct)
     {
-        if (!options.JamsEnabled || !await access.AdmitsAsync(request.Subject, ct)) return new(SelectionOutcome.NotFound);
+        var capability = request.Action == "remove" ? "jam-entries.remove" : "jams." + request.Action;
+        if (!options.JamsEnabled || !await access.AdmitsAsync(request.Subject, capability, ct)) return new(SelectionOutcome.NotFound);
         var fingerprint = Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
         {
             request.Subject, request.Action, request.ItemId, request.Revision, request.Reason, request.RequestId,
