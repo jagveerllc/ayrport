@@ -104,12 +104,12 @@
 @if (!eligible()) {
   <p class="text-sm text-fg-2">
     @if (sale() && item().saleBound && !item().activeReleaseId) {
-      Choose Public as the audience and select a validated replacement for review.
+      Make the title open to everyone and select a validated replacement for review.
       @if (!alternatives().length) {
         Upload a new build or save a new edition first.
       }
     } @else {
-      Choose Public as the audience, save the listing and select an active release first.
+      Make the title open to everyone, save the listing and select an active release first.
     }
   </p>
 }
