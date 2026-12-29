@@ -56,12 +56,18 @@ export function priceLine(purchase: Purchase | null | undefined): string {
         }
       </ul>
     }
-    @if (personal()) {
+    @if (own()) {
+      <p class="basis-full font-semibold" i18n>You sell this title. This is what buyers see.</p>
+    } @else if (personal()) {
       <p class="basis-full text-sm font-semibold" i18n>
         One payment for a personal, nontransferable license to access this title here.
       </p>
     }
-    @if (until(); as day) {
+    @if (own()) {
+      <a class="title-go title-play" data-testid="seller-settings" [href]="link()" i18n
+        >Open seller settings</a
+      >
+    } @else if (until(); as day) {
       <p class="basis-full font-semibold" i18n>
         It can’t be opened until
         {{ day | regionDate: { month: 'long', day: 'numeric', timeZone: 'UTC' } }}, so it isn’t sold
@@ -100,10 +106,12 @@ export class Buy {
   protected readonly priceOf = priceOf;
   protected readonly link = computed(() => this.workspaces.accountLink(this.purchase().url));
 
-  protected readonly personal = computed(() => {
+  private readonly query = computed(() => {
     const url = this.link();
-    return url && new URL(url).searchParams.get('offer')?.startsWith('listing-');
+    return url ? new URL(url).searchParams : null;
   });
+  protected readonly own = computed(() => this.query()?.get('view') === 'sell');
+  protected readonly personal = computed(() => this.query()?.get('offer')?.startsWith('listing-'));
 
   protected returned(event: PageTransitionEvent): void {
     if (event.persisted) this.document.defaultView?.location.reload();

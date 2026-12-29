@@ -207,8 +207,8 @@ public sealed class ExploreHandler(IExploreSelector selector, IExploreViewerStor
                 var spent = used.GetValueOrDefault(row.WorkspaceId);
                 var edition = NativeEdition.Read(row.NativeJson);
                 var paid = row.Paid || purchases.Sells(row.GameId);
-                var smallCover = paid && edition is { FreeGraphic: false };
-                if (paid) edition = edition?.Unbought();
+                var smallCover = paid && !(row.Paid && edition is { FreeGraphic: true });
+                if (paid) edition = edition?.Unbought(row.Paid);
                 if (grants.GetValueOrDefault(row.WorkspaceId) is { } grant && grant.WorkspaceId == row.WorkspaceId &&
                     grant.IsActiveAt(now) && seen.ContainsKey(row.WorkspaceId) && grant.HasDeliveryLeft(spent) &&
                     (edition is not null || !PublicationKinds.IsNative(row.Kind)) &&

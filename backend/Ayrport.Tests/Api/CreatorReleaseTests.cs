@@ -60,11 +60,11 @@ public sealed partial class CreatorMarketPostgresTests
         }
         Assert.DoesNotContain(calls, c => c.Path == "/v1/commerce/listings/withdraw");
         listingVersion = next;
-        Assert.Equal(HttpStatusCode.NotFound, (await editor.PutAsJsonAsync(path, activate)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await editor.PutAsJsonAsync(path, activate)).StatusCode);
         enabled = false;
         using var disabledOwner = people.As("owner");
         using var disabledBuyer = people.As("buyer");
-        Assert.Equal(HttpStatusCode.NotFound, (await disabledOwner.PutAsJsonAsync(path, activate)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await disabledOwner.PutAsJsonAsync(path, activate)).StatusCode);
         Assert.Contains("First paid text", await disabledBuyer.GetStringAsync(reader));
         enabled = true;
         await Read(await owner.PutAsJsonAsync(path, activate));

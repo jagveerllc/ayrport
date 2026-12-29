@@ -98,9 +98,13 @@ public sealed record NativeEdition(
     /// What a paid work shows before anyone buys it: its details, the passage and the sample that its publisher chose, and
     /// its cover. The text, the lyrics, the recording and the other images are left out.
     /// </summary>
-    public NativeEdition Unbought() => this with
+    /// <param name="byCreator">
+    /// Its creator sells it, and so gives away the first graphic of a set. One that the operator sells
+    /// (<c>Commerce:Resources</c>) only shows it small.
+    /// </param>
+    public NativeEdition Unbought(bool byCreator) => this with
     {
-        Text = null, Lyrics = null, AudioId = null, Waveform = null, AllowDownload = FreeGraphic && AllowDownload,
+        Text = null, Lyrics = null, AudioId = null, Waveform = null, AllowDownload = byCreator && FreeGraphic && AllowDownload,
         Images = Images.ElementAtOrDefault(CoverIndex) is { } cover ? [cover] : [], CoverIndex = 0,
         ClipAudioId = HasSample ? ClipAudioId : null,
         Excerpt = PublicExcerpt

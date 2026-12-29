@@ -291,7 +291,7 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog, Sto
             // Paid editions contribute only public preview fields, even to unpriced
             // collection cards, link previews and structured metadata.
             var count = native?.Images.Length;
-            if (row.Paid || purchases.Sells(row.Id)) native = native?.Unbought();
+            if (row.Paid || purchases.Sells(row.Id)) native = native?.Unbought(row.Paid);
             var by = maker?.NextTo(row.Audience);
             if (row.Rating.IsMature)
             {

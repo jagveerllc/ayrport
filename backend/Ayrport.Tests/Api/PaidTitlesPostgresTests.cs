@@ -4,7 +4,12 @@ using System.Text.Json;
 using Ayrport.Application.Publishing;
 using Ayrport.Domain.Access;
 using Ayrport.Tests.TestSupport;
+using Ayrport.Application.Gamelets;
+using Ayrport.Application.Works;
+using Ayrport.Infrastructure.Database;
 using Jagveer.Platform.Contracts.Accounts;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Ayrport.Tests.Api;
 
@@ -28,7 +33,7 @@ public sealed class PaidTitlesPostgresTests : IDisposable
             ["GameDelivery:Enabled"] = "true", ["GameDelivery:RootDomain"] = "games.example.test",
             ["GameDelivery:Scheme"] = "https", ["GameDelivery:AppOrigin"] = "https://app.example.test",
             ["Stories:Reading"] = "true", ["Stories:Discovery"] = "true", ["Catalog:EnabledKinds:0"] = "game",
-            ["Catalog:EnabledKinds:1"] = "story", ["Catalog:EnabledKinds:2"] = "poem"
+            ["Catalog:EnabledKinds:1"] = "story", ["Catalog:EnabledKinds:2"] = "poem", ["Catalog:EnabledKinds:3"] = "image"
         }, configure: builder => builder.UseTestSubject(subject, claims)));
 
     private void Sell(Guid title, string resource) => sold[$"Commerce:Resources:{title}"] = resource;
@@ -115,6 +120,62 @@ public sealed class PaidTitlesPostgresTests : IDisposable
         var paused = await ReadAsync(guest, $"/api/games/{game}");
         Assert.NotNull(Price(paused));
         Assert.Equal(JsonValueKind.String, paused.GetProperty("playReturnsAt").ValueKind);
+    }
+
+    [PostgresFact]
+    public async Task A_buyer_plays_a_gamelet_of_the_whole_title_and_a_graphic_that_the_operator_sells_stays_small()
+    {
+        await using var people = await StartAsync();
+        var workspace = people.Accounts.Team("works", "curator");
+        people.Accounts.Publish(workspace);
+        await using var db = people.Db();
+        var game = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "Waves");
+        var release = db.Games.Local.Single(g => g.Id == game).ActiveReleaseId!.Value;
+        var now = DateTimeOffset.UtcNow;
+        // It has no files of its own: the title's own page shows it, so it isn't a free sample.
+        var slot = new GameletRecord { Id = Guid.NewGuid(), GameId = game, Slug = "tide", Slot = 1, CreatedAt = now, StateToken = Guid.NewGuid() };
+        var declaration = ReleaseGameletRecord.From(release, new GameletDeclaration("tide", "Tide", "Ride a wave", 30, null), 0);
+        var revision = new GameletRevisionRecord { Id = Guid.NewGuid(), GameletId = slot.Id, Title = "Tide", Objective = declaration.Objective,
+            DurationSeconds = 30, Sha256 = declaration.Sha256, CreatedAt = now };
+        var folder = Path.Combine(root, "releases", release.ToString("N"));
+        Directory.CreateDirectory(folder);
+        await File.WriteAllTextAsync(Path.Combine(folder, "index.html"), "whole game");
+        db.AddRange(slot, declaration, revision);
+        await db.SaveChangesAsync();
+        slot.ActiveRevisionId = revision.Id;
+        await db.SaveChangesAsync();
+        var images = new NativeImage[] { new(Guid.NewGuid(), "Wave", null), new(Guid.NewGuid(), "Another", null) };
+        var art = await PlayableGames.WorkAsync(db, workspace, GameAudience.Public, "image", "Prints",
+            NativeEdition.Create(new() { Author = "A", Language = "en", AllowDownload = true }, images));
+        Sell(game, "waves");
+        Sell(art, "prints");
+        people.Accounts.Purchases[("waves", "buyer")] = DateTimeOffset.UtcNow;
+        using var guest = people.Anonymous();
+        using var buyer = people.As("buyer");
+        var launch = $"/api/games/{game}/gamelets/{slot.Id}/launch";
+        Assert.Equal(HttpStatusCode.NotFound, (await guest.PostAsJsonAsync(launch, new { revisionId = revision.Id })).StatusCode);
+        var started = await buyer.PostAsJsonAsync(launch, new { revisionId = revision.Id });
+        Assert.Equal(HttpStatusCode.OK, started.StatusCode);
+        var opened = await started.Content.ReadFromJsonAsync<JsonElement>();
+        var origin = opened.GetProperty("contentOrigin").GetString();
+        var ticket = new Uri(opened.GetProperty("embedUrl").GetString()!).Fragment["#ticket=".Length..];
+        using var session = await guest.PostAsJsonAsync(origin + "/__gamelet/session", new { ticket });
+        Assert.Equal(HttpStatusCode.NoContent, session.StatusCode);
+        async Task<HttpResponseMessage> IndexAsync()
+        {
+            var request = new HttpRequestMessage(HttpMethod.Get, origin + "/index.html");
+            request.Headers.Add("Cookie", Assert.Single(session.Headers.GetValues("Set-Cookie")).Split(';')[0]);
+            return await guest.SendAsync(request);
+        }
+        Assert.Equal("whole game", await (await IndexAsync()).Content.ReadAsStringAsync());
+        people.Accounts.Purchases.Clear();
+        Assert.Equal(HttpStatusCode.NotFound, (await IndexAsync()).StatusCode);
+
+        var page = await ReadAsync(guest, $"/api/works/{art}");
+        Assert.False(page.GetProperty("edition").GetProperty("allowDownload").GetBoolean());
+        await using var scope = people.Services.CreateAsyncScope();
+        var work = await scope.ServiceProvider.GetRequiredService<WorkReader>().OpenAsync(new(null, art, false, null), default);
+        Assert.True(work.Value!.PreviewOnly);
     }
 
     [PostgresFact]

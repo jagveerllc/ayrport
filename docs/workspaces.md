@@ -329,7 +329,7 @@ config:
 - The purchase comes on top of the title's audience, moderation, the workspace's publishing right and the notice about mature
   themes. It replaces none of them.
 - Ayrport asks Accounts to open a paid title and again for each protected file. Free gamelets and story excerpts
-  use their own folders and isolated sessions. A yes isn't kept, so a refund counts at once. What someone has already downloaded can't be taken back.
+  use their own folders and isolated sessions. A gamelet that opens a mapped title's own page needs the purchase too. A yes isn't kept, so a refund counts at once. What someone has already downloaded can't be taken back.
 - Without the purchase, starting the title answers `402` `purchase-required`, with the offer's page in Accounts as `links.upgrade`.
   Its files, scores, comments and the rest that comes with it answer `404`.
 - Its details and its place in the lists are there for everyone in its audience, and for someone who hasn't bought it they have

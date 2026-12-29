@@ -55,7 +55,8 @@
     } @else {
       <p class="font-semibold">
         Submit the offer before publishing this title. Wait for confirmation that the full title
-        requires a license. This restriction stays in place even if you pause sales.
+        requires a license. This restriction stays in place even if the offer is declined or you
+        pause sales.
       </p>
     }
   } @else {
@@ -137,6 +138,12 @@
   @if (offer.reason) {
     <p class="text-sm">{{ offer.reason }}</p>
   }
+  @if (offer.shared) {
+    <p class="notice notice-info text-sm">
+      Another owner of this workspace sells this title and gets its earnings. You can submit an
+      update at the same price and pause the offer. Only they can change its price or publish it.
+    </p>
+  }
   @if (offer.sampleIssue) {
     <p class="notice notice-info text-sm">{{ offer.sampleIssue }}</p>
   }
@@ -159,6 +166,7 @@
         inputmode="decimal"
         [value]="price()"
         [disabled]="saving()"
+        [readOnly]="offer.shared"
         (input)="price.set(dollars.value)"
         [attr.aria-invalid]="price() && !amount() ? true : null"
         aria-describedby="price-range"
@@ -175,13 +183,13 @@
           <dd>−{{ money(fee()) }}</dd>
         </div>
         <div class="flex justify-between gap-3 font-semibold">
-          <dt>Your share before processing</dt>
+          <dt>{{ offer.shared ? 'The seller’s share' : 'Your share' }} before processing</dt>
           <dd>{{ money(cents - fee()) }}</dd>
         </div>
       </dl>
     }
     <p class="text-sm text-fg-2">
-      Stripe processing fees also come out of your share. Earnings are held for at least
+      Stripe processing fees also come out of this share. Earnings are held for at least
       {{ policy.holdDays }} days. Eligible balances transfer from {{ money(policy.payoutCents) }}.
       Bank payout timing varies.
     </p>

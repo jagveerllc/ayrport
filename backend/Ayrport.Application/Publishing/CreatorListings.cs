@@ -67,6 +67,7 @@ public sealed class ManageListingHandler(IStudioGameStore games, IWorkspaceMembe
             if (await market.Bindings.WaitingAsync(game.Id, ct))
                 throw new RuleException(409, "A previous offer is still closing. Try again shortly.");
             var status = await market.SendAsync(game, subject, request.Kind, null, null, 0, ct);
+            if (status.Shared) throw new RuleException(403, "Only the owner who submitted this offer can publish it.");
             if (status.PublishIssue is { } reason) throw new RuleException(409, reason);
             if (status.Policy.Revision != request.PolicyRevision || status.State != (request.Action == "publish" ? "approved" : "paused") ||
                 status.Revision != request.Revision || status.Version != release.ToString() ||

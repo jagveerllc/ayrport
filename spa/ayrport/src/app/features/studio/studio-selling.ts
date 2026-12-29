@@ -33,6 +33,8 @@ interface Listing {
   reason?: string | null;
   sampleIssue?: string | null;
   saleBound: boolean;
+  /** Another owner of the workspace sells it: they alone set its price and publish its offer. */
+  shared?: boolean;
 }
 
 const samples: Record<Title['kind'], string> = {
@@ -122,7 +124,9 @@ export class StudioSelling {
     return (
       offer &&
       (this.submit() ||
-        (!this.replacement() && ['approved', 'active', 'paused'].includes(offer.state)))
+        (!offer.shared &&
+          !this.replacement() &&
+          ['approved', 'active', 'paused'].includes(offer.state)))
     );
   });
   protected readonly changed = computed(() => this.amount() !== this.listing()?.amount);
@@ -190,7 +194,7 @@ export class StudioSelling {
         offer.sampleIssue ||
         (priced
           ? !this.editable() || !this.amount()
-          : this.changed() || this.submit() || !item.isPublished))
+          : offer.shared || this.changed() || this.submit() || !item.isPublished))
     )
       return;
     const body = {

@@ -85,11 +85,9 @@ public sealed class GameletDeliveryHandler(
         if (read.Game == null)
             return read.Decision == AccessDecision.DownloadLimit
                 ? DeliveryOutcome.DownloadLimit : DeliveryOutcome.NotFound;
-        if (access.Paid(read.Game))
-        {
-            if (!entry.Standalone) return DeliveryOutcome.NotFound;
-            entry = entry with { PackageBytes = entry.SampleBytes };
-        }
+        if (!await access.OpensPartAsync(read.Game, entry.Standalone, attempt.Subject, attempt.Preview, ct))
+            return DeliveryOutcome.NotFound;
+        if (entry.Standalone && access.Paid(read.Game)) entry = entry with { PackageBytes = entry.SampleBytes };
         if (!await meter.MayStartAsync(read.Game.Access.WorkspaceId, read.Entitlement?.DeliveryLimitMb, attempt.Subject, ct))
             return DeliveryOutcome.VisitorDownloadLimit;
         attempt = attempt with { ApprovedNotice = read.Game.Rating.NoticeVersion() };
@@ -114,11 +112,9 @@ public sealed class GameletDeliveryHandler(
         if (entry == null || entry.ReleaseId != attempt.ReleaseId) return DeliveryOutcome.NotFound;
         var read = await access.ReadSampleAsync(attempt.GameId, attempt.Subject, attempt.Preview, true, ct, attempt.ApprovedNotice);
         if (read.Game == null) return DeliveryOutcome.NotFound;
-        if (access.Paid(read.Game))
-        {
-            if (!entry.Standalone) return DeliveryOutcome.NotFound;
-            entry = entry with { PackageBytes = entry.SampleBytes };
-        }
+        if (!await access.OpensPartAsync(read.Game, entry.Standalone, attempt.Subject, attempt.Preview, ct, attempt.ApprovedNotice))
+            return DeliveryOutcome.NotFound;
+        if (entry.Standalone && access.Paid(read.Game)) entry = entry with { PackageBytes = entry.SampleBytes };
         var session = LaunchTokens.Create();
         if (!await store.RedeemAsync(attempt.Id, LaunchTokens.Hash(session), clock.GetUtcNow(), ct))
             return DeliveryOutcome.NotFound;

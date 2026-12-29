@@ -66,11 +66,12 @@ public sealed class ActivateReleaseCommandHandler(
         // prior build active (and exempt from retention) during review or an outage.
         if (game.CreatorSale && game.ActiveReleaseId != release.Id)
         {
-            if (market is null || !market.Enabled(game.Id) || market.Product != game.CreatorProduct ||
-                await memberships.GetAsync(game.WorkspaceId, request.Subject, cancellationToken)
+            if (market is null || !market.Enabled(game.Id) || market.Product != game.CreatorProduct)
+                throw new RuleException(409, "This title needs a license, and sales are off here. Its active release can’t be changed until they are on again.");
+            if (await memberships.GetAsync(game.WorkspaceId, request.Subject, cancellationToken)
                     is not { Role: WorkspaceRole.Owner } owner ||
                 owner.WorkspaceId != game.WorkspaceId || owner.Subject != request.Subject)
-                return StudioOutcome.NotFound;
+                throw new RuleException(403, "Only an owner of the workspace can change the active release of a title that is sold.");
             if (await market.Bindings.SampleIssueAsync(game.Id, release.Id, game.Kind,
                 live: false, cancellationToken) is { } issue)
                 throw new RuleException(400, issue);

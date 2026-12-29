@@ -236,3 +236,20 @@ it('can request review after retention removed the active release without activa
   expect(page.textContent).toContain('In review');
   expect(page.textContent).not.toContain('Publish offer');
 });
+
+it('lets another owner send an update for review and pause, not price or publish the offer', () => {
+  const { fixture, show, page, http, button } = setup({ isPublished: true });
+  show({ revision: 2, state: 'approved', amount: 350, shared: true });
+  expect(page.textContent).toContain('Another owner of this workspace sells this title');
+  expect(button('Publish offer')).toBeUndefined();
+  expect(page.querySelector('input')).toBeNull();
+  button('Refresh').click();
+  fixture.detectChanges();
+  show({ revision: 2, state: 'active', amount: 350, shared: true, version: 'older' });
+  expect(page.querySelector('input')!.readOnly).toBe(true);
+  expect(button('Pause sales')).toBeDefined();
+  button('Submit for review').click();
+  const submit = http.expectOne(url);
+  expect(submit.request.body).toMatchObject({ action: 'submit', amount: 350, revision: 2 });
+  submit.flush({ ...offer, revision: 3, state: 'pending', amount: 350, shared: true });
+});

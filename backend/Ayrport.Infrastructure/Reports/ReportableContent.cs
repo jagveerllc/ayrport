@@ -77,7 +77,7 @@ public sealed class ReportableContent(AyrportDbContext db, ProfileDirectory peop
         var edition = NativeEdition.Read(release?.NativeJson);
         // A notice allows a report, but does not authorize copying the edition into Support.
         if (edition is not null && (await reads.ReadAsync(id, reporter, cancellationToken: ct)).Game is null)
-            edition = edition.Unbought();
+            edition = edition.Unbought(title.Binding?.Sale == true);
         return new ReportedItem(TitleKind, id.ToString(),
             Version([row.ActiveReleaseId, row.LiveMetadataRevision, .. gamelets.Select(g => g.Id)]),
             PageAddresses.Title(app, title.Kind, id))

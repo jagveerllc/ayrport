@@ -31,6 +31,8 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
     private bool deliveryFeature = true;
     private bool closed;
     private bool offline;
+    private bool slow;
+    private string seller = "owner";
     private bool enabled = true;
     private bool delivery = true;
 
@@ -54,7 +56,7 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
             builder.UseTestSubject(subject, claims);
             builder.ConfigureTestServices(s =>
             {
-                var transport = new StubAccounts(Reply).Transport;
+                var transport = new StubAccounts(Reply) { Before = request => slow && request.RequestUri!.AbsolutePath.EndsWith("/quote", StringComparison.Ordinal) ? Task.Delay(-1) : Task.CompletedTask }.Transport;
                 s.AddSingleton(transport);
                 s.AddSingleton(new Jagveer.Platform.Accounts.Client.CommerceClient(transport, "ayrport"));
                 if (meter != null) s.AddSingleton(meter);
@@ -86,10 +88,12 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
                 id = $"listing-{Guid.NewGuid():N}", product, resource, label = "Sail", kind,
                 amount = 300, currency = "usd", revision = 2
             });
+            if (body.GetProperty("accountSub").GetString() == seller) return Json(new { granted, own = true, offers });
             return Json(new { granted, offers });
         }
         if (path == "/v1/commerce/listings/withdraw") return Json(new { withdrawn = true });
-        Assert.Equal("owner", body.GetProperty("accountSub").GetString());
+        var shared = body.GetProperty("accountSub").GetString() != seller;
+        Assert.True(!shared || body.GetProperty("accountSub").GetString() == "partner");
         var kind = body.GetProperty("kind").GetString();
         if (path == "/v1/commerce/listings")
         {
@@ -102,7 +106,7 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
         else Assert.Equal("/v1/commerce/listings/status", path);
         var policy = new CreatorPolicy(1000, 99, 19999, 1000, 21, 14, 1);
         return Json(new { id = state == "new" ? "" : $"listing-{Guid.NewGuid():N}", product, resource, kind,
-            state, publishIssue, label = "Sail", amount = 300, currency = "usd", revision = state == "new" ? 0 : 1, version = listingVersion ?? version,
+            state, publishIssue, shared, label = "Sail", amount = 300, currency = "usd", revision = state == "new" ? 0 : 1, version = listingVersion ?? version,
             fee = 30, policy = JsonSerializer.SerializeToElement(policy, JsonSerializerOptions.Web) });
     }
 
@@ -125,7 +129,7 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
         {
             Assert.False(market.CanDeliver(kind));
             var binding = new TitleBinding(Guid.NewGuid(), Guid.NewGuid(), market.Product, true, false, kind);
-            Assert.Equal(TitlePrice.Closed, (await market.PriceAsync(binding, null, true, default)).Purchase);
+            Assert.Equal(TitlePrice.Closed, (await market.PriceAsync(binding, null, true, tips: false, default)).Purchase);
         }
         Assert.Empty(calls);
     }
@@ -209,7 +213,7 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
         var pending = (await market.Bindings.FindAsync([id], default))[id];
         Assert.True(pending.Pending);
         var before = calls.Count;
-        var offer = await market.PriceAsync(pending, null, maySell: true, default);
+        var offer = await market.PriceAsync(pending, null, maySell: true, tips: true, default);
         Assert.Equal(TitlePrice.Closed, offer.Purchase);
         Assert.Equal(before, calls.Count);
         await db.Database.ExecuteSqlRawAsync("""UPDATE "CreatorWithdrawals" SET "Ready" = now()""");
@@ -505,6 +509,6 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
         Assert.NotNull(NativeEdition.Create(input with { CoverIndex = 1 }, [image, image]).SaleIssue("image"));
         var poem = NativeEdition.Create(input with { Text = "Whole poem\n", Excerpt = "Whole poem" }, []);
         Assert.NotNull(poem.SaleIssue("poem"));
-        Assert.Null(poem.Unbought().Excerpt);
+        Assert.Null(poem.Unbought(byCreator: true).Excerpt);
     }
 }

@@ -17,8 +17,14 @@ public sealed class StubAccounts(Func<HttpRequestMessage, HttpResponseMessage> r
     public static HttpResponseMessage Json(string body, HttpStatusCode status = HttpStatusCode.OK) =>
         new(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
 
-    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
-        Task.FromResult(reply(request));
+    /// <summary>What an answer waits for.</summary>
+    public Func<HttpRequestMessage, Task>? Before { get; init; }
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        if (Before is { } before) await before(request).WaitAsync(ct);
+        return reply(request);
+    }
 
     public Task<string> GetTokenAsync(CancellationToken cancellationToken) => Task.FromResult("service-token");
 

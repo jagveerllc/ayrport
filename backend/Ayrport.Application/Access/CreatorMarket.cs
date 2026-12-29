@@ -36,8 +36,10 @@ public interface ITitleBindings
 public sealed record CreatorPolicy(int BasisPoints, long MinimumCents, long MaximumCents, long PayoutCents,
     int HoldDays, int RefundDays, int Revision);
 
+/// <param name="Shared">Another owner of the workspace sells it. Whoever asks can pause it and submit an update at the same price.</param>
 public sealed record CreatorListing(string Id, string Product, string Resource, string Kind, string State, string Label,
-    long Amount, string Currency, long Revision, string Version, string? Reason, long Fee, CreatorPolicy Policy, string? SampleIssue = null, bool SaleBound = false, string? PublishIssue = null);
+    long Amount, string Currency, long Revision, string Version, string? Reason, long Fee, CreatorPolicy Policy, string? SampleIssue = null, bool SaleBound = false, string? PublishIssue = null,
+    bool Shared = false);
 
 public sealed record TitlePrice(PartForSale? Purchase, PartForSale? Tip)
 {
@@ -72,7 +74,10 @@ public sealed class CreatorMarket(ITitleBindings bindings, AccountsTransport acc
     public ITitleBindings Bindings => bindings;
 
     private sealed record Offer(string Id, string Product, string Resource, string Kind, string Label, long Amount, string Currency, long Revision);
-    private sealed record Quote(bool? Granted, Offer[]? Offers);
+    private sealed record Quote(bool? Granted, Offer[]? Offers, bool Own = false);
+
+    /// <summary>How long a free title waits for the amount of its tip, before it is shown without one.</summary>
+    private static readonly TimeSpan TipWait = TimeSpan.FromSeconds(1);
     private sealed record Withdrawal(bool Withdrawn);
 
     private static AccountsUnavailableException Invalid() =>
@@ -110,9 +115,13 @@ public sealed class CreatorMarket(ITitleBindings bindings, AccountsTransport acc
             ready.Values.All(image => delivery.HasGraphic(image.Id, image.MediaType == "image/svg+xml"));
     }
 
-    public async Task<TitlePrice> PriceAsync(TitleBinding title, string? subject, bool maySell, CancellationToken ct,
+    /// <param name="tips">Whether the answer needs the title's tip too, or only what it costs.</param>
+    public async Task<TitlePrice> PriceAsync(TitleBinding title, string? subject, bool maySell, bool tips, CancellationToken ct,
         PublishingEntitlement? grant = null)
     {
+        // Preparing an offer takes much longer than asking whether they bought it, so who did opens it without one.
+        if (maySell && title.Sale && !(tips && title.Tips) && (await FetchPriceAsync(title, subject, show: false, ct)).Purchase is null)
+            return new(null, null);
         var show = maySell && (grant is null ? await CanStartAsync(title, subject, ct)
             : await CanStartAsync(title, subject, grant, ct)) && await IsSampleEligibleAsync(title, ct);
         return await FetchPriceAsync(title, subject, show, ct);
@@ -148,7 +157,8 @@ public sealed class CreatorMarket(ITitleBindings bindings, AccountsTransport acc
     private async Task<TitlePrice> FetchPriceAsync(TitleBinding title, string? subject, bool show, CancellationToken ct)
     {
         if (title.Product != app.Id || title.Version is not { } version || legacy.Sells(title.Id))
-            throw Invalid();
+            // Only its tips are missing then. A title for sale stays closed until the operator sorts it out.
+            return title.Sale ? throw Invalid() : new(null, null);
         var resource = TitleBinding.Resource(title.Id);
         // When sales close, keep verifying existing licenses. A tip never locks a free title.
         if (!show)
@@ -157,17 +167,26 @@ public sealed class CreatorMarket(ITitleBindings bindings, AccountsTransport acc
             return new(locked ? TitlePrice.Closed : null, null);
         }
         Quote quote;
+        using var wait = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        if (!title.Sale) wait.CancelAfter(TipWait);
         try
         {
             quote = await accounts.SendAsync<Quote>(HttpMethod.Post, "v1/commerce/quote",
-                new { product = app.Id, resource, accountSub = subject, version }, ct);
+                new { product = app.Id, resource, accountSub = subject, version }, wait.Token);
             if (quote.Granted is null || quote.Offers is null || quote.Offers.Length > 2 ||
                 quote.Offers.DistinctBy(o => o?.Kind).Count() != quote.Offers.Length ||
                 quote.Offers.Any(o => o is not { Kind: "sale" or "tip", Label.Length: > 0, Amount: > 0, Revision: > 0, Currency: "usd" }
                     || o.Product != app.Id || o.Resource != resource || !ValidId(o.Id))) throw Invalid();
         }
-        catch (ProblemException) when (!title.Sale) { return new(null, null); }
+        catch (Exception ex) when (!title.Sale && (ex is ProblemException || ex is OperationCanceledException && !ct.IsCancellationRequested))
+        {
+            return new(null, null);
+        }
 
+        // Nobody buys their own title. They see what it costs others, and get to their seller settings.
+        if (quote.Own)
+            return new(title.Sale ? new PartForSale(links.Marketplace(resource) + "&view=sell",
+                [.. quote.Offers.Where(o => o.Kind == "sale").Select(o => new CommerceOffer(resource, o.Label, o.Kind, o.Amount, o.Currency))]) : null, null);
         PartForSale? Find(string kind) => show && quote.Offers.FirstOrDefault(o => o.Kind == kind) is { } offer
             ? new(links.Marketplace(resource) + "&offer=" + Uri.EscapeDataString(offer.Id) + "&artifact=" + Uri.EscapeDataString(title.Kind),
                 [new CommerceOffer(resource, offer.Label, kind, offer.Amount, offer.Currency)])

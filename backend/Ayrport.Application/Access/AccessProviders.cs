@@ -1,4 +1,5 @@
 using System.Globalization;
+using Jagveer.Platform.Contracts.Problems;
 using Jagveer.Platform.Runtime.Accounts;
 using Jagveer.Platform.Runtime.Downloads;
 using Jagveer.Platform.Runtime.Profiles;
@@ -243,6 +244,16 @@ public sealed class GameReadService(
     internal bool Paid(GameDetails game) => game.Binding?.Sale == true || purchases.Sells(game.Access.Id);
 
     /// <summary>
+    /// Whether a gamelet or an excerpt opens. A standalone one of a paid title does for everyone, with its own files only.
+    /// Any other is played from the whole title, which its creator can't sell then, and which the operator
+    /// (<c>Commerce:Resources</c>) sells to those who play it.
+    /// </summary>
+    internal async Task<bool> OpensPartAsync(GameDetails game, bool standalone, string? subject, bool preview,
+        CancellationToken ct, string? approvedNotice = null) =>
+        standalone || !Paid(game) || game.Binding?.Sale != true &&
+            (await ReadAsync(game.Access.Id, subject, preview, ct, approvedNotice)).Game is not null;
+
+    /// <summary>
     /// The title before its content notice is confirmed: to show that notice, or to report it. Never use it to grant a
     /// launch or media.
     /// </summary>
@@ -288,8 +299,14 @@ public sealed class GameReadService(
                 candidates.Select(game => game.Access.WorkspaceId).Distinct().ToList(), timeout.Token);
             foreach (var candidate in candidates)
             {
-                var read = await ReadCoreAsync(candidate.Access.Id, subject, preview: false, toPlay: true,
-                    timeout.Token, approvedNotice: null, rights: rights);
+                GameReadResult read;
+                try
+                {
+                    read = await ReadCoreAsync(candidate.Access.Id, subject, preview: false, toPlay: true,
+                        timeout.Token, approvedNotice: null, rights: rights);
+                }
+                // Accounts didn't say whether they bought this one. The row goes on without it.
+                catch (ProblemException) { continue; }
                 if (read.Game is null) continue;
                 playable.Add(read);
                 if (playable.Count == wanted) break;
@@ -355,7 +372,8 @@ public sealed class GameReadService(
                 maker is not null && await PlayReturnsAtAsync(entitlement, subject: null, cancellationToken) is null;
             var price = market is null ? new TitlePrice(bound.Sale ? TitlePrice.Closed : null, null)
                 : await market.PriceAsync(bound, subject,
-                    maySell && !await market.Bindings.WaitingAsync(bound.Id, cancellationToken), cancellationToken, entitlement);
+                    maySell && !await market.Bindings.WaitingAsync(bound.Id, cancellationToken), offer == OfferWanted.SaleOrTip,
+                    cancellationToken, entitlement);
             // An operator reviews what is sold here, so they open it without buying it.
             game = game with { Purchase = player.IsOperator ? null : price.Purchase, Tip = price.Tip };
             if (game.Purchase is not null)

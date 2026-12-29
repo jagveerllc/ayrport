@@ -12,7 +12,7 @@ const monthly: Offer = {
   currency: 'jpy',
 };
 
-function show(offers: Offer[], signedIn: boolean, until?: string) {
+function show(offers: Offer[], signedIn: boolean, until?: string, query = '') {
   TestBed.configureTestingModule({
     providers: [
       provideTestApp({
@@ -22,7 +22,7 @@ function show(offers: Offer[], signedIn: boolean, until?: string) {
   });
   const fixture = TestBed.createComponent(Buy);
   const purchase: Purchase = {
-    url: 'https://account.example.com/marketplace?resource=waves',
+    url: 'https://account.example.com/marketplace?resource=waves' + query,
     offers,
   };
   fixture.componentRef.setInput('purchase', purchase);
@@ -68,6 +68,14 @@ describe('Buy', () => {
     const paused = show([sale], true, '2027-01-01T00:00:00Z');
     expect(paused.action).toBeNull();
     expect(paused.text).toContain('until January 1');
+  });
+
+  it('shows a seller the price of their own title and their settings, not a button to buy it', () => {
+    const own = show([sale], true, undefined, '&view=sell');
+    expect(own.prices).toEqual(['$5.00 before tax']);
+    expect(own.action).toBeNull();
+    expect(own.text).toContain('You sell this title');
+    expect(own.text).toContain('Open seller settings');
   });
 
   it('has a line for lists', () => {

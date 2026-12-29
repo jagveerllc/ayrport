@@ -18,7 +18,7 @@ people already have cannot be recalled.
 | Game | Any published gamelet. Each declared challenge needs its own standalone files. Games without gamelets can also be sold. |
 | Story | A published standalone excerpt. Declare at least one in the release. After publishing the title, publish the excerpt before offering the story for sale. |
 | Music | A separate audio clip. Select its start and length during upload and include the resulting clip in the edition. It must be shorter than the recording. The complete recording, waveform and lyrics stay behind the purchase check. |
-| Graphics | The first graphic. Use at least two images and select the first as the cover. If downloads are allowed, people can also download the free cover. Older operator listings with a single image or another cover show a reduced preview. |
+| Graphics | The first graphic. Use at least two images and select the first as the cover. If downloads are allowed, people can also download the free cover. |
 | Poem | An optional excerpt shorter than the full text. Leave it blank for a listing without an Explore preview. |
 
 Free previews from public titles can appear in Explore. The daily challenge can include a free gamelet from a paid
@@ -62,11 +62,15 @@ their samples can join Explore.
 1. In **Sales and tips**, follow the Accounts link to apply as a seller and complete the required onboarding.
 2. Choose a sale or tip. Review the amount and estimated proceeds, then submit the current release for review.
    A sale submitted on a draft enables the purchase check once Accounts accepts the submission. On an existing free
-   public title, the sale takes effect when you publish the approved offer.
+   public title, the sale takes effect when you publish the approved offer. Once the check is on, it stays on, also when the
+   submission is declined or you pause sales.
 3. Publish the title and any samples in Studio. Once the offer is approved, publish it separately. If publication
    fails after the purchase check was set, the title stays protected. Refresh the listing to check its status.
 4. Update the price or pause new sales in Studio. Activating a different release or renaming the title requires a new
    submission. Existing buyers keep their license when sales pause. Hidden, withdrawn or offline titles remain unavailable.
+
+One owner of a workspace sells a title and gets its earnings. The workspace's other owners can submit an update at the same price
+and pause the offer. Only the seller can change the price, publish or resume it.
 
 ### Replace a paid release
 
@@ -130,9 +134,10 @@ reading, story discovery and excerpts enabled, with a published excerpt of the a
 the withdrawal worker queues affected offers for closure in Accounts. Keep the worker and Accounts online.
 After restoring the feature, verify the sample and resume the offer in Studio.
 
-A title's own page offers it to the person who opened it. Lists and Explore show the price without a link. It is
-the same for everyone and at most a minute old. Files, saves, scores and pictures only ask whether the person has bought
-the title.
+A title's own page offers it to the person who opened it. The seller sees the price that others pay and a link to the seller
+settings, since nobody can buy their own title. Lists and Explore show the price without a link. It is
+the same for everyone and at most a minute old. Starting a title, files, saves, scores and pictures only ask whether the
+person has bought it. A free title opens without its tip when Accounts takes longer than a second to answer.
 
 Ayrport checks the visitor’s download allowance before issuing a purchase opportunity. It also checks the release
 inventory and local game or story entry point, or the native edition and its required media. With bucket storage, the

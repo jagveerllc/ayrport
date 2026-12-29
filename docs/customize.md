@@ -270,8 +270,8 @@ Before you sell the first title, know what people see:
   label and price. Prices are before tax.
 - **The title itself stays closed** until then: a game, a story, the text of a poem, the files of a graphics post
   and the recording and lyrics of a track. So do its comments, likes, scores and full-game achievements.
-- **What a publisher chose as a taste is open to everyone**: a standalone gamelet or story excerpt, the passage of a poem,
-  the sample of a track and the first graphic in a set with that cover.
+- **What a publisher chose as a taste is open to everyone**: a standalone gamelet or story excerpt, the passage of a poem and
+  the sample of a track. A graphics post shows its pictures small. A gamelet without files of its own opens for buyers only.
 - **In the lists**, a paid title stands between the others with its picture and its price: on Home, in Discover, on profiles and
   in collections. Previews of a link show it too.
 - **Explore** can show those free previews. A gamelet can also be the daily challenge.
@@ -280,6 +280,9 @@ Before you sell the first title, know what people see:
 
 The price comes from Accounts, so there is nothing to repeat here. A page can show a changed price a minute late, and nobody pays
 the old one, because Accounts takes the payment.
+
+Don't map a title that its creator sells in [Studio](creator-marketplace.md). It would stay closed for everyone, its buyers
+included, until the line is gone again. A mapped title takes no tips through Studio either.
 
 To stop selling, close the offer in Accounts and keep the line here: buyers keep their access, and the page stays, without a price.
 Without the line, the title is free for everyone. Never give a resource's name to something else, because people have paid for what it was.

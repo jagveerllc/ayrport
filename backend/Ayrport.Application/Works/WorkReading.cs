@@ -32,7 +32,7 @@ public static class WorkReadOutcomes
 /// <param name="Locked">This person hasn't bought it, so its cover and its sample are all that may be sent of it.</param>
 public sealed record OpenWork(GameDetails Game, Guid ReleaseId, NativeEdition Edition, int Files, bool Locked, int? DeliveryLimitMb)
 {
-    // A set has a free first graphic. A legacy single image or track cover only has a reduced preview.
+    // A creator's set has a free first graphic. Any other cover of a paid title only has a reduced preview.
     public bool PreviewOnly { get; init; }
 }
 
@@ -64,13 +64,13 @@ public sealed class WorkReader(GameReadService reads, IEditionStore editions, Ca
                 AccessDecision.TitleOffline => WorkReadOutcome.TitleOffline,
                 _ => WorkReadOutcome.NotFound
             };
-        var locked = read.Game is null;
+        var (locked, byCreator) = (read.Game is null, game.Binding?.Sale == true);
         return await editions.FindAsync(request.GameId, releaseId, request.Preview, ct) is { } stored &&
             NativeEdition.Read(stored.Json) is { } edition
             ? new WorkReadResult<OpenWork>(WorkReadOutcome.Ok, new OpenWork(game, stored.ReleaseId,
-                locked ? edition.Unbought() : edition, edition.Images.Length, locked, read.Entitlement?.DeliveryLimitMb)
+                locked ? edition.Unbought(byCreator) : edition, edition.Images.Length, locked, read.Entitlement?.DeliveryLimitMb)
             {
-                PreviewOnly = locked && !edition.FreeGraphic
+                PreviewOnly = locked && !(byCreator && edition.FreeGraphic)
             })
             : WorkReadOutcome.NotFound;
     }

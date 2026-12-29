@@ -385,9 +385,10 @@ public sealed class GetGameFileQueryHandler(
         if (read.Game is null) return DeliveryOutcome.NotFound;
         if (sample is not null && access.Paid(read.Game))
         {
-            if (!sample.Standalone || sample.ReleaseId != launch.ReleaseId || !GameletDeclaration.IsSlug(sample.Slug))
+            if (sample.ReleaseId != launch.ReleaseId || !GameletDeclaration.IsSlug(sample.Slug) ||
+                !await access.OpensPartAsync(read.Game, sample.Standalone, launch.Subject, launch.Preview, cancellationToken, launch.ApprovedNotice))
                 return DeliveryOutcome.NotFound;
-            path = PaidTitles.SampleRoot(sample.Excerpt, sample.Slug) + path;
+            if (sample.Standalone) path = PaidTitles.SampleRoot(sample.Excerpt, sample.Slug) + path;
             if (!PackagePath.IsSafe(path)) return DeliveryOutcome.NotFound;
         }
         var file = await launches.FindFileAsync(launch.GameId, launch.ReleaseId, path, cancellationToken);
