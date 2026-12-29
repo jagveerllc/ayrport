@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 1,
+  "id": "ayrport",
+  "topology": "catalog",
+  "legacyOperatorSubjects": true,
+  "anonymous": "publicAccess",
+  "resource": "delivery",
+  "defaults": {
+    "processing": false,
+    "delivery": true,
+    "publishing": true
+  },
+  "requiredServices": [
+    "api",
+    "web",
+    "database"
+  ],
+  "capabilities": {
+    "connectors": {
+      "requires": [],
+      "services": [
+        "accounts"
+      ]
+    },
+    "publishing": {
+      "requires": [],
+      "services": []
+    },
+    "discovery": {
+      "requires": [],
+      "services": []
+    },
+    "processing": {
+      "requires": [],
+      "services": [
+        "processor",
+        "storage"
+      ]
+    },
+    "delivery": {
+      "requires": [],
+      "services": []
+    },
+    "apiKeys": {
+      "requires": [],
+      "services": []
+    },
+    "mcp": {
+      "requires": [],
+      "services": []
+    },
+    "publicAccess": {
+      "requires": [],
+      "services": []
+    }
+  }
+}
