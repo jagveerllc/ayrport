@@ -13,6 +13,8 @@ on the API. The [self-hosting guide](self-hosting.md#google-analytics) lists the
 
 - [How settings are supplied](#how-settings-are-supplied)
 - [What people can do here](#what-people-can-do-here)
+- [Delegating featured titles](#delegating-featured-titles)
+- [Founding catalog](#founding-catalog)
 - [Database](#database)
 - [Storage and processing](#storage-and-processing)
 - [Retention](#retention)
@@ -65,9 +67,14 @@ setting.
 | `Catalog:Labels:<kind>` | none | `config.catalog.labels` | What sorts the titles of a kind: its types of label and their values ([Labels](labels.md)). A list, so it belongs in `appsettings.extra.json`, where the chart puts it |
 | `Features:<name>` | `true` | `config.features.*` | Set one to `false` to turn a part off (below) |
 | `Commerce:Resources:<title ID>` | | `config.commerce.resources` | A title that needs a purchase, and the name of its resource in Accounts ([paid titles and passes](customize.md#paid-titles-and-passes)) |
-| `Operator:Subjects` | none | `config.operator.subjects` | People who run game jams, can review hidden titles and, by default, choose the titles on the [first page](workspaces.md#operators), by their `sub` in Accounts |
-| `Administration:Enabled` | `false` | `config.administration.enabled` | Move selection of featured games and stories to [Administration](#delegating-featured-titles) |
-| `Administration:Subjects` | none | `config.administration.subjects` | Exact Accounts subject IDs allowed to choose titles through Administration |
+| `Operator:Subjects` | none | `config.operator.subjects` | Local operators who, when delegation is off, run game jams, review hidden titles and choose the titles on the [first page](workspaces.md#operators), by their `sub` in Accounts |
+| `Administration:Enabled` | `false` | `config.administration.enabled` | Move selection of featured games and stories to [Administration](#delegating-featured-titles) and disable local operator privileges |
+| `Administration:JamsEnabled` | `false` | `config.administration.jamsEnabled` | Allow delegated jam management while delegation is enabled and the founding catalog is off |
+| `Administration:Subjects` | none | `config.administration.subjects` | Exact Accounts subject IDs allowed to act through Administration |
+| `FoundingCatalog:Enabled` | `false` | `config.foundingCatalog.enabled` | Restrict serving and publishing for a [curated release](#founding-catalog) |
+| `FoundingCatalog:WorkspaceIds` | none | `config.foundingCatalog.workspaceIds` | Exact workspace IDs whose titles may be served |
+| `FoundingCatalog:PublisherSubjects` | none | `config.foundingCatalog.publisherSubjects` | Exact Accounts subject IDs allowed to publish |
+| `FoundingCatalog:AutomationIds` | none | `config.foundingCatalog.automationIds` | Allowed API key and assistant connection IDs |
 | `Administration:SigningKey` | none | `config.administration.existingSecret` | Name of a Kubernetes Secret containing the key `administration-signing-key`. Its value is the same base64 text as the per-instance signing key in Administration |
 | `Assistants:FileHosts` | `[oaiusercontent.com]` | `config.assistants.fileHosts` | The hosts, with everything below them, where [chatbots keep the files of a chat](agents.md#files-from-a-chat). Ayrport fetches files that an assistant passes on from there only. The default is ChatGPT's |
 | `Logging:LogLevel:*` | `Information` | `config.extraAppSettings.Logging` | Standard ASP.NET Core logging |
@@ -113,13 +120,52 @@ a self-hosted Administration installation, first apply the database migrations. 
 config:
   administration:
     enabled: true
+    jamsEnabled: false
     subjects: [your-operator-subject]
     existingSecret: ayrport-administration
 ```
 
+Delegation disables all privileges from `Operator:Subjects`, including review of hidden titles. Empty the old list after
+checking the transfer. Jam browsing, voting and entry stay in Ayrport. To allow operators to run jams too, enable
+`jamsEnabled` and review the [expanded manifest](contracts.md#game-jams). Update the pinned digest and grant only
+the necessary capabilities. Anyone with `jams.read` can see upcoming themes. Do not enable that grant on a public host.
+A mismatched digest blocks all delegated reads and changes. A change to the manifest needs a coordinated rollout.
+
 The API refuses to start with delegation enabled and no subjects or an invalid key. An outage in Administration keeps
 the current selections and leaves local editing disabled. To roll back, review `Operator:Subjects` first, then set
 `Administration:Enabled` to `false` and restart every API replica. The original controls return for local operators.
+
+## Founding catalog
+
+Use a curated release when only named publishers should contribute. Set the same policy on the API and processing
+workers. A minimal Helm configuration for a single audited workspace follows.
+
+```yaml
+config:
+  foundingCatalog:
+    enabled: true
+    workspaceIds: [your-workspace-id]
+    publisherSubjects: [your-accounts-subject]
+    automationIds: []
+```
+
+- List the immutable IDs from Accounts. IDs are case sensitive. An empty list denies the corresponding access.
+  An API key or connection also needs its own ID in `automationIds`. Use the dashed API key UUID or the connection
+  ID. Never supply the credential. Membership, effective plan, instance, purchase and audience checks still apply.
+- Review **all** existing works and pending uploads in a workspace before listing it. The workspace controls which
+  existing titles can be served, including public addresses, previews and gamelets. The publisher list controls who
+  can make new releases and change public material. Removing a publisher alone leaves that workspace's releases
+  available. Withdraw a title or remove the whole workspace to take it offline.
+- Guest play remains available where the app allows it. Public and unlisted personal collections need an approved
+  publisher. Private collections and saves remain personal. Jams, public comments, scores, shared rooms and bearer
+  upload links are disabled. Approved assistants should supply files directly. The private operator manifest contains
+  only titles during this release, even if `jamsEnabled` is set.
+- Pause writes and drain processor queues before changing the policy or revoking an automation ID. Old uploads
+  record the submitting person and workspace without the original automation ID. Restart all API and worker replicas,
+  purge cached public responses and verify guest play, withdrawal and denial on an old link. Already downloaded
+  files cannot be recalled. Removing an allowlist entry never deletes the underlying data or changes retention.
+
+The [item enforcement plan](item-enforcement.md) describes the separate migration of report decisions and holds.
 
 ## Database
 

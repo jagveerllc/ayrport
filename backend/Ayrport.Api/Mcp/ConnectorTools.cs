@@ -34,7 +34,8 @@ namespace Ayrport.Api.Mcp;
 [McpServerToolType]
 public sealed partial class ConnectorTools(ISender sender, IHttpContextAccessor accessor, AppInstance app,
     IOptions<ProcessingOptions> processing, CatalogOptions catalog, InstanceConfiguration instance, IMakers makers,
-    WorkFiles workFiles, ChatFiles chatFiles, SubjectRateLimits limits, IGameMediaStorage media, ReleaseStorage releases)
+    WorkFiles workFiles, ChatFiles chatFiles, SubjectRateLimits limits, IGameMediaStorage media, ReleaseStorage releases,
+    FoundingCatalogOptions founding)
 {
     private const string Read = """[{"type":"oauth2","scopes":["ayrport.read"]}]""";
     private const string Write = """[{"type":"oauth2","scopes":["ayrport.read","ayrport.write"]}]""";

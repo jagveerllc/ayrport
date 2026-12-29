@@ -41,7 +41,8 @@ public interface IWorkspaceDirectory
 /// <summary><c>GET /api/workspaces</c>: the caller's workspaces.</summary>
 public sealed record ListMyWorkspacesQuery(string Subject) : IRequest<IReadOnlyList<WorkspaceView>>;
 
-public sealed class ListMyWorkspacesQueryHandler(IWorkspaceDirectory directory, IWorkspaceEntitlements entitlements)
+public sealed class ListMyWorkspacesQueryHandler(IWorkspaceDirectory directory, IWorkspaceEntitlements entitlements,
+    FoundingCatalogOptions? founding = null)
     : IRequestHandler<ListMyWorkspacesQuery, IReadOnlyList<WorkspaceView>>
 {
     public async Task<IReadOnlyList<WorkspaceView>> Handle(ListMyWorkspacesQuery request,
@@ -49,7 +50,10 @@ public sealed class ListMyWorkspacesQueryHandler(IWorkspaceDirectory directory, 
     {
         var workspaces = await directory.ListAsync(request.Subject, cancellationToken);
         var plans = await entitlements.GetManyAsync(workspaces.Select(w => w.Id).ToArray(), cancellationToken);
-        return workspaces.Select(w => plans.GetValueOrDefault(w.Id)?.Limits is { } limits
-            ? w with { Entitlements = new() { Limits = limits } } : w).ToArray();
+        return workspaces.Select(w => w with
+        {
+            CanPublish = w.CanPublish && founding?.Allows(request.Subject, w.Id) != false,
+            Entitlements = plans.GetValueOrDefault(w.Id)?.Limits is { } limits ? new() { Limits = limits } : w.Entitlements
+        }).ToArray();
     }
 }

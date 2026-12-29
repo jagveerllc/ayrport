@@ -32,16 +32,25 @@ public static class ApplicationServiceCollectionExtensions
     /// </summary>
     public static IServiceCollection AddAyrportApplication(this IServiceCollection services, IConfiguration configuration)
     {
+        services.AddOptions<FoundingCatalogOptions>().Bind(configuration.GetSection(FoundingCatalogOptions.SectionName)).ValidateOnStart();
+        services.AddSingleton<IValidateOptions<FoundingCatalogOptions>, FoundingCatalogValidator>();
+        services.AddSingleton(provider => provider.GetRequiredService<IOptions<FoundingCatalogOptions>>().Value);
+        services.AddTransient(typeof(IPipelineBehavior<,>), typeof(FoundingCatalogBehavior<,>));
         services.AddTransient(typeof(IPipelineBehavior<,>), typeof(InstanceFeatureBehavior<,>));
         services.AddHandlers(typeof(IUnitOfWork).Assembly);
 
         services.AddOptions<OperatorOptions>().Bind(configuration.GetSection(OperatorOptions.SectionName)).ValidateOnStart();
         services.AddSingleton<IValidateOptions<OperatorOptions>, OperatorOptionsValidator>();
-        services.AddSingleton(provider => provider.GetRequiredService<IOptions<OperatorOptions>>().Value);
+        // Once delegated, the public app no longer confers operator rights, including advance themes
+        // and hidden-title review. Ordinary editor rights still come from membership.
+        services.AddSingleton(provider => provider.GetRequiredService<AdministrationOptions>().Enabled
+            ? new OperatorOptions() : provider.GetRequiredService<IOptions<OperatorOptions>>().Value);
         services.AddOptions<AdministrationOptions>().Bind(configuration.GetSection(AdministrationOptions.SectionName)).ValidateOnStart();
         services.AddSingleton<IValidateOptions<AdministrationOptions>, AdministrationOptionsValidator>();
         services.AddSingleton(provider => provider.GetRequiredService<IOptions<AdministrationOptions>>().Value);
         services.AddScoped<AdministrationAccess>();
+        services.AddScoped<IAdministrationReceipts, AdministrationReceipts>();
+        services.AddScoped<IJamAdministration, JamAdministration>();
         services.AddScoped<ITitleSelections, TitleSelections>();
         services.AddScoped<SelectionEligibility>();
         services.AddSingleton(CatalogSettings.Read(configuration));

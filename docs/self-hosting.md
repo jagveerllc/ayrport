@@ -233,9 +233,11 @@ A workspace may publish when its plan at Accounts says so. While Accounts can't 
 published that needs its answer. What Ayrport asks, and the feeds it reads, are in
 [workspaces.md](workspaces.md#accounts).
 
-Reports are answered in Accounts, by the people named there. `config.operator.subjects` lists who can still open a
+Reports are answered in Accounts, by the people named there. Without delegation, `config.operator.subjects` lists who can open a
 [hidden title](workspaces.md#moderation) in Ayrport to look at it, and who [chooses the titles on the first
-page](workspaces.md#operators). Give the same people here and there.
+page](workspaces.md#operators). [Delegating to Administration](configuration.md#delegating-featured-titles)
+disables these local permissions and optionally moves jam management there. A [founding catalog](configuration.md#founding-catalog)
+can limit publication to named publishers and workspaces independently of delegation.
 
 ## Exposing the app
 

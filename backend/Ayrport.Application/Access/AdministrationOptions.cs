@@ -3,11 +3,12 @@ using Microsoft.Extensions.Options;
 
 namespace Ayrport.Application.Access;
 
-/// <summary>Delegates selection only. Never grants hidden-title review or the other Operator rights.</summary>
+/// <summary>Enables private operator controls. Never grants hidden-title review or the other Operator rights.</summary>
 public sealed class AdministrationOptions
 {
     public const string SectionName = "Administration";
     public bool Enabled { get; set; }
+    public bool JamsEnabled { get; set; }
     public string[] Subjects { get; set; } = [];
     public string SigningKey { get; set; } = "";
 }
@@ -34,7 +35,9 @@ public sealed class AdministrationOptionsValidator : IValidateOptions<Administra
 {
     public ValidateOptionsResult Validate(string? name, AdministrationOptions options)
     {
-        if (!options.Enabled) return ValidateOptionsResult.Success;
+        if (!options.Enabled) return options.JamsEnabled
+            ? ValidateOptionsResult.Fail("Administration:JamsEnabled requires Administration:Enabled.")
+            : ValidateOptionsResult.Success;
         if (options.Subjects is not { Length: > 0 } || options.Subjects.Any(s =>
                 string.IsNullOrWhiteSpace(s) || s.Trim() != s || s.Length > 256 || s.Any(char.IsControl)) ||
             options.Subjects.Distinct(StringComparer.Ordinal).Count() != options.Subjects.Length)

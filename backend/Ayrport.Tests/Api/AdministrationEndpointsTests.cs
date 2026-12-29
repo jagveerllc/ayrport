@@ -14,7 +14,7 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace Ayrport.Tests.Api;
 
-public sealed class AdministrationEndpointsTests
+public sealed partial class AdministrationEndpointsTests
 {
     private const string Root = "/internal/administration/v1";
     private const string Titles = Root + "/resources/titles";
@@ -115,9 +115,10 @@ public sealed class AdministrationEndpointsTests
         Assert.Equal(HttpStatusCode.Unauthorized, (await signedIn.CreateClient().GetAsync(path)).StatusCode);
     }
 
-    private Task<TeamPeople> StartAsync(bool publicAccess = true) => TeamPeople.CreateAsync((connection, subject, claims) =>
+    private Task<TeamPeople> StartAsync(bool publicAccess = true, bool jams = false) => TeamPeople.CreateAsync((connection, subject, claims) =>
     {
         var settings = Settings();
+        settings["Administration:JamsEnabled"] = jams.ToString();
         settings["Features:publicAccess"] = publicAccess.ToString();
         settings["ConnectionStrings:Database"] = connection;
         return new AyrportApiFactory(settings, configure: builder => builder.UseTestSubject(subject, claims));

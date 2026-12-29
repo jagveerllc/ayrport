@@ -21,7 +21,7 @@ namespace Ayrport.Infrastructure.Works;
 /// <summary>The mixed catalog: public works, or a Team's own, with a current release that their publisher may still serve.</summary>
 public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog, StoryOptions stories,
     IWorkspaceEntitlements entitlements, ProfileDirectory people, IMakers makers, IWorkspaceDeliveryUsage usage, IGameMediaRepository media,
-    TimeProvider clock, InstanceConfiguration instance, Purchases? purchases = null) : IWorkCatalog
+    TimeProvider clock, InstanceConfiguration instance, Purchases? purchases = null, FoundingCatalogOptions? founding = null) : IWorkCatalog
 {
     private const int Size = 24;
 
@@ -81,7 +81,7 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog, Sto
     private async Task<Dictionary<Guid, int>> PublicSelectionsAsync(string? viewer, IQueryable<Profile> seen,
         DateTimeOffset snapshot, CancellationToken ct)
     {
-        var selections = await CollectionStore.Visible(db, viewer, seen, byAddress: false)
+        var selections = await CollectionStore.Visible(db, viewer, seen, byAddress: false, founding)
             .Where(c => c.Visibility == CollectionVisibility.Public && c.UpdatedAt <= snapshot && c.UpdatedAt >= snapshot.AddDays(-7))
             .OrderByDescending(c => c.UpdatedAt).ThenBy(c => c.Id).Take(100)
             .Select(c => new { c.Owner, c.ItemsJson }).ToArrayAsync(ct);

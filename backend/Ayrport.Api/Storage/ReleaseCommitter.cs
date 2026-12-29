@@ -15,11 +15,11 @@ public sealed record PublisherRights(int? RetainedLimitMb, bool CanActivate);
 /// run the processor and where they keep the files.
 /// </summary>
 public sealed class ReleaseCommitter(AyrportDbContext db, IWorkspaceEntitlements entitlements,
-    IWorkspaceMemberships memberships, TimeProvider clock, ILogger logger)
+    IWorkspaceMemberships memberships, TimeProvider clock, ILogger logger, FoundingCatalogOptions? founding = null)
 {
     public static ReleaseCommitter For(IServiceProvider scope, TimeProvider clock, ILogger logger) =>
         new(scope.GetRequiredService<AyrportDbContext>(), scope.GetRequiredService<IWorkspaceEntitlements>(),
-            scope.GetRequiredService<IWorkspaceMemberships>(), clock, logger);
+            scope.GetRequiredService<IWorkspaceMemberships>(), clock, logger, scope.GetService<FoundingCatalogOptions>());
 
     /// <summary>The kind of work the upload is for: it never changes, so it is enough to check the package.</summary>
     public async Task<string> KindAsync(GameUploadRecord upload, CancellationToken ct) =>
@@ -33,6 +33,8 @@ public sealed class ReleaseCommitter(AyrportDbContext db, IWorkspaceEntitlements
     /// </summary>
     public async Task<PublisherRights> RightsAsync(GameUploadRecord upload, CancellationToken ct)
     {
+        if (founding?.Allows(upload.CreatedBySubject, upload.WorkspaceId) == false)
+            throw new InvalidDataException("The uploader no longer has publishing access.");
         var entitlement = await entitlements.GetAsync(upload.WorkspaceId, ct);
         var membership = await memberships.GetAsync(upload.WorkspaceId, upload.CreatedBySubject, ct);
         return new PublisherRights(entitlement?.Limit("retained_bytes_mb"), GameAccess.CanPublish(upload.WorkspaceId,

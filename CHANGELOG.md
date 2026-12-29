@@ -3,7 +3,9 @@
 ## Unreleased
 
 - An installation can [delegate featured games and stories to Administration](docs/configuration.md#delegating-featured-titles).
-  Turning it on disables local editing while preserving existing selections. It is off by default.
+  This disables local operator privileges and keeps existing selections. Jam management is a separate opt-in.
+- A [founding catalog](docs/configuration.md#founding-catalog) can limit serving, publishers and automation while
+  retaining guest play and owner withdrawal. Both delegation and the curated release are off by default.
 
 ## 0.50.0 (2026-12-29)
 

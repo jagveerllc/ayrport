@@ -18,7 +18,7 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
-    <None Update="Api/Fixtures/administration-manifest.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Api/Fixtures/administration*manifest.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../test/fixtures/package-validation.json" Link="package-validation.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

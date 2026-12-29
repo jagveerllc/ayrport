@@ -68,7 +68,8 @@ public sealed class LocalMediaProcessing(
     public async Task<bool> ProcessNextAsync(CancellationToken ct)
     {
         using var scope = scopes.CreateScope();
-        var pipeline = new GameMediaPipeline(scope.ServiceProvider.GetRequiredService<AyrportDbContext>());
+        var pipeline = new GameMediaPipeline(scope.ServiceProvider.GetRequiredService<AyrportDbContext>(),
+            scope.ServiceProvider.GetService<FoundingCatalogOptions>());
         var media = await pipeline.ClaimNextAsync(clock.GetUtcNow(), TimeSpan.FromMinutes(10), ct);
         if (media is null)
             return false;
@@ -137,7 +138,8 @@ public sealed class HostedMediaProcessing(
     public async Task<bool> ProcessOneAsync(Guid mediaId, CancellationToken ct)
     {
         using var scope = scopes.CreateScope();
-        var pipeline = new GameMediaPipeline(scope.ServiceProvider.GetRequiredService<AyrportDbContext>());
+        var pipeline = new GameMediaPipeline(scope.ServiceProvider.GetRequiredService<AyrportDbContext>(),
+            scope.ServiceProvider.GetService<FoundingCatalogOptions>());
         var media = await pipeline.GetActiveAsync(mediaId, ct);
         if (media is null || !await pipeline.StartAsync(media, clock.GetUtcNow(), ct))
             return true;
@@ -230,7 +232,8 @@ public sealed class HostedMediaProcessing(
     public async Task StopDeletedAsync(CancellationToken ct)
     {
         using var scope = scopes.CreateScope();
-        var pipeline = new GameMediaPipeline(scope.ServiceProvider.GetRequiredService<AyrportDbContext>());
+        var pipeline = new GameMediaPipeline(scope.ServiceProvider.GetRequiredService<AyrportDbContext>(),
+            scope.ServiceProvider.GetService<FoundingCatalogOptions>());
         foreach (var id in await pipeline.ListDeletedInProcessingAsync(ct))
         {
             try

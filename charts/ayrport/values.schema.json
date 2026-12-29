@@ -379,11 +379,23 @@
             }
           }
         },
+        "foundingCatalog": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["enabled", "workspaceIds", "publisherSubjects", "automationIds"],
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "workspaceIds": { "$ref": "#/properties/config/properties/operator/properties/subjects" },
+            "publisherSubjects": { "$ref": "#/properties/config/properties/operator/properties/subjects" },
+            "automationIds": { "$ref": "#/properties/config/properties/operator/properties/subjects" }
+          }
+        },
         "administration": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["enabled", "subjects", "existingSecret"],
+          "required": ["enabled", "jamsEnabled", "subjects", "existingSecret"],
           "properties": {
+            "jamsEnabled": { "type": "boolean" },
             "enabled": { "type": "boolean" },
             "subjects": {
               "type": "array",

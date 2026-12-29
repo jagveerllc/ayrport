@@ -13,7 +13,7 @@
   {{- include "ayrport.secretKeyRef" (dict "name" $v.config.administration.existingSecret "key" "administration-signing-key" "optional" false) | nindent 2 }}
 {{- end }}
 {{- /* A retention period that isn't set keeps everything. */}}
-{{- range $section := list "stories" "catalog" "assistants" "operator" "storage" "retention" }}
+{{- range $section := list "stories" "catalog" "assistants" "operator" "foundingCatalog" "storage" "retention" }}
 {{- include "ayrport.setting" (dict "name" (title $section) "value" (omit (index $v.config $section) "labels")) }}
 {{- end }}
 - name: Processing__Mode

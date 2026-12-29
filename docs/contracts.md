@@ -37,7 +37,7 @@ Common tasks: [make requests with an API key](#api-keys) · [find a route](#api-
 ## Authorization and isolation invariants
 
 - Anonymous play is limited to published public and unlisted games. Only current workspace editors can
-  preview a validated release. `Operator:Subjects` opens hidden titles, never a private preview, and by default
+  preview a validated release. With delegation off, `Operator:Subjects` opens hidden titles, never a private preview, and
   chooses the titles of [the first page](#the-first-page).
 - A moderator's decision to hide a title and a lost publishing right override every audience. `PaidThrough == now`
   is expired. An answer from Accounts is never cached as a lasting grant, and restoring a
@@ -426,7 +426,7 @@ An Accounts bearer token or API key cannot substitute. Requests from browsers ar
 
 Use `iss` and `azp` of `administration`, `instance` equal to the configured ID, `aud` of `administration:<instance>`,
 the operator's `sub`, a fresh UUID for `jti`, equal `iat` and `nbf`, and `exp` exactly 45 seconds later. The
-`capability` is one of `manifest`, `titles.read`, `titles.feature` or `titles.unfeature`. For actions add the lowercase
+`capability` is `manifest`, `titles.read`, `titles.feature`, `titles.unfeature` or a delegated [jam operation](#game-jams). For actions add the lowercase
 UUID in `request_id` and a lowercase hexadecimal digest in `body_sha256`.
 
 | Private path under that prefix | Operation |
@@ -440,6 +440,26 @@ request ID with different inputs returns 409 `request-conflict`. Refresh before 
 ID, a fingerprint, the resulting revision and time with the change. Administration keeps the reason and operator audit.
 
 ### Game jams
+
+The [founding catalog](configuration.md#founding-catalog) disables jam discovery and creation. Otherwise, with
+delegation enabled, `canManage` is always false and upcoming themes stay private. Public management routes are
+absent. Editors can still withdraw their own entries, and ordinary entry and voting rules still apply.
+The operator permissions described below are local only when delegation is off.
+
+Delegated management additionally requires `Administration:JamsEnabled`. Review
+`backend/Ayrport.Tests/Api/Fixtures/administration-jams-manifest.json` for instance ID `ayrport` before pinning it.
+Use the same private prefix, token rules and action envelope as [featured titles](#the-first-page).
+
+| Resource and capability | Behavior |
+|---|---|
+| `GET /resources/jams` with `jams.read` | Includes confidential themes and a creation row with ID `new` on the first unfiltered page when the instance can create jams |
+| `POST /resources/jams/actions/create` or `edit` with `jams.create` or `jams.edit` | Add `values` containing all six strings from the form. Use `title`, `theme`, `description` (empty allowed), `startsAt`, `endsAt` and `votingEndsAt`. Use increasing UTC timestamps ending in `Z` with seconds and up to seven fractional digits |
+| `POST /resources/jams/actions/delete` with `jams.delete` | Delete the jam and its entries and votes, preserving all titles |
+| `GET /resources/jam-entries` with `jam-entries.read` | Shows jam title, game ID and time of entry. Keep the item ID and revision opaque |
+| `POST /resources/jam-entries/actions/remove` with `jam-entries.remove` | Remove that entry and its votes |
+
+An action body can be up to 32 KiB. Omit `values` for operations without a form. Use a new request ID for each
+change and the same ID and payload for retries. Read again on a stale revision.
 
 An [operator](workspaces.md#operators) runs a jam: a theme, a time to make a game for it, and a time to vote. `phase` follows from
 its three dates: `upcoming` before `startsAt`, `open` before `endsAt`, `voting` before `votingEndsAt`, and then `over`.

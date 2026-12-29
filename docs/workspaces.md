@@ -34,7 +34,7 @@ limits, and the errors clients see.
 | Workspace | Owns games. **Personal** (one person) or **Team** (members with roles) |
 | Publishing right | Whether a workspace may publish now, until when, and within which limits. Its plan at Accounts decides |
 | Editor | A member who may change and publish the workspace's games: Owner, Admin or Member |
-| Moderator | A person who decides on reports in Accounts. `Operator:Subjects` lets them open and play hidden titles here |
+| Moderator | A person who decides on reports in Accounts. With delegation off, `Operator:Subjects` lets them open and play hidden titles here |
 | [Operator](#operators) | A person named in `Operator:Subjects`, who looks after this Ayrport |
 | Release | One validated upload of a game, immutable and identified by its SHA-256 |
 
@@ -409,7 +409,7 @@ offline.
 
 ## Operators
 
-`Operator:Subjects` names the people who look after this Ayrport, by their `sub` in Accounts. It lets them do three things:
+When delegation is off, `Operator:Subjects` names the people who look after this Ayrport, by their `sub` in Accounts. It lets them do three things:
 
 - **Open and play hidden titles**, to look at a report or an appeal.
 - **Choose the titles on the first page**: a game or story that is for everyone and for a general audience, and has a
@@ -421,10 +421,10 @@ offline.
 
 It gives them nothing else: no private titles, and nobody's studio.
 
-An installation can [delegate the first page](configuration.md#delegating-featured-titles) to Administration.
-Then the buttons disappear for everyone here. People in `Administration:Subjects` with a grant in Administration
-can choose or remove titles there, with a reason. This permission alone gives no access to hidden titles or game jams.
-The two other operator permissions stay with `Operator:Subjects`.
+An installation can [delegate the first page and jam management](configuration.md#delegating-featured-titles)
+to Administration. This disables all rights from `Operator:Subjects`, including opening hidden work. People named in
+`Administration:Subjects` also need explicit grants in Administration. They provide a reason for each change.
+Ordinary creator rights still depend on workspace membership. Delegation grants no access to private studios.
 
 ## Problems
 

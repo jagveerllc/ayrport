@@ -11,19 +11,33 @@ worker=$(doc Deployment t-ayrport-processing-worker <<<"$published")
 echo "# Private administration"
 
 expect_lacks "selection stays local by default" "$published" Administration__ administration-signing-key
+expect_refused "jam controls require delegation" "config.administration.jamsEnabled" --set config.administration.jamsEnabled=true
 delegated=(--set config.administration.enabled=true)
 expect_refused "delegation needs operators" "config.administration.subjects" "${delegated[@]}"
 delegated+=(--set 'config.administration.subjects={curator}')
 expect_refused "delegation needs a signing key" "config.administration.existingSecret" "${delegated[@]}"
 delegated+=(--set config.administration.existingSecret=operator-key)
-selection=$(rendered "${publishing[@]}" "${delegated[@]}")
+selection=$(rendered "${publishing[@]}" "${delegated[@]}" --set config.administration.jamsEnabled=true)
 expect_has "only the API receives the key" "$(doc Deployment t-ayrport-backend <<<"$selection")" \
-  'name: Administration__Enabled' 'name: Administration__Subjects__0' 'name: Administration__SigningKey' \
+  'name: Administration__Enabled' 'name: Administration__JamsEnabled' 'name: Administration__Subjects__0' 'name: Administration__SigningKey' \
   'name: operator-key' 'key: administration-signing-key'
 expect_lacks "no worker receives the key" "$(doc Deployment t-ayrport-processing-worker <<<"$selection")" Administration__ administration-signing-key
 expect_lacks "the private paths have no public route" "$selection" /internal/administration
 expect_refused "extra settings cannot override delegation" "set it in config.administration" --set config.extraAppSettings.Administration.Enabled=true
 expect_refused "extra environment cannot override delegation" "set it in config.administration" --set 'backend.extraEnv[0].name=Administration__Enabled' --set-string 'backend.extraEnv[0].value=true'
+
+echo "# Founding catalog"
+
+curated=$(rendered "${publishing[@]}" --set config.foundingCatalog.enabled=true \
+  --set 'config.foundingCatalog.workspaceIds={team}' --set 'config.foundingCatalog.publisherSubjects={member}' \
+  --set 'config.foundingCatalog.automationIds={agent}')
+for name in backend processing-worker; do
+  expect_has "curated release reaches the $name" "$(doc Deployment "t-ayrport-$name" <<<"$curated")" \
+    'name: FoundingCatalog__Enabled' 'name: FoundingCatalog__WorkspaceIds__0' 'name: FoundingCatalog__PublisherSubjects__0' 'name: FoundingCatalog__AutomationIds__0'
+done
+expect_refused "exact workspace IDs" "/config/foundingCatalog/workspaceIds" --set 'config.foundingCatalog.workspaceIds={ padded}'
+expect_refused "no override in settings" "set it in config.foundingCatalog" --set config.extraAppSettings.FoundingCatalog.Enabled=true
+expect_refused "no override in environment" "set it in config.foundingCatalog" --set 'backend.extraEnv[0].name=FoundingCatalog__Enabled' --set-string 'backend.extraEnv[0].value=true'
 
 echo "# Kinds, labels and what is sold"
 

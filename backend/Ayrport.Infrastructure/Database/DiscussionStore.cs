@@ -11,7 +11,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Ayrport.Infrastructure.Database;
 
 /// <summary>Each discussion belongs to a game across releases, gamelets and replays.</summary>
-public sealed class DiscussionStore(AyrportDbContext db, ProfileDirectory people, TimeProvider clock) : IDiscussionStats, IDiscussionStore
+public sealed class DiscussionStore(AyrportDbContext db, ProfileDirectory people, TimeProvider clock,
+    FoundingCatalogOptions? founding = null) : IDiscussionStats, IDiscussionStore
 {
     private static readonly ListOrder<GameComment> Newest = ListOrder<GameComment>.ByDescending(c => c.CreatedAt).ThenByDescending(c => c.Id);
     private static readonly ListOrder<GameComment> Oldest = ListOrder<GameComment>.By(c => c.CreatedAt).ThenBy(c => c.Id);
@@ -28,7 +29,8 @@ public sealed class DiscussionStore(AyrportDbContext db, ProfileDirectory people
 
     public async Task<IReadOnlyDictionary<Guid, DiscussionCount>> GetAsync(
         IReadOnlyCollection<Guid> gameIds, string? viewer, CancellationToken ct) =>
-        await CountAsync(gameIds, By(db, await people.SeenByAsync(viewer, ct)), ct);
+        founding?.Enabled == true ? gameIds.Distinct().ToDictionary(id => id, _ => new DiscussionCount(0, false))
+            : await CountAsync(gameIds, By(db, await people.SeenByAsync(viewer, ct)), ct);
 
     private async Task<Dictionary<Guid, DiscussionCount>> CountAsync(IReadOnlyCollection<Guid> gameIds,
         IQueryable<GameComment> shown, CancellationToken ct)
@@ -45,6 +47,7 @@ public sealed class DiscussionStore(AyrportDbContext db, ProfileDirectory people
 
     public async Task<DiscussionResult> ListAsync(ReadCommentsQuery query, bool canManage, CancellationToken ct)
     {
+        if (founding?.Enabled == true) return DiscussionResult.Ok(new CommentPage([], null, 0, false, false));
         var game = query.GameId;
         var subject = query.Subject;
         // Who runs the title also sees the comments of people they blocked: everyone else does, and only they can hide them.

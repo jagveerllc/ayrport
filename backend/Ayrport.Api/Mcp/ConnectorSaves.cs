@@ -347,7 +347,7 @@ public sealed partial class ConnectorTools
             previewUrl = version.ReleaseId is { } release ? PreviewUrl(title.Id, title.Kind, release) : null,
             problem = version.Problem ?? (problems.Length > 0 ? problems : null),
             missingFiles = missing.Length == 0 ? null : missing.Select(file => new { file.Index, file.Item.Kind, file.Item.Role, description = file.Item.AltText }),
-            upload = missing.Length == 0 || started is null ? null : new
+            upload = founding.Enabled || missing.Length == 0 || started is null ? null : new
             {
                 page = WorkLinks.Page(app.PublicUrl, started.Link), endsAt = started.Work.LinkEndsAt,
                 address = app.PublicUrl + UploadLinkEndpoints.Path, key = started.Link,
@@ -356,6 +356,8 @@ public sealed partial class ConnectorTools
             artwork,
             next = version.Status switch
             {
+                "Waiting" when founding.Enabled =>
+                    "Upload links are disabled for this catalog. Save again with titleId and supply the files directly.",
                 "Waiting" when started is null && artwork =>
                     "Pictures are missing. The person adds them with the link they got, which works for an hour. For a new link, save those again that aren't in ayrport_title.",
                 "Waiting" when started is null =>

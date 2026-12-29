@@ -167,7 +167,11 @@ public sealed class GetJamQueryHandler(IJamStore jams, GameCatalogService catalo
 /// The dates can change at any time, so a deadline can move.
 /// </summary>
 public sealed record SaveJamCommand(string? Subject, Guid? Id, string? Title, string? Theme, string? Description,
-    DateTimeOffset? StartsAt, DateTimeOffset? EndsAt, DateTimeOffset? VotingEndsAt) : IRequest<JamView?>;
+    DateTimeOffset? StartsAt, DateTimeOffset? EndsAt, DateTimeOffset? VotingEndsAt) : IRequest<JamView?>
+{
+    public Jam ToJam(Guid id) => new(id, Title!.Trim(), Theme!.Trim(), Description?.Trim() ?? "",
+        StartsAt!.Value.ToUniversalTime(), EndsAt!.Value.ToUniversalTime(), VotingEndsAt!.Value.ToUniversalTime());
+}
 
 public sealed class SaveJamCommandValidator : AbstractValidator<SaveJamCommand>
 {
@@ -192,9 +196,7 @@ public sealed class SaveJamCommandHandler(IJamStore jams, OperatorOptions operat
     {
         if (!operators.IsOperator(request.Subject)) return null;
         if (request.Id is { } id && await jams.FindAsync(id, cancellationToken) is null) return null;
-        var jam = new Jam(request.Id ?? Guid.CreateVersion7(), request.Title!.Trim(), request.Theme!.Trim(),
-            request.Description?.Trim() ?? "", request.StartsAt!.Value.ToUniversalTime(),
-            request.EndsAt!.Value.ToUniversalTime(), request.VotingEndsAt!.Value.ToUniversalTime());
+        var jam = request.ToJam(request.Id ?? Guid.CreateVersion7());
         await jams.SaveAsync(jam, cancellationToken);
         return JamView.Of(jam, (await jams.EntriesAsync(jam.Id, cancellationToken)).Count, clock.GetUtcNow(), forOperator: true);
     }

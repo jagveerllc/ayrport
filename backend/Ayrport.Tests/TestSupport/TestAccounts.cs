@@ -222,7 +222,8 @@ public static class TestAccountsExtensions
                              type.Name == "NotificationEmailWorker")).ToList())
                 services.Remove(reader);
             services.AddSingleton<IWorkspaceDirectory>(accounts)
-                .AddSingleton<IWorkspaceEntitlements>(accounts)
+                .AddSingleton<IWorkspaceEntitlements>(sp => new CatalogEntitlements(accounts,
+                    sp.GetService<FoundingCatalogOptions>() ?? new FoundingCatalogOptions()))
                 .AddSingleton<IWorkspaceMemberships>(accounts)
                 .AddSingleton<IWorkspaceStandings>(accounts)
                 .AddSingleton(new CommerceClient(new StubAccounts(accounts.Commerce).Transport, "ayrport"))

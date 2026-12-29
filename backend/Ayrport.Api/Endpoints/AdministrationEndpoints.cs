@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Ayrport.Application.Access;
+using Ayrport.Application.Jams;
 using MediatR;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.IdentityModel.JsonWebTokens;
@@ -18,7 +19,8 @@ internal static class AdministrationEndpoints
 {
     private sealed record Capability(string Name);
     private sealed record Delegation(string Subject, string? RequestId, string? BodyHash);
-    private sealed record Change(Guid ItemId, string Revision, string Reason, Guid RequestId);
+    private sealed record Change(string ItemId, string Revision, string Reason, Guid RequestId,
+        Dictionary<string, string>? Values = null);
     private static readonly JsonSerializerOptions Wire = new(JsonSerializerDefaults.Web)
     {
         AllowDuplicateProperties = false, PropertyNameCaseInsensitive = false, RespectNullableAnnotations = true,
@@ -30,7 +32,8 @@ internal static class AdministrationEndpoints
         var options = app.Services.GetRequiredService<AdministrationOptions>();
         if (!options.Enabled) return;
 
-        var manifest = JsonSerializer.SerializeToUtf8Bytes(Manifest(instanceId), Wire);
+        var jamsEnabled = options.JamsEnabled && !app.Services.GetRequiredService<FoundingCatalogOptions>().Enabled;
+        var manifest = JsonSerializer.SerializeToUtf8Bytes(Manifest(instanceId, jamsEnabled), Wire);
         var manifestHash = Convert.ToHexStringLower(SHA256.HashData(manifest));
         var endpoints = app.MapGroup("/internal/administration/v1").ExcludeFromDescription();
         endpoints.MapGet("/manifest", () => Results.Bytes(manifest, "application/json"))
@@ -42,10 +45,30 @@ internal static class AdministrationEndpoints
             var page = await sender.Send(new ListSelectionsQuery(actor.Subject, q, cursor), ct);
             return page == null ? ApiProblems.NotFound() : Results.Json(page, Wire);
         }).WithMetadata(new Capability("titles.read"));
-        endpoints.MapPost("/resources/titles/actions/feature", (HttpContext http, ISender sender, CancellationToken ct) =>
-            ChangeAsync(http, sender, true, ct)).WithMetadata(new Capability("titles.feature"));
-        endpoints.MapPost("/resources/titles/actions/unfeature", (HttpContext http, ISender sender, CancellationToken ct) =>
-            ChangeAsync(http, sender, false, ct)).WithMetadata(new Capability("titles.unfeature"));
+        void Action(string resource, string action)
+        {
+            var capability = resource + "." + action;
+            endpoints.MapPost($"/resources/{resource}/actions/{action}",
+                (HttpContext http, ISender sender, CancellationToken ct) => ChangeAsync(http, sender, capability, ct))
+                .WithMetadata(new Capability(capability));
+        }
+        Action("titles", "feature");
+        Action("titles", "unfeature");
+        if (jamsEnabled)
+        {
+            foreach (var resource in new[] { "jams", "jam-entries" })
+                endpoints.MapGet("/resources/" + resource, async (HttpContext http, string? q, string? cursor,
+                    ISender sender, CancellationToken ct) =>
+                {
+                    var actor = http.Features.GetRequiredFeature<Delegation>();
+                    var page = await sender.Send(new ListManagedJams(actor.Subject, resource == "jam-entries", q, cursor), ct);
+                    return page == null ? ApiProblems.NotFound() : Results.Json(page, Wire);
+                }).WithMetadata(new Capability(resource + ".read"));
+            Action("jams", "create");
+            Action("jams", "edit");
+            Action("jams", "delete");
+            Action("jam-entries", "remove");
+        }
 
         var handler = new JsonWebTokenHandler { MaximumTokenSizeInBytes = 8192 };
         var validation = new TokenValidationParameters
@@ -100,15 +123,15 @@ internal static class AdministrationEndpoints
     private static IResult Denied() =>
         ApiProblems.Problem(403, "administration-denied", "The delegated operation was refused.");
 
-    private static async Task<IResult> ChangeAsync(HttpContext http, ISender sender, bool featured, CancellationToken ct)
+    private static async Task<IResult> ChangeAsync(HttpContext http, ISender sender, string capability, CancellationToken ct)
     {
         var actor = http.Features.GetRequiredFeature<Delegation>();
-        const int maxBytes = 8192;
+        const int maxBytes = 32 * 1024;
         if (!http.Request.HasJsonContentType() || http.Request.ContentLength > maxBytes)
-            return ApiProblems.Invalid("Send a JSON change of at most 8192 bytes.");
+            return ApiProblems.Invalid("Send a JSON change of at most 32 KiB.");
         var bytes = new byte[maxBytes + 1];
         var size = await http.Request.Body.ReadAtLeastAsync(bytes, bytes.Length, throwOnEndOfStream: false, ct);
-        if (size > maxBytes) return ApiProblems.Invalid("Send a JSON change of at most 8192 bytes.");
+        if (size > maxBytes) return ApiProblems.Invalid("Send a JSON change of at most 32 KiB.");
         if (Convert.ToHexStringLower(SHA256.HashData(bytes.AsSpan(0, size))) != actor.BodyHash)
             return Denied();
         Change? body;
@@ -117,28 +140,57 @@ internal static class AdministrationEndpoints
             body = JsonSerializer.Deserialize<Change>(bytes.AsSpan(0, size), Wire);
         }
         catch (JsonException) { body = null; }
-        if (body == null) return ApiProblems.Invalid("Send a title, revision, reason and request ID.");
+        if (body == null) return ApiProblems.Invalid("Send an item ID, revision, reason and request ID.");
         if (body.RequestId.ToString("D") != actor.RequestId) return Denied();
 
-        var result = await sender.Send(new SelectTitleCommand(actor.Subject, body.ItemId, body.Revision,
-            featured, body.Reason, body.RequestId), ct);
+        SelectionResult result;
+        if (capability is "titles.feature" or "titles.unfeature")
+        {
+            if (body.Values != null || !Guid.TryParseExact(body.ItemId, "D", out var title))
+                return ApiProblems.Invalid("Send a title ID without extra fields.");
+            result = await sender.Send(new SelectTitleCommand(actor.Subject, title, body.Revision,
+                capability == "titles.feature", body.Reason, body.RequestId), ct);
+        }
+        else
+            result = await sender.Send(new ManageJam(actor.Subject, capability.Split('.')[1], body.ItemId,
+                body.Revision, body.Reason, body.RequestId, body.Values), ct);
         return result.Outcome switch
         {
             SelectionOutcome.Applied => Results.Json(new
             {
-                body.RequestId, Status = "applied", Message = featured ? "Title featured." : "Title removed from the featured collection.",
+                body.RequestId, Status = "applied", Message = capability switch
+                {
+                    "titles.feature" => "Title featured.",
+                    "titles.unfeature" => "Title removed from the featured collection.",
+                    "jams.create" => "Jam created.",
+                    "jams.edit" => "Jam updated.",
+                    "jams.delete" => "Jam deleted.",
+                    "jam-entries.remove" => "Entry removed from the jam.",
+                    _ => throw new InvalidOperationException()
+                },
                 result.Revision
             }, Wire),
-            SelectionOutcome.Stale => ApiProblems.Problem(409, "stale-revision", "This title changed. Refresh the list."),
+            SelectionOutcome.Stale => ApiProblems.Problem(409, "stale-revision", "This item changed. Refresh the list."),
             SelectionOutcome.RequestConflict => ApiProblems.Problem(409, "request-conflict", "This request ID has already been used."),
             SelectionOutcome.NotFeaturable => ApiProblems.Problem(409, "not-featurable", "This title cannot be featured."),
             _ => ApiProblems.NotFound()
         };
     }
 
-    private static object Manifest(string instanceId) => new
+    private sealed record Field(string Key, string Label, string Type, bool Required, int MaxLength);
+    private static readonly Field[] JamFields =
+    [
+        new("title", "Title", "text", true, 80),
+        new("theme", "Theme", "text", true, 160),
+        new("description", "Description", "textarea", false, 2000),
+        new("startsAt", "Starts at", "datetime", true, 35),
+        new("endsAt", "Entries close", "datetime", true, 35),
+        new("votingEndsAt", "Voting ends", "datetime", true, 35)
+    ];
+
+    private static object Manifest(string instanceId, bool jams)
     {
-        Version = 1, InstanceId = instanceId, Resources = new[]
+        var resources = new List<object>
         {
             new
             {
@@ -154,6 +206,34 @@ internal static class AdministrationEndpoints
                     new { Id = "unfeature", Label = "Unfeature", Description = "Remove this title from the featured collection.", RequiresReason = true }
                 }
             }
+        };
+        if (jams)
+        {
+            resources.Add(new
+            {
+                Id = "jams", Label = "Game jams", Description = "Manage dates and themes. Upcoming themes are confidential.",
+                Columns = JamFields.Select(f => new { f.Key, f.Label }).Append(new { Key = "phase", Label = "Phase" }),
+                Actions = new object[]
+                {
+                    new { Id = "create", Label = "Create jam", Description = "Add a jam to the public calendar.", RequiresReason = true, Fields = JamFields },
+                    new { Id = "edit", Label = "Edit jam", Description = "Update the theme, dates or description.", RequiresReason = true, Fields = JamFields },
+                    new { Id = "delete", Label = "Delete jam", Description = "Delete the jam, its entries and votes. Games remain.", RequiresReason = true }
+                }
+            });
+            resources.Add(new
+            {
+                Id = "jam-entries", Label = "Jam entries", Description = "Find entries by jam title and remove an entry by game ID.",
+                Columns = new[]
+                {
+                    new { Key = "jam", Label = "Jam" }, new { Key = "game", Label = "Game ID" },
+                    new { Key = "enteredAt", Label = "Entered at" }
+                },
+                Actions = new[]
+                {
+                    new { Id = "remove", Label = "Remove entry", Description = "Remove this entry and its votes. The game remains.", RequiresReason = true }
+                }
+            });
         }
-    };
+        return new { Version = 1, InstanceId = instanceId, Resources = resources };
+    }
 }

@@ -19,15 +19,18 @@ public static class JamEndpoints
         jams.MapGet("/{id:guid}", async (Guid id, HttpContext http, ISender sender, CancellationToken ct) =>
             await sender.Send(new GetJamQuery(http.User.Subject(), id), ct) is { } jam ? Results.Ok(jam) : ApiProblems.NotFound());
 
-        jams.MapPost("", async (JamBody body, HttpContext http, ISender sender, CancellationToken ct) =>
-            await sender.Send(Save(http, null, body), ct) is { } jam
-                ? Results.Created($"/api/jams/{jam.Id}", jam) : ApiProblems.NotFound()).RequireAuthorization().LimitEdits();
-        jams.MapPut("/{id:guid}", async (Guid id, JamBody body, HttpContext http, ISender sender, CancellationToken ct) =>
-            await sender.Send(Save(http, id, body), ct) is { } jam ? Results.Ok(jam) : ApiProblems.NotFound())
-            .RequireAuthorization().LimitEdits();
-        jams.MapDelete("/{id:guid}", async (Guid id, HttpContext http, ISender sender, CancellationToken ct) =>
-            await sender.Send(new DeleteJamCommand(http.User.Subject(), id), ct) ? Results.NoContent() : ApiProblems.NotFound())
-            .RequireAuthorization().LimitEdits();
+        if (!app.Services.GetRequiredService<Ayrport.Application.Access.AdministrationOptions>().Enabled)
+        {
+            jams.MapPost("", async (JamBody body, HttpContext http, ISender sender, CancellationToken ct) =>
+                await sender.Send(Save(http, null, body), ct) is { } jam
+                    ? Results.Created($"/api/jams/{jam.Id}", jam) : ApiProblems.NotFound()).RequireAuthorization().LimitEdits();
+            jams.MapPut("/{id:guid}", async (Guid id, JamBody body, HttpContext http, ISender sender, CancellationToken ct) =>
+                await sender.Send(Save(http, id, body), ct) is { } jam ? Results.Ok(jam) : ApiProblems.NotFound())
+                .RequireAuthorization().LimitEdits();
+            jams.MapDelete("/{id:guid}", async (Guid id, HttpContext http, ISender sender, CancellationToken ct) =>
+                await sender.Send(new DeleteJamCommand(http.User.Subject(), id), ct) ? Results.NoContent() : ApiProblems.NotFound())
+                .RequireAuthorization().LimitEdits();
+        }
 
         jams.MapPut("/{id:guid}/entries/{gameId:guid}", async (Guid id, Guid gameId, HttpContext http, ISender sender,
             CancellationToken ct) => Answer(await sender.Send(new EnterJamCommand(http.User.Subject(), id, gameId), ct)))

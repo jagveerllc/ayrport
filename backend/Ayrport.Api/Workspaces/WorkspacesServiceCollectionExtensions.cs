@@ -19,7 +19,8 @@ public static class WorkspacesServiceCollectionExtensions
         services.AddScoped<IWorkspaceMemberships>(sp => sp.GetRequiredService<AccountsWorkspaceAccess>());
         services.AddScoped<IWorkspaceDirectory>(sp => sp.GetRequiredService<AccountsWorkspaceAccess>());
         services.AddScoped<IWorkspaceStandings>(sp => sp.GetRequiredService<AccountsWorkspaceAccess>());
-        services.AddScoped<IWorkspaceEntitlements>(sp => sp.GetRequiredService<AccountsWorkspaceAccess>());
+        services.AddScoped<IWorkspaceEntitlements>(sp => new CatalogEntitlements(
+            sp.GetRequiredService<AccountsWorkspaceAccess>(), sp.GetRequiredService<FoundingCatalogOptions>()));
         services.AddScoped<IMakers, Makers>();
         if (!ProcessingOptions.IsWorker(configuration)) services.AddHostedService<ServingLossConsumer>();
         return services;

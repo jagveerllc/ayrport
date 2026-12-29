@@ -164,18 +164,28 @@ config:
 
   # People, by their `sub` in Accounts, who choose the titles on the first page and can also open titles that a
   # moderator has hidden (Operator:Subjects).
-  # Moderating itself happens in Accounts.
+  # Delegating to Administration disables these legacy operator privileges.
   operator:
     subjects: []
 
   # Delegate featured games and stories to Administration. When enabled, the local
-  # feature controls and write routes disappear. Use a separate, private service
+  # feature and jam controls and operator routes disappear. Use a private service
   # connection and a unique key for this instance. See docs/configuration.md.
   administration:
     enabled: false
+    # Also delegate jam management. The founding catalog always disables jams.
+    jamsEnabled: false
     subjects: []
     # Existing Secret with administration-signing-key (at least 32 random bytes, base64 text).
     existingSecret: ""
+
+  # Curated release. Empty lists deny all corresponding access when enabled.
+  # Use exact workspace IDs, Accounts subjects and API key or connection IDs.
+  foundingCatalog:
+    enabled: false
+    workspaceIds: []
+    publisherSubjects: []
+    automationIds: []
 
   # Free-form settings written to /app/config/appsettings.extra.json and
   # loaded last. Use it for settings that are awkward as environment

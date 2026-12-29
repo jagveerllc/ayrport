@@ -204,7 +204,7 @@ public sealed class GameReadService(
     IWorkspaceDeliveryUsage? deliveryUsage = null,
     StoryOptions? stories = null, INoticeConfirmations? confirmations = null,
     Purchases? purchases = null, IPlayerAdmission? admission = null, CatalogOptions? catalog = null,
-    OperatorOptions? operators = null)
+    OperatorOptions? operators = null, FoundingCatalogOptions? founding = null)
 {
     /// <summary>
     /// Whether this person may open the title now: for its page and pictures, and for the saves, scores and other
@@ -290,7 +290,7 @@ public sealed class GameReadService(
 
         // A preview shows the current details, players the live ones.
         var game = await games.GetAsync(gameId, cancellationToken, current: preview);
-        if (game is null || catalog?.Enabled(game.Kind) == false || game.Kind == PublicationKinds.Story &&
+        if (game is null || founding?.Serves(game.Access.WorkspaceId) == false || catalog?.Enabled(game.Kind) == false || game.Kind == PublicationKinds.Story &&
             (stories?.Reading != true || game.Story?.IsValid() != true) ||
             !preview && !noticeOnly && game.Rating.NoticeVersion() is { } required &&
             required != approvedNotice && confirmations?.Confirmed(gameId, required, subject) != true)

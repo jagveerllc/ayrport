@@ -5,6 +5,9 @@
 {{- if and $v.processor.enabled (eq $v.processor.serviceAccount.namespace .Release.Namespace) }}
 {{- fail "processor.serviceAccount.namespace must not be the release's namespace: untrusted packages are processed in a namespace of their own" }}
 {{- end }}
+{{- if and $c.administration.jamsEnabled (not $c.administration.enabled) }}
+{{- fail "config.administration.jamsEnabled requires config.administration.enabled" }}
+{{- end }}
 {{- if and $c.administration.enabled (not $c.administration.subjects) }}
 {{- fail "config.administration.subjects must identify at least one operator when Administration is enabled" }}
 {{- end }}
@@ -14,7 +17,9 @@
 {{- range $component, $values := $v }}
 {{- if kindIs "map" $values }}
 {{- range $values.extraEnv }}
-{{- if hasPrefix "administration" (lower .name) }}
+{{- if hasPrefix "foundingcatalog" (lower .name) }}
+{{- fail (printf "%s.extraEnv.%s: set it in config.foundingCatalog instead" $component .name) }}
+{{- else if hasPrefix "administration" (lower .name) }}
 {{- fail (printf "%s.extraEnv.%s: set it in config.administration instead" $component .name) }}
 {{- end }}
 {{- end }}
@@ -24,6 +29,8 @@
 {{- range $key, $_ := $c.extraAppSettings }}
 {{- if hasPrefix "catalog" (lower $key) }}
 {{- fail (printf "config.extraAppSettings.%s: set it in config.catalog instead" $key) }}
+{{- else if hasPrefix "foundingcatalog" (lower $key) }}
+{{- fail (printf "config.extraAppSettings.%s: set it in config.foundingCatalog instead" $key) }}
 {{- else if hasPrefix "administration" (lower $key) }}
 {{- fail (printf "config.extraAppSettings.%s: set it in config.administration instead" $key) }}
 {{- else if hasPrefix "gamedelivery" (lower $key) }}

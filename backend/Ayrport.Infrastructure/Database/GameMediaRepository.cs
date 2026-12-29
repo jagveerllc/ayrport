@@ -1,4 +1,5 @@
 using System.Data;
+using Ayrport.Application.Access;
 using Ayrport.Application.Media;
 using Ayrport.Application.Publishing;
 using Ayrport.Domain.Media;
@@ -281,7 +282,7 @@ public enum MediaCommitOutcome
 
 /// <summary>The processing workers' side of game media: claiming uploads, committing verified renditions,
 /// recording failures, and purging tombstones once their files are gone.</summary>
-public sealed class GameMediaPipeline(AyrportDbContext db)
+public sealed class GameMediaPipeline(AyrportDbContext db, FoundingCatalogOptions? founding = null)
 {
     /// <summary>A Job ends by itself well within this time.</summary>
     private static readonly TimeSpan StopTime = TimeSpan.FromMinutes(15);
@@ -362,6 +363,8 @@ public sealed class GameMediaPipeline(AyrportDbContext db)
             if (media is null)
                 return MediaCommitOutcome.Gone;
             var game = media.CollectionId is null ? await db.Games.SingleAsync(g => g.Id == media.GameId, ct) : null;
+            if (founding?.Allows(media.CreatedBySubject, game?.WorkspaceId) == false)
+                return MediaCommitOutcome.Hidden;
             if (game is not null)
             {
                 // RefreshListingAsync changes the game's version below, so a

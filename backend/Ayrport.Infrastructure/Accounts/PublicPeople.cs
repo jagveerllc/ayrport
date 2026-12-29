@@ -1,4 +1,5 @@
 using Ayrport.Application.Works;
+using Ayrport.Application.Access;
 using Ayrport.Domain.Access;
 using Ayrport.Infrastructure.Database;
 using Ayrport.Infrastructure.Works;
@@ -10,9 +11,14 @@ namespace Ayrport.Infrastructure.Accounts;
 /// Who has a page in this app: whoever published a title for everyone, commented on one, shares a public collection, or
 /// shows their name next to a score. An unlisted title gives nobody a page: only who has its address knows of it.
 /// </summary>
-public sealed class PublicPeople(AyrportDbContext db) : IPublicProfiles
+public sealed class PublicPeople(AyrportDbContext db, FoundingCatalogOptions? founding = null) : IPublicProfiles
 {
-    public IQueryable<string> Ids => Titles.Select(g => g.WorkspaceId).Concat(db.Set<Profile>().Where(p => p.Sub != null && (
+    public IQueryable<string> Ids => founding is { Enabled: true }
+        ? Titles.Where(g => founding.WorkspaceIds.Contains(g.WorkspaceId)).Select(g => g.WorkspaceId)
+            .Concat(db.Set<Profile>().Where(p => p.Sub != null && founding.PublisherSubjects.Contains(p.Sub) &&
+                db.Set<ExhibitionRecord>().Any(c => c.Owner == p.Sub && c.Visibility == CollectionVisibility.Public && c.HiddenAt == null))
+                .Select(p => p.Id))
+        : Titles.Select(g => g.WorkspaceId).Concat(db.Set<Profile>().Where(p => p.Sub != null && (
             db.Set<GameComment>().Any(c => c.AuthorSubject == p.Sub && c.State == "visible" && c.HiddenAt == null &&
                 Titles.Any(g => g.Id == c.GameId)) ||
             db.Set<ExhibitionRecord>().Any(c => c.Owner == p.Sub && c.Visibility == CollectionVisibility.Public &&

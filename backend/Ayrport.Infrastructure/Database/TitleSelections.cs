@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Ayrport.Infrastructure.Database;
 
-public sealed class TitleSelections(AyrportDbContext db, TimeProvider clock) : ITitleSelections
+public sealed class TitleSelections(AyrportDbContext db) : ITitleSelections
 {
     public async Task<IReadOnlyList<SelectionCandidate>> ListAsync(Guid? after, string query, int take, CancellationToken ct)
     {
@@ -19,14 +19,6 @@ public sealed class TitleSelections(AyrportDbContext db, TimeProvider clock) : I
             rows = rows.Where(g => EF.Functions.ILike(g.LiveTitle, pattern, "!"));
         }
         return await Project(rows.OrderBy(g => g.Id).Take(take)).ToListAsync(ct);
-    }
-
-    public async Task<SelectionReceipt?> LockRequestAsync(Guid requestId, CancellationToken ct)
-    {
-        var key = $"ayrport:feature:{requestId:N}";
-        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))", ct);
-        return await db.FeatureReceipts.AsNoTracking().Where(x => x.RequestId == requestId)
-            .Select(x => new SelectionReceipt(x.Fingerprint, x.Revision)).SingleOrDefaultAsync(ct);
     }
 
     public Task<SelectionCandidate?> LockTitleAsync(Guid id, CancellationToken ct)
@@ -42,15 +34,11 @@ public sealed class TitleSelections(AyrportDbContext db, TimeProvider clock) : I
             (g.Kind == PublicationKinds.Game || g.Kind == PublicationKinds.Story) &&
             g.LiveSuitability == ContentRating.General));
 
-    public async Task<string> ApplyAsync(Guid id, bool featured, Guid requestId, string fingerprint, CancellationToken ct)
+    public async Task<string> ApplyAsync(Guid id, bool featured, CancellationToken ct)
     {
         var game = db.Games.Where(g => g.Id == id);
         await game.ExecuteUpdateAsync(set => set.SetProperty(g => g.IsFeatured, featured), ct);
         var revision = Revision(id, await game.Select(g => EF.Property<uint>(g, "xmin")).SingleAsync(ct));
-        db.FeatureReceipts.Add(new FeatureReceipt
-        {
-            RequestId = requestId, Fingerprint = fingerprint, Revision = revision, AppliedAt = clock.GetUtcNow()
-        });
         return revision;
     }
 
@@ -64,4 +52,21 @@ public sealed class TitleSelections(AyrportDbContext db, TimeProvider clock) : I
     // Bind the existing PostgreSQL concurrency token to this title. A feature/unfeature cycle invalidates old views.
     private static string Revision(Guid id, uint version) =>
         Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(FormattableString.Invariant($"{id:N}:{version}"))));
+}
+
+public sealed class AdministrationReceipts(AyrportDbContext db, TimeProvider clock) : IAdministrationReceipts
+{
+    public async Task<SelectionReceipt?> LockRequestAsync(Guid requestId, CancellationToken ct)
+    {
+        var key = $"ayrport:feature:{requestId:N}";
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))", ct);
+        return await db.FeatureReceipts.AsNoTracking().Where(x => x.RequestId == requestId)
+            .Select(x => new SelectionReceipt(x.Fingerprint, x.Revision)).SingleOrDefaultAsync(ct);
+    }
+
+    public void Record(Guid requestId, string fingerprint, string revision) =>
+        db.FeatureReceipts.Add(new FeatureReceipt
+        {
+            RequestId = requestId, Fingerprint = fingerprint, Revision = revision, AppliedAt = clock.GetUtcNow()
+        });
 }

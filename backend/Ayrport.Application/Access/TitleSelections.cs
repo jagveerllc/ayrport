@@ -18,14 +18,18 @@ public sealed record SelectionCandidate(GameSnapshot Game, string Title, string 
 
 public sealed record SelectionReceipt(string Fingerprint, string Revision);
 
+public interface IAdministrationReceipts
+{
+    /// <summary>Serializes retries across replicas and resources before checking their outcome.</summary>
+    Task<SelectionReceipt?> LockRequestAsync(Guid requestId, CancellationToken ct);
+    void Record(Guid requestId, string fingerprint, string revision);
+}
+
 public interface ITitleSelections
 {
     Task<IReadOnlyList<SelectionCandidate>> ListAsync(Guid? after, string query, int take, CancellationToken ct);
-
-    /// <summary>Serializes retries across replicas, including concurrent retries before the original commits.</summary>
-    Task<SelectionReceipt?> LockRequestAsync(Guid requestId, CancellationToken ct);
     Task<SelectionCandidate?> LockTitleAsync(Guid id, CancellationToken ct);
-    Task<string> ApplyAsync(Guid id, bool featured, Guid requestId, string fingerprint, CancellationToken ct);
+    Task<string> ApplyAsync(Guid id, bool featured, CancellationToken ct);
 }
 
 /// <summary>
@@ -135,14 +139,14 @@ public sealed class SelectTitleCommandValidator : AbstractValidator<SelectTitleC
 }
 
 public sealed class SelectTitleCommandHandler(AdministrationAccess administration, ITitleSelections store,
-    SelectionEligibility eligibility, IUnitOfWork work) : IRequestHandler<SelectTitleCommand, SelectionResult>
+    SelectionEligibility eligibility, IAdministrationReceipts receipts, IUnitOfWork work) : IRequestHandler<SelectTitleCommand, SelectionResult>
 {
     public async Task<SelectionResult> Handle(SelectTitleCommand request, CancellationToken cancellationToken)
     {
         if (!await administration.AdmitsAsync(request.Subject, cancellationToken)) return new(SelectionOutcome.NotFound);
         var fingerprint = Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(request)));
         await using var transaction = await work.BeginAsync(IsolationLevel.ReadCommitted, cancellationToken);
-        if (await store.LockRequestAsync(request.RequestId, cancellationToken) is { } receipt)
+        if (await receipts.LockRequestAsync(request.RequestId, cancellationToken) is { } receipt)
             return receipt.Fingerprint == fingerprint
                 ? new(SelectionOutcome.Applied, receipt.Revision) : new(SelectionOutcome.RequestConflict);
 
@@ -153,7 +157,8 @@ public sealed class SelectTitleCommandHandler(AdministrationAccess administratio
         if (request.Featured && !(await eligibility.EligibleAsync([title], request.Subject, cancellationToken))
                 .ContainsKey(request.ItemId))
             return new(SelectionOutcome.NotFeaturable);
-        var revision = await store.ApplyAsync(request.ItemId, request.Featured, request.RequestId, fingerprint, cancellationToken);
+        var revision = await store.ApplyAsync(request.ItemId, request.Featured, cancellationToken);
+        receipts.Record(request.RequestId, fingerprint, revision);
         await work.SaveAsync(SaveConflict.None, cancellationToken);
         await transaction.CommitAsync(SaveConflict.None, cancellationToken);
         return new(SelectionOutcome.Applied, revision);

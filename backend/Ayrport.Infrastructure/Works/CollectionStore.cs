@@ -16,7 +16,7 @@ using Npgsql;
 
 namespace Ayrport.Infrastructure.Works;
 
-public sealed class CollectionStore(AyrportDbContext db, ProfileDirectory people) : ICollectionStore
+public sealed class CollectionStore(AyrportDbContext db, ProfileDirectory people, FoundingCatalogOptions? founding = null) : ICollectionStore
 {
     /// <summary>
     /// The collections the viewer may see: their own, public ones and, opened by its address
@@ -24,12 +24,16 @@ public sealed class CollectionStore(AyrportDbContext db, ProfileDirectory people
     /// </summary>
     /// <param name="seen">Whom the viewer sees.</param>
     internal static IQueryable<ExhibitionRecord> Visible(AyrportDbContext db, string? viewer, IQueryable<Profile> seen,
-        bool byAddress) =>
-        db.Set<ExhibitionRecord>().AsNoTracking().Where(c => c.Owner == viewer ||
-            (c.Visibility == CollectionVisibility.Public ||
+        bool byAddress, FoundingCatalogOptions? founding = null)
+    {
+        var curated = founding?.Enabled == true;
+        var owners = founding?.PublisherSubjects ?? [];
+        return db.Set<ExhibitionRecord>().AsNoTracking().Where(c => c.Owner == viewer ||
+            (!curated || owners.Contains(c.Owner)) && (c.Visibility == CollectionVisibility.Public ||
                 byAddress && c.Visibility == CollectionVisibility.Unlisted) &&
             c.HiddenAt == null && seen.Any(p => p.Sub == c.Owner) &&
             !db.DeletedAccounts.Any(a => a.Subject == c.Owner));
+    }
 
     /// <summary>The most collections that one search looks at, the newest first.</summary>
     private const int MaxSearched = 5000;
@@ -43,7 +47,7 @@ public sealed class CollectionStore(AyrportDbContext db, ProfileDirectory people
         var seen = people.VisibleTo(me);
         var (words, kind, color, maker, mine, following, sort, (page, at)) = search;
         var found = mine ? db.Set<ExhibitionRecord>().AsNoTracking().Where(c => c.Owner == viewer)
-            : Visible(db, viewer, seen, byAddress: false).Where(c => c.Visibility == CollectionVisibility.Public && c.HiddenAt == null);
+            : Visible(db, viewer, seen, byAddress: false, founding).Where(c => c.Visibility == CollectionVisibility.Public && c.HiddenAt == null);
         if (maker is not null) found = found.Where(c => seen.Any(p => p.Id == maker && p.Sub == c.Owner));
         if (following)
             found = found.Where(c => db.Set<Profile>().Any(p => p.Sub == c.Owner && db.Set<ProfileRelation>().Any(r =>
@@ -76,7 +80,7 @@ public sealed class CollectionStore(AyrportDbContext db, ProfileDirectory people
 
     public async Task<IReadOnlyList<StoredCollection>> FindVisibleAsync(IReadOnlyList<Guid> ids, string? viewer,
         CancellationToken ct = default) =>
-        ids.Count == 0 ? [] : await LoadAsync(Visible(db, viewer, await people.SeenByAsync(viewer, ct), byAddress: true), ids, ct);
+        ids.Count == 0 ? [] : await LoadAsync(Visible(db, viewer, await people.SeenByAsync(viewer, ct), byAddress: true, founding), ids, ct);
 
     /// <summary>A place in the shuffled list that began at <paramref name="at"/>: the same on every server, whatever is added meanwhile.</summary>
     private static ulong Dealt(Guid id, DateTimeOffset at)
@@ -118,7 +122,7 @@ public sealed class CollectionStore(AyrportDbContext db, ProfileDirectory people
         select new Made { Row = c, Maker = maker };
 
     public async Task<IReadOnlyList<CollectionPage>> ListPublicAsync(int most, CancellationToken ct = default) =>
-        await Visible(db, viewer: null, people.VisibleTo(null), byAddress: false).OrderByDescending(c => c.UpdatedAt).Take(most)
+        await Visible(db, viewer: null, people.VisibleTo(null), byAddress: false, founding).OrderByDescending(c => c.UpdatedAt).Take(most)
             .Select(c => new CollectionPage(c.Id, c.UpdatedAt)).ToArrayAsync(ct);
 
     public async Task<StoredCollection?> FindVisibleAsync(Guid id, string? viewer, CancellationToken ct = default) =>
