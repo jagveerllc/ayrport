@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.52.0 (unreleased)
+## 0.52.0 (2026-12-29)
 
 - **Creators can sell a title and take tips in Studio**, in an installation with the creator marketplace in Accounts
   ([guide](docs/creator-marketplace.md)): they submit a release for review, name a price and publish the offer. Free gamelets, excerpts,
