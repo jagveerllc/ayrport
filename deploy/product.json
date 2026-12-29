@@ -12,5 +12,25 @@
     "members"
   ],
   "meters": [],
-  "servingFeature": "publish_games"
+  "servingFeature": "publish_games",
+  "connectorScopes": [
+    {
+      "scope": "ayrport.read",
+      "label": "Read the catalog and workspace details",
+      "detail": "Includes Studio details and statistics for titles you can edit.",
+      "viewers": true
+    },
+    {
+      "scope": "ayrport.write",
+      "label": "Create and edit games, stories, poems, graphics and tracks",
+      "detail": "Reads what is in your titles, also the files of your games, to change them. New titles are private drafts. Uploads count toward your workspace storage limits.",
+      "feature": "publish_games"
+    },
+    {
+      "scope": "ayrport.publish",
+      "label": "Publish and unpublish titles",
+      "detail": "Can make a title public and change its live listing or active release immediately. Moderators can take it offline.",
+      "feature": "publish_games"
+    }
+  ]
 }
