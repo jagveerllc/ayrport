@@ -50,15 +50,16 @@ public sealed partial class AdministrationEndpointsTests
             ["votingEndsAt"] = now.AddDays(voting).ToString("O")
         };
 
-        var create = Assert.Single(await Page());
-        Assert.Equal(["create"], create.Actions);
+        Assert.Empty(await Page());
+        var create = new JamItem("new", "new", [], []);
         Assert.Equal(HttpStatusCode.BadRequest, (await Change(create, "create", Dates(1, 3, 2))).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await Change(create, "create")).StatusCode);
         var requested = Guid.NewGuid();
         Assert.Equal(HttpStatusCode.OK, (await Change(create, "create", Dates(1, 2, 3), requested)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await Change(create, "create", Dates(1, 2, 3), requested)).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await Change(create, "create", Dates(2, 3, 4), requested)).StatusCode);
-        var upcoming = Assert.Single(await Page(), j => j.Id != "new");
+        var upcoming = Assert.Single(await Page());
+        Assert.Equal(["edit", "delete"], upcoming.Actions);
         Assert.Equal("Little lantern", upcoming.Values["theme"]);
         var path = $"/api/jams/{upcoming.Id}";
         foreach (var viewer in new[] { client, legacy })
@@ -90,7 +91,7 @@ public sealed partial class AdministrationEndpointsTests
         Assert.Equal(game.ToString("D"), current.Values["game"]);
         Assert.Equal(HttpStatusCode.OK, (await Change(current, "remove")).StatusCode);
         Assert.Empty(await Page("jam-entries"));
-        var open = Assert.Single(await Page(), j => j.Id != "new");
+        var open = Assert.Single(await Page());
         Assert.Equal(HttpStatusCode.OK, (await Change(open, "delete")).StatusCode);
         Assert.False(await db.Jams.AnyAsync());
         Assert.True(await db.Games.AnyAsync(g => g.Id == game));

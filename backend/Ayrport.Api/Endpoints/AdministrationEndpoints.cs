@@ -44,11 +44,11 @@ internal static class AdministrationEndpoints
         var endpoints = app.MapGroup("/internal/administration/v1").ExcludeFromDescription();
         endpoints.MapGet("/manifest", () => Results.Bytes(manifest, "application/json"))
             .WithMetadata(new Capability("manifest"));
-        endpoints.MapGet("/resources/titles", async (HttpContext http, string? q, string? cursor,
+        endpoints.MapGet("/resources/titles", async (HttpContext http, string? q, string? cursor, string? view,
             ISender sender, CancellationToken ct) =>
         {
             var actor = http.Features.GetRequiredFeature<Delegation>();
-            var page = await sender.Send(new ListSelectionsQuery(actor.Subject, q, cursor), ct);
+            var page = await sender.Send(new ListSelectionsQuery(actor.Subject, q, cursor, view), ct);
             return page == null ? ApiProblems.NotFound() : Results.Json(page, Wire);
         }).WithMetadata(new Capability("titles.read"));
         void Action(string resource, string action)
@@ -63,9 +63,10 @@ internal static class AdministrationEndpoints
         if (jamsEnabled)
         {
             foreach (var resource in new[] { "jams", "jam-entries" })
-                endpoints.MapGet("/resources/" + resource, async (HttpContext http, string? q, string? cursor,
+                endpoints.MapGet("/resources/" + resource, async (HttpContext http, string? q, string? cursor, string? view,
                     ISender sender, CancellationToken ct) =>
                 {
+                    if (view != null) return ApiProblems.Invalid("This list has no views.");
                     var actor = http.Features.GetRequiredFeature<Delegation>();
                     var page = await sender.Send(new ListManagedJams(actor.Subject, resource == "jam-entries", q, cursor), ct);
                     return page == null ? ApiProblems.NotFound() : Results.Json(page, Wire);
@@ -199,6 +200,7 @@ internal static class AdministrationEndpoints
         new("votingEndsAt", "Voting ends", "datetime", true, 35)
     ];
 
+    // Views (tabs) and the kind of an action only arrange what the console shows. They grant nothing.
     private static object Manifest(string instanceId, bool jams)
     {
         var resources = new List<object>
@@ -215,7 +217,8 @@ internal static class AdministrationEndpoints
                 {
                     new { Id = "feature", Label = "Feature", Description = "Add this eligible title to the featured collection.", RequiresReason = true },
                     new { Id = "unfeature", Label = "Unfeature", Description = "Remove this title from the featured collection.", RequiresReason = true }
-                }
+                },
+                Views = new[] { new { Id = "featured", Label = "Featured" }, new { Id = "available", Label = "Not featured" } }
             }
         };
         if (jams)
@@ -223,12 +226,13 @@ internal static class AdministrationEndpoints
             resources.Add(new
             {
                 Id = "jams", Label = "Game jams", Description = "Manage dates and themes. Upcoming themes are confidential.",
-                Columns = JamFields.Select(f => new { f.Key, f.Label }).Append(new { Key = "phase", Label = "Phase" }),
+                Columns = JamFields.Select(f => new { f.Key, f.Label }).Append(new { Key = "phase", Label = "Phase" })
+                    .OrderBy(c => c.Key switch { "title" => 0, "phase" => 1, "description" => 3, _ => 2 }),
                 Actions = new object[]
                 {
-                    new { Id = "create", Label = "Create jam", Description = "Add a jam to the public calendar.", RequiresReason = true, Fields = JamFields },
+                    new { Id = "create", Label = "Create jam", Description = "Add a jam to the public calendar.", RequiresReason = true, Fields = JamFields, Kind = "create" },
                     new { Id = "edit", Label = "Edit jam", Description = "Update the theme, dates or description.", RequiresReason = true, Fields = JamFields },
-                    new { Id = "delete", Label = "Delete jam", Description = "Delete the jam, its entries and votes. Games remain.", RequiresReason = true }
+                    new { Id = "delete", Label = "Delete jam", Description = "Delete the jam, its entries and votes. Games remain.", RequiresReason = true, Kind = "remove" }
                 }
             });
             resources.Add(new
@@ -241,7 +245,7 @@ internal static class AdministrationEndpoints
                 },
                 Actions = new[]
                 {
-                    new { Id = "remove", Label = "Remove entry", Description = "Remove this entry and its votes. The game remains.", RequiresReason = true }
+                    new { Id = "remove", Label = "Remove entry", Description = "Remove this entry and its votes. The game remains.", RequiresReason = true, Kind = "remove" }
                 }
             });
         }

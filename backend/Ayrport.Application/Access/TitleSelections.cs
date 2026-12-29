@@ -27,7 +27,7 @@ public interface IAdministrationReceipts
 
 public interface ITitleSelections
 {
-    Task<IReadOnlyList<SelectionCandidate>> ListAsync(Guid? after, string query, int take, CancellationToken ct);
+    Task<IReadOnlyList<SelectionCandidate>> ListAsync(Guid? after, string query, bool? featured, int take, CancellationToken ct);
     Task<SelectionCandidate?> LockTitleAsync(Guid id, CancellationToken ct);
     Task<string> ApplyAsync(Guid id, bool featured, CancellationToken ct);
 }
@@ -71,7 +71,7 @@ public sealed class SelectionEligibility(InstanceConfiguration instance, IWorksp
 
 public sealed record SelectionItem(Guid Id, string Revision, IReadOnlyDictionary<string, string> Values, string[] Actions);
 
-public sealed record ListSelectionsQuery(string Subject, string? Query, string? Cursor) : IRequest<ListPage<SelectionItem>?>;
+public sealed record ListSelectionsQuery(string Subject, string? Query, string? Cursor, string? View = null) : IRequest<ListPage<SelectionItem>?>;
 
 public sealed class ListSelectionsQueryValidator : AbstractValidator<ListSelectionsQuery>
 {
@@ -79,6 +79,7 @@ public sealed class ListSelectionsQueryValidator : AbstractValidator<ListSelecti
     {
         RuleFor(x => x.Query).MaximumLength(100).Must(q => q == null || !q.Any(char.IsControl));
         RuleFor(x => x.Cursor).Must(c => c == null || c.Length == 32 && Guid.TryParseExact(c, "N", out _));
+        RuleFor(x => x.View).Must(v => v is null or "featured" or "available");
     }
 }
 
@@ -92,11 +93,12 @@ public sealed class ListSelectionsQueryHandler(AdministrationAccess administrati
         if (!await administration.AdmitsAsync(request.Subject, "titles.read", cancellationToken)) return null;
         var query = request.Query?.Trim() ?? "";
         Guid? after = request.Cursor is { } cursor ? Guid.ParseExact(cursor, "N") : null;
+        bool? featured = request.View is { } view ? view == "featured" : null;
         var items = new List<SelectionItem>();
         // Bound the work even when many publishers are offline. Resume after the last examined row.
         for (var batch = 0; batch < 4; batch++)
         {
-            var candidates = await store.ListAsync(after, query, PageSize + 1, cancellationToken);
+            var candidates = await store.ListAsync(after, query, featured, PageSize + 1, cancellationToken);
             var page = candidates.Take(PageSize).ToList();
             var eligible = await eligibility.EligibleAsync(page, request.Subject, cancellationToken);
             foreach (var row in page)

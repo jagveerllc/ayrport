@@ -207,6 +207,8 @@ public sealed partial class AdministrationEndpointsTests
         Assert.Equal(HttpStatusCode.Conflict, (await client.SendAsync(Select(row, Guid.NewGuid()))).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await client.SendAsync(Select(row, requestId, reason: "Changed"))).StatusCode);
         Assert.True(await db.Games.AnyAsync(g => g.Id == title && g.IsFeatured));
+        Assert.Equal(title, Assert.Single((await ListAsync(client, "?view=featured")).Items).Id);
+        Assert.Equal(story, Assert.Single((await ListAsync(client, "?view=available")).Items).Id);
 
         await db.Games.Where(g => g.Id == title).ExecuteUpdateAsync(s => s.SetProperty(g => g.HiddenAt, DateTimeOffset.UtcNow));
         Assert.Empty((await ListAsync(client, "?q=Snow")).Items);
@@ -281,7 +283,7 @@ public sealed partial class AdministrationEndpointsTests
         Assert.Null(second.NextCursor);
         Assert.DoesNotContain(last.Id, first.Items.Select(row => row.Id));
         Assert.Empty((await ListAsync(client, "?q=%25")).Items);
-        foreach (var query in new[] { "?cursor=bad", "?q=" + new string('a', 101) })
+        foreach (var query in new[] { "?cursor=bad", "?view=other", "?q=" + new string('a', 101) })
             Assert.Equal(HttpStatusCode.BadRequest, (await client.SendAsync(Request(Titles + query, "titles.read"))).StatusCode);
 
         var writes = await Task.WhenAll(client.SendAsync(Select(last, Guid.NewGuid())),

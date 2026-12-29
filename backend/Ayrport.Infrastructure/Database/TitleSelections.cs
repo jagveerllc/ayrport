@@ -9,9 +9,10 @@ namespace Ayrport.Infrastructure.Database;
 
 public sealed class TitleSelections(AyrportDbContext db) : ITitleSelections
 {
-    public async Task<IReadOnlyList<SelectionCandidate>> ListAsync(Guid? after, string query, int take, CancellationToken ct)
+    public async Task<IReadOnlyList<SelectionCandidate>> ListAsync(Guid? after, string query, bool? featured, int take, CancellationToken ct)
     {
         var rows = Candidates(db.Games, includeWithdrawals: query.Length == 0);
+        if (featured is { } chosen) rows = rows.Where(g => g.IsFeatured == chosen);
         if (after is { } id) rows = rows.Where(g => g.Id.CompareTo(id) > 0);
         if (query.Length > 0)
         {

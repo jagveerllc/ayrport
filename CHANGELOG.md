@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.53.0 (2026-12-29)
+
+- In [Administration](docs/configuration.md#delegating-featured-titles), featured titles and the others are under a tab each, **Create jam** is a
+  button above the list, and what deletes something is apart from the other actions. This needs Administration 0.2.0: update it first, then pin
+  the new manifest.
+
 ## 0.52.1 (2026-12-29)
 
 - A new content rating sends a title on sale back to review, as it did for stories. Until then nobody can buy it.
