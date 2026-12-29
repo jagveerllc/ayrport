@@ -20,6 +20,7 @@ public sealed class GameDraftStore(AyrportDbContext db, CatalogOptions catalog) 
     public async Task<DraftCreationDecision> CreateWithinLimitAsync(GameDraft draft, int? limit,
         CancellationToken cancellationToken = default)
     {
+        GameRecord? added = null;
         try
         {
             await using var transaction = await db.Database.BeginTransactionAsync(
@@ -29,7 +30,7 @@ public sealed class GameDraftStore(AyrportDbContext db, CatalogOptions catalog) 
                 await db.Games.CountAsync(g => g.WorkspaceId == draft.WorkspaceId && g.RetiredAt == null,
                     cancellationToken) >= maximum)
                 return DraftCreationDecision.QuotaExceeded;
-            db.Games.Add(new GameRecord
+            db.Games.Add(added = new GameRecord
             {
                 Id = draft.Id,
                 WorkspaceId = draft.WorkspaceId,
@@ -50,6 +51,8 @@ public sealed class GameDraftStore(AyrportDbContext db, CatalogOptions catalog) 
         }
         catch (DbUpdateException error) when (error.InnerException is PostgresException { SqlState: "23505" })
         {
+            // Left in the context, it would be saved again with the next name that the caller tries, and refused with it.
+            db.Entry(added!).State = EntityState.Detached;
             return DraftCreationDecision.SlugConflict;
         }
         catch (Exception error) when (error is PostgresException { SqlState: "40001" } ||
