@@ -17,7 +17,8 @@ public sealed class ConfigEndpointTests
         const string secret = "upload-bucket-name";
         using var config = await GetConfigAsync(new() { ["Processing:Mode"] = "disabled", ["Storage:UploadBucket"] = secret });
         var root = config.RootElement;
-        Assert.Equal(["app", "signIn", "account", "customization", "bugReports", "settings"], Names(root));
+        Assert.Equal(["app", "signIn", "account", "customization", "bugReports", "textOnlyBugReports", "settings"], Names(root));
+        Assert.False(root.GetProperty("textOnlyBugReports").GetBoolean());
         Assert.Equal("Ayrport", root.GetProperty("app").GetProperty("name").GetString());
         Assert.Equal("ayrport", root.GetProperty("signIn").GetProperty("clientId").GetString());
         Assert.Equal(["apiKeys", "mcp", "connectors", "publishing", "discovery", "processing", "delivery", "publicAccess"],
@@ -110,6 +111,24 @@ public sealed class ConfigEndpointTests
         var first = types[0].GetProperty("values")[0];
         Assert.Equal(["key", "name", "names"], Names(first));
         Assert.Equal("Historischer Roman", first.GetProperty("names").GetProperty("de").GetString());
+    }
+
+    [Fact]
+    public async Task SupportIntakeExposesTextOnlyModeWithoutPrivateCredentials()
+    {
+        const string origin = "https://private.example.test";
+        var key = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+        using var config = await GetConfigAsync(new()
+        {
+            ["AdministrationSupport:Enabled"] = "true",
+            ["AdministrationSupport:Origin"] = origin,
+            ["AdministrationSupport:ServiceKey"] = key
+        });
+        var root = config.RootElement;
+        Assert.True(root.GetProperty("bugReports").GetBoolean());
+        Assert.True(root.GetProperty("textOnlyBugReports").GetBoolean());
+        Assert.DoesNotContain(origin, root.GetRawText());
+        Assert.DoesNotContain(key, root.GetRawText());
     }
 
     private static async Task<JsonDocument> GetConfigAsync(Dictionary<string, string?> settings)

@@ -172,7 +172,7 @@ and [publishing](#publishing).
 
 - [ ] PostgreSQL of your own (`postgresql.enabled: false`) with TLS (`externalDatabase.sslMode`
       `VerifyFull` where you can), backups and a tested restore.
-- [ ] Accounts, with someone who answers its [report queue](workspaces.md#moderation).
+- [ ] Accounts and a staffed [report queue](workspaces.md#moderation).
 - [ ] `config.publicUrl` set to the URL people open.
 - [ ] Secrets in a Secret (or your secret manager), never in values files.
 - [ ] `networkPolicy.ingressFrom` set to your ingress controller or load
@@ -233,11 +233,35 @@ A workspace may publish when its plan at Accounts says so. While Accounts can't 
 published that needs its answer. What Ayrport asks, and the feeds it reads, are in
 [workspaces.md](workspaces.md#accounts).
 
-Reports are answered in Accounts, by the people named there. Without delegation, `config.operator.subjects` lists who can open a
+By default, the people named in Accounts answer reports there. Without delegation, `config.operator.subjects` lists who can open a
 [hidden title](workspaces.md#moderation) in Ayrport to look at it, and who [chooses the titles on the first
 page](workspaces.md#operators). [Delegating to Administration](configuration.md#delegating-featured-titles)
 disables these local permissions and optionally moves jam management there. A [founding catalog](configuration.md#founding-catalog)
 can limit publication to named publishers and workspaces independently of delegation.
+
+## Operator cutover
+
+For source builds, the staged 0.1.7 locks use [locally packed SDK archives](https://github.com/jagveerllc/packages/blob/main/docs/consumers.md#preview-a-matched-build-before-publication).
+Use the preview procedure in the matching packages checkout until all five artifacts are published and
+the application locks have been refreshed against that release. Upgrade the API, worker and browser together.
+
+Configure independent `Support.Review` and `Support.Ownership` credentials for workspace-backed cases.
+Check that an independent reviewer can see the queue and a current owner can discover the decision and
+appeal. Use a unique queue key of 32–64 random bytes encoded in single-line Base64. The selected queue
+also receives text-only bug reports. Isolate the database and all public serving paths during feed replay.
+Before reopening traffic, verify the final feed acknowledgement and the actual visibility of every item.
+
+Reporting is independent of featured titles and jam administration. Configure a private Support queue with
+the installed instance ID and `title`, `comment` and `collection`. Set `AdministrationSupport__Enabled=true`,
+`AdministrationSupport__Origin`, `AdministrationSupport__ItemKinds__0=title`,
+`AdministrationSupport__ItemKinds__1=comment` and `AdministrationSupport__ItemKinds__2=collection` on the backend.
+Use the private HTTPS origin without a trailing slash. Reference a dedicated Secret from
+`AdministrationSupport__ServiceKey` in `backend.extraEnv`. Keep all Support credentials out of game origins,
+processing Jobs, processor workers and the browser. Leave profile decisions with Accounts.
+
+Freeze legacy writers and drain notices before transferring records. Verify the catalog, sitemap, previews,
+comments, collections, launches, embeds and file access against each restriction. Exercise withdrawal,
+overlapping restrictions, appeals and reinstatement while a separate publisher hold remains active.
 
 ## Exposing the app
 

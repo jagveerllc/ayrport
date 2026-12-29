@@ -30,11 +30,11 @@ limits, and the errors clients see.
 
 | Term | Meaning |
 |---|---|
-| Accounts | The service that knows people, workspaces, members, plans and limits, and has the queue of reports |
+| Accounts | The service that knows people, workspaces, members, plans and limits, and runs the default report queue |
 | Workspace | Owns games. **Personal** (one person) or **Team** (members with roles) |
 | Publishing right | Whether a workspace may publish now, until when, and within which limits. Its plan at Accounts decides |
 | Editor | A member who may change and publish the workspace's games: Owner, Admin or Member |
-| Moderator | A person who decides on reports in Accounts. With delegation off, `Operator:Subjects` lets them open and play hidden titles here |
+| Moderator | A person who decides on reports in the configured queue. With delegation off, `Operator:Subjects` lets them open and play hidden titles here |
 | [Operator](#operators) | A person named in `Operator:Subjects`, who looks after this Ayrport |
 | Release | One validated upload of a game, immutable and identified by its SHA-256 |
 
@@ -204,10 +204,13 @@ Visitors have **General** and **Feed and playback**. Below the workspace's name:
 
 ## Report a bug
 
-**Report a bug** in the account menu writes to the people who run this instance. Say what went wrong. A screenshot of
-the page and the browser's logs come with it unless you leave them out, and you see both before you send them. An answer
-comes to your email address. What a game or story shows stays blank in the picture, because the app can't read it. If
-the menu doesn't have it, this instance takes reports in another way.
+Choose **Report a bug** in the account menu and say what went wrong. Leave out passwords and private data.
+On an installation with [Support](self-hosting.md#operator-cutover), the report includes your description,
+account identifier and app version. The app skips screenshots and browser logs. Check Support for replies.
+
+On the default Accounts route, review the screenshot and browser logs before sending. You can leave either
+out. Replies go to your email address. Games and stories stay blank in the picture because the app cannot read them.
+If the menu has no reporting option, use the installation's support contact.
 
 ## Sharing with people
 
@@ -383,9 +386,11 @@ something for everybody else under a limit of 5 GB or more. An autoscaler's new 
 ## Moderation
 
 People report titles, comments and collections with **Report** beside each one, signed in. Someone without an account can
-send a copyright notice from there by email, to the address in the `support` link (`mailto:`). Ayrport sends a copy of
-what they see to Accounts, where every app's reports wait in one queue. Moderators decide there, and Ayrport reads
-their decisions every 30 seconds. Accounts can also hide something by itself once several people have reported it.
+send a copyright notice from there by email, to the address in the `support` link (`mailto:`). Accounts handles reports by default.
+
+On installations using [Support](self-hosting.md#operator-cutover), the private queue receives your category,
+reason and a reference to the work. Ayrport checks for decisions every five seconds. Three separate ordinary
+reports can temporarily hide an item until review. A separate restriction can keep it hidden after an appeal.
 
 - **A hidden title** is gone from every page, list, search and Explore, with its gamelets and excerpts. New launches,
   ticket redemptions and further file requests of open sessions are refused. Its workspace can't change its details,
@@ -396,12 +401,11 @@ their decisions every 30 seconds. Accounts can also hide something by itself onc
   public (403 `profile-hidden`). A person's comments, collections and board entries go too. Titles shared with named
   people or a team stay playable for them.
 
-The author still sees the item, marked **Hidden by a moderator**, with a link to the decision in the account center,
-where they can appeal. Studio says the same of a hidden person or Team. Showing it again puts it back exactly as it was: a title that was published is live again.
+The author can check the decision and appeal in the account center or the configured Support portal.
+When all restrictions are cleared, work that is still published and eligible can appear again.
 
-To hide a title that nobody has reported, a moderator presses **Report** on its page. That opens its case in Accounts,
-and the moderator decides it there. Nobody can report their own work (400 `own-content`), and one person can send 20
-reports a day over all apps (429 `too-many-reports`).
+Nobody can report their own work (400 `own-content`). The ordinary report limit is 20 per day.
+On the Support route separate copyright submissions are exempt. A reviewer must be independent of the case.
 
 Report an excerpt or a gamelet as its title, and name the part in the reason. A title whose content label or notes are
 wrong is reported the same way. Mature content stays out of public samples, and material that needs a verified age stays
