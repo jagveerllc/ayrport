@@ -421,6 +421,11 @@ offline.
 
 It gives them nothing else: no private titles, and nobody's studio.
 
+An installation can [delegate the first page](configuration.md#delegating-featured-titles) to Administration.
+Then the buttons disappear for everyone here. People in `Administration:Subjects` with a grant in Administration
+can choose or remove titles there, with a reason. This permission alone gives no access to hidden titles or game jams.
+The two other operator permissions stay with `Operator:Subjects`.
+
 ## Problems
 
 Errors are RFC 9457 problems (`application/problem+json`) whose stable code is both

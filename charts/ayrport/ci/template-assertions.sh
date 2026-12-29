@@ -8,6 +8,23 @@ published=$(render "${publishing[@]}")
 backend=$(doc Deployment t-ayrport-backend <<<"$published")
 worker=$(doc Deployment t-ayrport-processing-worker <<<"$published")
 
+echo "# Private administration"
+
+expect_lacks "selection stays local by default" "$published" Administration__ administration-signing-key
+delegated=(--set config.administration.enabled=true)
+expect_refused "delegation needs operators" "config.administration.subjects" "${delegated[@]}"
+delegated+=(--set 'config.administration.subjects={curator}')
+expect_refused "delegation needs a signing key" "config.administration.existingSecret" "${delegated[@]}"
+delegated+=(--set config.administration.existingSecret=operator-key)
+selection=$(rendered "${publishing[@]}" "${delegated[@]}")
+expect_has "only the API receives the key" "$(doc Deployment t-ayrport-backend <<<"$selection")" \
+  'name: Administration__Enabled' 'name: Administration__Subjects__0' 'name: Administration__SigningKey' \
+  'name: operator-key' 'key: administration-signing-key'
+expect_lacks "no worker receives the key" "$(doc Deployment t-ayrport-processing-worker <<<"$selection")" Administration__ administration-signing-key
+expect_lacks "the private paths have no public route" "$selection" /internal/administration
+expect_refused "extra settings cannot override delegation" "set it in config.administration" --set config.extraAppSettings.Administration.Enabled=true
+expect_refused "extra environment cannot override delegation" "set it in config.administration" --set 'backend.extraEnv[0].name=Administration__Enabled' --set-string 'backend.extraEnv[0].value=true'
+
 echo "# Kinds, labels and what is sold"
 
 expect_has "there are games and stories" "$api" "name: Catalog__EnabledKinds__0" "name: Catalog__EnabledKinds__1"

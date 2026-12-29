@@ -379,6 +379,29 @@
             }
           }
         },
+        "administration": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["enabled", "subjects", "existingSecret"],
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "subjects": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256,
+                "pattern": "^\\S(.*\\S)?$"
+              }
+            },
+            "existingSecret": {
+              "type": "string",
+              "maxLength": 253,
+              "pattern": "^$|^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$"
+            }
+          }
+        },
         "extraAppSettings": {
           "type": "object",
           "description": "Rendered to /app/config/appsettings.extra.json"

@@ -49,6 +49,7 @@ public sealed class WorkspaceErasurePostgresTests
         ["NotificationStates"] = "when a person last looked, by subject",
         ["NotificationReads"] = "what a person opened, by subject, and it says nothing of what it was",
         ["Jams"] = "run by operators, for every workspace",
+        ["FeatureReceipts"] = "idempotency evidence for an operator request, without a workspace or title reference",
         ["SavedCollections"] = "which collections a person saved, by subject",
     };
 

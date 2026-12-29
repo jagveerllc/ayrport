@@ -1,0 +1,161 @@
+using System.Data;
+using System.Security.Cryptography;
+using System.Text.Json;
+using Ayrport.Application.Common;
+using Ayrport.Application.Media;
+using Ayrport.Application.Publishing;
+using Ayrport.Domain.Access;
+using FluentValidation;
+using Jagveer.Platform.Contracts;
+using Jagveer.Platform.Runtime;
+using MediatR;
+
+namespace Ayrport.Application.Access;
+
+/// <summary>Only live metadata is eligible for a selection. An existing selection can always be withdrawn.</summary>
+public sealed record SelectionCandidate(GameSnapshot Game, string Title, string Kind, StoryMetadata? Story,
+    string Suitability, bool Featured, string Revision);
+
+public sealed record SelectionReceipt(string Fingerprint, string Revision);
+
+public interface ITitleSelections
+{
+    Task<IReadOnlyList<SelectionCandidate>> ListAsync(Guid? after, string query, int take, CancellationToken ct);
+
+    /// <summary>Serializes retries across replicas, including concurrent retries before the original commits.</summary>
+    Task<SelectionReceipt?> LockRequestAsync(Guid requestId, CancellationToken ct);
+    Task<SelectionCandidate?> LockTitleAsync(Guid id, CancellationToken ct);
+    Task<string> ApplyAsync(Guid id, bool featured, Guid requestId, string fingerprint, CancellationToken ct);
+}
+
+/// <summary>
+/// Use the catalog's access and publication rules for both the list and the final decision, even when an operator
+/// can separately review hidden titles. Check the live gallery in the same way as direct selection.
+/// </summary>
+public sealed class SelectionEligibility(InstanceConfiguration instance, IWorkspaceEntitlements rights, IMakers makers,
+    IGameMediaRepository media, CatalogOptions catalog, StoryOptions stories, TimeProvider clock)
+{
+    public async Task<IReadOnlyDictionary<Guid, string>> EligibleAsync(
+        IReadOnlyList<SelectionCandidate> candidates, string subject, CancellationToken ct)
+    {
+        var found = new Dictionary<Guid, string>();
+        if (!instance.Enabled("discovery") || !instance.Enabled("delivery")) return found;
+        var published = candidates.Where(c =>
+            c.Game is { Audience: GameAudience.Public, IsPublished: true, IsHidden: false, HasValidatedRelease: true } &&
+            c.Suitability == ContentRating.General && catalog.Discoverable(c.Kind, stories) &&
+            (c.Kind == PublicationKinds.Game || c.Kind == PublicationKinds.Story && c.Story?.IsValid() == true)).ToList();
+        if (published.Count == 0) return found;
+        var workspaces = published.Select(c => c.Game.WorkspaceId).Distinct().ToArray();
+        var state = await rights.GetManyAsync(workspaces, ct);
+        var seen = await makers.FindAsync(workspaces, subject, ct);
+        var pictures = await media.ListLiveAsync(published.Select(c => c.Game.Id).ToArray(), ct);
+        foreach (var candidate in published)
+        {
+            var game = candidate.Game;
+            if (seen.GetValueOrDefault(game.WorkspaceId) is not { ForEveryone: true } maker ||
+                GameAccess.CanPlay(game, state.GetValueOrDefault(game.WorkspaceId),
+                    new PlayerContext(subject, null, null, SeesMaker: true), clock.GetUtcNow()) != AccessDecision.Allowed ||
+                !HasPicture(pictures[game.Id])) continue;
+            found[game.Id] = maker.Profile.Name ?? "@" + maker.Profile.Handle;
+        }
+        return found;
+    }
+
+    internal static bool HasPicture(IReadOnlyList<GameMediaItem> pictures) =>
+        GameMediaViews.Game(pictures, (_, _) => "", isPublic: true).Gallery.Count > 0;
+}
+
+public sealed record SelectionItem(Guid Id, string Revision, IReadOnlyDictionary<string, string> Values, string[] Actions);
+
+public sealed record ListSelectionsQuery(string Subject, string? Query, string? Cursor) : IRequest<ListPage<SelectionItem>?>;
+
+public sealed class ListSelectionsQueryValidator : AbstractValidator<ListSelectionsQuery>
+{
+    public ListSelectionsQueryValidator()
+    {
+        RuleFor(x => x.Query).MaximumLength(100).Must(q => q == null || !q.Any(char.IsControl));
+        RuleFor(x => x.Cursor).Must(c => c == null || c.Length == 32 && Guid.TryParseExact(c, "N", out _));
+    }
+}
+
+public sealed class ListSelectionsQueryHandler(AdministrationAccess administration, ITitleSelections store,
+    SelectionEligibility eligibility) : IRequestHandler<ListSelectionsQuery, ListPage<SelectionItem>?>
+{
+    private const int PageSize = 25;
+
+    public async Task<ListPage<SelectionItem>?> Handle(ListSelectionsQuery request, CancellationToken cancellationToken)
+    {
+        if (!await administration.AdmitsAsync(request.Subject, cancellationToken)) return null;
+        var query = request.Query?.Trim() ?? "";
+        Guid? after = request.Cursor is { } cursor ? Guid.ParseExact(cursor, "N") : null;
+        var items = new List<SelectionItem>();
+        // Bound the work even when many publishers are offline. Resume after the last examined row.
+        for (var batch = 0; batch < 4; batch++)
+        {
+            var candidates = await store.ListAsync(after, query, PageSize + 1, cancellationToken);
+            var page = candidates.Take(PageSize).ToList();
+            var eligible = await eligibility.EligibleAsync(page, request.Subject, cancellationToken);
+            foreach (var row in page)
+            {
+                after = row.Game.Id;
+                var available = eligible.TryGetValue(row.Game.Id, out var maker);
+                if (!available && (!row.Featured || query.Length > 0)) continue;
+                items.Add(new(row.Game.Id, row.Revision, new Dictionary<string, string>
+                {
+                    ["title"] = available ? row.Title : "Unavailable title",
+                    ["maker"] = maker ?? "",
+                    ["status"] = row.Featured ? "Featured" : "Available"
+                }, [row.Featured ? "unfeature" : "feature"]));
+                if (items.Count == PageSize)
+                    return new(items, row == candidates[^1] ? null : after.Value.ToString("N"));
+            }
+            if (candidates.Count <= PageSize) return new(items, null);
+        }
+        return new(items, after?.ToString("N"));
+    }
+}
+
+public enum SelectionOutcome { Applied, NotFound, Stale, RequestConflict, NotFeaturable }
+
+public sealed record SelectionResult(SelectionOutcome Outcome, string? Revision = null);
+
+public sealed record SelectTitleCommand(string Subject, Guid ItemId, string Revision, bool Featured, string Reason,
+    Guid RequestId) : IRequest<SelectionResult>;
+
+public sealed class SelectTitleCommandValidator : AbstractValidator<SelectTitleCommand>
+{
+    public SelectTitleCommandValidator()
+    {
+        RuleFor(x => x.RequestId).NotEmpty();
+        RuleFor(x => x.ItemId).NotEmpty();
+        RuleFor(x => x.Revision).NotEmpty().Matches("^[a-zA-Z0-9_-]{1,128}\\z");
+        RuleFor(x => x.Reason).Must(x => PlainText.Fits(x, 500, required: true))
+            .WithMessage("Give a reason of up to 500 characters.");
+    }
+}
+
+public sealed class SelectTitleCommandHandler(AdministrationAccess administration, ITitleSelections store,
+    SelectionEligibility eligibility, IUnitOfWork work) : IRequestHandler<SelectTitleCommand, SelectionResult>
+{
+    public async Task<SelectionResult> Handle(SelectTitleCommand request, CancellationToken cancellationToken)
+    {
+        if (!await administration.AdmitsAsync(request.Subject, cancellationToken)) return new(SelectionOutcome.NotFound);
+        var fingerprint = Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(request)));
+        await using var transaction = await work.BeginAsync(IsolationLevel.ReadCommitted, cancellationToken);
+        if (await store.LockRequestAsync(request.RequestId, cancellationToken) is { } receipt)
+            return receipt.Fingerprint == fingerprint
+                ? new(SelectionOutcome.Applied, receipt.Revision) : new(SelectionOutcome.RequestConflict);
+
+        var title = await store.LockTitleAsync(request.ItemId, cancellationToken);
+        if (title is null) return new(SelectionOutcome.NotFound);
+        if (title.Revision != request.Revision || title.Featured == request.Featured)
+            return new(SelectionOutcome.Stale);
+        if (request.Featured && !(await eligibility.EligibleAsync([title], request.Subject, cancellationToken))
+                .ContainsKey(request.ItemId))
+            return new(SelectionOutcome.NotFeaturable);
+        var revision = await store.ApplyAsync(request.ItemId, request.Featured, request.RequestId, fingerprint, cancellationToken);
+        await work.SaveAsync(SaveConflict.None, cancellationToken);
+        await transaction.CommitAsync(SaveConflict.None, cancellationToken);
+        return new(SelectionOutcome.Applied, revision);
+    }
+}

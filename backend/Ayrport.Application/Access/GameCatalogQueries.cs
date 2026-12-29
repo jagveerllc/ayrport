@@ -68,7 +68,8 @@ public sealed record GetGameDetailsQuery(string? Subject, Guid GameId, bool Prev
     : IRequest<GameDetailsResult>;
 
 public sealed class GetGameDetailsQueryHandler(GameReadService access, IGameMediaRepository media, IGameLikes likes,
-    IGameRepository games, IFeaturedTitles featured, OperatorOptions operators, TimeProvider clock)
+    IGameRepository games, IFeaturedTitles featured, OperatorOptions operators, TimeProvider clock,
+    AdministrationOptions administration)
     : IRequestHandler<GetGameDetailsQuery, GameDetailsResult>
 {
     public async Task<GameDetailsResult> Handle(GetGameDetailsQuery request, CancellationToken cancellationToken)
@@ -98,7 +99,7 @@ public sealed class GetGameDetailsQueryHandler(GameReadService access, IGameMedi
             isPublic), counts.GetValueOrDefault(request.GameId), page: true, liked: liked, release: release) with
         {
             PlayReturnsAt = await access.PlayReturnsAtAsync(read.Entitlement, request.Subject, cancellationToken),
-            Featured = !request.Preview && operators.IsOperator(request.Subject)
+            Featured = !administration.Enabled && !request.Preview && operators.IsOperator(request.Subject)
                 ? await featured.HasAsync(request.GameId, cancellationToken) : null
         });
     }

@@ -1,0 +1,67 @@
+using System.Security.Cryptography;
+using System.Text;
+using Ayrport.Application.Access;
+using Ayrport.Application.Publishing;
+using Ayrport.Domain.Access;
+using Microsoft.EntityFrameworkCore;
+
+namespace Ayrport.Infrastructure.Database;
+
+public sealed class TitleSelections(AyrportDbContext db, TimeProvider clock) : ITitleSelections
+{
+    public async Task<IReadOnlyList<SelectionCandidate>> ListAsync(Guid? after, string query, int take, CancellationToken ct)
+    {
+        var rows = Candidates(db.Games, includeWithdrawals: query.Length == 0);
+        if (after is { } id) rows = rows.Where(g => g.Id.CompareTo(id) > 0);
+        if (query.Length > 0)
+        {
+            var pattern = "%" + query.Replace("!", "!!").Replace("%", "!%").Replace("_", "!_") + "%";
+            rows = rows.Where(g => EF.Functions.ILike(g.LiveTitle, pattern, "!"));
+        }
+        return await Project(rows.OrderBy(g => g.Id).Take(take)).ToListAsync(ct);
+    }
+
+    public async Task<SelectionReceipt?> LockRequestAsync(Guid requestId, CancellationToken ct)
+    {
+        var key = $"ayrport:feature:{requestId:N}";
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))", ct);
+        return await db.FeatureReceipts.AsNoTracking().Where(x => x.RequestId == requestId)
+            .Select(x => new SelectionReceipt(x.Fingerprint, x.Revision)).SingleOrDefaultAsync(ct);
+    }
+
+    public Task<SelectionCandidate?> LockTitleAsync(Guid id, CancellationToken ct)
+    {
+        var locked = db.Games.FromSqlInterpolated($"SELECT *, xmin FROM \"Games\" WHERE \"Id\" = {id} FOR NO KEY UPDATE");
+        return Project(Candidates(locked, includeWithdrawals: true)).SingleOrDefaultAsync(ct);
+    }
+
+    // Do not let guessing a private ID make its existence visible through a revision conflict.
+    private static IQueryable<GameRecord> Candidates(IQueryable<GameRecord> games, bool includeWithdrawals) =>
+        games.AsNoTracking().Where(g => g.RetiredAt == null && (includeWithdrawals && g.IsFeatured ||
+            g.IsPublished && g.HiddenAt == null && g.Audience == GameAudience.Public &&
+            (g.Kind == PublicationKinds.Game || g.Kind == PublicationKinds.Story) &&
+            g.LiveSuitability == ContentRating.General));
+
+    public async Task<string> ApplyAsync(Guid id, bool featured, Guid requestId, string fingerprint, CancellationToken ct)
+    {
+        var game = db.Games.Where(g => g.Id == id);
+        await game.ExecuteUpdateAsync(set => set.SetProperty(g => g.IsFeatured, featured), ct);
+        var revision = Revision(id, await game.Select(g => EF.Property<uint>(g, "xmin")).SingleAsync(ct));
+        db.FeatureReceipts.Add(new FeatureReceipt
+        {
+            RequestId = requestId, Fingerprint = fingerprint, Revision = revision, AppliedAt = clock.GetUtcNow()
+        });
+        return revision;
+    }
+
+    private IQueryable<SelectionCandidate> Project(IQueryable<GameRecord> games) =>
+        games.Select(g => new SelectionCandidate(
+            new GameSnapshot(g.Id, g.WorkspaceId, g.Audience, g.IsPublished,
+                g.ActiveReleaseId != null && db.GameReleases.Any(r =>
+                    r.Id == g.ActiveReleaseId && r.GameId == g.Id && r.IsValidated), g.HiddenAt != null, g.FirstPublishedAt != null),
+            g.LiveTitle, g.Kind, g.LiveStory, g.LiveSuitability, g.IsFeatured, Revision(g.Id, EF.Property<uint>(g, "xmin"))));
+
+    // Bind the existing PostgreSQL concurrency token to this title. A feature/unfeature cycle invalidates old views.
+    private static string Revision(Guid id, uint version) =>
+        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(FormattableString.Invariant($"{id:N}:{version}"))));
+}

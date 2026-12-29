@@ -94,6 +94,7 @@ try
     {
         app.UseWebSockets();
         app.UseCors();
+        app.UseAdministration(instance.Instance.Id);
         app.UseAccounts();
         app.UseAgentGrants();
         // Features:publicAccess=false: only people Accounts admits to this instance browse it.

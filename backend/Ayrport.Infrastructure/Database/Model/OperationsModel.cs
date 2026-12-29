@@ -11,6 +11,14 @@ internal static class OperationsModel
     {
         model.AddAccountTables();
         model.AddProfileTables();
+        model.Entity<FeatureReceipt>(b =>
+        {
+            b.ToTable("FeatureReceipts");
+            b.HasKey(x => x.RequestId);
+            b.Property(x => x.RequestId).ValueGeneratedNever();
+            b.Property(x => x.Fingerprint).HasMaxLength(64).IsRequired();
+            b.Property(x => x.Revision).HasMaxLength(64).IsRequired();
+        });
         model.Entity<RetentionPolicyRecord>(b =>
         {
             b.ToTable("RetentionPolicies");

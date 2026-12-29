@@ -7,6 +7,11 @@
 {{- $root := .root }}
 {{- $v := $root.Values }}
 {{- $worker := eq .role "worker" }}
+{{- if and (not $worker) $v.config.administration.enabled }}
+{{- include "ayrport.setting" (dict "name" "Administration" "value" (omit $v.config.administration "existingSecret")) }}
+- name: Administration__SigningKey
+  {{- include "ayrport.secretKeyRef" (dict "name" $v.config.administration.existingSecret "key" "administration-signing-key" "optional" false) | nindent 2 }}
+{{- end }}
 {{- /* A retention period that isn't set keeps everything. */}}
 {{- range $section := list "stories" "catalog" "assistants" "operator" "storage" "retention" }}
 {{- include "ayrport.setting" (dict "name" (title $section) "value" (omit (index $v.config $section) "labels")) }}

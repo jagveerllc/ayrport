@@ -306,7 +306,8 @@ public sealed class GameHandlersTests
         media.Ready[draft.Id] = [Image(draft.Id, GameMediaKind.Logo, 0)];
         var handler = new GetGameDetailsQueryHandler(
             new GameReadService(games, grants, entitlements, memberships, new FakeMakers(), new FixedClock(Now)), media,
-            new FakeGameLikes(), games, new NothingFeatured(), new OperatorOptions(), new FixedClock(Now));
+            new FakeGameLikes(), games, new NothingFeatured(), new OperatorOptions(), new FixedClock(Now),
+            new AdministrationOptions());
         games.Releases[open.Id] = new GameReleaseNotes("1.2", "Faster.\nFewer bugs.");
 
         var friend = await handler.Handle(new GetGameDetailsQuery("friend", shared.Id, false), CancellationToken.None);
@@ -335,7 +336,8 @@ public sealed class GameHandlersTests
             Limits: new Dictionary<string, int?> { ["monthly_delivery_mb"] = 0 }));
         var handler = new GetGameDetailsQueryHandler(new GameReadService(new FakeGames().With(open), new FakeGrants(),
             entitlements, new FakeMemberships(), new FakeMakers(), new FixedClock(Now), new NoDownloads()), new FakeReadyMedia(),
-            new FakeGameLikes(), new FakeGames(), new NothingFeatured(), new OperatorOptions(), new FixedClock(Now));
+            new FakeGameLikes(), new FakeGames(), new NothingFeatured(), new OperatorOptions(), new FixedClock(Now),
+            new AdministrationOptions());
 
         var read = await handler.Handle(new GetGameDetailsQuery(null, open.Id, false), CancellationToken.None);
 

@@ -206,6 +206,29 @@ namespace Ayrport.Infrastructure.Migrations
                     b.ToTable("Exhibitions", (string)null);
                 });
 
+            modelBuilder.Entity("Ayrport.Infrastructure.Database.FeatureReceipt", b =>
+                {
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("AppliedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Fingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Revision")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("RequestId");
+
+                    b.ToTable("FeatureReceipts", (string)null);
+                });
+
             modelBuilder.Entity("Ayrport.Infrastructure.Database.GameAchievementUnlockRecord", b =>
                 {
                     b.Property<Guid>("GameId")

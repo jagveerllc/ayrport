@@ -11,5 +11,6 @@
     "monthly_delivery_mb",
     "members"
   ],
-  "meters": []
+  "meters": [],
+  "servingFeature": "publish_games"
 }

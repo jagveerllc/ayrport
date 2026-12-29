@@ -37,8 +37,8 @@ Common tasks: [make requests with an API key](#api-keys) · [find a route](#api-
 ## Authorization and isolation invariants
 
 - Anonymous play is limited to published public and unlisted games. Only current workspace editors can
-  preview a validated release. `Operator:Subjects` opens hidden titles, never a private preview, and chooses the
-  titles of [the first page](#the-first-page).
+  preview a validated release. `Operator:Subjects` opens hidden titles, never a private preview, and by default
+  chooses the titles of [the first page](#the-first-page).
 - A moderator's decision to hide a title and a lost publishing right override every audience. `PaidThrough == now`
   is expired. An answer from Accounts is never cached as a lasting grant, and restoring a
   publishing right never republishes games by itself. The one bounded reuse of a check is a live
@@ -288,7 +288,7 @@ counts. The titles of a [deleted workspace](workspaces.md#a-deleted-workspace) d
 | `GET /api/games/{gameId}` | Authorized details with the ready `media`, `labels`, [page details](#game-page-details), `plays` and `likes` as players see them ([live details](#live-details)). Use `?preview=true` for an editor preview |
 | `GET /api/workspaces/{workspaceId}/team-works` | Everything published to this Team, for its members, Viewers included: games, stories, poems, graphics and music. The cards, filters, orders and paging of [`GET /api/works`](catalog.md), without `maker` and `following`. Titles with mature themes come with their notice. 404 for anyone else and for an unknown workspace. Never cached |
 | `GET /api/games/{gameId}/similar` | "More like this", with the access of `GET /api/games/{gameId}`: up to 6 other catalog games sharing one of its [labels](labels.md) of the first type that it has, popular this week first, as catalog cards (`[]` for a game without labels) |
-| `PUT\|DELETE /api/games/{gameId}/featured` | An operator chooses a game or story [for the first page](#the-first-page), or takes it out (204, both idempotent; 404 for anyone else, 409 `not-featurable`) |
+| `PUT\|DELETE /api/games/{gameId}/featured` | When selection is local, an operator chooses a game or story [for the first page](#the-first-page), or takes it out (204, both idempotent, 404 for other people, 409 `not-featurable`) |
 | `PUT\|DELETE /api/games/{gameId}/like` | A signed-in player likes the game or takes the like back (both idempotent), with the access of `GET /api/games/{gameId}` (404 otherwise, 401 `sign-in-required` signed out; 30 a minute): `{liked, likes}` |
 | `GET /api/games/{gameId}/scores` | The game's published scoreboards for its page, with the access of `GET /api/games/{gameId}`: `[{board, title, order, format, decimals, players, topScore, myScore, myRank, top: [{rank, player, score, mine}]}]` by board name, boards with published scores only; `topScore` is the best by the board's order, `top` its ten best with the `player` as a [profile](#people) (null: [anonymous](#player-names); never player ids), with the caller's own best and rank (ties share a rank; null when they have no score or aren't signed in) and `mine` on their own entry; never preview scores ([below](#scoreboards)) |
 | `GET /api/games/{gameId}/achievements` | The game's achievements for its page, with the access of `GET /api/games/{gameId}`: unlock rates among recent players and the caller's own unlocks; hidden ones only once unlocked ([below](#achievements)) |
@@ -416,6 +416,28 @@ An [operator](workspaces.md#operators) chooses titles with `PUT /api/games/{game
 a public game or story with a picture, without mature themes and not hidden, can be chosen (409 `not-featurable`).
 `GET /api/games?featured=true` and `GET /api/stories?featured=true` list the chosen ones that the catalog would show
 anyway. A title's own page has `featured`, `true` or `false`, for operators; it is null for everyone else.
+
+With [delegation enabled](configuration.md#delegating-featured-titles) both write routes disappear and `featured` is
+null for everyone. The public catalog still filters the selection on every read. Only the private service uses
+`/internal/administration/v1`. Each request requires a 45-second HS256 token from Administration for this instance,
+operator and capability. Every list and action token also binds the SHA-256 of the exact manifest bytes in
+`manifest_sha256` as lowercase hexadecimal. Private installations recheck admission on each call, including retries.
+An Accounts bearer token or API key cannot substitute. Requests from browsers are refused.
+
+Use `iss` and `azp` of `administration`, `instance` equal to the configured ID, `aud` of `administration:<instance>`,
+the operator's `sub`, a fresh UUID for `jti`, equal `iat` and `nbf`, and `exp` exactly 45 seconds later. The
+`capability` is one of `manifest`, `titles.read`, `titles.feature` or `titles.unfeature`. For actions add the lowercase
+UUID in `request_id` and a lowercase hexadecimal digest in `body_sha256`.
+
+| Private path under that prefix | Operation |
+|---|---|
+| `GET /manifest` | Returns version 1 and the reviewed `titles` columns and actions. The compact bytes for instance ID `ayrport` are in `backend/Ayrport.Tests/Api/Fixtures/administration-manifest.json` |
+| `GET /resources/titles` | Returns up to 25 items with the current revision and permitted action. Search live titles with `q` (100 characters). Continue with `cursor` until `nextCursor` is null. Without a search, a selection no longer visible appears without its name or creator so it can be withdrawn |
+| `POST /resources/titles/actions/feature` or `unfeature` | Send `itemId`, `revision`, `reason` (1–500 characters) and a UUID `requestId`. The token binds the ID and SHA-256 of the exact body. An identical retry returns the original receipt even after a later change |
+
+A refused delegation returns 403 `administration-denied`. A changed title returns 409 `stale-revision`, and a reused
+request ID with different inputs returns 409 `request-conflict`. Refresh before choosing again. Ayrport stores the request
+ID, a fingerprint, the resulting revision and time with the change. Administration keeps the reason and operator audit.
 
 ### Game jams
 

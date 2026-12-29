@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- An installation can [delegate featured games and stories to Administration](docs/configuration.md#delegating-featured-titles).
+  Turning it on disables local editing while preserving existing selections. It is off by default.
+
 ## 0.50.0 (2026-12-29)
 
 - **Search engines can read a listed title's page.** It has the title, description, cover, controls and screenshots before the app starts,

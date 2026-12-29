@@ -65,7 +65,10 @@ setting.
 | `Catalog:Labels:<kind>` | none | `config.catalog.labels` | What sorts the titles of a kind: its types of label and their values ([Labels](labels.md)). A list, so it belongs in `appsettings.extra.json`, where the chart puts it |
 | `Features:<name>` | `true` | `config.features.*` | Set one to `false` to turn a part off (below) |
 | `Commerce:Resources:<title ID>` | | `config.commerce.resources` | A title that needs a purchase, and the name of its resource in Accounts ([paid titles and passes](customize.md#paid-titles-and-passes)) |
-| `Operator:Subjects` | none | `config.operator.subjects` | People who choose the titles on the [first page](workspaces.md#operators), run game jams, and can still open and play a title that a moderator has hidden, by their `sub` in Accounts. [Moderating](workspaces.md#moderation) itself happens in Accounts |
+| `Operator:Subjects` | none | `config.operator.subjects` | People who run game jams, can review hidden titles and, by default, choose the titles on the [first page](workspaces.md#operators), by their `sub` in Accounts |
+| `Administration:Enabled` | `false` | `config.administration.enabled` | Move selection of featured games and stories to [Administration](#delegating-featured-titles) |
+| `Administration:Subjects` | none | `config.administration.subjects` | Exact Accounts subject IDs allowed to choose titles through Administration |
+| `Administration:SigningKey` | none | `config.administration.existingSecret` | Name of a Kubernetes Secret containing the key `administration-signing-key`. Its value is the same base64 text as the per-instance signing key in Administration |
 | `Assistants:FileHosts` | `[oaiusercontent.com]` | `config.assistants.fileHosts` | The hosts, with everything below them, where [chatbots keep the files of a chat](agents.md#files-from-a-chat). Ayrport fetches files that an assistant passes on from there only. The default is ChatGPT's |
 | `Logging:LogLevel:*` | `Information` | `config.extraAppSettings.Logging` | Standard ASP.NET Core logging |
 
@@ -85,6 +88,38 @@ page in all three menu settings. Use `graphics` in new configurations.
 
 A workspace's limits come with its plan in
 Accounts, and Ayrport counts what they limit itself ([workspaces](workspaces.md#limits)).
+
+## Delegating featured titles
+
+By default, [operators](workspaces.md#operators) choose titles in Ayrport. To give that job to a separate group through
+a self-hosted Administration installation, first apply the database migrations. Then configure both services.
+
+1. Use a private connection from Administration to the Ayrport backend. Keep `/internal/` out of public proxies.
+   The chart adds no public route for it. When using a NetworkPolicy, add the Administration backend's namespace
+   and pod selector to `networkPolicy.ingressFrom` and permit the corresponding egress. Protect traffic between services
+   with TLS or an encrypted service mesh.
+2. Generate at least 32 random bytes for this instance alone. Store the base64 text in each service's secret manager.
+   For the Ayrport chart, put that text under `administration-signing-key` in an existing Kubernetes Secret. The chart
+   injects the value into the API only. Keep the value out of Helm values, the browser and source control.
+3. In Administration, register the backend's private origin and the same `Instance:Id` as Ayrport. Review and pin
+   the exact [manifest](contracts.md#the-first-page) bytes for that ID. Compute SHA-256 over the compact UTF-8 file
+   without a final newline. For another instance, replace only the `instanceId` value in the fixture first.
+   Grant only the actions needed on `titles`. On a private installation, operators must also have access to a
+   workspace in that instance.
+4. Set the following chart values with your own Secret name and Accounts subject IDs. Wait for all API replicas to
+   roll over before relying on the new access rules.
+
+```yaml
+config:
+  administration:
+    enabled: true
+    subjects: [your-operator-subject]
+    existingSecret: ayrport-administration
+```
+
+The API refuses to start with delegation enabled and no subjects or an invalid key. An outage in Administration keeps
+the current selections and leaves local editing disabled. To roll back, review `Operator:Subjects` first, then set
+`Administration:Enabled` to `false` and restart every API replica. The original controls return for local operators.
 
 ## Database
 

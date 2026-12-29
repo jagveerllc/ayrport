@@ -27,11 +27,12 @@ public enum FeatureOutcome
 public sealed record FeatureTitleCommand(string? Subject, Guid GameId, bool Featured) : IRequest<FeatureOutcome>;
 
 public sealed class FeatureTitleCommandHandler(GameReadService access, IGameMediaRepository media,
-    IFeaturedTitles titles, OperatorOptions operators) : IRequestHandler<FeatureTitleCommand, FeatureOutcome>
+    IFeaturedTitles titles, OperatorOptions operators, AdministrationOptions administration)
+    : IRequestHandler<FeatureTitleCommand, FeatureOutcome>
 {
     public async Task<FeatureOutcome> Handle(FeatureTitleCommand request, CancellationToken cancellationToken)
     {
-        if (!operators.IsOperator(request.Subject)) return FeatureOutcome.NotFound;
+        if (administration.Enabled || !operators.IsOperator(request.Subject)) return FeatureOutcome.NotFound;
         if (request.Featured)
         {
             var read = await access.ReadNoticeAsync(request.GameId, request.Subject, cancellationToken);
@@ -45,5 +46,5 @@ public sealed class FeatureTitleCommandHandler(GameReadService access, IGameMedi
     }
 
     private async Task<bool> HasPictureAsync(Guid gameId, CancellationToken ct) =>
-        GameMediaViews.Game((await media.ListLiveAsync([gameId], ct))[gameId], (_, _) => "", isPublic: true).Gallery.Count > 0;
+        SelectionEligibility.HasPicture((await media.ListLiveAsync([gameId], ct))[gameId]);
 }

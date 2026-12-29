@@ -38,6 +38,12 @@ public static class ApplicationServiceCollectionExtensions
         services.AddOptions<OperatorOptions>().Bind(configuration.GetSection(OperatorOptions.SectionName)).ValidateOnStart();
         services.AddSingleton<IValidateOptions<OperatorOptions>, OperatorOptionsValidator>();
         services.AddSingleton(provider => provider.GetRequiredService<IOptions<OperatorOptions>>().Value);
+        services.AddOptions<AdministrationOptions>().Bind(configuration.GetSection(AdministrationOptions.SectionName)).ValidateOnStart();
+        services.AddSingleton<IValidateOptions<AdministrationOptions>, AdministrationOptionsValidator>();
+        services.AddSingleton(provider => provider.GetRequiredService<IOptions<AdministrationOptions>>().Value);
+        services.AddScoped<AdministrationAccess>();
+        services.AddScoped<ITitleSelections, TitleSelections>();
+        services.AddScoped<SelectionEligibility>();
         services.AddSingleton(CatalogSettings.Read(configuration));
         services.AddSingleton(StorySettings.Read(configuration));
         services.AddHttpContextAccessor();

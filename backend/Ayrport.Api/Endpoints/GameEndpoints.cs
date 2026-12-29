@@ -98,11 +98,14 @@ public static class GameEndpoints
         app.MapDelete("/api/games/{gameId:guid}/like", (Guid gameId, HttpContext http, IMediator mediator,
             CancellationToken ct) => Like(gameId, false, http, mediator, ct)).LimitLikes();
 
-        // An operator chooses a title for the first page, or takes it out.
-        app.MapPut("/api/games/{gameId:guid}/featured", (Guid gameId, HttpContext http, ISender sender,
-            CancellationToken ct) => Feature(gameId, true, http, sender, ct)).RequireAuthorization();
-        app.MapDelete("/api/games/{gameId:guid}/featured", (Guid gameId, HttpContext http, ISender sender,
-            CancellationToken ct) => Feature(gameId, false, http, sender, ct)).RequireAuthorization();
+        // Cut over both actions as a unit. No direct write path remains while delegated selection is on.
+        if (!app.Services.GetRequiredService<AdministrationOptions>().Enabled)
+        {
+            app.MapPut("/api/games/{gameId:guid}/featured", (Guid gameId, HttpContext http, ISender sender,
+                CancellationToken ct) => Feature(gameId, true, http, sender, ct)).RequireAuthorization();
+            app.MapDelete("/api/games/{gameId:guid}/featured", (Guid gameId, HttpContext http, ISender sender,
+                CancellationToken ct) => Feature(gameId, false, http, sender, ct)).RequireAuthorization();
+        }
 
         app.MapGet("/api/games", async (string? cursor, string? q, string[]? label, string? sort, string? mobile,
             string? controller, bool? includeMature, bool? featured, HttpContext http, IMediator mediator,

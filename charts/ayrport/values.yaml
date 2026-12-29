@@ -168,6 +168,15 @@ config:
   operator:
     subjects: []
 
+  # Delegate featured games and stories to Administration. When enabled, the local
+  # feature controls and write routes disappear. Use a separate, private service
+  # connection and a unique key for this instance. See docs/configuration.md.
+  administration:
+    enabled: false
+    subjects: []
+    # Existing Secret with administration-signing-key (at least 32 random bytes, base64 text).
+    existingSecret: ""
+
   # Free-form settings written to /app/config/appsettings.extra.json and
   # loaded last. Use it for settings that are awkward as environment
   # variables, such as Logging. See docs/configuration.md.
