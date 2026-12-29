@@ -100,8 +100,8 @@ Accounts, and Ayrport counts what they limit itself ([workspaces](workspaces.md#
 
 ## Delegating featured titles
 
-By default, [operators](workspaces.md#operators) choose titles in Ayrport. Administration, a separate service for the people who
-run an installation, can take that job over. It isn't published yet, and Ayrport works without it. First apply the database
+By default, [operators](workspaces.md#operators) choose titles in Ayrport. [Administration](https://github.com/jagveerllc/administration), a separate
+service for the people who run an installation, can take that job over. Ayrport works without it. First apply the database
 migrations. Then configure both services.
 
 Before deploying a new pair of releases, check out the matching `ayrport` and `administration` sources in sibling
