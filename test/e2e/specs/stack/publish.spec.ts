@@ -64,12 +64,11 @@ test('the publisher creates a game, uploads the sample until it is Ready and pre
   await context.close();
 });
 
-test('the creator publishes a validated build directly after choosing a public audience', async ({ browser }) => {
+test('the creator publishes a validated build directly for everyone', async ({ browser }) => {
   const { context, page } = await signIn(browser, 'publisher', { path: `/w/${workspaceSlug}/games/${gameId}` });
-  await page.getByRole('button', { name: 'Choose who can play' }).click();
+  await page.getByRole('button', { name: /Set the price and who can open it/ }).click();
   await expect(page.locator('#audience')).toBeFocused();
-  await page.locator('#audience').selectOption('Public');
-  await page.getByRole('button', { name: 'Save details' }).click();
+  await expect(page.locator('#who')).toHaveValue('Public');
   await expect(page.getByRole('button', { name: 'Publish game' })).toBeEnabled();
   expect((await anonymous.details(gameId)).status).toBe(404);
   await page.getByRole('button', { name: 'Publish game' }).click();

@@ -61,6 +61,7 @@ public static class ApplicationServiceCollectionExtensions
         services.AddSingleton(provider => provider.GetRequiredService<IOptions<CreatorSalesOptions>>().Value);
         services.AddScoped<ITitleBindings, TitleBindings>();
         services.AddScoped<CreatorMarket>();
+        services.AddScoped<TitleSales>();
         services.AddScoped<IGameRepository, GameRepository>();
         services.AddScoped<IGameletStudio, GameletStudioStore>();
         services.AddScoped<IExploreSelector, ShuffledExploreSelector>();

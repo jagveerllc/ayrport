@@ -29,17 +29,21 @@ public interface ITitleBindings
     Task WithdrawDisabledAsync(string product, bool unavailable, CancellationToken ct);
     Task<bool> WaitingAsync(Guid id, CancellationToken ct);
     Task<IReadOnlyDictionary<Guid, TitleBinding>> FindAsync(Guid[] ids, CancellationToken ct);
-    Task<bool> BindAsync(IEditableGame title, string product, bool sale, CancellationToken ct);
     Task<string?> SampleIssueAsync(Guid id, Guid release, string kind, bool live, CancellationToken ct);
 }
 
 public sealed record CreatorPolicy(int BasisPoints, long MinimumCents, long MaximumCents, long PayoutCents,
     int HoldDays, int RefundDays, int Revision);
 
-/// <param name="Shared">Another owner of the workspace sells it. Whoever asks can pause it and submit an update at the same price.</param>
+/// <param name="State">new, pending, active, paused, rejected or suspended.</param>
+/// <param name="Version">The release that the state is about. It can be another than the active one while a new release is reviewed.</param>
+/// <param name="SampleIssue">What the creator has to change before it can be sold.</param>
+/// <param name="Seller">What the seller still has to do in Accounts: apply, review, attention, payouts, or ready.</param>
+/// <param name="Shared">Another owner of the workspace sells it. Whoever asks can pause it and offer it at the same price.</param>
+/// <param name="Approved">The release that a review last approved. People may have bought it.</param>
 public sealed record CreatorListing(string Id, string Product, string Resource, string Kind, string State, string Label,
-    long Amount, string Currency, long Revision, string Version, string? Reason, long Fee, CreatorPolicy Policy, string? SampleIssue = null, bool SaleBound = false, string? PublishIssue = null,
-    bool Shared = false);
+    long Amount, string Currency, long Revision, string Version, string? Reason, long Fee, CreatorPolicy Policy, string? SampleIssue = null,
+    string? Seller = null, bool Shared = false, string? Approved = null);
 
 public sealed record TitlePrice(PartForSale? Purchase, PartForSale? Tip)
 {
@@ -198,19 +202,24 @@ public sealed class CreatorMarket(ITitleBindings bindings, AccountsTransport acc
     private static bool ValidId(string? id) => id?.StartsWith("listing-", StringComparison.Ordinal) == true &&
         Guid.TryParseExact(id.AsSpan(8), "N", out _);
 
-    public async Task<CreatorListing> SendAsync(IEditableGame title, string subject, string kind, string? action,
-        long? amount, long revision, CancellationToken ct, Guid? replacement = null, int? policyRevision = null)
+    /// <param name="action">offer, price or pause, on what <paramref name="status"/> says; null to ask for that.</param>
+    public async Task<CreatorListing> SendAsync(IEditableGame title, string subject, string? action, CreatorListing? status,
+        CancellationToken ct, Guid? replacement = null)
     {
         var resource = TitleBinding.Resource(title.Id);
         var product = app.Id;
+        var kind = title.CreatorSale ? "sale" : "tip";
         var workspaceId = title.WorkspaceId;
-        var version = replacement ?? title.ActiveReleaseId;
+        // A draft can ask for the limits of a price before it has a release.
+        var version = (replacement ?? title.ActiveReleaseId)?.ToString() ?? "none";
+        var rating = PublicationKinds.IsNative(title.Kind) ? null : title.Rating.Suitability;
         var answer = action is null
             ? await accounts.SendAsync<CreatorListing>(HttpMethod.Post, "v1/commerce/listings/status",
                 new { product, resource, kind, accountSub = subject, workspaceId, version }, ct)
             : await accounts.SendAsync<CreatorListing>(HttpMethod.Post, "v1/commerce/listings",
                 new { product, resource, kind, accountSub = subject, workspaceId, label = title.Title,
-                    artifactType = title.Kind, version, amount = amount ?? 0, revision, policyRevision, action }, ct);
+                    artifactType = title.Kind, version, rating, amount = title.CreatorPrice, revision = status!.Revision,
+                    policyRevision = status.Policy.Revision, action }, ct);
         if (answer.Product != product || answer.Resource != resource || answer.Kind != kind ||
             (answer.State == "new" ? answer.Revision != 0 : !ValidId(answer.Id) || answer.Revision < 1))
             throw Invalid();

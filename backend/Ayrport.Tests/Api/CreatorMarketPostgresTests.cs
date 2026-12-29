@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Ayrport.Api.Storage;
 using Ayrport.Application.Access;
 using Ayrport.Application.Gamelets;
@@ -23,8 +24,15 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
     private readonly List<(string Path, JsonElement Body)> calls = [];
     private readonly HashSet<string> bought = [];
     private string state = "new";
-    private Guid? listingVersion;
-    private string? publishIssue;
+    private string? listingVersion;
+    private string? approved;
+    private string label = "Sail";
+    private long amount = 300;
+    private string sellerStep = "ready";
+    /// <summary>A review approves everything at once.</summary>
+    private bool reviewed;
+    /// <summary>Accounts answers questions but takes no change.</summary>
+    private bool lost;
     private bool excerpts = true;
     private bool discovery = true;
     private bool publishing = true;
@@ -79,14 +87,13 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
         HttpResponseMessage Json(object value) => StubAccounts.Json(JsonSerializer.Serialize(value));
         if (path == "/v1/commerce/access")
             return Json(new { granted = body.GetProperty("accountSub").GetString() == "buyer" && bought.Contains(resource) });
-        var version = body.GetProperty("version").GetGuid();
+        var version = body.GetProperty("version").GetString()!;
         if (path == "/v1/commerce/quote")
         {
             var granted = body.GetProperty("accountSub").GetString() == "buyer" && bought.Contains(resource);
             var offers = new[] { "sale", "tip" }.Where(_ => !closed).Select(kind => new
             {
-                id = $"listing-{Guid.NewGuid():N}", product, resource, label = "Sail", kind,
-                amount = 300, currency = "usd", revision = 2
+                id = $"listing-{Guid.NewGuid():N}", product, resource, label, kind, amount, currency = "usd", revision = 2
             });
             if (body.GetProperty("accountSub").GetString() == seller) return Json(new { granted, own = true, offers });
             return Json(new { granted, offers });
@@ -97,17 +104,47 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
         var kind = body.GetProperty("kind").GetString();
         if (path == "/v1/commerce/listings")
         {
-            state = body.GetProperty("action").GetString() switch
+            if (lost) return new(HttpStatusCode.ServiceUnavailable);
+            var action = body.GetProperty("action").GetString();
+            if (action == "pause") state = "paused";
+            else amount = body.GetProperty("amount").GetInt64();
+            if (action == "offer")
             {
-                "submit" => "pending", "publish" => "active", "pause" => "paused",
-                _ => throw new InvalidOperationException()
-            };
+                var changed = label != body.GetProperty("label").GetString();
+                (listingVersion, label) = (version, body.GetProperty("label").GetString()!);
+                if (reviewed) approved = version;
+                state = version == approved && (reviewed || !changed) ? "active" : "pending";
+            }
+            else Assert.True(action is "pause" or "price");
         }
         else Assert.Equal("/v1/commerce/listings/status", path);
         var policy = new CreatorPolicy(1000, 99, 19999, 1000, 21, 14, 1);
         return Json(new { id = state == "new" ? "" : $"listing-{Guid.NewGuid():N}", product, resource, kind,
-            state, publishIssue, shared, label = "Sail", amount = 300, currency = "usd", revision = state == "new" ? 0 : 1, version = listingVersion ?? version,
-            fee = 30, policy = JsonSerializer.SerializeToElement(policy, JsonSerializerOptions.Web) });
+            state, approved, shared, seller = sellerStep, label, amount, currency = "usd", revision = state == "new" ? 0 : 1,
+            version = listingVersion ?? version, fee = 30, policy = JsonSerializer.SerializeToElement(policy, JsonSerializerOptions.Web) });
+    }
+
+    private void Approve() => (approved, state) = (listingVersion, "active");
+
+    /// <summary>Saves what a title costs with its other details, as Studio does.</summary>
+    private static async Task<HttpResponseMessage> PriceAsync(HttpClient client, string workspace, Guid id, bool paid = true,
+        long price = 300, string? title = null)
+    {
+        var path = $"/api/workspaces/{workspace}/games/{id}";
+        var details = JsonNode.Parse(await client.GetStringAsync(path))!.AsObject();
+        if (title is not null) details["title"] = title;
+        // These keep their content notes in their edition.
+        if (PublicationKinds.IsNative(details["kind"]!.GetValue<string>()))
+            foreach (var field in new[] { "suitability", "contentNotes" }) details.Remove(field);
+        details["paid"] = paid;
+        details["price"] = price;
+        return await client.PutAsJsonAsync(path, details);
+    }
+
+    private static async Task<string> Refused(HttpResponseMessage response, HttpStatusCode status)
+    {
+        Assert.Equal(status, response.StatusCode);
+        return JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement.GetProperty("detail").GetString()!;
     }
 
     private static async Task<JsonElement> Read(HttpResponseMessage response)
@@ -135,7 +172,7 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
     }
 
     [PostgresFact]
-    public async Task Draft_binds_before_publication_and_grants_survive_suspension_but_not_a_refund()
+    public async Task A_paid_draft_goes_to_review_when_it_is_published_and_grants_survive_suspension_but_not_a_refund()
     {
         await using var people = await StartAsync();
         var workspace = people.Accounts.Team("works", "owner", ("editor", WorkspaceRole.Member));
@@ -151,44 +188,48 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
         using var guest = people.Anonymous();
         using var buyer = people.As("buyer");
         Assert.True((await Read(await owner.GetAsync(studio))).GetProperty("creatorSales").GetBoolean());
-        var sale = new { policyRevision = 1, action = "submit", kind = "sale", version = release, amount = 300, revision = 0 };
-        Assert.Equal(HttpStatusCode.NotFound, (await editor.PostAsJsonAsync(listing, sale)).StatusCode);
-        Assert.Equal(HttpStatusCode.Conflict, (await owner.PostAsJsonAsync(listing, sale with { version = Guid.NewGuid() })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await PriceAsync(editor, workspace, id)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await PriceAsync(owner, workspace, id, price: 0)).StatusCode);
+        var draft = await Read(await PriceAsync(owner, workspace, id, price: 50));
+        Assert.True(draft.GetProperty("paid").GetBoolean());
+        Assert.Equal(50, draft.GetProperty("price").GetInt64());
         Assert.Empty(calls);
-        var status = await Read(await owner.PostAsJsonAsync(listing + "/status", new { kind = "sale" }));
+
+        sellerStep = "apply";
+        Assert.Equal(HttpStatusCode.NotFound, (await editor.GetAsync(listing)).StatusCode);
+        var status = await Read(await owner.GetAsync(listing));
         Assert.Equal("new", status.GetProperty("state").GetString());
+        Assert.Equal("apply", status.GetProperty("seller").GetString());
         Assert.Equal(1000, status.GetProperty("policy").GetProperty("basisPoints").GetInt32());
-        var submitted = await Read(await owner.PostAsJsonAsync(listing, sale));
-        Assert.True(submitted.GetProperty("saleBound").GetBoolean());
-        Assert.Equal(workspace, calls[^1].Body.GetProperty("workspaceId").GetString());
-        Assert.Equal("game", calls[^1].Body.GetProperty("artifactType").GetString());
-        Assert.Equal(TitleBinding.Resource(id), calls[^1].Body.GetProperty("resource").GetString());
-        Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync($"/api/games/{id}")).StatusCode);
-        var row = await db.Games.AsNoTracking().SingleAsync();
-        Assert.True(row.CreatorSale);
-        await Read(await owner.PutAsJsonAsync(studio + "/publication", PublicationBody.For(row)));
-        state = "approved";
-        var approved = sale with { action = "publish", revision = 1 };
-        Assert.Equal(HttpStatusCode.Conflict,
-            (await owner.PostAsJsonAsync(listing, approved with { policyRevision = 2 })).StatusCode);
-        publishIssue = "Accept current seller fees.";
-        Assert.Equal(HttpStatusCode.Conflict,(await owner.PostAsJsonAsync(listing,approved)).StatusCode);
-        publishIssue = null;
-        var active = await Read(await owner.PostAsJsonAsync(listing, approved));
-        Assert.Equal(1, calls[^1].Body.GetProperty("policyRevision").GetInt32());
-        Assert.Equal("active", active.GetProperty("state").GetString());
-        state = "approved";
-        await Read(await owner.PostAsJsonAsync(listing, approved with { kind = "tip" }));
+        async Task<HttpResponseMessage> Publish(HttpClient by) => await by.PutAsJsonAsync(studio + "/publication",
+            PublicationBody.For(await db.Games.AsNoTracking().SingleAsync()));
+        Assert.Contains("Apply as a seller first.", await Refused(await Publish(owner), HttpStatusCode.Conflict));
+        sellerStep = "ready";
+        Assert.Contains("Choose a price from $0.99 to $199.99.", await Refused(await Publish(owner), HttpStatusCode.BadRequest));
+        await Read(await PriceAsync(owner, workspace, id));
+        Assert.Equal(HttpStatusCode.Forbidden, (await Publish(editor)).StatusCode);
+        Assert.False((await db.Games.AsNoTracking().SingleAsync()).IsPublished);
+        Assert.DoesNotContain(calls, c => c.Path == "/v1/commerce/listings");
+
+        await Read(await Publish(owner));
+        var sent = calls[^1].Body;
+        Assert.Equal(("offer", "sale", "game", workspace), (sent.GetProperty("action").GetString(), sent.GetProperty("kind").GetString(),
+            sent.GetProperty("artifactType").GetString(), sent.GetProperty("workspaceId").GetString()));
+        Assert.Equal((TitleBinding.Resource(id), release.ToString(), 300, 1), (sent.GetProperty("resource").GetString(),
+            sent.GetProperty("version").GetString(), sent.GetProperty("amount").GetInt64(), sent.GetProperty("policyRevision").GetInt32()));
+        Assert.Equal(ContentRating.General, sent.GetProperty("rating").GetString());
+        Assert.Equal("pending", (await Read(await owner.GetAsync(listing))).GetProperty("state").GetString());
+        Approve();
+        Assert.Equal("active", (await Read(await owner.GetAsync(listing))).GetProperty("state").GetString());
         var game = $"/api/games/{id}";
         var page = await Read(await guest.GetAsync(game));
         Assert.Contains($"resource=title-{id:N}&offer=listing-", page.GetProperty("purchase").GetProperty("url").GetString());
-        Assert.Equal("tip", page.GetProperty("tip").GetProperty("offers")[0].GetProperty("kind").GetString());
+        Assert.Equal(JsonValueKind.Null, page.GetProperty("tip").ValueKind);
         await TeamPeople.AssertProblemAsync(await buyer.PostAsync(game + "/launch", null),
             HttpStatusCode.PaymentRequired, "purchase-required");
         bought.Add(TitleBinding.Resource(id));
         var owned = await Read(await buyer.GetAsync(game));
         Assert.Equal(JsonValueKind.Null, owned.GetProperty("purchase").ValueKind);
-        Assert.Equal(JsonValueKind.Object, owned.GetProperty("tip").ValueKind);
         closed = true;
         Assert.Equal("", (await Read(await guest.GetAsync(game))).GetProperty("purchase").GetProperty("url").GetString());
         Assert.Equal(HttpStatusCode.OK, (await buyer.PostAsync(game + "/launch", null)).StatusCode);
@@ -200,7 +241,7 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
         enabled = false;
         using var disabled = people.As("owner");
         Assert.False((await Read(await disabled.GetAsync(studio))).GetProperty("creatorSales").GetBoolean());
-        Assert.Equal(HttpStatusCode.NotFound, (await disabled.PostAsJsonAsync(listing, sale)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await disabled.GetAsync(listing)).StatusCode);
         Assert.Equal(HttpStatusCode.PaymentRequired, (await disabled.PostAsync(game + "/launch", null)).StatusCode);
         offline = true;
         await Read(await owner.PutAsJsonAsync(studio + "/publication", new { published = false }));
@@ -222,6 +263,60 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
         Assert.Equal(release, calls[^1].Body.GetProperty("version").GetGuid());
         Assert.NotEqual(Guid.Empty, calls[^1].Body.GetProperty("receipt").GetGuid());
         Assert.False(await market.Bindings.WaitingAsync(id, default));
+    }
+
+    [PostgresFact]
+    public async Task A_published_title_can_become_paid_change_its_price_and_its_name_and_become_free_again()
+    {
+        await using var people = await StartAsync();
+        var workspace = people.Accounts.Team("works", "owner");
+        people.Accounts.Publish(workspace);
+        await using var db = people.Db();
+        var id = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, true, "Sail");
+        await SeedEntryPointAsync(db, db.Games.Local.Single().ActiveReleaseId!.Value);
+        using var owner = people.As("owner");
+        using var buyer = people.As("buyer");
+        var launch = $"/api/games/{id}/launch";
+        var listing = $"/api/games/{id}/listing";
+        string? Sent() => calls.Last(c => c.Path == "/v1/commerce/listings").Body.GetProperty("action").GetString();
+
+        // Nothing closes the free title before Accounts would take its price.
+        sellerStep = "review";
+        Assert.Contains("still in review", await Refused(await PriceAsync(owner, workspace, id), HttpStatusCode.Conflict));
+        Assert.Equal(HttpStatusCode.OK, (await buyer.PostAsync(launch, null)).StatusCode);
+        sellerStep = "ready";
+        await Read(await PriceAsync(owner, workspace, id));
+        Assert.Equal(("offer", "pending"), (Sent(), state));
+        Assert.Equal(HttpStatusCode.PaymentRequired, (await buyer.PostAsync(launch, null)).StatusCode);
+        Approve();
+
+        await Read(await PriceAsync(owner, workspace, id, price: 450));
+        Assert.Equal(("price", "active", 450), (Sent(), state, amount));
+        await Read(await owner.PostAsJsonAsync(listing, new { action = "pause" }));
+        await Read(await PriceAsync(owner, workspace, id, price: 500));
+        Assert.Equal(("price", "paused", 500), (Sent(), state, amount));
+        await Read(await owner.PostAsJsonAsync(listing, new { action = "offer" }));
+        Assert.Equal(("offer", "active"), (Sent(), state));
+
+        await Read(await PriceAsync(owner, workspace, id, price: 500, title: "Sail on"));
+        Assert.Contains(calls, c => c.Path == "/v1/commerce/listings/withdraw");
+        Assert.Equal(("offer", "pending", "Sail on"), (Sent(), state, label));
+
+        var withdrawals = calls.Count(c => c.Path == "/v1/commerce/listings/withdraw");
+        await Read(await PriceAsync(owner, workspace, id, paid: false, price: 0));
+        Assert.Equal(withdrawals + 1, calls.Count(c => c.Path == "/v1/commerce/listings/withdraw"));
+        Assert.Equal(HttpStatusCode.OK, (await buyer.PostAsync(launch, null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await owner.PostAsJsonAsync(listing, new { action = "offer" })).StatusCode);
+
+        // The price is saved and the title is locked even when Accounts stops answering in between.
+        await Read(await PriceAsync(owner, workspace, id, paid: false, price: 200));
+        Assert.Equal("tip", calls[^1].Body.GetProperty("kind").GetString());
+        lost = true;
+        await Read(await PriceAsync(owner, workspace, id, price: 600));
+        lost = false;
+        Assert.Equal(HttpStatusCode.PaymentRequired, (await buyer.PostAsync(launch, null)).StatusCode);
+        await Read(await owner.PostAsJsonAsync(listing, new { action = "offer" }));
+        Assert.Equal(("offer", 600), (Sent(), amount));
     }
 
     [PostgresFact]
@@ -274,9 +369,7 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
             await db.SaveChangesAsync();
             slot.ActiveRevisionId = revision.Id;
             await db.SaveChangesAsync();
-            var listing = $"/api/games/{id}/listing";
-            var body = new { policyRevision = 1, kind = "sale", action = "submit", version = release, amount = 300, revision = 0 };
-            Assert.Equal(HttpStatusCode.BadRequest, (await owner.PostAsJsonAsync(listing, body)).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await PriceAsync(owner, workspace, id)).StatusCode);
             var sub = story ? "excerpts" : "gamelets";
             var sample = $"{sub}/tide/index.html";
             var folder = Path.Combine(root, "releases", release.ToString("N"));
@@ -289,21 +382,8 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
             }
             await File.WriteAllTextAsync(Path.Combine(folder, "index.html"), "paid story");
             await db.SaveChangesAsync();
-            if (story)
-            {
-                // Removal after the listing preflight but before the first paid binding.
-                await using var check = people.Services.CreateAsyncScope();
-                var bindings = check.ServiceProvider.GetRequiredService<ITitleBindings>();
-                Assert.Null(await bindings.SampleIssueAsync(id, release, "story", true, default));
-                await db.Gamelets.Where(t => t.Id == slot.Id)
-                    .ExecuteUpdateAsync(set => set.SetProperty(t => t.ActiveRevisionId, (Guid?)null));
-                Assert.False(await bindings.BindAsync(parent, "ayrport", true, default));
-                Assert.False(await db.Games.AnyAsync(g => g.Id == id && g.CreatorSale));
-                await db.Gamelets.Where(t => t.Id == slot.Id)
-                    .ExecuteUpdateAsync(set => set.SetProperty(t => t.ActiveRevisionId, revision.Id));
-            }
-            state = "approved";
-            await Read(await owner.PostAsJsonAsync(listing, body with { action = "publish", revision = 1 }));
+            reviewed = true;
+            await Read(await PriceAsync(owner, workspace, id));
             var title = $"/api/{(story ? "stories" : "games")}/{id}";
             var clips = title + "/" + sub;
             var card = Assert.Single((await Read(await guest.GetAsync(clips))).EnumerateArray());
@@ -384,9 +464,8 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
         using var owner = people.As("owner");
         var game = $"/api/games/{id}";
         var listing = game + "/listing";
-        state = "approved";
-        var body = new { policyRevision = 1, action = "publish", kind = "sale", version = release, revision = 1 };
-        await Read(await owner.PostAsJsonAsync(listing, body));
+        reviewed = true;
+        await Read(await PriceAsync(owner, workspace, id));
         foreach (var disabled in new[] { "discovery", "publishing", "delivery" })
         {
             state = "active";
@@ -403,13 +482,13 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
             }
             else Assert.Equal(HttpStatusCode.NotFound, (await buyer.GetAsync(game)).StatusCode);
             Assert.DoesNotContain(calls.Skip(before), c => c.Path == "/v1/commerce/quote");
-            var status = await Read(await restricted.PostAsJsonAsync(listing + "/status", new { kind = "sale" }));
+            var status = await Read(await restricted.GetAsync(listing));
             Assert.Equal("active", status.GetProperty("state").GetString());
-            Assert.Equal(HttpStatusCode.NotFound, (await buyer.PostAsJsonAsync(listing, body with { action = "pause" })).StatusCode);
-            var result = await Read(await restricted.PostAsJsonAsync(listing, body with { action = "pause" }));
+            Assert.Equal(HttpStatusCode.NotFound, (await buyer.PostAsJsonAsync(listing, new { action = "pause" })).StatusCode);
+            var result = await Read(await restricted.PostAsJsonAsync(listing, new { action = "pause" }));
             Assert.Equal("paused", result.GetProperty("state").GetString());
             Assert.Equal(HttpStatusCode.NotFound,
-                (await restricted.PostAsJsonAsync(listing, body with { action = "resume" })).StatusCode);
+                (await restricted.PostAsJsonAsync(listing, new { action = "offer" })).StatusCode);
         }
     }
 
@@ -457,12 +536,8 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
             }
         }
         await db.SaveChangesAsync();
-        foreach (var row in db.Games.Local)
-        {
-            state = "approved";
-            await Read(await owner.PostAsJsonAsync($"/api/games/{row.Id}/listing",
-                new { policyRevision = 1, kind = "sale", action = "publish", version = row.ActiveReleaseId, revision = 1 }));
-        }
+        reviewed = true;
+        foreach (var id in new[] { poem, song, art }) await Read(await PriceAsync(owner, workspace, id));
 
         var feed = await Read(await guest.GetAsync("/api/explore"));
         var cards = feed.GetProperty("items").EnumerateArray().ToArray();

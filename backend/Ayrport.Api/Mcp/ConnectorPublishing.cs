@@ -112,7 +112,7 @@ public sealed partial class ConnectorTools
         }
         if (!title.IsPublished)
             title = Value(await sender.Send(new SetPublicationCommand(grant.Subject, grant.WorkspaceId, titleId, true,
-                GameExpectation.From(title)), ct));
+                GameExpectation.From(title), Assisted: true), ct));
         return Result(Title(grant, title));
     });
 

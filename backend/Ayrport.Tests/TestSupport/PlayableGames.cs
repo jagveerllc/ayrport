@@ -27,7 +27,7 @@ public static class PlayableGames
         {
             Id = gameId, WorkspaceId = workspaceId, Slug = "game-" + gameId.ToString("N"), Title = title,
             Kind = story == null ? "game" : "story", Story = story, Rating = rating ?? ContentRating.Everyone,
-            Description = "A test game.", Audience = audience, IsPublished = published, ActiveReleaseId = releaseId,
+            Description = "A test game.", Audience = audience, IsPublished = published, FirstPublishedAt = published ? now : null, ActiveReleaseId = releaseId,
             MetadataRevision = 1, CreatedAt = now, UpdatedAt = now
         });
         db.GameReleases.Add(new GameReleaseRecord
@@ -58,7 +58,7 @@ public static class PlayableGames
         var work = new GameRecord
         {
             Id = id, WorkspaceId = workspaceId, Slug = $"{kind}-{id:N}", Kind = kind, Title = title,
-            Description = "Evening", IsPublished = true, Audience = audience, ActiveReleaseId = release, CreatedAt = at,
+            Description = "Evening", IsPublished = true, FirstPublishedAt = at, Audience = audience, ActiveReleaseId = release, CreatedAt = at,
             UpdatedAt = at, Labels = labels
         };
         work.GoLive(edition);

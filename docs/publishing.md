@@ -17,7 +17,7 @@ of your own, use the sample game at the [end of this page](#try-it-with-the-samp
 - [3. Upload it](#3-upload-it)
 - [4. Try the private preview](#4-try-the-private-preview)
 - [5. Describe the game](#5-describe-the-game)
-- [6. Choose who can play](#6-choose-who-can-play)
+- [6. Set the price and who can open it](#6-set-the-price-and-who-can-open-it)
 - [7. Publish](#7-publish)
 - [Ship an update](#ship-an-update)
 - [Publish gamelets](#publish-gamelets)
@@ -88,7 +88,7 @@ bridge.
 1. Activate the intended release. In **Explore excerpts**, check the declaration, duration, advisory and destination. Create a
    draft, then use **Preview excerpt** and **Continue reading** to test the actual handoff. This opens the matching private
    edition and leaves your regular bookmark alone.
-2. Choose an audience, save the listing and publish the story. Only excerpts of a public story can appear in Explore. If an
+2. Choose who can open it and publish the story. Only excerpts of a public story can appear in Explore. If an
    excerpt has mature themes, give the story [that label](#content-label) too. An excerpt shares likes and discussion with its parent.
 3. Mark **Reviewed for publication** on each sample you checked. Use **Publish excerpt** and confirm its destination. To publish
    several, mark each reviewed draft, then confirm **Publish selected**. Check the result beside each slug. After a partial
@@ -229,7 +229,7 @@ title or description, such as the usual name for this kind of game. Tags appear 
 **Color of its page** is the color behind the title on its page and on Home. **Suggest from the cover** offers a few that fit your
 cover, or pick your own; the words on it are black or white, whichever is easier to read. Without one it is gray.
 Select **Save details** when you're done. If the listing changed while you were editing,
-**Keep my edits** carries your changed fields over to the latest listing. Check the audience
+**Keep my edits** carries your changed fields over to the latest listing. Check who can open it
 again before saving. **Discard my edits** restores the latest listing.
 
 Beside them, under **Logo and gallery**, add a logo and up to eight images ([media](media.md)). If your game uses the
@@ -261,26 +261,26 @@ Under **Audience suitability**, say who the game or story is for:
 
 Keep covers, titles and descriptions suitable for everyone. Material that needs a verified age can't be published.
 
-## 6. Choose who can play
+## 6. Set the price and who can open it
 
-**Who can play**, under **Details**, decides the game's audience. These choices apply
-within the installation's [access settings](configuration.md#what-people-can-do-here).
+Under **Details, price and audience**, a game is **Free** or **Paid**, where [titles can be sold](creator-marketplace.md). A paid game has a price, and everyone
+can find it. For a free one choose **Who can open it**. A draft is private to your workspace's editors until you publish it, whatever you choose
+here. These choices apply within the installation's [access settings](configuration.md#what-people-can-do-here).
 If the operator requires sign-in, even public and unlisted games require an account.
 
-| Audience | Who can play |
+| Who can open it | What that means |
 |---|---|
-| Private draft | Your workspace's editors, in preview only |
-| Specific people | Invited players and workspace editors |
-| Team | Every member of the team that owns the game (a Team workspace only) |
-| Unlisted | Anyone with the link, signed in or not. The title is in no list, search or recommendation |
-| Public | Everyone, signed in or not, once published |
+| Everyone | Everyone, signed in or not |
+| Anyone with the link, not listed | Anyone with the link, signed in or not. The title is in no list, search or recommendation |
+| Your team | Every member of the team that owns the game (a Team workspace only) |
+| Only people you invite | Invited players and workspace editors |
 
-Use **Unlisted** for a playtest: publish, choose **Copy player link** and send it to whoever should try the game. They can
+Use **Anyone with the link** for a playtest: publish, choose **Copy player link** and send it to whoever should try the game. They can
 comment on its page. Anyone who can browse this installation and gets the link can open it.
 Sharing the link can reveal its title, description and cover in a [link preview](contracts.md#public-pages).
-Choose **Specific people** if only invited players should have access.
+Choose **Only people you invite** if only invited players should have access.
 
-For **Specific people**, the **People with access** section invites an email address. It gets an email with a link, which
+For **Only people you invite**, the **People with access** section invites an email address. It gets an email with a link, which
 you can also send yourself. Whoever signs in with that verified address and opens the link can play, until the end date you
 chose, if any. Ayrport never tells you whether someone with that address has an account. Remove a person, or withdraw an
 invitation, at any time. Withdrawing a pending link stops it from being used.
@@ -289,9 +289,8 @@ page. You get a notification, and **Renew** beside their address makes the same 
 Ayrport deletes an address 30 days after its invitation or its access ended.
 Removing a player ends that direct grant. Workspace editors retain access through their role.
 
-Confirm any change to who can play a live game. **Team** and **Specific people**
-take effect as soon as you save. Switching a live game to **Private draft**, or opening it to more people with **Unlisted**
-or **Public**, takes it offline. Publish it again when you're ready.
+On a live game a change of the price, or of who can open it, takes effect as soon as you save it, and Studio asks first. To make it private
+again, take it offline.
 
 Check the active release and its listing before publishing. Changes to a live game's
 [details](contracts.md#live-details) take effect as you save them, including descriptions, controls,
@@ -299,8 +298,8 @@ images and achievements. Uploading another build does not delay those edits.
 
 ## 7. Publish
 
-Save or discard any unsaved edits. **Publish this game** names the build and the audience it will go live with, or
-says what is missing. Select **Publish game**. If another editor or upload changed the target, check the refreshed
+**Publish this game** names the build it will go live with, what it costs and who can open it, or
+says what is missing. Select **Publish game**: it saves your unsaved details too. If another editor or upload changed the target, check the refreshed
 listing and preview the new build before publishing. The game goes live immediately and public games appear in the
 catalog. The top of the game's page then has **View live game**, **Copy player link** and what you
 can set up next. Players still need access. A link to a public game shows its title, description and first picture

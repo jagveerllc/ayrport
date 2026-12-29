@@ -1,11 +1,11 @@
-import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { HttpClient } from '@angular/common/http';
 import { Component, DOCUMENT, computed, inject, input, output, signal } from '@angular/core';
 import { Router, RouterLink, type Params } from '@angular/router';
-import { errorMessage, inlineErrors } from '@jagveerllc/platform/http';
+import { errorMessage, inlineErrors, problemCode } from '@jagveerllc/platform/http';
 import { ToastService, copyText } from '@jagveerllc/platform/ui';
 import { firstValueFrom } from 'rxjs';
 import { Instance } from '@/core/instance';
-import { audienceText, type StudioGame } from './studio-game';
+import { audienceText, publishing, type StudioGame } from './studio-game';
 import type { StudioMediaEditorComponent } from './studio-media-editor';
 import type { StudioReleasesComponent } from './studio-releases';
 import { RegionDatePipe } from '@jagveerllc/platform/i18n';
@@ -26,7 +26,7 @@ interface Step {
     <section class="card" aria-labelledby="publication-title">
       @if (game().isPublished) {
         <h2 class="section-title" id="publication-title">This {{ label() }} is live</h2>
-        <p class="mt-1 text-sm text-fg-2">{{ audience() }}</p>
+        <p class="mt-1 text-sm text-fg-2" data-testid="live-for">{{ audience() }}</p>
       } @else {
         <h2 class="section-title" id="publication-title">Publish this {{ label() }}</h2>
         <ol class="mt-4 grid gap-x-8 gap-y-4 sm:grid-cols-2" data-testid="publish-steps">
@@ -61,18 +61,8 @@ interface Step {
         <p class="mt-5 text-sm text-fg-2">
           @if (!game().activeReleaseId) {
             Upload a build first.
-          } @else if (game().audience === 'Private') {
-            Choose who can {{ isStory() ? 'read' : 'play' }} first.
-          } @else if (detailsChanged()) {
-            Save or discard your changed details first.
-            <button
-              type="button"
-              class="ml-1 underline"
-              (click)="discarded.emit()"
-              [disabled]="saving()"
-            >
-              Discard changes
-            </button>
+          } @else if (issue()) {
+            {{ issue() }}
           } @else if (releases().loading()) {
             Checking builds…
           } @else if (target(); as release) {
@@ -81,7 +71,10 @@ interface Step {
               release.version
                 ? 'build ' + release.version
                 : 'the build from ' + (release.createdAt | regionDate)
-            }}. {{ audience() }}
+            }}. {{ access() }}
+            @if (detailsChanged()) {
+              Your unsaved details are saved too.
+            }
           } @else {
             Select the active build, or activate the one you want to publish.
           }
@@ -191,6 +184,12 @@ export class StudioPublicationComponent {
   readonly allowed = input.required<boolean>();
   readonly saving = input.required<boolean>();
   readonly detailsChanged = input.required<boolean>();
+  /** Why the details keep it from being published. */
+  readonly issue = input.required<string>();
+  /** What it costs and who can open it, as the details have it. */
+  readonly access = input.required<string>();
+  /** Saves the details. Null when they weren't saved. */
+  readonly saveDetails = input.required<() => Promise<StudioGame | null>>();
   readonly releases = input.required<StudioReleasesComponent>();
   readonly media = input.required<StudioMediaEditorComponent>();
   readonly canPreview = input.required<boolean>();
@@ -199,7 +198,6 @@ export class StudioPublicationComponent {
   /** Stories can offer excerpts in Explore here. */
   readonly excerpts = input(false);
   readonly updated = output<StudioGame>();
-  readonly discarded = output();
   /** Opens a part of the page by its id. */
   readonly show = output<string>();
 
@@ -214,11 +212,10 @@ export class StudioPublicationComponent {
   protected readonly isStory = computed(() => this.game().kind === 'story');
   protected readonly label = computed(() => (this.isStory() ? 'story' : 'game'));
   protected readonly audience = computed(() => {
-    const game = this.game();
-    if (game.saleBound) return 'Only people with a license can open the full title.';
-    if (game.creatorSales && !game.isPublished && game.audience === 'Public')
-      return 'Publishing now will make the full title free. To sell it, submit a license offer in Sales and tips first.';
-    return audienceText(game.audience, this.isStory());
+    const { paid, audience } = this.game();
+    return paid
+      ? `Everyone can find it. Only people who buy it can open the full ${this.label()}.`
+      : audienceText(audience, this.game().kind);
   });
   protected readonly steps = computed((): Step[] => {
     const game = this.game();
@@ -249,9 +246,9 @@ export class StudioPublicationComponent {
         section: 'media',
       },
       {
-        label: this.isStory() ? 'Choose who can read' : 'Choose who can play',
-        done: game.audience !== 'Private',
-        help: game.audience === 'Private' ? 'It is a private draft until you do.' : this.audience(),
+        label: 'Set the price and who can open it',
+        done: !this.issue(),
+        help: this.access(),
         section: 'audience',
       },
     ];
@@ -299,8 +296,7 @@ export class StudioPublicationComponent {
     return (
       this.allowed() &&
       game.hasValidatedRelease &&
-      game.audience !== 'Private' &&
-      !this.detailsChanged() &&
+      !this.issue() &&
       !!this.target() &&
       !this.releases().loading() &&
       !this.releases().busy() &&
@@ -309,32 +305,34 @@ export class StudioPublicationComponent {
   });
 
   protected async toggle(): Promise<void> {
-    const game = this.game();
+    let game = this.game();
     if (this.publishing() || this.saving() || (!game.isPublished && !this.canPublish())) return;
-    this.publishing.set(true);
     this.error.set('');
+    if (!game.isPublished && (this.detailsChanged() || game.audience === 'Private')) {
+      const saved = await this.saveDetails()();
+      if (!saved) {
+        this.error.set('The details couldn’t be saved, so nothing was published.');
+        return;
+      }
+      game = saved;
+    }
+    this.publishing.set(true);
     try {
-      const body = game.isPublished
-        ? { published: false }
-        : {
-            published: true,
-            expected: {
-              revision: game.metadataRevision,
-              liveRevision: game.liveMetadataRevision,
-              audience: game.audience,
-              activeReleaseId: game.activeReleaseId,
-            },
-          };
+      const body = game.isPublished ? { published: false } : publishing(game);
       const updated = await firstValueFrom(
         this.http.put<StudioGame>(`${this.base()}/publication`, body, inlineErrors())
       );
       this.updated.emit(updated);
       this.toast.success(
         (this.isStory() ? 'Story' : 'Game') +
-          (updated.isPublished ? ' published for its selected audience.' : ' taken offline.')
+          (!updated.isPublished
+            ? ' taken offline.'
+            : updated.paid
+              ? ' published. Its sale starts once it is approved.'
+              : ' published.')
       );
     } catch (error) {
-      if (error instanceof HttpErrorResponse && error.status === 409 && !game.isPublished) {
+      if (problemCode(error) === 'publication-conflict' && !game.isPublished) {
         this.error.set('Check the refreshed listing and build before publishing again.');
         void this.releases().refreshAll();
       } else {

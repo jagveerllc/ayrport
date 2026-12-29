@@ -131,7 +131,6 @@ public sealed class CreateEditionCommandHandler(IStudioGameStore games, IEdition
             return EditionResult.Invalid("Select a ready excerpt from this recording.");
 
         var document = NativeEdition.Create(input, input.MediaIds.Select(id => ready[id]).ToArray(), track, clip);
-        if (game.CreatorSale && document.SaleIssue(game.Kind) is { } issue) return EditionResult.Invalid(issue);
         var json = document.Serialize();
         var utf8 = Encoding.UTF8.GetBytes(json);
         if (limits?.Limit("upload_bytes_mb") is { } max && utf8.Length > max * 1024L * 1024L)
@@ -140,8 +139,9 @@ public sealed class CreateEditionCommandHandler(IStudioGameStore games, IEdition
             return EditionOutcome.StorageFull;
 
         var now = clock.GetUtcNow();
-        // Imported drafts must pass the same approval gate as editions saved in Studio.
-        var activate = !game.CreatorSale && !game.IsPublished && (drafted is not null || game.ActiveReleaseId is null);
+        // People may have bought a paid title that was published once: they get only what a review approved.
+        var activate = !game.IsPublished && !(game.CreatorSale && game.FirstPublishedAt is not null) &&
+            (drafted is not null || game.ActiveReleaseId is null);
         var edition = new NewEdition(drafted?.ReleaseId ?? Guid.NewGuid(), gameId, json, utf8.Length,
             Convert.ToHexStringLower(SHA256.HashData(utf8)), now, activate,
             ReleaseDetails.Version(drafted?.Version));

@@ -22,9 +22,8 @@ public sealed partial class CreatorMarketPostgresTests
         var id = await PlayableGames.PoemAsync(db, workspace, GameAudience.Public, "Sail",
             new EditionInput { Author="A", Language="en", Text="Wave\nA verse", Excerpt="Wave" });
         var version = db.Games.Local.Single().ActiveReleaseId!.Value;
-        state = "approved";
-        await Read(await owner.PostAsJsonAsync($"/api/games/{id}/listing",
-            new { policyRevision = 1, kind = "sale", action = "publish", version, revision = 1 }));
+        reviewed = true;
+        await Read(await PriceAsync(owner, workspace, id));
         var request = new { id=Guid.NewGuid().ToString("N"), product="ayrport", resource=TitleBinding.Resource(id),
             version, kind="sale", subject="buyer" };
         const string path = "/api/commerce/delivery-check";

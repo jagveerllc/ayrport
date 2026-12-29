@@ -19,6 +19,10 @@ public sealed class EditableGame(string workspaceId, GameAudience audience = Gam
     public string Title { get; set; } = "A game";
     public string Description { get; set; } = "About a game.";
     public GameAudience Audience { get; set; } = audience;
+    public string? CreatorProduct { get; set; }
+    public bool CreatorSale { get; set; }
+    public bool CreatorTips { get; set; }
+    public long CreatorPrice { get; set; }
     public bool IsPublished { get; set; }
     public bool IsHidden { get; set; }
     public Guid? ActiveReleaseId { get; set; }

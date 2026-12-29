@@ -39,6 +39,7 @@ internal static class GameModel
             b.Property(x => x.CreatorProduct).HasMaxLength(128);
             b.Property(x => x.CreatorSale).HasDefaultValue(false);
             b.Property(x => x.CreatorTips).HasDefaultValue(false);
+            b.Property(x => x.CreatorPrice).HasDefaultValue(0L);
             b.Property(x => x.Suitability).HasMaxLength(16).HasDefaultValue(ContentRating.General);
             b.Property(x => x.ContentNotes).HasMaxLength(ContentRating.MaxNotes).HasDefaultValue("");
             b.Property(x => x.LiveSuitability).HasMaxLength(16).HasDefaultValue(ContentRating.General);

@@ -1,41 +1,38 @@
 ---
 title: Publishing poems, graphics and music
-description: "Drafts, editions and exports for poems, graphics and tracks, in Studio and over the API."
+description: "Drafts, versions and exports for poems, graphics and tracks, in Studio and over the API."
 ---
 
-## Publish an edition
+## Publish a work
 
 You need an editor's role in a workspace that [may publish](workspaces.md#publishing-rights). If the kind you want is missing,
 your operator hasn't turned it on.
 
-For a [paid edition](creator-marketplace.md), prepare a shorter music clip, a graphics set with the first image
-as its free cover or a poem with an optional excerpt. Submit a new paid draft before publishing it.
-
 1. In **Creator studio**, choose the kind under **New draft**, enter a title and a slug, and create the private draft.
-2. Prepare the edition: a byline and a language, alternative text for each graphic, and playback for music. Keep the source files for
+2. Prepare it: a byline and a language, alternative text for each graphic, and playback for music. Keep the source files for
    your own records.
-3. Save the edition and preview it. The first edition becomes active immediately on the draft. Later editions are inactive until
-   selected.
-4. Choose the audience and publish.
+3. Choose **Free**, or **Paid** with [a price](creator-marketplace.md) if titles can be sold here, and who can open it.
+4. Choose **Publish**. It saves everything on the page and puts it online. Or choose **Save draft** first and open the **Private preview** of
+   what you saved under **Versions**.
+
+On a published work, **Save changes** saves the details, which are live at once. **Save new version** keeps what is in the editor as a private
+version, and **Publish this version** makes it the live one.
 
 An assistant can [save a poem, graphics or a track from a chat](agents.md#from-a-chat-to-ayrport) in the same way, with the files you add
 to its link.
 
-Activating an edition on a published work can change what readers see immediately. For a paid work, the workspace owner
-must [submit each replacement for review](creator-marketplace.md#replace-a-paid-release) in **Sales and tips** before
-activation. Keep the current edition published during review so existing buyers retain access. This approval also applies
-when an import or a replacement after retention is the only available edition.
+People who bought a paid work get a new version [after its review](creator-marketplace.md#publish-a-new-version-of-a-paid-title).
 When a change fails, read [Troubleshooting and verification](#troubleshooting-and-verification) before you try again.
 
 ## Free space on a graphics post
 
-Studio holds up to 16 files so you can prepare a replacement set while an edition is live.
-Keep a copy of any artwork you may want to use again. Deleting an edition is permanent.
+Studio holds up to 16 files so you can prepare a replacement set while a version is live.
+Keep a copy of any artwork you may want to use again. Deleting a version is permanent.
 
-1. Open another edition and save your edits. Check that the edition you intend to remove is inactive.
-2. Choose **Delete inactive edition** for that edition and confirm. Any other edition using its files keeps them.
+1. Open another version in the editor and save your edits.
+2. Choose **Delete version** for the one you don't need and confirm. Any other version that uses its files keeps them.
 3. Choose **Delete unused file** and confirm for each file you want to remove. Only files that no remaining
-   edition references can be deleted.
+   version uses can be deleted.
 
 ## Turn the kinds on
 
@@ -45,6 +42,8 @@ needs](customize.md#choose-what-it-offers)). Without it they are games and stori
 and their limits.
 
 ## Publishing API
+
+The API calls a version an *edition*, and each saved one a *release*.
 
 Use an authenticated publisher in the workspace. Create a draft with `POST /api/workspaces/{workspaceId}/games` and the following JSON.
 

@@ -45,11 +45,12 @@ public sealed class GameRecord : IEditableGame
     /// <summary>An operator chose it for the first page (<c>IFeaturedTitles</c>).</summary>
     public bool IsFeatured { get; set; }
 
-    // Once a creator publishes a sale, neither a closed offer nor a configuration
-    // change makes this title free. Keep the instance which accepted the binding.
+    // Only its owner makes a paid title free again: neither a closed offer nor a change of the
+    // configuration does. Keep the instance that took the price.
     public string? CreatorProduct { get; set; }
     public bool CreatorSale { get; set; }
     public bool CreatorTips { get; set; }
+    public long CreatorPrice { get; set; }
     public int MetadataRevision { get; set; } = 1;
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }

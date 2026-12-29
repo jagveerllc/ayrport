@@ -31,7 +31,7 @@ public sealed class ActivateReleaseCommandValidator : AbstractValidator<Activate
 public sealed class ActivateReleaseCommandHandler(
     IStudioGameStore store, IGameReleaseStore releases, IWorkspaceMemberships memberships,
     IWorkspaceEntitlements entitlements, IGameLiveDetails live, IUnitOfWork unitOfWork, TimeProvider clock, StoryOptions? stories = null,
-    CreatorMarket? market = null)
+    CreatorMarket? market = null, TitleSales? sales = null)
     : IRequestHandler<ActivateReleaseCommand, StudioResult<ActiveReleaseView>>
 {
     public async Task<StudioResult<ActiveReleaseView>> Handle(ActivateReleaseCommand request,
@@ -61,25 +61,20 @@ public sealed class ActivateReleaseCommandHandler(
         if (release is null)
             return StudioOutcome.ReleaseNotFound;
 
-        // Grants follow the title. Never change what an existing buyer receives until
-        // Accounts has approved this exact edition for the owner and title. Keep the
-        // prior build active (and exempt from retention) during review or an outage.
-        if (game.CreatorSale && game.ActiveReleaseId != release.Id)
+        // What people bought follows the title. Once a review approved a release, they get no other that it hasn't
+        // approved. The prior one stays active, and exempt from retention, during a review or an outage.
+        if (game.CreatorSale && game.FirstPublishedAt is not null && game.ActiveReleaseId != release.Id)
         {
-            if (market is null || !market.Enabled(game.Id) || market.Product != game.CreatorProduct)
-                throw new RuleException(409, "This title needs a license, and sales are off here. Its active release can’t be changed until they are on again.");
-            if (await memberships.GetAsync(game.WorkspaceId, request.Subject, cancellationToken)
-                    is not { Role: WorkspaceRole.Owner } owner ||
-                owner.WorkspaceId != game.WorkspaceId || owner.Subject != request.Subject)
-                throw new RuleException(403, "Only an owner of the workspace can change the active release of a title that is sold.");
+            if (sales is null || market is null) return StudioOutcome.NotFound;
+            await sales.RequireOwnerAsync(game, request.Subject,
+                "Only an owner of the workspace can change the active release of a paid title.", cancellationToken);
             if (await market.Bindings.SampleIssueAsync(game.Id, release.Id, game.Kind,
                 live: false, cancellationToken) is { } issue)
                 throw new RuleException(400, issue);
-            var approval = await market.SendAsync(game, request.Subject, "sale", null, null, 0,
-                cancellationToken, release.Id);
-            if (approval.State != "approved" || approval.Version != release.Id.ToString() ||
-                approval.Label != game.Title)
-                throw new RuleException(409, "Submit this release in Sales and tips and wait for approval before activating it.");
+            if ((await sales.ReadAsync(game, request.Subject, cancellationToken)).Approved is { } approved &&
+                approved != release.Id.ToString())
+                throw new RuleException(409,
+                    "People may have bought this title, so a new release needs a review first. Send it for review, and make it active once it is approved.");
         }
         // One transaction, the release claimed first: a retention pass removing inactive releases either removed it
         // already (it is gone, as for any removed release) or waits and then passes it by, so the game never gets an
@@ -100,6 +95,8 @@ public sealed class ActivateReleaseCommandHandler(
             return StudioOutcome.Conflict;
         if (game.CreatorProduct is not null && previous != release.Id && market is not null)
             await market.FlushAsync(game.Id, cancellationToken);
+        if (previous != release.Id && sales is not null)
+            await sales.FollowAsync(game, request.Subject, priceOnly: false, cancellationToken);
         return StudioResult<ActiveReleaseView>.Ok(new ActiveReleaseView(game.Id, release.Id, game.IsPublished,
             game.IsHidden));
     }

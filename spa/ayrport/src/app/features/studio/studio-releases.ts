@@ -17,6 +17,7 @@ import { firstValueFrom } from 'rxjs';
 import { ConfirmDialogComponent } from '@jagveerllc/platform/ui';
 import type { GameRetention, StudioGame } from './studio-game';
 import { StudioReleaseDetailsComponent, type GameRelease } from './studio-release-details';
+import { StudioSale } from './studio-sale';
 import { RegionDatePipe } from '@jagveerllc/platform/i18n';
 
 /** A title's builds: which one is active, trying, downloading and removing the others. */
@@ -90,8 +91,7 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
               />
               @if (releaseRemoval(release.id); as removeAt) {
                 <p class="mt-2 text-xs text-warning-fg" data-testid="release-removal">
-                  Inactive: removed on {{ removeAt | regionDate }} unless it becomes the active
-                  release again.
+                  Not in use: removed on {{ removeAt | regionDate }} unless you activate it.
                 </p>
               }
               <div class="mt-3 flex flex-wrap gap-4">
@@ -137,10 +137,10 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
             </div>
           }
         </div>
-        @if (game().saleBound && selectedId() && game().activeReleaseId !== selectedId()) {
+        @if (needsReview()) {
           <p class="mt-4 text-sm text-fg-2">
-            Only the owner can activate a paid replacement. Submit this release in Sales and tips
-            and wait for approval first.
+            A new release is reviewed before people who bought this {{ label() }} get it. Nobody
+            else can buy it during that review.
           </p>
         }
         @if (game().isPublished && selectedId() && game().activeReleaseId !== selectedId()) {
@@ -152,15 +152,27 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
             }
           </p>
         }
+        @if (needsReview()) {
+          <button
+            type="button"
+            class="btn btn-primary mt-3 mr-2"
+            (click)="sale.send('offer', selectedId()!)"
+            [disabled]="busy() || sale.busy() || inReview() || !canPublish()"
+          >
+            {{ inReview() ? 'In review' : 'Send for review' }}
+          </button>
+        }
         <button
           type="button"
-          class="btn btn-primary mt-3"
+          class="btn mt-3"
+          [class]="needsReview() ? 'btn-secondary' : 'btn-primary'"
           (click)="activateRelease()"
           [disabled]="
             busy() ||
             !canWrite() ||
             !selectedId() ||
             game().activeReleaseId === selectedId() ||
+            needsReview() ||
             !canPublish()
           "
         >
@@ -209,6 +221,21 @@ export class StudioReleasesComponent implements OnInit, OnDestroy {
   private readonly toast = inject(ToastService);
   private readonly editors = viewChildren(StudioReleaseDetailsComponent);
 
+  protected readonly sale = inject(StudioSale);
+  /** Buyers get only releases that a review approved. */
+  protected readonly needsReview = computed(() => {
+    const [approved, selected] = [this.sale.offer()?.approved, this.selectedId()];
+    return (
+      !!this.game().paid &&
+      !!approved &&
+      !!selected &&
+      ![approved, this.game().activeReleaseId].includes(selected)
+    );
+  });
+  protected readonly inReview = computed(() => {
+    const offer = this.sale.offer();
+    return offer?.state === 'pending' && offer.version === this.selectedId();
+  });
   protected readonly isStory = computed(() => this.game().kind === 'story');
   protected readonly label = computed(() => (this.isStory() ? 'story' : 'game'));
   readonly releases = signal<GameRelease[]>([]);
@@ -350,6 +377,12 @@ export class StudioReleasesComponent implements OnInit, OnDestroy {
     } finally {
       this.downloadingId.set(null);
     }
+  }
+
+  /** Selects a release and makes it the active one. */
+  activate(id: string): void {
+    this.selectRelease(id);
+    void this.activateRelease();
   }
 
   protected async activateRelease(): Promise<void> {

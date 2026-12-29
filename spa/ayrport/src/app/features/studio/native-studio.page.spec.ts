@@ -5,7 +5,8 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { provideTestInstance, testLabels } from '@/core/instance.testing';
-import { provideTestWorkspaces } from '@/core/workspaces/workspace.testing';
+import { WorkspaceService } from '@/core/workspaces/workspace.service';
+import { provideTestWorkspaces, testWorkspace } from '@/core/workspaces/workspace.testing';
 import { provideStubAuth, StubAuthProvider } from '@jagveerllc/platform/testing';
 import { UnsavedChanges } from '@jagveerllc/platform/ui';
 import { NativeStudioPage } from './native-studio.page';
@@ -79,35 +80,158 @@ describe('Poetry journal Studio', () => {
     expect(el.querySelector('a[href="/w/arcade/works/p-1"]')?.textContent).toContain('Manage poem');
   });
 
-  it('lets a poem owner prepare a paid draft before publishing it', async () => {
+  it('publishes a new poem with a price in one step, and says where its sale stands', async () => {
+    const fixture = TestBed.createComponent(NativeStudioPage);
+    const http = TestBed.inject(HttpTestingController);
+    const settle = async () => {
+      await new Promise((resolve) => setTimeout(resolve));
+      fixture.detectChanges();
+    };
+    const el: HTMLElement = fixture.nativeElement;
+    const listing = '/api/games/p-1/listing';
+    const button = (text: string) =>
+      [...el.querySelectorAll('button')].find((b) => b.textContent.trim() === text)!;
+    const write = (selector: string, value: string) => {
+      const field = el.querySelector<HTMLInputElement>(selector)!;
+      field.value = value;
+      field.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+    const issue = () => el.querySelector('[data-testid="publish-issue"]')?.textContent;
+    const policy = {
+      basisPoints: 1000,
+      minimumCents: 100,
+      maximumCents: 5000,
+      payoutCents: 2500,
+      holdDays: 14,
+    };
+    const sale = { policy, state: 'new', version: 'none', seller: 'ready' };
+    const work = { ...draft, creatorSales: true };
+    fixture.detectChanges();
+    http.expectOne(base + '/p-1').flush(work);
+    await settle();
+    http.expectOne(base + '/p-1/releases').flush([]);
+    http.expectOne(listing).flush({ ...sale, seller: 'apply' });
+    await settle();
+
+    // A draft is private, but Studio offers everyone first and doesn't call that a change.
+    expect(el.querySelector('select option:checked')?.textContent).not.toBe('Private');
+    expect(unsaved()).toBe(false);
+    expect(el.textContent).not.toMatch(/license offer|\bcover\b/i);
+    expect(issue()).toBe('Write the poem first.');
+    write('textarea[maxlength="65536"]', 'High and low');
+    expect(issue()).toBe('Enter the public byline first.');
+    write('input[maxlength="160"]', 'A Poet');
+    expect(button('Publish').disabled).toBe(false);
+
+    el.querySelectorAll<HTMLInputElement>('[name="price-kind"]')[1].click();
+    fixture.detectChanges();
+    expect(el.textContent).toContain('Only people who buy it can open the full poem.');
+    expect(issue()).toContain('price');
+    write('[data-testid="price"]', '0.50');
+    expect(el.querySelector('#price-help')?.textContent).toContain('from $1.00 to $50.00');
+    write('[data-testid="price"]', '2,5');
+    expect(el.querySelector('#price-help')?.textContent).toContain('You get $2.25 of each sale');
+    expect(el.querySelector('[data-testid="seller-step"]')?.textContent).toContain(
+      'first apply as a seller'
+    );
+    expect(issue()).toBe('Apply as a seller before you publish it with a price.');
+    expect(button('Publish').disabled).toBe(true);
+    // The draft keeps the price until then.
+    expect(button('Save draft').disabled).toBe(false);
+    button('Save draft').click();
+    const details = http.expectOne({ method: 'PUT', url: base + '/p-1' });
+    expect(details.request.body).toMatchObject({ audience: 'Public', paid: true, price: 250 });
+    const priced = { ...work, audience: 'Public', paid: true, price: 250, stateToken: 'v2' };
+    details.flush(priced);
+    await settle();
+    http.expectOne(base + '/p-1/releases').flush([]);
+    http.expectOne(listing).flush(sale);
+    await settle();
+    http.expectOne(base + '/p-1/editions').flush({ releaseId: 'r1' });
+    await settle();
+    const saved = { ...priced, activeReleaseId: 'r1', stateToken: 'v3' };
+    http.expectOne(base + '/p-1').flush(saved);
+    await settle();
+    const versions = [{ id: 'r1', createdAt: '2026-01-01T00:00:00Z' }];
+    http.expectOne(base + '/p-1/releases').flush(versions);
+    http.expectOne(listing).flush(sale);
+    await settle();
+    expect(el.textContent).toContain('Draft saved.');
+    expect(unsaved()).toBe(false);
+
+    expect(issue()).toBeUndefined();
+    button('Publish').click();
+    const live = http.expectOne({ method: 'PUT', url: base + '/p-1/publication' });
+    expect(live.request.body.expected).toMatchObject({ audience: 'Public', activeReleaseId: 'r1' });
+    live.flush({ ...saved, isPublished: true, stateToken: 'v4' });
+    await settle();
+    http.expectOne(base + '/p-1/releases').flush(versions);
+    http.expectOne(listing).flush({ ...sale, state: 'pending', version: 'r1' });
+    await settle();
+    expect(el.textContent).toContain('Published. Its sale starts once it is approved.');
+    expect(el.querySelector('app-studio-sale h2')?.textContent).toBe('In review');
+    expect(button('Take offline')).toBeTruthy();
+    expect(button('Publish')).toBeUndefined();
+  });
+
+  it('asks before a live poem opens to others, and not for its other details', async () => {
+    const fixture = TestBed.createComponent(NativeStudioPage);
+    const http = TestBed.inject(HttpTestingController);
+    const settle = async () => {
+      await new Promise((resolve) => setTimeout(resolve));
+      fixture.detectChanges();
+    };
+    fixture.detectChanges();
+    const live = { ...draft, isPublished: true, audience: 'Team' };
+    http.expectOne(base + '/p-1').flush(live);
+    await settle();
+    http.expectOne(base + '/p-1/releases').flush([]);
+    await settle();
+    const el: HTMLElement = fixture.nativeElement;
+    const save = [...el.querySelectorAll('button')].find(
+      (b) => b.textContent.trim() === 'Save changes'
+    )!;
+    const who = [...el.querySelectorAll('select')].find((s) => s.textContent.includes('Everyone'))!;
+    who.value = 'Public';
+    who.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    save.click();
+    fixture.detectChanges();
+    http.expectNone((request) => request.method === 'PUT');
+    const dialog = el.querySelector('app-confirm-dialog')!;
+    expect(dialog.textContent).toContain('as soon as you save. Free. Anyone can read.');
+    dialog.querySelector<HTMLButtonElement>('[data-testid="confirm"]')!.click();
+    // The server takes it offline before more people may open it. Studio puts it back.
+    const opened = { ...live, audience: 'Public', isPublished: false, stateToken: 'v2' };
+    http.expectOne({ method: 'PUT', url: base + '/p-1' }).flush(opened);
+    await settle();
+    http.expectOne(base + '/p-1/releases').flush([]);
+    await settle();
+    http.expectOne(base + '/p-1/publication').flush({ ...opened, isPublished: true });
+    await settle();
+    http.expectOne(base + '/p-1/releases').flush([]);
+    await settle();
+    expect(el.textContent).toContain('Saved.');
+  });
+
+  it('shows the price to a member who can’t set it, and asks nothing about the sale', async () => {
+    const workspaces = TestBed.inject(WorkspaceService);
+    workspaces.setWorkspaces([testWorkspace({ role: 'Admin' })]);
+    workspaces.select('arcade');
     const fixture = TestBed.createComponent(NativeStudioPage);
     const http = TestBed.inject(HttpTestingController);
     fixture.detectChanges();
-    http.expectOne(base + '/p-1').flush({
-      ...draft,
-      audience: 'Public',
-      activeReleaseId: 'r1',
-      creatorSales: true,
-      saleBound: true,
-    });
+    http
+      .expectOne(base + '/p-1')
+      .flush({ ...draft, audience: 'Public', creatorSales: true, paid: true, price: 250 });
     (await vi.waitFor(() => http.expectOne(base + '/p-1/releases'))).flush([]);
     await fixture.whenStable();
     fixture.detectChanges();
-    const listing = http.expectOne('/api/games/p-1/listing/status');
-    expect(listing.request.body).toEqual({ kind: 'sale' });
-    listing.flush({
-      state: 'pending',
-      kind: 'sale',
-      label: 'Tide',
-      amount: 250,
-      revision: 1,
-      version: 'r1',
-      saleBound: true,
-    });
-    fixture.detectChanges();
     const el: HTMLElement = fixture.nativeElement;
-    expect(el.querySelector('app-studio-selling')?.textContent).toContain('In review');
-    expect(el.textContent).toContain('Only people with a license can open the full work.');
+    expect(el.querySelector('[data-testid="price-set"]')?.textContent).toContain('Paid, $2.50');
+    expect(el.querySelector('[name="price-kind"]')).toBeNull();
+    http.expectNone('/api/games/p-1/listing');
   });
 
   it('prepares an escaped text edition without a ZIP and keeps the exact line breaks', async () => {
@@ -135,7 +259,7 @@ describe('Poetry journal Studio', () => {
     expect(el.querySelector('script')).toBeNull();
     expect(el.textContent).toContain('<script>no()</script>');
     const button = [...el.querySelectorAll('button')].find((b) =>
-      b.textContent.includes('Save new edition')
+      b.textContent.includes('Save draft')
     )!;
     expect(button.disabled).toBe(false);
     button.click();
@@ -177,7 +301,7 @@ describe('Poetry journal Studio', () => {
     title().value = 'High tide';
     title().dispatchEvent(new Event('input'));
     fixture.detectChanges();
-    button('Save listing').click();
+    button('Save draft').click();
     http
       .expectOne({ method: 'PUT', url: base + '/p-1' })
       .flush({ code: 'game-conflict' }, { status: 409, statusText: 'Conflict' });
@@ -189,13 +313,13 @@ describe('Poetry journal Studio', () => {
     await settle();
     expect(el.querySelector('[role="alert"]')?.textContent).toContain('This work changed.');
     expect(title().value).toBe('High tide');
-    expect(button('Save listing').disabled).toBe(true);
+    expect(button('Save draft').disabled).toBe(true);
 
     button('Keep my edits').click();
     await settle();
     expect(el.textContent).not.toContain('This work changed.');
     expect(title().value).toBe('High tide');
-    button('Save listing').click();
+    button('Save draft').click();
     const save = http.expectOne({ method: 'PUT', url: base + '/p-1' });
     expect(save.request.body).toMatchObject({
       stateToken: 'v2',
@@ -306,10 +430,10 @@ describe('Graphics Studio', () => {
     return { http, el, input, choose, button, files, write, tick, reload, upload };
   }
 
-  it('only removes an inactive edition outside the editor after confirmation', async () => {
+  it('only deletes a version that is neither live nor in the editor after confirmation', async () => {
     const { el, button, tick, http, reload } = await render([], ['draft', 'live', 'older']);
-    expect(el.textContent?.match(/Delete inactive edition/g)).toHaveLength(1);
-    button('Delete inactive edition').click();
+    expect(el.textContent?.match(/Delete version/g)).toHaveLength(1);
+    button('Delete version').click();
     await tick();
     http.expectNone((request) => request.method === 'DELETE');
     el.querySelector<HTMLButtonElement>('app-confirm-dialog [data-testid="confirm"]')!.click();
@@ -318,11 +442,11 @@ describe('Graphics Studio', () => {
       .flush({ status: 'deleting' });
     await tick();
     await reload([], ['draft', 'live']);
-    expect(el.textContent).not.toContain('Delete inactive edition');
-    expect(el.textContent).toContain('Edition removal queued');
+    expect(el.textContent).not.toContain('Delete version');
+    expect(el.textContent).toContain('The version is being deleted.');
   });
 
-  it('reuses existing artwork when storage is full and protects files in saved editions', async () => {
+  it('reuses existing artwork when storage is full and protects files in saved versions', async () => {
     const existing = Array.from({ length: 16 }, (_, i) => ({
       id: String(i),
       altText: 'Graphic ' + i,
@@ -340,7 +464,7 @@ describe('Graphics Studio', () => {
     };
     (await removeFirst()).flush({ type: 'game-conflict' }, { status: 409, statusText: 'Conflict' });
     await tick();
-    expect(el.textContent).toContain('Files used by saved editions cannot be deleted.');
+    expect(el.textContent).toContain('Files that a saved version uses can’t be deleted.');
     expect(input.disabled).toBe(true);
     (await removeFirst()).flush(null);
     await tick();
@@ -361,11 +485,11 @@ describe('Graphics Studio', () => {
     choose([raster, svg]);
     expect(unsaved()).toBe(true);
     expect(button('Upload graphics').disabled).toBe(true);
-    expect(button('Save new edition').disabled).toBe(true);
+    expect(button('Save draft').disabled).toBe(true);
     expect(files()).toHaveLength(2);
   });
 
-  it('keeps the ready files and the pending metadata on failure, then saves one ordered edition', async () => {
+  it('keeps the ready files and the pending metadata on failure, then saves one ordered version', async () => {
     const { http, el, choose, button, files, write, tick, reload, upload } = await render();
     choose([raster, svg]);
     await tick();
@@ -389,7 +513,10 @@ describe('Graphics Studio', () => {
     expect(el.textContent).toContain('self-contained SVG');
     expect(files()).toHaveLength(1);
     expect(files()[0].textContent).toContain('circle.svg');
-    expect(button('Save new edition').disabled).toBe(true);
+    expect(button('Publish').disabled).toBe(true);
+    expect(el.querySelector('[data-testid="publish-issue"]')?.textContent).toBe(
+      'Upload or remove the pictures you chose first.'
+    );
     button('Upload graphics').click();
     const moving = { id: 'c', status: 'Ready', altText: 'An orange circle', caption: 'In motion' };
     (await upload('c', svg, 'An orange circle', 'In motion')).flush(moving);
@@ -403,8 +530,8 @@ describe('Graphics Studio', () => {
     button('Earlier', cards[1]).click();
     await tick();
     expect(el.querySelector('article')?.textContent).toContain('In motion');
-    expect(button('Save new edition').disabled).toBe(false);
-    button('Save new edition').click();
+    expect(button('Save draft').disabled).toBe(false);
+    button('Save draft').click();
     const request = http.expectOne(url + '/editions');
     expect(request.request.body).toMatchObject({
       author: 'Jo',

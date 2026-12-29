@@ -1,25 +1,50 @@
 ---
-title: Creator listings and tips
-description: "Prepare a free sample, submit a title for review in Studio, and sell it with Accounts."
+title: Sell a title or take tips
+description: "Choose Free or Paid while you draft a title, name a price and publish it. What stays free, and what the review is for."
 ---
 
-With the creator marketplace on, a workspace owner can sell hosted access to a game, story, music track, graphics set
-or poem. A one-time tip supports the creator and never grants access. Accounts handles seller approval, checkout,
-receipts and refunds. It supplies Studio with the currency, allowed prices, fee schedule and payout settings.
+With the creator marketplace on, an owner of a workspace can sell a game, story, music track, graphics set or poem.
+People pay once and keep it. A free title can ask for a tip, which never opens anything. Accounts handles sellers' applications,
+checkout, receipts and refunds, and gives Studio the currency, the allowed prices and the fee.
 
-## Prepare the release
+## Put a title on sale
 
-Choose a public audience and upload a release. **Keep a new paid title unpublished** until Studio has accepted your
-sale submission and confirms that the purchase check is in place. If you previously shared a title for free, copies that
-people already have cannot be recalled.
+1. Create a draft. Under **Details, price and audience** choose **Paid** and type the price. Studio shows what you get of each sale
+   and says what is still missing: your application as a seller, or [a free part](#what-stays-free) that the title needs.
+2. Choose **Publish**. It saves what you changed and puts the title's page online. Everyone can find it, and nobody can open all of it yet.
+3. Wait for the review. Each title is checked once before it is sold. The sale starts by itself when it is approved, and you get an email.
+   When something has to change, Studio shows what. Change it, then choose **Send it for review**.
+
+To become a seller, follow **Apply as a seller** beside the price. Applications are reviewed too. Afterwards set up your payouts: your titles are
+approved for sale only after that.
+
+For a tip, leave **Free** selected and type an amount. Tips are reviewed and start in the same way, and the title is free all the time.
+
+A title with a price is locked from the moment you save the price, whatever happens after that. What people opened or downloaded while it
+was free can't be called back.
+
+### Change the price, stop, or make it free
+
+| To | Do this |
+| --- | --- |
+| Change the price | Type the new price and save. It counts at once, without a review. |
+| Stop selling | Choose **Stop selling** on the title's page in Studio. People who bought it keep it. **Put it on sale** starts again. |
+| Make it free | Choose **Free** and save. Then everyone who may open the title can open all of it. |
+| Rename it, or change its content rating | Save the details. The title goes back to review, and nobody can buy it until that is done. |
+
+One owner of a workspace sells a title and gets its earnings: the one who published it with a price first. The workspace's other owners can
+stop the sale, and start it again at the same price. Only the seller changes the price. Members, API keys and assistants can edit a paid title, but
+not its price, and they can't publish it.
+
+## What stays free
 
 | Title | What visitors can open |
 | --- | --- |
 | Game | Any published gamelet. Each declared challenge needs its own standalone files. Games without gamelets can also be sold. |
-| Story | A published standalone excerpt. Declare at least one in the release. After publishing the title, publish the excerpt before offering the story for sale. |
-| Music | A separate audio clip. Select its start and length during upload and include the resulting clip in the edition. It must be shorter than the recording. The complete recording, waveform and lyrics stay behind the purchase check. |
+| Story | A published standalone excerpt, which every story with a price needs. Declare at least one in the release. Publish the title, then the excerpt: that sends the story for its review. |
+| Music | A separate audio clip, which every track with a price needs. Select its start and length when you upload the recording. It must be shorter than the recording. The complete recording, waveform and lyrics stay behind the purchase check. |
 | Graphics | The first graphic. Use at least two images and select the first as the cover. If downloads are allowed, people can also download the free cover. |
-| Poem | An optional excerpt shorter than the full text. Leave it blank for a listing without an Explore preview. |
+| Poem | An optional excerpt shorter than the full text. Leave it empty to keep the whole poem for buyers. |
 
 Free previews from public titles can appear in Explore. The daily challenge can include a free gamelet from a paid
 game. The same publishing rights, visibility, moderation, audience notices and delivery limits apply as on the title page.
@@ -53,41 +78,22 @@ excerpts/blue-window/scene.json
 The sample sees its folder as the root of its own launch origin. Include only the public scene, assets and code it needs
 there. For example, the excerpt's reader can fetch `/scene.json` and use the ordinary story bridge for Continue.
 A request for `/story.json` from that frame looks only in `excerpts/blue-window/`. Continuing into the full story
-requires a new full-title launch and a valid license. A query parameter or fragment cannot open a parent file.
+requires a new launch of the full title by somebody who bought it. A query parameter or fragment cannot open a parent file.
 Free titles retain the ordinary shared build format. Existing operator-paid packages need standalone folders before
 their samples can join Explore.
 
-## Submit and manage the offer
+## Publish a new version of a paid title
 
-1. In **Sales and tips**, follow the Accounts link to apply as a seller and complete the required onboarding.
-2. Choose a sale or tip. Review the amount and estimated proceeds, then submit the current release for review.
-   A sale submitted on a draft enables the purchase check once Accounts accepts the submission. On an existing free
-   public title, the sale takes effect when you publish the approved offer. Once the check is on, it stays on, also when the
-   submission is declined or you pause sales.
-3. Publish the title and any samples in Studio. Once the offer is approved, publish it separately. If publication
-   fails after the purchase check was set, the title stays protected. Refresh the listing to check its status.
-4. Update the price or pause new sales in Studio. Activating a different release, renaming the title or changing its
-   content rating requires a new submission. Existing buyers keep their license when sales pause. Hidden, withdrawn or
-   offline titles remain unavailable.
+People who bought a title get only versions that a review approved.
 
-One owner of a workspace sells a title and gets its earnings. The workspace's other owners can submit an update at the same price
-and pause the offer. Only the seller can change the price, publish or resume it.
+1. Upload a new build or save a new version, and preview it. What is live stays live.
+2. Choose **Send for review** beside it. Nobody else can buy the title during that review, and people who bought it keep the version they have.
+3. Once it is approved, choose **Publish the new version**. People who bought the title get it without paying again.
 
-### Replace a paid release
+A title that nobody could buy yet, because no version of it was ever approved, takes new versions like any other, and the review looks at
+the newest one. For a story, publish the excerpt of the new version again.
 
-1. Upload a new build or save a new edition. Preview it privately. The active release remains available to
-   existing buyers unless a moderator hides the title or it goes offline.
-2. In **Sales and tips**, choose **Personal license** and select the replacement under **Release for marketplace
-   review**. Verify the price and submit it. This stops new sales during review. Rejected or pending versions
-   cannot replace the release buyers receive.
-3. When the new release is approved, the workspace owner can activate that exact build or edition. A changed
-   title needs another review. If Accounts is unavailable, activation waits and the current release stays active.
-4. Publish the new story excerpt where applicable, then return to **Sales and tips** and publish the approved offer.
-   Buyers who already have a license receive the approved update without paying again.
-
-If retention removed all builds, upload a new build or save a new edition, then select it for review.
-No one receives the replacement until approval, activation and republication. The title stays bound to
-its existing licenses throughout recovery.
+If retention removed all builds, upload a new one and send it for review. Buyers keep their purchase all the time.
 
 ## Operator setup
 
@@ -112,7 +118,7 @@ sales.
 Apply the `CreatorListings` database migration and deploy the matching API to every replica before enabling creator sales.
 In Accounts, configure the creator marketplace for the same instance, with verified sellers, terms, approval and checkout
 controls. Games and stories need game delivery enabled with a working local or bucket storage configuration.
-Music and graphics need working storage. Keep the free samples available for as long as the offer is public.
+Music and graphics need working storage. Keep the free samples available for as long as titles are sold.
 In Ayrport set `Commerce:CreatorSales` to `true`, or use the chart setting below. The default is off.
 
 ```yaml
@@ -125,39 +131,38 @@ secrets:
 
 Keep [operator mappings and passes](workspaces.md#paid-titles) separate. A creator resource is `title-` followed by
 the title's 32 lowercase hexadecimal UUID digits. Its permanent binding includes the instance ID. Turning off creator
-sales hides listing actions and purchase links. A bound sale still requires a current grant. Keep Accounts connected
+sales hides prices and purchase links. A paid title stays closed to everyone who hasn't bought it. Keep Accounts connected
 and retain the binding across restores or rollbacks. Never run a server version that predates these checks against
 a catalog containing creator sales.
 
 Disabling publishing, discovery or delivery closes new creator checkout links, including direct links.
-Owners can still inspect or pause offers while creator sales are configured. A paid story also needs
+Owners can still stop a sale while creator sales are configured. A paid story also needs
 reading, story discovery and excerpts enabled, with a published excerpt of the active release. On startup
 the withdrawal worker queues affected offers for closure in Accounts. Keep the worker and Accounts online.
-After restoring the feature, verify the sample and resume the offer in Studio.
+After restoring the feature, check the free part and choose **Put it on sale** in Studio.
 
 A title's own page offers it to the person who opened it. The seller sees the price that others pay and a link to the seller
 settings, since nobody can buy their own title. Lists and Explore show the price without a link. It is
 the same for everyone and at most a minute old. Starting a title, files, saves, scores and pictures only ask whether the
 person has bought it. A free title opens without its tip when Accounts takes longer than a second to answer.
 
-Ayrport checks the visitor’s download allowance before issuing a purchase opportunity. It also checks the release
+Ayrport checks the visitor’s download allowance before it shows a link to buy. It also checks the release
 inventory and local game or story entry point, or the native edition and its required media. With bucket storage, the
 validated inventory remains authoritative until the actual download. Keep objects available and
 monitor storage errors. A missing paid file closes the purchase link while eligible free samples
-remain readable. An existing license survives these checks. Delivery still uses the current limits.
+remain readable. What people bought survives these checks. Delivery still uses the current limits.
 
 ### Service contract
 
-Studio sends `POST /api/games/{id}/listing/status` with `kind` set to `sale` or `tip`. Changes use
-`POST /api/games/{id}/listing` with the kind, `action` (`submit`, `publish`, `price`, `pause` or `resume`), current
-`revision` and `version` (the active release UUID). Send the current `policyRevision` for all actions except pause. Submit and price also take `amount` in integer cents.
-For a title already bound to a sale, sale status and submission can additionally specify `replacement`, the UUID
-of a different validated release of the same title. On submission, `version` still identifies the current release.
-After retention removed all builds, submit an explicit `version: null` together with `replacement`.
-The API checks both and sends the replacement ID to Accounts for review. This action alone never activates it.
-Only the signed-in workspace owner can manage offers. The API supplies identity, workspace, instance, resource,
-artifact type and title from trusted records. Status includes the Accounts policy and any `sampleIssue`.
-`saleBound` means a license is required even if no offer is currently available.
+`PUT /api/workspaces/{workspaceId}/games/{id}` takes `paid` and `price` together: whole US cents, and for a free title the tip, or 0 for none.
+Only a signed-in owner of the workspace can send them. The title's answer has both, and `creatorSales`, which says whether titles can have a price here.
+
+`GET /api/games/{id}/listing` tells an owner where the sale stands: `state` (`new`, `pending`, `active`, `paused`, `rejected` or `suspended`), the
+`version` it is about, the version last `approved`, a reviewer's `reason`, `sampleIssue` (what the title still misses), `seller` (`apply`, `review`,
+`attention`, `payouts` or `ready`), `shared` (another owner sells it) and the `policy` for prices.
+`POST` to the same address takes `{"action":"offer"}` or `{"action":"pause"}`. `offer` can name another `release` of a paid title for its review. It
+never makes that release active. Both only matter for a published title: saving, publishing and activating tell Accounts by themselves, and when
+Accounts can't be reached the title stays closed and off sale until the owner chooses **Put it on sale**.
 
 Ayrport uses the authenticated Accounts service routes under `/v1/commerce/`. Listings use `listings/status`
 and `listings`. Withdrawal targets the prior release through `listings/withdraw` with a stable `receipt` UUID for each notice. The `quote` response supplies
@@ -168,7 +173,7 @@ protected request, including a file or audio range in a session that already sta
 
 Hiding, retiring, unpublishing or replacing a public listing records a withdrawal in PostgreSQL with the prior
 release ID. Local removal takes effect immediately. The API retries delivery to Accounts in the background,
-including after a restart. Studio waits for outstanding withdrawals before publishing or resuming an offer. New quotes are unavailable
+including after a restart. Nothing is offered again before outstanding withdrawals have arrived. New quotes are unavailable
 while withdrawal is pending. Retiring the last published story excerpt also queues a withdrawal in the same
-transaction. A withdrawal invalidates outstanding publish and resume requests for that specific release.
-Repeat delivery of the same receipt cannot close a newly resumed sale.
+transaction. A withdrawal closes the sale of that release, also while it waits for its review.
+Repeat delivery of the same receipt cannot close a sale that was started again.

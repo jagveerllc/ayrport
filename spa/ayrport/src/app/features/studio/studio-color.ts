@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Component, inject, input, model, signal } from '@angular/core';
 import { inlineErrors } from '@jagveerllc/platform/http';
 import { firstValueFrom } from 'rxjs';
+import type { PublicationKind } from '@/api/types';
 import { TitleColor } from '@/shared/titles/title-color';
 import { colorsOf } from '@/shared/titles/cover-colors';
 import type { StudioMediaList } from './studio-media';
@@ -22,9 +23,16 @@ import type { StudioMediaList } from './studio-media';
           [value]="color() || '#2c2c2e'"
           (input)="color.set($any($event.target).value)"
         />
-        <button type="button" class="btn btn-secondary" [disabled]="looking()" (click)="suggest()">
-          Suggest from the cover
-        </button>
+        @if (kind() !== 'poem') {
+          <button
+            type="button"
+            class="btn btn-secondary"
+            [disabled]="looking()"
+            (click)="suggest()"
+          >
+            Suggest from the cover
+          </button>
+        }
         @if (color()) {
           <button type="button" class="btn btn-ghost" (click)="color.set('')">No color</button>
         }
@@ -46,7 +54,7 @@ import type { StudioMediaList } from './studio-media';
       <p class="mt-2 text-xs text-fg-3" role="status">{{ said() }}</p>
       <div class="sample" [appTitleColor]="color()" aria-hidden="true">
         <span class="heavy truncate">{{ title() || 'Title' }}</span>
-        <span class="play">Play</span>
+        <span class="play">{{ action[kind()] }}</span>
       </div>
       <p id="color-help" class="mt-2 text-xs text-fg-3">
         The top of its page has this color. The words on it turn black or white, whichever is easier
@@ -84,9 +92,19 @@ export class StudioColorComponent {
   /** `/api/workspaces/{id}/games/{id}`: its images are there. */
   readonly base = input.required<string>();
   readonly title = input('');
+  /** A poem has no cover to take a color from. */
+  readonly kind = input<PublicationKind>('game');
   readonly disabled = input(false);
   /** `#rrggbb`, empty for none. */
   readonly color = model.required<string>();
+  /** The button on its page. */
+  protected readonly action: Record<PublicationKind, string> = {
+    game: 'Play',
+    story: 'Read',
+    poem: 'Read',
+    image: 'Full screen',
+    track: 'Play',
+  };
   protected readonly found = signal<string[]>([]);
   protected readonly looking = signal(false);
   protected readonly said = signal('');
