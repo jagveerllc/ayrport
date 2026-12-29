@@ -5,7 +5,7 @@ import { provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { provideStubAuth, StubAuthProvider } from '@jagveerllc/platform/testing';
 import { provideTestInstance } from '@/core/instance.testing';
-import type { Work } from '../works/works';
+import { previewOnly, type Work } from '../works/works';
 import type { WorkCard } from './explore-card';
 import { FeedCaption } from './feed-caption';
 import { FeedWorks } from './feed-works';
@@ -170,6 +170,23 @@ describe('Works in the feed', () => {
     page.set('work', work('poem', { text: 'Private', excerpt: 'Public' }, { purchase }));
     expect(page.host.textContent).toContain('Public');
     expect(page.host.textContent).not.toContain('Private');
+  });
+
+  it('allows only a confirmed free cover download on a locked gallery', () => {
+    const gallery = work(
+      'image',
+      { allowDownload: true },
+      { images: [image('cover')], fileCount: 4 }
+    );
+    const locked = { ...gallery, purchase };
+    expect(previewOnly(locked).edition.allowDownload).toBe(true);
+    expect(previewOnly(gallery, purchase).edition.allowDownload).toBe(false);
+    expect(previewOnly({ ...locked, fileCount: 1 }).edition.allowDownload).toBe(false);
+    const preview = { ...image('cover'), fullUrl: image('cover').previewUrl };
+    expect(previewOnly({ ...locked, images: [preview] }).edition.allowDownload).toBe(false);
+    const mixed = previewOnly({ ...locked, images: [image('cover'), image('rest')] });
+    expect(mixed.images).toEqual([image('cover')]);
+    expect(mixed.edition.allowDownload).toBe(false);
   });
 
   it('never falls back to the full recording when a paid sample is missing', () => {

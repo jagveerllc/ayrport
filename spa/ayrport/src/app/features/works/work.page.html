@@ -99,7 +99,7 @@
         }
       </div>
     </div>
-    @if (w.kind === 'image' && !w.purchase) {
+    @if (w.kind === 'image' && (!w.purchase || w.edition.allowDownload)) {
       @if (w.images[index()]; as img) {
         <section
           #stage

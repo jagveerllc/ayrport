@@ -101,7 +101,7 @@
           />
         </article>
         <nav class="rail" aria-label="Controls" i18n-aria-label data-testid="explore-controls">
-          @if (!asks()) {
+          @if (!asks() && !item.purchase) {
             <button
               type="button"
               class="reaction"

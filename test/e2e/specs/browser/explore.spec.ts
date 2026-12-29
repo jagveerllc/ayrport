@@ -175,6 +175,17 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
+test('a free gamelet on a paid title plays without offering a locked Like action', async ({ page }) => {
+  await page.route('**/api/explore?*', route => route.fulfill({ json: {
+    items: cards.map(card => ({ ...card, purchase: { url: '', offers: [] }, discussionEnabled: false })),
+    nextCursor: null,
+  } }));
+  await page.goto('/explore');
+  await expect(page.getByTestId('gamelet-frame')).toHaveAttribute('title', 'Firefly');
+  await expect(page.getByTestId('full-title')).toHaveAttribute('href', '/games/orbit');
+  await expect(page.getByTestId('explore-like')).toHaveCount(0);
+});
+
 test('a guest autoplays, comments, advances on a win and swipes from the controls', async ({ page }) => {
   const launches: string[] = [];
   const saves: string[] = [];

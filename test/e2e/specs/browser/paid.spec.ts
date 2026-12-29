@@ -135,7 +135,27 @@ test('a paid gallery loads exactly its free cover', async ({ page }) => {
   const asked = await open(page);
   await page.goto('/graphics/prints');
   await expect(page.getByRole('img', { name: cover.altText }).first()).toBeVisible();
+  await expect(page.locator('app-work-tile').filter({ hasText: 'Tides' })).toBeVisible();
   expect(asked.filter(url => url.includes('/images/'))).toEqual(['GET ' + cover.fullUrl]);
+  await expect(page.getByRole('button', { name: 'Next graphic' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Download' })).toHaveCount(0);
+});
+
+test('a paid gallery allows downloading only the public cover when the creator enables it', async ({ page }) => {
+  const asked = await open(page);
+  const full = '/api/works/prints/images/c1/full';
+  await page.route('**/api/works/prints', route => route.fulfill({ json: {
+    ...works[1], images: [{ ...cover, fullUrl: full + '?releaseId=release' }],
+    edition: { ...edition, allowDownload: true },
+  } }));
+  await page.goto('/graphics/prints');
+  await expect(page.getByRole('img', { name: cover.altText }).first()).toBeVisible();
+  const downloaded = page.waitForEvent('download');
+  const request = page.waitForRequest('**/images/c1/full?releaseId=release&download=true');
+  await page.getByRole('button', { name: 'Download' }).click();
+  await request;
+  expect((await downloaded).suggestedFilename()).toBe('Prints-1.webp');
+  expect(asked.filter(url => url.includes('/images/'))).toEqual(['GET ' + full, 'GET ' + full]);
   await expect(page.getByRole('button', { name: 'Next graphic' })).toHaveCount(0);
 });
 

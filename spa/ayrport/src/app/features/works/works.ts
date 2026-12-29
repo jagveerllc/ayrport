@@ -92,6 +92,17 @@ export interface Work {
  */
 export function previewOnly(work: Work, purchase = work.purchase): Work {
   if (!purchase) return work;
+  // Only the locked detail response can grant a download of the public first
+  // graphic. An older Explore card may have a different purchase state.
+  const cover = work.images[0];
+  const allowDownload =
+    !!work.purchase &&
+    work.kind === 'image' &&
+    work.edition.allowDownload === true &&
+    work.edition.coverIndex === 0 &&
+    (work.fileCount ?? 0) > 1 &&
+    work.images.length === 1 &&
+    cover?.fullUrl.split('?')[0] === `/api/works/${work.id}/images/${cover.id}/full`;
   return {
     ...work,
     purchase,
@@ -101,7 +112,7 @@ export function previewOnly(work: Work, purchase = work.purchase): Work {
       ...work.edition,
       text: undefined,
       lyrics: undefined,
-      allowDownload: false,
+      allowDownload,
       coverIndex: 0,
     },
   };

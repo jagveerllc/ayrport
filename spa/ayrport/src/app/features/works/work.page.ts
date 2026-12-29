@@ -214,9 +214,10 @@ export class WorkPage {
       this.zoom.set(false);
       const sub = untracked(() =>
         this.http.get<Work>('/api/works/' + id, { params, ...inlineErrors() }).subscribe({
-          next: (work) => {
+          next: (response) => {
+            const work = previewOnly(response);
             if (work.kind === this.medium.kind) {
-              this.work.set(previewOnly(work));
+              this.work.set(work);
               this.title.set(work.title);
               if (this.instance.lists(work.kind)) void this.loadAround(work);
               const { state } = window.history;
