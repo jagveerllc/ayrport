@@ -127,6 +127,7 @@ public sealed class ConfigEndpointTests
         var root = config.RootElement;
         Assert.True(root.GetProperty("bugReports").GetBoolean());
         Assert.True(root.GetProperty("textOnlyBugReports").GetBoolean());
+        Assert.True(root.GetProperty("supportAnswersBugReports").GetBoolean());
         Assert.DoesNotContain(origin, root.GetRawText());
         Assert.DoesNotContain(key, root.GetRawText());
     }

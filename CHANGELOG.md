@@ -1,13 +1,17 @@
 # Changelog
 
-## Unreleased
+## 0.52.0 (unreleased)
 
-- Use the shared 0.1.7 backend, worker and browser packages together. The
-  [optional Support integration](docs/self-hosting.md#operator-cutover) for reports and decisions is off by default.
 - **Creators can sell a title and take tips in Studio**, in an installation with the creator marketplace in Accounts
   ([guide](docs/creator-marketplace.md)): they submit a release for review, name a price and publish the offer. Free gamelets, excerpts,
   clips and covers of a sold title stay open to everyone. It is off by default (`Commerce:CreatorSales`, chart
   `config.commerce.creatorSales`) and needs a key that Accounts sends (`secrets.deliveryCheckKey`).
+- Studio says before deleting a title that was for sale that the people who bought it lose access, and how to stop selling instead.
+
+## 0.51.0 (2026-12-29)
+
+- Use the shared 0.1.7 backend, worker and browser packages together. The
+  [optional Support integration](docs/self-hosting.md#operator-cutover) for reports and decisions is off by default.
 - An installation can [delegate featured games and stories to Administration](docs/configuration.md#delegating-featured-titles).
   Operators then no longer choose them in the app, and still open hidden titles. Existing selections stay. Jam management is a
   separate opt-in.
