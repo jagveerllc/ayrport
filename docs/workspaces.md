@@ -313,7 +313,8 @@ installation's `Instance:Id`):
 
 ### Paid titles
 
-The person who runs an Ayrport can put a title of any kind up for sale. [Paid titles and
+Owners can submit titles and tips through [Creator listings](creator-marketplace.md) on enabled instances.
+The person who runs an Ayrport can also put a title of any kind up for sale. [Paid titles and
 passes](customize.md#paid-titles-and-passes) has the steps, passes for several titles, and what people see before they buy. This
 section has how it is checked.
 
@@ -329,8 +330,8 @@ config:
 
 - The purchase comes on top of the title's audience, moderation, the workspace's publishing right and the notice about mature
   themes. It replaces none of them.
-- Ayrport asks Accounts on every request: to open the title, to start it, and for each of its files, gamelets and story excerpts
-  included. A yes isn't kept, so a refund counts at once. What someone has already downloaded can't be taken back.
+- Ayrport asks Accounts to open a paid title and again for each protected file. Free gamelets and story excerpts
+  use their own folders and isolated sessions. A yes isn't kept, so a refund counts at once. What someone has already downloaded can't be taken back.
 - Without the purchase, starting the title answers `402` `purchase-required`, with the offer's page in Accounts as `links.upgrade`.
   Its files, scores, comments and the rest that comes with it answer `404`.
 - Its details and its place in the lists are there for everyone in its audience, and for someone who hasn't bought it they have
@@ -338,11 +339,11 @@ config:
   in the currency's smallest unit, before tax, and a `currency`. `purchase` is null for a buyer and for a free title.
 - A poem's text, a track's lyrics, recording and waveform, and all but the cover of a graphics post are left out of the details of
   a work that isn't bought. `fileCount` says how many files a graphics post has.
-- Ayrport asks for the prices at most once a minute, and only when it shows a paid title. When only that call
+- For operator mappings, Ayrport asks for the prices at most once a minute, and only when it shows a paid title. When only that call
   fails, pages keep the last prices. A price never lets anyone in.
 - While the workspace has no downloads left this month, the page says when the title opens again and doesn't offer it for sale.
 - Editors of the title can always preview it. Buying a title gives no right to edit it.
-- Set the mapping before you publish. Without it a title is free for everyone who can open it. The chart gives it to the API and
+- Set the mapping before you publish. Without it or a Studio sale binding, a title is free for everyone who can open it. The chart gives it to the API and
   to the processing worker.
 
 ## Limits

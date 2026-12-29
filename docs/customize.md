@@ -229,8 +229,8 @@ step ([publishing rights](workspaces.md#publishing-rights)).
 
 ### Paid titles and passes
 
-A title of any kind can need a purchase before anyone opens it. You, who run the Ayrport, decide which titles are for sale and at
-what price: Creator studio has no field for a price.
+A title of any kind can need a purchase before anyone opens it. For owner-managed prices and tips in Studio, see
+[Creator listings](creator-marketplace.md). Operators can also configure individual offers and passes as follows.
 
 1. In Accounts, set up the marketplace. It takes the payments, keeps your fee and pays the creators through Stripe Connect. It
    is off at first and needs `billing: stripe`. Read its guide on payouts, refunds and taxes, and try everything in Stripe's test
@@ -247,7 +247,7 @@ what price: Creator studio has no field for a price.
          22222222-2222-2222-2222-222222222222: winter-pass
    ```
 
-4. Then publish the title. A title that isn't mapped is free for everyone who can open it.
+4. Then publish the title. Titles without a mapping or a Studio sale binding are free for everyone who can open them.
 
 **A pass** is one resource for several titles. Whoever buys it can open all of them:
 
@@ -268,13 +268,13 @@ Before you sell the first title, know what people see:
   stand in place of **Play** or **Read**. **Buy** leads to the offer in Accounts, and people sign in first. Once they have paid,
   the title opens on every device where they are signed in. With several offers for one resource, the page lists each with its
   label and price. Prices are before tax.
-- **The title itself stays closed** until then: a game, a story and its scenes, the text of a poem, the files of a graphics post
-  and the recording and lyrics of a track. So do its comments, likes, scores, achievements and gamelets.
-- **What a publisher chose as a taste is open to everyone**: the passage of a poem, the sample of a track and the cover of a
-  graphics post, which is shown small.
+- **The title itself stays closed** until then: a game, a story, the text of a poem, the files of a graphics post
+  and the recording and lyrics of a track. So do its comments, likes, scores and full-game achievements.
+- **What a publisher chose as a taste is open to everyone**: a standalone gamelet or story excerpt, the passage of a poem,
+  the sample of a track and the first graphic in a set with that cover.
 - **In the lists**, a paid title stands between the others with its picture and its price: on Home, in Discover, on profiles and
   in collections. Previews of a link show it too.
-- **Explore** and the day's challenge leave paid titles out.
+- **Explore** can show those free previews. A gamelet can also be the daily challenge.
 - **A purchase opens nothing else.** A title that is private, offline or hidden by a moderator stays closed, and its workspace
   still needs a plan that lets it publish.
 

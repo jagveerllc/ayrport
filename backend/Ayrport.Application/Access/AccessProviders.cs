@@ -43,6 +43,8 @@ public sealed record GameDetails(GameSnapshot Access, string Slug, string Title,
 
     /// <summary>What it costs and where to buy it, when the person who asked has to. Like <see cref="Maker"/>, only for them.</summary>
     public PartForSale? Purchase { get; init; }
+    public PartForSale? Tip { get; init; }
+    public TitleBinding? Binding { get; init; }
 }
 
 /// <summary>
@@ -204,7 +206,7 @@ public sealed class GameReadService(
     IWorkspaceDeliveryUsage? deliveryUsage = null,
     StoryOptions? stories = null, INoticeConfirmations? confirmations = null,
     Purchases? purchases = null, IPlayerAdmission? admission = null, CatalogOptions? catalog = null,
-    OperatorOptions? operators = null, FoundingCatalogOptions? founding = null)
+    OperatorOptions? operators = null, FoundingCatalogOptions? founding = null, CreatorMarket? market = null)
 {
     /// <summary>
     /// Whether this person may open the title now: for its page and pictures, and for the saves, scores and other
@@ -223,6 +225,16 @@ public sealed class GameReadService(
         Guid gameId, string? subject, bool preview = false, CancellationToken cancellationToken = default,
         string? approvedNotice = null) =>
         ReadCoreAsync(gameId, subject, preview, toPlay: true, cancellationToken, approvedNotice);
+
+    /// <summary>
+    /// Gamelets and excerpts have all the checks of a launch except purchase. Their
+    /// narrow session can only read its own files when its parent is paid.
+    /// </summary>
+    internal Task<GameReadResult> ReadSampleAsync(Guid gameId, string? subject, bool preview, bool toPlay,
+        CancellationToken ct, string? approvedNotice = null) =>
+        ReadCoreAsync(gameId, subject, preview, toPlay, ct, approvedNotice, sample: true);
+
+    internal bool Paid(GameDetails game) => game.Binding?.Sale == true || purchases.Sells(game.Access.Id);
 
     /// <summary>
     /// The title before its content notice is confirmed: to show that notice, or to report it. Never use it to grant a
@@ -283,7 +295,7 @@ public sealed class GameReadService(
 
     private async Task<GameReadResult> ReadCoreAsync(Guid gameId, string? subject, bool preview, bool toPlay,
         CancellationToken cancellationToken, string? approvedNotice, bool noticeOnly = false,
-        IReadOnlyDictionary<string, PublishingEntitlement?>? rights = null)
+        IReadOnlyDictionary<string, PublishingEntitlement?>? rights = null, bool sample = false)
     {
         if (admission != null && !await admission.AdmittedAsync(subject, cancellationToken))
             return new(null, AccessDecision.NotFound);
@@ -328,7 +340,17 @@ public sealed class GameReadService(
         // Studio preview already requires current editor rights. Every player path, including
         // public launches and subsequent file requests, needs a current buyer grant when mapped.
         // Only the content notice can precede payment. It cannot grant access to the work.
-        if (decision == AccessDecision.Allowed && !preview && !noticeOnly &&
+        if (decision == AccessDecision.Allowed && !preview && !noticeOnly && !sample && game.Binding is { } bound)
+        {
+            var maySell = game.Access.Audience == GameAudience.Public && !game.Access.IsHidden &&
+                maker is not null && await PlayReturnsAtAsync(entitlement, subject: null, cancellationToken) is null;
+            var price = market is null ? new TitlePrice(bound.Sale ? TitlePrice.Closed : null, null)
+                : await market.PriceAsync(bound, subject, maySell, cancellationToken);
+            game = game with { Purchase = price.Purchase, Tip = price.Tip };
+            if (price.Purchase is not null)
+                return new(null, AccessDecision.NotFound, entitlement) { Maker = maker, Unbought = game };
+        }
+        if (decision == AccessDecision.Allowed && !preview && !noticeOnly && !sample &&
             !await purchases.HasAsync(gameId, subject, cancellationToken))
             return new(null, AccessDecision.NotFound, entitlement)
             {

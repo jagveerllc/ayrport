@@ -94,6 +94,8 @@ config:
   # Requests a minute: address, agent, sensitive.
   rateLimits: {}
   commerce:
+    # Optional Studio listings and tips. Leave unset for the default (off).
+    # creatorSales: true
     # Sells a title on its own: its publication ID, and the name of the resource in Accounts' marketplace.
     # Removing a line removes the check of who bought it. Close sales in Accounts to keep it.
     resources: {}

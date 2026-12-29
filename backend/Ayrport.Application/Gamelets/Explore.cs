@@ -29,7 +29,7 @@ public sealed record ExploreCard(Guid GameId, Guid? GameletId, Guid RevisionId, 
     string Objective, int DurationSeconds, string GameTitle, string GameSlug, MediaImageView? Cover,
     Engagement Counts, bool? Liked, string? AchievementId, bool DiscussionEnabled, bool Completed, string? Entry,
     bool WarmupAllowed = true, string? Author = null, string? Color = null, bool ForEveryone = false,
-    bool RequiresAcknowledgement = false, string? ContentNotes = null);
+    bool RequiresAcknowledgement = false, string? ContentNotes = null, PartForSale? Purchase = null);
 
 /// <summary>
 /// The feed's orders (<c>?sort=</c>). In each the kinds take turns, every start is a new shuffle, and one card in five is drawn as in
@@ -86,7 +86,7 @@ public sealed record ExploreQuery(string? Subject, int Limit, string? Cursor = n
 public sealed record ExploreCandidate(Guid GameId, string WorkspaceId, string Kind, string GameTitle, string GameSlug,
     Guid? GameletId, Guid RevisionId, string Slug, string Title, string Objective, int DurationSeconds,
     string? AchievementId, string? NativeJson, long Turn, long Lane, string Color = "",
-    string Suitability = ContentRating.General, string ContentNotes = "");
+    string Suitability = ContentRating.General, string ContentNotes = "", bool Paid = false, bool Standalone = false);
 
 /// <summary>
 /// Where a feed continues: after <see cref="Turn"/> and <see cref="Lane"/> of the shuffle that <see cref="Seed"/> makes of what was
@@ -154,11 +154,12 @@ public interface IExploreViewerStore
 public sealed class ExploreHandler(IExploreSelector selector, IExploreViewerStore viewers,
     IWorkspaceEntitlements entitlements, IMakers makers, IWorkspaceDeliveryUsage usage, GameReadService access,
     IGameMediaRepository media, IGameLikes likes, IDiscussionStats discussions, TimeProvider clock, StoryOptions stories,
-    CatalogOptions catalog, IFeedTaste taste, INoticeConfirmations notices, Purchases? purchases = null)
+    CatalogOptions catalog, IFeedTaste taste, INoticeConfirmations notices, Purchases? purchases = null,
+    CreatorMarket? market = null)
     : IRequestHandler<ExploreQuery, ListPage<ExploreCard>?>
 {
     /// <summary>A card that can be shown, with the edition of a poem, graphic or track.</summary>
-    private sealed record Pick(ExploreCandidate Row, NativeEdition? Edition, bool Warmup, bool ForEveryone);
+    private sealed record Pick(ExploreCandidate Row, NativeEdition? Edition, bool Warmup, bool ForEveryone, bool SmallCover);
 
     public async Task<ListPage<ExploreCard>?> Handle(ExploreQuery query, CancellationToken ct)
     {
@@ -168,11 +169,13 @@ public sealed class ExploreHandler(IExploreSelector selector, IExploreViewerStor
         // A story joins with its approved scenes, so it also needs those.
         var kinds = catalog.EnabledKinds.Where(kind => query.Kinds?.Contains(kind) != false &&
             catalog.Discoverable(kind, stories) && (kind != PublicationKinds.Story || stories.Excerpts)).ToArray();
+        var paid = false;
         if (query.GameId is { } id)
         {
             // Also before its notice was confirmed: its cards then say no more than that.
             var read = await access.ReadNoticeAsync(id, query.Subject, ct);
-            if (read.Game?.Access.Audience != GameAudience.Public || !kinds.Contains(read.Game.Kind) || purchases.Sells(id)) return null;
+            if (read.Game?.Access.Audience != GameAudience.Public || !kinds.Contains(read.Game.Kind)) return null;
+            paid = access.Paid(read.Game);
         }
         if (kinds.Length == 0) return new([], null);
         var feed = new FeedSelection(kinds, query.GameId, query.Subject, query.Sort, query.IncludeMature || query.GameId is not null,
@@ -180,6 +183,7 @@ public sealed class ExploreHandler(IExploreSelector selector, IExploreViewerStor
             query is { Sort: FeedSorts.Personalized, Subject: { } viewer } ? await taste.ReadAsync(viewer, cursor.At, ct)
                 : new Dictionary<Guid, double>());
         var (picks, next) = await PicksAsync(query, feed, cursor, ct);
+        if (paid && picks.Count == 0) return null;
         return new(picks.Count == 0 ? [] : await CardsAsync(picks, query.Subject, ct), next?.Encode());
     }
 
@@ -202,13 +206,17 @@ public sealed class ExploreHandler(IExploreSelector selector, IExploreViewerStor
             {
                 var spent = used.GetValueOrDefault(row.WorkspaceId);
                 var edition = NativeEdition.Read(row.NativeJson);
+                var paid = row.Paid || purchases.Sells(row.GameId);
+                var smallCover = paid && edition is { FreeGraphic: false };
+                if (paid) edition = edition?.Unbought();
                 if (grants.GetValueOrDefault(row.WorkspaceId) is { } grant && grant.WorkspaceId == row.WorkspaceId &&
                     grant.IsActiveAt(now) && seen.ContainsKey(row.WorkspaceId) && grant.HasDeliveryLeft(spent) &&
                     (edition is not null || !PublicationKinds.IsNative(row.Kind)) &&
-                    !purchases.Sells(row.GameId))
+                    (!paid || HasPreview(row, edition)))
                 {
                     if (picks.Count == query.Limit) return (picks, after);
-                    picks.Add(new(row, edition, DeliveryBudget.AllowWarmup(spent, grant.DeliveryLimitMb, stories.DisableWarmup), seen[row.WorkspaceId].ForEveryone));
+                    picks.Add(new(row, edition, DeliveryBudget.AllowWarmup(spent, grant.DeliveryLimitMb, stories.DisableWarmup),
+                        seen[row.WorkspaceId].ForEveryone, smallCover));
                 }
                 after = after with { Turn = row.Turn, Lane = row.Lane };
             }
@@ -217,11 +225,23 @@ public sealed class ExploreHandler(IExploreSelector selector, IExploreViewerStor
         return (picks, after);
     }
 
+    private static bool HasPreview(ExploreCandidate row, NativeEdition? edition) => row.Kind switch
+    {
+        PublicationKinds.Game or PublicationKinds.Story => row.Standalone,
+        PublicationKinds.Poem => !string.IsNullOrWhiteSpace(edition?.Excerpt),
+        PublicationKinds.Track => edition?.ClipAudioId is not null,
+        PublicationKinds.Image => edition?.Images.Length > 0,
+        _ => false
+    };
+
     private async Task<ExploreCard[]> CardsAsync(List<Pick> picks, string? subject, CancellationToken ct)
     {
         var works = picks.Where(p => p.Edition is not null).Select(p => p.Row.GameId).ToArray();
         var titles = picks.Select(p => p.Row.GameId).Distinct().ToArray();
         var scenes = picks.Select(p => p.Row.GameletId).OfType<Guid>().ToArray();
+        var prices = await purchases.UnboughtAsync(picks.Where(p =>
+            new ContentRating(p.Row.Suitability, p.Row.ContentNotes).NoticeVersion() is not { } notice ||
+            notices.Confirmed(p.Row.GameId, notice, subject)).Select(p => p.Row.GameId), subject, ct, market);
         var pictures = await media.ListLiveAsync(titles.Except(works).ToArray(), ct);
         var graphics = await media.ListReadyAsync(works, ct);
         var totals = await likes.CountAsync(titles, ct);
@@ -240,29 +260,35 @@ public sealed class ExploreHandler(IExploreSelector selector, IExploreViewerStor
                 (image, rendition) => GameMediaViews.PlayerUrl(row.GameId, image.Id, rendition, false), isPublic, 1);
             var counts = totals.GetValueOrDefault(row.GameId) ?? GameCounts.None;
             var discussion = comments.GetValueOrDefault(row.GameId);
+            var price = prices.GetValueOrDefault(row.GameId);
             return new ExploreCard(row.GameId, row.GameletId, row.RevisionId, row.Kind, row.Slug, row.Title, row.Objective,
                 edition is null ? row.DurationSeconds : edition.ClipDurationSeconds ?? edition.DurationSeconds ?? 0,
                 row.GameTitle, row.GameSlug,
                 edition is null ? covers.Gallery.FirstOrDefault() ?? covers.Logo
-                    : Cover(row, edition, graphics.GetValueOrDefault(row.GameId), isPublic),
+                    : Cover(row, edition, graphics.GetValueOrDefault(row.GameId), isPublic, pick.SmallCover),
                 new(counts.Plays, counts.Likes, discussion?.Comments ?? 0), viewer.Liked?.Contains(row.GameId), row.AchievementId,
                 // The page of a poem, graphic or track has no comments either.
-                edition is null && (discussion?.Enabled ?? true),
+                price is null && edition is null && (discussion?.Enabled ?? true),
                 row.Kind == PublicationKinds.Game && viewer.Completed?.Contains(row.GameletId!.Value) == true,
                 row.Kind switch { PublicationKinds.Game => "project", PublicationKinds.Story => "excerpt", _ => null }, warmup,
-                edition?.Author, TitleColor.Shown(row.Color), isPublic);
+                edition?.Author, TitleColor.Shown(row.Color), isPublic, Purchase: price);
         }).ToArray();
     }
 
-    private static MediaImageView? Cover(ExploreCandidate row, NativeEdition edition, IReadOnlyList<GameMediaItem>? images, bool isPublic)
+    private static MediaImageView? Cover(ExploreCandidate row, NativeEdition edition, IReadOnlyList<GameMediaItem>? images,
+        bool isPublic, bool smallCover)
     {
         if (edition.Images.ElementAtOrDefault(edition.CoverIndex) is not { } cover ||
             images?.FirstOrDefault(image => image.Id == cover.Id) is not { } image) return null;
         // The words are the edition's, and a work's address knows no thumbnails.
-        return GameMediaViews.Image(image with
+        var view = GameMediaViews.Image(image with
             {
                 AltText = cover.AltText, Caption = cover.Caption, Renditions = [.. image.Renditions.Where(r => r.Name != "thumb")]
             }, rendition => $"/api/works/{row.GameId}/images/{cover.Id}/{rendition}?releaseId={row.RevisionId}", isPublic);
+        if (!smallCover) return view;
+        return view.Renditions.TryGetValue("preview", out var preview)
+            ? view with { Renditions = new Dictionary<string, RenditionView> { ["preview"] = preview, ["full"] = preview } }
+            : null;
     }
 }
 

@@ -74,6 +74,10 @@ digits, hyphens and underscores starting with a letter or digit. The
 [the publishing values](ci/publishing-values.yaml). Removing a mapping removes its purchase check. To stop sales,
 keep the mapping and close sales in Accounts.
 
+Set `config.commerce.creatorSales: true` only with a test marketplace configured in Accounts.
+[Creator listings](../../docs/creator-marketplace.md) use the API database to keep a title paid
+across restarts and offer changes. Turning off this switch leaves those purchase checks in place.
+
 ### Independent instance releases
 
 Each connected release needs its own namespace, database and role, Secrets,

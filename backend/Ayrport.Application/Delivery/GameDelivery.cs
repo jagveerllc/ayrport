@@ -132,6 +132,8 @@ public enum DeliveryOutcome
 
 public sealed record DeliveryResult<T>(DeliveryOutcome Outcome, T? Value = default)
 {
+    public string? PurchaseUrl { get; init; }
+
     public static DeliveryResult<T> Ok(T value) => new(DeliveryOutcome.Ok, value);
 
     public static implicit operator DeliveryResult<T>(DeliveryOutcome outcome) => new(outcome);
@@ -168,7 +170,8 @@ public sealed class LaunchGameCommandHandler(
             return DeliveryOutcome.NotFound;
         var read = await access.ReadToPlayAsync(request.GameId, request.Subject, request.Preview, cancellationToken);
         if (read.Unbought?.Kind == (request.Story ? "story" : "game"))
-            return DeliveryOutcome.PurchaseRequired;
+            return new DeliveryResult<IssuedLaunch>(DeliveryOutcome.PurchaseRequired)
+                { PurchaseUrl = read.Unbought.Purchase?.Url };
         if (read.Game is null)
             return read.Decision == AccessDecision.DownloadLimit
                 ? DeliveryOutcome.DownloadLimit
@@ -309,7 +312,11 @@ public sealed record GameFileGrant(Guid ReleaseId, string Path, long Bytes, stri
     int? DeliveryLimitMb, string? Subject, long? BrotliBytes = null);
 
 /// <summary>A file request's session, found for its launch, with the path it asks for, as of <see cref="CheckedAt"/>.</summary>
-public sealed record GameFileSession(LaunchRow Launch, string Path, DateTimeOffset CheckedAt);
+public sealed record GameFileSession(LaunchRow Launch, string Path, DateTimeOffset CheckedAt)
+{
+    // Present only after the independent gamelet cookie, revision and parent were resolved.
+    internal GameletEntry? Sample { get; init; }
+}
 
 /// <summary>
 /// The first step of <c>GET</c> and <c>HEAD /{path}</c> on a launch's own origin (<see cref="LaunchId"/>, null on any
@@ -361,10 +368,18 @@ public sealed class GetGameFileQueryHandler(
         CancellationToken cancellationToken)
     {
         var (launch, path, _) = request.Session;
-        var read = await access.ReadAsync(launch.GameId, launch.Subject, launch.Preview,
-            cancellationToken, approvedNotice: launch.ApprovedNotice);
-        if (read.Game is null)
-            return DeliveryOutcome.NotFound;
+        var sample = request.Session.Sample;
+        var read = sample is null
+            ? await access.ReadAsync(launch.GameId, launch.Subject, launch.Preview, cancellationToken, launch.ApprovedNotice)
+            : await access.ReadSampleAsync(launch.GameId, launch.Subject, launch.Preview, false, cancellationToken, launch.ApprovedNotice);
+        if (read.Game is null) return DeliveryOutcome.NotFound;
+        if (sample is not null && access.Paid(read.Game))
+        {
+            if (!sample.Standalone || sample.ReleaseId != launch.ReleaseId || !GameletDeclaration.IsSlug(sample.Slug))
+                return DeliveryOutcome.NotFound;
+            path = PaidTitles.SampleRoot(sample.Excerpt, sample.Slug) + path;
+            if (!PackagePath.IsSafe(path)) return DeliveryOutcome.NotFound;
+        }
         var file = await launches.FindFileAsync(launch.GameId, launch.ReleaseId, path, cancellationToken);
         if (file is null)
             return DeliveryOutcome.NotFound;

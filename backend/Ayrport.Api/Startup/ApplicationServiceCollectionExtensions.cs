@@ -61,6 +61,9 @@ public static class ApplicationServiceCollectionExtensions
         services.AddSingleton(StorySettings.Read(configuration));
         services.AddHttpContextAccessor();
         services.AddScoped<INoticeConfirmations, NoticeConfirmations>();
+        services.AddSingleton(new CreatorSales(configuration.GetValue<bool>("Commerce:CreatorSales")));
+        services.AddScoped<ITitleBindings, TitleBindings>();
+        services.AddScoped<CreatorMarket>();
         services.AddScoped<IGameRepository, GameRepository>();
         services.AddScoped<IGameletStudio, GameletStudioStore>();
         services.AddScoped<IExploreSelector, ShuffledExploreSelector>();

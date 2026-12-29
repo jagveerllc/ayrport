@@ -145,7 +145,8 @@ public sealed class GameRepository(AyrportDbContext db, ProfileDirectory people,
         db.GameReleases.Where(r => r.Id == g.ActiveReleaseId && r.GameId == g.Id)
             .Select(r => (DateTimeOffset?)(r.ValidatedAt ?? r.CreatedAt)).FirstOrDefault(), g.Kind, g.LiveStory,
         g.LiveTags, g.FirstPublishedAt != null,
-        new ContentRating(g.LiveSuitability, g.LiveContentNotes), g.LiveSupportUrl, g.LiveColor));
+        new ContentRating(g.LiveSuitability, g.LiveContentNotes), g.LiveSupportUrl, g.LiveColor, g.ActiveReleaseId,
+        g.CreatorProduct, g.CreatorSale, g.CreatorTips));
 
     /// <summary><see cref="Project"/> with the current details: what editors preview.</summary>
     private IQueryable<GameRow> ProjectCurrent(IQueryable<GameRecord> games) => games.Select(g => new GameRow(
@@ -157,21 +158,26 @@ public sealed class GameRepository(AyrportDbContext db, ProfileDirectory people,
         db.GameReleases.Where(r => r.Id == g.ActiveReleaseId && r.GameId == g.Id)
             .Select(r => (DateTimeOffset?)(r.ValidatedAt ?? r.CreatedAt)).FirstOrDefault(), g.Kind, g.Story,
         g.Tags, g.FirstPublishedAt != null,
-        new ContentRating(g.Suitability, g.ContentNotes), g.SupportUrl, g.Color));
+        new ContentRating(g.Suitability, g.ContentNotes), g.SupportUrl, g.Color, g.ActiveReleaseId,
+        g.CreatorProduct, g.CreatorSale, g.CreatorTips));
 
     private GameDetails ToDetails(GameRow row) => new(
         new GameSnapshot(row.Id, row.WorkspaceId, row.Audience, row.IsPublished,
             row.HasValidatedRelease, row.IsHidden, row.WasPublic),
         row.Slug, row.Title, row.Description, catalog.Labels.Keep(row.Kind, row.Labels), row.Controls, row.InputDevices, row.MobileFriendly,
         row.DisplayMode, row.ReleasedAt, row.Kind, row.Story, row.Tags, row.Rating,
-        row.SupportUrl, Color: row.Color);
+        row.SupportUrl, Color: row.Color)
+        {
+            Binding = row.Sale || row.Tips ? new(row.Id, row.Version, row.Product, row.Sale, row.Tips) : null
+        };
 
     private sealed record GameRow(Guid Id, string WorkspaceId, string Slug, string Title,
         string Description, string[] Labels, GameAudience Audience, bool IsPublished, DateTimeOffset UpdatedAt,
         bool IsHidden,
         bool HasValidatedRelease, string Controls, string[] InputDevices,
         bool MobileFriendly, string DisplayMode, DateTimeOffset? ReleasedAt, string Kind, StoryMetadata? Story,
-        string[] Tags, bool WasPublic, ContentRating Rating, string SupportUrl, string Color);
+        string[] Tags, bool WasPublic, ContentRating Rating, string SupportUrl, string Color,
+        Guid? Version, string? Product, bool Sale, bool Tips);
 }
 
 public sealed class PlayGrantRepository(AyrportDbContext db) : IPlayGrantRepository

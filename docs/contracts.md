@@ -695,7 +695,7 @@ day's numbers remain. Anonymous plays count without a player.
   - `releases` is `[{releaseId, version, createdAt, plays, medianSeconds, medianLoadMilliseconds, playsWithErrors}]`, the
     newest 10 with plays. A deleted one has no version and no date.
   - `errors` is `[{releaseId, type, file, line, column, plays, lastDay}]`, the 10 in most plays.
-- Explore and its daily challenge skip paid titles. A paid title's details, its pictures and its price
+- Explore and its daily challenge include [free samples](creator-marketplace.md) from paid titles. A paid title's details, its pictures and its price
   ([`purchase`](workspaces.md#paid-titles)) are for everyone who may see the title. Unlisted artwork is private, even when the
   caller may read the title.
 - `POST /api/games/{gameId}/launches/{launchId}/report` is what the player page says about a play, when the game calls

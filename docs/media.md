@@ -147,7 +147,7 @@ until their cache entry expires.
 | Route | Access |
 |---|---|
 | Player: `/api/games/{gameId}/media/{mediaId}/{rendition}` | Exactly as `GET /api/games/{gameId}`, with the same optional `?preview=true`: the audience (private, people, team, unlisted, public), publication, whether a moderator hides the game, the publisher's paid-through boundary and the delivery allowance |
-| Graphic at `/api/works/{gameId}/images/{mediaId}/{rendition}` | Requires access to this edition. Only its selected files can be read. Before a [purchase](workspaces.md#paid-titles) there are only the `preview` and `thumb` of its cover. |
+| Graphic at `/api/works/{gameId}/images/{mediaId}/{rendition}` | Requires access to this edition. Only its selected files can be read. Before a [purchase](workspaces.md#paid-titles), a set with its first graphic selected as cover shares that graphic. Older single-image listings and sets with a different cover share only its `preview` and `thumb`. |
 | Cover of a [collection](catalog.md#curate-a-collection) at `/api/collections/{id}/cover/{pictureId}/{rendition}` | Whoever can open the collection. Only the picture that is its cover now |
 | Studio: `/api/workspaces/{workspaceId}/games/{gameId}/media/{mediaId}/{rendition}` | Owners, Admins and Members of the game's workspace, also after its publishing right has lapsed; nobody while a moderator hides the game |
 

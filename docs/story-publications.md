@@ -5,6 +5,9 @@ description: "Create and publish stories with the API, review excerpts and contr
 
 A story and a game share the same workspace, publisher role, slug namespace, upload pipeline, quotas, audience rules, saves, media, moderation and publication identity. This applies to personal and team workspaces. A story uses a web release. Its excerpts are reviewed entries into the same release.
 
+For a [paid story](creator-marketplace.md#package-a-gamelet-or-story-excerpt), package each free scene and its reader
+in `excerpts/<slug>/`. Publish at least one excerpt before opening sales.
+
 ## Turning stories on
 
 Four switches turn on parts of stories, and all are off by default. Running the API directly with Development settings turns them on. [Stories configuration](configuration.md#stories) has their environment variables and Helm values.

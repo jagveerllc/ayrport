@@ -35,7 +35,8 @@ public interface IGameletStudio
 }
 
 public sealed class GameletStudioHandler(IGameletStudio store, IStudioGameStore games,
-    IWorkspaceMemberships memberships, IWorkspaceEntitlements entitlements, TimeProvider clock, StoryOptions stories)
+    IWorkspaceMemberships memberships, IWorkspaceEntitlements entitlements, TimeProvider clock, StoryOptions stories,
+    CreatorMarket? market = null)
     : IRequestHandler<StudioGamelets, GameletList?>, IRequestHandler<ChangeGamelet, GameletAnswer>
 {
     public const int MaxGamelets = GameletDeclaration.MaxCount;
@@ -74,6 +75,15 @@ public sealed class GameletStudioHandler(IGameletStudio store, IStudioGameStore 
             draft.ReleaseId == Guid.Empty ||
             (change.Action == GameletChange.Create ? draft.Slug is not { Length: > 0 and <= 64 } : draft.Slug != null)))
             return GameletResult.Invalid;
-        return await store.SaveAsync(change, now, ct);
+        var result = await store.SaveAsync(change, now, ct);
+        if (result.Result == GameletResult.Ok && change.Story && parent.CreatorSale && market is not null &&
+            parent.ActiveReleaseId is { } release && (change.Action == GameletChange.Retire ||
+            change.Action == GameletChange.Publish && change.RevisionId is null) &&
+            await market.Bindings.SampleIssueAsync(parent.Id, release, parent.Kind, live: true, ct) is not null)
+        {
+            await market.Bindings.EnqueueAsync(market.Product, parent.Id, release, ct);
+            await market.FlushAsync(parent.Id, ct);
+        }
+        return result;
     }
 }

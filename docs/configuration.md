@@ -66,6 +66,7 @@ setting.
 | `Catalog:EnabledKinds` | `[game, story]` | `config.catalog.enabledKinds` | The kinds of title creators can make and players can find: `game`, `story`, `poem`, `image` and `track` ([Studio formats](native-studio.md)) |
 | `Catalog:Labels:<kind>` | none | `config.catalog.labels` | What sorts the titles of a kind: its types of label and their values ([Labels](labels.md)). A list, so it belongs in `appsettings.extra.json`, where the chart puts it |
 | `Features:<name>` | `true` | `config.features.*` | Set one to `false` to turn a part off (below) |
+| `Commerce:CreatorSales` | `false` | `config.commerce.creatorSales` | [Studio listings and tips](creator-marketplace.md) with a test marketplace in Accounts |
 | `Commerce:Resources:<title ID>` | | `config.commerce.resources` | A title that needs a purchase, and the name of its resource in Accounts ([paid titles and passes](customize.md#paid-titles-and-passes)) |
 | `Operator:Subjects` | none | `config.operator.subjects` | Local operators who, when delegation is off, run game jams, review hidden titles and choose the titles on the [first page](workspaces.md#operators), by their `sub` in Accounts |
 | `Administration:Enabled` | `false` | `config.administration.enabled` | Move selection of featured games and stories to [Administration](#delegating-featured-titles) and disable local operator privileges |

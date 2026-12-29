@@ -75,6 +75,9 @@ public sealed class ReportableContent(AyrportDbContext db, ProfileDirectory peop
                               orderby gamelet.Slot
                               select new { revision.Id, revision.Title, revision.Objective }).ToListAsync(ct);
         var edition = NativeEdition.Read(release?.NativeJson);
+        // A notice allows a report, but does not authorize copying the edition into Support.
+        if (edition is not null && (await reads.ReadAsync(id, reporter, cancellationToken: ct)).Game is null)
+            edition = edition.Unbought();
         return new ReportedItem(TitleKind, id.ToString(),
             Version([row.ActiveReleaseId, row.LiveMetadataRevision, .. gamelets.Select(g => g.Id)]),
             PageAddresses.Title(app, title.Kind, id))
@@ -84,7 +87,7 @@ public sealed class ReportableContent(AyrportDbContext db, ProfileDirectory peop
             Text = Lines([
                 title.Description, title.Controls, string.Join(", ", title.Tags ?? []),
                 title.Story?.Author, title.Rating.Notes, title.SupportUrl,
-                edition?.Author, edition?.Text, edition?.Lyrics, edition?.Process, edition?.Credits, edition?.ContentNotes,
+                edition?.Author, edition?.Text ?? edition?.Excerpt, edition?.Lyrics, edition?.Process, edition?.Credits, edition?.ContentNotes,
                 .. edition?.Images.Select(image => Lines([image.AltText, image.Caption])) ?? [],
                 .. gamelets.Select(gamelet => Lines([gamelet.Title, gamelet.Objective])),
                 release?.Version, release?.Notes

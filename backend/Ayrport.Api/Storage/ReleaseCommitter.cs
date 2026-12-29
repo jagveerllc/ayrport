@@ -60,7 +60,8 @@ public sealed class ReleaseCommitter(AyrportDbContext db, IWorkspaceEntitlements
             ?? throw new InvalidDataException("The upload's game is unavailable.");
         // A published release stays active until the publisher activates the new one, and a title that a moderator hid never gets
         // one that no moderator has seen.
-        var activate = rights.CanActivate && !game.IsPublished && game.HiddenAt == null;
+        // A paid release must pass sample validation and withdrawal before activation.
+        var activate = rights.CanActivate && !game.IsPublished && game.HiddenAt == null && !game.CreatorSale;
         db.GameReleases.Add(new GameReleaseRecord
         {
             Id = upload.Id, GameId = game.Id, Sha256 = package.ArchiveSha256,

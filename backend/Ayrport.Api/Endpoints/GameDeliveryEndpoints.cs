@@ -123,7 +123,7 @@ public static class GameDeliveryEndpoints
                 ApiProblems.Problem(503, "delivery-unavailable", "Playing is unavailable right now. Try again later."),
             DeliveryOutcome.DownloadLimit => ApiProblems.DownloadLimitReached(),
             DeliveryOutcome.VisitorDownloadLimit => ApiProblems.VisitorDownloadLimitReached(http.User.Subject()),
-            DeliveryOutcome.PurchaseRequired => await ApiProblems.PurchaseRequiredAsync(http, gameId, ct),
+            DeliveryOutcome.PurchaseRequired => ApiProblems.PurchaseRequired(result.PurchaseUrl),
             _ => ApiProblems.NotFound()
         };
     }

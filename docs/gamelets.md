@@ -13,7 +13,10 @@ in Studio's private preview, then [publish it](#publish). A script can do the sa
 
 ## Prepare a challenge
 
-Use the same levels, assets, controls and simulation as the main game. Make the challenge
+For a [paid title](creator-marketplace.md#package-a-gamelet-or-story-excerpt), include a self-contained
+`gamelets/<slug>/index.html` and the free challenge's assets in that folder.
+
+For a free title, use the same levels, assets, controls and simulation as the main game. Make the challenge
 selectable by its stable slug from your game's own menu. Explore launches that same
 `index.html` with the selected slug in the URL fragment. Every challenge in the release uses
 the same entrypoint. New submissions cannot supply a separate HTML file, script or URL.

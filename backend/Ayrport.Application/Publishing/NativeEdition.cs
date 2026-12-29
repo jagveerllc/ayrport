@@ -100,8 +100,31 @@ public sealed record NativeEdition(
     /// </summary>
     public NativeEdition Unbought() => this with
     {
-        Text = null, Lyrics = null, AudioId = null, Waveform = null, AllowDownload = false,
-        Images = Images.ElementAtOrDefault(CoverIndex) is { } cover ? [cover] : [], CoverIndex = 0
+        Text = null, Lyrics = null, AudioId = null, Waveform = null, AllowDownload = FreeGraphic && AllowDownload,
+        Images = Images.ElementAtOrDefault(CoverIndex) is { } cover ? [cover] : [], CoverIndex = 0,
+        ClipAudioId = HasSample ? ClipAudioId : null,
+        Excerpt = PublicExcerpt
+    };
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool FreeGraphic => Images.Length > 1 && CoverIndex == 0;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool HasSample => ClipAudioId is not null && ClipAudioId != AudioId &&
+        ClipDurationSeconds is > 0 && DurationSeconds > ClipDurationSeconds;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? PublicExcerpt => string.IsNullOrWhiteSpace(Excerpt) || Excerpt.Trim() == Text?.Trim() ? null : Excerpt;
+
+    public string? SaleIssue(string kind) => kind switch
+    {
+        PublicationKinds.Image when !FreeGraphic =>
+            "Put the free cover first and add at least one more graphic for buyers.",
+        PublicationKinds.Track when !HasSample =>
+            "Choose a free audio clip shorter than the recording.",
+        PublicationKinds.Poem when Excerpt is { Length: > 0 } && PublicExcerpt is null =>
+            "Shorten the excerpt or leave it blank to keep the complete poem for buyers.",
+        _ => null
     };
 
     public string Serialize() => JsonSerializer.Serialize(this, JsonSerializerOptions.Web);

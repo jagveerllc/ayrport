@@ -29,8 +29,12 @@ public static class WorkReadOutcomes
 
 /// <param name="Edition">For someone who has to buy it first, only what its page shows them (<see cref="NativeEdition.Unbought"/>).</param>
 /// <param name="Files">How many images the whole edition has.</param>
-/// <param name="Locked">This person hasn't bought it, so its cover, small, and its sample are all that may be sent of it.</param>
-public sealed record OpenWork(GameDetails Game, Guid ReleaseId, NativeEdition Edition, int Files, bool Locked, int? DeliveryLimitMb);
+/// <param name="Locked">This person hasn't bought it, so its cover and its sample are all that may be sent of it.</param>
+public sealed record OpenWork(GameDetails Game, Guid ReleaseId, NativeEdition Edition, int Files, bool Locked, int? DeliveryLimitMb)
+{
+    // A set has a free first graphic. A legacy single image or track cover only has a reduced preview.
+    public bool PreviewOnly { get; init; }
+}
 
 public sealed record WorkReadResult<T>(WorkReadOutcome Outcome, T? Value = default) where T : class
 {
@@ -63,7 +67,10 @@ public sealed class WorkReader(GameReadService reads, IEditionStore editions, Ca
         return await editions.FindAsync(request.GameId, releaseId, request.Preview, ct) is { } stored &&
             NativeEdition.Read(stored.Json) is { } edition
             ? new WorkReadResult<OpenWork>(WorkReadOutcome.Ok, new OpenWork(game, stored.ReleaseId,
-                locked ? edition.Unbought() : edition, edition.Images.Length, locked, read.Entitlement?.DeliveryLimitMb))
+                locked ? edition.Unbought() : edition, edition.Images.Length, locked, read.Entitlement?.DeliveryLimitMb)
+            {
+                PreviewOnly = locked && !edition.FreeGraphic
+            })
             : WorkReadOutcome.NotFound;
     }
 }
@@ -76,7 +83,7 @@ public sealed record WorkImageView(Guid Id, string AltText, string? Caption, str
 /// <param name="Purchase">What it costs and where to buy it, for someone who has to before they get the rest.</param>
 public sealed record WorkView(Guid Id, string Slug, string Title, string Description, string Kind, ProfileSummary? Maker,
     [property: JsonConverter(typeof(LabelsJson))] IReadOnlyList<string> Labels, Guid ReleaseId, NativeEdition Edition, IReadOnlyList<WorkImageView> Images, string? ClipUrl, string? AudioUrl,
-    string? SupportUrl, string? Color, int? FileCount, PartForSale? Purchase);
+    string? SupportUrl, string? Color, int? FileCount, PartForSale? Purchase, PartForSale? Tip = null);
 
 /// <summary><c>GET /api/works/{gameId}</c>: the page as JSON, counted as a download of the workspace's.</summary>
 public sealed record GetWorkQuery(WorkRequest Work) : IRequest<WorkReadResult<byte[]>>;
@@ -94,12 +101,12 @@ public sealed class GetWorkQueryHandler(WorkReader reader, IDeliveryMeter meter)
         var page = JsonSerializer.SerializeToUtf8Bytes(new WorkView(game.Access.Id, game.Slug, game.Title,
             game.Description, game.Kind, game.Maker, game.Labels ?? [], work.ReleaseId, edition,
             edition.Images.Select(image => new WorkImageView(image.Id, image.AltText, image.Caption,
-                $"{root}/images/{image.Id}/preview{query}", $"{root}/images/{image.Id}/{(work.Locked ? "preview" : "full")}{query}",
+                $"{root}/images/{image.Id}/preview{query}", $"{root}/images/{image.Id}/{(work.PreviewOnly ? "preview" : "full")}{query}",
                 image.MediaType, image.Animated)).ToArray(),
             edition.ClipAudioId is { } clip ? $"{root}/audio/{clip}{query}" : null,
             edition.AudioId is { } audio ? $"{root}/audio/{audio}{query}" : null,
             game.SupportUrl is { Length: > 0 } support ? support : null, TitleColor.Shown(game.Color),
-            game.Kind == PublicationKinds.Image ? work.Files : null, game.Purchase), JsonSerializerOptions.Web);
+            game.Kind == PublicationKinds.Image ? work.Files : null, game.Purchase, game.Tip), JsonSerializerOptions.Web);
         var room = await meter.CountAsync(game.Access.WorkspaceId, work.DeliveryLimitMb, request.Work.Subject, page.Length, cancellationToken);
         return room == DownloadRoom.Counted ? new WorkReadResult<byte[]>(WorkReadOutcome.Ok, page) : room.Refusal();
     }
@@ -109,7 +116,7 @@ public sealed record WorkImage(MediaReadGrant Grant, string? DownloadName);
 
 /// <summary>
 /// <c>GET|HEAD /api/works/{gameId}/images/{mediaId}/{rendition}</c>: an image of the edition. Only a full image can be
-/// downloaded, and only when the edition allows it. Of a paid work that isn't bought yet there are only the small sizes of its cover. A HEAD (<see cref="Metered"/> false) counts nothing.
+/// downloaded, and only when the edition allows it. A paid set includes its first graphic. A HEAD (<see cref="Metered"/> false) counts nothing.
 /// </summary>
 public sealed record ReadWorkImageQuery(WorkRequest Work, Guid MediaId, string Rendition, bool Download, bool Metered)
     : IRequest<WorkReadResult<WorkImage>>;
@@ -122,7 +129,7 @@ public sealed class ReadWorkImageQueryHandler(WorkReader reader, IGameMediaRepos
         if (!MediaRenditions.IsName(request.Rendition)) return WorkReadOutcome.NotFound;
         var read = await reader.OpenAsync(request.Work, cancellationToken);
         if (read.Value is not { } work) return read.Outcome;
-        if (work.Locked && request.Rendition == "full" ||
+        if (work.PreviewOnly && request.Rendition == "full" ||
             request.Download && (!work.Edition.AllowDownload || request.Rendition != "full") ||
             !work.Edition.Images.Any(image => image.Id == request.MediaId)) return WorkReadOutcome.NotFound;
         var image = await media.GetAsync(request.Work.GameId, request.MediaId, cancellationToken);

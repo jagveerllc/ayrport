@@ -21,7 +21,8 @@ namespace Ayrport.Infrastructure.Works;
 /// <summary>The mixed catalog: public works, or a Team's own, with a current release that their publisher may still serve.</summary>
 public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog, StoryOptions stories,
     IWorkspaceEntitlements entitlements, ProfileDirectory people, IMakers makers, IWorkspaceDeliveryUsage usage, IGameMediaRepository media,
-    TimeProvider clock, InstanceConfiguration instance, Purchases? purchases = null, FoundingCatalogOptions? founding = null) : IWorkCatalog
+    TimeProvider clock, InstanceConfiguration instance, Purchases? purchases = null, FoundingCatalogOptions? founding = null,
+    CreatorMarket? market = null) : IWorkCatalog
 {
     private const int Size = 24;
 
@@ -73,7 +74,7 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog, Sto
         while (lanes.Any(l => l.Count > 0) && items.Count <= Size)
             foreach (var lane in lanes)
                 if (lane.TryDequeue(out var item) && passed++ >= page * Size) items.Add(item);
-        return new(await PricedAsync(items.Take(Size).ToArray(), viewer, ct),
+        return new(await PricedAsync(items.Take(Size).ToArray(), viewer, ct, maySell: team is null),
             sort != WorkSorts.Surprise && items.Count > Size ? cursor.Next() : null);
     }
 
@@ -200,7 +201,7 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog, Sto
         if (!On) return null;
         var rows = await LoadAsync(Published().Where(g => g.Id == id &&
             (g.Audience == GameAudience.Public || g.Audience == GameAudience.Unlisted)), ct);
-        return (await PricedAsync(await CardsAsync(rows, subject: null, ct, paused: true), viewer: null, ct)).SingleOrDefault() is { } card
+        return (await PricedAsync(await CardsAsync(rows, subject: null, ct, paused: true), viewer: null, ct, maySell: false)).SingleOrDefault() is { } card
             ? new(card, rows[0].Audience == GameAudience.Public) : null;
     }
 
@@ -248,9 +249,9 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog, Sto
             new PlayerContext(subject, team, null, SeesMaker: true), clock.GetUtcNow()) == AccessDecision.Allowed;
 
     /// <summary>With the price of each work that the viewer would have to buy.</summary>
-    private async Task<IReadOnlyList<WorkCard>> PricedAsync(IReadOnlyList<WorkCard> cards, string? viewer, CancellationToken ct)
+    private async Task<IReadOnlyList<WorkCard>> PricedAsync(IReadOnlyList<WorkCard> cards, string? viewer, CancellationToken ct, bool maySell = true)
     {
-        var unbought = await purchases.UnboughtAsync(cards.Select(c => c.Id), viewer, ct);
+        var unbought = await purchases.UnboughtAsync(cards.Select(c => c.Id), viewer, ct, market, maySell);
         return unbought.Count == 0 ? cards : [.. cards.Select(c => c with { Purchase = unbought.GetValueOrDefault(c.Id) })];
     }
 
@@ -262,12 +263,12 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog, Sto
 
     private sealed record Listing(Guid Id, string Kind, string Workspace, string Title, string Description,
         string[] Labels, StoryMetadata? Story, DateTimeOffset? Published, Guid? ReleaseId, string? NativeJson,
-        GameAudience Audience, ContentRating Rating, string Color);
+        GameAudience Audience, ContentRating Rating, string Color, bool Paid);
 
     private Task<Listing[]> LoadAsync(IQueryable<GameRecord> games, CancellationToken ct) =>
         games.Select(g => new Listing(g.Id, g.Kind, g.WorkspaceId, g.LiveTitle, g.LiveDescription, g.LiveLabels, g.LiveStory, g.FirstPublishedAt, g.ActiveReleaseId,
             db.GameReleases.Where(r => r.GameId == g.Id && r.Id == g.ActiveReleaseId).Select(r => r.NativeJson).FirstOrDefault(),
-            g.Audience, new ContentRating(g.LiveSuitability, g.LiveContentNotes), g.LiveColor)).ToArrayAsync(ct);
+            g.Audience, new ContentRating(g.LiveSuitability, g.LiveContentNotes), g.LiveColor, g.CreatorSale)).ToArrayAsync(ct);
 
     /// <param name="paused">Also the works whose workspace has no downloads left this month.</param>
     /// <param name="team">The Team whose own works these are.</param>
@@ -287,6 +288,10 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog, Sto
                     row.Rating.Suitability, grant, used.GetValueOrDefault(row.Workspace), subject, paused, team)) continue;
             var native = NativeEdition.Read(row.NativeJson);
             if (PublicationKinds.IsNative(row.Kind) && native == null) continue;
+            // Paid editions contribute only public preview fields, even to unpriced
+            // collection cards, link previews and structured metadata.
+            var count = native?.Images.Length;
+            if (row.Paid || purchases.Sells(row.Id)) native = native?.Unbought();
             var by = maker?.NextTo(row.Audience);
             if (row.Rating.IsMature)
             {
@@ -314,7 +319,7 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog, Sto
                 by, native?.Language ?? row.Story?.Language, catalog.Labels.Keep(row.Kind, row.Labels),
                 native?.ContentNotes ?? (row.Rating.Notes is { Length: > 0 } notes ? notes : null),
                 url, alt, native?.Excerpt, native?.DurationSeconds, row.Published,
-                row.Kind == PublicationKinds.Image ? native?.Images.Length : null,
+                row.Kind == PublicationKinds.Image ? count : null,
                 row.Kind == PublicationKinds.Image && native?.Images.Any(i => i.Animated) == true, TitleColor.Shown(row.Color),
                 ThumbUrl: thumb));
         }

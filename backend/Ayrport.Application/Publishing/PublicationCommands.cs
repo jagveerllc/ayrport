@@ -16,7 +16,8 @@ public sealed record GetStudioGameQuery(string? Subject, string WorkspaceId, Gui
     : IRequest<StudioResult<StudioGameView>>;
 
 public sealed class GetStudioGameQueryHandler(
-    IStudioGameStore store, IGameRepository games, IWorkspaceMemberships memberships, CatalogOptions catalog)
+    IStudioGameStore store, IGameRepository games, IWorkspaceMemberships memberships, CatalogOptions catalog,
+    CreatorMarket? market = null)
     : IRequestHandler<GetStudioGameQuery, StudioResult<StudioGameView>>
 {
     public async Task<StudioResult<StudioGameView>> Handle(GetStudioGameQuery request,
@@ -26,7 +27,8 @@ public sealed class GetStudioGameQueryHandler(
         if (game is null || game.WorkspaceId != request.WorkspaceId ||
             !await StudioAccess.IsEditorAsync(memberships, game.WorkspaceId, request.Subject, cancellationToken))
             return StudioOutcome.NotFound;
-        return StudioResult<StudioGameView>.Ok(await StudioGameView.OfAsync(game, games, catalog.Labels, cancellationToken));
+        return StudioResult<StudioGameView>.Ok(
+            await StudioGameView.OfAsync(game, games, catalog.Labels, cancellationToken, market));
     }
 }
 
@@ -78,7 +80,7 @@ public sealed class UpdateGameCommandValidator : AbstractValidator<UpdateGameCom
 public sealed class UpdateGameCommandHandler(
     IStudioGameStore store, IGameRepository games, IWorkspaceMemberships memberships,
     IWorkspaceEntitlements entitlements, IWorkspaceDirectory directory, IGameLiveDetails live,
-    IUnitOfWork unitOfWork, TimeProvider clock, CatalogOptions catalog, StoryOptions? stories = null)
+    IUnitOfWork unitOfWork, TimeProvider clock, CatalogOptions catalog, StoryOptions? stories = null, CreatorMarket? market = null)
     : IRequestHandler<UpdateGameCommand, StudioResult<StudioGameView>>
 {
     public async Task<StudioResult<StudioGameView>> Handle(UpdateGameCommand request,
@@ -132,8 +134,9 @@ public sealed class UpdateGameCommandHandler(
         var offline = audience == GameAudience.Private || audience.IsOpen() && audience > game.Audience;
         var refreshListing = listingChanged || game.LiveMetadataRevision != game.MetadataRevision;
         if (!refreshListing && game.DisplayMode == displayMode && !(offline && game.IsPublished))
-            return StudioResult<StudioGameView>.Ok(await StudioGameView.OfAsync(game, games, catalog.Labels, cancellationToken));
+            return StudioResult<StudioGameView>.Ok(await StudioGameView.OfAsync(game, games, catalog.Labels, cancellationToken, market));
 
+        var withdraw = game.IsPublished && (offline || game.Title != title || game.Audience != audience);
         game.DisplayMode = displayMode;
         if (listingChanged)
         {
@@ -163,7 +166,9 @@ public sealed class UpdateGameCommandHandler(
             await live.GoLiveAsync(game.Id, cancellationToken);
         if (!(await unitOfWork.SaveAsync(SaveConflict.Concurrency, cancellationToken)).IsSaved)
             return StudioOutcome.Conflict;
-        return StudioResult<StudioGameView>.Ok(await StudioGameView.OfAsync(game, games, catalog.Labels, cancellationToken));
+        if (withdraw && game.CreatorProduct is not null && market is not null)
+            await market.FlushAsync(game.Id, cancellationToken);
+        return StudioResult<StudioGameView>.Ok(await StudioGameView.OfAsync(game, games, catalog.Labels, cancellationToken, market));
     }
 }
 
@@ -196,7 +201,7 @@ public sealed class SetPublicationCommandValidator : AbstractValidator<SetPublic
 public sealed class SetPublicationCommandHandler(
     IStudioGameStore store, IGameRepository games, IWorkspaceMemberships memberships,
     IWorkspaceEntitlements entitlements, IMakers makers, IUnitOfWork unitOfWork, TimeProvider clock, CatalogOptions catalog,
-    StoryOptions? stories = null)
+    StoryOptions? stories = null, CreatorMarket? market = null)
     : IRequestHandler<SetPublicationCommand, StudioResult<StudioGameView>>
 {
     private const SaveConflict Handled = SaveConflict.Concurrency | SaveConflict.SerializationFailure;
@@ -262,7 +267,9 @@ public sealed class SetPublicationCommandHandler(
             return saved.Conflict == SaveConflict.Concurrency
                 ? StudioOutcome.Conflict
                 : StudioOutcome.PublicationConflict;
-        return StudioResult<StudioGameView>.Ok(await StudioGameView.OfAsync(game, games, catalog.Labels, cancellationToken));
+        if (!published && game.CreatorProduct is not null && market is not null)
+            await market.FlushAsync(game.Id, cancellationToken);
+        return StudioResult<StudioGameView>.Ok(await StudioGameView.OfAsync(game, games, catalog.Labels, cancellationToken, market));
     }
 }
 

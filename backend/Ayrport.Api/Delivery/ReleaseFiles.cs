@@ -74,7 +74,7 @@ public sealed class ReleaseFiles(GameDeliverySettings delivery, IMediator mediat
         if (refusal is not null) return refusal;
 
         // The document reached the browser: a gamelet's or a player's launch has started.
-        if (whole && file.Path == "index.html")
+        if (whole && found.Value.Path == "index.html")
         {
             if (gamelet != null)
                 await mediator.Send(new MarkProjectServed(launchId), ct);

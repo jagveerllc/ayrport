@@ -158,6 +158,11 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
+            "creatorSales": {
+              "type": "boolean",
+              "default": false,
+              "description": "Enable reviewed creator listings and tips with a test marketplace in Accounts."
+            },
             "resources": {
               "type": "object",
               "propertyNames": {

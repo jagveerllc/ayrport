@@ -29,7 +29,8 @@ public sealed record DeleteGameCommand(string? Subject, string WorkspaceId, Guid
     : IRequest<GameDeletionOutcome>;
 
 public sealed class DeleteGameCommandHandler(
-    IWorkspaceMemberships memberships, IStudioGameStore games, IGameRetirement retirement, TimeProvider clock)
+    IWorkspaceMemberships memberships, IStudioGameStore games, IGameRetirement retirement, TimeProvider clock,
+    CreatorMarket? market = null)
     : IRequestHandler<DeleteGameCommand, GameDeletionOutcome>
 {
     public async Task<GameDeletionOutcome> Handle(DeleteGameCommand request, CancellationToken cancellationToken)
@@ -49,8 +50,9 @@ public sealed class DeleteGameCommandHandler(
             return GameDeletionOutcome.Hidden;
         if (!string.Equals(request.Confirm?.Trim(), game.Slug, StringComparison.Ordinal))
             return GameDeletionOutcome.ConfirmationMismatch;
-        return await retirement.RetireAsync(game.Id, clock.GetUtcNow(), cancellationToken)
-            ? GameDeletionOutcome.Deleted
-            : GameDeletionOutcome.NotFound;
+        if (!await retirement.RetireAsync(game.Id, clock.GetUtcNow(), cancellationToken))
+            return GameDeletionOutcome.NotFound;
+        if (game.CreatorProduct is not null && market is not null) await market.FlushAsync(game.Id, cancellationToken);
+        return GameDeletionOutcome.Deleted;
     }
 }

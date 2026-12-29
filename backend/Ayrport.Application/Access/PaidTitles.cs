@@ -8,6 +8,8 @@ namespace Ayrport.Application.Access;
 /// </summary>
 public static class PaidTitles
 {
+    public static string SampleRoot(bool story, string slug) => (story ? "excerpts/" : "gamelets/") + slug + "/";
+
     /// <summary>Whether it is for sale, whoever asks. It never calls Accounts.</summary>
     public static bool Sells(this Purchases? purchases, Guid title) => purchases?.Sells(title.ToString()) == true;
 
@@ -21,10 +23,19 @@ public static class PaidTitles
 
     /// <summary>The titles of a list that this person would have to buy, with what each costs.</summary>
     public static async Task<IReadOnlyDictionary<Guid, PartForSale>> UnboughtAsync(this Purchases? purchases,
-        IEnumerable<Guid> titles, string? subject, CancellationToken ct)
+        IEnumerable<Guid> titles, string? subject, CancellationToken ct, CreatorMarket? market = null, bool maySell = true)
     {
         var found = new Dictionary<Guid, PartForSale>();
-        var sold = titles.Where(title => purchases.Sells(title)).ToArray();
+        var ids = titles.Distinct().ToArray();
+        if (market is not null && ids.Length > 0)
+        {
+            var bound = (await market.Bindings.FindAsync(ids, ct)).Values.Where(t => t.Sale);
+            var prices = await Task.WhenAll(bound.Select(async t =>
+                (t.Id, (await market.PriceAsync(t, subject, maySell, ct)).Purchase)));
+            foreach (var (id, price) in prices)
+                if (price is not null) found[id] = price;
+        }
+        var sold = ids.Where(title => purchases.Sells(title)).ToArray();
         var bought = await Task.WhenAll(sold.Select(title => purchases.HasAsync(title, subject, ct)));
         foreach (var (title, has) in sold.Zip(bought))
             if (!has && await purchases.FindAsync(title, ct) is { } sale) found[title] = sale;

@@ -1,0 +1,359 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Ayrport.Api.Storage;
+using Ayrport.Application.Access;
+using Ayrport.Application.Publishing;
+using Ayrport.Domain.Access;
+using Ayrport.Domain.Media;
+using Ayrport.Infrastructure.Database;
+using Ayrport.Tests.TestSupport;
+using Jagveer.Platform.Runtime.Accounts;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Ayrport.Tests.Api;
+
+/// <summary>The API uses the real service transport against synthetic listing and grant responses.</summary>
+public sealed class CreatorMarketPostgresTests : IDisposable
+{
+    private readonly string root = Directory.CreateTempSubdirectory().FullName;
+    private readonly List<(string Path, JsonElement Body)> calls = [];
+    private readonly HashSet<string> bought = [];
+    private string state = "new";
+    private bool closed;
+    private bool offline;
+    private bool enabled = true;
+
+    public void Dispose() => Directory.Delete(root, recursive: true);
+
+    private Task<TeamPeople> StartAsync() => TeamPeople.CreateAsync((connection, subject, claims) =>
+        new AyrportApiFactory(new()
+        {
+            ["ConnectionStrings:Database"] = connection, ["Storage:Mode"] = "local", ["Storage:Root"] = root,
+            ["GameDelivery:Enabled"] = "true", ["GameDelivery:RootDomain"] = "games.example.test",
+            ["GameDelivery:Scheme"] = "https", ["GameDelivery:AppOrigin"] = "https://app.example.test",
+            ["Stories:Reading"] = "true", ["Stories:Discovery"] = "true", ["Stories:Excerpts"] = "true",
+            ["Catalog:EnabledKinds:0"] = "game", ["Catalog:EnabledKinds:1"] = "story",
+            ["Catalog:EnabledKinds:2"] = "poem", ["Catalog:EnabledKinds:3"] = "image",
+            ["Catalog:EnabledKinds:4"] = "track", ["Commerce:CreatorSales"] = enabled.ToString()
+        }, configure: builder =>
+        {
+            builder.UseTestSubject(subject, claims);
+            builder.ConfigureTestServices(s => s.AddSingleton(new StubAccounts(Reply).Transport));
+        }));
+
+    private HttpResponseMessage Reply(HttpRequestMessage request)
+    {
+        Assert.Equal(HttpMethod.Post, request.Method);
+        Assert.Equal("Bearer service-token", request.Headers.Authorization?.ToString());
+        using var stream = request.Content!.ReadAsStream();
+        var body = JsonSerializer.Deserialize<JsonElement>(stream);
+        var path = request.RequestUri!.AbsolutePath;
+        calls.Add((path, body));
+        var product = body.GetProperty("product").GetString();
+        Assert.Equal("ayrport", product);
+        var resource = body.GetProperty("resource").GetString()!;
+        var version = body.GetProperty("version").GetGuid();
+        Assert.StartsWith("title-", resource);
+        if (offline) return new(HttpStatusCode.ServiceUnavailable);
+        HttpResponseMessage Json(object value) => StubAccounts.Json(JsonSerializer.Serialize(value));
+        if (path == "/v1/commerce/quote")
+        {
+            var granted = body.GetProperty("accountSub").GetString() == "buyer" && bought.Contains(resource);
+            var offers = new[] { "sale", "tip" }.Where(_ => !closed).Select(kind => new
+            {
+                id = $"listing-{Guid.NewGuid():N}", product, resource, label = "Sail", kind,
+                amount = 300, currency = "usd", revision = 2
+            });
+            return Json(new { granted, offers });
+        }
+        if (path == "/v1/commerce/listings/withdraw") return Json(new { withdrawn = true });
+        Assert.Equal("owner", body.GetProperty("accountSub").GetString());
+        var kind = body.GetProperty("kind").GetString();
+        if (path == "/v1/commerce/listings")
+        {
+            state = body.GetProperty("action").GetString() switch
+            {
+                "submit" => "pending", "publish" => "active", "pause" => "paused",
+                _ => throw new InvalidOperationException()
+            };
+        }
+        else Assert.Equal("/v1/commerce/listings/status", path);
+        var policy = new CreatorPolicy(1000, 99, 19999, 1000, 21, 14, 1);
+        return Json(new { id = state == "new" ? "" : $"listing-{Guid.NewGuid():N}", product, resource, kind,
+            state, label = "Sail", amount = 300, currency = "usd", revision = state == "new" ? 0 : 1, version,
+            fee = 30, policy = JsonSerializer.SerializeToElement(policy, JsonSerializerOptions.Web) });
+    }
+
+    private static async Task<JsonElement> Read(HttpResponseMessage response)
+    {
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.True(response.IsSuccessStatusCode, $"{response.StatusCode} {body}");
+        return JsonDocument.Parse(body).RootElement.Clone();
+    }
+
+    [PostgresFact]
+    public async Task Draft_binds_before_publication_and_grants_survive_suspension_but_not_a_refund()
+    {
+        await using var people = await StartAsync();
+        var workspace = people.Accounts.Team("works", "owner", ("editor", WorkspaceRole.Member));
+        people.Accounts.Publish(workspace);
+        await using var db = people.Db();
+        var id = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, false, "Sail");
+        var release = db.Games.Local.Single().ActiveReleaseId!.Value;
+        var listing = $"/api/games/{id}/listing";
+        var studio = $"/api/workspaces/{workspace}/games/{id}";
+        using var owner = people.As("owner");
+        using var editor = people.As("editor");
+        using var guest = people.Anonymous();
+        using var buyer = people.As("buyer");
+        Assert.True((await Read(await owner.GetAsync(studio))).GetProperty("creatorSales").GetBoolean());
+        var sale = new { action = "submit", kind = "sale", version = release, amount = 300, revision = 0 };
+        Assert.Equal(HttpStatusCode.NotFound, (await editor.PostAsJsonAsync(listing, sale)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await owner.PostAsJsonAsync(listing, sale with { version = Guid.NewGuid() })).StatusCode);
+        Assert.Empty(calls);
+        var status = await Read(await owner.PostAsJsonAsync(listing + "/status", new { kind = "sale" }));
+        Assert.Equal("new", status.GetProperty("state").GetString());
+        Assert.Equal(1000, status.GetProperty("policy").GetProperty("basisPoints").GetInt32());
+        var submitted = await Read(await owner.PostAsJsonAsync(listing, sale));
+        Assert.True(submitted.GetProperty("saleBound").GetBoolean());
+        Assert.Equal(workspace, calls[^1].Body.GetProperty("workspaceId").GetString());
+        Assert.Equal("game", calls[^1].Body.GetProperty("artifactType").GetString());
+        Assert.Equal(TitleBinding.Resource(id), calls[^1].Body.GetProperty("resource").GetString());
+        Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync($"/api/games/{id}")).StatusCode);
+        var row = await db.Games.AsNoTracking().SingleAsync();
+        Assert.True(row.CreatorSale);
+        await Read(await owner.PutAsJsonAsync(studio + "/publication", PublicationBody.For(row)));
+        state = "approved";
+        var approved = sale with { action = "publish", revision = 1 };
+        var active = await Read(await owner.PostAsJsonAsync(listing, approved));
+        Assert.Equal("active", active.GetProperty("state").GetString());
+        state = "approved";
+        await Read(await owner.PostAsJsonAsync(listing, approved with { kind = "tip" }));
+        var game = $"/api/games/{id}";
+        var page = await Read(await guest.GetAsync(game));
+        Assert.Contains($"resource=title-{id:N}&offer=listing-", page.GetProperty("purchase").GetProperty("url").GetString());
+        Assert.Equal("tip", page.GetProperty("tip").GetProperty("offers")[0].GetProperty("kind").GetString());
+        await TeamPeople.AssertProblemAsync(await buyer.PostAsync(game + "/launch", null),
+            HttpStatusCode.PaymentRequired, "purchase-required");
+        bought.Add(TitleBinding.Resource(id));
+        var owned = await Read(await buyer.GetAsync(game));
+        Assert.Equal(JsonValueKind.Null, owned.GetProperty("purchase").ValueKind);
+        Assert.Equal(JsonValueKind.Object, owned.GetProperty("tip").ValueKind);
+        closed = true;
+        Assert.Equal("", (await Read(await guest.GetAsync(game))).GetProperty("purchase").GetProperty("url").GetString());
+        Assert.Equal(HttpStatusCode.OK, (await buyer.PostAsync(game + "/launch", null)).StatusCode);
+        bought.Clear();
+        Assert.Equal(HttpStatusCode.PaymentRequired, (await buyer.PostAsync(game + "/launch", null)).StatusCode);
+        offline = true;
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await buyer.PostAsync(game + "/launch", null)).StatusCode);
+        offline = false;
+        enabled = false;
+        using var disabled = people.As("owner");
+        Assert.False((await Read(await disabled.GetAsync(studio))).GetProperty("creatorSales").GetBoolean());
+        Assert.Equal(HttpStatusCode.NotFound, (await disabled.PostAsJsonAsync(listing, sale)).StatusCode);
+        Assert.Equal(HttpStatusCode.PaymentRequired, (await disabled.PostAsync(game + "/launch", null)).StatusCode);
+        offline = true;
+        await Read(await owner.PutAsJsonAsync(studio + "/publication", new { published = false }));
+        Assert.Equal("/v1/commerce/listings/withdraw", calls[^1].Path);
+        Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync(game)).StatusCode);
+        offline = false;
+        await using var scope = people.Services.CreateAsyncScope();
+        var market = scope.ServiceProvider.GetRequiredService<CreatorMarket>();
+        Assert.True(await market.Bindings.WaitingAsync(id, default));
+        await db.Database.ExecuteSqlRawAsync("""UPDATE "CreatorWithdrawals" SET "Ready" = now()""");
+        await market.FlushAsync(null, default);
+        Assert.Equal("/v1/commerce/listings/withdraw", calls[^1].Path);
+        Assert.Equal(release, calls[^1].Body.GetProperty("version").GetGuid());
+        Assert.False(await market.Bindings.WaitingAsync(id, default));
+    }
+
+    [PostgresFact]
+    public async Task Free_gamelets_and_excerpts_only_serve_their_own_inventory_even_with_a_parent_cookie_path()
+    {
+        await using var people = await StartAsync();
+        await using var db = people.Db();
+        var workspace = people.Accounts.Team("works", "owner");
+        people.Accounts.Publish(workspace);
+        using var guest = people.Anonymous();
+        using var owner = people.As("owner");
+        foreach (var story in new[] { false, true })
+        {
+            var id = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "Sail",
+                story: story ? new() { Author = "Author", Language = "en", Minutes = 5 } : null);
+            var parent = db.Games.Local.Single(g => g.Id == id);
+            var release = parent.ActiveReleaseId!.Value;
+            var now = DateTimeOffset.UtcNow;
+            var slot = new GameletRecord { Id = Guid.NewGuid(), GameId = id, Slug = "tide", Slot = 1,
+                CreatedAt = now, StateToken = Guid.NewGuid() };
+            var declaration = ReleaseGameletRecord.From(release, story
+                ? new ExcerptDeclaration("tide", "Tide", 30, "start").AsDeclaration()
+                : new GameletDeclaration("tide", "Tide", "Ride a wave", 30, null), 0);
+            var revision = new GameletRevisionRecord { Id = Guid.NewGuid(), GameletId = slot.Id, Title = "Tide",
+                Objective = declaration.Objective, DurationSeconds = 30, Sha256 = declaration.Sha256,
+                ReleaseId = story ? release : null, CreatedAt = now };
+            db.AddRange(slot, declaration, revision);
+            await db.SaveChangesAsync();
+            slot.ActiveRevisionId = revision.Id;
+            await db.SaveChangesAsync();
+            var listing = $"/api/games/{id}/listing";
+            var body = new { kind = "sale", action = "submit", version = release, amount = 300, revision = 0 };
+            Assert.Equal(HttpStatusCode.BadRequest, (await owner.PostAsJsonAsync(listing, body)).StatusCode);
+            var sub = story ? "excerpts" : "gamelets";
+            var sample = $"{sub}/tide/index.html";
+            var folder = Path.Combine(root, "releases", release.ToString("N"));
+            Directory.CreateDirectory(Path.Combine(folder, sub, "tide"));
+            foreach (var (path, content) in new[] { (sample, "free demo"), ("secret.js", "paid file") })
+            {
+                db.ReleaseFiles.Add(new ReleaseFileRecord { ReleaseId = release, Path = path, Bytes = content.Length,
+                    Sha256 = new string('b', 64) });
+                await File.WriteAllTextAsync(Path.Combine(folder, path), content);
+            }
+            await File.WriteAllTextAsync(Path.Combine(folder, "index.html"), "paid story");
+            await db.SaveChangesAsync();
+            state = "approved";
+            await Read(await owner.PostAsJsonAsync(listing, body with { action = "publish", revision = 1 }));
+            var title = $"/api/{(story ? "stories" : "games")}/{id}";
+            var clips = title + "/" + sub;
+            var card = Assert.Single((await Read(await guest.GetAsync(clips))).EnumerateArray());
+            Assert.Equal(slot.Id, card.GetProperty("gameletId").GetGuid());
+            Assert.Equal(JsonValueKind.Object, card.GetProperty("purchase").ValueKind);
+            Assert.Equal(HttpStatusCode.PaymentRequired, (await guest.PostAsync(title + "/launch", null)).StatusCode);
+            var launch = await Read(await guest.PostAsJsonAsync($"{clips}/{slot.Id}/launch", new { revisionId = revision.Id }));
+            var origin = launch.GetProperty("contentOrigin").GetString();
+            var ticket = new Uri(launch.GetProperty("embedUrl").GetString()!).Fragment["#ticket=".Length..];
+            using var session = await guest.PostAsJsonAsync(origin + "/__gamelet/session", new { ticket });
+            Assert.Equal(HttpStatusCode.NoContent, session.StatusCode);
+            var cookie = Assert.Single(session.Headers.GetValues("Set-Cookie")).Split(';')[0];
+            Task<HttpResponseMessage> FileRequest(string path)
+            {
+                var request = new HttpRequestMessage(HttpMethod.Get, origin + "/" + path);
+                request.Headers.Add("Cookie", cookie);
+                return guest.SendAsync(request);
+            }
+            Assert.Equal("free demo", await (await FileRequest("index.html")).Content.ReadAsStringAsync());
+            Assert.Equal(HttpStatusCode.NotFound, (await FileRequest("secret.js")).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await FileRequest(sample)).StatusCode);
+            await db.Games.Where(g => g.Id == id).ExecuteUpdateAsync(s => s.SetProperty(g => g.HiddenAt, now));
+            Assert.Equal(HttpStatusCode.NotFound, (await FileRequest("index.html")).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync(clips)).StatusCode);
+            await using var scope = people.Services.CreateAsyncScope();
+            var withdrawals = scope.ServiceProvider.GetRequiredService<CreatorMarket>();
+            Assert.True(await withdrawals.Bindings.WaitingAsync(id, default));
+            await withdrawals.FlushAsync(null, default);
+            Assert.False(await withdrawals.Bindings.WaitingAsync(id, default));
+        }
+    }
+
+    [PostgresFact]
+    public async Task Native_samples_join_explore_without_exposing_paid_words_images_audio_or_lyrics()
+    {
+        await using var people = await StartAsync();
+        await using var db = people.Db();
+        var workspace = people.Accounts.Team("works", "owner");
+        people.Accounts.Publish(workspace);
+        using var guest = people.Anonymous();
+        using var buyer = people.As("buyer");
+        using var owner = people.As("owner");
+        var input = new EditionInput { Author = "A", Language = "en" };
+        var poem = await PlayableGames.PoemAsync(db, workspace, GameAudience.Public, "Sail",
+            input with { Text = "Wave\nSecret verse", Excerpt = "Wave" });
+        var (audio, clip, cover, other) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var music = input with { AudioId = audio, ClipAudioId = clip, Lyrics = "Secret lyrics" };
+        var song = await PlayableGames.WorkAsync(db, workspace, GameAudience.Public, "track", "Sail",
+            NativeEdition.Create(music, [], (60, [11, 33]), (10, 5)));
+        db.AudioAssets.Add(new AudioAsset { Id = audio, ClipAudioId = clip, Bytes = 10, ClipBytes = 4,
+            DurationSeconds = 60, ClipStartSeconds = 10, ClipDurationSeconds = 5, Format = "mp3", Status = "Ready",
+            GameId = song, CreatedAt = DateTimeOffset.UtcNow });
+        async Task Store(string path, string content)
+        {
+            var file = Path.Combine(root, path);
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            await File.WriteAllTextAsync(file, content);
+        }
+        await Store($"audio/{audio:N}/stream.mp3", "full music");
+        await Store($"audio/{clip:N}/stream.mp3", "clip");
+        var images = new NativeImage[] { new(cover, "Wave", null), new(other, "Secret image", null) };
+        var art = await PlayableGames.WorkAsync(db, workspace, GameAudience.Public, "image", "Sail",
+            NativeEdition.Create(input with { AllowDownload = true }, images));
+        foreach (var image in images)
+        {
+            db.GameMedia.Add(new GameMediaRecord { Id = image.Id, GameId = art, AltText = image.AltText,
+                Kind = GameMediaKind.Screenshot, SourceFormat = ImageFormat.Png, Status = GameMediaStatus.Ready,
+                CreatedBySubject = "owner", SourceSha256 = new string('a', 64), CreatedAt = DateTimeOffset.UtcNow });
+            foreach (var name in GameMediaKeys.RenditionNames)
+            {
+                db.GameMediaRenditions.Add(new GameMediaRenditionRecord { MediaId = image.Id, Name = name,
+                    Width = 80, Height = 80, Bytes = image.AltText.Length, Sha256 = new string('c', 64) });
+                await Store(GameMediaKeys.Rendition(image.Id, name), image.AltText);
+            }
+        }
+        await db.SaveChangesAsync();
+        foreach (var row in db.Games.Local)
+        {
+            state = "approved";
+            await Read(await owner.PostAsJsonAsync($"/api/games/{row.Id}/listing",
+                new { kind = "sale", action = "publish", version = row.ActiveReleaseId, revision = 1 }));
+        }
+
+        var feed = await Read(await guest.GetAsync("/api/explore"));
+        var cards = feed.GetProperty("items").EnumerateArray().ToArray();
+        Assert.Equal(3, cards.Length);
+        Assert.All(cards, card => Assert.Equal(JsonValueKind.Object, card.GetProperty("purchase").ValueKind));
+        Assert.Equal(5, cards.Single(c => c.GetProperty("gameId").GetGuid() == song).GetProperty("durationSeconds").GetInt32());
+        await using var scope = people.Services.CreateAsyncScope();
+        var reports = scope.ServiceProvider.GetRequiredService<IReportableContent>();
+        var report = await reports.CopyAsync("title", poem.ToString(), "buyer", default);
+        Assert.Contains("Wave", report!.Text);
+        Assert.DoesNotContain("Secret", report.Text);
+        Assert.Single((await reports.CopyAsync("title", art.ToString(), "buyer", default))!.Images);
+        foreach (var path in new[] { "/api/works", "/api/explore", $"/api/works/{art}", $"/api/works/{poem}",
+            $"/api/works/{song}", $"/api/pages/titles/{poem}", $"/api/pages/titles/{art}" })
+        {
+            var response = await guest.GetStringAsync(path);
+            Assert.DoesNotContain("Secret", response);
+            Assert.DoesNotContain(other.ToString(), response);
+            Assert.DoesNotContain(audio.ToString(), response);
+        }
+        var imagePath = $"/api/works/{art}/images";
+        Assert.Equal("Wave", await guest.GetStringAsync($"{imagePath}/{cover}/full?download=true"));
+        var sound = $"/api/works/{song}/audio";
+        Assert.Equal("clip", await guest.GetStringAsync($"{sound}/{clip}"));
+        foreach (var path in new[] { $"{imagePath}/{other}/preview", $"{imagePath}/{other}/full",
+            $"/api/games/{art}/media/{other}/full", $"{sound}/{audio}", $"{sound}/{audio}?preview=true" })
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get, path);
+            req.Headers.Range = new(0, 1);
+            Assert.Equal(HttpStatusCode.NotFound, (await guest.SendAsync(req)).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await guest.SendAsync(new HttpRequestMessage(HttpMethod.Head, path))).StatusCode);
+        }
+        bought.Add(TitleBinding.Resource(song));
+        Assert.Equal("full music", await buyer.GetStringAsync($"{sound}/{audio}"));
+        Assert.Contains("Secret lyrics", await buyer.GetStringAsync($"/api/works/{song}"));
+        Assert.DoesNotContain("Secret verse", await buyer.GetStringAsync($"/api/works/{poem}"));
+        bought.Add(TitleBinding.Resource(poem));
+        bought.Add(TitleBinding.Resource(art));
+        Assert.Contains("Secret verse", (await reports.CopyAsync("title", poem.ToString(), "buyer", default))!.Text);
+        Assert.Contains("Secret verse", await buyer.GetStringAsync($"/api/works/{poem}"));
+        Assert.Equal("Secret image", await buyer.GetStringAsync($"{imagePath}/{other}/full"));
+        bought.Clear();
+        Assert.Equal(HttpStatusCode.NotFound, (await buyer.GetAsync($"{sound}/{audio}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await buyer.GetAsync($"{imagePath}/{other}/full")).StatusCode);
+    }
+
+    [Fact]
+    public void A_sale_requires_an_actual_sample_without_the_complete_work()
+    {
+        var input = new EditionInput { Author = "A", Language = "en", AudioId = Guid.NewGuid() };
+        Assert.NotNull(NativeEdition.Create(input, [], (30, [])).SaleIssue("track"));
+        Assert.NotNull(NativeEdition.Create(input with { ClipAudioId = Guid.NewGuid() }, [], (30, []), (0, 30)).SaleIssue("track"));
+        var image = new NativeImage(Guid.NewGuid(), "Caption", null);
+        Assert.NotNull(NativeEdition.Create(input, [image]).SaleIssue("image"));
+        Assert.NotNull(NativeEdition.Create(input with { CoverIndex = 1 }, [image, image]).SaleIssue("image"));
+        var poem = NativeEdition.Create(input with { Text = "Whole poem\n", Excerpt = "Whole poem" }, []);
+        Assert.NotNull(poem.SaleIssue("poem"));
+        Assert.Null(poem.Unbought().Excerpt);
+    }
+}

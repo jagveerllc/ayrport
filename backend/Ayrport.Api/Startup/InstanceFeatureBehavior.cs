@@ -30,7 +30,7 @@ internal sealed class InstanceFeatureBehavior<TRequest, TResponse>(InstanceConfi
     {
         var allowed = request switch
         {
-            SaveCollectionCommand { Visibility: not CollectionVisibility.Private } or SaveJamCommand or EnterJamCommand =>
+            ManageListing or SaveCollectionCommand { Visibility: not CollectionVisibility.Private } or SaveJamCommand or EnterJamCommand =>
                 configuration.Enabled("publishing") && configuration.Enabled("discovery") && configuration.Enabled("delivery"),
             ChangeDiscussionCommand { Action: PostComment } => configuration.Enabled("publishing") && configuration.Enabled("delivery"),
             ListCatalogQuery or ListSimilarGamesQuery or ExploreQuery or MarkCardSeenCommand or ListWorksQuery or ResolveWorksQuery

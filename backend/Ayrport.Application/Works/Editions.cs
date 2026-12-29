@@ -130,7 +130,9 @@ public sealed class CreateEditionCommandHandler(IStudioGameStore games, IEdition
         if (input.ClipAudioId.HasValue && clip is null)
             return EditionResult.Invalid("Select a ready excerpt from this recording.");
 
-        var json = NativeEdition.Create(input, input.MediaIds.Select(id => ready[id]).ToArray(), track, clip).Serialize();
+        var document = NativeEdition.Create(input, input.MediaIds.Select(id => ready[id]).ToArray(), track, clip);
+        if (game.CreatorSale && document.SaleIssue(game.Kind) is { } issue) return EditionResult.Invalid(issue);
+        var json = document.Serialize();
         var utf8 = Encoding.UTF8.GetBytes(json);
         if (limits?.Limit("upload_bytes_mb") is { } max && utf8.Length > max * 1024L * 1024L)
             return EditionOutcome.TooLarge;

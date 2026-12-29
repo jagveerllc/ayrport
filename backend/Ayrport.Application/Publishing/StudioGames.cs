@@ -14,6 +14,9 @@ namespace Ayrport.Application.Publishing;
 public interface IEditableGame
 {
     string Kind { get; }
+    string? CreatorProduct => null;
+    bool CreatorSale => false;
+    bool CreatorTips => false;
     StoryMetadata? Story { get; set; }
     ContentRating Rating { get; set; }
     Guid Id { get; }
@@ -148,11 +151,14 @@ public sealed record StudioGameView(Guid Id, string WorkspaceId, string Slug, st
     StoryMetadata? Story = null, IReadOnlyList<string>? Tags = null,
     string Suitability = ContentRating.General, string ContentNotes = "", string SupportUrl = "", string Color = "")
 {
+    public bool CreatorSales { get; init; }
+    public bool SaleBound { get; init; }
+
     /// <summary>Opaque, game-specific version. Return this unchanged when saving the listing.</summary>
     public string StateToken => GameExpectation.From(this).Token(Id);
 
     public static async Task<StudioGameView> OfAsync(IEditableGame game, IGameRepository games, CatalogLabels labels,
-        CancellationToken ct)
+        CancellationToken ct, CreatorMarket? market = null)
     {
         var access = await games.GetAsync(game.Id, ct);
         return new(game.Id, game.WorkspaceId, game.Slug, game.Title, game.Description, game.Audience,
@@ -160,7 +166,7 @@ public sealed record StudioGameView(Guid Id, string WorkspaceId, string Slug, st
             game.IsHidden, game.MetadataRevision, game.ActiveReleaseId, labels.Keep(game.Kind, game.Labels), game.Controls,
             game.InputDevices, game.MobileFriendly, game.DisplayMode, game.LiveMetadataRevision,
             game.UpdatedAt, game.Kind, game.Story, game.Tags, game.Rating.Suitability, game.Rating.Notes,
-            game.SupportUrl, game.Color);
+            game.SupportUrl, game.Color) { SaleBound = game.CreatorSale, CreatorSales = market?.Enabled(game.Id) == true };
     }
 }
 

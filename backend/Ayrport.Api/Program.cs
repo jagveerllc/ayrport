@@ -76,7 +76,8 @@ try
     services.AddAyrportMcp(config, instance);
     if (!worker)
         services.AddReports<ReportableContent>().AddScoped<IAccountEraser, AccountEraser>().AddScoped<ITeamEraser, WorkspaceEraser>()
-            .AddAccountsWorker<AyrportDbContext>().AddNotificationEmails<UnseenNotifications>();
+            .AddAccountsWorker<AyrportDbContext>().AddNotificationEmails<UnseenNotifications>()
+            .AddHostedService<CreatorWithdrawalWorker>();
 
     var app = builder.Build();
     await app.MigrateAtStartAsync();

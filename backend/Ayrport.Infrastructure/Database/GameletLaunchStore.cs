@@ -37,7 +37,11 @@ public sealed class GameletLaunchStore(AyrportDbContext db, IGameAchievementStor
         select new GameletEntry(t.Slug, g.ActiveReleaseId!.Value,
             g.Kind == "game" ? db.ReleaseFiles
                 .Where(f => f.ReleaseId == g.ActiveReleaseId && f.Path == "index.pck")
-                .Select(f => (long?)f.Bytes).FirstOrDefault() : null, g.Kind == "story");
+                .Select(f => (long?)f.Bytes).FirstOrDefault() : null, g.Kind == "story",
+            db.ReleaseFiles.Any(f => f.ReleaseId == g.ActiveReleaseId && f.Bytes > 0 &&
+                f.Path == (g.Kind == "story" ? "excerpts/" : "gamelets/") + t.Slug + "/index.html"),
+            db.ReleaseFiles.Where(f => f.ReleaseId == g.ActiveReleaseId && f.Path == "gamelets/" + t.Slug + "/index.pck")
+                .Select(f => (long?)f.Bytes).FirstOrDefault());
 
     public Task<GameletEntry?> ResolveAsync(GameletAttempt attempt, string? keyWorkspace, CancellationToken ct) =>
         Visible(attempt.GameId, attempt.GameletId, attempt.RevisionId, attempt.Preview, keyWorkspace)

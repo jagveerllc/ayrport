@@ -102,7 +102,13 @@ public sealed class ShuffledExploreSelector(AyrportDbContext db, ProfileDirector
                    COALESCE(r."Title", g."LiveTitle") AS "Title",
                    COALESCE(r."Objective", g."LiveDescription") AS "Objective",
                    COALESCE(r."DurationSeconds", 0) AS "DurationSeconds", r."AchievementId",
-                   (b."NativeJson"::jsonb - 'text' - 'lyrics' - 'waveform')::text AS "NativeJson", s."Turn", s."Lane",
+                   (b."NativeJson"::jsonb - 'text' - 'lyrics' - 'waveform' -
+                       CASE WHEN btrim(b."NativeJson"::jsonb->>'excerpt') = btrim(b."NativeJson"::jsonb->>'text')
+                           THEN 'excerpt' ELSE 'text' END)::text AS "NativeJson", s."Turn", s."Lane",
+                   g."CreatorSale" AS "Paid",
+                   EXISTS (SELECT 1 FROM "ReleaseFiles" f WHERE f."ReleaseId" = g."ActiveReleaseId" AND f."Bytes" > 0
+                       AND f."Path" = (CASE WHEN g."Kind" = 'story' THEN 'excerpts/' ELSE 'gamelets/' END)
+                           || t."Slug" || '/index.html') AS "Standalone",
                    g."LiveColor" AS "Color", g."LiveSuitability" AS "Suitability", g."LiveContentNotes" AS "ContentNotes"
             FROM shuffled s
             JOIN "Games" g ON g."Id" = s."GameId"

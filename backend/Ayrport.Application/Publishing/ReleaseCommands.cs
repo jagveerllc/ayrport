@@ -29,7 +29,8 @@ public sealed class ActivateReleaseCommandValidator : AbstractValidator<Activate
 
 public sealed class ActivateReleaseCommandHandler(
     IStudioGameStore store, IGameReleaseStore releases, IWorkspaceMemberships memberships,
-    IWorkspaceEntitlements entitlements, IGameLiveDetails live, IUnitOfWork unitOfWork, TimeProvider clock, StoryOptions? stories = null)
+    IWorkspaceEntitlements entitlements, IGameLiveDetails live, IUnitOfWork unitOfWork, TimeProvider clock, StoryOptions? stories = null,
+    CreatorMarket? market = null)
     : IRequestHandler<ActivateReleaseCommand, StudioResult<ActiveReleaseView>>
 {
     public async Task<StudioResult<ActiveReleaseView>> Handle(ActivateReleaseCommand request,
@@ -59,6 +60,12 @@ public sealed class ActivateReleaseCommandHandler(
         if (release is null)
             return StudioOutcome.ReleaseNotFound;
 
+        if (market is not null && game.ActiveReleaseId != release.Id)
+        {
+            if (game.CreatorSale && await market.Bindings.SampleIssueAsync(game.Id, release.Id, game.Kind,
+                live: false, cancellationToken) is { } issue)
+                throw new Jagveer.Platform.Contracts.Problems.RuleException(400, issue);
+        }
         // One transaction, the release claimed first: a retention pass removing inactive releases either removed it
         // already (it is gone, as for any removed release) or waits and then passes it by, so the game never gets an
         // active release the pass invalidated. The previous one's inactive-release clock starts with the change.
@@ -76,6 +83,8 @@ public sealed class ActivateReleaseCommandHandler(
             await releases.DeactivateAsync(inactive, now, cancellationToken);
         if (!(await transaction.CommitAsync(SaveConflict.None, cancellationToken)).IsSaved)
             return StudioOutcome.Conflict;
+        if (game.CreatorProduct is not null && previous != release.Id && market is not null)
+            await market.FlushAsync(game.Id, cancellationToken);
         return StudioResult<ActiveReleaseView>.Ok(new ActiveReleaseView(game.Id, release.Id, game.IsPublished,
             game.IsHidden));
     }

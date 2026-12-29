@@ -22,13 +22,11 @@ public static class ApiProblems
             Extensions = extensions ?? new Dictionary<string, object?>(), LinkKeys = links
         });
 
-    /// <summary>402 with the way to buy it, or 404 when it isn't for sale after all.</summary>
-    /// <exception cref="PurchaseRequiredException">402</exception>
-    public static async Task<IResult> PurchaseRequiredAsync(HttpContext http, Guid publicationId, CancellationToken ct)
+    /// <summary>Use the exact quote from the access check, without granting a second checkout permit.</summary>
+    public static IResult PurchaseRequired(string? url)
     {
-        await http.RequestServices.GetRequiredService<Purchases>()
-            .RequireAsync(publicationId.ToString(), http.User.Subject(), ct);
-        return NotFound();
+        if (!string.IsNullOrEmpty(url)) throw new PurchaseRequiredException(url);
+        return Problem(402, "purchase-required", "This title requires a purchase. Sales are closed right now.");
     }
 
     /// <summary>The request itself is wrong: 400 <c>invalid-request</c>, with a sentence that says how.</summary>
