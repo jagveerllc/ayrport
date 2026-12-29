@@ -356,11 +356,12 @@ public sealed class GameReadService(
             var price = market is null ? new TitlePrice(bound.Sale ? TitlePrice.Closed : null, null)
                 : await market.PriceAsync(bound, subject,
                     maySell && !await market.Bindings.WaitingAsync(bound.Id, cancellationToken), cancellationToken, entitlement);
-            game = game with { Purchase = price.Purchase, Tip = price.Tip };
-            if (price.Purchase is not null)
+            // An operator reviews what is sold here, so they open it without buying it.
+            game = game with { Purchase = player.IsOperator ? null : price.Purchase, Tip = price.Tip };
+            if (game.Purchase is not null)
                 return new(null, AccessDecision.NotFound, entitlement) { Maker = maker, Unbought = game };
         }
-        if (decision == AccessDecision.Allowed && !preview && !noticeOnly && !sample &&
+        if (decision == AccessDecision.Allowed && !preview && !noticeOnly && !sample && !player.IsOperator &&
             !await purchases.HasAsync(gameId, subject, cancellationToken))
             return new(null, AccessDecision.NotFound, entitlement)
             {

@@ -246,6 +246,24 @@ public sealed class GameReadServiceTests
         Assert.Equal(3, sale.Reads);
     }
 
+    [Fact]
+    public async Task An_operator_opens_a_public_title_for_sale_without_buying_it_and_no_private_one()
+    {
+        var sale = new Sale();
+        var operators = new OperatorOptions { Subjects = ["operator"] };
+        var fixture = new Fixture(GameAudience.Public, sale: sale, operators: operators);
+        var opened = await fixture.Service.ReadAsync(GameId, "operator", preview: false);
+        Assert.Equal(AccessDecision.Allowed, opened.Decision);
+        Assert.Null(opened.Game!.Purchase);
+        Assert.Null(opened.Unbought);
+        Assert.Equal(0, sale.Reads);
+        Assert.Null((await fixture.Service.ReadAsync(GameId, "buyer")).Game);
+        Assert.Null((await fixture.Service.ReadAsync(GameId, subject: null)).Game);
+
+        var privateGame = new Fixture(GameAudience.Private, sale: sale, operators: operators);
+        Assert.True(await privateGame.Service.ReadAsync(GameId, "operator") is { Game: null, Unbought: null });
+    }
+
     [Theory]
     [InlineData(GameAudience.Public, AccessDecision.DownloadLimit, 1)]
     [InlineData(GameAudience.Private, AccessDecision.NotFound, 0)]
@@ -309,13 +327,15 @@ public sealed class GameReadServiceTests
         public readonly GameReadService Service;
 
         public Fixture(GameAudience audience, bool published = true, Sale? sale = null,
-            IPlayerAdmission? admission = null, bool wasPublic = false, bool held = false, string kind = PublicationKinds.Game)
+            IPlayerAdmission? admission = null, bool wasPublic = false, bool held = false, string kind = PublicationKinds.Game,
+            OperatorOptions? operators = null)
         {
             var game = new GameDetails(
                 new GameSnapshot(GameId, WorkspaceId, audience, published, true, held, wasPublic),
                 "adventure", "An adventure", "Explore a world.", Kind: kind);
             Service = new GameReadService(new FakeGames(game), Grants, Entitlements, Memberships,
-                new FakeMakers(), new FixedClock(Now), Usage, purchases: sale?.Purchases, admission: admission);
+                new FakeMakers(), new FixedClock(Now), Usage, purchases: sale?.Purchases, admission: admission,
+                operators: operators);
         }
     }
 

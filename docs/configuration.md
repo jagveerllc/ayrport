@@ -69,7 +69,7 @@ setting.
 | `Commerce:CreatorSales` | `false` | `config.commerce.creatorSales` | [Studio listings and tips](creator-marketplace.md) with the creator marketplace in Accounts. Needs the key below |
 | `Commerce:DeliveryCheckKey` | none | `secrets.deliveryCheckKey` | 32 to 256 characters that Accounts sends to ask whether a title can be delivered before it takes a payment ([operator setup](creator-marketplace.md#operator-setup)). A secret, the same as `Marketplace:DeliveryChecks:<product>:Secret` in Accounts. Needed with `Commerce:CreatorSales` |
 | `Commerce:Resources:<title ID>` | | `config.commerce.resources` | A title that needs a purchase, and the name of its resource in Accounts ([paid titles and passes](customize.md#paid-titles-and-passes)) |
-| `Operator:Subjects` | none | `config.operator.subjects` | [Operators](workspaces.md#operators), by their `sub` in Accounts: they open hidden titles, run game jams and choose the titles on the first page |
+| `Operator:Subjects` | none | `config.operator.subjects` | [Operators](workspaces.md#operators), by their `sub` in Accounts: they open hidden titles and those for sale, run game jams and choose the titles on the first page |
 | `Administration:Enabled` | `false` | `config.administration.enabled` | Move selection of featured games and stories to [Administration](#delegating-featured-titles) instead of operators in the app |
 | `Administration:JamsEnabled` | `false` | `config.administration.jamsEnabled` | Move jam management there too, while delegation is enabled and the founding catalog is off |
 | `Administration:Subjects` | none | `config.administration.subjects` | Exact Accounts subject IDs allowed to act through Administration |

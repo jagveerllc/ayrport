@@ -3,8 +3,8 @@ using Microsoft.Extensions.Options;
 namespace Ayrport.Application.Access;
 
 /// <summary>
-/// The <c>Operator</c> section: who chooses the titles on the first page, runs game jams, and may open and play a title that
-/// a moderator hid, to judge an appeal. Reports and decisions themselves are in Accounts.
+/// The <c>Operator</c> section: who chooses the titles on the first page, runs game jams, and may open a title that a moderator hid
+/// or that is for sale, to judge an appeal or review an offer. Reports and decisions themselves are in Accounts.
 /// </summary>
 public sealed class OperatorOptions
 {

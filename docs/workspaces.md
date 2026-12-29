@@ -413,9 +413,11 @@ offline.
 
 ## Operators
 
-`Operator:Subjects` names the people who look after this Ayrport, by their `sub` in Accounts. It lets them do three things:
+`Operator:Subjects` names the people who look after this Ayrport, by their `sub` in Accounts. It lets them do four things:
 
 - **Open and play hidden titles**, to look at a report or an appeal.
+- **Open published titles that are for sale without buying them**, to review a creator's offer. To try a purchase, use an account
+  that isn't an operator.
 - **Choose the titles on the first page**: a game or story that is for everyone and for a general audience, and has a
   picture, shows **Feature on the first page** under its details. The first page puts one chosen game and one chosen story on
   top each day, in turn, and one of the newest where none is chosen. **Remove from the first page** takes it out. A title
@@ -426,7 +428,7 @@ offline.
 It gives them nothing else: no private titles, and nobody's studio.
 
 An installation can [delegate the first page and jam management](configuration.md#delegating-featured-titles)
-to Administration. Then operators no longer do that here, but they still open hidden titles. People named in
+to Administration. Then operators no longer do that here, but they still open hidden titles and those for sale. People named in
 `Administration:Subjects` also need explicit grants in Administration. They provide a reason for each change.
 Ordinary creator rights still depend on workspace membership. Delegation grants no access to private studios.
 

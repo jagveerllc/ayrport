@@ -6,6 +6,7 @@
   ([guide](docs/creator-marketplace.md)): they submit a release for review, name a price and publish the offer. Free gamelets, excerpts,
   clips and covers of a sold title stay open to everyone. It is off by default (`Commerce:CreatorSales`, chart
   `config.commerce.creatorSales`) and needs a key that Accounts sends (`secrets.deliveryCheckKey`).
+- [Operators](docs/workspaces.md#operators) open a published title that is for sale without buying it, to review a creator's offer.
 - Studio says before deleting a title that was for sale that the people who bought it lose access, and how to stop selling instead.
 
 ## 0.51.0 (2026-12-29)
