@@ -1,9 +1,9 @@
 ---
 title: Creator listings and tips
-description: "Prepare a free sample, submit a title for review in Studio and manage test offers with Accounts."
+description: "Prepare a free sample, submit a title for review in Studio, and sell it with Accounts."
 ---
 
-In an enabled test marketplace, a workspace owner can sell hosted access to a game, story, music track, graphics set
+With the creator marketplace on, a workspace owner can sell hosted access to a game, story, music track, graphics set
 or poem. A one-time tip supports the creator and never grants access. Accounts handles seller approval, checkout,
 receipts and refunds. It supplies Studio with the currency, allowed prices, fee schedule and payout settings.
 
@@ -86,12 +86,26 @@ its existing licenses throughout recovery.
 
 ## Operator setup
 
-Configure a private HTTPS route for Accounts to POST to `/api/commerce/delivery-check`. Restrict it to the Accounts server. Inject a dedicated high-entropy key (at least 32 random bytes, hex encoded) via `Commerce__DeliveryCheckKey` and the matching Accounts `Marketplace__DeliveryChecks__<product>__Secret`. Set `Marketplace__DeliveryChecks__<product>__Url` there to the full route. Use Kubernetes Secret references through `api.extraEnv`, protect the header `X-Delivery-Key` from logging and keep it out of the SPA. No key or a failed check means checkout is unavailable. The endpoint checks the requested release and the buyer’s current delivery allowance without serving content.
+Before it takes a payment, Accounts asks this server whether the title can be delivered: a `POST` to
+`/api/commerce/delivery-check` with a key in the header `X-Delivery-Key`. Make a random key of its own for each
+installation, for example with `openssl rand -hex 32`, and set it in both places:
 
-Visitor allowances are local to the serving process. For a test pilot, run one API replica or consistently route both the buyer’s requests and the server delivery check to the same process by buyer identity. Cookie affinity alone does not route the server request. The inventory checks verify local files and trust the recorded inventory for bucket storage. Monitor failed reads and pause affected sales.
+| Where | Address | Key |
+| --- | --- | --- |
+| Ayrport | | `Commerce:DeliveryCheckKey`, or `delivery-check-key` in the chart's Secret (`secrets.deliveryCheckKey`) |
+| Accounts | `Marketplace:DeliveryChecks:<product>:Url`, the full HTTPS address | `Marketplace:DeliveryChecks:<product>:Secret` |
+
+The server doesn't start with creator sales on and no key. Keep the header out of the logs of your proxy. A route that only
+Accounts can reach is best. On a public address, a request without the key gets a 404 like any address that doesn't exist.
+The check looks at the requested release and at the buyer's current delivery allowance, and serves no content. If it fails,
+nobody can check out.
+
+Each API replica counts a visitor's downloads for itself. With several replicas, the check may let someone buy who has to wait
+before they can open the title. For bucket storage it trusts the recorded inventory. Monitor failed reads and pause affected
+sales.
 
 Apply the `CreatorListings` database migration and deploy the matching API to every replica before enabling creator sales.
-In Accounts, configure the test marketplace for the same instance, with verified sellers, terms, approval and checkout
+In Accounts, configure the creator marketplace for the same instance, with verified sellers, terms, approval and checkout
 controls. Games and stories need game delivery enabled with a working local or bucket storage configuration.
 Music and graphics need working storage. Keep the free samples available for as long as the offer is public.
 In Ayrport set `Commerce:CreatorSales` to `true`, or use the chart setting below. The default is off.
@@ -100,6 +114,8 @@ In Ayrport set `Commerce:CreatorSales` to `true`, or use the chart setting below
 config:
   commerce:
     creatorSales: true
+secrets:
+  deliveryCheckKey: "<the same key as in Accounts>"
 ```
 
 Keep [operator mappings and passes](workspaces.md#paid-titles) separate. A creator resource is `title-` followed by
@@ -114,9 +130,12 @@ reading, story discovery and excerpts enabled, with a published excerpt of the a
 the withdrawal worker queues affected offers for closure in Accounts. Keep the worker and Accounts online.
 After restoring the feature, verify the sample and resume the offer in Studio.
 
-Ayrport checks the visitor’s download allowance before issuing a purchase opportunity. This includes
-title links and paid offers in the catalog and Explore. It also checks the release inventory and local
-game or story entry point, or the native edition and its required media. With bucket storage, the
+A title's own page offers it to the person who opened it. Lists and Explore show the price without a link. It is
+the same for everyone and at most a minute old. Files, saves, scores and pictures only ask whether the person has bought
+the title.
+
+Ayrport checks the visitor’s download allowance before issuing a purchase opportunity. It also checks the release
+inventory and local game or story entry point, or the native edition and its required media. With bucket storage, the
 validated inventory remains authoritative until the actual download. Keep objects available and
 monitor storage errors. A missing paid file closes the purchase link while eligible free samples
 remain readable. An existing license survives these checks. Delivery still uses the current limits.

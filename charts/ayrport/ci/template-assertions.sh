@@ -74,7 +74,9 @@ expect_refused "...a key that an address can have" "/config/catalog/labels/story
   --set-json 'config.catalog.labels={"story":[{"key":"Story type","name":"Story type","boolean":true}]}'
 expect_refused "...and names in the web app's languages" "invalid propertyName 'de-AT'" \
   --set-json 'config.catalog.labels={"story":[{"key":"calm","name":"Calm","names":{"de-AT":"Ruhig"},"boolean":true}]}'
-expect_has "Studio marketplace opt-in reaches the API" "$(setting Commerce__CreatorSales --set config.commerce.creatorSales=true)" 'value: "true"'
+expect_has "Studio marketplace opt-in reaches the API" \
+  "$(setting Commerce__CreatorSales --set config.commerce.creatorSales=true,secrets.deliveryCheckKey=example)" 'value: "true"'
+expect_secret delivery-check-key Commerce__DeliveryCheckKey --set config.commerce.creatorSales=true
 expect_refused "only a boolean enables Studio listings" "/config/commerce/creatorSales" --set-string config.commerce.creatorSales=yes
 title=abcdef12-3456-4456-8123-001122334455
 sold=$(rendered "${publishing[@]}" -f "$chart/examples/commerce.yaml")

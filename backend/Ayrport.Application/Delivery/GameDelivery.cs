@@ -171,7 +171,8 @@ public sealed class LaunchGameCommandHandler(
             request.ExcerptId != null && !request.Story ||
             request.KeyWorkspace != null && (!request.Story || !request.Preview))
             return DeliveryOutcome.NotFound;
-        var read = await access.ReadToPlayAsync(request.GameId, request.Subject, request.Preview, cancellationToken);
+        var read = await access.ReadToPlayAsync(request.GameId, request.Subject, request.Preview, cancellationToken,
+            offer: OfferWanted.Sale);
         if (read.Unbought?.Kind == (request.Story ? "story" : "game"))
         {
             if (read.Unbought.Binding?.Sale == true &&

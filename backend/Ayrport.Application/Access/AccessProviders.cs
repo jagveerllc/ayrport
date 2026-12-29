@@ -195,6 +195,12 @@ public interface IPlayerAdmission
     Task<bool> AdmittedAsync(string? subject, CancellationToken ct);
 }
 
+/// <summary>
+/// Which of a creator's offers the answer shows. Accounts prepares one for the person who asks, which costs more than
+/// asking whether they bought the title, so a file, a save or a score wants none.
+/// </summary>
+public enum OfferWanted { None, Sale, SaleOrTip }
+
 /// <summary>Builds a play decision using current state at each request boundary.</summary>
 public sealed class GameReadService(
     IGameRepository games,
@@ -214,8 +220,8 @@ public sealed class GameReadService(
     /// </summary>
     public Task<GameReadResult> ReadAsync(
         Guid gameId, string? subject, bool preview = false, CancellationToken cancellationToken = default,
-        string? approvedNotice = null) =>
-        ReadCoreAsync(gameId, subject, preview, toPlay: false, cancellationToken, approvedNotice);
+        string? approvedNotice = null, OfferWanted offer = OfferWanted.None) =>
+        ReadCoreAsync(gameId, subject, preview, toPlay: false, cancellationToken, approvedNotice, offer: offer);
 
     /// <summary>
     /// The same decision for starting to play or read it, which also needs downloads left this month
@@ -223,12 +229,12 @@ public sealed class GameReadService(
     /// </summary>
     public Task<GameReadResult> ReadToPlayAsync(
         Guid gameId, string? subject, bool preview = false, CancellationToken cancellationToken = default,
-        string? approvedNotice = null) =>
-        ReadCoreAsync(gameId, subject, preview, toPlay: true, cancellationToken, approvedNotice);
+        string? approvedNotice = null, OfferWanted offer = OfferWanted.None) =>
+        ReadCoreAsync(gameId, subject, preview, toPlay: true, cancellationToken, approvedNotice, offer: offer);
 
     /// <summary>
-    /// Gamelets and excerpts have all the checks of a launch except purchase. Their
-    /// narrow session can only read its own files when its parent is paid.
+    /// All the checks but the purchase, for what a title shows before it: its pictures, gamelets and excerpts. The narrow
+    /// session of a gamelet or an excerpt can only read its own files when its parent is paid.
     /// </summary>
     internal Task<GameReadResult> ReadSampleAsync(Guid gameId, string? subject, bool preview, bool toPlay,
         CancellationToken ct, string? approvedNotice = null) =>
@@ -295,7 +301,8 @@ public sealed class GameReadService(
 
     private async Task<GameReadResult> ReadCoreAsync(Guid gameId, string? subject, bool preview, bool toPlay,
         CancellationToken cancellationToken, string? approvedNotice, bool noticeOnly = false,
-        IReadOnlyDictionary<string, PublishingEntitlement?>? rights = null, bool sample = false)
+        IReadOnlyDictionary<string, PublishingEntitlement?>? rights = null, bool sample = false,
+        OfferWanted offer = OfferWanted.None)
     {
         if (admission != null && !await admission.AdmittedAsync(subject, cancellationToken))
             return new(null, AccessDecision.NotFound);
@@ -342,7 +349,9 @@ public sealed class GameReadService(
         // Only the content notice can precede payment. It cannot grant access to the work.
         if (decision == AccessDecision.Allowed && !preview && !noticeOnly && !sample && game.Binding is { } bound)
         {
-            var maySell = game.Access.Audience == GameAudience.Public && !game.Access.IsHidden &&
+            // Without an offer this only asks whether a paid title was bought, and nothing about a free one with tips.
+            var maySell = (offer == OfferWanted.SaleOrTip || offer == OfferWanted.Sale && bound.Sale) &&
+                game.Access.Audience == GameAudience.Public && !game.Access.IsHidden &&
                 maker is not null && await PlayReturnsAtAsync(entitlement, subject: null, cancellationToken) is null;
             var price = market is null ? new TitlePrice(bound.Sale ? TitlePrice.Closed : null, null)
                 : await market.PriceAsync(bound, subject,

@@ -8,6 +8,7 @@ using Jagveer.Platform.Contracts.Accounts;
 using Jagveer.Platform.Runtime;
 using Jagveer.Platform.Contracts.Problems;
 using Jagveer.Platform.Runtime.Accounts;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
 
 namespace Ayrport.Application.Access;
@@ -32,8 +33,6 @@ public interface ITitleBindings
     Task<string?> SampleIssueAsync(Guid id, Guid release, string kind, bool live, CancellationToken ct);
 }
 
-public sealed record CreatorSales(bool Enabled);
-
 public sealed record CreatorPolicy(int BasisPoints, long MinimumCents, long MaximumCents, long PayoutCents,
     int HoldDays, int RefundDays, int Revision);
 
@@ -47,10 +46,10 @@ public sealed record TitlePrice(PartForSale? Purchase, PartForSale? Tip)
 
 /// <summary>The signed service connection and product identity are the same ones used for workspace rights.</summary>
 public sealed class CreatorMarket(ITitleBindings bindings, AccountsTransport accounts, AppInstance app, AccountLinks links,
-    InstanceConfiguration instance, CreatorSales settings, Purchases legacy, CommerceClient commerce, ILogger<CreatorMarket> logger, IGameDeliveryConfig delivery,
-    ILaunchStore launches, IEditionStore editions, IDeliveryMeter meter, IWorkspaceEntitlements entitlements, TimeProvider clock)
+    InstanceConfiguration instance, CreatorSalesOptions settings, Purchases legacy, CommerceClient commerce, ILogger<CreatorMarket> logger, IGameDeliveryConfig delivery,
+    ILaunchStore launches, IEditionStore editions, IDeliveryMeter meter, IWorkspaceEntitlements entitlements, IMemoryCache cache, TimeProvider clock)
 {
-    public bool Enabled(Guid id) => settings.Enabled && !legacy.Sells(id);
+    public bool Enabled(Guid id) => settings.CreatorSales && !legacy.Sells(id);
     public bool CanDeliver(string kind) => kind switch
     {
         PublicationKinds.Poem => true,
@@ -59,7 +58,7 @@ public sealed class CreatorMarket(ITitleBindings bindings, AccountsTransport acc
         _ => false
     };
 
-    private bool SalesAvailable => settings.Enabled && instance.Enabled("publishing") &&
+    private bool SalesAvailable => settings.CreatorSales && instance.Enabled("publishing") &&
         instance.Enabled("discovery") && instance.Enabled("delivery");
 
     // A deployment can disable free excerpts without changing any title records.
@@ -119,23 +118,31 @@ public sealed class CreatorMarket(ITitleBindings bindings, AccountsTransport acc
         return await FetchPriceAsync(title, subject, show, ct);
     }
 
+    /// <summary>
+    /// What a list says about the titles this person hasn't bought. It has no link: only a title's own page offers it to
+    /// the person who asks. So everyone gets the same price, at most a minute old, and a list doesn't fail with Accounts.
+    /// </summary>
     internal async Task<IReadOnlyDictionary<Guid, PartForSale>> PricesAsync(TitleBinding[] titles, string? subject,
         bool maySell, CancellationToken ct)
     {
-        if (titles.Length == 0) return new Dictionary<Guid, PartForSale>();
-        var workspaces = titles.Select(t => t.WorkspaceId).OfType<string>().Distinct().ToArray();
-        var grants = await entitlements.GetManyAsync(workspaces, ct);
-        // The inventory and excerpt checks share a scoped DbContext. Only the independent
-        // requests to Accounts can run in parallel.
-        var eligible = new HashSet<Guid>();
-        foreach (var title in titles)
-            if (maySell && title.WorkspaceId is { } workspace &&
-                await CanStartAsync(title, subject, grants.GetValueOrDefault(workspace), ct) &&
-                await IsSampleEligibleAsync(title, ct))
-                eligible.Add(title.Id);
-        var prices = await Task.WhenAll(titles.Select(async t =>
-            (t.Id, (await FetchPriceAsync(t, subject, eligible.Contains(t.Id), ct)).Purchase)));
-        return prices.Where(p => p.Purchase != null).ToDictionary(p => p.Id, p => p.Purchase!);
+        var prices = await Task.WhenAll(titles.Select(async t => (t.Id, Price: await ListedAsync(t, subject, maySell, ct))));
+        return prices.Where(p => p.Price != null).ToDictionary(p => p.Id, p => p.Price!);
+    }
+
+    private async Task<PartForSale?> ListedAsync(TitleBinding title, string? subject, bool maySell, CancellationToken ct)
+    {
+        try
+        {
+            if ((await FetchPriceAsync(title, subject, show: false, ct)).Purchase is not { } closed) return null;
+            if (!maySell || !SalesAvailable || title.Pending || !CanDeliver(title.Kind)) return closed;
+            return await cache.GetOrCreateAsync((typeof(CreatorMarket), title.Id, title.Version), async entry =>
+            {
+                entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(1);
+                return (await FetchPriceAsync(title, subject: null, show: true, ct)).Purchase is { } price
+                    ? price with { Url = "" } : closed;
+            });
+        }
+        catch (ProblemException) { return TitlePrice.Closed; }
     }
 
     private async Task<TitlePrice> FetchPriceAsync(TitleBinding title, string? subject, bool show, CancellationToken ct)

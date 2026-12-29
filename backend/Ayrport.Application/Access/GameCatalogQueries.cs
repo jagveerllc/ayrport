@@ -75,7 +75,7 @@ public sealed class GetGameDetailsQueryHandler(GameReadService access, IGameMedi
     public async Task<GameDetailsResult> Handle(GetGameDetailsQuery request, CancellationToken cancellationToken)
     {
         var read = await access.ReadAsync(request.GameId, request.Subject, preview: request.Preview,
-            cancellationToken: cancellationToken);
+            cancellationToken: cancellationToken, offer: OfferWanted.SaleOrTip);
         var title = read.Game ?? read.Unbought;
         if (!request.Preview && title is null &&
             (await access.ReadNoticeAsync(request.GameId, request.Subject, cancellationToken)).Game is
@@ -189,9 +189,9 @@ public sealed class ListSimilarGamesQueryHandler(GameReadService access, GameCat
 {
     public async Task<SimilarGamesResult> Handle(ListSimilarGamesQuery request, CancellationToken cancellationToken)
     {
-        var read = await access.ReadAsync(request.GameId, request.Subject, preview: false, cancellationToken);
+        var read = await access.ReadSampleAsync(request.GameId, request.Subject, preview: false, toPlay: false, cancellationToken);
         // The page of a title that went offline suggests others too.
-        if ((read.Game ?? read.Unbought ?? read.Offline) is not { Kind: PublicationKinds.Game } game)
+        if ((read.Game ?? read.Offline) is not { Kind: PublicationKinds.Game } game)
             return new(AccessDecision.NotFound);
         if (options.Labels.Similar(PublicationKinds.Game, game.Labels ?? []) is not { } shared)
             return new(AccessDecision.Allowed, []);

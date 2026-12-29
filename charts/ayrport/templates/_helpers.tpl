@@ -1,6 +1,9 @@
 {{/* What is Ayrport's own in the shared templates (_common.tpl), and its processing and game delivery. */}}
 
 {{- define "ayrport.own.secretKeys" -}}
+{{- if .Values.config.commerce.creatorSales }}
+- { key: delivery-check-key, setting: Commerce__DeliveryCheckKey, needed: true, by: config.commerce.creatorSales }
+{{- end }}
 {{- end }}
 
 {{- define "ayrport.own.env" -}}

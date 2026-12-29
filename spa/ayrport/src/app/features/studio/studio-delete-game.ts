@@ -21,6 +21,12 @@ import { firstValueFrom } from 'rxjs';
         media. {{ native() ? 'Visitors' : story() ? 'Readers' : 'Players' }} keep their saves, and
         its address stays reserved. This can’t be undone.
       </p>
+      @if (sold()) {
+        <p class="mt-2 text-sm font-semibold text-fg">
+          People who bought it lose access too. To stop selling and let them keep it, pause sales
+          instead.
+        </p>
+      }
       <label for="delete-confirm" class="mt-5 block text-sm font-medium text-fg">
         Type <code>{{ slug() }}</code> to confirm
       </label>
@@ -49,6 +55,8 @@ import { firstValueFrom } from 'rxjs';
 export class StudioDeleteGameComponent {
   readonly story = input(false);
   readonly native = input(false);
+  /** It is or was for sale, so people may have bought it. */
+  readonly sold = input(false);
   protected readonly name = computed(() =>
     this.native() ? 'work' : this.story() ? 'story' : 'game'
   );

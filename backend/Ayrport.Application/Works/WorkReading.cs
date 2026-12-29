@@ -47,7 +47,8 @@ public sealed record WorkReadResult<T>(WorkReadOutcome Outcome, T? Value = defau
 /// </summary>
 public sealed class WorkReader(GameReadService reads, IEditionStore editions, CatalogOptions catalog)
 {
-    public async Task<WorkReadResult<OpenWork>> OpenAsync(WorkRequest request, CancellationToken ct)
+    public async Task<WorkReadResult<OpenWork>> OpenAsync(WorkRequest request, CancellationToken ct,
+        OfferWanted offer = OfferWanted.None)
     {
         Guid? releaseId = null;
         if (request.ReleaseId is { } named)
@@ -55,7 +56,7 @@ public sealed class WorkReader(GameReadService reads, IEditionStore editions, Ca
             if (!Guid.TryParse(named, out var id)) return WorkReadOutcome.NotFound;
             releaseId = id;
         }
-        var read = await reads.ReadToPlayAsync(request.GameId, request.Subject, request.Preview, ct);
+        var read = await reads.ReadToPlayAsync(request.GameId, request.Subject, request.Preview, ct, offer: offer);
         if ((read.Game ?? read.Unbought) is not { } game || !PublicationKinds.IsNative(game.Kind) || !catalog.Enabled(game.Kind))
             return read.Decision switch
             {
@@ -93,7 +94,7 @@ public sealed class GetWorkQueryHandler(WorkReader reader, IDeliveryMeter meter)
 {
     public async Task<WorkReadResult<byte[]>> Handle(GetWorkQuery request, CancellationToken cancellationToken)
     {
-        var read = await reader.OpenAsync(request.Work, cancellationToken);
+        var read = await reader.OpenAsync(request.Work, cancellationToken, OfferWanted.SaleOrTip);
         if (read.Value is not { } work) return read.Outcome;
         var (game, edition) = (work.Game, work.Edition);
         var root = $"/api/works/{game.Access.Id}";

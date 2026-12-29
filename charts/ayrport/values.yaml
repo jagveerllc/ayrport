@@ -94,7 +94,8 @@ config:
   # Requests a minute: address, agent, sensitive.
   rateLimits: {}
   commerce:
-    # Optional Studio listings and tips. Leave unset for the default (off).
+    # Optional Studio listings and tips (docs/creator-marketplace.md). They need secrets.deliveryCheckKey. Leave unset for
+    # the default (off).
     # creatorSales: true
     # Sells a title on its own: its publication ID, and the name of the resource in Accounts' marketplace.
     # Removing a line removes the check of who bought it. Close sales in Accounts to keep it.
@@ -198,12 +199,15 @@ config:
 # required key that is missing leaves pods in CreateContainerConfigError):
 #   database-password        database password (always, unless externalDatabase.existingSecret)
 #   accounts-client-secret   the secret of the client <instance>-service in Accounts (always)
+#   delivery-check-key       what Accounts sends to check a title before it takes a payment, 32 to 256 characters
+#                            (config.commerce.creatorSales)
 secrets:
   # Use an existing Secret with the keys above. When empty, the chart creates
   # a Secret from the values below.
   existingSecret: ""
   databasePassword: ""
   accountsClientSecret: ""
+  deliveryCheckKey: ""
 
 # -----------------------------------------------------------------------------
 # Database

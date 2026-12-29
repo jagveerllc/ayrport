@@ -57,7 +57,6 @@ export function priceLine(purchase: Purchase | null | undefined): string {
       </ul>
     }
     @if (personal()) {
-      <p class="basis-full text-sm font-semibold" i18n>Test marketplace. No real payments.</p>
       <p class="basis-full text-sm font-semibold" i18n>
         One payment for a personal, nontransferable license to access this title here.
       </p>

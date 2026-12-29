@@ -117,8 +117,8 @@ public sealed class WorkspaceErasurePostgresTests
 
         string[] fixedValues =
         [
-            "Games.Audience", "Games.Color", "Games.DisplayMode", "Games.InputDevices", "Games.Kind", "Games.Labels",
-            "Games.LiveColor", "Games.LiveInputDevices", "Games.LiveLabels", "Games.LiveSuitability", "Games.Suitability", "Games.WorkspaceId",
+            "Games.Audience", "Games.Color", "Games.CreatorProduct", "Games.DisplayMode", "Games.InputDevices", "Games.Kind",
+            "Games.Labels", "Games.LiveColor", "Games.LiveInputDevices", "Games.LiveLabels", "Games.LiveSuitability", "Games.Suitability", "Games.WorkspaceId",
             "GameReleases.Sha256", "GameReleases.StorageKey",
             "GameUploads.ArchivePath", "GameUploads.ArchiveSha256", "GameUploads.CreatedBySubject", "GameUploads.ErrorCode",
             "GameUploads.Status", "GameUploads.WorkspaceId",

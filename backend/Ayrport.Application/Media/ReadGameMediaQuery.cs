@@ -36,9 +36,9 @@ public sealed class ReadGameMediaQueryHandler(
         switch (request.Route)
         {
             case MediaReadRoute.Player:
-                var read = await reads.ReadAsync(request.GameId, request.Subject, request.Preview, cancellationToken);
+                var read = await reads.ReadSampleAsync(request.GameId, request.Subject, request.Preview, toPlay: false, cancellationToken);
                 // Native art must belong to the active edition. Its dedicated route also meters bytes.
-                if ((read.Game ?? read.Unbought) is not { } title || Publishing.PublicationKinds.IsNative(title.Kind))
+                if (read.Game is not { } title || Publishing.PublicationKinds.IsNative(title.Kind))
                     return MediaOutcome.NotFound;
                 var now = clock.GetUtcNow();
                 isPublic = !request.Preview && !title.Rating.IsMature &&

@@ -16,13 +16,13 @@ internal static class DeliveryCheckEndpoint
             .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(2048));
     }
 
-    private static async Task<IResult> Verify(HttpContext http, Check body, IConfiguration config,
+    private static async Task<IResult> Verify(HttpContext http, Check body, CreatorSalesOptions sales,
         GameReadService access, CreatorMarket market, CancellationToken ct)
     {
         http.Response.Headers.CacheControl = "no-store";
-        if (config["Commerce:DeliveryCheckKey"] is not { Length: >= 32 and <= 256 } secret ||
+        if (!sales.CreatorSales ||
             !http.Request.Headers.TryGetValue("X-Delivery-Key", out var key) || key.Count != 1 ||
-            !CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(secret),Encoding.UTF8.GetBytes(key.ToString())) ||
+            !CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(sales.DeliveryCheckKey), Encoding.UTF8.GetBytes(key.ToString())) ||
             !Guid.TryParseExact(body.Id, "N", out _) || body.Product != market.Product ||
             body.Resource is not { Length: 38 } || !Guid.TryParseExact(body.Resource.AsSpan(6), "N", out var id) ||
             TitleBinding.Resource(id) != body.Resource || !market.Enabled(id) ||

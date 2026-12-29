@@ -17,7 +17,6 @@ import { type Purchase, priceOf } from '@/shared/titles/buy';
             Sign in to tip {{ offer.price }}
           </button>
         }
-        <p class="mt-2 text-sm text-fg-3" i18n>Test marketplace. No real payments.</p>
         <p class="mt-2 text-sm text-fg-3" i18n>Optional. A tip doesn’t unlock content.</p>
       </div>
     }

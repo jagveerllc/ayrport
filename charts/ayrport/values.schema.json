@@ -161,7 +161,7 @@
             "creatorSales": {
               "type": "boolean",
               "default": false,
-              "description": "Enable reviewed creator listings and tips with a test marketplace in Accounts."
+              "description": "Enable reviewed creator listings and tips with the creator marketplace in Accounts."
             },
             "resources": {
               "type": "object",
@@ -439,6 +439,9 @@
           "type": "string"
         },
         "accountsClientSecret": {
+          "type": "string"
+        },
+        "deliveryCheckKey": {
           "type": "string"
         }
       }

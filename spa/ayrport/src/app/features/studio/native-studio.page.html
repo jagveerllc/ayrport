@@ -608,6 +608,7 @@
               [base]="base"
               [slug]="item.slug"
               [native]="true"
+              [sold]="item.saleBound ?? false"
               (deleted)="leave()"
             />
           }

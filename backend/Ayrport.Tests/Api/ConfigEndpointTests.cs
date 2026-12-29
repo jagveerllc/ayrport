@@ -17,7 +17,7 @@ public sealed class ConfigEndpointTests
         const string secret = "upload-bucket-name";
         using var config = await GetConfigAsync(new() { ["Processing:Mode"] = "disabled", ["Storage:UploadBucket"] = secret });
         var root = config.RootElement;
-        Assert.Equal(["app", "signIn", "account", "customization", "bugReports", "textOnlyBugReports", "settings"], Names(root));
+        Assert.Equal(["app", "signIn", "account", "customization", "bugReports", "textOnlyBugReports", "supportAnswersBugReports", "settings"], Names(root));
         Assert.False(root.GetProperty("textOnlyBugReports").GetBoolean());
         Assert.Equal("Ayrport", root.GetProperty("app").GetProperty("name").GetString());
         Assert.Equal("ayrport", root.GetProperty("signIn").GetProperty("clientId").GetString());

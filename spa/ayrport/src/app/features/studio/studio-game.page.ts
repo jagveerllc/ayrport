@@ -286,6 +286,7 @@ export class StudioPartDirective {
               [base]="base"
               [slug]="item.slug"
               [story]="isStory()"
+              [sold]="item.saleBound ?? false"
               (deleted)="gameDeleted(item)"
             />
           }

@@ -335,6 +335,7 @@ config:
 - Its details and its place in the lists are there for everyone in its audience, and for someone who hasn't bought it they have
   `purchase`: `url`, the page in Accounts, and `offers`, each with a `label`, a `kind` (`sale`, `monthly` or `yearly`), an `amount`
   in the currency's smallest unit, before tax, and a `currency`. `purchase` is null for a buyer and for a free title.
+  In a list, a title that its creator sells in [Studio](creator-marketplace.md) has its price and an empty `url`: the link is on its page.
 - A poem's text, a track's lyrics, recording and waveform, and all but the cover of a graphics post are left out of the details of
   a work that isn't bought. `fileCount` says how many files a graphics post has.
 - For operator mappings, Ayrport asks for the prices at most once a minute, and only when it shows a paid title. When only that call

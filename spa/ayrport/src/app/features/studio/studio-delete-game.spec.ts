@@ -56,6 +56,14 @@ describe('StudioDeleteGameComponent', () => {
     expect(deleted()).toBe(1);
   });
 
+  it('warns that buyers of a sold title lose it', () => {
+    const { fixture, element } = render();
+    expect(element.textContent).not.toContain('bought');
+    fixture.componentRef.setInput('sold', true);
+    fixture.detectChanges();
+    expect(element.textContent).toContain('People who bought it lose access too.');
+  });
+
   it('explains a refusal and keeps the game', async () => {
     const { fixture, element, type, button, http, deleted } = render();
     type('space-rocks');
