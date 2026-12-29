@@ -101,6 +101,13 @@ Accounts, and Ayrport counts what they limit itself ([workspaces](workspaces.md#
 By default, [operators](workspaces.md#operators) choose titles in Ayrport. To give that job to a separate group through
 a self-hosted Administration installation, first apply the database migrations. Then configure both services.
 
+Before deploying a new pair of releases, check out the matching `ayrport` and `administration` sources in sibling
+directories. Set `AYRPORT_TEST_POSTGRES` to a disposable PostgreSQL server where the test user can create databases.
+From the Ayrport root run `dotnet test test/administration -c Release` with .NET 10. This separate test uses the
+Administration client and an in-process Ayrport API to check the reviewed titles manifest, denied access, selection,
+retries, stale edits and withdrawal. Neither the production project nor the regular solution needs the other checkout.
+Test real network access and operator sign-in separately.
+
 1. Use a private connection from Administration to the Ayrport backend. Keep `/internal/` out of public proxies.
    The chart adds no public route for it. When using a NetworkPolicy, add the Administration backend's namespace
    and pod selector to `networkPolicy.ingressFrom` and permit the corresponding egress. Protect traffic between services
