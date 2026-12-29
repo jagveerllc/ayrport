@@ -207,7 +207,7 @@ Visitors have **General** and **Feed and playback**. Below the workspace's name:
 Choose **Report a bug** in the account menu and say what went wrong. Leave out passwords and private data. A picture of
 the page and the browser's logs go along where the dialog shows them, and you can leave either out. Games and stories stay
 blank in the picture because the app cannot read them. The dialog also
-says where the answer comes: to your email address, or in [Support](self-hosting.md#operator-cutover).
+says where the answer comes: to your email address, or in [Support](self-hosting.md#reports).
 If the menu has no reporting option, use the installation's support contact.
 
 ## Sharing with people
@@ -388,9 +388,10 @@ something for everybody else under a limit of 5 GB or more. An autoscaler's new 
 People report titles, comments and collections with **Report** beside each one, signed in. Someone without an account can
 send a copyright notice from there by email, to the address in the `support` link (`mailto:`). Accounts handles reports by default.
 
-On installations using [Support](self-hosting.md#operator-cutover), the private queue receives your category,
-reason and a reference to the work. Ayrport checks for decisions every five seconds. Three separate ordinary
-reports can temporarily hide an item until review. A separate restriction can keep it hidden after an appeal.
+On an installation that uses [Support](self-hosting.md#reports) instead, its reviewers get your category and reason, the
+title and, where the installation turned that on, a copy of what you saw. Ayrport checks for decisions every five
+seconds. Three separate ordinary reports can temporarily hide an item until review. A separate restriction can keep it
+hidden after an appeal.
 
 - **A hidden title** is gone from every page, list, search and Explore, with its gamelets and excerpts. New launches,
   ticket redemptions and further file requests of open sessions are refused. Its workspace can't change its details,
@@ -404,8 +405,9 @@ reports can temporarily hide an item until review. A separate restriction can ke
 The author can check the decision and appeal in the account center or the configured Support portal.
 When all restrictions are cleared, work that is still published and eligible can appear again.
 
+To hide a title that nobody has reported, a moderator presses **Report** on its page. That opens its case, where they decide.
 Nobody can report their own work (400 `own-content`). The ordinary report limit is 20 per day.
-On the Support route separate copyright submissions are exempt. A reviewer must be independent of the case.
+On the Support route separate copyright submissions are exempt.
 
 Report an excerpt or a gamelet as its title, and name the part in the reason. A title whose content label or notes are
 wrong is reported the same way. Mature content stays out of public samples, and material that needs a verified age stays

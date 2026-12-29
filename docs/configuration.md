@@ -100,8 +100,9 @@ Accounts, and Ayrport counts what they limit itself ([workspaces](workspaces.md#
 
 ## Delegating featured titles
 
-By default, [operators](workspaces.md#operators) choose titles in Ayrport. To give that job to a separate group through
-a self-hosted Administration installation, first apply the database migrations. Then configure both services.
+By default, [operators](workspaces.md#operators) choose titles in Ayrport. Administration, a separate service for the people who
+run an installation, can take that job over. It isn't published yet, and Ayrport works without it. First apply the database
+migrations. Then configure both services.
 
 Before deploying a new pair of releases, check out the matching `ayrport` and `administration` sources in sibling
 directories. Set `AYRPORT_TEST_POSTGRES` to a disposable PostgreSQL server where the test user can create databases.
