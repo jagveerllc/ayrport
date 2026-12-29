@@ -8,6 +8,9 @@ links, menus, proxies and request limits. This page has the rest. The web app ha
 needs from the server (`GET /api/config`). The server checks every setting when it starts, and stops with a message that
 names the key when one is wrong.
 
+[Google Analytics](shared-settings.md#google-analytics) is optional and off by default. Set `Analytics:*` only
+on the API. The [self-hosting guide](self-hosting.md#google-analytics) lists the events.
+
 - [How settings are supplied](#how-settings-are-supplied)
 - [What people can do here](#what-people-can-do-here)
 - [Database](#database)

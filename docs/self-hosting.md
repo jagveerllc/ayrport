@@ -9,8 +9,9 @@ signs people in and keeps their workspaces, plans and reports: install it first 
 its own charts. To try everything together on one machine,
 see [Running on one machine](#running-on-one-machine).
 
-[Make an Ayrport your own](customize.md) has what yours offers, how it looks and what it charges for. Every setting is in
-[configuration.md](configuration.md); how workspaces and publishing rights work is in [workspaces.md](workspaces.md).
+[Make an Ayrport your own](customize.md) covers what yours offers, how it looks and what it charges for.
+See [Shared settings](shared-settings.md) and [Configuration](configuration.md) for the settings and
+[Workspaces](workspaces.md) for publishing rights.
 
 - [Components](#components)
 - [One file for the whole installation](#one-file-for-the-whole-installation)
@@ -23,6 +24,7 @@ see [Running on one machine](#running-on-one-machine).
 - [Game delivery](#game-delivery)
 - [Publishing](#publishing)
 - [Network policies](#network-policies)
+- [Google Analytics](#google-analytics)
 - [Backups](#backups)
 - [Deleting a person's data](#deleting-a-persons-data)
 - [Retention](#retention)
@@ -402,6 +404,23 @@ networkPolicy:
     - to: [{ipBlock: {cidr: 169.254.169.254/32}}]
       ports: [{protocol: TCP, port: 80}]
 ```
+
+## Google Analytics
+
+Google Analytics 4 (GA4) is **off by default**. To count the actions below, use your own web stream and
+[configure the API and website consent flow](shared-settings.md#google-analytics). The API counts successful actions by
+signed-in visitors who opted in. The first eligible action also sends `activation`.
+
+Keep analytics out of game packages and game origins. The app reports the action without the title or the player's content.
+
+| Event | When Ayrport counts it |
+| --- | --- |
+| `game_started` | A game becomes ready to play outside preview mode |
+| `gamelet_completed` | A gamelet finishes on its own or inside a game |
+| `story_opened` | The reader opens a story |
+| `music_played` | A music track starts playing |
+| `title_shared` | The app confirms that it copied a share link |
+| `publication_completed` | A publication request returns a published title |
 
 ## Backups
 
