@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Ayrport.Application.Access;
+using Ayrport.Application.Jams;
 using Ayrport.Application.Publishing;
 using Ayrport.Domain.Access;
 using Ayrport.Tests.TestSupport;
@@ -96,8 +97,8 @@ public sealed partial class AdministrationEndpointsTests
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var services = scope.ServiceProvider;
-            Assert.Empty(services.GetRequiredService<IOptions<OperatorOptions>>().Value.Subjects);
-            Assert.False(services.GetRequiredService<OperatorOptions>().IsOperator("legacy"));
+            Assert.True(services.GetRequiredService<OperatorOptions>().IsOperator("legacy"), "they still open hidden titles");
+            Assert.True(services.GetRequiredService<JamManagers>().Include("legacy"), "jams weren't delegated");
             var admission = services.GetRequiredService<AdministrationAccess>();
             Assert.False(await admission.AdmitsAsync(Operator, "titles.feature", CancellationToken.None));
             Assert.False(await admission.AdmitsAsync(Operator, "jams.create", CancellationToken.None));

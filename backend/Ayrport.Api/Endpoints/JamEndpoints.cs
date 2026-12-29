@@ -19,7 +19,7 @@ public static class JamEndpoints
         jams.MapGet("/{id:guid}", async (Guid id, HttpContext http, ISender sender, CancellationToken ct) =>
             await sender.Send(new GetJamQuery(http.User.Subject(), id), ct) is { } jam ? Results.Ok(jam) : ApiProblems.NotFound());
 
-        if (!app.Services.GetRequiredService<Ayrport.Application.Access.AdministrationOptions>().Enabled)
+        if (!app.Services.GetRequiredService<Ayrport.Application.Access.AdministrationOptions>().JamsEnabled)
         {
             jams.MapPost("", async (JamBody body, HttpContext http, ISender sender, CancellationToken ct) =>
                 await sender.Send(Save(http, null, body), ct) is { } jam

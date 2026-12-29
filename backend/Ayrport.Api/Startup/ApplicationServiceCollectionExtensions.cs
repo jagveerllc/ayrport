@@ -39,13 +39,7 @@ public static class ApplicationServiceCollectionExtensions
         services.AddTransient(typeof(IPipelineBehavior<,>), typeof(InstanceFeatureBehavior<,>));
         services.AddHandlers(typeof(IUnitOfWork).Assembly);
 
-        // Once delegated, the public app no longer confers operator rights, including advance themes
-        // and hidden-title review. Ordinary editor rights still come from membership.
-        services.AddOptions<OperatorOptions>().Bind(configuration.GetSection(OperatorOptions.SectionName))
-            .PostConfigure<AdministrationOptions>((operators, administration) =>
-            {
-                if (administration.Enabled) operators.Subjects = [];
-            }).ValidateOnStart();
+        services.AddOptions<OperatorOptions>().Bind(configuration.GetSection(OperatorOptions.SectionName)).ValidateOnStart();
         services.AddSingleton<IValidateOptions<OperatorOptions>, OperatorOptionsValidator>();
         services.AddSingleton(provider => provider.GetRequiredService<IOptions<OperatorOptions>>().Value);
         services.AddOptions<AdministrationOptions>().Bind(configuration.GetSection(AdministrationOptions.SectionName)).ValidateOnStart();
@@ -53,6 +47,7 @@ public static class ApplicationServiceCollectionExtensions
         services.AddSingleton(provider => provider.GetRequiredService<IOptions<AdministrationOptions>>().Value);
         services.AddScoped<IAdministrationDelegation, AdministrationEndpoints.SignedRequest>();
         services.AddScoped<AdministrationAccess>();
+        services.AddSingleton<JamManagers>();
         services.AddScoped<IAdministrationReceipts, AdministrationReceipts>();
         services.AddScoped<IJamAdministration, JamAdministration>();
         services.AddScoped<ITitleSelections, TitleSelections>();

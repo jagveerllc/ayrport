@@ -68,9 +68,9 @@ setting.
 | `Features:<name>` | `true` | `config.features.*` | Set one to `false` to turn a part off (below) |
 | `Commerce:CreatorSales` | `false` | `config.commerce.creatorSales` | [Studio listings and tips](creator-marketplace.md) with a test marketplace in Accounts |
 | `Commerce:Resources:<title ID>` | | `config.commerce.resources` | A title that needs a purchase, and the name of its resource in Accounts ([paid titles and passes](customize.md#paid-titles-and-passes)) |
-| `Operator:Subjects` | none | `config.operator.subjects` | Local operators who, when delegation is off, run game jams, review hidden titles and choose the titles on the [first page](workspaces.md#operators), by their `sub` in Accounts |
-| `Administration:Enabled` | `false` | `config.administration.enabled` | Move selection of featured games and stories to [Administration](#delegating-featured-titles) and disable local operator privileges |
-| `Administration:JamsEnabled` | `false` | `config.administration.jamsEnabled` | Allow delegated jam management while delegation is enabled and the founding catalog is off |
+| `Operator:Subjects` | none | `config.operator.subjects` | [Operators](workspaces.md#operators), by their `sub` in Accounts: they open hidden titles, run game jams and choose the titles on the first page |
+| `Administration:Enabled` | `false` | `config.administration.enabled` | Move selection of featured games and stories to [Administration](#delegating-featured-titles) instead of operators in the app |
+| `Administration:JamsEnabled` | `false` | `config.administration.jamsEnabled` | Move jam management there too, while delegation is enabled and the founding catalog is off |
 | `Administration:Subjects` | none | `config.administration.subjects` | Exact Accounts subject IDs allowed to act through Administration |
 | `FoundingCatalog:Enabled` | `false` | `config.foundingCatalog.enabled` | Restrict serving and publishing for a [curated release](#founding-catalog) |
 | `FoundingCatalog:WorkspaceIds` | none | `config.foundingCatalog.workspaceIds` | Exact workspace IDs whose titles may be served |
@@ -136,15 +136,15 @@ config:
     existingSecret: ayrport-administration
 ```
 
-Delegation disables all privileges from `Operator:Subjects`, including review of hidden titles. Empty the old list after
-checking the transfer. Jam browsing, voting and entry stay in Ayrport. To allow operators to run jams too, enable
-`jamsEnabled` and review the [expanded manifest](contracts.md#game-jams). Update the pinned digest and grant only
-the necessary capabilities. Anyone with `jams.read` can see upcoming themes. Do not enable that grant on a public host.
+The people in `Operator:Subjects` can't choose titles in Ayrport any more. They still open hidden titles, which
+a reviewer needs to look at a report, and run jams. To move jam management too, enable `jamsEnabled` and review the
+[expanded manifest](contracts.md#game-jams). Jam browsing, voting and entry stay in Ayrport. Update the pinned digest and
+grant only the necessary capabilities. Anyone with `jams.read` can see upcoming themes. Do not enable that grant on a public host.
 A mismatched digest blocks all delegated reads and changes. A change to the manifest needs a coordinated rollout.
 
 The API refuses to start with delegation enabled and no subjects or an invalid key. An outage in Administration keeps
-the current selections and leaves local editing disabled. To roll back, review `Operator:Subjects` first, then set
-`Administration:Enabled` to `false` and restart every API replica. The original controls return for local operators.
+the current selections and leaves local editing disabled. To roll back, set `Administration:Enabled` to `false` and
+restart every API replica. The controls return for the people in `Operator:Subjects`.
 
 ## Founding catalog
 
@@ -175,8 +175,6 @@ config:
   record the submitting person and workspace without the original automation ID. Restart all API and worker replicas,
   purge cached public responses and verify guest play, withdrawal and denial on an old link. Already downloaded
   files cannot be recalled. Removing an allowlist entry never deletes the underlying data or changes retention.
-
-The [item enforcement plan](item-enforcement.md) describes the separate migration of report decisions and holds.
 
 ## Database
 

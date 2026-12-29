@@ -3,7 +3,10 @@ using Microsoft.Extensions.Options;
 
 namespace Ayrport.Application.Access;
 
-/// <summary>Enables private operator controls. Never grants hidden-title review or the other Operator rights.</summary>
+/// <summary>
+/// Lets Administration choose the titles on the first page, and with JamsEnabled run the jams, instead of <see cref="OperatorOptions"/>.
+/// It never opens hidden titles.
+/// </summary>
 public sealed class AdministrationOptions
 {
     public const string SectionName = "Administration";
