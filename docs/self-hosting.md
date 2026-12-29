@@ -21,6 +21,7 @@ See [Shared settings](shared-settings.md) and [Configuration](configuration.md) 
 - [Secrets](#secrets)
 - [Accounts](#accounts)
 - [Exposing the app](#exposing-the-app)
+  - [Check public pages](#check-public-pages)
 - [Game delivery](#game-delivery)
 - [Publishing](#publishing)
 - [Network policies](#network-policies)
@@ -32,6 +33,7 @@ See [Shared settings](shared-settings.md) and [Configuration](configuration.md) 
 - [Upgrades and migrations](#upgrades-and-migrations)
 - [Limits worth knowing](#limits-worth-knowing)
 - [Running on one machine](#running-on-one-machine)
+- [External profile images](#external-profile-images)
 
 ## Components
 
@@ -73,15 +75,20 @@ as the chart. Sign in to your registry and replace the example host and project 
 The chart has no default registry: `global.imageRegistry` is required.
 
 ```sh
-registry=registry.example.org
-tag=$(git rev-parse --short HEAD)
-image() {
-  name="$registry/project/images/ayrport-$1:$tag"; shift
-  docker build -t "$name" "$@" . && docker push "$name"
-}
-image backend -f docker/backend.Dockerfile
-image processor -f docker/backend.Dockerfile --target processor
-image frontend -f docker/frontend.Dockerfile
+(
+  set -e
+  registry=registry.example.org
+  tag=$(git rev-parse --short HEAD)
+  image() {
+    name="$registry/project/images/ayrport-$1:$tag"; shift
+    docker build -t "$name" "$@" .
+    docker push "$name"
+  }
+  image backend -f docker/backend.Dockerfile
+  image processor -f docker/backend.Dockerfile --target processor
+  image frontend -f docker/frontend.Dockerfile
+  printf 'Image tag: %s\n' "$tag"
+)
 ```
 
 Use the same registry, repository prefix and tag in `values.yaml`. Give the cluster
@@ -246,6 +253,34 @@ MCP accepts [API keys](agents.md#api-keys) and [connections](connect.md) that Ac
   live connection carry no sign-in and are counted by address: behind an
   untrusted proxy they would all share the proxy's one allowance. The chart's notes
   warn when `knownNetworks` is empty.
+
+### Check public pages
+
+Set `config.publicUrl` to the HTTPS address visitors use. Route `/robots.txt`,
+`/sitemap.xml` and title pages to the frontend. Its nginx asks the API for the
+[public metadata and previews](contracts.md#public-pages) without forwarding the
+visitor's credentials. The chart sets [`PAGE_HEAD_UPSTREAM`](configuration.md#frontend-container)
+even when a gateway handles `/api` directly.
+
+Check from outside the cluster. Use the ID of a listed, unrestricted game on your installation.
+
+```sh
+app=https://ayrport.example.com
+id=00000000-0000-0000-0000-000000000001
+curl -fsS "$app/robots.txt"
+curl -fsS "$app/sitemap.xml" | grep -F "$app/games/$id"
+curl -fsS "$app/games/$id" | grep -F 'application/ld+json'
+```
+
+The sitemap can take ten minutes to reflect a publication. If the game opens in a
+browser but the last check fails, check that nginx can reach the API. It can serve
+the app shell even when a preview request times out. Keep the shell out of shared
+caches. An unlisted game can have a link preview but gets neither the structured
+data nor a sitemap entry.
+
+Turning off [`publicAccess` or `discovery`](configuration.md#what-people-can-do-here)
+asks crawlers to stay out of the entire site. To require sign-in for browsing,
+turn off `publicAccess`. Anonymous requests to the sitemap then return 404.
 
 ### WebSockets and proxies
 

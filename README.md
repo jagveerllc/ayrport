@@ -42,7 +42,7 @@ flowchart LR
 
 ## Run it on your computer
 
-You need Docker with Compose v2, Make and Node.js 22.22.3 or newer (22.x), and Python 3 for the sample game. Ayrport runs next to
+You need Docker with Compose v2, Make and Node.js 22.22.3+ (22.x) or 24.15+ (24.x), and Python 3 for the sample game. Ayrport runs next to
 [Accounts](https://github.com/jagveerllc/accounts), which signs people in and keeps their teams and plans, so its
 repository starts both:
 

@@ -263,7 +263,9 @@ Keep covers, titles and descriptions suitable for everyone. Material that needs 
 
 ## 6. Choose who can play
 
-**Who can play**, under **Details**, decides the game's audience:
+**Who can play**, under **Details**, decides the game's audience. These choices apply
+within the installation's [access settings](configuration.md#what-people-can-do-here).
+If the operator requires sign-in, even public and unlisted games require an account.
 
 | Audience | Who can play |
 |---|---|
@@ -274,7 +276,9 @@ Keep covers, titles and descriptions suitable for everyone. Material that needs 
 | Public | Everyone, signed in or not, once published |
 
 Use **Unlisted** for a playtest: publish, choose **Copy player link** and send it to whoever should try the game. They can
-comment on its page. A link that was passed on works for everybody, so change the audience when the playtest is over.
+comment on its page. Anyone who can browse this installation and gets the link can open it.
+Sharing the link can reveal its title, description and cover in a [link preview](contracts.md#public-pages).
+Choose **Specific people** if only invited players should have access.
 
 For **Specific people**, the **People with access** section invites an email address. It gets an email with a link, which
 you can also send yourself. Whoever signs in with that verified address and opens the link can play, until the end date you

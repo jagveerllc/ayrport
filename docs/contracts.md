@@ -454,19 +454,36 @@ close to the words instead, for typing mistakes, and is the only one.
 A link that someone posts shows the title, text and picture of the page it opens, because the web server puts them into
 the page it sends. It asks `GET /api/pages/titles/{id}`, `.../collections/{id}`, `.../jams/{id}` or `.../profiles/{handle}`, which answer HTML elements for
 the page's `head` with every value escaped, and 404 for what a visitor without an account can't open. A title with
-mature themes keeps the site's own head. An unlisted title or collection has a preview, and asks search engines not to
-list it.
+mature themes keeps the site's own head. An unlisted title or collection can still show a picture and text
+when someone shares the link. Its head includes `noindex`. The [static body and structured data](#public-title-previews)
+are available only for listed titles.
 
 `GET /api/pages/titles/{id}/card` is a small page that any site may frame. It shows the same title, text and picture, with
 a link that opens the title here. It has no script, and answers 404 with a card that says so for a title that has no
-head above, or an unlisted one. The app's own pages and running games still refuse to be framed by other sites. Each address has the limits
-of the catalog.
+head above, or an unlisted one. The app's own pages and running games still refuse to be framed by other sites.
+The card endpoint uses the catalog's rate limit.
 
-`/sitemap.xml` lists every public title and collection, the newest first, and is made at most once in ten minutes.
+`/sitemap.xml` lists up to 50,000 public titles and collections in total, most recently updated first.
+The API caches the result for ten minutes. Changing the query string does not refresh it.
 `/robots.txt` keeps search engines away from pages that start a game, because each start uses the creator's
 traffic, and from people's own pages. With [`publicAccess` or `discovery`](configuration.md#what-people-can-do-here) off it keeps
-them away from everything. These requests share one limit for everybody: 600 at once, then 60 a second. Beyond it,
-pages keep the site's own head.
+them away from everything.
+
+The head and preview endpoints and `/sitemap.xml` share one limit for everybody, with a burst of
+600 requests and a refill of 60 per second. If a head request exceeds the limit, the page keeps
+the site's own head. The limit does not apply to `/robots.txt`.
+
+### Public title previews
+
+A listed title’s canonical URL stays the same when its name changes. Links of the form
+`/games/foldwright--{id}` redirect to `/games/{id}` with HTTP 308, preserving the query. The same alias
+works for stories, music, graphics and poetry. Only the original address belongs in the public sitemap.
+
+The public head includes JSON-LD for the medium. Before the app mounts, nginx can also include
+`GET /api/pages/titles/{id}/preview`. This returns static HTML for a listed title, with a description,
+available cover, controls and public screenshots for games, and links to other public titles. It never
+launches the game. The app replaces this HTML on startup. A failed preview leaves the app shell intact.
+Unlisted, private and restricted titles never get this preview, even for their publisher.
 
 ### Publication
 
@@ -1050,15 +1067,3 @@ same player and a live, redeemed, non-preview session that was served the full, 
 must still be active and validated, and the public game's published gamelet must still match its
 declaration. Ineligible launches or challenges return 404. Reporting a win does not consume
 delivery quota or start another play.
-
-### Public title previews
-
-A listed title’s canonical URL stays the same when its name changes. Links of the form
-`/games/foldwright--{id}` redirect to `/games/{id}` with HTTP 308, preserving the query. The same alias
-works for stories, music, graphics and poetry. Only the original address belongs in the public sitemap.
-
-The public head includes JSON-LD for the medium. Before the app mounts, nginx can also include
-`GET /api/pages/titles/{id}/preview`. This returns static HTML for a listed title, with a description,
-available cover, controls and public screenshots for games, and links to other public titles. It never
-launches the game. The app replaces this HTML on startup. A failed preview leaves the app shell intact.
-Unlisted, private and restricted titles never get this preview, even for their publisher.

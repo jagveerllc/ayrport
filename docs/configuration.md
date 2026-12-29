@@ -264,7 +264,7 @@ The nginx image serves the SPA with a strict Content-Security-Policy
 | Env var | Helm | Notes |
 |---|---|---|
 | `API_UPSTREAM` | `frontend.apiUpstream` (derived) | Backend URL for `/api/`, `/mcp` and OAuth discovery. Empty disables the proxy |
-| `PAGE_HEAD_UPSTREAM` | the backend, or `frontend.apiUpstream` | Backend URL that nginx asks for [the head of a public page](contracts.md#public-pages), `/robots.txt` and `/sitemap.xml`. Empty means `API_UPSTREAM`'s |
+| `PAGE_HEAD_UPSTREAM` | the backend, or `frontend.apiUpstream` | Backend URL that nginx asks for [public metadata and title previews](contracts.md#public-pages), `/robots.txt` and `/sitemap.xml`. An empty value uses `API_UPSTREAM`. [Check the route](self-hosting.md#check-public-pages) |
 | `CSP_CONNECT_SRC` | derived, plus `frontend.csp.connectSrc` | The origin of `Accounts:Issuer`, where people sign in |
 | `CSP_GAME_SRC` | derived from `gameContent` | The game origins, `https://*.games.example.com`: the app frames games and fetches [shared libraries](#shared-libraries) there |
 | `CSP_FRAME_SRC` | `frontend.csp.frameSrc` | Other origins to frame; usually empty |
