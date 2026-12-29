@@ -239,32 +239,22 @@ page](workspaces.md#operators). [Delegating to Administration](configuration.md#
 moves the choice of titles there, and jam management too if you want. A [founding catalog](configuration.md#founding-catalog)
 can limit publication to named publishers and workspaces independently of delegation.
 
-## Operator cutover
+## Reports
 
-Upgrade the API, worker and browser together. Two more variables, set on the backend and the worker, are off by default:
+People report titles, comments, collections, people and bugs. Accounts takes these reports, unless you
+[send them to Administration's Support](shared-settings.md#reports) instead. Ayrport's kinds for Support are the first three. Set all
+of it on the `backend` alone, and never on the processing Jobs:
 
-- `AdministrationSupport__SendCopies=true` sends reviewers a copy of what was reported, and the picture, browser logs and
-  page of a bug report. Without it they get the title and ID of an item, and only the text of a bug report.
-- `AdministrationSupport__AllowPrivateHttp=true` accepts an `http` origin. Use it only inside a cluster whose network
-  policy admits nobody but the apps.
+```text
+AdministrationSupport__ItemKinds__0=title
+AdministrationSupport__ItemKinds__1=comment
+AdministrationSupport__ItemKinds__2=collection
+```
 
-Configure independent `Support.Review` and `Support.Ownership` credentials for workspace-backed cases.
-Check that an independent reviewer can see the queue and a current owner can discover the decision and
-appeal. Use a unique queue key of 32–64 random bytes encoded in single-line Base64. The selected queue
-also receives bug reports. Isolate the database and all public serving paths during feed replay.
-Before reopening traffic, verify the final feed acknowledgement and the actual visibility of every item.
-
-Reporting is independent of featured titles and jam administration. Configure a private Support queue with
-the installed instance ID and `title`, `comment` and `collection`. Set `AdministrationSupport__Enabled=true`,
-`AdministrationSupport__Origin`, `AdministrationSupport__ItemKinds__0=title`,
-`AdministrationSupport__ItemKinds__1=comment` and `AdministrationSupport__ItemKinds__2=collection` on the backend.
-Use the private HTTPS origin without a trailing slash. Reference a dedicated Secret from
-`AdministrationSupport__ServiceKey` in `backend.extraEnv`. Keep all Support credentials out of game origins,
-processing Jobs, processor workers and the browser. Leave profile decisions with Accounts.
-
-Freeze legacy writers and drain notices before transferring records. Verify the catalog, sitemap, previews,
-comments, collections, launches, embeds and file access against each restriction. Exercise withdrawal,
-overlapping restrictions, appeals and reinstatement while a separate publisher hold remains active.
+- A gamelet is reported as its title and hidden with it.
+- A hidden title also leaves the sitemap, link previews and embeds, and running games stop at their next file. It stays offline while
+  either its own decision or one about its publisher holds.
+- Who chooses featured titles and runs jams is a [separate setting](configuration.md#delegating-featured-titles).
 
 ## Exposing the app
 
