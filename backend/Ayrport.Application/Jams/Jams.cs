@@ -101,12 +101,18 @@ public sealed record ListJamsQuery(string? Subject) : IRequest<JamListView>
     public const int MaxListed = 100;
 }
 
-public sealed class ListJamsQueryHandler(IJamStore jams, OperatorOptions operators, TimeProvider clock)
+/// <summary>Who runs jams in the app: operators, unless Administration does.</summary>
+public sealed class JamManagers(OperatorOptions operators, AdministrationOptions administration)
+{
+    public bool Include(string? subject) => !administration.JamsEnabled && operators.IsOperator(subject);
+}
+
+public sealed class ListJamsQueryHandler(IJamStore jams, JamManagers managers, TimeProvider clock)
     : IRequestHandler<ListJamsQuery, JamListView>
 {
     public async Task<JamListView> Handle(ListJamsQuery request, CancellationToken cancellationToken)
     {
-        var canManage = operators.IsOperator(request.Subject);
+        var canManage = managers.Include(request.Subject);
         var now = clock.GetUtcNow();
         return new([.. (await jams.ListAsync(ListJamsQuery.MaxListed, cancellationToken))
             .Select(found => JamView.Of(found.Jam, found.Entries, now, canManage))], canManage);
@@ -117,14 +123,14 @@ public sealed class ListJamsQueryHandler(IJamStore jams, OperatorOptions operato
 public sealed record GetJamQuery(string? Subject, Guid Id) : IRequest<JamPageView?>;
 
 public sealed class GetJamQueryHandler(IJamStore jams, GameCatalogService catalog, IGameMediaRepository media,
-    IGameLikes likes, IWorkspaceDirectory directory, OperatorOptions operators, TimeProvider clock)
+    IGameLikes likes, IWorkspaceDirectory directory, JamManagers managers, TimeProvider clock)
     : IRequestHandler<GetJamQuery, JamPageView?>
 {
     public async Task<JamPageView?> Handle(GetJamQuery request, CancellationToken cancellationToken)
     {
         if (await jams.FindAsync(request.Id, cancellationToken) is not { } jam) return null;
         var now = clock.GetUtcNow();
-        var canManage = operators.IsOperator(request.Subject);
+        var canManage = managers.Include(request.Subject);
         var mine = request.Subject is { } subject ? await directory.ListAsync(subject, cancellationToken) : [];
         var voted = request.Subject is { } voter ? await jams.VotesAsync(jam.Id, voter, cancellationToken) : [];
         var entries = await EntriesAsync(jam, request.Subject, mine, voted, now, cancellationToken);
@@ -189,12 +195,12 @@ public sealed class SaveJamCommandValidator : AbstractValidator<SaveJamCommand>
     }
 }
 
-public sealed class SaveJamCommandHandler(IJamStore jams, OperatorOptions operators, TimeProvider clock)
+public sealed class SaveJamCommandHandler(IJamStore jams, JamManagers managers, TimeProvider clock)
     : IRequestHandler<SaveJamCommand, JamView?>
 {
     public async Task<JamView?> Handle(SaveJamCommand request, CancellationToken cancellationToken)
     {
-        if (!operators.IsOperator(request.Subject)) return null;
+        if (!managers.Include(request.Subject)) return null;
         if (request.Id is { } id && await jams.FindAsync(id, cancellationToken) is null) return null;
         var jam = request.ToJam(request.Id ?? Guid.CreateVersion7());
         await jams.SaveAsync(jam, cancellationToken);
@@ -205,11 +211,11 @@ public sealed class SaveJamCommandHandler(IJamStore jams, OperatorOptions operat
 /// <summary><c>DELETE /api/jams/{id}</c>, for operators. The games stay; the entries and votes go.</summary>
 public sealed record DeleteJamCommand(string? Subject, Guid Id) : IRequest<bool>;
 
-public sealed class DeleteJamCommandHandler(IJamStore jams, OperatorOptions operators)
+public sealed class DeleteJamCommandHandler(IJamStore jams, JamManagers managers)
     : IRequestHandler<DeleteJamCommand, bool>
 {
     public async Task<bool> Handle(DeleteJamCommand request, CancellationToken cancellationToken) =>
-        operators.IsOperator(request.Subject) && await jams.DeleteAsync(request.Id, cancellationToken);
+        managers.Include(request.Subject) && await jams.DeleteAsync(request.Id, cancellationToken);
 }
 
 public enum JamOutcome
@@ -257,13 +263,13 @@ public sealed class EnterJamCommandHandler(IJamStore jams, IStudioGameStore game
 /// </summary>
 public sealed record LeaveJamCommand(string? Subject, Guid Id, Guid GameId) : IRequest<JamOutcome>;
 
-public sealed class LeaveJamCommandHandler(IJamStore jams, IWorkspaceMemberships memberships, OperatorOptions operators)
+public sealed class LeaveJamCommandHandler(IJamStore jams, IWorkspaceMemberships memberships, JamManagers managers)
     : IRequestHandler<LeaveJamCommand, JamOutcome>
 {
     public async Task<JamOutcome> Handle(LeaveJamCommand request, CancellationToken cancellationToken)
     {
         var entry = (await jams.EntriesAsync(request.Id, cancellationToken)).FirstOrDefault(e => e.GameId == request.GameId);
-        if (entry is null || !operators.IsOperator(request.Subject) &&
+        if (entry is null || !managers.Include(request.Subject) &&
             !await StudioAccess.IsEditorAsync(memberships, entry.WorkspaceId, request.Subject, cancellationToken))
             return JamOutcome.NotFound;
         await jams.LeaveAsync(request.Id, request.GameId, cancellationToken);

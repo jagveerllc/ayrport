@@ -34,7 +34,7 @@ limits, and the errors clients see.
 | Workspace | Owns games. **Personal** (one person) or **Team** (members with roles) |
 | Publishing right | Whether a workspace may publish now, until when, and within which limits. Its plan at Accounts decides |
 | Editor | A member who may change and publish the workspace's games: Owner, Admin or Member |
-| Moderator | A person who decides on reports in the configured queue. With delegation off, `Operator:Subjects` lets them open and play hidden titles here |
+| Moderator | A person who decides on reports in the configured queue. `Operator:Subjects` lets them open and play hidden titles here |
 | [Operator](#operators) | A person named in `Operator:Subjects`, who looks after this Ayrport |
 | Release | One validated upload of a game, immutable and identified by its SHA-256 |
 
@@ -204,12 +204,10 @@ Visitors have **General** and **Feed and playback**. Below the workspace's name:
 
 ## Report a bug
 
-Choose **Report a bug** in the account menu and say what went wrong. Leave out passwords and private data.
-On an installation with [Support](self-hosting.md#operator-cutover), the report includes your description,
-account identifier and app version. The app skips screenshots and browser logs. Check Support for replies.
-
-On the default Accounts route, review the screenshot and browser logs before sending. You can leave either
-out. Replies go to your email address. Games and stories stay blank in the picture because the app cannot read them.
+Choose **Report a bug** in the account menu and say what went wrong. Leave out passwords and private data. A picture of
+the page and the browser's logs go along where the dialog shows them, and you can leave either out. Games and stories stay
+blank in the picture because the app cannot read them. The dialog also
+says where the answer comes: to your email address, or in [Support](self-hosting.md#operator-cutover).
 If the menu has no reporting option, use the installation's support contact.
 
 ## Sharing with people
@@ -413,7 +411,7 @@ offline.
 
 ## Operators
 
-When delegation is off, `Operator:Subjects` names the people who look after this Ayrport, by their `sub` in Accounts. It lets them do three things:
+`Operator:Subjects` names the people who look after this Ayrport, by their `sub` in Accounts. It lets them do three things:
 
 - **Open and play hidden titles**, to look at a report or an appeal.
 - **Choose the titles on the first page**: a game or story that is for everyone and for a general audience, and has a
@@ -426,7 +424,7 @@ When delegation is off, `Operator:Subjects` names the people who look after this
 It gives them nothing else: no private titles, and nobody's studio.
 
 An installation can [delegate the first page and jam management](configuration.md#delegating-featured-titles)
-to Administration. This disables all rights from `Operator:Subjects`, including opening hidden work. People named in
+to Administration. Then operators no longer do that here, but they still open hidden titles. People named in
 `Administration:Subjects` also need explicit grants in Administration. They provide a reason for each change.
 Ordinary creator rights still depend on workspace membership. Delegation grants no access to private studios.
 

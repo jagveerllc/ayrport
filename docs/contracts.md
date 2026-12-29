@@ -37,8 +37,8 @@ Common tasks: [make requests with an API key](#api-keys) · [find a route](#api-
 ## Authorization and isolation invariants
 
 - Anonymous play is limited to published public and unlisted games. Only current workspace editors can
-  preview a validated release. With delegation off, `Operator:Subjects` opens hidden titles, never a private preview, and
-  chooses the titles of [the first page](#the-first-page).
+  preview a validated release. `Operator:Subjects` opens hidden titles, never a private preview, and
+  chooses the titles of [the first page](#the-first-page) unless that is delegated.
 - A moderator's decision to hide a title and a lost publishing right override every audience. `PaidThrough == now`
   is expired. An answer from Accounts is never cached as a lasting grant, and restoring a
   publishing right never republishes games by itself. The one bounded reuse of a check is a live
@@ -442,11 +442,11 @@ ID, a fingerprint, the resulting revision and time with the change. Administrati
 ### Game jams
 
 The [founding catalog](configuration.md#founding-catalog) disables jam discovery and creation. Otherwise, with
-delegation enabled, `canManage` is always false and upcoming themes stay private. Public management routes are
+`Administration:JamsEnabled`, `canManage` is always false and upcoming themes stay private. Public management routes are
 absent. Editors can still withdraw their own entries, and ordinary entry and voting rules still apply.
-The operator permissions described below are local only when delegation is off.
+The operator permissions described below are local without it.
 
-Delegated management additionally requires `Administration:JamsEnabled`. Review
+Review
 `backend/Ayrport.Tests/Api/Fixtures/administration-jams-manifest.json` for instance ID `ayrport` before pinning it.
 Use the same private prefix, token rules and action envelope as [featured titles](#the-first-page).
 
