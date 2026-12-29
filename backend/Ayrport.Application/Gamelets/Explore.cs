@@ -249,7 +249,7 @@ public sealed class ExploreHandler(IExploreSelector selector, IExploreViewerStor
         var viewer = subject is null ? default : await viewers.StateAsync(subject, titles, scenes, ct);
         return picks.Select(pick =>
         {
-            var (row, edition, warmup, forEveryone) = pick;
+            var (row, edition, warmup, forEveryone, smallCover) = pick;
             var rating = new ContentRating(row.Suitability, row.ContentNotes);
             if (rating.NoticeVersion() is { } notice && !notices.Confirmed(row.GameId, notice, subject))
                 return new ExploreCard(row.GameId, row.GameletId, row.RevisionId, row.Kind, row.GameSlug, row.GameTitle, "", 0, row.GameTitle,
@@ -265,7 +265,7 @@ public sealed class ExploreHandler(IExploreSelector selector, IExploreViewerStor
                 edition is null ? row.DurationSeconds : edition.ClipDurationSeconds ?? edition.DurationSeconds ?? 0,
                 row.GameTitle, row.GameSlug,
                 edition is null ? covers.Gallery.FirstOrDefault() ?? covers.Logo
-                    : Cover(row, edition, graphics.GetValueOrDefault(row.GameId), isPublic, pick.SmallCover),
+                    : Cover(row, edition, graphics.GetValueOrDefault(row.GameId), isPublic, smallCover),
                 new(counts.Plays, counts.Likes, discussion?.Comments ?? 0), viewer.Liked?.Contains(row.GameId), row.AchievementId,
                 // The page of a poem, graphic or track has no comments either.
                 price is null && edition is null && (discussion?.Enabled ?? true),
