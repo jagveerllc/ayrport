@@ -106,7 +106,10 @@ directories. Set `AYRPORT_TEST_POSTGRES` to a disposable PostgreSQL server where
 From the Ayrport root run `dotnet test test/administration -c Release` with .NET 10. This separate test uses the
 Administration client and an in-process Ayrport API to check the reviewed titles manifest, denied access, selection,
 retries, stale edits and withdrawal. Neither the production project nor the regular solution needs the other checkout.
-Test real network access and operator sign-in separately.
+The report test posts twice with the same request ID, restricts a title from the Administration test server and
+verifies the player can no longer retrieve it once the product acknowledges the decision. It uses simulated
+Accounts responses. Give `ADMINISTRATION_TEST_POSTGRES` a separate empty test database for the operator service
+or leave it unset to use SQLite. Test real network access and operator sign-in separately.
 
 1. Use a private connection from Administration to the Ayrport backend. Keep `/internal/` out of public proxies.
    The chart adds no public route for it. When using a NetworkPolicy, add the Administration backend's namespace

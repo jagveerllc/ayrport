@@ -8,7 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../backend/Ayrport.Tests/Ayrport.Tests.csproj" />
-    <ProjectReference Include="../../../administration/backend/Administration.Infrastructure/Administration.Infrastructure.csproj" />
+    <ProjectReference Include="../../../administration/backend/Administration.Tests/Administration.Tests.csproj" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" PrivateAssets="all"/>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.2" />
   </ItemGroup>
