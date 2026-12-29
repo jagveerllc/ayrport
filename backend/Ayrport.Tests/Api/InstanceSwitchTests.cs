@@ -29,6 +29,8 @@ public sealed class InstanceSwitchTests
             Assert.True(response.Headers.CacheControl?.NoStore);
         }
         Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync(game + "/launch", null)).StatusCode);
+        using var report = await client.PostAsJsonAsync("/api/reports", new { kind = "profile", id = "member" });
+        Assert.Equal(HttpStatusCode.Unauthorized, report.StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/config")).StatusCode);
     }
 

@@ -21,7 +21,7 @@ namespace Ayrport.Infrastructure.Reports;
 /// </summary>
 public sealed class ReportableContent(AyrportDbContext db, ProfileDirectory people, ICollectionStore collections,
     GameReadService reads, IGameMediaRepository media,
-    IGameMediaStorage storage, AppInstance app, TimeProvider clock) : IReportableContent
+    IGameMediaStorage storage, AppInstance app, TimeProvider clock, IPlayerAdmission? admission = null) : IReportableContent
 {
     private const string TitleKind = "title";
     private const string CommentKind = "comment";
@@ -32,6 +32,9 @@ public sealed class ReportableContent(AyrportDbContext db, ProfileDirectory peop
     public async Task<ReportedItem?> CopyAsync(string kind, string id, string reporterSub, CancellationToken ct)
     {
         if (!Guid.TryParseExact(id, "D", out var item)) return null;
+        // Private Support lookups do not traverse the browser middleware. Collections can
+        // also be public within a private installation, independent of title permissions.
+        if (admission != null && !await admission.AdmittedAsync(reporterSub, ct)) return null;
         return kind switch
         {
             TitleKind => await CopyTitleAsync(item, reporterSub, ct),

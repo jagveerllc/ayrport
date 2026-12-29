@@ -19,7 +19,7 @@ public sealed class PrivateInstanceMiddleware(RequestDelegate next)
 
     private static readonly PathString[] Browsing =
         ["/api/works", "/api/collections", "/api/bookmarks", "/api/games", "/api/stories", "/api/explore", "/api/continue",
-            "/api/jams", "/api/me/recent-games", "/api/pages", "/api/profiles", "/sitemap.xml", "/mcp"];
+            "/api/jams", "/api/me/recent-games", "/api/pages", "/api/profiles", "/api/reports", "/sitemap.xml", "/mcp"];
 
     public async Task InvokeAsync(HttpContext context)
     {

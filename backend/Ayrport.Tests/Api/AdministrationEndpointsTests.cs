@@ -242,6 +242,10 @@ public sealed partial class AdministrationEndpointsTests
         var hidden = Assert.Single((await ListAsync(client)).Items);
         var personal = Assert.Single(await people.Accounts.ListAsync(Operator));
         people.Accounts.Delete(personal.Id);
+        using var removed = people.As(Operator);
+        using var report = await removed.PostAsJsonAsync("/api/reports", new { kind = "profile", id = "member" });
+        Assert.Equal(HttpStatusCode.NotFound, report.StatusCode);
+        Assert.True(report.Headers.CacheControl?.NoStore);
         foreach (var denied in new[]
         {
             Request(Root + "/manifest", "manifest"), Request(Titles, "titles.read"),

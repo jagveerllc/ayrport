@@ -1,7 +1,9 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Ayrport.Application.Access;
 using Ayrport.Application.Works;
+using Ayrport.Infrastructure.Reports;
 using Ayrport.Domain.Access;
 using Ayrport.Infrastructure.Database;
 using Ayrport.Tests.Retention;
@@ -19,6 +21,26 @@ public sealed class ReportableContentPostgresTests
 {
     private const string Author = "sub-author";
     private const string Reader = "sub-reader";
+
+    private sealed class Admission : IPlayerAdmission
+    {
+        public bool Active { get; set; } = true;
+        public Task<bool> AdmittedAsync(string? subject, CancellationToken ct) => Task.FromResult(Active && subject == Reader);
+    }
+
+    [PostgresFact]
+    public async Task Support_lookup_rechecks_instance_admission_for_collections_as_well_as_titles()
+    {
+        await using var api = await StartAsync();
+        var (game, _, reply, collection) = await SeedAsync(api);
+        await using var scope = api.Services.CreateAsyncScope();
+        var admission = new Admission();
+        var copies = ActivatorUtilities.CreateInstance<ReportableContent>(scope.ServiceProvider, admission);
+        Assert.NotNull(await copies.CopyAsync("collection", collection.ToString(), Reader, default));
+        admission.Active = false;
+        foreach (var (kind, item) in new[] { ("collection", collection), ("title", game), ("comment", reply) })
+            Assert.Null(await copies.CopyAsync(kind, item.ToString(), Reader, default));
+    }
 
     [PostgresFact]
     public async Task A_report_copies_what_the_person_sees()
