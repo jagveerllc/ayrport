@@ -45,6 +45,12 @@ public sealed class CurationTests
             Id = "ayrport",
             Origin = "https://provider.invalid",
             SigningKey = key,
+            Grants =
+            [
+                new() { Subject = curator, Permissions = ["titles.read", "titles.feature", "titles.unfeature"] },
+                // Granted by the console only. The product must independently deny this subject.
+                new() { Subject = "unassigned", Permissions = ["titles.read", "titles.feature"] }
+            ],
             // Reviewed titles-only capability set, independent of the server response.
             ManifestSha256 = "6a35b07eb77e0ccc28f7b83f0a6f9484c08ca2c5a8faae81f49cb692a932e252"
         };
