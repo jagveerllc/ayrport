@@ -24,6 +24,7 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
     private readonly HashSet<string> bought = [];
     private string state = "new";
     private Guid? listingVersion;
+    private string? publishIssue;
     private bool excerpts = true;
     private bool discovery = true;
     private bool publishing = true;
@@ -101,7 +102,7 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
         else Assert.Equal("/v1/commerce/listings/status", path);
         var policy = new CreatorPolicy(1000, 99, 19999, 1000, 21, 14, 1);
         return Json(new { id = state == "new" ? "" : $"listing-{Guid.NewGuid():N}", product, resource, kind,
-            state, label = "Sail", amount = 300, currency = "usd", revision = state == "new" ? 0 : 1, version = listingVersion ?? version,
+            state, publishIssue, label = "Sail", amount = 300, currency = "usd", revision = state == "new" ? 0 : 1, version = listingVersion ?? version,
             fee = 30, policy = JsonSerializer.SerializeToElement(policy, JsonSerializerOptions.Web) });
     }
 
@@ -146,7 +147,7 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
         using var guest = people.Anonymous();
         using var buyer = people.As("buyer");
         Assert.True((await Read(await owner.GetAsync(studio))).GetProperty("creatorSales").GetBoolean());
-        var sale = new { action = "submit", kind = "sale", version = release, amount = 300, revision = 0 };
+        var sale = new { policyRevision = 1, action = "submit", kind = "sale", version = release, amount = 300, revision = 0 };
         Assert.Equal(HttpStatusCode.NotFound, (await editor.PostAsJsonAsync(listing, sale)).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await owner.PostAsJsonAsync(listing, sale with { version = Guid.NewGuid() })).StatusCode);
         Assert.Empty(calls);
@@ -164,7 +165,13 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
         await Read(await owner.PutAsJsonAsync(studio + "/publication", PublicationBody.For(row)));
         state = "approved";
         var approved = sale with { action = "publish", revision = 1 };
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await owner.PostAsJsonAsync(listing, approved with { policyRevision = 2 })).StatusCode);
+        publishIssue = "Accept current seller fees.";
+        Assert.Equal(HttpStatusCode.Conflict,(await owner.PostAsJsonAsync(listing,approved)).StatusCode);
+        publishIssue = null;
         var active = await Read(await owner.PostAsJsonAsync(listing, approved));
+        Assert.Equal(1, calls[^1].Body.GetProperty("policyRevision").GetInt32());
         Assert.Equal("active", active.GetProperty("state").GetString());
         state = "approved";
         await Read(await owner.PostAsJsonAsync(listing, approved with { kind = "tip" }));
@@ -242,7 +249,7 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
             slot.ActiveRevisionId = revision.Id;
             await db.SaveChangesAsync();
             var listing = $"/api/games/{id}/listing";
-            var body = new { kind = "sale", action = "submit", version = release, amount = 300, revision = 0 };
+            var body = new { policyRevision = 1, kind = "sale", action = "submit", version = release, amount = 300, revision = 0 };
             Assert.Equal(HttpStatusCode.BadRequest, (await owner.PostAsJsonAsync(listing, body)).StatusCode);
             var sub = story ? "excerpts" : "gamelets";
             var sample = $"{sub}/tide/index.html";
@@ -352,7 +359,7 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
         var game = $"/api/games/{id}";
         var listing = game + "/listing";
         state = "approved";
-        var body = new { action = "publish", kind = "sale", version = release, revision = 1 };
+        var body = new { policyRevision = 1, action = "publish", kind = "sale", version = release, revision = 1 };
         await Read(await owner.PostAsJsonAsync(listing, body));
         foreach (var disabled in new[] { "discovery", "publishing", "delivery" })
         {
@@ -428,7 +435,7 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
         {
             state = "approved";
             await Read(await owner.PostAsJsonAsync($"/api/games/{row.Id}/listing",
-                new { kind = "sale", action = "publish", version = row.ActiveReleaseId, revision = 1 }));
+                new { policyRevision = 1, kind = "sale", action = "publish", version = row.ActiveReleaseId, revision = 1 }));
         }
 
         var feed = await Read(await guest.GetAsync("/api/explore"));

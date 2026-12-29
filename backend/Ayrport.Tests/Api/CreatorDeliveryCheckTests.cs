@@ -24,7 +24,7 @@ public sealed partial class CreatorMarketPostgresTests
         var version = db.Games.Local.Single().ActiveReleaseId!.Value;
         state = "approved";
         await Read(await owner.PostAsJsonAsync($"/api/games/{id}/listing",
-            new { kind = "sale", action = "publish", version, revision = 1 }));
+            new { policyRevision = 1, kind = "sale", action = "publish", version, revision = 1 }));
         var request = new { id=Guid.NewGuid().ToString("N"), product="ayrport", resource=TitleBinding.Resource(id),
             version, kind="sale", subject="buyer" };
         const string path = "/api/commerce/delivery-check";

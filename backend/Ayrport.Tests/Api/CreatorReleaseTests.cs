@@ -31,7 +31,7 @@ public sealed partial class CreatorMarketPostgresTests
         var listing = $"/api/games/{poem}/listing";
         state = "approved";
         await Read(await owner.PostAsJsonAsync(listing,
-            new { kind = "sale", action = "publish", version = original, revision = 1 }));
+            new { policyRevision = 1, kind = "sale", action = "publish", version = original, revision = 1 }));
         bought.Add(TitleBinding.Resource(poem));
         Assert.Contains("First paid text", await buyer.GetStringAsync(reader));
         async Task<string> Token() =>
@@ -43,7 +43,7 @@ public sealed partial class CreatorMarketPostgresTests
         var activate = new { releaseId = next, stateToken = await Token() };
         var path = studio + "/active-release";
         Assert.Equal(HttpStatusCode.Conflict, (await owner.PutAsJsonAsync(path, activate)).StatusCode);
-        var submit = new { kind = "sale", action = "submit", version = original, revision = 1, amount = 300, replacement = next };
+        var submit = new { policyRevision = 1, kind = "sale", action = "submit", version = original, revision = 1, amount = 300, replacement = next };
         Assert.Equal(HttpStatusCode.NotFound, (await editor.PostAsJsonAsync(listing, submit)).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict,
             (await owner.PostAsJsonAsync(listing, submit with { replacement = Guid.NewGuid() })).StatusCode);
@@ -92,7 +92,7 @@ public sealed partial class CreatorMarketPostgresTests
         var listing = $"/api/games/{poem}/listing";
         state = "approved";
         await Read(await owner.PostAsJsonAsync(listing,
-            new { kind = "sale", action = "publish", version = original, revision = 1 }));
+            new { policyRevision = 1, kind = "sale", action = "publish", version = original, revision = 1 }));
         bought.Add(TitleBinding.Resource(poem));
         Assert.Equal(1, await new RetentionRepository(db).RemoveBuildsAsync([poem], DateTimeOffset.UtcNow, default));
         async Task<string> Token() =>
@@ -102,7 +102,7 @@ public sealed partial class CreatorMarketPostgresTests
         var next = edition.GetProperty("releaseId").GetGuid();
         var activate = new { releaseId = next, stateToken = await Token() };
         var path = studio + "/active-release";
-        var submit = new { kind = "sale", action = "submit", version = (Guid?)null, revision = 1, amount = 300, replacement = next };
+        var submit = new { policyRevision = 1, kind = "sale", action = "submit", version = (Guid?)null, revision = 1, amount = 300, replacement = next };
         Assert.Equal(HttpStatusCode.NotFound, (await editor.PostAsJsonAsync(listing, submit)).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await owner.PostAsJsonAsync(listing, submit with { version = original })).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await owner.PostAsJsonAsync(listing, submit with { replacement = original })).StatusCode);

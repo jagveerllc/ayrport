@@ -38,7 +38,7 @@ public sealed record CreatorPolicy(int BasisPoints, long MinimumCents, long Maxi
     int HoldDays, int RefundDays, int Revision);
 
 public sealed record CreatorListing(string Id, string Product, string Resource, string Kind, string State, string Label,
-    long Amount, string Currency, long Revision, string Version, string? Reason, long Fee, CreatorPolicy Policy, string? SampleIssue = null, bool SaleBound = false);
+    long Amount, string Currency, long Revision, string Version, string? Reason, long Fee, CreatorPolicy Policy, string? SampleIssue = null, bool SaleBound = false, string? PublishIssue = null);
 
 public sealed record TitlePrice(PartForSale? Purchase, PartForSale? Tip)
 {
@@ -162,7 +162,7 @@ public sealed class CreatorMarket(ITitleBindings bindings, AccountsTransport acc
         catch (ProblemException) when (!title.Sale) { return new(null, null); }
 
         PartForSale? Find(string kind) => show && quote.Offers.FirstOrDefault(o => o.Kind == kind) is { } offer
-            ? new(links.Marketplace(resource) + "&offer=" + Uri.EscapeDataString(offer.Id),
+            ? new(links.Marketplace(resource) + "&offer=" + Uri.EscapeDataString(offer.Id) + "&artifact=" + Uri.EscapeDataString(title.Kind),
                 [new CommerceOffer(resource, offer.Label, kind, offer.Amount, offer.Currency)])
             : null;
         return new(title.Sale && !(subject is not null && quote.Granted == true) ? Find("sale") ?? TitlePrice.Closed : null,
@@ -173,7 +173,7 @@ public sealed class CreatorMarket(ITitleBindings bindings, AccountsTransport acc
         Guid.TryParseExact(id.AsSpan(8), "N", out _);
 
     public async Task<CreatorListing> SendAsync(IEditableGame title, string subject, string kind, string? action,
-        long? amount, long revision, CancellationToken ct, Guid? replacement = null)
+        long? amount, long revision, CancellationToken ct, Guid? replacement = null, int? policyRevision = null)
     {
         var resource = TitleBinding.Resource(title.Id);
         var product = app.Id;
@@ -184,7 +184,7 @@ public sealed class CreatorMarket(ITitleBindings bindings, AccountsTransport acc
                 new { product, resource, kind, accountSub = subject, workspaceId, version }, ct)
             : await accounts.SendAsync<CreatorListing>(HttpMethod.Post, "v1/commerce/listings",
                 new { product, resource, kind, accountSub = subject, workspaceId, label = title.Title,
-                    artifactType = title.Kind, version, amount = amount ?? 0, revision, action }, ct);
+                    artifactType = title.Kind, version, amount = amount ?? 0, revision, policyRevision, action }, ct);
         if (answer.Product != product || answer.Resource != resource || answer.Kind != kind ||
             (answer.State == "new" ? answer.Revision != 0 : !ValidId(answer.Id) || answer.Revision < 1))
             throw Invalid();

@@ -13,6 +13,7 @@ type Title = Pick<
 type Kind = 'sale' | 'tip';
 type Action = 'submit' | 'price' | 'publish' | 'pause' | 'resume';
 interface Policy {
+  revision: number;
   basisPoints: number;
   minimumCents: number;
   maximumCents: number;
@@ -196,6 +197,7 @@ export class StudioSelling {
       kind,
       action,
       revision: offer.revision,
+      ...(action !== 'pause' && { policyRevision: offer.policy.revision }),
       version,
       ...(action === 'submit' && replacement && { replacement }),
       ...(priced && { amount: this.amount() }),

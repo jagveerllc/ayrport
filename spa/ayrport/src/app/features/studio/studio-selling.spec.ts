@@ -15,6 +15,7 @@ const item = {
   activeReleaseId: 'release',
 };
 const policy = {
+  revision: 4,
   minimumCents: 99,
   maximumCents: 19999,
   basisPoints: 1000,
@@ -93,6 +94,7 @@ it('shows fees before submitting an unpublished poem with its release and revisi
   expect(submit.request.body).toEqual({
     kind: 'sale',
     action: 'submit',
+    policyRevision: 4,
     amount: 105,
     revision: 0,
     version: 'release',
@@ -112,6 +114,7 @@ it('only publishes an approved current release, updates the price, then pauses s
   expect(publish.request.body).toEqual({
     kind: 'sale',
     action: 'publish',
+    policyRevision: 4,
     version: 'release',
     revision: 2,
   });
@@ -123,6 +126,7 @@ it('only publishes an approved current release, updates the price, then pauses s
   expect(reprice.request.body).toEqual({
     kind: 'sale',
     action: 'price',
+    policyRevision: 4,
     version: 'release',
     revision: 3,
     amount: 500,
@@ -161,6 +165,7 @@ it('blocks a missing music sample while keeping tips independent', () => {
   expect(submit.request.body).toEqual({
     kind: 'tip',
     action: 'submit',
+    policyRevision: 4,
     revision: 0,
     amount: 599,
     version: 'release',
@@ -188,6 +193,7 @@ it('submits a separate replacement without publishing or activating it during re
     version: 'release',
     replacement: 'revised',
     action: 'submit',
+    policyRevision: 4,
     amount: 350,
   });
   submit.flush({ ...offer, version: 'revised', state: 'pending', revision: 4, amount: 350 });
@@ -222,6 +228,7 @@ it('can request review after retention removed the active release without activa
     version: null,
     replacement: 'restored',
     action: 'submit',
+    policyRevision: 4,
     amount: 350,
   });
   submit.flush({ ...offer, version: 'restored', state: 'pending', revision: 4, amount: 350 });

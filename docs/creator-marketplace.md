@@ -125,7 +125,7 @@ remain readable. An existing license survives these checks. Delivery still uses 
 
 Studio sends `POST /api/games/{id}/listing/status` with `kind` set to `sale` or `tip`. Changes use
 `POST /api/games/{id}/listing` with the kind, `action` (`submit`, `publish`, `price`, `pause` or `resume`), current
-`revision` and `version` (the active release UUID). Submit and price also take `amount` in integer cents.
+`revision` and `version` (the active release UUID). Send the current `policyRevision` for all actions except pause. Submit and price also take `amount` in integer cents.
 For a title already bound to a sale, sale status and submission can additionally specify `replacement`, the UUID
 of a different validated release of the same title. On submission, `version` still identifies the current release.
 After retention removed all builds, submit an explicit `version: null` together with `replacement`.

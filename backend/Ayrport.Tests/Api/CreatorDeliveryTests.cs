@@ -48,7 +48,7 @@ public sealed partial class CreatorMarketPostgresTests
         state = "approved";
         var game = $"/api/games/{id}";
         await Read(await owner.PostAsJsonAsync(game + "/listing",
-            new { action = "publish", kind = "sale", version = release, revision = 1 }));
+            new { policyRevision = 1, action = "publish", kind = "sale", version = release, revision = 1 }));
 
         async Task<string?> Link() =>
             (await Read(await buyer.GetAsync(game))).GetProperty("purchase").GetProperty("url").GetString();

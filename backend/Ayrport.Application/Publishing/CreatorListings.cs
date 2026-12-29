@@ -6,7 +6,7 @@ using MediatR;
 namespace Ayrport.Application.Publishing;
 
 public sealed record ManageListing(string? Subject, Guid GameId, string Kind, string? Action = null,
-    long? Amount = null, long Revision = 0, Guid? Version = null, Guid? Replacement = null) : IRequest<CreatorListing?>;
+    long? Amount = null, long Revision = 0, Guid? Version = null, Guid? Replacement = null, int? PolicyRevision = null) : IRequest<CreatorListing?>;
 
 public sealed class ManageListingHandler(IStudioGameStore games, IWorkspaceMemberships memberships,
     IWorkspaceEntitlements rights, GameReadService access, TimeProvider clock, FoundingCatalogOptions founding,
@@ -67,14 +67,15 @@ public sealed class ManageListingHandler(IStudioGameStore games, IWorkspaceMembe
             if (await market.Bindings.WaitingAsync(game.Id, ct))
                 throw new RuleException(409, "A previous offer is still closing. Try again shortly.");
             var status = await market.SendAsync(game, subject, request.Kind, null, null, 0, ct);
-            if (status.State != (request.Action == "publish" ? "approved" : "paused") ||
+            if (status.PublishIssue is { } reason) throw new RuleException(409, reason);
+            if (status.Policy.Revision != request.PolicyRevision || status.State != (request.Action == "publish" ? "approved" : "paused") ||
                 status.Revision != request.Revision || status.Version != release.ToString() ||
                 status.Label != game.Title ||
                 !await market.Bindings.BindAsync(game, market.Product, sale, ct))
                 throw new RuleException(409, "The title or its approved offer changed. Reload before publishing.");
             // Commit the binding before the remote action. A lost response can close sales, never unlock the title.
         }
-        var response = await market.SendAsync(game, subject, request.Kind, request.Action, request.Amount, request.Revision, ct, request.Replacement);
+        var response = await market.SendAsync(game, subject, request.Kind, request.Action, request.Amount, request.Revision, ct, request.Replacement, request.PolicyRevision);
         // A draft can enter review without a free public release. A status refresh
         // reconciles a lost response for this same owner, release and pending sale.
         var bindDraft = sale && !game.CreatorSale && !game.IsPublished && issue is null &&
@@ -84,7 +85,7 @@ public sealed class ManageListingHandler(IStudioGameStore games, IWorkspaceMembe
             throw new RuleException(409, "The draft changed. Check its listing before publishing.");
         return response with
         {
-            SampleIssue = issue,
+            SampleIssue = issue ?? response.PublishIssue,
             SaleBound = game.CreatorSale || bindDraft || sale && request.Action is "publish" or "resume"
         };
     }
