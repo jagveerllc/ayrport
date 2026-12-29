@@ -28,15 +28,13 @@ public sealed class TitleBindings(AyrportDbContext db, StoryOptions stories) : I
             SELECT EXISTS (SELECT FROM "CreatorWithdrawals" WHERE "Title" = {id}) AS "Value"
             """).SingleAsync(ct);
 
-    public Task EnqueueAsync(string product, Guid id, Guid release, CancellationToken ct) =>
-        db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "CreatorWithdrawals" ("Product", "Title", "Release") VALUES ({product}, {id}, {release})
-            """, ct);
-
     public async Task<IReadOnlyDictionary<Guid, TitleBinding>> FindAsync(Guid[] ids, CancellationToken ct) =>
-        await db.Games.AsNoTracking().Where(g => ids.Contains(g.Id) && (g.CreatorSale || g.CreatorTips))
-            .Select(g => new TitleBinding(g.Id, g.ActiveReleaseId, g.CreatorProduct, g.CreatorSale, g.CreatorTips))
-            .ToDictionaryAsync(g => g.Id, ct);
+        await db.Database.SqlQuery<TitleBinding>($"""
+            SELECT g."Id",g."ActiveReleaseId" AS "Version",g."CreatorProduct" AS "Product",
+                g."CreatorSale" AS "Sale",g."CreatorTips" AS "Tips",g."Kind",
+                EXISTS (SELECT FROM "CreatorWithdrawals" WHERE "Title"=g."Id") AS "Pending"
+            FROM "Games" g WHERE g."Id"=ANY({ids}) AND (g."CreatorSale" OR g."CreatorTips")
+            """).ToDictionaryAsync(g => g.Id, ct);
 
     public async Task<bool> BindAsync(IEditableGame title, string product, bool sale, CancellationToken ct) =>
         await db.Games.Where(g => g.Id == title.Id && g.WorkspaceId == title.WorkspaceId &&
@@ -69,13 +67,17 @@ public sealed class TitleBindings(AyrportDbContext db, StoryOptions stories) : I
             if (indexes.Except(found).FirstOrDefault() is { } index)
                 return $"Include {index} and all the files for this free sample in its own folder.";
         }
-        if (story && live && !await (from t in db.Gamelets
+        if (story && live && !await HasExcerptAsync(db, id, release, ct))
+            return "Publish a free excerpt of this release first.";
+        return null;
+    }
+
+    internal static Task<bool> HasExcerptAsync(AyrportDbContext db, Guid id, Guid release, CancellationToken ct) =>
+        (from t in db.Gamelets
             join r in db.GameletRevisions on t.ActiveRevisionId equals r.Id
             join g in db.Games on t.GameId equals g.Id
             where t.GameId == id && t.RetiredAt == null && r.GameletId == t.Id && r.ReleaseId == release &&
                 db.Set<ReleaseGameletRecord>().Any(d => d.ReleaseId == release && d.Slug == t.Slug && d.Sha256 == r.Sha256 &&
                     d.RouteId != null && (d.Suitability == ContentRating.General || g.LiveSuitability != ContentRating.General))
-            select t.Id).AnyAsync(ct)) return "Publish a free excerpt of this release first.";
-        return null;
-    }
+            select t.Id).AnyAsync(ct);
 }

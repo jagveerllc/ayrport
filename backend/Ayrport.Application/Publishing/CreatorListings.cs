@@ -37,7 +37,7 @@ public sealed class ManageListingHandler(IStudioGameStore games, IWorkspaceMembe
             if (GameAccess.CanPublish(game.WorkspaceId, subject, owner, grant, clock.GetUtcNow()) != AccessDecision.Allowed ||
                 game is not { IsHidden: false, Audience: GameAudience.Public } ||
                 !game.IsPublished && request.Action is "publish" or "resume" ||
-                !catalog.Discoverable(game.Kind, stories) ||
+                !catalog.Discoverable(game.Kind, stories) || !market.CanDeliver(game.Kind) ||
                 (game.IsPublished ? (await access.ReadNoticeAsync(game.Id, null, ct)).Game
                     : (await access.ReadAsync(game.Id, subject, preview: true, cancellationToken: ct)).Game) is null ||
                 await access.PlayReturnsAtAsync(grant, null, ct) is not null)

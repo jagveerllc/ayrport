@@ -72,7 +72,9 @@ their samples can join Explore.
 
 Apply the `CreatorListings` database migration and deploy the matching API to every replica before enabling creator sales.
 In Accounts, configure the test marketplace for the same instance, with verified sellers, terms, approval and checkout
-controls. In Ayrport set `Commerce:CreatorSales` to `true`, or use the chart setting below. The default is off.
+controls. Games and stories need game delivery enabled with a working local or bucket storage configuration.
+Music and graphics need working storage. Keep the free samples available for as long as the offer is public.
+In Ayrport set `Commerce:CreatorSales` to `true`, or use the chart setting below. The default is off.
 
 ```yaml
 config:
@@ -96,7 +98,7 @@ artifact type and title from trusted records. Status includes the Accounts polic
 `saleBound` means a license is required even if no offer is currently available.
 
 Ayrport uses the authenticated Accounts service routes under `/v1/commerce/`. Listings use `listings/status`
-and `listings`. Withdrawal targets the prior release through `listings/withdraw`. The `quote` response supplies
+and `listings`. Withdrawal targets the prior release through `listings/withdraw` with a stable `receipt` UUID for each notice. The `quote` response supplies
 a current grant and available offers. After sales close, the `access` check can still verify a purchase.
 Title responses keep the existing `purchase` field and can include a separate `tip`. An empty purchase URL and
 no offers indicate closed sales. The return from checkout conveys no grant. A refund takes effect on the next
@@ -104,4 +106,7 @@ protected request, including a file or audio range in a session that already sta
 
 Hiding, retiring, unpublishing or replacing a public listing records a withdrawal in PostgreSQL with the prior
 release ID. Local removal takes effect immediately. The API retries delivery to Accounts in the background,
-including after a restart. Studio waits for outstanding withdrawals before publishing or resuming an offer.
+including after a restart. Studio waits for outstanding withdrawals before publishing or resuming an offer. New quotes are unavailable
+while withdrawal is pending. Retiring the last published story excerpt also queues a withdrawal in the same
+transaction. A withdrawal invalidates outstanding publish and resume requests for that specific release.
+Repeat delivery of the same receipt cannot close a newly resumed sale.

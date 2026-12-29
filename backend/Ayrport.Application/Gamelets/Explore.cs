@@ -216,7 +216,7 @@ public sealed class ExploreHandler(IExploreSelector selector, IExploreViewerStor
                 {
                     if (picks.Count == query.Limit) return (picks, after);
                     picks.Add(new(row, edition, DeliveryBudget.AllowWarmup(spent, grant.DeliveryLimitMb, stories.DisableWarmup),
-                        seen[row.WorkspaceId].ForEveryone, smallCover));
+                        seen[row.WorkspaceId].ForEveryone && !(paid && row.Kind == PublicationKinds.Image), smallCover));
                 }
                 after = after with { Turn = row.Turn, Lane = row.Lane };
             }

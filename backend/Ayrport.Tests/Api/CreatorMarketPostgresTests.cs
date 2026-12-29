@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Ayrport.Api.Storage;
 using Ayrport.Application.Access;
+using Ayrport.Application.Gamelets;
 using Ayrport.Application.Publishing;
 using Ayrport.Domain.Access;
 using Ayrport.Domain.Media;
@@ -25,6 +26,7 @@ public sealed class CreatorMarketPostgresTests : IDisposable
     private bool closed;
     private bool offline;
     private bool enabled = true;
+    private bool delivery = true;
 
     public void Dispose() => Directory.Delete(root, recursive: true);
 
@@ -32,7 +34,7 @@ public sealed class CreatorMarketPostgresTests : IDisposable
         new AyrportApiFactory(new()
         {
             ["ConnectionStrings:Database"] = connection, ["Storage:Mode"] = "local", ["Storage:Root"] = root,
-            ["GameDelivery:Enabled"] = "true", ["GameDelivery:RootDomain"] = "games.example.test",
+            ["GameDelivery:Enabled"] = delivery.ToString(), ["GameDelivery:RootDomain"] = "games.example.test",
             ["GameDelivery:Scheme"] = "https", ["GameDelivery:AppOrigin"] = "https://app.example.test",
             ["Stories:Reading"] = "true", ["Stories:Discovery"] = "true", ["Stories:Excerpts"] = "true",
             ["Catalog:EnabledKinds:0"] = "game", ["Catalog:EnabledKinds:1"] = "story",
@@ -92,6 +94,23 @@ public sealed class CreatorMarketPostgresTests : IDisposable
         var body = await response.Content.ReadAsStringAsync();
         Assert.True(response.IsSuccessStatusCode, $"{response.StatusCode} {body}");
         return JsonDocument.Parse(body).RootElement.Clone();
+    }
+
+    [PostgresFact]
+    public async Task Disabled_launch_service_cannot_offer_a_game_or_story()
+    {
+        delivery = false;
+        await using var people = await StartAsync();
+        using var guest = people.Anonymous();
+        await using var scope = people.Services.CreateAsyncScope();
+        var market = scope.ServiceProvider.GetRequiredService<CreatorMarket>();
+        foreach (var kind in new[] { "game", "story" })
+        {
+            Assert.False(market.CanDeliver(kind));
+            var binding = new TitleBinding(Guid.NewGuid(), Guid.NewGuid(), market.Product, true, false, kind);
+            Assert.Equal(TitlePrice.Closed, (await market.PriceAsync(binding, null, true, default)).Purchase);
+        }
+        Assert.Empty(calls);
     }
 
     [PostgresFact]
@@ -163,10 +182,17 @@ public sealed class CreatorMarketPostgresTests : IDisposable
         await using var scope = people.Services.CreateAsyncScope();
         var market = scope.ServiceProvider.GetRequiredService<CreatorMarket>();
         Assert.True(await market.Bindings.WaitingAsync(id, default));
+        var pending = (await market.Bindings.FindAsync([id], default))[id];
+        Assert.True(pending.Pending);
+        var before = calls.Count;
+        var offer = await market.PriceAsync(pending, null, maySell: true, default);
+        Assert.Equal(TitlePrice.Closed, offer.Purchase);
+        Assert.Equal(before, calls.Count);
         await db.Database.ExecuteSqlRawAsync("""UPDATE "CreatorWithdrawals" SET "Ready" = now()""");
         await market.FlushAsync(null, default);
         Assert.Equal("/v1/commerce/listings/withdraw", calls[^1].Path);
         Assert.Equal(release, calls[^1].Body.GetProperty("version").GetGuid());
+        Assert.NotEqual(Guid.Empty, calls[^1].Body.GetProperty("receipt").GetGuid());
         Assert.False(await market.Bindings.WaitingAsync(id, default));
     }
 
@@ -236,9 +262,18 @@ public sealed class CreatorMarketPostgresTests : IDisposable
             Assert.Equal("free demo", await (await FileRequest("index.html")).Content.ReadAsStringAsync());
             Assert.Equal(HttpStatusCode.NotFound, (await FileRequest("secret.js")).StatusCode);
             Assert.Equal(HttpStatusCode.NotFound, (await FileRequest(sample)).StatusCode);
-            await db.Games.Where(g => g.Id == id).ExecuteUpdateAsync(s => s.SetProperty(g => g.HiddenAt, now));
+            if (story)
+            {
+                // Simulate losing the connection as soon as the store commits. The outbox
+                // must already exist even though the application handler never ran.
+                var retired = await new GameletStudioStore(db).SaveAsync(new("owner", workspace, id,
+                    GameletChange.Retire, slot.Id, StateToken: slot.StateToken, Story: true), now, default);
+                Assert.Equal(GameletResult.Ok, retired.Result);
+            }
+            else
+                await db.Games.Where(g => g.Id == id).ExecuteUpdateAsync(s => s.SetProperty(g => g.HiddenAt, now));
             Assert.Equal(HttpStatusCode.NotFound, (await FileRequest("index.html")).StatusCode);
-            Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync(clips)).StatusCode);
+            if (!story) Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync(clips)).StatusCode);
             await using var scope = people.Services.CreateAsyncScope();
             var withdrawals = scope.ServiceProvider.GetRequiredService<CreatorMarket>();
             Assert.True(await withdrawals.Bindings.WaitingAsync(id, default));

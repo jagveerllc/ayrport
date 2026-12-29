@@ -77,13 +77,8 @@ public sealed class GameletStudioHandler(IGameletStudio store, IStudioGameStore 
             return GameletResult.Invalid;
         var result = await store.SaveAsync(change, now, ct);
         if (result.Result == GameletResult.Ok && change.Story && parent.CreatorSale && market is not null &&
-            parent.ActiveReleaseId is { } release && (change.Action == GameletChange.Retire ||
-            change.Action == GameletChange.Publish && change.RevisionId is null) &&
-            await market.Bindings.SampleIssueAsync(parent.Id, release, parent.Kind, live: true, ct) is not null)
-        {
-            await market.Bindings.EnqueueAsync(market.Product, parent.Id, release, ct);
+            (change.Action == GameletChange.Retire || change.Action == GameletChange.Publish && change.RevisionId is null))
             await market.FlushAsync(parent.Id, ct);
-        }
         return result;
     }
 }

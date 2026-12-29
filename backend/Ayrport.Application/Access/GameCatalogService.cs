@@ -74,7 +74,7 @@ public sealed class GameCatalogService(
             if (candidates.Count < Batch) break;
             after = candidates[^1].Cursor;
         }
-        var unbought = await purchases.UnboughtAsync(result.Select(c => c.Game.Access.Id), viewer, ct, market);
+        var unbought = await purchases.UnboughtAsync(result.Where(c => !c.Game.Rating.IsMature).Select(c => c.Game.Access.Id), viewer, ct, market);
         return unbought.Count == 0 ? result : result.ConvertAll(c => c with
         {
             Game = c.Game with { Purchase = unbought.GetValueOrDefault(c.Game.Access.Id) }

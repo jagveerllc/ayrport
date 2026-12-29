@@ -1,3 +1,4 @@
+using Ayrport.Application.Delivery;
 using Ayrport.Application.Publishing;
 using Jagveer.Platform.Accounts.Client;
 using Jagveer.Platform.Contracts.Accounts;
@@ -8,7 +9,7 @@ using Microsoft.Extensions.Logging;
 namespace Ayrport.Application.Access;
 
 /// <summary>Local access policy. The offer's availability never decides whether a title is paid.</summary>
-public sealed record TitleBinding(Guid Id, Guid? Version, string? Product, bool Sale, bool Tips)
+public sealed record TitleBinding(Guid Id, Guid? Version, string? Product, bool Sale, bool Tips, string Kind, bool Pending = false)
 {
     public static string Resource(Guid id) => $"title-{id:N}";
 }
@@ -20,7 +21,6 @@ public interface ITitleBindings
     Task<IReadOnlyList<ListingWithdrawal>> ClaimAsync(string product, Guid? id, CancellationToken ct);
     Task ConfirmAsync(Guid receipt, CancellationToken ct);
     Task<bool> WaitingAsync(Guid id, CancellationToken ct);
-    Task EnqueueAsync(string product, Guid id, Guid release, CancellationToken ct);
     Task<IReadOnlyDictionary<Guid, TitleBinding>> FindAsync(Guid[] ids, CancellationToken ct);
     Task<bool> BindAsync(IEditableGame title, string product, bool sale, CancellationToken ct);
     Task<string?> SampleIssueAsync(Guid id, Guid release, string kind, bool live, CancellationToken ct);
@@ -41,9 +41,17 @@ public sealed record TitlePrice(PartForSale? Purchase, PartForSale? Tip)
 
 /// <summary>The signed service connection and product identity are the same ones used for workspace rights.</summary>
 public sealed class CreatorMarket(ITitleBindings bindings, AccountsTransport accounts, AppInstance app, AccountLinks links,
-    CreatorSales settings, Purchases legacy, CommerceClient commerce, ILogger<CreatorMarket> logger)
+    CreatorSales settings, Purchases legacy, CommerceClient commerce, ILogger<CreatorMarket> logger, IGameDeliveryConfig delivery)
 {
     public bool Enabled(Guid id) => settings.Enabled && !legacy.Sells(id);
+    public bool CanDeliver(string kind) => kind switch
+    {
+        PublicationKinds.Poem => true,
+        PublicationKinds.Game or PublicationKinds.Story => delivery.Enabled && delivery.CanServeFiles,
+        PublicationKinds.Track or PublicationKinds.Image => delivery.CanServeFiles,
+        _ => false
+    };
+
     public string Product => app.Id;
     public ITitleBindings Bindings => bindings;
 
@@ -60,7 +68,7 @@ public sealed class CreatorMarket(ITitleBindings bindings, AccountsTransport acc
             throw Invalid();
         var resource = TitleBinding.Resource(title.Id);
         // When sales close, keep verifying existing licenses. A tip never locks a free title.
-        var show = settings.Enabled && maySell;
+        var show = settings.Enabled && maySell && !title.Pending && CanDeliver(title.Kind);
         if (!show)
         {
             var locked = title.Sale && (subject is null || !await commerce.HasAccessAsync(resource, subject, ct));
@@ -116,7 +124,7 @@ public sealed class CreatorMarket(ITitleBindings bindings, AccountsTransport acc
             try
             {
                 var answer = await accounts.SendAsync<Withdrawal>(HttpMethod.Post, "v1/commerce/listings/withdraw",
-                    new { product = app.Id, resource = TitleBinding.Resource(item.Title), version = item.Release }, ct);
+                    new { product = app.Id, resource = TitleBinding.Resource(item.Title), version = item.Release, receipt = item.Id }, ct);
                 if (!answer.Withdrawn) throw Invalid();
                 await bindings.ConfirmAsync(item.Id, ct);
             }

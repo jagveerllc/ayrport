@@ -56,6 +56,7 @@ namespace Ayrport.Infrastructure.Migrations
                     AND (NOT NEW."IsPublished" OR NEW."Audience" <> 'Public'
                         OR NEW."ActiveReleaseId" IS DISTINCT FROM OLD."ActiveReleaseId"
                         OR NEW."LiveTitle" <> OLD."LiveTitle" OR NEW."HiddenAt" IS NOT NULL
+                        OR (OLD."Kind"='story' AND NEW."LiveSuitability" IS DISTINCT FROM OLD."LiveSuitability")
                         OR NEW."RetiredAt" IS NOT NULL))
                 EXECUTE FUNCTION ayrport_withdraw_listing();
                 """);
