@@ -39,6 +39,7 @@ import { StudioGameletsComponent } from './studio-gamelets';
 import { StudioBoardsComponent } from './studio-boards';
 import { StudioPlaysComponent } from './studio-plays';
 import { StudioBuildUploadComponent, type GameUpload } from './studio-build-upload';
+import { StudioSelling } from './studio-selling';
 import { StudioDeleteGameComponent } from './studio-delete-game';
 import { isNative, isOpen, type StudioGame } from './studio-game';
 import { StudioPeopleComponent } from './studio-people';
@@ -47,7 +48,8 @@ import { StudioReleasesComponent } from './studio-releases';
 import { StoryDrafts } from '../story-editor/story-drafts';
 import { RegionDatePipe } from '@jagveerllc/platform/i18n';
 
-type Part = 'builds' | 'details' | 'scores' | 'gamelets' | 'excerpts' | 'statistics' | 'comments';
+type Part =
+  'builds' | 'details' | 'scores' | 'gamelets' | 'excerpts' | 'statistics' | 'comments' | 'sales';
 
 /** Where links to a smaller part of the page lead, by its id. */
 const SECTIONS: Record<string, Part> = {
@@ -94,6 +96,7 @@ export class StudioPartDirective {
     StudioDetailsComponent,
     StudioExcerptsComponent,
     StudioBuildUploadComponent,
+    StudioSelling,
     StudioDeleteGameComponent,
     StudioPeopleComponent,
     StudioPublicationComponent,
@@ -331,6 +334,13 @@ export class StudioPartDirective {
             />
           }
         </div>
+        @if (canSell()) {
+          <div appStudioPart="sales" [open]="tab()">
+            @if (opened().has('sales')) {
+              <app-studio-selling [item]="item" (bound)="protect()" />
+            }
+          </div>
+        }
         <div appStudioPart="statistics" [open]="tab()">
           @if (opened().has('statistics')) {
             <app-studio-plays [workspaceId]="workspaceId" [gameId]="item.id" />
@@ -413,6 +423,12 @@ export class StudioGamePage implements OnInit, OnDestroy {
   protected readonly base = `/api/workspaces/${encodeURIComponent(this.workspaceId)}/games/${encodeURIComponent(this.gameId)}`;
   protected readonly pendingUploadKey = `ayrport.pendingUpload.${this.workspaceId}.${this.gameId}`;
   protected readonly game = signal<StudioGame | null>(null);
+  protected readonly canSell = computed(
+    () => !!this.game()?.creatorSales && !this.game()?.isHidden && this.workspaces.isOwner()
+  );
+  protected protect(): void {
+    this.game.update((game) => (game ? { ...game, saleBound: true } : game));
+  }
   protected readonly tabs = computed((): { id: Part; label: string }[] => {
     const game = this.game();
     if (!game) return [];
@@ -420,6 +436,7 @@ export class StudioGamePage implements OnInit, OnDestroy {
     return [
       { id: 'builds', label: 'Builds' },
       { id: 'details', label: 'Details' },
+      ...(this.canSell() ? [{ id: 'sales' as const, label: 'Sales and tips' }] : []),
       ...(this.isStory()
         ? this.instance.storyExcerpts
           ? [{ id: 'excerpts' as const, label: 'Excerpts' }]

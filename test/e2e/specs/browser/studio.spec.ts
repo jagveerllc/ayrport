@@ -42,6 +42,33 @@ async function studio(context: BrowserContext) {
   return { writes, game };
 }
 
+test('a Studio owner submits a license against the active release and inspects the independent tip', async ({ context, page }) => {
+  const { game } = await studio(context);
+  Object.assign(game, { creatorSales: true, audience: 'Public' });
+  const policy = { minimumCents: 99, maximumCents: 19999, basisPoints: 1000, payoutCents: 2500, holdDays: 14 };
+  const listing = '/api/games/g-1/listing';
+  await page.route('**' + listing + '/status', route => route.fulfill({ json: {
+    ...route.request().postDataJSON(), state: 'new', revision: 0, version: game.activeReleaseId,
+    label: game.title, amount: 0, policy,
+  } }));
+  await page.route('**' + listing, route => route.fulfill({ json: {
+    ...route.request().postDataJSON(), state: 'pending', label: game.title, revision: 1, policy,
+  } }));
+  await page.goto(path);
+  await page.getByRole('tab', { name: 'Sales and tips' }).click();
+  await expect(page.getByText(/Gamelets are always free/)).toBeVisible();
+  await expect(page.getByRole('link', { name: /Open seller settings/ })).toHaveAttribute('href', /marketplace\?view=sell/);
+  const amount = page.getByLabel('License price (USD)');
+  await amount.fill('5.05');
+  await expect(page.getByText('$4.54', { exact: true })).toBeVisible();
+  const request = page.waitForRequest('**' + listing);
+  await page.getByRole('button', { name: 'Submit for review' }).click();
+  expect((await request).postDataJSON()).toEqual({ kind: 'sale', amount: 505, action: 'submit', revision: 0, version: 'build-1' });
+  await expect(page.getByRole('heading', { name: 'In review' })).toBeVisible();
+  await page.getByRole('button', { name: 'Optional tip' }).click();
+  await expect(page.getByLabel('Tip amount (USD)')).toHaveValue('');
+});
+
 test('a title edit in a stale tab preserves the newly restricted audience', async ({ context, page }) => {
   const { writes, game } = await studio(context);
   const other = await context.newPage();

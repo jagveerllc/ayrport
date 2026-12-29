@@ -833,6 +833,12 @@
     "468195705058371640": "Quitar el marcador de {$title}",
     "5024449380253122111": "Guardar {$title}",
     "3035671188468599546": "Posición de reproducción",
-    "3874137787806029269": "Ver todo"
+    "3874137787806029269": "Ver todo",
+    "6650170835253418967": "Dar una propina de {$INTERPOLATION} al creador",
+    "3572473365362698328": "Iniciar sesión para dar una propina de {$INTERPOLATION}",
+    "4768871886020688169": "Es opcional. La propina no desbloquea contenido.",
+    "8743973040829335744": "Ventas en pausa",
+    "4506361073565790574": "Un solo pago por una licencia personal e intransferible para acceder a este título aquí.",
+    "8353399496100706862": "Mercado de prueba. No se realizan pagos reales."
   }
 }

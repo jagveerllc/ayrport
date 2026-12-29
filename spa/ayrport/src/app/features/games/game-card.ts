@@ -72,6 +72,8 @@ export interface GameCard {
   mobileFriendly?: boolean;
   /** It has to be bought first, and this person hasn't: what it costs. Everything about it is here but the title itself. */
   purchase?: Purchase | null;
+  /** Optional support, including for people who already have access. */
+  tip?: Purchase | null;
   /** Only on its page: when play returns, once its workspace used the month's downloads. */
   playReturnsAt?: string | null;
   displayMode?: DisplayMode;

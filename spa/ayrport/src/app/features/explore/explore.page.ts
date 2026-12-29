@@ -731,6 +731,6 @@ export class ExplorePage implements OnDestroy {
   /** All of the track goes on playing while its page opens. */
   protected leave(card: ExploreCard): void {
     const work = card.kind === 'track' && this.works.of(card);
-    if (work) this.player.start(work);
+    if (work && !work.purchase && !card.purchase) this.player.start(work);
   }
 }

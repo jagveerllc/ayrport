@@ -154,7 +154,7 @@
           }
         </dl>
         <app-label-links class="mt-6 block" kind="story" [labels]="item.labels ?? null" />
-        <app-support-link [url]="item.supportUrl" />
+        <app-support-link [url]="item.supportUrl" [tip]="item.tip" />
         @if (meta.credits) {
           <details class="mt-6">
             <summary class="cursor-pointer py-3 font-semibold" i18n>Credits</summary>

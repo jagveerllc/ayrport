@@ -1,6 +1,7 @@
 import { Component, computed, input, output } from '@angular/core';
 import { type Params, RouterLink } from '@angular/router';
 import { kindName } from '@/core/kinds';
+import { priceLine } from '@/shared/titles/buy';
 import { TitleName } from '@/shared/titles/title-name';
 import { formatDuration } from '@/shared/utils/duration';
 import { workPath } from '../works/works';
@@ -74,6 +75,9 @@ import { type ExploreCard, isWork } from './explore-card';
             }
           }
         </a>
+        @if (card().purchase; as purchase) {
+          <p class="mt-1 text-sm font-semibold">{{ priceLine(purchase) }}</p>
+        }
       }
       @if (card().completed) {
         <span class="mt-1 block text-sm font-semibold text-success-fg" role="status" i18n
@@ -92,6 +96,7 @@ export class FeedCaption {
   readonly won = input<ExploreCard | null>(null);
   readonly challenge = output<ExploreCard>();
   readonly opened = output<void>();
+  protected readonly priceLine = priceLine;
   protected readonly time = (seconds: number) => formatDuration(seconds, 'second', 'narrow');
 
   /**
@@ -111,6 +116,7 @@ export class FeedCaption {
   /** Where all of it is played or read at once. A poem, graphic or track is on its page. */
   protected readonly whole = computed<{ path: string; params?: Params }>(() => {
     const { kind, gameletId: excerpt, revisionId: revision } = this.card();
+    if (this.card().purchase) return { path: this.page() };
     if (kind === 'game') return { path: this.page() + '/play' };
     return kind === 'story' && !this.failed()
       ? { path: this.page() + '/read', params: { excerpt, revision } }

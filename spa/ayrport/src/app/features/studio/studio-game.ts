@@ -20,6 +20,8 @@ export interface StudioGame {
   description: string;
   audience: Audience;
   isPublished: boolean;
+  creatorSales?: boolean;
+  saleBound?: boolean;
   hasValidatedRelease: boolean;
   /** A moderator hid it: nobody sees it and it can't change. */
   isHidden: boolean;

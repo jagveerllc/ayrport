@@ -96,7 +96,11 @@ describe('story search and reading links', () => {
 
 describe('discovery and maturity', () => {
   afterEach(() => vi.unstubAllGlobals());
-  function setup(signedIn = true, kinds: PublicationKind[] = ['game', 'story']) {
+  function setup(
+    signedIn = true,
+    kinds: PublicationKind[] = ['game', 'story'],
+    storyExcerpts = false
+  ) {
     const stub = new StubAuthProvider();
     if (signedIn) stub.signIn();
     TestBed.configureTestingModule({
@@ -105,7 +109,7 @@ describe('discovery and maturity', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         provideStubAuth(stub),
-        provideTestInstance({ kinds, labels: testLabels }),
+        provideTestInstance({ kinds, labels: testLabels, storyExcerpts }),
       ],
     });
     return TestBed.inject(HttpTestingController);
@@ -291,6 +295,34 @@ describe('discovery and maturity', () => {
     http.expectOne('/api/stories/m').flush(null, { status: 404, statusText: 'Unavailable' });
     http.verify();
   });
+  it('offers a paid story’s free scene without reading saved progress or launching the full story', async () => {
+    const http = setup(true, ['story'], true);
+    const route = TestBed.inject(ActivatedRoute);
+    Object.defineProperty(route, 'paramMap', { value: of(convertToParamMap({ storyId: 's' })) });
+    const read = vi.spyOn(TestBed.inject(PlayerDataApi), 'autosave');
+    const fixture = TestBed.createComponent(StoryDetailPage);
+    fixture.detectChanges();
+    http.expectOne('/api/stories/s').flush({
+      ...sample,
+      purchase: {
+        url: 'https://accounts.example/marketplace?offer=listing-a',
+        offers: [{ kind: 'sale', amount: 100, currency: 'usd' }],
+      },
+    });
+    await fixture.whenStable();
+    http
+      .expectOne('/api/stories/s/excerpts')
+      .flush([{ gameletId: 'free', title: 'First chapter', durationSeconds: 20 }]);
+    fixture.detectChanges();
+    const page: HTMLElement = fixture.nativeElement;
+    expect(page.querySelector('[data-testid=read], app-discussion')).toBeNull();
+    expect(page.querySelector('a[href*="excerpt=free"]')).not.toBeNull();
+    expect(page.textContent).toContain('personal, nontransferable license');
+    expect(read).not.toHaveBeenCalled();
+    http.expectOne('/api/bookmarks').flush([]);
+    http.verify();
+  });
+
   it('resumes the last scene and asks before replaying from the beginning', async () => {
     const http = setup();
     const route = TestBed.inject(ActivatedRoute);

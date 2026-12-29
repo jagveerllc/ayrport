@@ -73,6 +73,7 @@ describe('Buy', () => {
   it('has a line for lists', () => {
     expect([null, undefined].map(priceLine)).toEqual(['', '']);
     expect(priceLine({ url: '', offers: [monthly, sale] })).toBe('¥1,200 per month');
-    expect(priceLine({ url: '', offers: [] })).toBe('For sale');
+    expect(priceLine({ url: 'https://accounts.example/marketplace', offers: [] })).toBe('For sale');
+    expect(priceLine({ url: '', offers: [] })).toBe('Sales paused');
   });
 });

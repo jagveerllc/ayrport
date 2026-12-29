@@ -93,13 +93,37 @@ describe('GameDetailPage', () => {
       expect(element.textContent).toContain(shown);
     expect(element.querySelector('[data-testid="play"], [data-testid="game-like"]')).toBeNull();
     expect(
-      element.querySelector('app-discussion, app-gamelets, app-game-boards, app-game-achievements')
+      element.querySelector('app-discussion, app-game-boards, app-game-achievements')
     ).toBeNull();
+    http
+      .expectOne('/api/games/' + game.id + '/gamelets')
+      .flush([{ gameletId: 'free', title: 'Try jumping', durationSeconds: 20 }]);
+    await settle();
+    expect(element.querySelector('app-gamelets a')?.getAttribute('href')).toContain('gamelet=free');
     expect(
       element.querySelector('app-save-round, app-similar-games, app-report-button')
     ).toBeTruthy();
     element.querySelector<HTMLButtonElement>('[data-testid="buy"]')!.click();
     expect(login).toHaveBeenCalled();
+  });
+
+  it('offers tips independently and leaves unavailable titles locked', async () => {
+    const { http, element, settle } = setup(true);
+    http.expectOne('/api/games/' + game.id).flush({
+      ...game,
+      purchase: { url: '', offers: [] },
+      tip: {
+        url: 'https://accounts.example/marketplace?offer=listing-c',
+        offers: [{ kind: 'tip', amount: 300, currency: 'usd' }],
+      },
+    });
+    await settle();
+    expect(element.querySelector('[data-testid=buy], [data-testid=play]')).toBeNull();
+    expect(element.textContent).toContain('Sales paused');
+    expect(element.textContent).toContain('Tip the creator $3.00');
+    expect(element.querySelector('app-support-link a')?.getAttribute('href')).toContain(
+      'offer=listing-c'
+    );
   });
 
   it('sells nothing that couldn’t be played this month', async () => {

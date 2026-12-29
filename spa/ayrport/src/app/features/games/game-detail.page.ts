@@ -229,8 +229,10 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
           }
         </div>
         <div>
-          @if (opens(item)) {
+          @if (!preview) {
             <app-gamelets [gameId]="item.id" />
+          }
+          @if (opens(item)) {
             <app-game-boards [gameId]="item.id" />
             <app-game-achievements [gameId]="item.id" />
           }
@@ -298,7 +300,7 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
               }
             </ul>
           }
-          <app-support-link [url]="item.supportUrl" />
+          <app-support-link [url]="item.supportUrl" [tip]="item.tip" />
           @if (!auth.isAuthenticated() && !item.purchase) {
             <p class="mt-6 text-fg-3" i18n>Sign in to save your progress across devices.</p>
           }

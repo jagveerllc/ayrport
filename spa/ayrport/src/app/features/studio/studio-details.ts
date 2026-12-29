@@ -357,6 +357,7 @@ export class StudioDetailsComponent implements OnChanges, OnDestroy {
       return game.isPublished
         ? 'Saving takes this ' + this.label() + ' offline. Only workspace editors can preview.'
         : 'This ' + this.label() + ' stays offline. Only workspace editors can preview.';
+    if (game.saleBound) return 'Only people with a license can open the full title.';
     if (!game.isPublished)
       return 'After publication, ' + audienceText(this.form.audience, this.isStory()).toLowerCase();
     if (this.form.audience === 'Public' || (isOpen(this.form.audience) && !isOpen(game.audience))) {

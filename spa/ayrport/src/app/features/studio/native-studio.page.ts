@@ -24,6 +24,7 @@ import { poll } from '@/shared/utils/poll';
 import { type TitleLabels, labelKeys, titleLabels } from '@/core/labels';
 import { MediaSrcDirective } from '@/features/games/game-media';
 import { StudioColorComponent } from './studio-color';
+import { StudioSelling } from './studio-selling';
 import { StudioDeleteGameComponent } from './studio-delete-game';
 import { StudioLabelsComponent } from './studio-labels';
 import { type Audience, studioKind } from './studio-game';
@@ -49,6 +50,8 @@ interface Draft {
   labels?: TitleLabels;
   audience: Audience;
   isPublished: boolean;
+  creatorSales?: boolean;
+  saleBound?: boolean;
   isHidden: boolean;
   activeReleaseId: string | null;
   stateToken: string;
@@ -127,6 +130,7 @@ const listed = (text: string) =>
     BackLink,
     RouterLink,
     StudioColorComponent,
+    StudioSelling,
     StudioDeleteGameComponent,
     StudioLabelsComponent,
     StudioPeopleComponent,
@@ -429,6 +433,9 @@ export class NativeStudioPage implements OnInit, OnDestroy {
       await this.refresh();
       this.notice.set('Active edition updated.');
     });
+  }
+  protected protect(): void {
+    this.work.update((work) => (work ? { ...work, saleBound: true } : work));
   }
   protected publish(published: boolean) {
     void this.run(published ? 'Publishing…' : 'Withdrawing…', async () => {

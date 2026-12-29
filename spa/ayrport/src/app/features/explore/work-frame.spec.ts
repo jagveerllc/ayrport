@@ -7,6 +7,7 @@ import { provideStubAuth, StubAuthProvider } from '@jagveerllc/platform/testing'
 import { provideTestInstance } from '@/core/instance.testing';
 import type { Work } from '../works/works';
 import type { WorkCard } from './explore-card';
+import { FeedCaption } from './feed-caption';
 import { FeedWorks } from './feed-works';
 import { WorkFrame } from './work-frame';
 
@@ -152,6 +153,50 @@ describe('Works in the feed', () => {
     page.set('work', null);
     expect(page.host.textContent).toContain('This title couldn’t load.');
     expect(page.states).toEqual(['loading', 'started', 'error']);
+  });
+
+  const purchase = {
+    url: 'https://accounts.example/marketplace?offer=listing-abc',
+    offers: [{ kind: 'sale', label: 'Full edition', amount: 150, currency: 'usd' }],
+  };
+
+  it('shows only the free first graphic and poem excerpt for a locked edition', () => {
+    const page = setup(
+      { ...card('image'), purchase },
+      work('image', { coverIndex: 1 }, { images: [image('cover'), image('rest')] })
+    );
+    expect(page.sources()).toEqual([image('cover').fullUrl]);
+    page.set('card', card('poem'));
+    page.set('work', work('poem', { text: 'Private', excerpt: 'Public' }, { purchase }));
+    expect(page.host.textContent).toContain('Public');
+    expect(page.host.textContent).not.toContain('Private');
+  });
+
+  it('never falls back to the full recording when a paid sample is missing', () => {
+    const page = setup(
+      { ...card('track'), purchase },
+      work('track', {}, { audioUrl: '/api/works/w/audio/all' })
+    );
+    expect(page.states).toEqual(['error']);
+  });
+
+  it('shows the full title price and sends free scenes and gamelets to details before launch', () => {
+    const fixture = TestBed.createComponent(FeedCaption);
+    const host = fixture.nativeElement as HTMLElement;
+    for (const kind of ['game', 'story']) {
+      fixture.componentRef.setInput('card', {
+        ...card('image'),
+        kind,
+        gameletId: 'scene',
+        title: 'Test',
+        purchase,
+      });
+      fixture.detectChanges();
+      expect(host.textContent).toContain('$1.50');
+      expect(host.querySelector('[data-testid=full-title]')?.getAttribute('href')).toBe(
+        kind === 'game' ? '/games/w' : '/stories/w'
+      );
+    }
   });
 
   it('shows a graphic’s cover at once, then the others after it', () => {

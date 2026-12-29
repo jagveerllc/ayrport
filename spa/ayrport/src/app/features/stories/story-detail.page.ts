@@ -200,8 +200,8 @@ export class StoryDetailPage {
       this.card.set(card);
       if (needsNotice(card)) return;
       this.title.set(card.title);
-      if (preview || card.purchase) return;
-      void this.readBookmarks(card.id, epoch);
+      if (preview) return;
+      if (!card.purchase) void this.readBookmarks(card.id, epoch);
       if (this.instance.storyExcerpts) {
         this.http
           .get<Sample[]>(

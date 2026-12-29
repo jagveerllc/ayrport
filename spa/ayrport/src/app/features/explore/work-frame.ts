@@ -12,7 +12,7 @@ import { reducedMotion } from '@jagveerllc/platform/ui';
 import { Icon } from '@/shared/components/icon';
 import { TitleColor } from '@/shared/titles/title-color';
 import { MediaSrcDirective } from '../games/game-media';
-import { type Work, poemLines } from '../works/works';
+import { type Work, poemLines, previewOnly } from '../works/works';
 import type { GameletState } from './card-frame';
 import type { WorkCard } from './explore-card';
 import type { GameletSound } from './gamelet-frame';
@@ -52,11 +52,11 @@ interface Picture {
           <div
             class="poem"
             data-testid="poem-card"
-            [appTitleColor]="work()!.color"
+            [appTitleColor]="visible()!.color"
             [style.--lines]="lines().length"
             [style.--longest]="longest()"
-            [attr.lang]="work()!.edition.language"
-            [attr.dir]="work()!.edition.direction"
+            [attr.lang]="visible()!.edition.language"
+            [attr.dir]="visible()!.edition.direction"
           >
             <div>
               @for (line of lines(); track $index) {
@@ -112,8 +112,8 @@ interface Picture {
         }
         @case ('track') {
           <app-track-frame
-            [appTitleColor]="work()!.color"
-            [work]="work()!"
+            [appTitleColor]="visible()!.color"
+            [work]="visible()!"
             [cover]="pictures()[0]"
             [forEveryone]="forEveryone()"
             [paused]="paused()"
@@ -132,6 +132,10 @@ export class WorkFrame {
   readonly card = input.required<WorkCard>();
   /** Undefined while it loads, null when it couldn't be. */
   readonly work = input.required<Work | null | undefined>();
+  protected readonly visible = computed(() => {
+    const work = this.work();
+    return work ? previewOnly(work, this.card().purchase ?? work.purchase) : work;
+  });
   readonly paused = input(false);
   readonly muted = input(false);
   /** Without it the pictures stay at their preview's size, to spare the connection. */
@@ -152,7 +156,7 @@ export class WorkFrame {
 
   /** The cover first, which the card can show before it knows the others. */
   protected readonly pictures = computed<Picture[]>(() => {
-    const work = this.work();
+    const work = this.visible();
     if (work) {
       const cover = work.images[work.edition.coverIndex];
       return cover ? [cover, ...work.images.filter((image) => image !== cover)] : [];
@@ -162,7 +166,9 @@ export class WorkFrame {
     const { full, preview = full } = cover.renditions;
     return [{ ...cover, previewUrl: preview.url, fullUrl: full.url, animated: full.animated }];
   });
-  protected readonly lines = computed(() => poemLines(this.work()?.edition.text ?? ''));
+  protected readonly lines = computed(() =>
+    poemLines(this.visible()?.edition.text ?? this.visible()?.edition.excerpt ?? '')
+  );
   protected readonly longest = computed(() =>
     Math.max(12, ...this.lines().map(({ text }) => text.length))
   );
@@ -174,8 +180,8 @@ export class WorkFrame {
   private readonly enough = computed(
     () => this.card().kind === 'image' && this.pictures().length > 0
   );
-  protected readonly failed = computed(() => this.work() === null && !this.enough());
-  protected readonly waiting = computed(() => this.work() === undefined && !this.enough());
+  protected readonly failed = computed(() => this.visible() === null && !this.enough());
+  protected readonly waiting = computed(() => this.visible() === undefined && !this.enough());
 
   constructor() {
     effect(() => {

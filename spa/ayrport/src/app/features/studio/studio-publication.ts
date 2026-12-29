@@ -213,7 +213,13 @@ export class StudioPublicationComponent {
   protected readonly target = computed(() => this.releases().publishTarget());
   protected readonly isStory = computed(() => this.game().kind === 'story');
   protected readonly label = computed(() => (this.isStory() ? 'story' : 'game'));
-  protected readonly audience = computed(() => audienceText(this.game().audience, this.isStory()));
+  protected readonly audience = computed(() => {
+    const game = this.game();
+    if (game.saleBound) return 'Only people with a license can open the full title.';
+    if (game.creatorSales && !game.isPublished && game.audience === 'Public')
+      return 'Publishing now will make the full title free. To sell it, submit a license offer in Sales and tips first.';
+    return audienceText(game.audience, this.isStory());
+  });
   protected readonly steps = computed((): Step[] => {
     const game = this.game();
     const people = this.isStory() ? 'readers' : 'players';

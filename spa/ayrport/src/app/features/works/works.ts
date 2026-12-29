@@ -80,10 +80,33 @@ export interface Work {
    * `images` has only the cover.
    */
   purchase?: Purchase | null;
+  tip?: Purchase | null;
   audioUrl?: string;
   clipUrl?: string;
   supportUrl?: string | null;
 }
+/**
+ * Keep a preview limited to the excerpt, first picture or sample, even when an
+ * earlier Explore card and a later detail response disagree about access.
+ * The server independently withholds restricted content and guards media URLs.
+ */
+export function previewOnly(work: Work, purchase = work.purchase): Work {
+  if (!purchase) return work;
+  return {
+    ...work,
+    purchase,
+    images: work.images.slice(0, 1),
+    audioUrl: undefined,
+    edition: {
+      ...work.edition,
+      text: undefined,
+      lyrics: undefined,
+      allowDownload: false,
+      coverIndex: 0,
+    },
+  };
+}
+
 export const workPath = (work: Pick<Card, 'kind' | 'id'>) =>
   '/' + (media.find((m) => m.kind === work.kind)?.path ?? 'works') + '/' + work.id;
 /** A poem's lines, each with the width of the spaces it starts with. */

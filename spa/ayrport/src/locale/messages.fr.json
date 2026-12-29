@@ -833,6 +833,12 @@
     "468195705058371640": "Retirer le marque-page de {$title}",
     "5024449380253122111": "Enregistrer {$title}",
     "3035671188468599546": "Position de lecture",
-    "3874137787806029269": "Tout voir"
+    "3874137787806029269": "Tout voir",
+    "6650170835253418967": "Donner un pourboire de {$INTERPOLATION} au créateur",
+    "3572473365362698328": "Se connecter pour donner {$INTERPOLATION}",
+    "4768871886020688169": "Facultatif. Le pourboire ne débloque aucun contenu.",
+    "8743973040829335744": "Ventes suspendues",
+    "4506361073565790574": "Paiement unique pour une licence personnelle et non transférable permettant d’accéder à ce titre ici.",
+    "8353399496100706862": "Place de marché en mode test. Aucun paiement réel."
   }
 }

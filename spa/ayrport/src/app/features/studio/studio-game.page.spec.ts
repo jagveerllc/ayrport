@@ -128,6 +128,13 @@ describe('StudioGamePage', () => {
     return { fixture, http };
   }
 
+  it('keeps sales controls private to the owner even when an editor can publish', async () => {
+    const enabled = { ...game, creatorSales: true };
+    const { fixture, http } = await render(true, enabled, [], undefined, 'Admin');
+    expect(fixture.nativeElement.querySelector('#sales-tab')).toBeNull();
+    http.expectNone('/api/games/g-1/listing/status');
+  });
+
   it('offers saved achievements in gamelets and guards unsaved edits', async () => {
     const { fixture, http } = await render();
     const page = fixture.nativeElement as HTMLElement;

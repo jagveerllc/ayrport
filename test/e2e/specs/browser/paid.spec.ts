@@ -6,6 +6,8 @@ import { config, signedIn } from '../../lib/browser-app.ts';
 const kinds = ['game', 'story', 'poem', 'image', 'track'];
 const marketplace = 'https://accounts.example.test/marketplace?product=ayrport&resource=';
 const offer = (label: string, amount: number, kind = 'sale') => ({ label, kind, amount, currency: 'usd' });
+const sale = 'listing-' + 'c'.repeat(32);
+const tip = 'listing-' + 'd'.repeat(32);
 const maker = { id: 'ws_1', kind: 'team', handle: 'tide-works', displayName: 'Tide Works' };
 const details = {
   description: 'Sail a paper boat through a harbour that remembers every wave.', color: '#0b3d5c', maker, tags: [], likes: 12,
@@ -32,7 +34,8 @@ const stories = [{
 }];
 const works = [
   { ...details, id: 'tides', kind: 'poem', title: 'Tides', images: [], edition: { ...edition, excerpt: 'The sea\n  turns' },
-    purchase: { url: marketplace + 'tides', offers: [offer('Tides', 100)] } },
+    purchase: { url: marketplace + 'tides&offer=' + sale, offers: [offer('Tides', 100)] },
+    tip: { url: marketplace + 'tides&offer=' + tip, offers: [offer('Tides', 200, 'tip')] } },
   { ...details, id: 'prints', kind: 'image', title: 'Prints', images: [cover], fileCount: 6, edition,
     purchase: { url: marketplace + 'prints', offers: [offer('Prints', 900)] } },
   { ...details, id: 'song', kind: 'track', title: 'Low tide', images: [], clipUrl: '/api/works/song/audio/clip',
@@ -46,7 +49,9 @@ async function open(page: Page): Promise<string[]> {
   await page.route('**/api/**', (route) => {
     const { pathname } = new URL(route.request().url());
     asked.push(`${route.request().method()} ${pathname}`);
-    if (pathname === '/api/config') return route.fulfill({ json: config({ kinds }) });
+    if (pathname === '/api/config') return route.fulfill({ json: config({ kinds, storyExcerpts: true }) });
+    if (pathname === '/api/games/waves/gamelets' || pathname === '/api/stories/harbour/excerpts')
+      return route.fulfill({ json: [{ gameletId: 'free', title: 'Try the harbour', durationSeconds: 20 }] });
     if (/\/(media|images)\//.test(pathname))
       return route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 9"><path fill="#f2b705" d="M0 0h16v9H0z"/><path fill="#fff" d="m3 6 5-4 5 4z"/></svg>' });
     if (pathname === '/api/games') return route.fulfill({ json: { items: games, nextCursor: null } });
@@ -90,8 +95,10 @@ for (const { path, prices, shows } of pages) {
       await expect(page.getByTestId(opener)).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Full screen' })).toHaveCount(0);
     await passesAxe(page);
-    // Nothing that only a buyer may read is asked for.
-    expect(asked.filter((url) => /\/(comments|scores|achievements|gamelets|excerpts|cards|audio|launch)\b/.test(url))).toEqual([]);
+    // Only free samples may be requested before a license is confirmed.
+    expect(asked.filter((url) => /\/(comments|scores|achievements|cards|audio|launch)\b/.test(url))).toEqual([]);
+    if (path.startsWith('/games/') || path.startsWith('/stories/'))
+      await expect(page.getByRole('link', { name: /Try the harbour/ })).toHaveAttribute('href', /\/explore\?.*=free/);
 
     const context = await browser.newContext({ viewport: { width: 320, height: 640 } });
     const phone = await context.newPage();
@@ -110,6 +117,28 @@ for (const { path, prices, shows } of pages) {
   });
 }
 
+test('a paid poem separates the license from the optional tip and keeps the passage free', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await signedIn(page);
+  await open(page);
+  await page.goto('/poetry/tides');
+  await expect(page.locator('#poem')).toContainText('The sea');
+  await expect(page.getByText(/personal, nontransferable license/)).toBeVisible();
+  const link = (name: string) => page.getByRole('link', { name, exact: true }).getAttribute('href');
+  expect(new URL((await link('Buy'))!).searchParams.get('offer')).toBe(sale);
+  expect(new URL((await link('Tip the creator $2.00'))!).searchParams.get('offer')).toBe(tip);
+  await expect(page.getByText(/tip doesn’t unlock/)).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('a paid gallery loads exactly its free cover', async ({ page }) => {
+  const asked = await open(page);
+  await page.goto('/graphics/prints');
+  await expect(page.getByRole('img', { name: cover.altText }).first()).toBeVisible();
+  expect(asked.filter(url => url.includes('/images/'))).toEqual(['GET ' + cover.fullUrl]);
+  await expect(page.getByRole('button', { name: 'Next graphic' })).toHaveCount(0);
+});
+
 test('lists say what each title costs, and an address that opens one leads to its page', async ({ page }) => {
   const asked = await open(page);
   await page.goto('/games');
@@ -127,9 +156,10 @@ test('lists say what each title costs, and an address that opens one leads to it
 });
 
 test('the sample of a track plays in place of the track', async ({ page }) => {
-  await open(page);
+  const asked = await open(page);
   const sample = page.waitForRequest('**/api/works/song/audio/clip**');
   await page.goto('/music/song');
   await page.getByTestId('listen').click();
   await sample;
+  expect(asked.filter(url => url.includes('/audio/')).every(url => url.endsWith('/clip'))).toBe(true);
 });

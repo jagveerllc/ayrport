@@ -541,8 +541,19 @@
               Save listing
             </button>
           </fieldset>
+          @if (item.creatorSales && workspaces.isOwner()) {
+            <app-studio-selling [item]="item" (bound)="protect()" />
+          }
           <div class="card grid gap-4">
             <h2 class="section-title">Publication</h2>
+            @if (item.saleBound) {
+              <p class="text-sm text-fg-2">Only people with a license can open the full work.</p>
+            } @else if (item.creatorSales && !item.isPublished && item.audience === 'Public') {
+              <p class="text-sm text-fg-2">
+                Publishing now will make the full work free. To sell it, submit a license offer
+                first.
+              </p>
+            }
             @if (item.isPublished) {
               <button
                 class="btn btn-secondary"

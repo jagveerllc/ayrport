@@ -1,6 +1,10 @@
 import type { MediaImage } from '../games/game-media';
 
+import type { Purchase } from '@/shared/titles/buy';
+
 interface Card {
+  /** The card is free even when the full title needs a license. */
+  purchase?: Purchase | null;
   gameId: string;
   revisionId: string;
   entry?: 'project' | 'excerpt' | null;

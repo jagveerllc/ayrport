@@ -79,6 +79,37 @@ describe('Poetry journal Studio', () => {
     expect(el.querySelector('a[href="/w/arcade/works/p-1"]')?.textContent).toContain('Manage poem');
   });
 
+  it('lets a poem owner prepare a paid draft before publishing it', async () => {
+    const fixture = TestBed.createComponent(NativeStudioPage);
+    const http = TestBed.inject(HttpTestingController);
+    fixture.detectChanges();
+    http.expectOne(base + '/p-1').flush({
+      ...draft,
+      audience: 'Public',
+      activeReleaseId: 'r1',
+      creatorSales: true,
+      saleBound: true,
+    });
+    (await vi.waitFor(() => http.expectOne(base + '/p-1/releases'))).flush([]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const listing = http.expectOne('/api/games/p-1/listing/status');
+    expect(listing.request.body).toEqual({ kind: 'sale' });
+    listing.flush({
+      state: 'pending',
+      kind: 'sale',
+      label: 'Tide',
+      amount: 250,
+      revision: 1,
+      version: 'r1',
+      saleBound: true,
+    });
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('app-studio-selling')?.textContent).toContain('In review');
+    expect(el.textContent).toContain('Only people with a license can open the full work.');
+  });
+
   it('prepares an escaped text edition without a ZIP and keeps the exact line breaks', async () => {
     const fixture = TestBed.createComponent(NativeStudioPage);
     const http = TestBed.inject(HttpTestingController);

@@ -37,7 +37,16 @@ import { TitleColor, colorBar } from '@/shared/titles/title-color';
 import { TitleName } from '@/shared/titles/title-name';
 import { Player } from './player';
 import { WorkTile } from './work-tile';
-import { ArtImage, type Card, Library, type Work, duration, poemLines, workPath } from './works';
+import {
+  ArtImage,
+  type Card,
+  Library,
+  type Work,
+  duration,
+  poemLines,
+  previewOnly,
+  workPath,
+} from './works';
 
 /** Handed on with an address: the track is played as soon as its page is there. */
 const LISTEN = { listen: true };
@@ -207,7 +216,7 @@ export class WorkPage {
         this.http.get<Work>('/api/works/' + id, { params, ...inlineErrors() }).subscribe({
           next: (work) => {
             if (work.kind === this.medium.kind) {
-              this.work.set(work);
+              this.work.set(previewOnly(work));
               this.title.set(work.title);
               if (this.instance.lists(work.kind)) void this.loadAround(work);
               const { state } = window.history;

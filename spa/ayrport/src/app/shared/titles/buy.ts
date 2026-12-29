@@ -3,7 +3,7 @@ import { AuthService } from '@jagveerllc/platform/auth';
 import { RegionDatePipe, formatMoney } from '@jagveerllc/platform/i18n';
 import { WorkspaceService } from '@/core/workspaces/workspace.service';
 
-/** One way to buy a title: for good, or for as long as a subscription runs. */
+/** Access to a title through a one-time license or subscription. */
 export interface Offer {
   label: string;
   kind: string;
@@ -28,6 +28,7 @@ export function priceOf({ kind, amount, currency }: Offer): string {
 /** What a list says about a title that has to be bought: its first price. Empty for every other title. */
 export function priceLine(purchase: Purchase | null | undefined): string {
   if (!purchase) return '';
+  if (!purchase.url && !purchase.offers.length) return $localize`Sales paused`;
   const [first] = purchase.offers;
   return first ? priceOf(first) : $localize`For sale`;
 }
@@ -55,12 +56,20 @@ export function priceLine(purchase: Purchase | null | undefined): string {
         }
       </ul>
     }
+    @if (personal()) {
+      <p class="basis-full text-sm font-semibold" i18n>Test marketplace. No real payments.</p>
+      <p class="basis-full text-sm font-semibold" i18n>
+        One payment for a personal, nontransferable license to access this title here.
+      </p>
+    }
     @if (until(); as day) {
       <p class="basis-full font-semibold" i18n>
         It can’t be opened until
         {{ day | regionDate: { month: 'long', day: 'numeric', timeZone: 'UTC' } }}, so it isn’t sold
         before then.
       </p>
+    } @else if (!link()) {
+      <p class="basis-full font-semibold" i18n>Sales paused</p>
     } @else if (auth.isAuthenticated()) {
       <a class="title-go title-play" data-testid="buy" [href]="link()">
         @if (offers.length) {
@@ -91,6 +100,11 @@ export class Buy {
   readonly until = input<string | null>();
   protected readonly priceOf = priceOf;
   protected readonly link = computed(() => this.workspaces.accountLink(this.purchase().url));
+
+  protected readonly personal = computed(() => {
+    const url = this.link();
+    return url && new URL(url).searchParams.get('offer')?.startsWith('listing-');
+  });
 
   protected returned(event: PageTransitionEvent): void {
     if (event.persisted) this.document.defaultView?.location.reload();
