@@ -16,17 +16,19 @@ internal sealed class MediaBudget(AyrportDbContext db, MediaJobOptions options)
         return await db.Database.SqlQuery<DateTimeOffset>($"SELECT clock_timestamp() AS \"Value\"").SingleAsync(ct);
     }
 
+    // Even an erased job can have an outstanding bill. Return only the opaque reference for this
+    // person, across workspaces, so an old unresolved charge cannot become an unexplained rate limit.
+    public Task<Guid?> PendingAsync(string? person, DateTimeOffset now, CancellationToken ct) =>
+        db.Set<MediaCharge>().Where(x => x.Person == person && x.Unconfirmed &&
+                (x.Until <= now || !db.Set<MediaJob>().Any(j => j.Id == x.Id && j.State == "running")))
+            .OrderBy(x => x.CreatedAt).Select(x => (Guid?)x.Id).FirstOrDefaultAsync(ct);
+
     public async Task<bool> FitsAsync(MediaCharge charge, DateTimeOffset now, CancellationToken ct)
     {
         var day = new DateTimeOffset(now.UtcDateTime.Date, TimeSpan.Zero);
         var ledger = db.Set<MediaCharge>();
         if (charge.CreatedAt < day || charge.Until == null || charge.Until <= now ||
             charge.CostMicros != options.MaxCostMicros) return false;
-        // A canceled or erased job can still have an outstanding bill. Do not let a fresh request ID
-        // bypass reconciliation, even when the operator has allowed concurrent jobs for one person.
-        if (await ledger.AnyAsync(x => x.Person == charge.Person && x.Unconfirmed &&
-            (x.Until <= now || !db.Set<MediaJob>().Any(j => j.Id == x.Id && j.State == "running")), ct))
-            return false;
         var others = ledger.Where(c => c.Id != charge.Id && (c.CreatedAt >= day || c.Until > now));
         return await Fits(others, options.Installation) &&
             await Fits(others.Where(c => c.Workspace == charge.Workspace), options.Workspace) &&

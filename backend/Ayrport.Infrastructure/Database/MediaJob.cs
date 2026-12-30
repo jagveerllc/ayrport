@@ -85,7 +85,12 @@ public sealed class MediaJob
                 .SetProperty(c => c.Until, (DateTimeOffset?)null), ct);
         var cutoff = now.AddDays(-30);
         discarded += await jobs.Where(j => j.CreatedAt < cutoff).ExecuteDeleteAsync(ct);
-        return discarded + await db.Set<MediaCharge>().Where(c => c.CreatedAt < cutoff).ExecuteDeleteAsync(ct);
+        // Keep a disputed bill until the gateway is reconciled, without raw job metadata. The
+        // workspace hash is only needed for the current day's cap. Account erasure clears Person.
+        var old = db.Set<MediaCharge>().Where(c => c.CreatedAt < cutoff);
+        await old.Where(c => c.Unconfirmed && c.Workspace != null)
+            .ExecuteUpdateAsync(s => s.SetProperty(c => c.Workspace, (string?)null), ct);
+        return discarded + await old.Where(c => !c.Unconfirmed).ExecuteDeleteAsync(ct);
     }
 }
 

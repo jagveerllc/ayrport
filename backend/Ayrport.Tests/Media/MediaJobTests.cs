@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 using static Ayrport.Tests.Media.GameMediaApi;
 
 namespace Ayrport.Tests.Media;
@@ -112,6 +113,60 @@ public sealed class MediaJobTests
         await api.DbAsync(db => MediaJob.SweepAsync(db, DateTimeOffset.UtcNow.AddHours(25), default));
         Assert.Equal(0, await test.BytesAsync());
         Assert.Equal(HttpStatusCode.NotFound, (await test.Client.GetAsync($"{test.Url}/{id}/result")).StatusCode);
+    }
+
+    [PostgresFact]
+    public async Task Lost_receipt_after_cancel_stays_visible_and_blocks_until_guarded_reconciliation()
+    {
+        await using var api = await StartAsync();
+        await using var test = await Scenario.OpenAsync(api);
+        var id = await test.QueueAsync(test.Next());
+        JobStatus? canceled = null;
+        test.Answer = async order =>
+        {
+            using var response = await test.Client.PostAsync($"{test.Url}/{order.Id}/cancel", null);
+            canceled = await response.Content.ReadFromJsonAsync<JobStatus>();
+            throw new TimeoutException();
+        };
+        await test.RunAsync();
+        Assert.True(canceled is { State: "canceled", ChargePending: true });
+        var status = await test.Client.GetFromJsonAsync<JobStatus>($"{test.Url}/{id}");
+        Assert.True(status!.ChargePending);
+        Assert.Equal(0, await test.BytesAsync());
+
+        using var reader = new StreamReader(typeof(MediaJobTests).Assembly.GetManifestResourceStream("MediaReconciliation.sql")!);
+        var sql = (await reader.ReadToEndAsync()).Replace(":'job_id'", "@id").Replace(":'cost_micros'", "@cost");
+        Task ReconcileAsync(Guid job, string cost) => api.DbAsync(async db =>
+        {
+            await db.Database.OpenConnectionAsync();
+            await using var command = new NpgsqlCommand(sql, (NpgsqlConnection)db.Database.GetDbConnection());
+            command.Parameters.AddWithValue("id", job.ToString("D"));
+            command.Parameters.AddWithValue("cost", cost);
+            await command.ExecuteNonQueryAsync();
+        });
+        await Assert.ThrowsAsync<PostgresException>(() => ReconcileAsync(id, "25")); // live lease
+        await api.DbAsync(db => db.Set<MediaCharge>().Where(c => c.Id == id)
+            .ExecuteUpdateAsync(s => s.SetProperty(c => c.Until, DateTimeOffset.UtcNow.AddMinutes(-1))));
+        await Assert.ThrowsAsync<PostgresException>(() => ReconcileAsync(Guid.NewGuid(), "25"));
+        await Assert.ThrowsAsync<PostgresException>(() => ReconcileAsync(id, "-1"));
+        await Assert.ThrowsAsync<PostgresException>(() => ReconcileAsync(id, "101"));
+        await ReconcileAsync(id, "25");
+        await ReconcileAsync(id, "25");
+        await Assert.ThrowsAsync<PostgresException>(() => ReconcileAsync(id, "26"));
+        status = await test.Client.GetFromJsonAsync<JobStatus>($"{test.Url}/{id}");
+        Assert.True(status is { State: "canceled", ChargePending: false });
+
+        var outstanding = await test.QueueAsync(test.Next());
+        await test.RunAsync();
+        await api.DbAsync(db => MediaJob.SweepAsync(db, DateTimeOffset.UtcNow.AddDays(31), default));
+        Assert.False(await api.DbAsync(db => db.Set<MediaJob>().AnyAsync()));
+        var charge = await api.DbAsync(db => db.Set<MediaCharge>().SingleAsync());
+        Assert.True(charge.Unconfirmed);
+        Assert.Null(charge.Workspace);
+        Assert.Equal(outstanding, charge.Id);
+        using var blocked = await test.SendAsync(test.Next());
+        Assert.Equal(HttpStatusCode.TooManyRequests, blocked.StatusCode);
+        Assert.Contains(outstanding.ToString("D"), await blocked.Content.ReadAsStringAsync());
     }
 
     [PostgresFact]

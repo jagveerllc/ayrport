@@ -75,7 +75,8 @@ internal sealed class MediaJobRunner(AyrportDbContext db, MediaJobAccess access,
         var job = await LockedAsync(claim, ct);
         if (job is not { State: "running", Dispatched: false }) return null;
         var charge = await db.Set<MediaCharge>().SingleAsync(c => c.Id == job.Id, ct);
-        if (!fits || !await budget.FitsAsync(charge, now, ct))
+        if (!fits || await budget.PendingAsync(charge.Person, now, ct) != null ||
+            !await budget.FitsAsync(charge, now, ct))
         {
             job.Discard("failed");
             charge.CostMicros = 0;

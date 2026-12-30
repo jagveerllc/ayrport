@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <EmbeddedResource Include="../scripts/reconcile-media-charge.sql" LogicalName="MediaReconciliation.sql" />
     <None Update="Api/Fixtures/administration*manifest.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../sdk/ember/starter.json" Link="ember-starter.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../test/fixtures/ember-invalid.json" Link="ember-invalid.json" CopyToOutputDirectory="PreserveNewest" />
