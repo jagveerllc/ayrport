@@ -1,103 +1,132 @@
-import { type Artwork, type Original, check, checkSize, id, maxImageBytes, maxProjectBytes, validate } from './art-project';
+import {
+  type Artwork,
+  type Original,
+  check,
+  checkSize,
+  id,
+  maxImageBytes,
+  maxProjectBytes,
+  validate,
+} from './art-project';
 
 /** Immutable source objects are shared between undo states. Decoded pixels never go into project files. */
 const pixels = new WeakMap<Original, ImageBitmap>();
 export function bitmap(original: Original) {
   const image = pixels.get(original);
-  check(image,'Reopen the source image before exporting.');
+  check(image, 'Reopen the source image before exporting.');
   return image;
 }
 
 function format(data: Uint8Array<ArrayBuffer>) {
   const view = new DataView(data.buffer);
-  const name = (i:number) => String.fromCharCode(...data.subarray(i,i+4));
-  if (data.length > 32 && view.getUint32(0)===0x89504e47 && view.getUint32(4)===0x0d0a1a0a && name(12)==='IHDR'){
-    checkSize(view.getUint32(16),view.getUint32(20));
-    for(let i=8; i+12<=data.length; i+=12+view.getUint32(i)){
-      check(name(i+4)!=='acTL','Use a still PNG.');
-      if(name(i+4)==='IDAT') return 'image/png';
+  const name = (i: number) => String.fromCharCode(...data.subarray(i, i + 4));
+  if (
+    data.length > 32 &&
+    view.getUint32(0) === 0x89504e47 &&
+    view.getUint32(4) === 0x0d0a1a0a &&
+    name(12) === 'IHDR'
+  ) {
+    checkSize(view.getUint32(16), view.getUint32(20));
+    for (let i = 8; i + 12 <= data.length; i += 12 + view.getUint32(i)) {
+      check(name(i + 4) !== 'acTL', 'Use a still PNG.');
+      if (name(i + 4) === 'IDAT') return 'image/png';
     }
   }
-  if(data.length>=30 && name(0)==='RIFF' && name(8)==='WEBP'){
-    const little = (i:number) => view.getUint16(i,true);
-    switch(name(12)){
+  if (data.length >= 30 && name(0) === 'RIFF' && name(8) === 'WEBP') {
+    const little = (i: number) => view.getUint16(i, true);
+    switch (name(12)) {
       case 'VP8X':
-        check(!(data[20]&2),'Use a still WebP.');
-        checkSize(1+little(24)+data[26]*65536,1+little(27)+data[29]*65536);
+        check(!(data[20] & 2), 'Use a still WebP.');
+        checkSize(1 + little(24) + data[26] * 65536, 1 + little(27) + data[29] * 65536);
         return 'image/webp';
       case 'VP8L': {
-        const bits = view.getUint32(21,true);
-        checkSize(1+(bits&16383),1+((bits>>>14)&16383));
+        const bits = view.getUint32(21, true);
+        checkSize(1 + (bits & 16383), 1 + ((bits >>> 14) & 16383));
         return 'image/webp';
       }
       case 'VP8 ':
-        checkSize(little(26)&16383,little(28)&16383);
+        checkSize(little(26) & 16383, little(28) & 16383);
         return 'image/webp';
     }
   }
-  if(data[0]===255 && data[1]===216){
-    let i=2;
-    while(i+9<data.length && data[i]===255){
-      if(data[i+1]===255){i++; continue;}
-      if([192,193,194].includes(data[i+1])){
-        checkSize(view.getUint16(i+7),view.getUint16(i+5));
+  if (data[0] === 255 && data[1] === 216) {
+    let i = 2;
+    while (i + 9 < data.length && data[i] === 255) {
+      if (data[i + 1] === 255) {
+        i++;
+        continue;
+      }
+      if ([192, 193, 194].includes(data[i + 1])) {
+        checkSize(view.getUint16(i + 7), view.getUint16(i + 5));
         return 'image/jpeg';
       }
-      const length = view.getUint16(i+2);
-      if(length<2 || data[i+1]===218) break;
-      i+=2+length;
+      const length = view.getUint16(i + 2);
+      if (length < 2 || data[i + 1] === 218) break;
+      i += 2 + length;
     }
   }
-  throw new Error('Choose a still PNG, JPEG or WebP. Linked pictures and SVG imports are unavailable.');
+  throw new Error(
+    'Choose a still PNG, JPEG or WebP. Linked pictures and SVG imports are unavailable.'
+  );
 }
 
 async function decode(original: Original, bytes: Uint8Array<ArrayBuffer>) {
-  check(bytes.length<=maxImageBytes,'Choose an image of at most 16 MiB.');
+  check(bytes.length <= maxImageBytes, 'Choose an image of at most 16 MiB.');
   const type = format(bytes);
-  const image = await createImageBitmap(new Blob([bytes],{type})).catch(()=>null);
-  check(image,'Could not read these pixels. Try another image.');
-  checkSize(image.width,image.height);
-  pixels.set(original,image);
+  const image = await createImageBitmap(new Blob([bytes], { type })).catch(() => null);
+  check(image, 'Could not read these pixels. Try another image.');
+  checkSize(image.width, image.height);
+  pixels.set(original, image);
 }
 
-export async function readOriginal(file: File,credit: string) {
-  check(file.size<=maxImageBytes,'Choose an image of at most 16 MiB.');
+export async function readOriginal(file: File, credit: string) {
+  check(file.size <= maxImageBytes, 'Choose an image of at most 16 MiB.');
   const data = new Uint8Array(await file.arrayBuffer());
-  const chunks:string[]=[];
-  for(let i=0;i<data.length;i+=24576) chunks.push(btoa(String.fromCharCode(...data.subarray(i,i+24576))));
-  const original={id:id(),credit,bytes:chunks.join('')};
-  await decode(original,data);
+  const chunks: string[] = [];
+  for (let i = 0; i < data.length; i += 24576)
+    chunks.push(btoa(String.fromCharCode(...data.subarray(i, i + 24576))));
+  const original = { id: id(), credit, bytes: chunks.join('') };
+  await decode(original, data);
   return original;
 }
 
 export function pixelCount(images: Original[]) {
-  return images.reduce((sum,i)=>sum+bitmap(i).width*bitmap(i).height,0);
+  return images.reduce((sum, i) => sum + bitmap(i).width * bitmap(i).height, 0);
 }
 
 export function stored(project: Artwork) {
   const bytes = new TextEncoder().encode(JSON.stringify(project));
-  check(bytes.length<=maxProjectBytes,'Keep the project under 32 MiB. Try smaller source images.');
+  check(
+    bytes.length <= maxProjectBytes,
+    'Keep the project under 32 MiB. Try smaller source images.'
+  );
   return bytes;
 }
 
 export function checkImages(images: Original[]) {
-  check(pixelCount(images)<=40_000_000,'Use up to 40 megapixels of source images per project.');
+  check(pixelCount(images) <= 40_000_000, 'Use up to 40 megapixels of source images per project.');
 }
 
 export async function readProject(file: File): Promise<Artwork> {
-  check(file.size<=maxProjectBytes,'Choose a project up to 32 MiB.');
+  check(file.size <= maxProjectBytes, 'Choose a project up to 32 MiB.');
   let doc: Artwork;
-  try{
+  try {
     doc = JSON.parse(await file.text());
-  }catch{
+  } catch {
     throw new Error('Choose an .ayr-art.json project.');
   }
   validate(doc);
-  const decoded:Original[]=[];
-  for(const image of doc.images){
-    check(image.bytes.length%4===0 && !/[^A-Za-z0-9+/=]/.test(image.bytes), 'A stored picture is invalid.');
-    const raw=atob(image.bytes);
-    await decode(image,Uint8Array.from(raw,c=>c.charCodeAt(0)));
+  const decoded: Original[] = [];
+  for (const image of doc.images) {
+    check(
+      image.bytes.length % 4 === 0 && !/[^A-Za-z0-9+/=]/.test(image.bytes),
+      'A stored picture is invalid.'
+    );
+    const raw = atob(image.bytes);
+    await decode(
+      image,
+      Uint8Array.from(raw, (c) => c.charCodeAt(0))
+    );
     decoded.push(image);
     checkImages(decoded);
   }
