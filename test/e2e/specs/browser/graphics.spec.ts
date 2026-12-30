@@ -130,11 +130,13 @@ test('a publisher adds several files at once, describes each, then chooses the c
     if (item && req.method() === 'PATCH') Object.assign(item, req.postDataJSON());
     if (item) return route.fulfill({json: item});
     if (url === path + '/draft') {
-      if (req.method() !== 'PUT') return route.fulfill({status: 204});
+      if (req.method() !== 'PUT') return route.fulfill({status: 204, headers: { 'X-Ayrport-Release-Revision': '0' }});
       kept = req.postDataJSON().content;
       return route.fulfill({json: { revision: 'd1', updatedAt: '2026-12-30T10:00:00Z' }});
     }
     if (url === path + '/editions') {
+      expect(req.headers()['if-ayrport-release-revision']).toBe('0');
+      expect(req.headers()['if-ayrport-draft-revision']).toBe('d1');
       editions.push(req.postDataJSON());
       return route.fulfill({json: { releaseId: 'r1' }});
     }
@@ -144,7 +146,8 @@ test('a publisher adds several files at once, describes each, then chooses the c
     return route.fulfill({json: []});
   });
   await page.goto('/w/arcade');
-  await expect(page.getByRole('heading', { name: 'New graphic draft' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Create', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Blank graphic', pressed: true })).toBeVisible();
   await page.getByRole('link', { name: /Manage graphic/ }).click();
   await page.getByLabel('Add graphics').setInputFiles([
     { name: 'moving.svg', mimeType: 'image/svg+xml', buffer: movingCircle },
@@ -162,7 +165,7 @@ test('a publisher adds several files at once, describes each, then chooses the c
   await page.getByRole('article', { name: 'Graphic 2' }).getByRole('button', { name: 'Set as cover' }).click();
   await page.getByRole('article', { name: 'Graphic 2' }).getByRole('button', { name: 'Earlier' }).click();
   await expect.poll(() => JSON.stringify(kept)).toContain('An orange circle in motion');
-  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByRole('button', { name: 'Save version', exact: true }).click();
   await expect(page.getByRole('link', { name: 'Open private preview' }))
     .toHaveAttribute('href', '/graphics/' + id + '?preview=true&releaseId=r1');
   expect(editions).toMatchObject([{ mediaIds: ['still', 'motion'], coverIndex: 0 }]);
