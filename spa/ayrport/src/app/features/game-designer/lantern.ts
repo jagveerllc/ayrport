@@ -159,10 +159,10 @@ function room(level: Level) {
     line(level.hint, 140) &&
     Array.isArray(level.tiles) &&
     level.tiles.length === ROWS &&
-    level.tiles.every((row) => typeof row === 'string' && /^[.#]{20}$/.test(row)) &&
+    Array.from(level.tiles).every((row) => typeof row === 'string' && /^[.#]{20}$/.test(row)) &&
     Array.isArray(level.entities) &&
     level.entities.length <= 40 &&
-    level.entities.every(
+    Array.from(level.entities).every(
       (e) =>
         record(e, e?.kind === 'platform' ? 'id kind x y to' : 'id kind x y') &&
         key(e.id) &&
@@ -173,7 +173,7 @@ function room(level: Level) {
     unique(level.entities) &&
     Array.isArray(level.rules) &&
     level.rules.length <= 16 &&
-    level.rules.every(
+    Array.from(level.rules).every(
       (r) =>
         record(
           r,
@@ -214,7 +214,7 @@ export function isProject(data: unknown): data is LanternProject {
     (key(p.challenge.level) || p.challenge.level === '') &&
     Array.isArray(p.levels) &&
     integer(p.levels.length, 1, 8) &&
-    p.levels.every(room) &&
+    Array.from(p.levels).every(room) &&
     unique(p.levels)
   );
 }
