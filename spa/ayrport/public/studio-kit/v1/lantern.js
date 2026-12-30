@@ -10,14 +10,8 @@
   // Original pixel sprites. The starter's art digest covers the bytes inside these markers.
   // ART START
   const palette = {
-    k: '#152038',
-    w: '#fff0d1',
-    m: '#7af8c7',
-    s: '#2da692',
-    r: '#ee693e',
-    y: '#ffbf50',
-    a: '#aa422f',
-    l: '#fffbaa',
+    k: '#152038', w: '#fff0d1', m: '#7af8c7', s: '#2da692',
+    r: '#ee693e', y: '#ffbf50', a: '#aa422f', l: '#fffbaa',
   };
   const courier = [
     '..kk......kk..',
