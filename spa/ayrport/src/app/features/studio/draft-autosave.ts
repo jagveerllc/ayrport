@@ -211,6 +211,50 @@ export class DraftAutosave {
     );
   }
 
+  /** Serialize a reviewed replacement with autosave. Do not put the suggestion into the editor
+   * until the server accepts both conditions. Never replay an uncertain acceptance. */
+  async accept(
+    snapshot: DraftSnapshot,
+    selection: () => string,
+    replace: (original: Draft) => Draft,
+    install: () => void
+  ): Promise<boolean> {
+    let accepted = false;
+    const generation = this.generation;
+    const save = async () => {
+      if (!this.active(generation) || !this.isCurrent(snapshot, selection())) return;
+      const next = replace(this.read()!);
+      this.state.set('saving');
+      try {
+        await this.put(next, generation);
+      } catch (error) {
+        if (this.active(generation)) {
+          this.stopTimer();
+          this.problem.set(errorMessage(error));
+          this.state.set(problemCode(error) === 'draft-conflict' ? 'conflict' : 'failed');
+        }
+        return;
+      }
+      if (!this.active(generation)) return;
+      this.kept = this.text(next);
+      if (
+        this.text(this.read()) !== snapshot.fingerprint ||
+        this.releaseRevision !== snapshot.releaseRevision ||
+        selection() !== snapshot.selection
+      ) {
+        // The shared draft changed but the person kept typing. Preserve both for comparison.
+        this.stopTimer();
+        this.state.set('conflict');
+        return;
+      }
+      install();
+      this.state.set('saved');
+      accepted = true;
+    };
+    await (this.last = this.last.then(save));
+    return accepted;
+  }
+
   leave(): Promise<void> {
     return this.state() === 'saving'
       ? Promise.race([this.flush(), new Promise<void>((done) => setTimeout(done, 5000))])

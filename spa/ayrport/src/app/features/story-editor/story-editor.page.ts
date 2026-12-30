@@ -29,6 +29,7 @@ import { WorkspaceService } from '@/core/workspaces/workspace.service';
 import { StudioBuildUploadComponent, type GameUpload } from '@/features/studio/studio-build-upload';
 import { DraftAutosave, type StoredDraft } from '@/features/studio/draft-autosave';
 import { DraftNoteComponent } from '@/features/studio/draft-note';
+import type { WritingEditor } from '@/features/studio/writing';
 import type { StudioGame } from '@/features/studio/studio-game';
 import type { GameRelease } from '@/features/studio/studio-release-details';
 import {
@@ -117,7 +118,8 @@ interface StoryBuild {
           <h2 class="section-title">Start the story</h2>
           <p class="mt-2 text-sm text-fg-2">
             Write scenes with text, pictures and sound, and let readers decide what happens. The
-            language comes from the story’s details.
+            language comes from the story’s details. Start with an empty scene to use your idea in
+            Ask or draft a branch by hand.
           </p>
           <button type="button" class="btn btn-primary mt-5 min-h-11" (click)="startEmpty()">
             Start with an empty scene
@@ -247,6 +249,7 @@ interface StoryBuild {
               }
               <app-story-scene
                 [scene]="open"
+                [writing]="writing"
                 [places]="places()"
                 [picture]="addressOf(open.image)"
                 [sound]="addressOf(open.audio)"
@@ -263,6 +266,9 @@ interface StoryBuild {
             class="mt-6 block"
             [excerpts]="current.excerpts"
             [places]="places()"
+            [paths]="paths()"
+            [paid]="game()?.paid ?? false"
+            [scenes]="current.scenes"
             (changed)="change({ excerpts: $event })"
           />
         }
@@ -440,9 +446,13 @@ export class StoryEditorPage implements OnInit, OnDestroy {
   protected readonly canBuild = computed(
     () => this.publishing() && this.draft.state() !== 'conflict' && !this.unavailable()
   );
+  protected readonly paths = computed(() => {
+    const story = this.story();
+    return story ? (write(story).excerpts ?? []) : [];
+  });
   protected readonly todo = computed(() => {
     const story = this.story();
-    return story ? problems(story, new Set(this.files().keys())) : [];
+    return story ? problems(story, new Set(this.files().keys()), this.game()?.paid) : [];
   });
   protected readonly unfinished = computed(
     () => new Set(this.todo().map((problem) => problem.scene))
@@ -473,6 +483,21 @@ export class StoryEditorPage implements OnInit, OnDestroy {
       this.release.set(null);
     }
   );
+
+  protected readonly writing: WritingEditor = {
+    base: () => this.base,
+    draft: this.draft,
+    target: () => ({
+      kind: 'story',
+      scene: this.scene()!,
+      story: this.story()!,
+      files: new Set(this.files().keys()),
+    }),
+    prepare: () => this.changed.set(true),
+    install: (next) => {
+      if (next.kind === 'story') this.change(next.story);
+    },
+  };
 
   constructor() {
     trackUnsavedChanges(() => this.draft.unsaved());
@@ -782,7 +807,17 @@ export class StoryEditorPage implements OnInit, OnDestroy {
 
   protected deleteScene(): void {
     const at = this.position();
-    this.change({ scenes: remove(this.story()!.scenes, this.selected()) });
+    const story = this.story()!;
+    const removed = this.selected();
+    const scenes = remove(story.scenes, removed);
+    const target = scenes[Math.min(at, scenes.length - 1)].id;
+    const migrations = Object.fromEntries(
+      Object.entries(story.migrations ?? {}).map(([id, next]) => [
+        id,
+        next === removed ? target : next,
+      ])
+    );
+    this.change({ scenes, migrations: { ...migrations, [removed]: target } });
     this.deleting.set(false);
     this.go(this.story()!.scenes[Math.max(0, at - 1)].id);
   }
@@ -847,6 +882,7 @@ export class StoryEditorPage implements OnInit, OnDestroy {
   protected readonly make = async (): Promise<File> => {
     if (!this.canBuild() || !this.instance.publishes('story'))
       throw new StoryError('Version saving is unavailable.');
+    if (this.todo().length) throw new StoryError(this.todo()[0].text);
     const build = { story: this.story()!, files: this.files(), generation: this.generation };
     if (this.changed() && this.draft.tracksReleases) {
       const snapshot = await this.draft.flushAndSnapshot(this.selected());
@@ -854,7 +890,11 @@ export class StoryEditorPage implements OnInit, OnDestroy {
         throw new StoryError('Save or reconcile the draft before saving a version.');
     }
     const story = JSON.parse(this.packed(build.story)) as Story;
-    const file = await makeBuild({ story, files: build.files }, await this.tools());
+    const file = await makeBuild(
+      { story, files: build.files },
+      await this.tools(),
+      this.game()?.paid
+    );
     if (build.generation !== this.generation || !this.canBuild())
       throw new StoryError('Reopen this story before saving.');
     this.builds.set(file, build);

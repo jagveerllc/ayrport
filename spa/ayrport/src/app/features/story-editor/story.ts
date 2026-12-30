@@ -65,6 +65,7 @@ export interface EditedScene extends Omit<Scene, 'text' | 'captions' | 'next' | 
 }
 
 export interface EditedExcerpt extends Omit<Excerpt, 'scenes' | 'durationSeconds'> {
+  approved?: string[];
   first: string;
   last: string;
 }
@@ -119,6 +120,33 @@ const split = (text: string, by: RegExp): string[] =>
     .map((part) => part.trim())
     .filter(Boolean);
 
+/** Exact matches carry their bookmark across a move. For a split, keep the old ID on
+ * the first fragment. Never assign an unrelated paragraph a former bookmark by position. */
+export function revisedScene(scene: EditedScene, text: string): EditedScene {
+  const before = split(scene.text, /\n\s*\n/);
+  const after = split(text, /\n\s*\n/);
+  const ids = before.map((_, i) => scene.paragraphIds?.[i] ?? 'p-' + (i + 1));
+  const used = new Set<number>();
+  const matches = after.map((line) => {
+    const at = before.findIndex((old, i) => old === line && !used.has(i));
+    if (at >= 0) used.add(at);
+    return at;
+  });
+  const rest = before.map((_, i) => i).filter((i) => !used.has(i));
+  const order = matches.map((at) => (at >= 0 ? at : (rest.shift() ?? -1)));
+  const paragraphIds = order.map((at) => ids[at] ?? newId('p'));
+  const followsText =
+    !scene.audio &&
+    !scene.paragraphCueSeconds &&
+    scene.durationSeconds === readingSeconds(scene.text);
+  return {
+    ...scene,
+    text,
+    paragraphIds,
+    ...(followsText ? { durationSeconds: readingSeconds(text) } : {}),
+  };
+}
+
 /** How long autoplay shows a scene with this text: three words a second, and time for the picture. */
 export function readingSeconds(text: string): number {
   let words = 0;
@@ -128,22 +156,50 @@ export function readingSeconds(text: string): number {
 }
 
 export function edit(story: Story): EditedStory {
-  const { start: _, scenes, excerpts = [], ...kept } = story;
+  const { start, scenes, excerpts = [], ...kept } = story;
+  if (!scenes.some((scene) => scene.id === start))
+    throw new StoryError('The starting scene is missing.');
+  // Move the starting scene to the front, keeping all explicit links intact.
+  const ordered = [
+    ...scenes.filter((scene) => scene.id === start),
+    ...scenes.filter((scene) => scene.id !== start),
+  ];
   return {
     ...kept,
-    scenes: scenes.map(({ next, choices = [], captions = [], ...scene }, i) => ({
+    scenes: ordered.map(({ next, choices = [], captions = [], ...scene }, i) => ({
       ...scene,
       text: scene.text.join('\n\n'),
       captions: captions.join('\n'),
       choices,
-      next: !next ? END : next === scenes[i + 1]?.id ? FOLLOWING : next,
+      next: !next ? END : next === ordered[i + 1]?.id ? FOLLOWING : next,
     })),
     excerpts: excerpts.map(({ scenes: path, durationSeconds: _, ...excerpt }) => ({
       ...excerpt,
+      approved: publicParts(path, scenes),
       first: path[0],
       last: path[path.length - 1],
     })),
   };
+}
+
+export function publicParts(
+  ids: string[],
+  scenes: Pick<Scene, 'id' | 'image' | 'audio'>[]
+): string[] {
+  const byId = new Map(scenes.map((scene) => [scene.id, scene]));
+  return ids.map((id) => JSON.stringify([id, byId.get(id)?.image, byId.get(id)?.audio]));
+}
+
+export function approvedPath(
+  excerpt: EditedExcerpt,
+  ids: string[],
+  scenes: EditedScene[]
+): boolean {
+  return (
+    !!ids.length &&
+    excerpt.approved?.length === ids.length &&
+    publicParts(ids, scenes).every((part, index) => excerpt.approved![index] === part)
+  );
 }
 
 /** The story as its `story.json` has it. Only one without `problems` can be read. */
@@ -182,7 +238,7 @@ export function write(edited: EditedStory): Story {
     scenes,
     ...(excerpts.length
       ? {
-          excerpts: excerpts.map(({ first, last, ...excerpt }) => {
+          excerpts: excerpts.map(({ first, last, approved: _, ...excerpt }) => {
             const path = direct(byId, first, last);
             const end = byId.get(last);
             return {
@@ -217,9 +273,13 @@ const leadsTo = (scene: Scene): string[] =>
  * What to change before the story can be read. The rules are `validate()` in `sdk/stories/story.py`;
  * `test/fixtures/story-package.json` has the cases both must agree on.
  */
-export function problems(edited: EditedStory, files: ReadonlySet<string>): Problem[] {
+export function problems(edited: EditedStory, files: ReadonlySet<string>, paid = false): Problem[] {
+  if (!edited.scenes.length || edited.scenes.length > 1000)
+    return [{ text: 'Use between one and 1,000 scenes.' }];
   const story = write(edited);
   const scenes = new Map(story.scenes.map((scene) => [scene.id, scene]));
+  if (scenes.size !== story.scenes.length || !scenes.has(story.start))
+    return [{ text: 'Check the starting scene and duplicate scene IDs.' }];
   const name = (id: string): string => {
     const at = story.scenes.findIndex((scene) => scene.id === id);
     return story.scenes[at]?.title ? `“${story.scenes[at].title}”` : `Scene ${at + 1}`;
@@ -233,10 +293,21 @@ export function problems(edited: EditedStory, files: ReadonlySet<string>): Probl
   for (const asset of story.assets ?? [])
     if (!files.has(asset)) found.push({ text: `The file ${asset} is missing.` });
 
+  const choiceIds = new Set<string>();
   for (const scene of story.scenes) {
     const add = (text: string) =>
       found.push({ scene: scene.id, text: `${name(scene.id)}: ${text}` });
     if (!scene.title) add('give it a title.');
+    else if (scene.title.length > 100 || /[\n\r]/.test(scene.title))
+      add('use a title of up to 100 characters on one line.');
+    if (
+      scene.description.length > MAX_PARAGRAPH ||
+      (scene.captions?.length ?? 0) > 50 ||
+      scene.captions?.some((line) => line.length > MAX_PARAGRAPH)
+    )
+      add('check the picture description and sound captions.');
+    if (scene.paragraphIds && new Set(scene.paragraphIds).size !== scene.text.length)
+      add('give each paragraph a unique ID.');
     if (!scene.text.length) add('write its text.');
     else if (scene.text.length > 50 || scene.text.some((line) => line.length > MAX_PARAGRAPH))
       add('use up to 50 paragraphs of up to 4,000 characters.');
@@ -249,6 +320,10 @@ export function problems(edited: EditedStory, files: ReadonlySet<string>): Probl
     if (scene.choices && (scene.choices.length < 2 || scene.choices.length > 8))
       add('offer between two and eight choices.');
     for (const choice of scene.choices ?? []) {
+      if (choiceIds.has(choice.id)) add('give each choice a unique ID.');
+      choiceIds.add(choice.id);
+      if (choice.label.length > 100 || /[\r\n]/.test(choice.label))
+        add('keep choices to one line of up to 100 characters.');
       if (!choice.label) add('say what each choice is.');
       if (!scenes.has(choice.next))
         add(`choose where ${choice.label ? `“${choice.label}”` : 'each choice'} leads.`);
@@ -261,7 +336,9 @@ export function problems(edited: EditedStory, files: ReadonlySet<string>): Probl
       );
   }
 
-  const reached = new Set(story.scenes.flatMap(leadsTo));
+  const reached = new Set([story.start]);
+  for (const id of reached)
+    for (const target of leadsTo(scenes.get(id)!)) if (scenes.has(target)) reached.add(target);
   for (const scene of story.scenes.slice(1))
     if (!reached.has(scene.id))
       found.push({
@@ -275,9 +352,15 @@ export function problems(edited: EditedStory, files: ReadonlySet<string>): Probl
       text: `${circle.map(name).join(' → ')} → ${name(circle[0])}: a story only moves forward. Let one of these lead somewhere else.`,
     });
 
-  for (const excerpt of story.excerpts ?? []) {
+  if (paid && !story.excerpts?.length)
+    found.push({ text: 'Add and approve a free excerpt before saving a paid story.' });
+  if (paid && new Set(story.excerpts?.flatMap((part) => part.scenes)).size >= story.scenes.length)
+    found.push({ text: 'Leave at least one scene outside your free excerpts for buyers.' });
+  for (const [index, excerpt] of (story.excerpts ?? []).entries()) {
     const add = (text: string) =>
       found.push({ text: `Excerpt ${excerpt.title ? `“${excerpt.title}”` : ''}: ${text}` });
+    if (paid && !approvedPath(edited.excerpts[index], excerpt.scenes, edited.scenes))
+      add('review and approve its scenes for free readers.');
     if (!excerpt.title || excerpt.title.length > 80) add('give it a title of up to 80 characters.');
     if (!excerpt.scenes.length) add('its scenes have to follow each other without a choice.');
     else if (
@@ -364,7 +447,7 @@ export function isStory(value: unknown): value is Story {
     !!item && keys.every((key) => typeof (item as Record<string, unknown>)[key] === 'string');
   return (
     story?.formatVersion === 1 &&
-    texts(story, 'id', 'title', 'language') &&
+    texts(story, 'id', 'title', 'language', 'start') &&
     Array.isArray(story.scenes) &&
     story.scenes.length > 0 &&
     story.scenes.every(
@@ -375,6 +458,7 @@ export function isStory(value: unknown): value is Story {
           (Array.isArray(scene.choices) &&
             scene.choices.every((choice) => texts(choice, 'id', 'label', 'next'))))
     ) &&
+    story.scenes.some((scene) => scene.id === story.start) &&
     new Set(story.scenes.map((scene) => scene.id)).size === story.scenes.length &&
     (story.excerpts === undefined ||
       (Array.isArray(story.excerpts) &&

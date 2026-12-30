@@ -1,14 +1,24 @@
-import { Component, Injector, afterNextRender, inject, input, signal } from '@angular/core';
+import {
+  Component,
+  Injector,
+  afterNextRender,
+  inject,
+  input,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '@jagveerllc/platform/auth';
 import { Dialog } from '@jagveerllc/platform/ui';
 import { Instance } from '@/core/instance';
+import { StudioWriting } from './studio-writing';
+import type { WritingEditor } from './writing';
 import { StudioStart } from './studio-start';
 
 /** Inspect a passage without saving, navigating or changing the editor's selection. */
 @Component({
   selector: 'app-studio-inspector',
-  imports: [Dialog, RouterLink],
+  imports: [Dialog, RouterLink, StudioWriting],
   template: `
     @if (brief) {
       <details open class="box mb-3 p-3">
@@ -20,11 +30,11 @@ import { StudioStart } from './studio-start';
       <button type="button" class="btn btn-secondary min-h-11" (click)="field().focus()">
         Edit
       </button>
-      @if (connectors) {
+      @if (connectors || editor()) {
         <button
           type="button"
           class="btn btn-secondary min-h-11"
-          aria-haspopup="dialog"
+          [attr.aria-haspopup]="editor() ? null : 'dialog'"
           (click)="show('Ask')"
         >
           Ask
@@ -39,7 +49,25 @@ import { StudioStart } from './studio-start';
         Preview
       </button>
     </div>
-    @if (panel(); as view) {
+    @if (opened() && editor(); as writing) {
+      <app-studio-writing
+        [hidden]="panel() !== 'Ask'"
+        [idea]="brief"
+        [field]="field()"
+        [editor]="writing"
+        (closed)="back()"
+      />
+      @if (connectors && panel() === 'Ask') {
+        <a
+          routerLink="/connect"
+          target="_blank"
+          rel="noopener"
+          class="link mt-3 inline-block text-sm"
+          >Connect an assistant in another tab</a
+        >
+      }
+    }
+    @if ((panel() !== 'Ask' || !editor()) && panel(); as view) {
       <app-dialog [heading]="view + ' · ' + label()" [detail]="summary" (closed)="back()">
         <div class="dialog-body min-h-0 overscroll-contain">
           @if (view === 'Preview') {
@@ -69,10 +97,13 @@ import { StudioStart } from './studio-start';
   `,
 })
 export class StudioInspector {
+  readonly editor = input<WritingEditor>();
   readonly field = input.required<HTMLTextAreaElement>();
   readonly label = input.required<string>();
   protected readonly connectors = inject(Instance).has('connectors');
   private readonly injector = inject(Injector);
+  protected readonly opened = signal(false);
+  private readonly writing = viewChild(StudioWriting);
   protected readonly panel = signal<'Preview' | 'Ask' | null>(null);
   protected readonly brief: string;
   protected passage = '';
@@ -106,6 +137,10 @@ export class StudioInspector {
     this.selection = { start, end, direction, scroll };
     this.passage = start === end ? value : value.slice(start, end);
     this.summary = start === end ? 'All text' : 'Selected text';
+    if (view === 'Ask') {
+      this.opened.set(true);
+      this.writing()?.resume();
+    }
     this.panel.set(view);
   }
 

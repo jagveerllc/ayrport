@@ -1,0 +1,278 @@
+<section aria-label="Writing assistance" class="box mt-3 grid min-w-0 gap-3 p-4 text-sm">
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <h3 class="font-semibold">Writing assistance</h3>
+    <button
+      type="button"
+      class="btn btn-ghost min-h-11"
+      [disabled]="!!step()"
+      (click)="closed.emit()"
+    >
+      Back to editing
+    </button>
+  </div>
+  @if (offers(); as service) {
+    @if (service.enabled && service.provider && actions().length) {
+      @if (review(); as comparison) {
+        <h4 class="font-medium">Private comparison · {{ tasks[action()] }}</h4>
+        @let original = comparison.before;
+        @if (action() === 'critique') {
+          <p class="whitespace-pre-wrap wrap-anywhere" dir="auto">{{ result() }}</p>
+        } @else {
+          <div class="grid min-w-0 gap-3 sm:grid-cols-2">
+            <div class="min-w-0">
+              <p class="mb-2 font-medium">Before</p>
+              @if (original.kind === 'story') {
+                <strong dir="auto">{{ original.scene.title }}</strong>
+                <p class="whitespace-pre-wrap wrap-anywhere" dir="auto">
+                  {{ original.scene.text || 'Empty scene' }}
+                </p>
+              } @else if (action() === 'draft' || action() === 'excerpt') {
+                <p class="whitespace-pre-wrap wrap-anywhere" [dir]="field().dir || 'auto'">
+                  {{ (action() === 'draft' ? original.text : original.excerpt) || 'Empty' }}
+                </p>
+              } @else {
+                <p
+                  class="max-h-80 overflow-auto whitespace-pre-wrap wrap-anywhere"
+                  [dir]="field().dir || 'auto'"
+                >
+                  {{ original.text.slice(0, comparison.range.start)
+                  }}<mark>{{
+                    original.text.slice(comparison.range.start, comparison.range.end)
+                  }}</mark
+                  >{{ original.text.slice(comparison.range.end) }}
+                </p>
+              }
+            </div>
+            @if (action() === 'outline') {
+              <div>
+                <p class="font-medium">New branches</p>
+                <p class="mt-2 text-fg-2">
+                  Both choices and their endings are saved together. Other paths stay in place.
+                </p>
+                @if (original.kind === 'story' && original.scene.text) {
+                  <label class="mt-2 flex min-h-11 items-center gap-2"
+                    ><input
+                      type="checkbox"
+                      [checked]="locked()"
+                      (change)="locked.set($any($event.target).checked)"
+                    />
+                    Keep this scene’s title and text</label
+                  >
+                }
+              </div>
+            } @else {
+              <label class="font-medium"
+                >Suggested · edit before applying
+                <textarea
+                  class="textarea mt-2 w-full font-normal"
+                  rows="8"
+                  [dir]="field().dir || 'auto'"
+                  [value]="result()"
+                  (input)="result.set($any($event.target).value)"
+                ></textarea>
+              </label>
+            }
+          </div>
+          @if (action() === 'outline') {
+            @for (scene of scenes(); track scene.id; let i = $index) {
+              @if (i || !locked()) {
+                <div class="grid gap-2 rounded-md bg-surface-2 p-3">
+                  @if (i) {
+                    @for (choice of scenes()[0].choices; track $index; let j = $index) {
+                      @if (choice.next === scene.id) {
+                        <label
+                          >Choice {{ j + 1
+                          }}<input
+                            class="input mt-1"
+                            maxlength="100"
+                            [value]="choice.label"
+                            (input)="label(j, $any($event.target).value)"
+                        /></label>
+                      }
+                    }
+                  }
+                  <label
+                    >{{ i ? 'Ending' : 'Opening scene' }} title<input
+                      class="input mt-1"
+                      maxlength="100"
+                      [value]="scene.title"
+                      (input)="editScene(i, { title: $any($event.target).value })"
+                  /></label>
+                  <label
+                    >Text<textarea
+                      class="textarea mt-1"
+                      rows="3"
+                      dir="auto"
+                      [value]="scene.text.join('\n\n')"
+                      (input)="editScene(i, { text: [$any($event.target).value] })"
+                    ></textarea>
+                  </label>
+                </div>
+              }
+            }
+          }
+          @if (
+            original.kind === 'story' &&
+            (original.scene.paragraphCueSeconds ||
+              original.scene.variants ||
+              original.scene.audio ||
+              original.scene.captions ||
+              original.scene.chapterId ||
+              original.story.excerpts.length)
+          ) {
+            <p class="text-warning-fg">
+              Check paragraph bookmarks, timing, captions, variants, chapter references and excerpts
+              after changing this text.
+            </p>
+          }
+          @if (original.kind === 'poem' && original.excerpt && action() !== 'excerpt') {
+            <label class="flex min-h-11 items-center gap-2"
+              ><input
+                type="checkbox"
+                [checked]="clearExcerpt()"
+                (change)="clearExcerpt.set($any($event.target).checked)"
+              />
+              Also clear the current excerpt</label
+            >
+          }
+          <p class="text-fg-2">Apply saves to the shared draft. Readers keep the live version.</p>
+        }
+        @for (warning of comparison.reply.warnings; track $index) {
+          <p class="text-warning-fg">{{ warning }}</p>
+        }
+        @if (invalid()) {
+          <p class="text-danger-fg" role="alert">{{ invalid() }}</p>
+        }
+        <div class="flex flex-wrap gap-2">
+          @if (action() !== 'critique') {
+            <button
+              class="btn btn-primary min-h-11"
+              type="button"
+              [disabled]="!!invalid() || !!step()"
+              (click)="apply()"
+            >
+              Apply changes
+            </button>
+          }
+          <button
+            type="button"
+            class="btn btn-secondary min-h-11"
+            [disabled]="!!step()"
+            (click)="again()"
+          >
+            Discard
+          </button>
+          @if (result()) {
+            <button
+              type="button"
+              class="btn btn-ghost min-h-11"
+              [disabled]="!!step()"
+              (click)="again(true)"
+            >
+              Follow up
+            </button>
+          }
+        </div>
+      } @else {
+        <fieldset class="grid min-w-0 gap-3" [disabled]="!!step()">
+          <p class="text-fg-2">{{ service.provider }} · {{ service.disclosure }}</p>
+          <label
+            >Task<select
+              class="select mt-1"
+              [value]="action()"
+              (change)="action.set($any($event.target).value)"
+            >
+              @for (option of actions(); track option) {
+                <option [value]="option" [selected]="action() === option">
+                  {{ tasks[option] }}
+                </option>
+              }
+            </select></label
+          >
+          <label
+            >Brief for {{ service.provider }}
+            <textarea
+              class="textarea mt-1"
+              rows="3"
+              dir="auto"
+              autocomplete="off"
+              maxlength="2000"
+              [value]="brief()"
+              (input)="brief.set($any($event.target).value)"
+              placeholder="Describe the mood or change you want"
+            ></textarea>
+          </label>
+          @if (previous()) {
+            <label class="flex min-h-11 items-center gap-2"
+              ><input
+                type="checkbox"
+                [checked]="includePrevious()"
+                (change)="includePrevious.set($any($event.target).checked)"
+              />
+              Include this previous suggestion</label
+            >
+            <p class="max-h-32 overflow-auto whitespace-pre-wrap wrap-anywhere" dir="auto">
+              {{ previous() }}
+            </p>
+          }
+          @if (!first()) {
+            @if (target().kind === 'poem') {
+              <div class="flex flex-wrap gap-2">
+                <button type="button" class="btn btn-secondary min-h-11" (click)="select()">
+                  Use current selection
+                </button>
+                <button type="button" class="btn btn-ghost min-h-11" (click)="select(true)">
+                  Use whole poem
+                </button>
+              </div>
+            }
+            <p>Text sent with the brief</p>
+            <p
+              class="max-h-44 overflow-auto rounded-md bg-surface-2 p-3 whitespace-pre-wrap wrap-anywhere"
+              [dir]="field().dir || 'auto'"
+            >
+              {{ sending() || 'No passage selected' }}
+            </p>
+          } @else {
+            <p>Only the brief goes to the provider.</p>
+          }
+          <p class="text-fg-2">
+            Remove sensitive details before sending. This saves your current work to the shared
+            draft. Suggestions stay private until applied.
+          </p>
+          @if (issue()) {
+            <p class="text-fg-2">{{ issue() }}</p>
+          }
+          <div class="flex flex-wrap gap-2">
+            <button
+              class="btn btn-primary min-h-11"
+              type="button"
+              [disabled]="!!issue()"
+              (click)="ask()"
+            >
+              {{ problem() ? 'Try again' : 'Send request' }}
+            </button>
+            @if (undo()) {
+              <button type="button" class="btn btn-secondary min-h-11" (click)="revert()">
+                Undo suggestion
+              </button>
+            }
+          </div>
+        </fieldset>
+      }
+    } @else {
+      <p>Writing assistance is off here. You can keep editing by hand.</p>
+    }
+  } @else if (!step()) {
+    <button type="button" class="btn btn-secondary min-h-11" (click)="load()">Check again</button>
+  }
+  @if (step() === 'Waiting for a suggestion…' || step() === 'Saving the shared draft…') {
+    <button type="button" class="btn btn-secondary min-h-11" (click)="cancel()">
+      Cancel request
+    </button>
+  }
+  <p role="status" class="empty:hidden">{{ step() || status() }}</p>
+  @if (problem()) {
+    <p class="text-danger-fg" role="alert">{{ problem() }}</p>
+  }
+</section>

@@ -36,7 +36,12 @@
           placeholder="Paste or write your poem"
         ></textarea>
       </label>
-      <app-studio-inspector [field]="poemText" label="Poem" />
+      @if (ready()) {
+        <app-studio-inspector [field]="poemText" label="Poem" [editor]="writing" />
+      }
+      @if (edition().text && issue()) {
+        <p class="text-sm text-danger-fg" role="alert">{{ issue() }}</p>
+      }
       <p id="poem-help" class="-mt-4 text-xs text-fg-3">
         Up to 64 KiB of plain text. Line breaks and indentation stay as they are.
       </p>
@@ -53,6 +58,13 @@
           placeholder="Paste a passage exactly as it stands above"
         ></textarea>
       </label>
+      <button
+        type="button"
+        class="btn btn-secondary min-h-11 justify-self-start"
+        (click)="useExcerpt(poemText)"
+      >
+        Use selected lines as excerpt
+      </button>
       <p id="excerpt-help" class="-mt-4 text-xs text-fg-3">
         Explore shows it instead of the first lines.
       </p>
