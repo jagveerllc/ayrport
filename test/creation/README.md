@@ -8,7 +8,8 @@ physical-device columns open until someone actually performs the trials.
 ## Starting material
 
 Run `node --test test/creation/starters.test.mjs`. The [inventory](starters.json) pins all six original SDK story
-folders, including their SVG art, the [Lantern starter and replay](../../sdk/lantern/) and the example web game's source. The [repository notice](../../NOTICE)
+folders, including their SVG art, the [Lantern](../../sdk/lantern/) and [Ember](../../sdk/ember/)
+starters and winning replays, and the example web game's source. The [repository notice](../../NOTICE)
 covers those directories. Retain the Apache license, original SDK notice, attribution and a record of changes
 when redistributing them. Preserve both OFL texts beside any packaged reader fonts. Review a changed component
 before bumping its revision and digest. This inventory only covers the listed source directories. The test
@@ -24,9 +25,10 @@ prototypes and production site branding are excluded from the starter set.
 
 ## Run the trial
 
-The current title-first form requires a name before showing the editor. New story examples appear after
-creation. Games require an external build. A saved draft is shared among workspace editors, while an MCP save
-creates a separate release. Measure the first blocked step in each path before comparing the prototypes.
+At the [baseline revision](compatibility.md), the form required a name before showing the editor,
+story examples appeared after creation and games required an external build. Compare that workflow
+with the current starter previews and native kits. A saved draft is shared among workspace editors.
+An MCP save creates a separate release. Record the first blocked step in each workflow.
 
 1. Use synthetic materials and reset the workspace between attempts. Give the same goal to eight first-time
    participants per priority workflow. Alternate which interface each tries first. Include narrow screens and

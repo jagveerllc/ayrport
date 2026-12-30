@@ -47,6 +47,12 @@
       "revision": 1,
       "license": "Apache-2.0",
       "sha256": "21c34368002918956e38655a3691336abd98e0357e9dd520cc0daa500f266b87"
+    },
+    {
+      "path": "sdk/ember",
+      "revision": 1,
+      "license": "Apache-2.0",
+      "sha256": "de6576493a57fc7bcf2dfcf9552e16b8ae3d62e9f312a7f37690704909a925e3"
     }
   ],
   "notices": [

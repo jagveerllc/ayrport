@@ -33,7 +33,9 @@ test('bundled starter content and license notices match the reviewed inventory',
   assert.deepEqual(readdirSync(join(root, folder)).sort(), manifest.starters
     .filter(s => s.path.startsWith(folder + '/')).map(s => s.path.slice(folder.length + 1)).sort());
   assert.equal(manifest.starters.filter(s => s.path === 'examples/web-game').length, 1);
-  assert.equal(manifest.starters.filter(s => s.path === 'sdk/lantern').length, 1);
+  for (const kit of ['lantern', 'ember']) {
+    assert.equal(manifest.starters.filter(s => s.path === 'sdk/' + kit).length, 1, kit);
+  }
   for (const item of manifest.starters) {
     assert.equal(item.license, 'Apache-2.0');
     assert.ok(item.revision > 0);
