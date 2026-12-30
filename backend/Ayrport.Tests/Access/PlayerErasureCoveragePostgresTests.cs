@@ -61,6 +61,7 @@ public sealed class PlayerErasureCoveragePostgresTests
     /// <summary>Columns whose names look like a person's but hold something else.</summary>
     private static readonly Dictionary<string, string> NotAPerson = new(StringComparer.Ordinal)
     {
+        ["WorkspaceAssets.Name"] = "a workspace asset label, removed with its workspace",
         ["AgentKeys.Name"] = "the user-supplied API key label",
         ["GameMediaRenditions.Name"] = "a rendition's size",
         ["Profiles.Name"] = "a copy of a public profile in Accounts, which goes when Accounts deletes the profile"
