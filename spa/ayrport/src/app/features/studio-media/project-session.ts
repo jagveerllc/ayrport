@@ -45,6 +45,7 @@ export abstract class ProjectSession implements OnDestroy {
   protected readonly replace = signal<SelectedAsset | null>(null);
   protected readonly dirty = signal(false);
   protected readonly revision = signal(0);
+  private readonly snapshots = new WeakMap<File, number>();
   protected readonly parent = signal<Asset | undefined>(undefined);
   private readonly origins = signal(new Map<string, Asset>());
   private readonly legacy = signal<{ images: Set<string>; assets: Asset[] } | undefined>(undefined);
@@ -67,7 +68,9 @@ export abstract class ProjectSession implements OnDestroy {
         const pinned = this.origins().get(id);
         if (pinned) sources.set(id, pinned.id);
       }
-      return this.editor().projectFile(sources);
+      const file = this.editor().projectFile(sources);
+      this.snapshots.set(file, this.revision());
+      return file;
     },
     dependencies: this.dependencies().map((asset) => asset.id),
     previous: this.parent(),
@@ -108,7 +111,9 @@ export abstract class ProjectSession implements OnDestroy {
     this.legacy.set(undefined);
     this.replace.set(null);
   }
-  protected save({ asset }: SelectedAsset) {
+  protected save({ asset, file }: SelectedAsset) {
+    // A local import may settle while the earlier snapshot is uploading.
+    if (this.snapshots.get(file) !== this.revision()) return;
     this.parent.set(asset);
     this.dirty.set(false);
   }

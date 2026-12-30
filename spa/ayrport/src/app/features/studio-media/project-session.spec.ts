@@ -80,6 +80,18 @@ describe('Private project references', () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
+  it('keeps later edits dirty when an earlier project save finishes', async () => {
+    const { studio, project, file } = await setup(ArtStudio);
+    const snapshot = studio['project']().build();
+    await studio['editor']().addImage(file);
+    studio['save']({ asset: project, file: snapshot });
+    expect(studio['dirty']()).toBe(true);
+    expect(studio['project']().previous).toBeUndefined();
+    studio['save']({ asset: project, file: studio['project']().build() });
+    expect(studio['dirty']()).toBe(false);
+    expect(studio['project']().previous).toBe(project);
+  });
+
   it('preserves exact recording versions through reopening, clip deletion, undo and saving', async () => {
     const { studio, first, second, file, project } = await setup(SoundStudio);
     const editor = studio['editor']();
