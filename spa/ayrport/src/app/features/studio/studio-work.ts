@@ -168,6 +168,7 @@ export class StudioWorkComponent implements OnDestroy {
     () => this.open.set(null)
   );
   protected readonly writing: WritingEditor = {
+    releaseId: () => this.open(),
     base: () => this.base(),
     draft: this.draft,
     target: () => ({

@@ -13,6 +13,7 @@ test('a phone creator can preview a starter before spending a slot, edit it and 
     stateToken: 'first', metadataRevision: 1, liveMetadataRevision: 1, contentNotes: '', tags: [],
   };
   let creates = 0;
+  let sent = 0;
   let draft: { content: unknown; revision: string; releaseId: null } | null = null;
   const responses: Record<string, unknown> = {
     '/api/config': config({ kinds: ['poem'] }),
@@ -30,6 +31,16 @@ test('a phone creator can preview a starter before spending a slot, edit it and 
       expect(request.headers()['idempotency-key']).toBeTruthy();
       draft = { content: request.postDataJSON().initialDraft, releaseId: null, revision: 'starter' };
       return route.fulfill({ status: 201, json: item });
+    }
+    if (path === api + '/draft/suggestions') {
+      if (request.method() === 'GET') {
+        return route.fulfill({ json: { enabled: true, actions: ['rewrite'], provider: 'Test', notice: 'pilot', disclosure: 'Local fixture only' } });
+      }
+      sent++;
+      expect(request.postDataJSON().notice).toBe('pilot');
+      const { requestId, action, start, end } = request.postDataJSON();
+      expect({ action, start, end }).toEqual({ action: 'rewrite', start: 0, end: 10 });
+      return route.fulfill({ json: { requestId, action, text: 'Calm water', warnings: [] } });
     }
     if (path === api + '/draft') {
       if (request.method() === 'PUT') {
@@ -59,5 +70,22 @@ test('a phone creator can preview a starter before spending a slot, edit it and 
   await page.reload();
   await expect(text).toHaveValue('First line\n    second line');
   expect(creates).toBe(1);
+  await text.evaluate((field: HTMLTextAreaElement) => field.setSelectionRange(0, 10));
+  await page.getByRole('button', { name: 'Ask', exact: true }).click();
+  await expect(page.getByText('Local fixture only', { exact: false })).toBeVisible();
+  await page.getByPlaceholder('Describe the mood or change you want').fill('Give it a quiet rhythm');
+  expect(sent).toBe(0);
+  await page.getByRole('button', { name: 'Send request' }).click();
+  const apply = page.getByRole('button', { name: 'Apply changes' });
+  await expect(apply).toBeEnabled();
+  expect(sent).toBe(1);
+  await expect(text).toHaveValue('First line\n    second line');
+  await apply.click();
+  await expect(text).toHaveValue('Calm water\n    second line');
+  await page.getByRole('button', { name: 'Undo suggestion' }).click();
+  await expect(text).toHaveValue('First line\n    second line');
+  await page.reload();
+  await expect(text).toHaveValue('First line\n    second line');
+  expect(sent).toBe(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });

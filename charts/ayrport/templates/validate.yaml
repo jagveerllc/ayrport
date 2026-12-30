@@ -15,6 +15,11 @@
 {{- fail "config.administration.existingSecret must name a Secret with administration-signing-key" }}
 {{- end }}
 {{- $s := $c.suggestions }}
+{{- range $key, $_ := $s.ai }}
+{{- if not (has $key (list "provider" "model" "baseUrl" "location" "projectId" "thinkingLevel")) }}
+{{- fail "unsupported config.suggestions.ai setting. Use config.suggestions.existingSecret for credentials" }}
+{{- end }}
+{{- end }}
 {{- if $s.enabled }}
 {{- if or (not $s.workspaces) (not $s.actions) (not (trim $s.disclosure)) (not (trim $s.ai.model)) (eq $s.ai.provider "none") }}
 {{- fail "config.suggestions.enabled needs workspaces, actions, disclosure, ai.provider and ai.model" }}

@@ -11,7 +11,7 @@ namespace Ayrport.Api.Storage;
 internal sealed class AccountEraser(IPlayerDataEraser player) : IAccountEraser
 {
     public Task EraseAsync(string sub, CancellationToken ct) =>
-        player.EraseAsync(new PlayerDataScope(sub, VerifiedEmail: null), ct);
+        player.EraseAsync(new PlayerDataScope(sub, VerifiedEmail: null, AccountDeleted: true), ct);
 }
 
 /// <summary>

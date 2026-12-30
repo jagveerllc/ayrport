@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Security.Cryptography;
+using System.Text.Json;
 using Ayrport.Api.Auth;
 using Ayrport.Api.Endpoints;
 using Ayrport.Api.Startup;
@@ -26,9 +28,9 @@ internal sealed class SuggestionOptions
     public ProviderLimit Person { get; init; } = new();
 }
 
-internal sealed record Capability(bool Enabled, string? Provider, string? Disclosure, string[] Actions)
+internal sealed record Capability(bool Enabled, string? Provider, string? Disclosure, string[] Actions, string? Notice)
 {
-    public static readonly Capability Off = new(false, null, null, []);
+    public static readonly Capability Off = new(false, null, null, [], null);
 }
 
 internal sealed class SuggestionEndpoints(DraftAccess access, IDraftStore drafts, FoundingCatalogOptions founding,
@@ -70,7 +72,12 @@ internal sealed class SuggestionEndpoints(DraftAccess access, IDraftStore drafts
             !founding.Allows(actor, workspace) || !WebSettings.Read(http.RequestServices).Catalog.Publishable.Contains(game.Kind) ||
             await db.Set<Profile>().AnyAsync(p => p.Id == workspace && p.Hidden, ct)) return Capability.Off;
         var allowed = WritingTask.Actions(game.Kind).Intersect(options.Actions).ToArray();
-        return allowed.Length == 0 ? Capability.Off : new(true, ai.Provider.ToString(), options.Disclosure, allowed);
+        // An older tab (or replica) must never silently approve a different recipient.
+        var notice = Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            ai.Provider, ai.Model, ai.ProjectId, ai.Location, ai.BaseUrl, options.Disclosure
+        })));
+        return allowed.Length == 0 ? Capability.Off : new(true, ai.Provider.ToString(), options.Disclosure, allowed, notice);
     }
 
     private static IResult Conflict() => ApiProblems.Problem(409, "draft-conflict",
@@ -87,6 +94,8 @@ internal sealed class SuggestionEndpoints(DraftAccess access, IDraftStore drafts
     {
         if (request.Kind is null || await CheckAsync(http, workspace, gameId, request.Kind, ct) is not { } capability ||
             !capability.Actions.Contains(request.Action)) return ApiProblems.NotFound();
+        if (request.Notice != capability.Notice)
+            return ApiProblems.Problem(409, "suggestion-notice", "Reload to review the current provider and disclosure.");
         if (!long.TryParse(request.ReleaseRevision, NumberStyles.None, CultureInfo.InvariantCulture, out var revision))
             return ApiProblems.Invalid("Send the current release counter.");
         var snapshot = await drafts.FindAsync(gameId, ct);
@@ -125,7 +134,7 @@ internal sealed class SuggestionEndpoints(DraftAccess access, IDraftStore drafts
         var request = task.Input;
         async Task<bool> CurrentAsync(CancellationToken token) =>
             await CheckAsync(http, workspace, gameId, request.Kind, token) is { } allowed &&
-            allowed.Actions.Contains(request.Action) &&
+            allowed.Notice == request.Notice && allowed.Actions.Contains(request.Action) &&
             (await drafts.StateAsync(gameId, token)).Matches(request.Revision, revision);
 
         static long? Known(AiUsage? usage) => usage is { Input: > 0, Output: > 0 } &&

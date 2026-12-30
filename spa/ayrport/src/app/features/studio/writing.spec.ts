@@ -133,6 +133,7 @@ describe('Reviewing writing', () => {
       .flush({ ...read(), revision: 'd1' }, { headers: { 'X-Ayrport-Release-Revision': '3' } });
     await opening;
     const editor: WritingEditor = {
+      releaseId: () => null,
       base: () => base,
       draft,
       target: current,
@@ -151,7 +152,13 @@ describe('Reviewing writing', () => {
     const ask = path + '/suggestions';
     http
       .expectOne(ask)
-      .flush({ enabled: true, provider: 'Local', disclosure: 'Private', actions: ['rewrite'] });
+      .flush({
+        enabled: true,
+        provider: 'Local',
+        notice: 'pilot',
+        disclosure: 'Private',
+        actions: ['rewrite'],
+      });
     const button = (name: string) => {
       fixture.detectChanges();
       const el: HTMLElement = fixture.nativeElement;

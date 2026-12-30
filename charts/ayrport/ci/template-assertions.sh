@@ -45,6 +45,7 @@ expect_has "only API receives the pilot" "$(doc Deployment t-ayrport-backend <<<
   'name: Suggestions__Workspaces__0' 'name: Suggestions__Actions__0' 'name: Suggestions__Person__Tokens' \
   'name: Ai__Model' 'name: Ai__ApiKey' 'key: ai-api-key'
 expect_lacks "worker cannot infer" "$(doc Deployment t-ayrport-processing-worker <<<"$selection")" Suggestions__ Ai__ ai-api-key
+expect_refused "reject inline provider secrets" "unsupported config.suggestions.ai setting" --set config.suggestions.ai.apiKey=demo
 expect_refused "cannot shadow budget" "set it in config.suggestions" --set 'config.extraAppSettings.Suggestions:Person:Tokens=9000000'
 expect_refused "cannot forward key to worker" "set it in config" --set 'processingWorker.extraEnv[0].name=Ai__ApiKey' --set 'processingWorker.extraEnv[0].value=test'
 

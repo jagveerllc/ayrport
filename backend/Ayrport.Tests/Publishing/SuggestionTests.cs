@@ -1,7 +1,9 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Ayrport.Api.Storage;
 using Ayrport.Api.Suggestions;
+using Ayrport.Application.Players;
 using Ayrport.Domain.Access;
 using Ayrport.Infrastructure.Database;
 using Ayrport.Tests.Media;
@@ -66,6 +68,8 @@ public sealed class SuggestionTests
         var results = await Task.WhenAll(Reserve("one", "a", Guid.NewGuid()), Reserve("one", "b", Guid.NewGuid()));
         var admitted = Assert.Single(results.Where(r => r.Receipt != null));
         Assert.Single(results.Where(r => r.RetryAfter > 0));
+        await api.DbAsync(db => new PlayerDataEraser(db).EraseAsync(new PlayerDataScope("one", null)));
+        Assert.True((await Reserve("one", "b", Guid.NewGuid())).RetryAfter > 0);
         await api.DbAsync(db => new ProviderAdmission(db, NullLogger<ProviderAdmission>.Instance)
             .SettleAsync(admitted.Receipt!, 0, default));
         var key = Guid.NewGuid();
@@ -76,6 +80,10 @@ public sealed class SuggestionTests
             UPDATE "ProviderReservations" SET "Lease" = now() - interval '1 minute' WHERE "Receipt" = {next.Receipt}
             """));
         Assert.True((await Reserve("one", "a", Guid.NewGuid())).RetryAfter > 0);
+        await api.DbAsync(db => new AccountEraser(new PlayerDataEraser(db)).EraseAsync("one", default));
+        Assert.Equal(0L, await api.DbAsync(db => db.Database.SqlQuery<long>($"""
+            SELECT count("Person") AS "Value" FROM "ProviderReservations"
+            """).SingleAsync()));
     }
 
     private sealed class Fake : IAiClient
@@ -129,7 +137,10 @@ public sealed class SuggestionTests
         await using var host = server.WithWebHostBuilder(builder => builder.UseTestSubject(Owner)
             .ConfigureTestServices(services => services.AddSingleton<IAiClient>(fake)));
         using var client = host.CreateClient();
-        var body = new SuggestionRequest(Guid.NewGuid(), "story", "scene", "", revision, null, "1", "a");
+        var offer = await client.GetFromJsonAsync<Capability>(url);
+        Assert.NotEmpty(offer!.Notice!);
+        var body = new SuggestionRequest(Guid.NewGuid(), "story", "scene", "", revision, null, "1", "a", Notice: offer.Notice);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(url, body with { Notice = "old" })).StatusCode);
         using var issued = await api.SendAsync(HttpMethod.Post, "/api/workspaces/media/api-keys", Owner,
             JsonContent.Create(new NewApiKey("Studio", [AgentScopes.Read, AgentScopes.Write], null)));
         using var key = server.ClientFor((await issued.Content.ReadFromJsonAsync<MadeApiKey>())!);

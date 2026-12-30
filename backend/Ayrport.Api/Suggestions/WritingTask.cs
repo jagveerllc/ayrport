@@ -12,7 +12,7 @@ namespace Ayrport.Api.Suggestions;
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 internal sealed record SuggestionRequest(Guid RequestId, string Kind, string Action, string Brief,
     [property: JsonRequired] Guid? Revision, [property: JsonRequired] Guid? ReleaseId, string ReleaseRevision,
-    string? SceneId = null, int? Start = null, int? End = null);
+    string? SceneId = null, int? Start = null, int? End = null, string? Notice = null);
 
 internal sealed record Suggestion(Guid RequestId, string Action, string? Text, ProposedScene[]? Scenes, string[] Warnings);
 internal sealed record ProposedChoice(string Id, string Label, string Next);

@@ -14,7 +14,7 @@ public sealed record PlayerDataDeletion(int Saves, int Preferences, int Scores, 
 /// <summary>
 /// What to delete for one person. <see cref="VerifiedEmail"/> finds invitations addressed to their address.
 /// </summary>
-public sealed record PlayerDataScope(string Subject, string? VerifiedEmail);
+public sealed record PlayerDataScope(string Subject, string? VerifiedEmail, bool AccountDeleted = false);
 
 /// <summary>
 /// Deletes a person's Ayrport data in one transaction (see <see cref="DeletePlayerDataCommand"/> for what that is).

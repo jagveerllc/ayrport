@@ -40,6 +40,7 @@ export interface StoryTarget {
 }
 export type Target = Poem | StoryTarget;
 export interface WritingEditor {
+  releaseId: () => string | null;
   base: () => string;
   draft: DraftAutosave;
   target: () => Target;

@@ -50,13 +50,15 @@ import { StudioStart } from './studio-start';
       </button>
     </div>
     @if (opened() && editor(); as writing) {
-      <app-studio-writing
-        [hidden]="panel() !== 'Ask'"
-        [idea]="brief"
-        [field]="field()"
-        [editor]="writing"
-        (closed)="back()"
-      />
+      @for (base of [writing.releaseId()]; track base) {
+        <app-studio-writing
+          [hidden]="panel() !== 'Ask'"
+          [idea]="brief"
+          [field]="field()"
+          [editor]="writing"
+          (closed)="back()"
+        />
+      }
       @if (connectors && panel() === 'Ask') {
         <a
           routerLink="/connect"

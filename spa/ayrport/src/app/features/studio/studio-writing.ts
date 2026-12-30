@@ -33,6 +33,7 @@ import {
 interface Offers {
   enabled: boolean;
   provider: string | null;
+  notice: string | null;
   disclosure: string | null;
   actions: Action[];
 }
@@ -79,6 +80,7 @@ export class StudioWriting implements OnInit {
     after: Target;
     range: Range;
     release: string;
+    releaseId: string | null;
   } | null>(null);
   protected readonly target = computed(() => this.editor().target());
   protected readonly range = signal<Range>({ start: 0, end: 0 });
@@ -232,6 +234,7 @@ export class StudioWriting implements OnInit {
     const requestId = crypto.randomUUID();
     const request = {
       requestId,
+      notice: this.offers()?.notice,
       kind: before.kind,
       action,
       brief,
@@ -272,7 +275,9 @@ export class StudioWriting implements OnInit {
           this.step.set('');
           this.problem.set(
             error.status === 409
-              ? stale
+              ? error.error?.code === 'suggestion-notice'
+                ? 'The provider or disclosure changed. Reload and review it before sending.'
+                : stale
               : error.status === 429
                 ? 'The writing limit has been reached. Try again later.'
                 : 'No suggestion was returned. Check the request or keep editing. Nothing was applied.'
@@ -320,6 +325,7 @@ export class StudioWriting implements OnInit {
             ? { start: 0, end: before.text.length }
             : range,
         release: snapshot.releaseRevision,
+        releaseId: snapshot.releaseId,
       });
       this.again();
       if (!this.actions().includes(this.action()) && this.actions().length)
@@ -336,7 +342,12 @@ export class StudioWriting implements OnInit {
     if (this.destroy.destroyed) return;
     this.step.set('');
     const next = undoWriting(this.target(), saved.before, saved.after, saved.range);
-    if (!snapshot || saved.release !== snapshot.releaseRevision || !next) {
+    if (
+      !snapshot ||
+      saved.release !== snapshot.releaseRevision ||
+      saved.releaseId !== snapshot.releaseId ||
+      !next
+    ) {
       this.problem.set(
         'Later edits overlap this change or the version changed. Your work is untouched.'
       );

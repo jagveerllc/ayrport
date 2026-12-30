@@ -485,6 +485,7 @@ export class StoryEditorPage implements OnInit, OnDestroy {
   );
 
   protected readonly writing: WritingEditor = {
+    releaseId: () => this.release(),
     base: () => this.base,
     draft: this.draft,
     target: () => ({

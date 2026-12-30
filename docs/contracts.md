@@ -292,10 +292,11 @@ Only a signed-in workspace editor can ask for a suggestion. API keys and assista
 Both routes are relative to `/api/workspaces/{id}/games/{gameId}`. Responses are private and uncached.
 Assistance is off by default. Manual saves, preview, export and publication use their usual routes and permissions.
 
-- `GET /draft/suggestions` returns `{enabled,provider,disclosure,actions}`. An editor outside the pilot receives
+- `GET /draft/suggestions` returns `{enabled,provider,disclosure,actions,notice}`. An editor outside the pilot receives
   `false`, null provider and disclosure, and an empty list. A hidden or mature title is ineligible. Display the
-  disclosure and the exact words to be sent before requesting a proposal.
-- `POST /draft/suggestions` takes `{requestId,kind,action,brief,revision,releaseId,releaseRevision}` plus the target
+  disclosure and the exact words to be sent before requesting a proposal. Return the opaque notice with the
+  request. A different provider, endpoint, model or disclosure requires another review (409 `suggestion-notice`).
+- `POST /draft/suggestions` takes `{requestId,notice,kind,action,brief,revision,releaseId,releaseRevision}` plus the target
   below. Use a fresh UUID per deliberate request. Supply the draft UUID and its base release UUID, each explicitly
   null if absent, and the decimal string from the current release counter. The brief permits 2,000 UTF-16 code units.
   Only the brief and selected words from the saved draft are sent. The server never sends IDs, files or other scenes.
