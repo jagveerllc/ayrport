@@ -113,10 +113,20 @@ Before enabling offers, review the [permission terms](native-studio.md#make-your
 for the installation and test both creator and visitor views using original, cleared material.
 Apply migrations first and update all API replicas together. Administration has a new
 read-only **Remixes** view under Titles. Refresh its signed manifest and review any changed
-pin before relying on it. Existing title moderation and appeal actions are unchanged.
+pin before relying on it. Roll out the provider and the matching Administration pin
+together, even if new offers are off. A mismatched pin blocks delegated reads.
+Existing title moderation and appeal actions are unchanged.
+
+The API reconstructs each free game from the immutable project and the pinned kit
+at grant review and acceptance. It compares the complete set of served file names
+and SHA-256 hashes with the processor inventory. It repeats that check when processing
+every new game version of a copy. To check compatibility after changing the kit, run
+`node test/creation/kits/build.mjs` and the `RemixGrantPostgresTests` suite. Both
+must match the same reviewed fixtures.
 
 For a rights dispute, start from the reported title ID. Find its source and related title
-IDs under **Titles → Remixes**. Check the release and credit against the reported material.
+IDs under **Titles → Remixes**. Title reports retain the public credit and source
+title and release IDs under the case retention policy, even if a title is later retired. Check the release and credit against the reported material.
 Restrict individual titles through the existing case workflow, record the reason and handle
 appeals there. Restore a title only after reviewing that title. Hiding a source blocks new
 copies without taking down every adaptation. For a broader incident disable remixes and
