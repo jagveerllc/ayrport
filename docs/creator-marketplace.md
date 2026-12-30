@@ -187,3 +187,20 @@ including after a restart. Nothing is offered again before outstanding withdrawa
 while withdrawal is pending. Retiring the last published story excerpt also queues a withdrawal in the same
 transaction. A withdrawal closes the sale of that release, also while it waits for its review.
 Repeat delivery of the same receipt cannot close a sale that was started again.
+
+### Reviewing retired titles
+
+If [delegation](configuration.md#delegating-featured-titles) is enabled, open **Titles → Retired creator titles**
+in Administration. Check every page once for historical losses, then review new retirements at each payout review.
+This list shows the first permanent deletion date for a previously published creator title on this instance,
+including deletion after unpublishing and deletion of a workspace. A new release, rename, temporary hide or
+unpublishing alone leaves the title off this list. The list contains no names, files or buyers.
+
+Copy the payment search into **Accounts → Payments and refunds → To decide**. For a separately confirmed permanent
+legal removal, use the same format with the verified title ID, for example
+`ayrport title-123456781234123412341234567890ab`. Replace `ayrport` with the instance ID. Check every page
+across releases. A creator can switch from paid access to free access or tips, so the list alone cannot establish
+that anyone paid. Exclude tips and settled refunds, check disputes and previous decisions, and repeat the search
+after pending payments settle and at the next payout review. Keep order details and evidence private.
+For a fresh review, finance records the new evidence reference (`retired-` and the title ID, or `legal-` and
+the private removal reference) and a reason in Accounts. Viewing a retirement creates no case or refund.

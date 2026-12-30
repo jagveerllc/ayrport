@@ -4,6 +4,7 @@ using Administration.Domain;
 using Administration.Infrastructure;
 using Ayrport.Application.Publishing;
 using Ayrport.Domain.Access;
+using Ayrport.Infrastructure.Database;
 using Ayrport.Tests.TestSupport;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
@@ -52,7 +53,7 @@ public sealed class CurationTests
                 new() { Subject = "unassigned", Permissions = ["titles.read", "titles.feature"] }
             ],
             // Reviewed titles-only capability set, independent of the server response.
-            ManifestSha256 = "aa4b90922e48e4650afaf369e6cd052e50e5dbb89fa7ba3ced4c5530206e7e54"
+            ManifestSha256 = "5b4d908ee855dd575bebda8adf4979616ed5a15d481be256adbdb2b9d02b411a"
         };
         var manifest = await client.Discover(provider, curator, default);
         var resource = Assert.Single(manifest.Resources);
@@ -84,5 +85,14 @@ public sealed class CurationTests
             command with { Revision = selected.Revision, RequestId = Guid.NewGuid() }, default);
         Assert.False(await db.Games.AnyAsync(g => g.IsFeatured));
         Assert.Equal(2, await db.FeatureReceipts.CountAsync());
+
+        Assert.Contains(resource.Views!, view => view.Id == "retired");
+        await db.Games.Where(g => g.Id == title).ExecuteUpdateAsync(set =>
+            set.SetProperty(g => g.CreatorProduct, provider.Id).SetProperty(g => g.CreatorSale, true));
+        Assert.True(await new GameRetirement(db).RetireAsync(title, DateTimeOffset.UtcNow));
+        var retired = await client.List(provider, curator, resource.Id, null, "retired", null, default);
+        var loss = Assert.Single(retired.ForOperator(resource, resource).Items);
+        Assert.Equal($"ayrport title-{title:N}", loss.Values["title"]);
+        Assert.Empty(loss.Actions);
     }
 }

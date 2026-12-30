@@ -207,18 +207,22 @@ internal static class AdministrationEndpoints
         {
             new
             {
-                Id = "titles", Label = "Titles", Description = "Select public, general-audience titles for the featured collection.",
+                Id = "titles", Label = "Titles", Description = "Select public, general-audience titles to feature. For retired creator titles, copy the payment search into Accounts to check for purchases.",
                 Columns = new[]
                 {
-                    new { Key = "title", Label = "Title" }, new { Key = "maker", Label = "Creator" },
-                    new { Key = "status", Label = "Selection" }
+                    new { Key = "title", Label = "Title or payment search" }, new { Key = "maker", Label = "Creator" },
+                    new { Key = "status", Label = "Selection" }, new { Key = "retiredAt", Label = "Retired at (UTC)" }
                 },
                 Actions = new[]
                 {
                     new { Id = "feature", Label = "Feature", Description = "Add this eligible title to the featured collection.", RequiresReason = false },
                     new { Id = "unfeature", Label = "Unfeature", Description = "Remove this title from the featured collection.", RequiresReason = false }
                 },
-                Views = new[] { new { Id = "featured", Label = "Featured" }, new { Id = "available", Label = "Not featured" } }
+                Views = new[]
+                {
+                    new { Id = "featured", Label = "Featured" }, new { Id = "available", Label = "Not featured" },
+                    new { Id = "retired", Label = "Retired creator titles" }
+                }
             }
         };
         if (jams)
