@@ -108,7 +108,7 @@ public sealed partial class CreateGameCommandValidator : AbstractValidator<Creat
             x.RequestId is not null && x.InitialDraft is { ValueKind: JsonValueKind.Object } initial &&
             Encoding.UTF8.GetByteCount(initial.GetRawText()) <= WorkDrafts.MaxBytes &&
             StarterContent.Valid(x.Kind, initial))
-            .WithMessage("Start with a text-only story or poem and a unique request ID.");
+            .WithMessage("Start with a buildable game project, a text-only story or a poem and a unique request ID.");
         RuleFor(x => x).Must(x => x.Remix is not { } remix ||
             x.InitialDraft is null && x.Subject == remix.Recipient && x.RequestId == remix.RequestId &&
             remix.RequestId != Guid.Empty && remix.GrantId != Guid.Empty)
@@ -134,7 +134,8 @@ public sealed partial class CreateGameCommandValidator : AbstractValidator<Creat
 
 public sealed class CreateGameCommandHandler(
     IGameDraftStore drafts, IWorkspaceEntitlements entitlements, IWorkspaceMemberships memberships,
-    IMakers makers, IWorkspaceDirectory directory, TimeProvider clock, CatalogOptions catalog, StoryOptions? stories = null)
+    IMakers makers, IWorkspaceDirectory directory, TimeProvider clock, CatalogOptions catalog, StoryOptions? stories = null,
+    ProjectOptions? projects = null)
     : IRequestHandler<CreateGameCommand, DraftCreationResult>
 {
     public async Task<DraftCreationResult> Handle(CreateGameCommand request, CancellationToken cancellationToken)
@@ -143,6 +144,8 @@ public sealed class CreateGameCommandHandler(
             return new(DraftCreationDecision.SignInRequired);
 
         if (request.Kind == PublicationKinds.Story && stories?.Uploads != true)
+            return new(DraftCreationDecision.NotFound);
+        if (request.Kind == PublicationKinds.Game && request.InitialDraft is not null && projects?.Enabled != true)
             return new(DraftCreationDecision.NotFound);
 
         var membership = await memberships.GetAsync(request.WorkspaceId, subject, cancellationToken);

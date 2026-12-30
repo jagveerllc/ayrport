@@ -87,6 +87,50 @@ public sealed class ProjectSourcesPostgresTests
     }
 
     [PostgresFact]
+    public async Task A_starter_and_title_are_created_together_and_retry_preserves_the_shared_draft()
+    {
+        await using var api = await GameMediaApi.StartAsync();
+        var path = $"/api/workspaces/{api.WorkspaceId}/games";
+        var project = JsonSerializer.Deserialize<JsonElement>(
+            await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "ember-starter.json")));
+        var body = new { kind = "game", title = "Snow line", initialDraft = project };
+        var requestId = Guid.NewGuid().ToString();
+        using var disabled = await api.SendAsync(HttpMethod.Post, path, Owner, JsonContent.Create(body),
+            request => request.Headers.Add("Idempotency-Key", requestId));
+        Assert.Equal(HttpStatusCode.NotFound, disabled.StatusCode);
+
+        await using var server = api.KeyServer(settings: new() { ["Projects:Enabled"] = "true" });
+        await using var host = server.WithWebHostBuilder(builder => builder.UseTestSubject(Owner));
+        using var client = host.CreateClient();
+        using var key = server.ClientFor(await TestKeys.MakeAsync(client, api.WorkspaceId, AgentScopes.Read, AgentScopes.Write));
+        key.DefaultRequestHeaders.Add("Idempotency-Key", requestId);
+        Assert.Equal(HttpStatusCode.NotFound, (await key.PostAsJsonAsync(path, body)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(path, body)).StatusCode);
+        client.DefaultRequestHeaders.Add("Idempotency-Key", requestId);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(path, body with { initialDraft = Project(-1) })).StatusCode);
+
+        api.Accounts.Publish(api.WorkspaceId, limits: new() { ["retained_bytes_mb"] = 0 });
+        using var full = await client.PostAsJsonAsync(path, body);
+        Assert.Equal(HttpStatusCode.PaymentRequired, full.StatusCode);
+        Assert.Equal("storage-quota-exceeded", (await full.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+        Assert.False(await api.DbAsync(db => db.Games.AnyAsync()));
+        Assert.False(await api.DbAsync(db => db.WorkDrafts.AnyAsync()));
+
+        api.Accounts.Publish(api.WorkspaceId, limits: new() { ["games"] = 1 });
+        async Task<Guid> Create() => (await Read<JsonElement>(await client.PostAsJsonAsync(path, body))).GetProperty("id").GetGuid();
+        var id = await Create();
+        var title = $"{path}/{id}";
+        var draft = await Read<WorkDraft>(await client.GetAsync(title + "/draft"));
+        Assert.True(JsonElement.DeepEquals(project, draft.Content));
+        Assert.Null(draft.ReleaseId);
+        Assert.Empty(draft.Files);
+        var edit = await Read<SavedDraft>(await Write(client, title, Project(), draft.Revision, [], "0"));
+        Assert.Equal(id, await Create());
+        Assert.Equal(edit.Revision, (await Read<WorkDraft>(await client.GetAsync(title + "/draft"))).Revision);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(path, body with { initialDraft = Project() })).StatusCode);
+    }
+
+    [PostgresFact]
     public async Task Verified_build_keeps_its_private_inputs_across_later_edits_and_releases_them_on_removal()
     {
         await using var api = await GameMediaApi.StartAsync();
