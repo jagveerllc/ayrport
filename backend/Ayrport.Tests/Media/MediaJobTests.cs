@@ -15,7 +15,7 @@ using static Ayrport.Tests.Media.GameMediaApi;
 
 namespace Ayrport.Tests.Media;
 
-public sealed class MediaJobTests
+public sealed partial class MediaJobTests
 {
     [Fact]
     public void Private_pixels_only_cross_the_gateway_as_bounded_canvas_pngs()
@@ -33,10 +33,10 @@ public sealed class MediaJobTests
     [Fact]
     public async Task Gateway_sends_only_the_approved_fields_and_refuses_a_result_url()
     {
-        var order = new ImageOrder(Guid.NewGuid(), "image", "licensed", 100, "A shore", null, null);
+        var order = new MediaOrder(Guid.NewGuid(), "image", "licensed", 100, "A shore", null, null);
         var handler = new Handler();
         using var client = new HttpClient(handler);
-        var gateway = new ImageGateway(client, new() { Endpoint = "https://gateway.example.test/render", ApiKey = "private" });
+        var gateway = new MediaGateway(client, new() { Endpoint = "https://gateway.example.test/render", ApiKey = "private" });
         await Assert.ThrowsAsync<JsonException>(() => gateway.SendAsync(order, default));
         Assert.Equal("Bearer private", handler.Authorization);
         Assert.Equal(JsonSerializer.Serialize(order, JsonSerializerOptions.Web), handler.Json);
@@ -239,19 +239,20 @@ public sealed class MediaJobTests
             j.Prompt != null || j.Source != null || j.Mask != null || j.Candidate != null)));
     }
 
-    private sealed class Scenario(GameMediaApi api, Guid game) : IImageGateway, IAsyncDisposable
+    private sealed class Scenario(GameMediaApi api, Guid game) : IMediaGateway, IAsyncDisposable
     {
         public Guid Game => game;
         public string Url => $"/api/workspaces/{api.WorkspaceId}/games/{game}/media-jobs";
         public AyrportApiFactory Server { get; private set; } = null!;
         public WebApplicationFactory<Program> Host { get; private set; } = null!;
         public HttpClient Client { get; private set; } = null!;
-        private string notice = "";
-        public List<ImageOrder> Orders { get; } = [];
-        public Func<ImageOrder, Task<ImageReceipt>> Answer = order => Task.FromResult(Ok(order));
-        public static ImageReceipt Ok(ImageOrder order) => new(order.Id, order.Model, true, 25, TestImages.Png(320, 180));
+        private MediaOffers offers = MediaOffers.Off;
+        public List<MediaOrder> Orders { get; } = [];
+        public Func<MediaOrder, Task<MediaReceipt>> Answer = order => Task.FromResult(Ok(order));
+        public static MediaReceipt Ok(MediaOrder order) => new(order.Id, order.Model, true, 25, TestImages.Png(320, 180));
 
-        public static async Task<Scenario> OpenAsync(GameMediaApi api, string costLimit = "1000", string concurrency = "1")
+        public static async Task<Scenario> OpenAsync(GameMediaApi api, string costLimit = "1000", string concurrency = "1",
+            bool clips = false)
         {
             var test = new Scenario(api, await api.CreateGameAsync(GameAudience.Team, published: false, story: true));
             const string prefix = "StudioMedia:Jobs:";
@@ -268,17 +269,35 @@ public sealed class MediaJobTests
                 config[$"{prefix}{scope}:Requests"] = "10";
                 config[$"{prefix}{scope}:CostMicros"] = costLimit;
             }
+            if (clips)
+            {
+                foreach (var action in new[] { "Audio", "Voice" })
+                {
+                    config[$"{prefix}{action}:Enabled"] = "true";
+                    config[$"{prefix}{action}:Model"] = "studio-" + action;
+                    config[$"{prefix}{action}:Disclosure"] = "Licensed test " + action;
+                    config[$"{prefix}{action}:MaxCostMicros"] = action == "Voice" ? "80" : "50";
+                }
+                config[prefix + "Voice:Voices:0"] = "voice-1";
+                config[prefix + "Voice:Languages:0"] = "en-US";
+            }
             test.Server = api.KeyServer(settings: config);
             test.Host = test.Server.WithWebHostBuilder(b => b.UseTestSubject(Owner)
-                .ConfigureTestServices(services => services.AddSingleton<IImageGateway>(test)));
+                .ConfigureTestServices(services => services.AddSingleton<IMediaGateway>(test)));
             test.Client = test.Host.CreateClient();
             var page = await test.Client.GetFromJsonAsync<JsonElement>(test.Url);
-            test.notice = page.GetProperty("capability").GetProperty("notice").GetString()!;
-            Assert.NotEmpty(test.notice);
+            test.offers = page.Deserialize<MediaOffers>(JsonSerializerOptions.Web)!;
+            Assert.NotEmpty(test.offers.Capability.Notice!);
+            Assert.Equal(clips, test.offers.Voice.Enabled);
+            Assert.Equal(clips, test.offers.Audio.Enabled);
             return test;
         }
 
-        public MediaRequest Next() => new(Guid.NewGuid(), notice, true, "A shore");
+        public MediaRequest Next() => new(Guid.NewGuid(), offers.Capability.Notice!, true, "A shore");
+        public MediaRequest Narrate() => new(Guid.NewGuid(), offers.Voice.Notice!, true, "The boat sailed home.",
+            Operation: "voice", Rights: true, Voice: "voice-1", Language: "en-US", Pace: 1.25);
+        public MediaRequest Audio() => new(Guid.NewGuid(), offers.Audio.Notice!, true, "Soft waves on a beach",
+            Operation: "audio", Rights: true);
         public Task<HttpResponseMessage> SendAsync(MediaRequest request) => Client.PostAsJsonAsync(Url, request);
 
         public async Task<Guid> QueueAsync(MediaRequest request)
@@ -300,7 +319,7 @@ public sealed class MediaJobTests
             Assert.True(await scope.ServiceProvider.GetRequiredService<MediaJobRunner>().ProcessNextAsync(default));
         }
 
-        public Task<ImageReceipt> SendAsync(ImageOrder order, CancellationToken ct)
+        public Task<MediaReceipt> SendAsync(MediaOrder order, CancellationToken ct)
         {
             Orders.Add(order);
             return Answer(order);

@@ -23,12 +23,12 @@ internal sealed class MediaBudget(AyrportDbContext db, MediaJobOptions options)
                 (x.Until <= now || !db.Set<MediaJob>().Any(j => j.Id == x.Id && j.State == "running")))
             .OrderBy(x => x.CreatedAt).Select(x => (Guid?)x.Id).FirstOrDefaultAsync(ct);
 
-    public async Task<bool> FitsAsync(MediaCharge charge, DateTimeOffset now, CancellationToken ct)
+    public async Task<bool> FitsAsync(MediaCharge charge, long maximum, DateTimeOffset now, CancellationToken ct)
     {
         var day = new DateTimeOffset(now.UtcDateTime.Date, TimeSpan.Zero);
         var ledger = db.Set<MediaCharge>();
         if (charge.CreatedAt < day || charge.Until == null || charge.Until <= now ||
-            charge.CostMicros != options.MaxCostMicros) return false;
+            charge.CostMicros != maximum) return false;
         var others = ledger.Where(c => c.Id != charge.Id && (c.CreatedAt >= day || c.Until > now));
         return await Fits(others, options.Installation) &&
             await Fits(others.Where(c => c.Workspace == charge.Workspace), options.Workspace) &&

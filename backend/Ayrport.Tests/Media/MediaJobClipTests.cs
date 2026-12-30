@@ -1,0 +1,167 @@
+using System.Buffers.Binary;
+using System.Net;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text.Json;
+using Ayrport.Api.MediaJobs;
+using Ayrport.Application.Publishing;
+using Ayrport.Infrastructure.Database;
+using Ayrport.Tests.Api;
+using Ayrport.Tests.TestSupport;
+using Microsoft.EntityFrameworkCore;
+using static Ayrport.Tests.Media.GameMediaApi;
+
+namespace Ayrport.Tests.Media;
+
+public sealed partial class MediaJobTests
+{
+    private static byte[] Clip(int seconds = 1)
+    {
+        // Play the existing test tone at 16 kHz.
+        var wav = AudioPublicationTests.Tone(2 * seconds);
+        BinaryPrimitives.WriteInt32LittleEndian(wav.AsSpan(24), 16000);
+        BinaryPrimitives.WriteInt32LittleEndian(wav.AsSpan(28), 32000);
+        return wav;
+    }
+
+    [Fact]
+    public void Clip_inspection_requires_canonical_bounded_PCM_frames()
+    {
+        var wav = Clip();
+        Assert.True(JobAudio.Valid(wav));
+        Assert.True(JobAudio.Valid(Clip(90)));
+        Assert.False(JobAudio.Valid(Clip(91)));
+        Assert.False(JobAudio.Valid(wav[..43]));
+        Assert.False(JobAudio.Valid([.. wav, 0]));
+        Assert.False(JobAudio.Valid(TestImages.Png(320, 180)));
+        foreach (var field in new[] { 0, 4, 8, 12, 16, 20, 22, 24, 28, 32, 34, 36, 40 })
+        {
+            var bad = wav.ToArray();
+            bad[field] ^= 1;
+            Assert.False(JobAudio.Valid(bad));
+        }
+    }
+
+    [Fact]
+    public void Clip_offers_are_independent_scoped_to_kind_and_bind_the_approved_catalog()
+    {
+        var limit = new MediaLimit { Requests = 1, Concurrent = 1, CostMicros = 100 };
+        MediaJobOptions Settings(string id, bool audio = false) => new()
+        {
+            Enabled = true, ApiKey = "private", Endpoint = "https://gateway.example.test/",
+            Installation = limit, Workspace = limit, Person = limit,
+            Voice = new()
+            {
+                Enabled = true, Model = "synth", Disclosure = "Test", MaxCostMicros = 80,
+                Voices = [id], Languages = ["en-US"]
+            },
+            Audio = new() { Enabled = audio, Model = "licensed", Disclosure = "Test", MaxCostMicros = 50 }
+        };
+        var settings = Settings("voice-1");
+        var story = settings.Offers(PublicationKinds.Story);
+        Assert.True(story.Voice.Enabled);
+        Assert.False(story.Audio.Enabled);
+        Assert.False(story.Capability.Enabled);
+        Assert.NotEqual(story.Voice.Notice, Settings("voice-2").Offers(PublicationKinds.Story).Voice.Notice);
+        Assert.False(Settings("https://untrusted.example").Configured);
+        var both = Settings("voice-1", audio: true);
+        Assert.False(both.Offers(PublicationKinds.Track).Voice.Enabled);
+        Assert.True(both.Offers(PublicationKinds.Track).Audio.Enabled);
+        Assert.False(both.Offers(PublicationKinds.Game).Audio.Enabled);
+    }
+
+    [Fact]
+    public async Task Voice_order_sends_only_one_paragraph_and_approved_settings_and_rejects_result_urls()
+    {
+        var order = new MediaOrder(Guid.NewGuid(), "voice", "licensed", 80, "The boat sailed home.",
+            null, null, "voice-1", "en-US", 1.25);
+        var handler = new Handler();
+        using var client = new HttpClient(handler);
+        var gateway = new MediaGateway(client, new() { Endpoint = "https://gateway.example.test/render", ApiKey = "private" });
+        await Assert.ThrowsAsync<JsonException>(() => gateway.SendAsync(order, default));
+        Assert.Equal(JsonSerializer.Serialize(new
+        {
+            order.Id, order.Operation, order.Model, order.MaxCostMicros, order.Prompt,
+            order.Voice, order.Language, order.Pace
+        }, JsonSerializerOptions.Web), handler.Json);
+    }
+
+    private static MediaReceipt Licensed(MediaOrder order) =>
+        new(order.Id, order.Model, true, 25, Audio: Clip(), Licensed: true, Voice: order.Voice);
+
+    [PostgresFact]
+    public async Task Narration_requires_approved_voice_language_pace_and_rights_then_retains_the_private_receipt()
+    {
+        await using var api = await StartAsync();
+        await using var test = await Scenario.OpenAsync(api, clips: true);
+        var input = test.Narrate();
+        foreach (var bad in new[]
+        {
+            input with { Voice = "unknown" }, input with { Language = "unapproved" }, input with { Pace = 2.01 },
+            input with { Voice = null }, input with { Rights = false }, input with { Approved = false },
+            input with { Prompt = "First.\nSecond." }, input with { Prompt = "Clone a famous voice." },
+            input with { Image = Clip() }, test.Audio() with { Voice = "voice-1" },
+            test.Audio() with { Prompt = "Reproduce a copyrighted song." }
+        }) Assert.Equal(HttpStatusCode.BadRequest, (await test.SendAsync(bad)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await test.SendAsync(input with { Notice = test.Audio().Notice })).StatusCode);
+        Assert.False(await api.DbAsync(db => db.Set<MediaCharge>().AnyAsync()));
+        var id = await test.QueueAsync(input);
+        test.Answer = order => Task.FromResult(Licensed(order));
+        await test.RunAsync();
+        var sent = Assert.Single(test.Orders);
+        Assert.Equal(new MediaOrder(id, "voice", "studio-Voice", 80, input.Prompt, null, null,
+            input.Voice, input.Language, input.Pace), sent);
+        Assert.Equal("ready", await test.StateAsync(id));
+        using var preview = await test.Client.GetAsync($"{test.Url}/{id}/result");
+        Assert.Equal("audio/wav", preview.Content.Headers.ContentType!.MediaType);
+        Assert.Equal(Clip(), await preview.Content.ReadAsByteArrayAsync());
+        using var accepted = await test.Client.PostAsync($"{test.Url}/{id}/accept", null);
+        accepted.EnsureSuccessStatusCode();
+        var receipt = await accepted.Content.ReadFromJsonAsync<JobStatus>();
+        Assert.True(receipt is { State: "accepted", Voice: "voice-1", Language: "en-US", Pace: 1.25,
+            RightsApprovedAt: not null, AcceptedAt: not null });
+        Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(Clip())), receipt!.CandidateSha256);
+        await api.DbAsync(db => MediaJob.SweepAsync(db, DateTimeOffset.UtcNow.AddHours(25), default));
+        var row = await api.DbAsync(db => db.Set<MediaJob>().SingleAsync());
+        Assert.Null(row.Prompt);
+        Assert.Null(row.Candidate);
+        Assert.Equal(receipt.CandidateSha256, row.CandidateSha256);
+        Assert.Equal(input.Notice, row.Notice);
+        Assert.NotNull(row.AcceptedAt);
+    }
+
+    [PostgresFact]
+    public async Task Unlicensed_wrong_voice_or_malformed_recordings_never_preview_and_a_canceled_clip_cannot_rebill()
+    {
+        await using var api = await StartAsync();
+        await using var test = await Scenario.OpenAsync(api, clips: true);
+        foreach (var change in new Func<MediaReceipt, MediaReceipt>[]
+        {
+            r => r with { Licensed = false }, r => r with { Voice = "other" }, r => r with { Safe = false },
+            r => r with { Audio = TestImages.Png(320, 180) }, r => r with { Image = Clip() }
+        })
+        {
+            var id = await test.QueueAsync(test.Narrate());
+            test.Answer = order => Task.FromResult(change(Licensed(order)));
+            await test.RunAsync();
+            Assert.Equal("failed", await test.StateAsync(id));
+            Assert.Equal(HttpStatusCode.NotFound, (await test.Client.GetAsync($"{test.Url}/{id}/result")).StatusCode);
+        }
+        var input = test.Audio();
+        var canceled = await test.QueueAsync(input);
+        test.Answer = async order =>
+        {
+            (await test.Client.PostAsync($"{test.Url}/{order.Id}/cancel", null)).EnsureSuccessStatusCode();
+            return Licensed(order);
+        };
+        await test.RunAsync();
+        Assert.Equal("canceled", await test.StateAsync(canceled));
+        Assert.Equal(0, await test.BytesAsync());
+        Assert.Equal(HttpStatusCode.Conflict, (await test.Client.PostAsync($"{test.Url}/{canceled}/accept", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await test.SendAsync(input)).StatusCode);
+        Assert.Single(test.Orders, o => o.Id == canceled && o.MaxCostMicros == 50);
+        var charge = await api.DbAsync(db => db.Set<MediaCharge>().SingleAsync(c => c.Id == canceled));
+        Assert.False(charge.Unconfirmed);
+        Assert.Equal(25, charge.CostMicros);
+    }
+}

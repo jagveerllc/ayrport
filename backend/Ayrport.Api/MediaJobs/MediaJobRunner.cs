@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Ayrport.Infrastructure.Database;
 using Microsoft.EntityFrameworkCore;
 
@@ -9,7 +10,7 @@ namespace Ayrport.Api.MediaJobs;
 /// Each transition locks a fresh row and verifies the lease so cancellation and erasure win over late work.
 /// </summary>
 internal sealed class MediaJobRunner(AyrportDbContext db, MediaJobAccess access, MediaBudget budget,
-    IImageGateway gateway)
+    IMediaGateway gateway)
 {
     private static readonly TimeSpan Lease = TimeSpan.FromMinutes(2);
 
@@ -19,7 +20,7 @@ internal sealed class MediaJobRunner(AyrportDbContext db, MediaJobAccess access,
         if (job.State == "running" && !job.Dispatched)
         {
             if (await DispatchAsync(job, ct) is not { } order) return true;
-            ImageReceipt? receipt = null;
+            MediaReceipt? receipt = null;
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(TimeSpan.FromSeconds(90));
             try
@@ -65,18 +66,19 @@ internal sealed class MediaJobRunner(AyrportDbContext db, MediaJobAccess access,
         return job;
     }
 
-    internal async Task<ImageOrder?> DispatchAsync(MediaJob claim, CancellationToken ct)
+    internal async Task<MediaOrder?> DispatchAsync(MediaJob claim, CancellationToken ct)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        var grant = await access.LockAsync(Owner(claim), claim.Notice, ct);
+        var grant = await access.LockAsync(Owner(claim), claim.Operation, claim.Notice, ct);
         var fits = grant != null && await RetainedStorage.FitsAsync(db, claim.WorkspaceId, 0,
-            grant.Limit("retained_bytes_mb"), ct);
+            grant.StorageLimit, ct);
         var now = await budget.LockAsync(ct);
         var job = await LockedAsync(claim, ct);
         if (job is not { State: "running", Dispatched: false }) return null;
         var charge = await db.Set<MediaCharge>().SingleAsync(c => c.Id == job.Id, ct);
-        if (!fits || await budget.PendingAsync(charge.Person, now, ct) != null ||
-            !await budget.FitsAsync(charge, now, ct))
+        if (!fits || grant == null || job.Model != grant.Offer.Model ||
+            await budget.PendingAsync(charge.Person, now, ct) != null ||
+            !await budget.FitsAsync(charge, grant.Offer.MaxCostMicros, now, ct))
         {
             job.Discard("failed");
             charge.CostMicros = 0;
@@ -85,18 +87,19 @@ internal sealed class MediaJobRunner(AyrportDbContext db, MediaJobAccess access,
             return null;
         }
 
-        var order = new ImageOrder(job.Id, job.Operation, job.Model, charge.CostMicros, job.Prompt!, job.Source, job.Mask);
+        var order = new MediaOrder(job.Id, job.Operation, job.Model, charge.CostMicros, job.Prompt!, job.Source, job.Mask,
+            job.Voice, job.Language, job.Pace);
         job.Dispatched = true;
         job.Prompt = null;
         job.Source = job.Mask = null;
-        job.Bytes = JobImage.Maximum;
+        job.Bytes = job.Operation is "audio" or "voice" ? JobAudio.Maximum : JobImage.Maximum;
         charge.Unconfirmed = true;
         charge.Until = job.LeaseUntil = job.ExpiresAt = now + Lease;
         await CommitAsync(ct);
         return order;
     }
 
-    private async Task<MediaJob?> RecordAsync(MediaJob claim, ImageReceipt? receipt, CancellationToken ct)
+    private async Task<MediaJob?> RecordAsync(MediaJob claim, MediaReceipt? receipt, CancellationToken ct)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var job = await LockedAsync(claim, ct);
@@ -108,12 +111,12 @@ internal sealed class MediaJobRunner(AyrportDbContext db, MediaJobAccess access,
         if (job is { State: "running", Dispatched: true })
         {
             if (receipt == null) job.Discard("uncertain");
-            else if (!receipt.Safe || receipt.Image is not { Length: > 0 and <= JobImage.Maximum }) job.Discard("failed");
+            else if (Candidate(job, receipt) is not { } bytes) job.Discard("failed");
             else
             {
                 job.State = "checking";
-                job.Candidate = receipt.Image;
-                job.Bytes = receipt.Image.Length;
+                job.Candidate = bytes;
+                job.Bytes = bytes.Length;
                 job.LeaseUntil = await NowAsync(ct) + Lease;
                 job.ExpiresAt = job.LeaseUntil.Value.AddHours(1);
             }
@@ -122,18 +125,34 @@ internal sealed class MediaJobRunner(AyrportDbContext db, MediaJobAccess access,
         return job?.State == "checking" ? job : null;
     }
 
+    private static byte[]? Candidate(MediaJob job, MediaReceipt receipt)
+    {
+        if (!receipt.Safe || receipt.Voice != job.Voice) return null;
+        return job.Operation switch
+        {
+            "audio" or "voice" when receipt.Licensed && receipt.Image == null &&
+                receipt.Audio is { Length: > 0 and <= JobAudio.Maximum } => receipt.Audio,
+            "image" or "edit" when receipt.Audio == null &&
+                receipt.Image is { Length: > 0 and <= JobImage.Maximum } => receipt.Image,
+            _ => null
+        };
+    }
+
     private async Task VerifyAsync(MediaJob claim, CancellationToken ct)
     {
-        var size = JobImage.Size(claim.Candidate);
-        var valid = size != null && (claim.Operation == "image" || claim.Operation == "edit" &&
-            size.Value.Width == claim.Width && size.Value.Height == claim.Height);
+        var clip = claim.Operation is "audio" or "voice";
+        var valid = clip ? JobAudio.Valid(claim.Candidate) :
+            JobImage.Size(claim.Candidate) is { } size && (claim.Operation == "image" ||
+                claim.Operation == "edit" && size.Width == claim.Width && size.Height == claim.Height);
+        var digest = valid && clip ? Convert.ToHexStringLower(SHA256.HashData(claim.Candidate!)) : null;
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        var grant = valid ? await access.LockAsync(Owner(claim), claim.Notice, ct) : null;
+        var grant = valid ? await access.LockAsync(Owner(claim), claim.Operation, claim.Notice, ct) : null;
         if (await LockedAsync(claim, ct) is not { State: "checking" } job) return;
-        if (grant == null || !await RetainedStorage.FitsAsync(db, job.WorkspaceId, 0, grant.Limit("retained_bytes_mb"), ct))
+        if (grant == null || !await RetainedStorage.FitsAsync(db, job.WorkspaceId, 0, grant.StorageLimit, ct))
             job.Discard("failed");
         else
         {
+            job.CandidateSha256 = digest;
             job.State = "ready";
             job.LeaseId = null;
             job.LeaseUntil = null;
