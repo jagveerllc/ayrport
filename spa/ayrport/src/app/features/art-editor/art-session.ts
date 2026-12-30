@@ -1,5 +1,13 @@
 import { Injectable, computed, signal } from '@angular/core';
-import { checkImages, pixelCount, stored, bitmap, readOriginal, readProject } from './art-files';
+import {
+  originalBytes,
+  checkImages,
+  pixelCount,
+  stored,
+  bitmap,
+  readOriginal,
+  readProject,
+} from './art-files';
 import {
   type Artwork,
   type Content,
@@ -30,6 +38,7 @@ export class ArtSession {
   private readonly past = signal<State[]>([]);
   private readonly future = signal<State[]>([]);
   readonly doc = computed(() => this.state().doc);
+  readonly originalIds = computed(() => this.doc().images.map((image) => image.id));
   readonly at = computed(() => this.state().at);
   readonly ids = computed(() => this.state().ids);
   readonly layers = computed(() => this.doc().layers.map((l) => sample(l, this.at())));
@@ -68,17 +77,28 @@ export class ArtSession {
     this.onChange();
   }
 
-  reset() {
+  /** A project has its own save destination. History must never cross that boundary. */
+  private replace(doc: Artwork) {
     this.past.set([]);
     this.future.set([]);
-    this.restore({ doc: blank(), at: 0, ids: [] });
+    this.restore({ doc, at: 0, ids: [] });
+  }
+
+  reset() {
+    this.replace(blank());
   }
 
   async open(file: File) {
     const version = this.revision;
     const doc = await readProject(file);
     this.assertCurrent(version);
-    this.commit(doc, [], 0);
+    this.replace(doc);
+  }
+
+  originalBytes(id: string) {
+    const image = this.doc().images.find((original) => original.id === id);
+    check(image, 'This image is no longer in the artwork.');
+    return originalBytes(image);
   }
 
   async picture(file: File, credit: string) {
@@ -110,6 +130,7 @@ export class ArtSession {
     this.commit({ ...doc, images, credit: doc.credit || credit, layers: [...doc.layers, l] }, [
       l.id,
     ]);
+    return original.id;
   }
 
   private assertCurrent(version: number) {
@@ -151,14 +172,12 @@ export class ArtSession {
   }
 
   template(name: string) {
-    this.commit(
+    this.replace(
       name === 'orbit'
         ? orbit()
         : name === 'tide'
           ? tide()
-          : blank(this.doc().width, this.doc().height),
-      [],
-      0
+          : blank(this.doc().width, this.doc().height)
     );
   }
 

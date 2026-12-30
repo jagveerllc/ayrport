@@ -10,6 +10,8 @@ import { vector, vectorIssue } from './art-svg';
 
 export type { ArtEdit } from './art-project';
 export interface ArtExport {
+  width: number;
+  height: number;
   file: File;
   poster?: File;
   alt: string;
@@ -37,6 +39,7 @@ export class ArtEditor {
   readonly alt = computed(() => this.s.doc().alt);
   readonly credit = computed(() => this.s.doc().credit);
   readonly selection = this.s.selection;
+  readonly originalIds = this.s.originalIds;
   readonly svgIssue = computed(() => vectorIssue(this.s.doc()));
   readonly topFirst = computed(() => [...this.s.doc().layers].reverse());
   readonly busy = signal(false);
@@ -69,7 +72,10 @@ export class ArtEditor {
     const doc = this.s.doc();
     return new File([stored(doc)], filename(doc) + '.ayr-art.json', { type: 'application/json' });
   }
-  addImage(file: File, credit = '') {
+  originalBytes(id: string): Uint8Array<ArrayBuffer> {
+    return this.s.originalBytes(id);
+  }
+  addImage(file: File, credit = ''): Promise<string> {
     return this.s.picture(file, credit);
   }
   currentPng() {
@@ -83,6 +89,18 @@ export class ArtEditor {
       'Select at least one visible layer for the mask.'
     );
     return png(this.s.doc(), this.s.at(), 'mask', this.s.ids());
+  }
+  async editInputs(): Promise<[File, File]> {
+    this.s.playing.set(false);
+    const doc = this.s.doc(),
+      at = this.s.at(),
+      ids = this.s.ids();
+    const inputs = await Promise.all([this.currentPng(), this.currentMask()]);
+    check(
+      doc === this.s.doc() && at === this.s.at() && ids === this.s.ids() && !this.s.playing(),
+      'The artwork, frame or selection changed. Prepare the inputs again.'
+    );
+    return inputs;
   }
   applyEdits(edits: unknown) {
     this.s.proposals(edits);
@@ -133,7 +151,14 @@ export class ArtEditor {
       const poster =
         svg && this.motion() ? await png(doc, 0, filename(doc) + '-poster') : undefined;
       check(doc === this.s.doc(), 'The project changed. Review the new artwork again.');
-      this.review.emit({ file, poster, alt: doc.alt.trim(), credit: doc.credit.trim() });
+      this.review.emit({
+        file,
+        poster,
+        width: doc.width,
+        height: doc.height,
+        alt: doc.alt.trim(),
+        credit: doc.credit.trim(),
+      });
     } catch (err) {
       this.s.fail(err);
     } finally {
