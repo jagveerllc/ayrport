@@ -90,6 +90,13 @@
           <button class="view" [attr.aria-pressed]="pane() === 'preview'" (click)="show('preview')">
             Preview
           </button>
+          <button
+            class="view"
+            [attr.aria-pressed]="pane() === 'templates'"
+            (click)="show('templates')"
+          >
+            Examples
+          </button>
           <button class="view" [attr.aria-pressed]="pane() === 'history'" (click)="show('history')">
             History
           </button>
@@ -108,6 +115,49 @@
           </button>
         </div>
       </div>
+      @if (pane() === 'templates') {
+        <section class="card mb-4">
+          <h2 class="section-title">Open an example</h2>
+          <p class="mt-2 text-sm text-fg-2">
+            Each example is an editable copy.
+            {{
+              canBuild
+                ? 'Build and test here.'
+                : 'This workspace supports local builds. Download the source and upload your export from Manage.'
+            }}
+          </p>
+          <div class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            @for (example of examples; track example.id) {
+              <button
+                class="rounded-xl bg-surface-2 p-4 text-left hover:bg-surface-3"
+                [disabled]="busy()"
+                (click)="pending.set(example.id)"
+              >
+                <strong>{{ example.title }}</strong>
+                <span class="block text-sm text-fg-2">{{ example.detail }}</span>
+              </button>
+            }
+          </div>
+        </section>
+      }
+      @if (project.recipe !== 'static-v1' && pane() === 'files') {
+        <aside class="card mb-3 flex flex-wrap gap-3 items-center justify-between">
+          <div class="flex-1 text-sm text-fg-2">
+            <strong>{{
+              project.recipe === 'godot-v1' ? 'Godot 4.7.2' : 'Web · TypeScript'
+            }}</strong>
+            @if (canBuild) {
+              Build sends this source to the isolated builder. Only the generated dist folder is
+              released. Editing a file clears generated output.
+            } @else {
+              Download source for local builds. Submit the exported ZIP in Manage.
+            }
+          </div>
+          @if (canBuild) {
+            <button class="btn btn-secondary" [disabled]="busy()" (click)="compile()">Build</button>
+          }
+        </aside>
+      }
       @if (pending()) {
         <div class="card mb-4" role="alert">
           <h2 class="section-title">Replace the current draft?</h2>
@@ -128,10 +178,10 @@
       }
       <div [hidden]="pane() !== 'files'">
         <app-artifact-files
-          [project]="project"
+          [project]="editableProject()!"
           [read]="session.read"
           [disabled]="!!busy() || !!pending()"
-          (changed)="session.edit($event)"
+          (changed)="session.update($event)"
         />
       </div>
       @if (pane() === 'preview' && !testUrl()) {
@@ -177,9 +227,13 @@
             <div class="card mt-3" role="alert">
               <h2 class="section-title">Save this tested version?</h2>
               <p class="my-3">
-                All {{ project.files.length }} project files will be included. Remove private notes
-                and check that you have permission to publish every file. The new version stays
-                inactive.
+                {{
+                  project.recipe === 'static-v1'
+                    ? 'All project files will be included.'
+                    : 'Only the generated dist folder will be included.'
+                }}
+                Remove private notes and check that you have permission to publish every file. The
+                new version stays inactive.
               </p>
               <div class="flex flex-wrap gap-2">
                 <button class="btn btn-secondary" (click)="confirmVersion.set(false)">

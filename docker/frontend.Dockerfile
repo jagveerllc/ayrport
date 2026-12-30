@@ -5,6 +5,8 @@ COPY spa/ayrport/package.json spa/ayrport/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm \
     npm ci --ignore-scripts --no-audit --no-fund
 COPY spa/ayrport/ ./
+COPY examples/web-starters/ /examples/web-starters/
+COPY examples/godot-starters/ /examples/godot-starters/
 COPY examples/artifacts/the-last-ferry/ /examples/artifacts/the-last-ferry/
 RUN npm run build -- --configuration=production
 

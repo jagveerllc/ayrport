@@ -23,6 +23,7 @@ export interface Settings {
   /** The operator accepts editable game projects alongside uploaded builds. */
   projectsEnabled?: boolean;
   artifactStudioEnabled?: boolean;
+  managedBuilds?: boolean;
   remixesEnabled?: boolean;
   studioMediaEnabled?: boolean;
 }
@@ -43,6 +44,7 @@ export class Instance {
   readonly publishable = this.catalog.publishable;
   readonly storyExcerpts = this.config.settings.storyExcerpts;
   readonly studioMediaEnabled = this.config.settings.studioMediaEnabled === true;
+  readonly managedBuilds = this.config.settings.managedBuilds === true;
   readonly artifactStudioEnabled = this.config.settings.artifactStudioEnabled === true;
   readonly projectsEnabled = this.config.settings.projectsEnabled === true;
   readonly remixesEnabled = this.config.settings.remixesEnabled === true;

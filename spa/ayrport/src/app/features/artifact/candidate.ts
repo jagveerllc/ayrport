@@ -17,9 +17,14 @@ export async function buildStatic(
   project: ArtifactProject,
   readAsset: (hash: string) => Promise<Blob>
 ): Promise<File> {
-  if (!isProject(project) || project.recipe !== 'static-v1')
-    throw new Error('Choose a valid static project to test.');
-  const { files } = structuredClone(project);
+  if (!isProject(project)) throw new Error('Choose a valid project to test.');
+  const copy = structuredClone(project);
+  const files =
+    copy.recipe === 'static-v1'
+      ? copy.files
+      : copy.files
+          .filter((f) => f.path.startsWith('dist/'))
+          .map((f) => ({ ...f, path: f.path.slice(5) }));
   if (!files.some((f) => f.path === 'index.html' && 'text' in f && f.text.trim()))
     throw new Error('Add an index.html page to test this project.');
   if (!files.some((f) => f.path === manifest))
@@ -35,7 +40,7 @@ export async function buildStatic(
       let data = assets.get(file.sha256);
       if (!data) {
         const blob = await readAsset(file.sha256);
-        if (!blob.size || blob.size > 32 * 1024 * 1024 || (await sha256(blob)) !== file.sha256)
+        if (!blob.size || blob.size > 64 * 1024 * 1024 || (await sha256(blob)) !== file.sha256)
           throw new Error('Check the saved asset ' + file.path + ' and try again.');
         data = new Uint8Array(await blob.arrayBuffer());
         assets.set(file.sha256, data);

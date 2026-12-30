@@ -24,6 +24,7 @@ internal static class ArtifactTests
     public static void Map(WebApplication app)
     {
         var builds = app.MapGroup("/api/workspaces/{workspaceId}/games/{gameId:guid}/builds").RequireAuthorization();
+        builds.MapPost("/compile", ManagedBuild.CompileAsync).LimitLaunches();
         builds.MapPost("", BeginAsync).LimitLaunches();
         builds.MapDelete("/{id:guid}", CancelAsync).LimitDrafts();
     }
@@ -32,7 +33,7 @@ internal static class ArtifactTests
     private static string Digest(string secret) =>
         Convert.ToHexStringLower(SHA256.HashData(Encoding.ASCII.GetBytes(secret)));
 
-    private static bool Allowed(IServiceProvider services, string workspaceId, string subject) =>
+    internal static bool Allowed(IServiceProvider services, string workspaceId, string subject) =>
         WebSettings.Read(services).ArtifactStudioEnabled &&
         services.GetRequiredService<FoundingCatalogOptions>().Allows(subject, workspaceId);
 
@@ -66,8 +67,8 @@ internal static class ArtifactTests
 
     private static bool CanTest(WorkDraft draft)
     {
-        var files = draft.Content.GetProperty("files").EnumerateArray()
-            .ToDictionary(f => f.GetProperty("path").GetString()!, StringComparer.Ordinal);
+        var files = ArtifactOutput.Files(draft.Content)
+            .ToDictionary(entry => entry.Path, entry => entry.File, StringComparer.Ordinal);
         if (GamePackageInspector.ReservedPath(files.Keys) != null ||
             files.Keys.Any(p => p.StartsWith("__", StringComparison.Ordinal))) return false;
         var content = ArtifactOutput.DefaultManifest;

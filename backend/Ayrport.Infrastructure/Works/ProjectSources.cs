@@ -92,7 +92,7 @@ public sealed class ProjectSources(AyrportDbContext db, DraftAccess access, IDra
         var kit = GameProject.CompilerFor(project);
         var artifact = ArtifactProject.IsArtifact(project);
         if (artifact != (request.ReleaseSchema == GamePackageManifest.ArtifactSchemaVersion) ||
-            artifact && (revision.Mode != "full" || kit != "static-v1"))
+            artifact && (revision.Mode != "full" || !ArtifactOutput.Ready(project)))
             return StudioOutcome.DraftConflict;
         if (draft.ReleaseRevision != revision.Releases || kit == null ||
             revision.Mode == "standalone" && project.GetProperty("levels").GetArrayLength() < 2)

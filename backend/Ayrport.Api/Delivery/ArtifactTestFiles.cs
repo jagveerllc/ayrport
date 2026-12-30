@@ -14,8 +14,8 @@ internal static class ArtifactTestFiles
 {
     private static readonly FileExtensionContentTypeProvider Types = new();
 
-    // Even a one-byte range checks the binary digest. At most 4 x 32 MiB are held per process.
-    private static readonly SemaphoreSlim BinaryReads = new(4, 4);
+    // Even a one-byte range checks the binary digest. At most 2 x 64 MiB are held per process.
+    private static readonly SemaphoreSlim BinaryReads = new(2, 2);
 
     internal static bool MayRead(HttpRequest request, string path) =>
         (HttpMethods.IsGet(request.Method) || HttpMethods.IsHead(request.Method)) &&
@@ -27,7 +27,7 @@ internal static class ArtifactTestFiles
     internal static bool Current(DraftSnapshot? snapshot, Guid revision, long releaseRevision) =>
         snapshot?.Draft is { } draft && snapshot.ReleaseRevision == releaseRevision && draft.Revision == revision &&
         draft.ReleaseRevision == releaseRevision.ToString(CultureInfo.InvariantCulture) &&
-        ArtifactProject.CompilerFor(draft.Content) == "static-v1" &&
+        ArtifactOutput.Ready(draft.Content) &&
         ArtifactProject.MatchesFiles(draft.Content, draft.Files);
 
     public static async Task ServeAsync(HttpContext http, GameDeliverySettings delivery, ArtifactTestRecord run,
@@ -50,8 +50,8 @@ internal static class ArtifactTestFiles
         var drafts = http.RequestServices.GetRequiredService<IDraftStore>();
         var snapshot = await drafts.FindAsync(run.GameId, ct);
         if (!Current(snapshot, run.Revision, run.ReleaseRevision)) return;
-        var source = snapshot!.Draft!.Content.GetProperty("files").EnumerateArray()
-            .FirstOrDefault(file => file.GetProperty("path").GetString() == path);
+        var source = ArtifactOutput.Files(snapshot!.Draft!.Content)
+            .FirstOrDefault(entry => entry.Path == path).File;
         var clock = http.RequestServices.GetRequiredService<TimeProvider>();
         if (clock.GetUtcNow() >= run.ExpiresAt) return;
 

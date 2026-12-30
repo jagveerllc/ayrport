@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 3,
+  "runtime": "web",
+  "entrypoint": "index.html",
+  "action": "play",
+  "categories": [
+    "platformer"
+  ]
+}

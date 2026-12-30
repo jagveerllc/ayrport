@@ -28,7 +28,7 @@ A Ready result means the verified files are stored. The publisher must explicitl
 
 A private project contains a recipe, text files and references to binary assets. The default static recipe publishes **every file in the project**. Keep private notes, credentials and material you do not have permission to publish outside it. A missing declaration gets exactly the CLI's minimal version 3 manifest. No other files may be added, omitted or changed between review and storage.
 
-Studio uses the workspace title's `/draft` resource. Save each binary at `/draft/files/{sha256}` first. Include exactly the distinct lowercase SHA-256 values referenced by the project in the draft's `files` array. Files are private to that title. Text and project metadata share a 2 MiB limit. Use at most 1,000 files and 32 MiB per binary. A project may be saved before its entry point works.
+Studio uses the workspace title's `/draft` resource. Save each binary at `/draft/files/{sha256}` first. Include exactly the distinct lowercase SHA-256 values referenced by the project in the draft's `files` array. Files are private to that title. Text and project metadata share a 2 MiB limit. Use at most 1,000 files and 64 MiB per binary. A project may be saved before its entry point works.
 
 To save, supply both the draft GUID and the current `If-Ayrport-Release-Revision` counter. A conflict means another edit or version changed what you reviewed. Read the latest draft before applying your edits. To submit a static version, send the same counter and `If-Ayrport-Draft-Revision` together with `Ayrport-Project-Mode: full` and the version 3 upload header. The server checks the frozen files again when the verified package returns.
 
@@ -41,3 +41,11 @@ Start a test with `POST /api/workspaces/{workspaceId}/games/{gameId}/builds`. Se
 The test frame has no player bridge. Scores, purchases, saves and achievements are unavailable. Scripts can load the project's own files. Service workers and nested frames are blocked. Permissions and revisions are checked again on file requests. Use `DELETE` on the build's URL to end a test early. Test origins, like play origins, require wildcard DNS and TLS.
 
 After testing, choose **Save version**. Studio sends the tested archive with `If-Ayrport-Build` and both revisions. The server consumes the redeemed lease and verifies the file inventory against the pinned source. If the test expired or a collaborator changed the draft, review the latest project and run it again. Externally created packages use the regular upload endpoint and do not claim a Studio test.
+
+## Building Web and Godot projects
+
+Use **Examples** to replace a draft with an independent editable copy. Download the existing source first to keep it. The [Godot examples](../examples/godot-starters/README.md) and the [Web example](../examples/web-starters/tidal-light) are part of this repository.
+
+Web and Godot projects have a private source directory and a generated `dist/` tree. Only the contents of `dist/` become public. Each source edit in Studio clears that output. Build again before testing. The same version and review steps apply. With no builder installed, download the source, export with the matching tools and upload the packaged ZIP in Manage.
+
+See [offline recipes](../tools/build/README.md) and [isolation and the private gateway](../deploy/artifact-builds/README.md). Build the `web`, `godot` and `smoke` targets of [artifact-builder.Dockerfile](../docker/artifact-builder.Dockerfile) using a reviewed `TOOLCHAIN` reference with an immutable registry digest. The Godot target expects its data directory under `/opt/ayrport/toolchain`. The smoke target needs a sandbox-capable Chromium. Use the final worker image digests in your deployment. Verify isolation on your worker nodes before enabling the gateway. Never give the web application a container runtime socket.

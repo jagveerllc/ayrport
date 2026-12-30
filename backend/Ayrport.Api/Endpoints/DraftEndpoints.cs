@@ -113,7 +113,7 @@ public static class DraftEndpoints
         DraftOutcome.FilesMissing => ApiProblems.Problem(409, "draft-files-missing",
             "The draft names a version or a file that isn't here. Send its files first."),
         DraftOutcome.TooLarge => ApiProblems.Problem(413, "upload-too-large",
-            "A draft can have 2 MiB of text, and each of its files 32 MiB."),
+            "A draft can have 2 MiB of text, and each of its files 64 MiB."),
         DraftOutcome.StorageFull => ApiProblems.Problem(402, "storage-quota-exceeded",
             "The workspace storage limit has been reached."),
         DraftOutcome.Unavailable => StudioProblems.For(StudioOutcome.UploadsUnavailable),

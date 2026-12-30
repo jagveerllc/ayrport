@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tidal light</title>
+<style>
+  body {margin:0;display:grid;place-content:center;min-height:100dvh;
+    background:linear-gradient(#101735 15%,#704074 53%,#ff9969 60%,#133255 60%,#06142b);
+    text-align:center;font:1rem system-ui,sans-serif;color:#fff}
+  body[data-dawn] {background:linear-gradient(#116395,#99dbd6 40%,#ffc680 60%,#155f7e 60%,#041f3b)}
+  h1 {font:italic 700 clamp(2rem,10vw,6rem) Georgia,serif;margin:0 0 25dvh}
+  button {background:#faf3d9;color:#182941;border:0;padding:1rem 2rem;border-radius:2rem;
+    cursor:pointer;font:600 1rem system-ui,sans-serif}
+</style>
+<h1>Tidal light</h1>
+<button type="button">Watch the sunrise</button>
+<script type="module" src="./main.ts"></script>
+</html>

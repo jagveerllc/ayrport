@@ -135,7 +135,7 @@ server {
     # limit leaves room above the API's 256 MiB body cap; the game media
     # upload's 17 MiB leaves room for its form around a 16 MiB image, and a
     # recording's 97 MiB for the API's 96; every other API route stays at
-    # 16 MiB except for 32 MiB draft and workspace files. Regex locations are ordered before static-file rules so API
+    # 16 MiB except for 64 MiB draft and 32 MiB workspace files. Regex locations are ordered before static-file rules so API
     # paths cannot be mistaken for hashed assets.
     location ~ ^/(?:api/workspaces/[^/]+|mcp)/games/[0-9a-fA-F-]+/uploads/?$ {
         proxy_request_buffering off;
@@ -158,8 +158,13 @@ server {
         client_max_body_size 97m;
         include /etc/nginx/snippets/api-proxy.conf;
     }
-    # Workspace originals and draft files share the API's 32 MiB file limit.
-    location ~ "^/api/workspaces/[^/]+/(?:assets/[0-9a-fA-F-]+|games/[0-9a-fA-F-]+/draft/files/[0-9a-f]{64})/?$" {
+    # Single-threaded Web exports include the complete engine binary.
+    location ~ "^/api/workspaces/[^/]+/games/[0-9a-fA-F-]+/draft/files/[0-9a-f]{64}/?$" {
+        proxy_request_buffering off;
+        client_max_body_size 64m;
+        include /etc/nginx/snippets/api-proxy.conf;
+    }
+    location ~ "^/api/workspaces/[^/]+/assets/[0-9a-fA-F-]+/?$" {
         proxy_request_buffering off;
         client_max_body_size 32m;
         include /etc/nginx/snippets/api-proxy.conf;

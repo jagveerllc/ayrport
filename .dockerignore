@@ -3,6 +3,9 @@
 !backend/
 !spa/ayrport/
 !examples/artifacts/the-last-ferry/
+!examples/godot-starters/
+!examples/web-starters/
+**/.godot/
 !docker/nginx/
 
 # Build output, dependencies and local state inside the included folders.
@@ -28,5 +31,11 @@
 **/*.pfx
 **/*.key
 **/*.pem
+**/__pycache__/
+**/*.py[cod]
+!tools/build/
+!tools/artifacts/artifact.py
+!test/e2e/package.json
+!test/e2e/package-lock.json
 **/__pycache__/
 **/*.py[cod]

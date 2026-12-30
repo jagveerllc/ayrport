@@ -8,7 +8,11 @@ import { ProjectSession, changedFiles } from './project-session';
 import { StudioStart } from '../studio/studio-start';
 import type { GameRelease } from '../studio/studio-release-details';
 
-type Pane = 'files' | 'preview' | 'history';
+import { Instance } from '@/core/instance';
+import { sourceOnly } from './project';
+import { examples } from './managed';
+
+type Pane = 'templates' | 'files' | 'preview' | 'history';
 
 @Component({
   selector: 'app-artifact-workspace',
@@ -17,7 +21,19 @@ type Pane = 'files' | 'preview' | 'history';
   styleUrl: './workspace.page.css',
 })
 export class ArtifactWorkspacePage {
+  protected readonly canBuild = inject(Instance).managedBuilds;
+  protected readonly examples = examples;
+  protected compile() {
+    return this.run('Building in isolation', async () => {
+      await this.session.compile();
+      this.notice.set('Build saved. Test the generated files before saving a version.');
+    });
+  }
   protected readonly session = new ProjectSession();
+  protected readonly editableProject = computed(() => {
+    const project = this.session.project();
+    return project && sourceOnly(project);
+  });
   protected readonly draft = this.session.draft;
   protected readonly candidate = this.session.candidate;
   protected readonly pane = signal<Pane>('files');
@@ -25,7 +41,7 @@ export class ArtifactWorkspacePage {
   protected readonly notice = signal('');
   protected readonly problem = signal('');
   protected readonly brief = signal('');
-  protected readonly pending = signal<GameRelease | File | null>(null);
+  protected readonly pending = signal<GameRelease | File | string | null>(null);
   protected readonly confirmVersion = signal(false);
   protected readonly conflicts = computed(() => {
     const comparison = this.session.comparison();
@@ -114,7 +130,8 @@ export class ArtifactWorkspacePage {
     this.pending.set(null);
     return this.run('Restoring project', async () => {
       this.stop();
-      if (source instanceof File) await this.session.import(source);
+      if (typeof source === 'string') await this.session.example(source);
+      else if (source instanceof File) await this.session.import(source);
       else await this.session.restore(source);
       if (this.draft.state() === 'saved')
         this.notice.set('Project restored. The published version is unchanged.');

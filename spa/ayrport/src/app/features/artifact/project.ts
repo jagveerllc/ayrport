@@ -11,7 +11,7 @@ export interface ArtifactProject {
 
 const MiB = 1024 * 1024;
 const maxDraft = 2 * MiB;
-const maxFile = 32 * MiB;
+const maxFile = 64 * MiB;
 const maxFiles = 1000;
 const maxZip = 256 * MiB;
 const encode = (text: string) => new TextEncoder().encode(text);
@@ -101,7 +101,22 @@ export function projectHashes(project: ArtifactProject): string[] {
   return [...new Set(project.files.flatMap((file) => ('sha256' in file ? [file.sha256] : [])))];
 }
 
+export function isSource(project: ArtifactProject) {
+  return (
+    project.recipe === 'static-v1' || !project.files.some((f) => /^dist(?:\/|$)/i.test(f.path))
+  );
+}
+
+export function sourceOnly(project: ArtifactProject): ArtifactProject {
+  if (project.recipe === 'static-v1') return project;
+  return {
+    ...project,
+    files: project.files.filter((f) => !f.path.toLowerCase().startsWith('dist/')),
+  };
+}
+
 function checked(project: ArtifactProject): ArtifactProject {
+  if (!isSource(project)) throw new Error('The dist folder is reserved for generated files.');
   if (!isProject(project))
     throw new Error('Check file paths, duplicate names and the 2 MiB source text limit.');
   return project;
@@ -150,7 +165,7 @@ function instructions(project: ArtifactProject): string {
 
 async function verify(hash: string, blob: Blob) {
   if (!blob.size || blob.size > maxFile || (await sha256(blob)) !== hash)
-    throw new Error('A project asset is damaged, empty or exceeds 32 MiB.');
+    throw new Error('A project asset is damaged, empty or exceeds 64 MiB.');
 }
 
 /** Include ordinary files for external editors. Never follow references from a mutable draft mid-export. */
@@ -158,7 +173,7 @@ export async function exportSource(
   project: ArtifactProject,
   read: (hash: string) => Promise<Blob>
 ): Promise<File> {
-  const snapshot = structuredClone(checked(project));
+  const snapshot = structuredClone(checked(sourceOnly(project)));
   const entries: Record<string, Uint8Array> = {
     [manifest]: encode(JSON.stringify(snapshot)),
     [readme]: encode(instructions(snapshot)),
@@ -223,6 +238,7 @@ export async function importSource(
   const project: unknown = JSON.parse(metadata);
   if (
     !isProject(project) ||
+    !isSource(project) ||
     JSON.stringify(project) !== metadata ||
     paths.size !== project.files.length + 2
   )

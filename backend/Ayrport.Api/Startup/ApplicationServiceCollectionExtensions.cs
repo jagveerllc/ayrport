@@ -34,6 +34,9 @@ public static class ApplicationServiceCollectionExtensions
     /// </summary>
     public static IServiceCollection AddAyrportApplication(this IServiceCollection services, IConfiguration configuration)
     {
+        services.AddHttpClient(Ayrport.Api.Delivery.ManagedBuild.Client,
+            client => client.Timeout = TimeSpan.FromMinutes(4)).ConfigurePrimaryHttpMessageHandler(() =>
+                new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
         services.AddOptions<FoundingCatalogOptions>().Bind(configuration.GetSection(FoundingCatalogOptions.SectionName)).ValidateOnStart();
         services.AddSingleton<IValidateOptions<FoundingCatalogOptions>, FoundingCatalogValidator>();
         services.AddSingleton(provider => provider.GetRequiredService<IOptions<FoundingCatalogOptions>>().Value);

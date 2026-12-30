@@ -15,7 +15,7 @@ public static class WorkDrafts
     /// <summary>The text of a long story with all its scenes is far smaller.</summary>
     public const int MaxBytes = 2 * 1024 * 1024;
     public const int MaxFiles = 1000;
-    public const long MaxFileBytes = 32 * 1024 * 1024;
+    public const long MaxFileBytes = 64 * 1024 * 1024;
 
     /// <summary>
     /// How long a file is kept that no draft uses: one that was just uploaded waits for its draft, and one whose draft became

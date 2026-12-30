@@ -12,11 +12,13 @@ import type { GameRelease } from '../studio/studio-release-details';
 import { ArtifactCandidate } from './candidate';
 import {
   type ArtifactProject,
+  isSource,
   exportSource,
   importSource,
   isProject,
   projectHashes,
 } from './project';
+import { attachOutput, examples } from './managed';
 import { blankProject } from './starter';
 
 type Change = { project: ArtifactProject; attachments?: Map<string, Blob> };
@@ -127,7 +129,39 @@ export class ProjectSession {
     if (!stored) this.draft.changed();
   }
 
-  edit({ project, attachments }: Change) {
+  update(change: Change) {
+    if (isSource(change.project)) this.edit(change);
+  }
+  async example(id: string) {
+    if (!examples.some((item) => item.id === id)) return;
+    const project = await firstValueFrom(
+      this.http.get<unknown>('/examples/managed/' + id + '.json', inlineErrors())
+    );
+    if (!isProject(project) || project.starter !== id + '@1')
+      throw new Error('Check the example and try again.');
+    this.check();
+    this.baseVersion = null;
+    this.edit({ project });
+    await this.draft.flush();
+  }
+  async compile() {
+    const snapshot = await this.draft.flushAndSnapshot();
+    const project = this.project();
+    if (!snapshot || !project) throw new Error('Save your draft before building.');
+    const zip = await firstValueFrom(
+      this.http.post(
+        this.base + '/builds/compile',
+        { revision: snapshot.revision, releaseRevision: snapshot.releaseRevision },
+        { ...inlineErrors(), responseType: 'blob' }
+      )
+    );
+    const change = await attachOutput(project, zip);
+    if (!this.draft.isCurrent(snapshot)) throw new Error('The draft changed. Build again.');
+    this.edit(change);
+    await this.draft.flush();
+    if (this.draft.state() !== 'saved') throw new Error('Save the updated project before testing.');
+  }
+  private edit({ project, attachments }: Change) {
     this.check();
     if (!isProject(project)) throw new Error('Check the project paths and file sizes.');
     if (this.candidate.preview()) void this.candidate.cancel();

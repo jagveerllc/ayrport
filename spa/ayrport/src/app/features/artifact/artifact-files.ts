@@ -20,6 +20,7 @@ import {
   putFile,
   removeFile,
   renameFile,
+  isSource,
   validPath,
 } from './project';
 
@@ -125,7 +126,7 @@ export class ArtifactFiles {
       this.read()(asset.sha256)
         .then(async (blob) => {
           if (removed) return;
-          if (blob.size > 32 * MIB || (await sha256(blob)) !== asset.sha256) throw new Error();
+          if (blob.size > 64 * MIB || (await sha256(blob)) !== asset.sha256) throw new Error();
           if (removed) return;
           const result = preview(asset.path, type, blob);
           objectUrl = result.url;
@@ -158,6 +159,8 @@ export class ArtifactFiles {
     this.operation.set(operation);
   }
   private publish(change: Change, path: string): void {
+    if (!isSource(change.project))
+      throw new Error('The dist folder is reserved for generated files.');
     this.changed.emit(change);
     this.query.set('');
     this.assetsOnly.set(false);
@@ -262,8 +265,8 @@ export class ArtifactFiles {
           );
           additions.push({ path, text });
         } else {
-          if (!file.size || file.size > 32 * MIB)
-            throw new Error('Each asset must be nonempty and at most 32 MiB.');
+          if (!file.size || file.size > 64 * MIB)
+            throw new Error('Each asset must be nonempty and at most 64 MiB.');
           const hash = await sha256(file);
           additions.push({ path, sha256: hash });
           attachments.set(hash, file);

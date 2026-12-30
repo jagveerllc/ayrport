@@ -17,8 +17,9 @@ namespace Ayrport.Api.Startup;
 /// <param name="StudioMediaEnabled">Whether the workspace has private media tools.</param>
 /// <param name="RemixesEnabled">Allow new offers and copies. Existing credit survives disabling offers.</param>
 /// <param name="ArtifactStudioEnabled">Whether private projects can be built and played on this instance.</param>
+/// <param name="ManagedBuilds">An isolated build gateway is configured for Web and Godot recipes.</param>
 public sealed record WebSettings(CatalogKinds Catalog, bool StoryExcerpts, IReadOnlyList<string> GameLibraries, bool ProjectsEnabled, bool StudioMediaEnabled, bool RemixesEnabled = false,
-    bool ArtifactStudioEnabled = false)
+    bool ArtifactStudioEnabled = false, bool ManagedBuilds = false)
 {
     /// <summary>The features as the web app shows them. Assistants work with games, so without games nobody is asked to connect one.</summary>
     public static InstanceConfiguration Shown(InstanceConfiguration instance, CatalogOptions catalog) =>
@@ -49,7 +50,8 @@ public sealed record WebSettings(CatalogKinds Catalog, bool StoryExcerpts, IRead
             services.GetRequiredService<IOptionsMonitor<RemixOptions>>().CurrentValue.Enabled &&
             instance.Enabled("publishing") && instance.Enabled("discovery") && instance.Enabled("delivery"),
             services.GetRequiredService<ProjectOptions>().Enabled && instance.Enabled("authoring") &&
-            instance.Enabled("publishing") && uploads && readable.Contains(PublicationKinds.Game));
+            instance.Enabled("publishing") && uploads && readable.Contains(PublicationKinds.Game),
+            instance.Enabled("authoring") && ManagedBuild.Enabled(services.GetRequiredService<IConfiguration>()));
 
         string[] Kinds(Func<string, bool> can) => [.. catalog.EnabledKinds.Where(can)];
     }
