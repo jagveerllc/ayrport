@@ -96,6 +96,14 @@ Check both previews, the provider terms and your rights before sending. Return t
 to review, use or reject the result. Accepted pictures become new layers. Save the project to keep
 them. Generation can consume operator funds even if you later cancel or discard the result.
 
+## Open a story with a custom reader
+
+Studio builds stories with the standard reader. If you see a warning when opening an uploaded
+version, choose whether to work on a copy. Check the pictures, sounds and navigation in the
+new version before publishing. The saved original stays available. To keep custom reader code
+or styling, edit the original project separately and upload a complete ZIP. A paid story also
+needs [separate, approved samples](creator-marketplace.md#make-a-free-excerpt-in-the-story-editor).
+
 ## Request a writing suggestion
 
 Where the operator has enabled the [writing pilot](configuration.md#optional-studio-suggestions),

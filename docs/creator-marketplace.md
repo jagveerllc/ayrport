@@ -65,6 +65,10 @@ Save the title’s **Paid** setting first. In **Excerpts for Explore**, choose t
 each sample. Use consecutive scenes that take up to 120 whole seconds together. An excerpt can end at a
 choice. Readers see the scene and stop there. Keep at least one scene outside all the excerpts.
 
+If excerpt publishing is off, look for **Free excerpts**. You can prepare samples and save a
+version. Sales review still requires a published excerpt. Ask your operator to enable excerpt
+publishing before offering the story for sale.
+
 Review the listed scenes, pictures and recordings, then choose **Approve free scenes and files**.
 Each sample includes the complete files shown, including any media also used later in the story. Use
 separate clips if only part of a recording should be public. Approvals last for this editing session.
