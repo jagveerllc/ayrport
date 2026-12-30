@@ -53,7 +53,8 @@ public static class GameProject
         if (!Valid(value) || !Integer(value, "jump", 8, 16) || !Integer(value, "seed", 0, uint.MaxValue)) return false;
         var challenge = value.GetProperty("challenge");
         var levels = value.GetProperty("levels").EnumerateArray();
-        if (!Integer(challenge, "seconds", 5, 120) || string.IsNullOrWhiteSpace(Text(challenge, "objective")) ||
+        if (!GameletDeclaration.IsSlug(Text(challenge, "slug")) || !Integer(challenge, "seconds", 5, 120) ||
+            string.IsNullOrWhiteSpace(Text(challenge, "objective")) ||
             !levels.Any(level => Text(level, "id") == Text(challenge, "level"))) return false;
         foreach (var level in levels)
         {
@@ -61,8 +62,25 @@ public static class GameProject
             bool Matches(string kind, string? id) => entities.Any(e => Text(e, "kind") == kind && Text(e, "id") == id);
             if (string.IsNullOrWhiteSpace(Text(level, "name")) || entities.Count(e => Text(e, "kind") == "spawn") != 1 ||
                 entities.Count(e => Text(e, "kind") == "exit") != 1) return false;
+            var rules = level.GetProperty("rules").EnumerateArray();
+            var tiles = level.GetProperty("tiles");
+            var occupied = new HashSet<(int X, int Y)>();
+            bool Open((int X, int Y) position) => tiles[position.Y].GetString()![position.X] == '.';
+            foreach (var entity in entities)
+            {
+                var cell = Cell(entity);
+                if (!Open(cell) || !occupied.Add(cell)) return false;
+                if (entity.TryGetProperty("to", out var to))
+                {
+                    var end = Cell(to);
+                    if (end == cell || !Open(end)) return false;
+                }
+                if (Text(entity, "kind") == "door" && !rules.Any(rule => Text(rule, "door") == Text(entity, "id")))
+                    return false;
+            }
+
             var lanterns = entities.Count(e => Text(e, "kind") == "lantern");
-            foreach (var rule in level.GetProperty("rules").EnumerateArray())
+            foreach (var rule in rules)
             {
                 var plate = Text(rule, "trigger") == "plate";
                 if (!Integer(rule, "seconds", 0, 60) || !Integer(rule, "count", 1, plate ? 1 : Math.Min(lanterns, 9)) ||
@@ -87,6 +105,9 @@ public static class GameProject
 
     private static bool Reference(JsonElement value, string name) =>
         Text(value, name) is { } id && (id == "" || Id(id));
+
+    private static (int X, int Y) Cell(JsonElement value) =>
+        (value.GetProperty("x").GetInt32(), value.GetProperty("y").GetInt32());
 
     private static bool Point(JsonElement value) => Integer(value, "x", 0, 19) && Integer(value, "y", 0, 9);
 

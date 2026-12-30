@@ -29,10 +29,7 @@ public static class DraftEndpoints
                 if (http.User.AgentId() != null || http.User.IsKey()) return ApiProblems.NotFound();
                 var source = await mediator.Send(new GetProjectSource(http.User.Subject(), workspaceId, gameId, releaseId), ct);
                 if (source == null) return ApiProblems.NotFound();
-                http.Response.Headers.CacheControl = "private, no-store";
-                http.Response.Headers.XContentTypeOptions = "nosniff";
-                http.Response.Headers.ContentSecurityPolicy = "sandbox; default-src 'none'";
-                http.Response.Headers.ContentDisposition = "attachment; filename=project.json";
+                DownloadHeaders(http.Response.Headers, "attachment; filename=project.json");
                 return Results.Ok(source);
             }).RequireAuthorization().LimitPackageDownloads();
         SuggestionEndpoints.Map(draft);
@@ -40,6 +37,7 @@ public static class DraftEndpoints
         {
             var result = await mediator.Send(new GetDraftQuery(http.User.Subject(), workspaceId, gameId), ct);
             if (result is null) return ApiProblems.NotFound();
+            http.Response.Headers.CacheControl = "private, no-store";
             http.Response.Headers["X-Ayrport-Release-Revision"] = result.ReleaseRevision.ToString(CultureInfo.InvariantCulture);
             return result.Draft is { } found ? Results.Ok(found) : Results.NoContent();
         }).LimitEdits();
@@ -91,15 +89,20 @@ public static class DraftEndpoints
         if (await mediator.Send(new ReadDraftFileQuery(http.User.Subject(), workspaceId, gameId, sha256), ct) is not { } file)
             return ApiProblems.NotFound();
         // It is what somebody uploaded, so it is a download and never a page or a picture of this origin.
-        var headers = http.Response.Headers;
-        headers.XContentTypeOptions = "nosniff";
-        headers.ContentSecurityPolicy = "sandbox; default-src 'none'";
-        headers["Cross-Origin-Resource-Policy"] = "same-origin";
-        headers.ContentDisposition = "attachment";
+        DownloadHeaders(http.Response.Headers, "attachment");
         http.Response.ContentType = "application/octet-stream";
         http.Response.ContentLength = file.Bytes;
         await files.CopyAsync(file.Id, http.Response.Body, ct);
         return Results.Empty;
+    }
+
+    private static void DownloadHeaders(IHeaderDictionary headers, string disposition)
+    {
+        headers.CacheControl = "private, no-store";
+        headers.XContentTypeOptions = "nosniff";
+        headers.ContentSecurityPolicy = "sandbox; default-src 'none'";
+        headers["Cross-Origin-Resource-Policy"] = "same-origin";
+        headers.ContentDisposition = disposition;
     }
 
     private static IResult Problem(DraftOutcome outcome) => outcome switch

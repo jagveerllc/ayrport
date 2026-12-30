@@ -76,6 +76,16 @@ public sealed class ProjectSourcesPostgresTests
         }
     }
 
+    private static void AssertDownload(HttpResponseMessage response)
+    {
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("attachment", response.Content.Headers.ContentDisposition?.DispositionType);
+        Assert.True(response.Headers.CacheControl?.NoStore == true);
+        Assert.Equal("nosniff", Assert.Single(response.Headers.GetValues("X-Content-Type-Options")));
+        Assert.Equal("same-origin", Assert.Single(response.Headers.GetValues("Cross-Origin-Resource-Policy")));
+        Assert.Contains("sandbox", Assert.Single(response.Headers.GetValues("Content-Security-Policy")));
+    }
+
     [PostgresFact]
     public async Task Verified_build_keeps_its_private_inputs_across_later_edits_and_releases_them_on_removal()
     {
@@ -93,7 +103,18 @@ public sealed class ProjectSourcesPostgresTests
         Assert.Equal(HttpStatusCode.NotFound, (await api.SendAsync(HttpMethod.Put, asset, Owner, new ByteArrayContent(file))).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await Write(client, path, Project(), null, [sha])).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await client.PutAsync(asset, new ByteArrayContent(file))).StatusCode);
-        var draft = await Read<SavedDraft>(await Write(client, path, Project(), null, [sha]));
+        var draft = await Read<SavedDraft>(await Write(client, path, Project(), null, [sha, sha]));
+        var working = await client.GetFromJsonAsync<WorkDraft>(path + "/draft");
+        Assert.Equal(sha, Assert.Single(working!.Files));
+        Assert.Equal(draft.Revision, working.Revision);
+        // A client editing only the project may omit the file field. An explicit [] detaches it later.
+        using var edit = new HttpRequestMessage(HttpMethod.Put, path + "/draft")
+        {
+            Content = JsonContent.Create(new { content = working.Content, revision = working.Revision })
+        };
+        edit.Headers.Add("If-Ayrport-Release-Revision", "1");
+        draft = await Read<SavedDraft>(await client.SendAsync(edit));
+        Assert.Equal(sha, Assert.Single((await client.GetFromJsonAsync<WorkDraft>(path + "/draft"))!.Files));
         var zip = Archive();
         Assert.False((await Upload(key, path, draft.Revision, zip)).IsSuccessStatusCode);
         Assert.False((await key.GetAsync(path + "/draft")).IsSuccessStatusCode);
@@ -131,15 +152,23 @@ public sealed class ProjectSourcesPostgresTests
         using var player = viewer.CreateClient();
         Assert.Equal(HttpStatusCode.NotFound, (await player.GetAsync(source)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await player.GetAsync(asset)).StatusCode);
-        var saved = await client.GetFromJsonAsync<ProjectSource>(source);
+        using var export = await client.GetAsync(source);
+        AssertDownload(export);
+        var saved = await export.Content.ReadFromJsonAsync<ProjectSource>();
         Assert.Equal(draft.Revision, saved!.Revision);
         Assert.Equal(("lantern-v1", "free"), (saved.Compiler, saved.Mode));
         Assert.Equal(1, saved.Content.GetProperty("seed").GetInt32());
         Assert.Equal(sha, Assert.Single(saved.Files));
         Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(zip)), saved.OutputSha256);
-        Assert.Equal(file, await client.GetByteArrayAsync(asset));
-        Assert.Equal(newer.Revision, (await client.GetFromJsonAsync<WorkDraft>(path + "/draft"))!.Revision);
+        using var original = await client.GetAsync(asset);
+        AssertDownload(original);
+        Assert.Equal("application/octet-stream", original.Content.Headers.ContentType!.MediaType);
+        Assert.Equal(file, await original.Content.ReadAsByteArrayAsync());
+        working = await client.GetFromJsonAsync<WorkDraft>(path + "/draft");
+        Assert.Equal(newer.Revision, working!.Revision);
+        Assert.Empty(working.Files);
         var reopened = await Read<SavedDraft>(await Write(client, path, saved.Content, newer.Revision, saved.Files, "2"));
+        Assert.Equal(sha, Assert.Single((await client.GetFromJsonAsync<WorkDraft>(path + "/draft"))!.Files));
         await Read<SavedDraft>(await Write(client, path, Project(3), reopened.Revision, [], "2"));
         Assert.True((await client.DeleteAsync($"{path}/releases/{upload.Id}")).IsSuccessStatusCode);
         Assert.False(await api.DbAsync(db => db.ProjectSources.AnyAsync()));
