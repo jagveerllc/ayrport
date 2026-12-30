@@ -59,7 +59,7 @@
   const list = (a, min, max) =>
     Array.isArray(a) &&
     number(a.length, min, max) &&
-    a.every((item) => id(item?.id)) &&
+    Array.from(a).every((item) => id(item?.id)) &&
     new Set(a.map((item) => item.id)).size === a.length;
   const kinds = ['spawn', 'exit', 'door', 'plate', 'platform', 'checkpoint', 'lantern'];
   function validRoom(l) {
@@ -70,7 +70,7 @@
       !line(l.hint, 140) ||
       !Array.isArray(l.tiles) ||
       l.tiles.length !== 10 ||
-      !l.tiles.every((row) => typeof row === 'string' && /^[.#]{20}$/.test(row)) ||
+      !Array.from(l.tiles).every((row) => typeof row === 'string' && /^[.#]{20}$/.test(row)) ||
       !list(l.entities, 2, 40) ||
       !list(l.rules, 0, 16)
     )
@@ -713,8 +713,8 @@
         rect(x, 524, w, 2, '#9fe9ea');
         text(label, x + w / 2, 505, 20, '#e9ffff', 'center');
       };
-      key(4, 96, 1, '◀');
-      key(106, 96, 2, '▶');
+      key(4, 96, 1, '←');
+      key(106, 96, 2, '→');
       key(803, 153, 4, 'Jump ↑');
       text(
         '← →   Move     ·     Space   Jump' + (s.timed ? '' : '     ·     R   Retry'),
@@ -813,7 +813,13 @@
       if (audio) void audio.close().catch(() => {});
       audio = undefined;
     }
-    const fresh = (progress) => simulation(project, { ...options, progress, effect });
+    const fresh = (progress) =>
+      simulation(project, {
+        challenge: timed,
+        onFinish: options.onFinish,
+        effect,
+        ...(timed ? {} : { progress, level: options.level, spawn: options.spawn, onSave: options.onSave }),
+      });
     let game = fresh(timed ? undefined : options.progress);
     const paint = renderer(
       canvas,
@@ -829,12 +835,14 @@
     const running = () => !paused && !disposed && game.state.status === 'playing';
     function frame(now) {
       if (!running()) return;
+      const attempt = game;
       // Drop large scheduling gaps and cap catch-up at six steps per paint.
       elapsed += Math.min(100, Math.max(0, now - (last ?? now))) * 60;
       last = now;
       while (elapsed >= 1000 && running()) {
         elapsed -= 1000;
         game.step(mask() | pulse);
+        if (attempt !== game) return;
         pulse = 0;
       }
       if (disposed) return;
