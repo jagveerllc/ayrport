@@ -152,7 +152,7 @@ interface StoryBuild {
               ? 'This is what your newest version has.'
               : 'You are editing an earlier saved version.'
           "
-          [game]="game()"
+          [game]="publishing() ? game() : null"
           [workspaceSlug]="workspace?.slug ?? ''"
           [draft]="draft"
           [written]="changed()"
@@ -163,6 +163,12 @@ interface StoryBuild {
           (discarded)="discard()"
         />
 
+        @if (unavailable()) {
+          <p class="notice notice-info mt-3" role="status">
+            A saved version couldn’t be loaded. You can edit the draft. Links to its pictures and
+            sounds are preserved, even when a preview is unavailable.
+          </p>
+        }
         <label class="mt-6 block text-sm font-medium text-fg" for="story-title"
           >Title on the first page</label
         >
@@ -297,18 +303,22 @@ interface StoryBuild {
               </p>
             }
           </section>
-          <app-studio-build-upload
-            [story]="true"
-            [make]="make"
-            [base]="base"
-            [resumeKey]="pendingUploadKey"
-            [canPublish]="canBuild() && !todo().length"
-            [available]="instance.publishes('story')"
-            (accepted)="accepted($event)"
-            (validated)="built($event)"
-          />
+          @if (publishing()) {
+            <app-studio-build-upload
+              [story]="true"
+              [make]="make"
+              [base]="base"
+              [resumeKey]="pendingUploadKey"
+              [canPublish]="canBuild() && !todo().length"
+              [available]="instance.publishes('story')"
+              (accepted)="accepted($event)"
+              (validated)="built($event)"
+            />
+          } @else {
+            <button type="button" disabled class="btn btn-primary">Save version</button>
+          }
         </div>
-        @if (resumed(); as id) {
+        @if (publishing() && resumed(); as id) {
           <p role="status" class="notice notice-info mt-6">
             An earlier upload finished. Your edits are still here.
             <a
@@ -323,7 +333,7 @@ interface StoryBuild {
           </p>
         }
         @if (release(); as id) {
-          @if (justBuilt()) {
+          @if (publishing() && justBuilt()) {
             <div class="notice notice-success mt-6 flex-col items-start" role="status">
               <p>Your version is saved.</p>
               <div class="flex flex-wrap gap-2">
@@ -423,9 +433,12 @@ export class StoryEditorPage implements OnInit, OnDestroy {
       name: scene.title.trim() || `Scene ${i + 1}`,
     }))
   );
+  protected readonly unavailable = signal(false);
+  protected readonly publishing = computed(
+    () => this.workspaces.canPublish() && !this.game()?.isHidden
+  );
   protected readonly canBuild = computed(
-    () =>
-      this.workspaces.canPublish() && !this.game()?.isHidden && this.draft.state() !== 'conflict'
+    () => this.publishing() && this.draft.state() !== 'conflict' && !this.unavailable()
   );
   protected readonly todo = computed(() => {
     const story = this.story();
@@ -504,6 +517,7 @@ export class StoryEditorPage implements OnInit, OnDestroy {
     this.requested = requested;
     const generation = ++this.generation;
     this.loading.set(true);
+    this.unavailable.set(false);
     this.loadError.set('');
     this.justBuilt.set(false);
     this.replacement.set(null);
@@ -525,7 +539,11 @@ export class StoryEditorPage implements OnInit, OnDestroy {
       const latest = releases[0]?.id ?? null;
       this.latest.set(latest);
       this.newer.set(false);
-      if (requested !== null) {
+      if (requested !== null && !this.publishing() && !draft)
+        throw new StoryError(
+          'Reopening a saved version is unavailable. Open the story editor from the title to write a draft.'
+        );
+      if (requested !== null && this.publishing()) {
         if (!releases.some((r) => r.id === requested))
           throw new StoryError(
             'This saved version is no longer available. Return to Versions to choose another.'
@@ -540,7 +558,11 @@ export class StoryEditorPage implements OnInit, OnDestroy {
         else this.openVersion(project, requested);
         return;
       }
-      const newest = latest ? await this.package(latest) : null;
+      const newest = latest
+        ? draft
+          ? await this.draftPackage(latest)
+          : await this.package(latest)
+        : null;
       if (generation !== this.generation) return;
       if (!draft || !(await this.openDraft(draft, newest, generation))) {
         if (generation === this.generation) this.openVersion(newest, latest);
@@ -575,6 +597,18 @@ export class StoryEditorPage implements OnInit, OnDestroy {
     return openStory(new Uint8Array(zip));
   }
 
+  /** Standalone draft text remains editable even if the original ZIP cannot be read. */
+  private async draftPackage(id: string): Promise<StoryProject | null> {
+    try {
+      return await this.package(id);
+    } catch (error) {
+      if (!(error instanceof HttpErrorResponse) || ![403, 404, 503].includes(error.status))
+        throw error;
+      this.unavailable.set(true);
+      return null;
+    }
+  }
+
   /** False when there is nothing in the draft that the newest version doesn't have. */
   private async openDraft(
     draft: StoredDraft,
@@ -588,20 +622,14 @@ export class StoryEditorPage implements OnInit, OnDestroy {
     if (!isEdited(story))
       throw new StoryError('This shared draft can’t be opened here. It has been kept unchanged.');
     const same =
+      this.publishing() &&
       newest &&
       this.draft.state() !== 'conflict' &&
       this.packed(story) === JSON.stringify(newest.story);
     if (same && !storyFiles(story).size) return false;
     const first = draft.releaseId;
     // Its text stays when that version is gone, and the list of what is missing names the files.
-    const base =
-      first === this.latest()
-        ? newest
-        : first &&
-          (await this.package(first).catch((error: unknown) => {
-            if (error instanceof HttpErrorResponse && error.status === 404) return null;
-            throw error;
-          }));
+    const base = first === this.latest() ? newest : first && (await this.draftPackage(first));
     const files = new Map(base ? base.files : []);
     for (const [path, hash] of Object.entries(added)) {
       const file = await this.draft.file(hash);
@@ -625,7 +653,8 @@ export class StoryEditorPage implements OnInit, OnDestroy {
     }
     if (generation !== this.generation) return true;
     this.added = new Map(Object.entries(added));
-    this.release.set(base ? first : null);
+    // A denied download does not mean that the version was removed.
+    this.release.set(first);
     this.changed.set(true);
     this.show({ story, files });
     this.newer.set(first !== this.latest());
@@ -816,10 +845,17 @@ export class StoryEditorPage implements OnInit, OnDestroy {
   }
 
   protected readonly make = async (): Promise<File> => {
+    if (!this.canBuild() || !this.instance.publishes('story'))
+      throw new StoryError('Version saving is unavailable.');
     const build = { story: this.story()!, files: this.files(), generation: this.generation };
+    if (this.changed() && this.draft.tracksReleases) {
+      const snapshot = await this.draft.flushAndSnapshot(this.selected());
+      if (!snapshot || !this.draft.isCurrent(snapshot, this.selected()))
+        throw new StoryError('Save or reconcile the draft before saving a version.');
+    }
     const story = JSON.parse(this.packed(build.story)) as Story;
     const file = await makeBuild({ story, files: build.files }, await this.tools());
-    if (build.generation !== this.generation)
+    if (build.generation !== this.generation || !this.canBuild())
       throw new StoryError('Reopen this story before saving.');
     this.builds.set(file, build);
     return file;
@@ -830,7 +866,7 @@ export class StoryEditorPage implements OnInit, OnDestroy {
     this.pending = build ? { id, build } : null;
   }
 
-  protected built(upload: GameUpload): void {
+  protected async built(upload: GameUpload): Promise<void> {
     const pending = this.pending;
     // An upload resumed from session storage might be from another editor or an earlier tab.
     if (
@@ -844,11 +880,16 @@ export class StoryEditorPage implements OnInit, OnDestroy {
     }
     this.resumed.set(null);
     this.pending = null;
+    if (!this.canBuild()) {
+      this.resumed.set(upload.releaseId);
+      return;
+    }
     const { story, files } = pending.build;
+    const previous = { release: this.release(), latest: this.latest(), added: new Map(this.added) };
     this.draft.acceptOwnRelease();
     this.latest.set(upload.releaseId);
     this.newer.set(false);
-    this.justBuilt.set(true);
+    this.justBuilt.set(false);
     let changed = this.story() !== story;
     for (const path of storyFiles(story)) {
       if (this.files().get(path) === files.get(path)) this.added.delete(path);
@@ -856,7 +897,22 @@ export class StoryEditorPage implements OnInit, OnDestroy {
     }
     this.release.set(upload.releaseId);
     this.changed.set(changed);
-    void this.draft.flush();
+    await this.draft.flush();
+    if (pending.build.generation !== this.generation || this.pending) return;
+    if (this.draft.state() === 'conflict') {
+      this.release.set(previous.release);
+      this.latest.set(previous.latest);
+      this.added = new Map([...previous.added, ...this.added]);
+      this.changed.set(true);
+      this.resumed.set(upload.releaseId);
+      this.actionError.set('Another save raced this version. Compare changes before continuing.');
+      return;
+    }
+    if (this.draft.state() === 'failed') {
+      this.resumed.set(upload.releaseId);
+      return;
+    }
+    this.justBuilt.set(true);
   }
 
   private explain(error: unknown): string {

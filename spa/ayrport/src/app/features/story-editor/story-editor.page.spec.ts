@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { HttpClient } from '@angular/common/http';
 import { HttpTestingController } from '@angular/common/http/testing';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { UPLOAD_HTTP } from '@jagveerllc/platform/http';
 import { StubAuthProvider, provideStubAuth, provideTestApi } from '@jagveerllc/platform/testing';
@@ -11,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { provideTestInstance } from '@/core/instance.testing';
 import { WorkspaceService } from '@/core/workspaces/workspace.service';
 import { provideTestWorkspaces, testWorkspace } from '@/core/workspaces/workspace.testing';
+import { StudioBuildUploadComponent, type GameUpload } from '@/features/studio/studio-build-upload';
 import { write, type EditedStory, type Story } from './story';
 import { sha256 } from './story-files';
 import { StoryEditorPage } from './story-editor.page';
@@ -82,7 +84,8 @@ describe('StoryEditorPage', () => {
   async function render(
     releases: { id: string }[] = [],
     loaded: object = game,
-    requested?: string
+    requested?: string,
+    canPublish = true
   ) {
     TestBed.configureTestingModule({
       imports: [StoryEditorPage],
@@ -92,7 +95,9 @@ describe('StoryEditorPage', () => {
         { provide: UPLOAD_HTTP, useExisting: HttpClient },
         provideTestInstance({ kinds: ['game', 'story'], storyExcerpts: true }),
         provideStubAuth(new StubAuthProvider().signIn()),
-        provideTestWorkspaces([testWorkspace({ id: 'ws_1', slug: 'mine', role: 'Owner' })]),
+        provideTestWorkspaces([
+          testWorkspace({ id: 'ws_1', slug: 'mine', role: 'Owner', canPublish }),
+        ]),
         {
           provide: ActivatedRoute,
           useValue: {
@@ -204,6 +209,9 @@ describe('StoryEditorPage', () => {
     expect(scenes()).toEqual(['1 Outside', '2 Inside', '3 The road']);
 
     click('Save version');
+    (await vi.waitFor(() => http.expectOne({ method: 'PUT', url: base + '/draft' }))).flush({
+      revision: 'first',
+    });
     await answer(http, '/sdk/ayrport-stories.zip', buffer(tools));
     const upload = await vi.waitFor(() => http.expectOne(`${base}/uploads`));
     const files = unzipSync(new Uint8Array(await (upload.request.body as File).arrayBuffer()));
@@ -223,7 +231,11 @@ describe('StoryEditorPage', () => {
       .flush({ id: uploadId, status: 'Ready', releaseId: 'r-1' });
     await vi.advanceTimersByTimeAsync(0);
     vi.useRealTimers();
-    await settle('.notice-success');
+    await vi.waitFor(() => {
+      serve(http);
+      fixture.detectChanges();
+      expect(page.querySelector('.notice-success')).not.toBeNull();
+    });
     const links = [...page.querySelectorAll('.notice-success a')].map((a) =>
       a.getAttribute('href')
     );
@@ -459,5 +471,101 @@ describe('StoryEditorPage', () => {
     });
     await again.saved();
     expect(stored).toMatchObject({ content: { files: { [path]: hash } } });
+  });
+
+  it('binds cleanup to one upload and keeps changes made while the ZIP was processing', async () => {
+    const { fixture, http, settle, type, saved } = await render([{ id: 'base' }]);
+    await answer(http, base + '/releases/base/package', build({}));
+    await settle('#scene-title');
+    type('#story-title', 'Pack this');
+    await saved();
+    const card = fixture.debugElement.query(By.directive(StudioBuildUploadComponent))
+      .componentInstance as StudioBuildUploadComponent;
+    const made = card.make()!();
+    await answer(http, '/sdk/ayrport-stories.zip', buffer(tools));
+    card.accepted.emit({ file: await made, id: 'mine' });
+    type('#story-title', 'Later typing');
+    card.validated.emit({ id: 'other', releaseId: 'unrelated' } as GameUpload);
+    await saved();
+    expect(stored).toMatchObject({
+      releaseId: 'base',
+      content: { story: { title: 'Later typing' } },
+    });
+
+    card.validated.emit({ id: 'mine', releaseId: 'built' } as GameUpload);
+    await saved();
+    expect(stored).toMatchObject({
+      releaseId: 'built',
+      content: { story: { title: 'Later typing' } },
+    });
+  });
+
+  it.each([true, false])(
+    'keeps writing without an accessible base or publishing rights (hidden=%s)',
+    async (hidden) => {
+      const first = await render([{ id: 'base' }]);
+      await answer(first.http, base + '/releases/base/package', build({}));
+      await first.settle('#scene-title');
+      first.type('#story-title', 'Private');
+      await first.saved();
+      first.fixture.destroy();
+      TestBed.resetTestingModule();
+      const again = await render(
+        [{ id: 'base' }],
+        { ...game, isHidden: hidden },
+        undefined,
+        hidden
+      );
+      (await vi.waitFor(() => again.http.expectOne(base + '/releases/base/package'))).flush(null, {
+        status: 403,
+        statusText: 'Forbidden',
+      });
+      await again.settle('#scene-title');
+      expect(again.find<HTMLInputElement>('#story-title').value).toBe('Private');
+      expect(again.find('app-studio-build-upload')).toBeNull();
+      expect(again.button('Save version').disabled).toBe(true);
+      again.type('#scene-title', 'Still writing');
+      await again.saved();
+      expect(stored).toMatchObject({
+        releaseId: 'base',
+        content: { story: { scenes: [{ title: 'Still writing' }, { title: 'hall' }] } },
+      });
+    }
+  );
+
+  it('does not build a ZIP when the preflight draft write conflicts', async () => {
+    const { http, settle, type, click } = await render([{ id: 'base' }]);
+    await answer(http, base + '/releases/base/package', build({}));
+    await settle('#scene-title');
+    type('#story-title', 'Mine');
+    click('Save version');
+    (await vi.waitFor(() => http.expectOne(base + '/draft'))).flush(
+      { code: 'draft-conflict' },
+      { status: 409, statusText: 'Conflict' }
+    );
+    await settle('[data-testid=draft-conflict]');
+    http.expectNone('/sdk/ayrport-stories.zip');
+    http.expectNone(base + '/uploads');
+  });
+
+  it('keeps the local story and shows no success when draft cleanup conflicts', async () => {
+    const { fixture, http, settle, type, saved, find } = await render([{ id: 'base' }]);
+    await answer(http, base + '/releases/base/package', build({}));
+    await settle('#scene-title');
+    type('#story-title', 'Mine');
+    await saved();
+    const card = fixture.debugElement.query(By.directive(StudioBuildUploadComponent))
+      .componentInstance as StudioBuildUploadComponent;
+    const made = card.make()!();
+    await answer(http, '/sdk/ayrport-stories.zip', buffer(tools));
+    card.accepted.emit({ file: await made, id: 'mine' });
+    card.validated.emit({ id: 'mine', releaseId: 'built' } as GameUpload);
+    (await vi.waitFor(() => http.expectOne(base + '/draft?revision=x'))).flush(
+      { code: 'draft-conflict' },
+      { status: 409, statusText: 'Conflict' }
+    );
+    await settle('[data-testid=draft-conflict]');
+    expect(find<HTMLInputElement>('#story-title').value).toBe('Mine');
+    expect(find('.notice-success')).toBeNull();
   });
 });
