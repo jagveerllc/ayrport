@@ -1,3 +1,4 @@
+import { PublicationReview, type ListingReview } from './publication-review';
 import { HttpClient } from '@angular/common/http';
 import { Component, DOCUMENT, computed, inject, input, output, signal } from '@angular/core';
 import { Router, RouterLink, type Params } from '@angular/router';
@@ -39,7 +40,7 @@ const MAKE: Record<PublicationKind, { label: string; help: string }> = {
 /** What is left before a title can go live, and its links and next steps once it is. */
 @Component({
   selector: 'app-studio-publication',
-  imports: [RegionDatePipe, RouterLink],
+  imports: [RegionDatePipe, RouterLink, PublicationReview],
   template: `
     <section class="card" aria-labelledby="publication-title">
       @if (game().isPublished) {
@@ -133,6 +134,15 @@ const MAKE: Record<PublicationKind, { label: string; help: string }> = {
         </p>
       }
 
+      <app-publication-review
+        [listing]="listing()"
+        [game]="game()"
+        [edited]="unsavedVersion()"
+        [release]="releases().target()"
+        [issue]="releases().error() || blocked()"
+        [editor]="editor()"
+        [access]="access()"
+      />
       <div class="mt-5 flex flex-wrap gap-2">
         @if (game().isPublished && canPreview()) {
           <a
@@ -226,6 +236,7 @@ const MAKE: Record<PublicationKind, { label: string; help: string }> = {
   `,
 })
 export class StudioPublicationComponent {
+  readonly listing = input<ListingReview>();
   readonly base = input.required<string>();
   readonly game = input.required<StudioGame>();
   /** The workspace may publish, and this kind can be written here. */

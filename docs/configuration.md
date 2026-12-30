@@ -101,6 +101,34 @@ page in all three menu settings. Use `graphics` in new configurations.
 A workspace's limits come with its plan in
 Accounts, and Ayrport counts what they limit itself ([workspaces](workspaces.md#limits)).
 
+## Community remixes
+
+New offers and copies default off. Set `Remixes:Enabled` on the API,
+`STUDIO_REMIXES_ENABLED=true` with Compose or `config.remixes.enabled: true` in Helm.
+This pilot also needs delivery, discovery, publishing and the relevant catalog kind.
+For editable games enable [game projects](#game-projects) and isolated delivery.
+No provider or new billing plan is required.
+
+Before enabling offers, review the [permission terms](native-studio.md#make-your-own)
+for the installation and test both creator and visitor views using original, cleared material.
+Apply migrations first and update all API replicas together. Administration has a new
+read-only **Remixes** view under Titles. Refresh its signed manifest and review any changed
+pin before relying on it. Existing title moderation and appeal actions are unchanged.
+
+For a rights dispute, start from the reported title ID. Find its source and related title
+IDs under **Titles → Remixes**. Check the release and credit against the reported material.
+Restrict individual titles through the existing case workflow, record the reason and handle
+appeals there. Restore a title only after reviewing that title. Hiding a source blocks new
+copies without taking down every adaptation. For a broader incident disable remixes and
+check all replicas. Withdrawal remains available. Existing drafts, attribution and
+restrictions remain in force.
+
+For a launch drill, race a withdrawal with a copy, repeat the same request ID and check for
+at most one new draft. Try creating it after losing the destination role, opening it through
+an assistant, adding a price and restoring an earlier version. Confirm the required credit
+survives. Report one published test title, restrict it, review the appeal and restore it.
+Repeat with the pilot disabled. Keep a record of the outcomes without copying draft text.
+
 ## Private media
 
 Set `StudioMedia:Enabled` on the API, `STUDIO_MEDIA_ENABLED=true` in Compose or

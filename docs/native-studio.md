@@ -137,6 +137,31 @@ Review the exact material and permission before sending. Listen to pronunciation
 then accept or reject the result. The recording is a single clip. Always keep your own rights
 records and include required disclosures in the listing. Cloning and impersonation are excluded.
 
+## Make your own
+
+Open **Explore → Make your own**. A bundled starter carries its own license. Community
+starters require the source owner’s permission for the specific version you see. Read the
+component list, credit and terms before accepting. Choose a workspace where you can create
+titles. You get one independent, unpublished draft there. The author’s private work, sales
+and player activity stay behind. A retry opens the same draft.
+
+**Invite a remix.** In Studio, a workspace owner can review the exact editable material
+under **Community remixes** in Details. Check names and hints for anything private. Use
+a public credit you have permission to share. Confirm rights for every included component.
+The current pilot supports the text of a poem and verified, self-contained free Lantern
+and Ember projects. An uploaded game ZIP cannot become a starter. A new release requires
+new approval. Withdraw an existing offer before replacing it.
+
+**Use a community starter.** Adapt it in the chosen workspace and publish it for free here.
+The required credit stays with it across versions. Keep any additional contributor credits
+in the listing. You can’t sell the copy, request tips, add a separate license, invite another
+remix, redistribute it elsewhere or send it to an AI tool. This includes manual copying.
+Buying, downloading or previewing a title gives no permission to remix it.
+
+**Withdraw or report.** Withdrawal stops new copies. A copy made with permission keeps its
+credit and terms. Report a disputed source or copy from its title page. Use Support to
+provide rights evidence or appeal an individual decision.
+
 ## Publish a work
 
 You need an editor's role in a workspace that [may publish](workspaces.md#publishing-rights). If the kind you want is missing,

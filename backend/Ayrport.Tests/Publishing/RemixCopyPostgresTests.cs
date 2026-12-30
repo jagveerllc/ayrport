@@ -43,8 +43,8 @@ public sealed class RemixCopyPostgresTests
                 (await recipient.PostAsJsonAsync(path, accept with { Digest = new string('0', 64) })).StatusCode);
             var pending = await Task.WhenAll(recipient.PostAsJsonAsync(path, accept), recipient.PostAsJsonAsync(path, accept));
             foreach (var response in pending) response.EnsureSuccessStatusCode();
-            var made = await pending[0].Content.ReadFromJsonAsync<GameDraft>();
-            var copy = (await pending[1].Content.ReadFromJsonAsync<GameDraft>())!;
+            var made = await pending[0].Content.ReadFromJsonAsync<GameDraft>(GameMediaApi.Json);
+            var copy = (await pending[1].Content.ReadFromJsonAsync<GameDraft>(GameMediaApi.Json))!;
             Assert.Equal(copy.Id, made!.Id);
             Assert.NotEqual(source, copy.Id);
             Assert.Equal(GameAudience.Private, copy.Audience);
@@ -74,17 +74,47 @@ public sealed class RemixCopyPostgresTests
             await api.DbAsync(db => new GameRetirement(db).RetireAsync(source, DateTimeOffset.UtcNow));
             var replay = await recipient.PostAsJsonAsync(path, accept);
             replay.EnsureSuccessStatusCode();
-            Assert.Equal(copy.Id, (await replay.Content.ReadFromJsonAsync<GameDraft>())!.Id);
+            Assert.Equal(copy.Id, (await replay.Content.ReadFromJsonAsync<GameDraft>(GameMediaApi.Json))!.Id);
             Assert.Equal(HttpStatusCode.NotFound,
                 (await recipient.PostAsJsonAsync(path, accept with { requestId = Guid.NewGuid() })).StatusCode);
         }
     }
 
     [PostgresFact]
+    public async Task Withdrawal_serializes_against_a_copy_and_only_stops_later_creations()
+    {
+        await using var api = await GameMediaApi.StartAsync();
+        var workspace = api.Accounts.Team("receiver", Editor);
+        api.Accounts.Publish(workspace);
+        await using var server = Server(api);
+        await using var original = server.WithWebHostBuilder(b => b.UseTestSubject(GameMediaApi.Owner));
+        await using var other = server.WithWebHostBuilder(b => b.UseTestSubject(Editor));
+        using var owner = original.CreateClient();
+        using var editor = other.CreateClient();
+        var source = await SeedAsync(api);
+        var offer = await GrantAsync(owner, api, source);
+        var request = new { offer.GrantId, offer.Digest, offer.TermsVersion, title = "Race", accepted = true, requestId = Guid.NewGuid() };
+        var target = $"/api/workspaces/{workspace}/remixes";
+        var race = await Task.WhenAll(
+            editor.PostAsJsonAsync(target, request),
+            owner.DeleteAsync($"/api/workspaces/{api.WorkspaceId}/games/{source}/remix?grantId={offer.GrantId}"));
+        race[1].EnsureSuccessStatusCode();
+        Assert.True(race[0].StatusCode is HttpStatusCode.Created or HttpStatusCode.NotFound);
+        Assert.Equal(HttpStatusCode.NotFound, (await editor.PostAsJsonAsync(target, request with { requestId = Guid.NewGuid() })).StatusCode);
+        var expected = race[0].StatusCode == HttpStatusCode.Created ? 1 : 0;
+        await api.DbAsync(async db =>
+        {
+            Assert.Equal(expected, await db.Games.CountAsync(g => g.WorkspaceId == workspace));
+            Assert.Equal(expected, await db.RemixCopies.CountAsync(c => c.WorkspaceId == workspace));
+            Assert.Equal(expected, await db.WorkDrafts.CountAsync(d => db.Games.Any(g => g.WorkspaceId == workspace && g.Id == d.GameId)));
+        });
+    }
+
+    [PostgresFact]
     public async Task The_destination_must_have_room_and_a_current_editor_even_on_retry()
     {
         await using var api = await GameMediaApi.StartAsync();
-        var workspace = api.Accounts.Team("quota", GameMediaApi.Owner, (Editor, WorkspaceRole.Editor));
+        var workspace = api.Accounts.Team("quota", GameMediaApi.Owner, (Editor, WorkspaceRole.Admin));
         api.Accounts.Publish(workspace, limits: new() { ["games"] = 1 });
         await using var server = Server(api);
         await using var original = server.WithWebHostBuilder(b => b.UseTestSubject(GameMediaApi.Owner));

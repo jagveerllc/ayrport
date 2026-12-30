@@ -292,6 +292,31 @@ can read files. The API checks membership again before storing a version.
   `/{id}/accept` or `/{id}/cancel` to decide. Acceptance permits local insertion. No background
   result edits a project. When `chargePending` is true, ask the operator to reconcile that ID.
 
+## Community remix grants
+
+The interactive Studio uses these routes. API keys and connected assistants cannot accept
+grants. A release is checked against current delivery rules, publication state and owner
+access when offered and copied.
+
+- `GET /api/remixes` lists recent eligible offers. `GET /api/remixes/{grantId}` reviews a
+  specific one. Both return public metadata, permitted components, terms and credit.
+- At `/api/workspaces/{workspaceId}/games/{gameId}/remix`, GET as the owner to review
+  the exact subset and any active offer ID. POST `releaseId`, `digest`, `termsVersion`,
+  `terms`, `credit` and `rightsConfirmed: true`. DELETE with `?grantId={grantId}` to withdraw.
+- `POST /api/workspaces/{workspaceId}/remixes` accepts `grantId`, `digest`, `termsVersion`,
+  `accepted: true`, a UUID `requestId`, `title` and optional `slug`. The server derives the
+  content from the exact approved release under lock. No submitted project or payment
+  setting is accepted. The workspace quota lock and existing creation receipt protect
+  retries. A committed copy returns the same title when retried by that editor.
+- The copy retains its private grant record and public `remixCredit`. Human editors may
+  restore versions through Studio. Automation cannot export a copy or read a prior version.
+  A copied game requires a native build. License, pricing, tips, support links, new grants
+  and model requests remain restricted even after withdrawal or disabling new grants.
+- Permanent retirement clears a title’s offers and its own acceptance. A different title’s
+  acceptance keeps the IDs of the parties, release, terms, credit, digest, components and
+  time until that title is retired. Administration exposes only the title relationship,
+  public credit and hold status to an authorized operator.
+
 ## Drafts
 
 What people write in Creator studio is kept in the workspace while they type, before a version has it. A story, a poem, graphics or a

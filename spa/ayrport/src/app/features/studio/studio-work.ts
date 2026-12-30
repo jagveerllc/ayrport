@@ -177,6 +177,19 @@ export class StudioWorkComponent implements OnDestroy {
   private alive = true;
 
   /** It has something that no version has. */
+  readonly publicPreview = computed(() => {
+    const edition = this.edition();
+    switch (this.kind()) {
+      case 'poem':
+        return edition.excerpt?.trim() || 'No excerpt selected.';
+      case 'track':
+        return edition.clipAudioId ? 'Sample attached.' : 'No sample attached.';
+      case 'image':
+        return edition.allowDownload ? 'Cover download enabled.' : 'Cover download disabled.';
+      default:
+        return '';
+    }
+  });
   readonly hasEdits = computed(() => JSON.stringify(this.work()) !== JSON.stringify(this.before()));
   private writingDraft = false;
   readonly draft = new DraftAutosave(
