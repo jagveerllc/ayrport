@@ -137,6 +137,7 @@ expect_has "Studio marketplace opt-in reaches the API" \
 expect_secret delivery-check-key Commerce__DeliveryCheckKey --set config.commerce.creatorSales=true
 expect_refused "only a boolean enables Studio listings" "/config/commerce/creatorSales" --set-string config.commerce.creatorSales=yes
 title=abcdef12-3456-4456-8123-001122334455
+expect_secret delivery-check-key Commerce__DeliveryCheckKey --set "config.commerce.resources.$title=winter-pass"
 sold=$(rendered "${publishing[@]}" -f "$chart/examples/commerce.yaml")
 for part in backend processing-worker; do
   expect_has "a title that is sold reaches the $part" "$(doc Deployment "t-ayrport-$part" <<<"$sold" | tr '[:upper:]' '[:lower:]')" "name: commerce__resources__$title" 'value: "winter-pass"'

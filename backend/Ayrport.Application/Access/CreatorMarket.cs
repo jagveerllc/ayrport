@@ -55,9 +55,46 @@ public sealed record TitlePrice(PartForSale? Purchase, PartForSale? Tip)
 /// <summary>The signed service connection and product identity are the same ones used for workspace rights.</summary>
 public sealed class CreatorMarket(ITitleBindings bindings, AppInstance app, AccountLinks links,
     InstanceConfiguration instance, CreatorSalesOptions settings, Purchases legacy, CommerceClient commerce, ILogger<CreatorMarket> logger, IGameDeliveryConfig delivery,
-    ILaunchStore launches, IEditionStore editions, IDeliveryMeter meter, IWorkspaceEntitlements entitlements, IMemoryCache cache, TimeProvider clock)
+    ILaunchStore launches, IEditionStore editions, IDeliveryMeter meter, IWorkspaceEntitlements entitlements, IMemoryCache cache, TimeProvider clock,
+    OperatorPasses passes, IStudioGameStore games)
 {
     public bool OperatorSale(Guid id) => legacy.Sells(id);
+    // Share the decision within one catalog read. A pass may appear on several cards.
+    internal async Task<bool> OperatorOfferReadyAsync(Guid id, GameReadService? access, string? subject, CancellationToken ct,
+        Dictionary<string, bool>? checkedPasses = null)
+    {
+        if (access == null || passes.For(id) is not { } resource) return false;
+        if (checkedPasses != null && checkedPasses.TryGetValue(resource, out var known)) return known;
+        var ready = await OperatorReadyAsync(access, resource, subject, ct);
+        if (checkedPasses != null) checkedPasses[resource] = ready;
+        return ready;
+    }
+
+    // An operator offer may open a whole collection. Resolve the configured resource in this app
+    // and recheck each current release, without minting a quote or another checkout grant.
+    internal async Task<bool> OperatorReadyAsync(GameReadService access, string resource, string? subject, CancellationToken ct)
+    {
+        if (TitleBinding.Title(resource) is not null) return false;
+        var found = false;
+        foreach (var part in legacy.PartsOf(resource))
+        {
+            if (!Guid.TryParseExact(part, "D", out var id) || !OperatorSale(id)) return false;
+            var read = await access.ReadNoticeAsync(id, subject, ct);
+            if (read.Game is not { Binding: null, Artifact: not null, Access.Audience: GameAudience.Public } game ||
+                read.Maker == null || await access.PlayReturnsAtAsync(read.Entitlement, null, ct) != null ||
+                await bindings.WaitingAsync(id, ct)) return false;
+            var current = await games.FindAsync(id, edit: false, ct);
+            if (current is not { ActiveReleaseId: { } release, CreatorProduct: null, CreatorSale: false,
+                    CreatorTips: false, IsHidden: false, IsPublished: true, Audience: GameAudience.Public } ||
+                current.Kind != game.Kind || current.WorkspaceId != game.Access.WorkspaceId) return false;
+            var title = new TitleBinding(id, release, null, true, false, current.Kind, WorkspaceId: current.WorkspaceId);
+            if (!await IsSampleEligibleAsync(title, ct) || !await CanStartAsync(title, subject, ct))
+                return false;
+            found = true;
+        }
+        return found;
+    }
+
     public bool Enabled(Guid id) => settings.CreatorSales && !OperatorSale(id);
     public bool CanDeliver(string kind) => kind switch
     {
@@ -67,14 +104,16 @@ public sealed class CreatorMarket(ITitleBindings bindings, AppInstance app, Acco
         _ => false
     };
 
-    private bool SalesAvailable => settings.CreatorSales && instance.Enabled("publishing") &&
+    private bool DeliveryAvailable => instance.Enabled("publishing") &&
         instance.Enabled("discovery") && instance.Enabled("delivery");
+    private bool SalesAvailable => settings.CreatorSales && DeliveryAvailable;
 
     // A deployment can disable free excerpts without changing any title records.
     public Task WithdrawDisabledAsync(CancellationToken ct) => bindings.WithdrawDisabledAsync(app.Id, !SalesAvailable, ct);
 
     public async Task<bool> IsSampleEligibleAsync(TitleBinding title, CancellationToken ct) =>
-        !title.Sale || title.Kind != PublicationKinds.Story || title.Version is { } release &&
+        !title.Sale || title.Kind is not (PublicationKinds.Game or PublicationKinds.Story) ||
+        title.Version is { } release &&
         await bindings.SampleIssueAsync(title.Id, release, title.Kind, live: true, ct) is null;
 
     public string Product => app.Id;
@@ -90,7 +129,9 @@ public sealed class CreatorMarket(ITitleBindings bindings, AppInstance app, Acco
 
     private async Task<bool> CanStartAsync(TitleBinding title, string? subject, PublishingEntitlement? grant, CancellationToken ct)
     {
-        if (!SalesAvailable || !CanDeliver(title.Kind) || title.Pending || title.Version is not { } release ||
+        var operatorSale = title is { Product: null, Sale: true, Tips: false } && OperatorSale(title.Id);
+        if (!DeliveryAvailable || (!settings.CreatorSales && !operatorSale) ||
+            !CanDeliver(title.Kind) || title.Pending || title.Version is not { } release ||
             grant is null || grant.WorkspaceId != title.WorkspaceId || !grant.IsActiveAt(clock.GetUtcNow()) ||
             !await meter.MayStartAsync(grant.WorkspaceId, grant.DeliveryLimitMb, subject, ct)) return false;
         // Use the same validated inventory and local storage check as delivery.
@@ -134,7 +175,14 @@ public sealed class CreatorMarket(ITitleBindings bindings, AppInstance app, Acco
     internal async Task<IReadOnlyDictionary<Guid, PartForSale>> PricesAsync(TitleBinding[] titles, string? subject,
         bool maySell, CancellationToken ct)
     {
-        var prices = await Task.WhenAll(titles.Select(async t => (t.Id, Price: await ListedAsync(t, subject, maySell, ct))));
+        // Recheck publication of the exact samples before consulting the price cache.
+        // Resolve local policy serially on the scoped DbContext. Only Accounts requests run concurrently.
+        var available = new HashSet<Guid>();
+        if (maySell && SalesAvailable)
+            foreach (var title in titles)
+                if (!title.Pending && await IsSampleEligibleAsync(title, ct)) available.Add(title.Id);
+        var prices = await Task.WhenAll(titles.Select(async t =>
+            (t.Id, Price: await ListedAsync(t, subject, available.Contains(t.Id), ct))));
         return prices.Where(p => p.Price != null).ToDictionary(p => p.Id, p => p.Price!);
     }
 

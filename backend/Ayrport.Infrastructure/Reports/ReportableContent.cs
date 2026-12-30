@@ -15,9 +15,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Ayrport.Infrastructure.Reports;
 
 /// <summary>
-/// What people can report: a title, a comment, a collection. Accounts has the queue and decides; this copies what the
-/// person sees and marks what Accounts says is hidden. Every read checks that mark, and nothing else about the item
-/// changes, so it comes back as it was. A gamelet is reported as its title and hidden with it.
+/// The configured queue receives a bounded copy and makes decisions about the parent title.
+/// A preview is reported and hidden with the title. No draft or executable is needed for that decision.
 /// </summary>
 public sealed class ReportableContent(AyrportDbContext db, ProfileDirectory people, ICollectionStore collections,
     GameReadService reads, IGameMediaRepository media,
@@ -66,16 +65,43 @@ public sealed class ReportableContent(AyrportDbContext db, ProfileDirectory peop
     {
         if ((await reads.ReadNoticeAsync(id, reporter, ct)).Game is not { } title) return null;
         // Retirement removes the acceptance. Keep only the source references alongside the public credit in the case.
-        var row = await db.Games.AsNoTracking().Where(g => g.Id == id && g.RetiredAt == null)
+        var row = await db.Games.AsNoTracking().Where(g => g.Id == id && g.RetiredAt == null &&
+                g.HiddenAt == null && g.IsPublished && g.Audience == title.Access.Audience)
             .Select(g => new
             {
                 g.ActiveReleaseId, g.LiveMetadataRevision,
                 Source = db.RemixCopies.Where(c => c.GameId == g.Id)
                     .Select(c => new { c.SourceGameId, c.ReleaseId }).SingleOrDefault()
             }).SingleOrDefaultAsync(ct);
-        if (row is null) return null;
-        var release = await db.GameReleases.AsNoTracking().Where(r => r.Id == row.ActiveReleaseId)
-            .Select(r => new { r.Version, r.Notes, r.NativeJson }).SingleOrDefaultAsync(ct);
+        if (row?.ActiveReleaseId is not { } active) return null;
+        var release = await db.GameReleases.AsNoTracking().Where(r => r.Id == active && r.GameId == id && r.IsValidated)
+            .Select(r => new { r.Version, r.Notes, r.NativeJson, Artifact = r.ArtifactJson != null }).SingleOrDefaultAsync(ct);
+        if (release is null) return null;
+        var credit = row.Source is { } source
+            ? $"Remix of title {source.SourceGameId}, release {source.ReleaseId}.\nOriginal creator · {title.RemixCredit}"
+            : null;
+        if (release.Artifact)
+        {
+            // A report can precede a content notice or purchase. Capture references and live listing metadata
+            // only, never the manifest, source, playable files, private images, or pending preview descriptions.
+            var approved = (await ArtifactEvidence.ApprovedAsync(db, [active], ct))[active].ToArray();
+            if (!await db.Games.AnyAsync(g => g.Id == id && g.ActiveReleaseId == active && g.IsPublished &&
+                    g.LiveMetadataRevision == row.LiveMetadataRevision && g.Audience == title.Access.Audience &&
+                    g.HiddenAt == null && g.RetiredAt == null, ct)) return null;
+            return new ReportedItem(TitleKind, id.ToString(),
+                Version([active, row.LiveMetadataRevision, .. approved.Select(s => $"{s.Revision:D}/{s.Digest}")]),
+                PageAddresses.Title(app, title.Kind, id, isArtifact: true))
+            {
+                Author = new ReportedAuthor(WorkspaceId: title.Access.WorkspaceId),
+                Title = title.Title,
+                Context = credit,
+                Text = Lines([
+                    ArtifactEvidence.Describe(active, title.Rating.Suitability, approved),
+                    title.Rating.Notes, title.Description, title.Controls, string.Join(", ", title.Tags ?? []),
+                    title.SupportUrl, release.Version, release.Notes
+                ])
+            };
+        }
         var gamelets = await (from gamelet in db.Gamelets.AsNoTracking()
                               join revision in db.GameletRevisions on gamelet.ActiveRevisionId equals revision.Id
                               where gamelet.GameId == id && gamelet.RetiredAt == null
@@ -91,9 +117,7 @@ public sealed class ReportableContent(AyrportDbContext db, ProfileDirectory peop
         {
             Author = new ReportedAuthor(WorkspaceId: title.Access.WorkspaceId),
             Title = title.Title,
-            Context = row.Source is { } source
-                ? $"Remix of title {source.SourceGameId}, release {source.ReleaseId}.\nOriginal creator · {title.RemixCredit}"
-                : null,
+            Context = credit,
             Text = Lines([
                 title.Description, title.Controls, string.Join(", ", title.Tags ?? []),
                 title.Work?.Author, title.Rating.Notes, title.SupportUrl,
@@ -114,7 +138,7 @@ public sealed class ReportableContent(AyrportDbContext db, ProfileDirectory peop
         var parent = await shown.Where(c => c.GameId == comment.GameId && c.Id == comment.ReplyToId)
             .Select(c => c.Body).SingleOrDefaultAsync(ct);
         return new ReportedItem(CommentKind, id.ToString(), "1",
-            PageAddresses.Title(app, title.Kind, comment.GameId))
+            PageAddresses.Title(app, title.Kind, comment.GameId, title.Artifact is not null))
         {
             Author = new ReportedAuthor(Sub: author),
             Text = comment.Body,

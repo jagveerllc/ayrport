@@ -247,7 +247,9 @@ A title of any kind can need a purchase before anyone opens it. For owner-manage
          22222222-2222-2222-2222-222222222222: winter-pass
    ```
 
-4. Then publish the title. Titles without a mapping or a Studio sale binding are free for everyone who can open them.
+4. Set `secrets.deliveryCheckKey` or use the `delivery-check-key` entry in the existing Secret. Use the same private value
+   in the [Accounts delivery check](paid-artifacts.md#configuration-and-activation). This applies to passes even with creator sales off.
+5. Publish the title and approve its free previews. Titles without a mapping or a Studio sale binding are free for everyone who can open them.
 
 **A pass** is one resource for several titles. Whoever buys it can open all of them:
 

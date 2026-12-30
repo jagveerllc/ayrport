@@ -16,7 +16,10 @@ namespace Ayrport.Application.Access;
 
 /// <summary>Only live metadata is eligible for a selection. An existing selection can always be withdrawn.</summary>
 public sealed record SelectionCandidate(GameSnapshot Game, string Title, string Kind, WorkMetadata? Work,
-    string Suitability, bool Featured, string Revision);
+    string Suitability, bool Featured, string Revision, Guid? ArtifactRelease = null)
+{
+    public string? Evidence { get; init; }
+}
 
 public sealed record SelectionReceipt(string Fingerprint, string Revision);
 
@@ -132,7 +135,9 @@ public sealed class ListSelectionsQueryHandler(AdministrationAccess administrati
                 {
                     ["title"] = available ? row.Title : "Unavailable title",
                     ["maker"] = maker ?? "",
-                    ["status"] = row.Featured ? "Featured" : "Available", ["retiredAt"] = ""
+                    ["status"] = (row.Featured ? "Featured" : "Available") +
+                        (available && row.Evidence != null ? " · " + row.Evidence : ""),
+                    ["retiredAt"] = ""
                 }, [row.Featured ? "unfeature" : "feature"]));
                 if (items.Count == PageSize)
                     return new(items, row == candidates[^1] ? null : after.Value.ToString("N"));

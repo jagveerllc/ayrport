@@ -27,4 +27,6 @@ public interface IGameReleaseStore
     /// it already runs.
     /// </summary>
     Task DeactivateAsync(Guid releaseId, DateTimeOffset now, CancellationToken ct = default);
+    /// <summary>Within activation's transaction, apply the complete preview set of an approved paid release.</summary>
+    Task<bool> BindApprovedPreviewsAsync(Guid gameId, Guid releaseId, DateTimeOffset now, CancellationToken ct);
 }

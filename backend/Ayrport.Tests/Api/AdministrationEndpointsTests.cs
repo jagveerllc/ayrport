@@ -6,6 +6,7 @@ using Ayrport.Application.Access;
 using Ayrport.Application.Jams;
 using Ayrport.Application.Publishing;
 using Ayrport.Domain.Access;
+using Ayrport.Tests.Reports;
 using Ayrport.Tests.TestSupport;
 using Jagveer.Platform.Contracts;
 using Jagveer.Platform.Runtime.Accounts;
@@ -158,6 +159,7 @@ public sealed partial class AdministrationEndpointsTests
         var workspace = people.Accounts.Team("works", "editor");
         people.Accounts.Publish(workspace);
         var title = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "Snow day");
+        var (release, _, digest) = await ApprovedPreview.SeedAsync(db, title);
         var story = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "Spring",
             story: new WorkMetadata { Author = "Ada", Language = "en", Minutes = 5 });
         await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "No picture");
@@ -173,6 +175,9 @@ public sealed partial class AdministrationEndpointsTests
         Assert.Equal(new[] { title, story }.Order(), (await ListAsync(client)).Items.Select(row => row.Id).Order());
         var row = Assert.Single((await ListAsync(client, "?q=SnOW")).Items);
         Assert.Equal(title, row.Id);
+        Assert.Contains(release.ToString(), row.Values["status"]);
+        Assert.Contains(digest, row.Values["status"]);
+        Assert.DoesNotContain("Private revision", row.Values["status"]);
         Assert.Equal(["feature"], row.Actions);
         var requestId = Guid.NewGuid();
         var tampered = Select(row, requestId);
@@ -214,6 +219,8 @@ public sealed partial class AdministrationEndpointsTests
         var hidden = (await ListAsync(client)).Items.Single(x => x.Id == title);
         Assert.Equal("Unavailable title", hidden.Values["title"]);
         Assert.Empty(hidden.Values["maker"]);
+        Assert.DoesNotContain(release.ToString(), hidden.Values["status"]);
+        Assert.DoesNotContain(digest, hidden.Values["status"]);
         Assert.Equal(["unfeature"], hidden.Actions);
         Assert.Equal(HttpStatusCode.Conflict, (await client.SendAsync(Select(chosen, Guid.NewGuid(), "unfeature"))).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(Select(hidden, Guid.NewGuid(), "unfeature"))).StatusCode);

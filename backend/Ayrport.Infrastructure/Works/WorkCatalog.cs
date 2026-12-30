@@ -22,7 +22,7 @@ namespace Ayrport.Infrastructure.Works;
 public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog, StoryOptions stories,
     IWorkspaceEntitlements entitlements, ProfileDirectory people, IMakers makers, IWorkspaceDeliveryUsage usage, IGameMediaRepository media,
     TimeProvider clock, InstanceConfiguration instance, TitleReader reader, Purchases? purchases = null, FoundingCatalogOptions? founding = null,
-    CreatorMarket? market = null) : IWorkCatalog
+    CreatorMarket? market = null, GameReadService? access = null) : IWorkCatalog
 {
     private const int Size = 24;
 
@@ -265,7 +265,7 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog, Sto
     /// <summary>With the price of each work that the viewer would have to buy.</summary>
     private async Task<IReadOnlyList<WorkCard>> PricedAsync(IReadOnlyList<WorkCard> cards, string? viewer, CancellationToken ct, bool maySell = true)
     {
-        var unbought = await purchases.UnboughtAsync(cards.Select(c => c.Id), viewer, ct, market, maySell);
+        var unbought = await purchases.UnboughtAsync(cards.Select(c => c.Id), viewer, ct, market, maySell, access);
         return unbought.Count == 0 ? cards : [.. cards.Select(c => c with { Purchase = unbought.GetValueOrDefault(c.Id) })];
     }
 

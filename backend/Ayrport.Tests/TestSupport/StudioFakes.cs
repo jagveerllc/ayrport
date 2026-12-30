@@ -174,6 +174,8 @@ public sealed class FakeReleases : IGameReleaseStore
 
     /// <summary>The next claims find the release removed.</summary>
     public bool ClaimsFail { get; set; }
+    public Task<bool> BindApprovedPreviewsAsync(Guid gameId, Guid releaseId, DateTimeOffset now, CancellationToken ct) =>
+        Task.FromResult(!ClaimsFail);
     public Dictionary<Guid, long> Sizes { get; } = new();
 
     public Task<IEditableRelease?> FindReleaseAsync(Guid gameId, Guid releaseId, bool validatedOnly, bool edit,

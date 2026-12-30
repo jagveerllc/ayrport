@@ -83,6 +83,37 @@ public sealed class ReportableContentPostgresTests
     }
 
     [PostgresFact]
+    public async Task Artifact_evidence_uses_only_current_approved_previews_and_never_includes_files()
+    {
+        await using var api = await StartAsync();
+        var (game, _, reply, _) = await SeedAsync(api);
+        var (release, slot, digest) = await api.DbAsync(db => ApprovedPreview.SeedAsync(db, game));
+        var first = (await CopyAsync(api, "title", game))!;
+        Assert.EndsWith($"/artifacts/{game}", first.Url);
+        Assert.Equal(first.Url, (await CopyAsync(api, "comment", reply))!.Url);
+        Assert.Contains(release.ToString(), first.Text);
+        Assert.Contains("general", first.Text);
+        Assert.Contains(digest, first.Text);
+        Assert.DoesNotContain("Private revision", first.Text);
+        Assert.DoesNotContain("index.html", first.Text);
+        Assert.Empty(first.Images);
+
+        await api.DbAsync(db => db.GameletRevisions.Where(r => r.GameletId == slot)
+            .ExecuteUpdateAsync(q => q.SetProperty(r => r.Sha256, new string('e', 64))));
+        var stale = (await CopyAsync(api, "title", game))!;
+        Assert.NotEqual(first.Version, stale.Version);
+        Assert.DoesNotContain(digest, stale.Text);
+        Assert.DoesNotContain(new string('e', 64), stale.Text);
+        Assert.Contains("none", stale.Text);
+
+        await api.Services.DecideAsync("title", game, hidden: true);
+        Assert.Null(await CopyAsync(api, "title", game));
+        Assert.Null(await CopyAsync(api, "comment", reply));
+        await api.Services.DecideAsync("title", game, hidden: false);
+        Assert.Equal(stale.Version, (await CopyAsync(api, "title", game))!.Version);
+    }
+
+    [PostgresFact]
     public async Task A_remix_report_keeps_only_public_credit_and_source_references_after_retirement()
     {
         await using var api = await StartAsync();

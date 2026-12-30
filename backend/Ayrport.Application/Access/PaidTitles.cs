@@ -2,6 +2,15 @@ using Jagveer.Platform.Runtime.Accounts;
 
 namespace Ayrport.Application.Access;
 
+/// <summary>Resolve both individual purchases and shared passes through the same check. Purchases handles validation and reverse lookup.</summary>
+public sealed class OperatorPasses(IReadOnlyDictionary<string, string> resources)
+{
+    private readonly Dictionary<string, string> byTitle = resources.Where(r => !string.IsNullOrEmpty(r.Value))
+        .ToDictionary(r => r.Key, r => r.Value, StringComparer.OrdinalIgnoreCase);
+
+    public string? For(Guid id) => byTitle.GetValueOrDefault(id.ToString());
+}
+
 /// <summary>
 /// Titles that the operator sells on their own (docs/workspaces.md, "Paid titles"). Whoever may see such a title sees its page,
 /// its pictures and its price. Opening it takes the purchase.
@@ -23,7 +32,8 @@ public static class PaidTitles
 
     /// <summary>The titles of a list that this person would have to buy, with what each costs.</summary>
     public static async Task<IReadOnlyDictionary<Guid, PartForSale>> UnboughtAsync(this Purchases? purchases,
-        IEnumerable<Guid> titles, string? subject, CancellationToken ct, CreatorMarket? market = null, bool maySell = true)
+        IEnumerable<Guid> titles, string? subject, CancellationToken ct, CreatorMarket? market = null, bool maySell = true,
+        GameReadService? access = null)
     {
         var found = new Dictionary<Guid, PartForSale>();
         var ids = titles.Distinct().ToArray();
@@ -35,8 +45,16 @@ public static class PaidTitles
         }
         var sold = ids.Where(title => purchases.Sells(title)).ToArray();
         var bought = await Task.WhenAll(sold.Select(title => purchases.HasAsync(title, subject, ct)));
+        Dictionary<string, bool> checkedPasses = [];
         foreach (var (title, has) in sold.Zip(bought))
-            if (!has && await purchases.FindAsync(title, ct) is { } sale) found[title] = sale;
+        {
+            if (has) continue;
+            // A missing sample closes the offer, never the existing purchase gate.
+            if (market != null && !await market.OperatorOfferReadyAsync(title, access, subject, ct, checkedPasses))
+                found[title] = TitlePrice.Closed;
+            else if (await purchases.FindAsync(title, ct) is { } sale)
+                found[title] = sale;
+        }
         return found;
     }
 }

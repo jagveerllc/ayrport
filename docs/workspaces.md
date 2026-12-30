@@ -318,7 +318,8 @@ passes](customize.md#paid-titles-and-passes) has the steps, passes for several t
 section has how it is checked.
 
 `Commerce:Resources` maps the ID of a title, which all its releases share, to a resource in Accounts. Several titles can share a
-resource.
+resource. Give Accounts the [delivery check](paid-artifacts.md#configuration-and-activation) endpoint and matching
+`Commerce:DeliveryCheckKey` even with creator sales off. Every title in a pass must be available for sale at checkout.
 
 ```yaml
 config:

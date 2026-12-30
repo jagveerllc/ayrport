@@ -10,6 +10,11 @@ export interface GameRelease {
   id: string;
   createdAt: string;
   sha256: string;
+  artifact?: {
+    action: string;
+    categories: string[];
+    previews: { slug: string; mode: string; title: string; durationSeconds: number }[];
+  } | null;
   /** The publisher's version label, such as "1.2.0". */
   version?: string | null;
   /** What changed, plain text with line breaks. */

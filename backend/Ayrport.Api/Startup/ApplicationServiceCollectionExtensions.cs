@@ -67,6 +67,7 @@ public static class ApplicationServiceCollectionExtensions
         });
         services.AddScoped<INoticeConfirmations, NoticeConfirmations>();
         services.AddCreatorSales<TitleDelivery>(configuration);
+        services.AddSingleton(new OperatorPasses(configuration.GetSection("Commerce:Resources").Get<Dictionary<string, string>>() ?? []));
         services.AddScoped<ITitleBindings, TitleBindings>();
         services.AddScoped<CreatorMarket>();
         services.AddScoped<TitleSales>();

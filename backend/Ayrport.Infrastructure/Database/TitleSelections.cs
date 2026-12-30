@@ -3,6 +3,7 @@ using System.Text;
 using Ayrport.Application.Access;
 using Ayrport.Application.Publishing;
 using Ayrport.Domain.Access;
+using Ayrport.Infrastructure.Reports;
 using Microsoft.EntityFrameworkCore;
 
 namespace Ayrport.Infrastructure.Database;
@@ -19,7 +20,13 @@ public sealed class TitleSelections(AyrportDbContext db) : ITitleSelections
             var pattern = "%" + query.Replace("!", "!!").Replace("%", "!%").Replace("_", "!_") + "%";
             rows = rows.Where(g => EF.Functions.ILike(g.LiveTitle, pattern, "!"));
         }
-        return await Project(rows.OrderBy(g => g.Id).Take(take)).ToListAsync(ct);
+        var page = await Project(rows.OrderBy(g => g.Id).Take(take)).ToListAsync(ct);
+        var releases = page.Where(row => row.ArtifactRelease != null).Select(row => row.ArtifactRelease!.Value).ToArray();
+        if (releases.Length == 0) return page;
+        var approved = await ArtifactEvidence.ApprovedAsync(db, releases, ct);
+        return page.Select(row => row.ArtifactRelease is { } release
+            ? row with { Evidence = ArtifactEvidence.Describe(release, row.Suitability, approved[release]) }
+            : row).ToArray();
     }
 
     public async Task<IReadOnlyList<RelatedTitle>> RelatedAsync(Guid title, Guid? after, int take, CancellationToken ct)
@@ -75,7 +82,9 @@ public sealed class TitleSelections(AyrportDbContext db) : ITitleSelections
             new GameSnapshot(g.Id, g.WorkspaceId, g.Audience, g.IsPublished,
                 g.ActiveReleaseId != null && db.GameReleases.Any(r =>
                     r.Id == g.ActiveReleaseId && r.GameId == g.Id && r.IsValidated), g.HiddenAt != null, g.FirstPublishedAt != null),
-            g.LiveTitle, g.Kind, g.LiveWork, g.LiveSuitability, g.IsFeatured, Revision(g.Id, EF.Property<uint>(g, "xmin"))));
+            g.LiveTitle, g.Kind, g.LiveWork, g.LiveSuitability, g.IsFeatured, Revision(g.Id, EF.Property<uint>(g, "xmin")),
+            db.GameReleases.Where(r => r.GameId == g.Id && r.Id == g.ActiveReleaseId && r.IsValidated &&
+                r.ArtifactJson != null).Select(r => (Guid?)r.Id).SingleOrDefault()));
 
     // Bind the existing PostgreSQL concurrency token to this title. A feature/unfeature cycle invalidates old views.
     private static string Revision(Guid id, uint version) =>

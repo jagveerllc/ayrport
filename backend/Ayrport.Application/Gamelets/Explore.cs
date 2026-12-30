@@ -244,7 +244,7 @@ public sealed class ExploreHandler(IExploreSelector selector, IExploreViewerStor
         var scenes = picks.Select(p => p.Row.GameletId).OfType<Guid>().ToArray();
         var prices = await purchases.UnboughtAsync(picks.Where(p =>
             new ContentRating(p.Row.Suitability, p.Row.ContentNotes).NoticeVersion() is not { } notice ||
-            notices.Confirmed(p.Row.GameId, notice, subject)).Select(p => p.Row.GameId), subject, ct, market);
+            notices.Confirmed(p.Row.GameId, notice, subject)).Select(p => p.Row.GameId), subject, ct, market, access: access);
         var pictures = await media.ListLiveAsync(titles.Except(works).ToArray(), ct);
         var graphics = await media.ListReadyAsync(works, ct);
         var totals = await likes.CountAsync(titles, ct);

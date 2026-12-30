@@ -68,6 +68,9 @@ public sealed class GameReleaseStore(AyrportDbContext db) : IGameReleaseStore
         await db.GameReleases.Where(r => r.Id == releaseId && r.GameId == gameId && r.IsValidated)
             .ExecuteUpdateAsync(set => set.SetProperty(r => r.InactiveSince, (DateTimeOffset?)null), ct) == 1;
 
+    public Task<bool> BindApprovedPreviewsAsync(Guid gameId, Guid releaseId, DateTimeOffset now, CancellationToken ct) =>
+        ApprovedPreviews.ApplyAsync(db, gameId, releaseId, now, ct);
+
     public Task DeactivateAsync(Guid releaseId, DateTimeOffset now, CancellationToken ct = default) =>
         ReleaseActivity.DeactivateAsync(db, releaseId, now, ct);
 }

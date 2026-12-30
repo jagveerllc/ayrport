@@ -3,7 +3,7 @@ title: Sell a title or take tips
 description: "Choose Free or Paid while you draft a title, name a price and publish it. What stays free, and what the review is for."
 ---
 
-With the creator marketplace on, an owner of a workspace can sell a game, story, music track, graphics set or poem.
+With the creator marketplace on, a workspace owner can offer an approved multimedia release for sale.
 People pay once and keep it, and find it on their page [Saved](catalog.md#save-for-later). A free title can ask for a tip, which never opens anything. Accounts handles sellers' applications,
 checkout, receipts and refunds, and gives Studio the currency, the allowed prices and the fee.
 
@@ -12,7 +12,7 @@ checkout, receipts and refunds, and gives Studio the currency, the allowed price
 1. Create a draft. Under **Details, price and audience** choose **Paid** and type the price. Studio shows what you get of each sale
    and says what is still missing: your application as a seller, or [a free part](#what-stays-free) that the title needs.
 2. Choose **Publish**. It saves what you changed and puts the title's page online. Everyone can find it, and nobody can open all of it yet.
-3. Wait for the review. Each title is checked once before it is sold. The sale starts by itself when it is approved, and you get an email.
+3. Wait for the review. Every paid version needs approval. The sale starts by itself when it is approved, and you get an email.
    When something has to change, Studio shows what. Change it, then choose **Send it for review**.
 
 To be paid you become a seller first, once for all your titles. Beside the price Studio lists the three steps and how far you are: **Apply as a
@@ -48,70 +48,15 @@ last 7 or 30 days and altogether. The link there leads to each sale and your pay
 
 ## What stays free
 
-| Title | What visitors can open |
-| --- | --- |
-| Game | Any published gamelet. Each declared challenge needs its own standalone files. Games without gamelets can also be sold. |
-| Story | A published standalone excerpt, which every story with a price needs. Declare at least one in the version. Publish the title, then the excerpt: that sends the story for its review. |
-| Music | A separate audio clip, which every track with a price needs. Cut it from the recording in the editor. It must be shorter than the recording. The complete recording, waveform and lyrics stay behind the purchase check. |
-| Graphics | The first graphic. Use at least two images and select the first as the cover. If downloads are allowed, people can also download the free cover. |
-| Poem | An optional excerpt shorter than the full text. Leave it empty to keep the whole poem for buyers. |
+Every preview is free, including every gamelet. To sell a story, provide a standalone excerpt and leave a destination for buyers.
+For music or a film, provide a separate short audio or video file. A gallery needs its first image available as a cover and at least
+one more image for buyers. A poem can offer a shorter excerpt. Mixed works must meet the requirements for each part.
 
-Free previews from public titles can appear in Explore. The daily challenge can include a free gamelet from a paid
-game. The same publishing rights, visibility, moderation, audience notices and delivery limits apply as on the title page.
+Package each free preview with its own assets at `previews/{slug}/index.html`. Declare its mode in `ayrport-game.json`.
+Open the preview on its own before submitting the release. On first publication, approve the previews in Manage.
+Free previews from public titles can appear in Explore. The same visibility, moderation, audience notices and delivery limits apply.
 
-### Make a free excerpt in the story editor
-
-Save the title’s **Paid** setting first. In **Excerpts for Explore**, choose the first and last scenes of
-each sample. Use consecutive scenes that take up to 120 whole seconds together. An excerpt can end at a
-choice. Readers see the scene and stop there. Keep at least one scene outside all the excerpts.
-
-If excerpt publishing is off, look for **Free excerpts**. You can prepare samples and save a
-version. Sales review still requires a published excerpt. Ask your operator to enable excerpt
-publishing before offering the story for sale.
-
-Review the listed scenes, pictures and recordings, then choose **Approve free scenes and files**.
-Each sample includes the complete files shown, including any media also used later in the story. Use
-separate clips if only part of a recording should be public. Approvals last for this editing session.
-Review the sample again after reopening a story, changing a selected scene or replacing one of its files,
-even when the replacement has the same name.
-
-Saving a version makes a separate reader for each excerpt. The sample includes the selected paragraphs,
-captions and interactions. The full story keeps the choices, conditional passages and continuation route.
-Open the private preview to check the full story. Publish the title first, then publish an excerpt from
-its **Excerpts** tab to start the sales review. Saving a version alone publishes nothing.
-
-### Package a gamelet or story excerpt
-
-Keep the main build at the root of the ZIP. Use the usual [gamelet declaration](gamelets.md) or story declaration
-in `ayrport-game.json`. Include a self-contained build for **each** declared sample, with the same slug as the declaration.
-For a gamelet named `five-lights`, a ZIP might contain these files.
-
-```text
-index.html
-ayrport-game.json
-game.js
-gamelets/five-lights/index.html
-gamelets/five-lights/challenge.js
-gamelets/five-lights/tiles.webp
-```
-
-A story with an excerpt named `blue-window` might use this layout.
-
-```text
-index.html
-ayrport-game.json
-story.json
-excerpts/blue-window/index.html
-excerpts/blue-window/reader.js
-excerpts/blue-window/scene.json
-```
-
-The sample sees its folder as the root of its own launch origin. Include only the public scene, assets and code it needs
-there. For example, the excerpt's reader can fetch `/scene.json` and use the ordinary story bridge for Continue.
-A request for `/story.json` from that frame looks only in `excerpts/blue-window/`. Continuing into the full story
-requires a new launch of the full title by somebody who bought it. A query parameter or fragment cannot open a parent file.
-Free titles retain the ordinary shared build format. Existing operator-paid packages need standalone folders before
-their samples can join Explore.
+See [paid multimedia and free previews](paid-artifacts.md) for file checks and the review procedure.
 
 ## Publish a new version of a paid title
 
@@ -121,8 +66,8 @@ People who bought a title get only versions that a review approved.
 2. Choose **Send for review** beside it. Nobody else can buy the title during that review, and people who bought it keep the version they have.
 3. Once it is approved, choose **Publish the new version**. People who bought the title get it without paying again.
 
-A title that nobody could buy yet, because no version of it was ever approved, takes new versions like any other, and the review looks at
-the newest one. For a story, publish the excerpt of the new version again.
+For a previously published paid title, the review needs to cover the exact replacement and all of its previews.
+Activation switches the release and the approved preview set together. An earlier approval of a different archive cannot be reused.
 
 If retention removed all versions, upload a new one and send it for review. Buyers keep their purchase all the time.
 
@@ -148,8 +93,7 @@ sales.
 
 Apply the `CreatorListings` database migration and deploy the matching API to every replica before enabling creator sales.
 In Accounts, configure the creator marketplace for the same instance, with verified sellers, terms, approval and checkout
-controls. Games and stories need game delivery enabled with a working local or bucket storage configuration.
-Music and graphics need working storage. Keep the free samples available for as long as titles are sold.
+controls. All artifacts need web delivery with working local or bucket storage. Keep the free samples available for as long as titles are sold.
 Accounts knows the kinds of titles, their pages and their tax codes from `marketplace` in Ayrport's
 product descriptor (`deploy/product.json`). A catalog in Accounts with descriptors of its own needs that section too.
 In Ayrport set `Commerce:CreatorSales` to `true`, or use the chart setting below. The default is off.
@@ -169,8 +113,7 @@ and retain the binding across restores or rollbacks. Never run a server version 
 a catalog containing creator sales.
 
 Disabling publishing, discovery or delivery closes new creator checkout links, including direct links.
-Owners can still stop a sale while creator sales are configured. A paid story also needs
-reading, story discovery and excerpts enabled, with a published excerpt of the active release. On startup
+Owners can still stop a sale while creator sales are configured. Paid titles need the required previews of the active release. On startup
 the withdrawal worker queues affected offers for closure in Accounts. Keep the worker and Accounts online.
 After restoring the feature, check the free part and choose **Put it on sale** in Studio.
 
@@ -180,7 +123,7 @@ the same for everyone and at most a minute old. Starting a title, files, saves, 
 person has bought it. A free title opens without its tip when Accounts takes longer than a second to answer.
 
 Ayrport checks the visitor’s download allowance before it shows a link to buy. It also checks the release
-inventory and local game or story entry point, or the native edition and its required media. With bucket storage, the
+inventory and the local files of the full release and its previews. With bucket storage, the
 validated inventory remains authoritative until the actual download. Keep objects available and
 monitor storage errors. A missing paid file closes the purchase link while eligible free samples
 remain readable. What people bought survives these checks. Delivery still uses the current limits.

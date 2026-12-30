@@ -86,6 +86,27 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
                   </span>
                 </span>
               </label>
+              @if (release.artifact; as artifact) {
+                <details class="mt-2 text-sm text-fg-2">
+                  <summary class="cursor-pointer">
+                    Release contents · {{ artifact.action }} ·
+                    {{ artifact.previews.length }} previews
+                  </summary>
+                  <p class="mt-2">{{ artifact.categories.join(' · ') }}</p>
+                  @for (preview of artifact.previews; track preview.slug) {
+                    <p class="wrap-anywhere">
+                      {{ preview.title }} · {{ preview.mode }} · {{ preview.durationSeconds }}s ·
+                      <code>previews/{{ preview.slug }}/</code>
+                    </p>
+                  }
+                  @if (game().paid) {
+                    <p class="mt-2">
+                      Check that the previews together leave the paid work private. Review the
+                      actual files, lengths and rights before submitting this version.
+                    </p>
+                  }
+                </details>
+              }
               <app-studio-release-details
                 [base]="base()"
                 [release]="release"
@@ -138,7 +159,8 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
         @if (needsReview()) {
           <p class="mt-4 text-sm text-fg-2">
             A new version is reviewed before people who bought this {{ words().name }} get it.
-            Nobody else can buy it during that review.
+            Approval covers the complete version and its free previews. Publishing replaces them
+            together.
           </p>
           <button
             type="button"
@@ -287,9 +309,13 @@ export class StudioReleasesComponent implements OnInit, OnDestroy {
 
   /** This version can't go live before a review approves it. */
   awaitsReview(id: string | null): boolean {
-    const { paid, activeReleaseId } = this.game();
+    const { paid, activeReleaseId, isPublished } = this.game();
     const approved = this.sale.offer()?.approved;
-    return !!paid && !!approved && !!id && ![approved, activeReleaseId].includes(id);
+    if (!paid || !id || id === activeReleaseId || id === approved) return false;
+    return (
+      !!approved ||
+      (isPublished && !!this.releases().find((release) => release.id === id)?.artifact)
+    );
   }
 
   protected selectRelease(id: string): void {

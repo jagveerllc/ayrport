@@ -74,7 +74,7 @@ digits, hyphens and underscores starting with a letter or digit. The
 [the publishing values](ci/publishing-values.yaml). Removing a mapping removes its purchase check. To stop sales,
 keep the mapping and close sales in Accounts.
 
-Set `config.commerce.creatorSales: true` only with the creator marketplace configured in Accounts. It needs the key
+Set `config.commerce.creatorSales: true` only with the creator marketplace configured in Accounts. Both this option and operator resources need the key
 `delivery-check-key` in the Secret (`secrets.deliveryCheckKey`), with the same value as Accounts has for this product.
 [Creators' sales](../../docs/creator-marketplace.md) use the API database to keep a title paid
 across restarts and offer changes. Turning off this switch leaves those purchase checks in place.

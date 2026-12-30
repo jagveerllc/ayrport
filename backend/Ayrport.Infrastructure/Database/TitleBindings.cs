@@ -54,6 +54,15 @@ public sealed class TitleBindings(AyrportDbContext db, StoryOptions stories, IGa
             FROM "Games" g WHERE g."Id"=ANY({ids}) AND (g."CreatorSale" OR g."CreatorTips")
             """).ToDictionaryAsync(g => g.Id, ct);
 
+    private async Task<string?> ArtifactIssueAsync(Guid id, Guid release, string json, bool live, CancellationToken ct)
+    {
+        ArtifactProfile? profile;
+        try { profile = ArtifactProfile.Read(json); }
+        catch (PackageRejectedException) { return "This release has an invalid artifact declaration."; }
+        return profile is null ? "This release has no artifact declaration." :
+            await ArtifactSalePolicy.IssueAsync(db, delivery, id, release, profile, live, ct);
+    }
+
     public async Task<string?> SampleIssueAsync(Guid id, Guid release, string kind, bool live, CancellationToken ct)
     {
         if (PublicationKinds.IsNative(kind))
@@ -61,6 +70,15 @@ public sealed class TitleBindings(AyrportDbContext db, StoryOptions stories, IGa
             var json = await db.GameReleases.AsNoTracking().Where(r => r.Id == release && r.GameId == id && r.IsValidated)
                 .Select(r => r.NativeJson).SingleOrDefaultAsync(ct);
             return NativeEdition.Read(json) is { } edition ? edition.SaleIssue(kind) : "Save a version first.";
+        }
+        if (kind == PublicationKinds.Game)
+        {
+            var candidate = await db.GameReleases.AsNoTracking()
+                .Where(r => r.Id == release && r.GameId == id && r.IsValidated)
+                .Select(r => new { r.ArtifactJson }).SingleOrDefaultAsync(ct);
+            if (candidate is null) return "Choose a validated release of this title.";
+            if (candidate.ArtifactJson is { } json)
+                return await ArtifactIssueAsync(id, release, json, live, ct);
         }
         var story = kind == PublicationKinds.Story;
         var slugs = await db.Set<ReleaseGameletRecord>().AsNoTracking().Where(r => r.ReleaseId == release)

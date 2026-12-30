@@ -115,6 +115,7 @@ public sealed class GameletStudioStore(AyrportDbContext db) : IGameletStudio
         }
         else if (slot!.StateToken != change.StateToken) return GameletResult.Conflict;
 
+        var hadApprovedPreview = slot.ActiveRevisionId != null && declaration?.Mode != null;
         if (change.Draft != null && declaration != null)
         {
             var revision = new GameletRevisionRecord
@@ -152,11 +153,11 @@ public sealed class GameletStudioStore(AyrportDbContext db) : IGameletStudio
         await db.SaveChangesAsync(ct);
         if (slot.RetiredAt != null)
             await db.GameletRevisions.Where(r => r.GameletId == slot.Id).ExecuteDeleteAsync(ct);
-        // Keep withdrawal durable even if a client leaves as the last free excerpt is removed.
-        if (change.Story && game.CreatorSale && game.CreatorProduct is { } product &&
+        // Keep withdrawal durable even if a client leaves as an approved preview is removed.
+        if (game.CreatorSale && game.CreatorProduct is { } product &&
             game.ActiveReleaseId is { } activeRelease && slot.ActiveRevisionId is null &&
             change.Action is GameletChange.Retire or GameletChange.Publish &&
-            !await TitleBindings.HasExcerptAsync(db, game.Id, activeRelease, ct))
+            (hadApprovedPreview || change.Story && !await TitleBindings.HasExcerptAsync(db, game.Id, activeRelease, ct)))
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO "CreatorWithdrawals" ("Product", "Title", "Release")
                 VALUES ({product}, {game.Id}, {activeRelease})

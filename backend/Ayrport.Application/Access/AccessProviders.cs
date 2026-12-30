@@ -413,7 +413,11 @@ public sealed class GameReadService(
             return new(null, AccessDecision.NotFound, entitlement)
             {
                 Maker = maker,
-                Unbought = game with { Purchase = await purchases.FindAsync(gameId, cancellationToken) }
+                Unbought = game with
+                {
+                    Purchase = market is null || !await market.OperatorOfferReadyAsync(gameId, this, subject, cancellationToken)
+                        ? TitlePrice.Closed : await purchases.FindAsync(gameId, cancellationToken)
+                }
             };
         return new(decision == AccessDecision.Allowed ? game : null, decision, entitlement)
         {

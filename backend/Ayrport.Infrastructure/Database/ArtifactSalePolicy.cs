@@ -1,0 +1,126 @@
+using System.Text;
+using Ayrport.Application.Delivery;
+using Ayrport.Application.Publishing;
+using Ayrport.Domain.Access;
+using Microsoft.EntityFrameworkCore;
+
+namespace Ayrport.Infrastructure.Database;
+
+/// <summary>
+/// Check the immutable offering again before activation or sale. Action and categories can only add
+/// sample requirements. They never grant a commercial descriptor, tax treatment or approval.
+/// </summary>
+public static class ArtifactSalePolicy
+{
+    private const string Review = "Review all previews against this exact version before opening sales.";
+    private const string Inventory = "Rebuild the title and its complete preview folders before selling this version.";
+
+    public static async Task<string?> IssueAsync(AyrportDbContext db, IGameDeliveryConfig delivery, Guid gameId,
+        Guid releaseId, ArtifactProfile profile, bool live, CancellationToken ct)
+    {
+        var release = await (from r in db.GameReleases.AsNoTracking()
+            join g in db.Games on r.GameId equals g.Id
+            where r.GameId == gameId && r.Id == releaseId && r.IsValidated && g.HiddenAt == null &&
+                g.RetiredAt == null && (!live || g.ActiveReleaseId == releaseId && g.IsPublished &&
+                    g.Audience == GameAudience.Public)
+            select new { r.Sha256, r.ArtifactJson }).SingleOrDefaultAsync(ct);
+        if (release?.ArtifactJson == null || !delivery.Enabled || !delivery.CanServeFiles) return Inventory;
+
+        var files = await db.ReleaseFiles.AsNoTracking().Where(f => f.ReleaseId == releaseId)
+            .Select(f => new ProcessedFile(f.Path, f.Bytes, f.Sha256)).ToArrayAsync(ct);
+        var slots = await db.Set<ReleaseGameletRecord>().AsNoTracking().Where(s => s.ReleaseId == releaseId)
+            .OrderBy(s => s.Position).ToArrayAsync(ct);
+        try
+        {
+            var manifest = profile.ToJson();
+            if (ArtifactProfile.Read(release.ArtifactJson)?.ToJson() != manifest) return Inventory;
+            using var declaration = new MemoryStream(Encoding.UTF8.GetBytes(manifest));
+            var samples = GamePackageManifest.Parse(declaration, files.Select(f => f.Path).ToArray()).Samples.ToArray();
+            var verified = new ProcessedPackage("index.html", release.Sha256, files, files.Sum(f => f.Bytes));
+            if (samples.Length != slots.Length || samples.Where((d, i) => slots[i].Position != i ||
+                d != slots[i].Declaration() || slots[i].Sha256 != d.PreviewDigest(releaseId, verified)).Any())
+                return Review;
+        }
+        catch (PackageRejectedException)
+        {
+            return Inventory;
+        }
+
+        if (files.Any(f => !delivery.HasFile(releaseId, f.Path))) return Inventory;
+        var issue = OfferingIssue(profile, files);
+        if (!live || issue != null) return issue;
+
+        // All and only these slots must be live. Neither a stale revision with the same slug nor an
+        // unapproved member of a hybrid title can borrow another preview's authorization.
+        var approved = await (from s in db.Gamelets.AsNoTracking()
+            join r in db.GameletRevisions on s.ActiveRevisionId equals r.Id
+            where s.GameId == gameId && s.RetiredAt == null && r.GameletId == s.Id
+            select new { s.Slug, r.ReleaseId, r.Sha256 }).ToArrayAsync(ct);
+        return approved.Length == slots.Length && slots.All(s => approved.Any(a =>
+            a.Slug == s.Slug && a.ReleaseId == releaseId && a.Sha256 == s.Sha256)) ? null : Review;
+    }
+
+    /// <summary>Content checks over a previously verified v3 inventory. Semantic review remains mandatory.</summary>
+    public static string? OfferingIssue(ArtifactProfile profile, IReadOnlyList<ProcessedFile> files)
+    {
+        bool Tagged(params string[] names) => names.Any(profile.Categories.Contains);
+        var poem = Tagged("poem", "poetry");
+        var story = Tagged("story", "stories", "book", "fiction") || profile.Action == "read" && !poem;
+        var music = Tagged("music", "track", "audio", "song") || profile.Action == "listen";
+        var film = Tagged("video", "film", "movie") || profile.Action == "watch";
+        var graphics = Tagged("graphic", "graphics", "gallery", "image", "illustration") || profile.Action == "view";
+        var full = files.Where(f => !f.Path.StartsWith("previews/", StringComparison.Ordinal) && f.Bytes > 0).ToArray();
+        if (!full.Any(f => f.Path == GamePackageManifest.EntryPoint)) return Inventory;
+        var samples = files.Where(f => f.Path.StartsWith("previews/", StringComparison.Ordinal) && f.Bytes > 0)
+            .ToLookup(f => f.Path.Split('/')[1], StringComparer.Ordinal);
+        var previews = profile.Previews;
+        if (samples.Count != previews.Count || previews.Any(p => !samples[p.Slug].Any(f =>
+            f.Path == $"previews/{p.Slug}/index.html"))) return Inventory;
+        var bundles = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var slot in samples)
+            if (!bundles.Add(string.Join(",", slot.Select(f => f.Sha256).Order(StringComparer.Ordinal))))
+                return "Each preview needs its own distinct content.";
+
+        var excerpts = previews.Where(p => p.Mode == "continue").ToArray();
+        if (story && excerpts.Length == 0) return "Include a free story excerpt with a continuation.";
+        if (excerpts.Length > 0 && !profile.Routes.Except(excerpts.Select(p => p.RouteId)).Any())
+            return "Reserve at least one section outside all the free excerpts.";
+
+        // A separate clip is required, not just a seek offset into the master. File sizes cannot
+        // establish true duration. The reviewer must check the actual render and its full duration.
+        bool Clip(Func<ProcessedFile, bool> media) => full.Any(media) && previews.Any(p =>
+            p.Mode == "clip" && p.DurationSeconds is >= 5 and <= 30 && samples[p.Slug].Any(media));
+        if (music && !Clip(Audio)) return "Include a separate 5–30 second audio clip and a full recording.";
+        if (film && !Clip(Video)) return "Include a separate 5–30 second video clip and the full film.";
+
+        string? cover = null;
+        if (graphics)
+        {
+            var images = full.Where(Image).OrderBy(f => f.Path, StringComparer.Ordinal).ToArray();
+            var first = images.FirstOrDefault(f => Path.GetFileNameWithoutExtension(f.Path) == "cover") ?? images.FirstOrDefault();
+            var view = previews.FirstOrDefault(p => p.Mode == "view");
+            if (first == null || view == null || !images.Any(f => f.Sha256 != first.Sha256) ||
+                !samples[view.Slug].Any(f => Image(f) && f.Sha256 == first.Sha256))
+                return "Keep the first graphic free in a view preview and add a different image for buyers.";
+            cover = first.Sha256;
+        }
+
+        // A script or Wasm module may contain the entire work. A second engine file is
+        // not evidence that a module is safe to share. Detect renamed copies by digest.
+        var exposed = samples.SelectMany(s => s).Select(f => f.Sha256).ToHashSet(StringComparer.Ordinal);
+        foreach (var file in full)
+        {
+            if (!exposed.Contains(file.Sha256) || Image(file) && file.Sha256 == cover) continue;
+            if (Extension(file) is ".css" or ".woff" or ".woff2" or ".ttf" or ".otf") continue;
+            return "A preview includes an entire protected file. Replace that copy with a separate excerpt.";
+        }
+        return null;
+    }
+
+    private static string Extension(ProcessedFile file) => Path.GetExtension(file.Path).ToLowerInvariant();
+    private static bool Image(ProcessedFile file) =>
+        Extension(file) is ".jpg" or ".jpeg" or ".png" or ".gif" or ".avif" or ".webp" or ".svg";
+    private static bool Audio(ProcessedFile file) =>
+        Extension(file) is ".wav" or ".ogg" or ".m4a" or ".opus" or ".aac" or ".mp3" or ".flac";
+    private static bool Video(ProcessedFile file) => Extension(file) is ".mp4" or ".webm" or ".mov" or ".m4v";
+}

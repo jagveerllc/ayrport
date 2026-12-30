@@ -13,7 +13,7 @@ namespace Ayrport.Application.Access;
 public sealed class GameCatalogService(
     IGameRepository games, IWorkspaceEntitlements entitlements, IMakers makers, TimeProvider clock,
     IWorkspaceDeliveryUsage? deliveryUsage = null, StoryOptions? stories = null, CatalogOptions? catalog = null,
-    Purchases? purchases = null, CreatorMarket? market = null)
+    Purchases? purchases = null, CreatorMarket? market = null, GameReadService? access = null)
 {
     public const int PageSize = 24;
 
@@ -75,7 +75,7 @@ public sealed class GameCatalogService(
             if (candidates.Count < Batch) break;
             after = candidates[^1].Cursor;
         }
-        var unbought = await purchases.UnboughtAsync(result.Where(c => !c.Game.Rating.IsMature).Select(c => c.Game.Access.Id), viewer, ct, market);
+        var unbought = await purchases.UnboughtAsync(result.Where(c => !c.Game.Rating.IsMature).Select(c => c.Game.Access.Id), viewer, ct, market, access: access);
         return unbought.Count == 0 ? result : result.ConvertAll(c => c with
         {
             Game = c.Game with { Purchase = unbought.GetValueOrDefault(c.Game.Access.Id) }

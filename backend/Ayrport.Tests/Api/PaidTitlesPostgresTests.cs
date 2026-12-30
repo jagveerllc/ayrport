@@ -1,15 +1,12 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Ayrport.Application.Access;
 using Ayrport.Application.Publishing;
 using Ayrport.Domain.Access;
 using Ayrport.Tests.TestSupport;
-using Ayrport.Application.Gamelets;
-using Ayrport.Application.Works;
 using Ayrport.Infrastructure.Database;
 using Jagveer.Platform.Contracts.Accounts;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Ayrport.Tests.Api;
 
@@ -32,11 +29,22 @@ public sealed class PaidTitlesPostgresTests : IDisposable
             ["ConnectionStrings:Database"] = connection, ["Storage:Mode"] = "local", ["Storage:Root"] = root,
             ["GameDelivery:Enabled"] = "true", ["GameDelivery:RootDomain"] = "games.example.test",
             ["GameDelivery:Scheme"] = "https", ["GameDelivery:AppOrigin"] = "https://app.example.test",
-            ["Stories:Reading"] = "true", ["Stories:Discovery"] = "true", ["Catalog:EnabledKinds:0"] = "game",
-            ["Catalog:EnabledKinds:1"] = "story", ["Catalog:EnabledKinds:2"] = "poem", ["Catalog:EnabledKinds:3"] = "image"
+            ["Catalog:EnabledKinds:0"] = "game"
         }, configure: builder => builder.UseTestSubject(subject, claims)));
 
     private void Sell(Guid title, string resource) => sold[$"Commerce:Resources:{title}"] = resource;
+
+    private async Task<Guid> ArtifactAsync(AyrportDbContext db, string workspace, string title,
+        ArtifactProfile? profile = null, GameAudience audience = GameAudience.Public)
+    {
+        var id = await PlayableGames.SeedAsync(db, workspace, audience, title: title);
+        var release = db.GameReleases.Local.Single(r => r.GameId == id);
+        release.ArtifactJson = (profile ?? new ArtifactProfile("play", ["game"], [], [], [])).ToJson();
+        await db.SaveChangesAsync();
+        var folder = Directory.CreateDirectory(Path.Combine(root, "releases", release.Id.ToString("N")));
+        await File.WriteAllTextAsync(Path.Combine(folder.FullName, "index.html"), "whole game");
+        return id;
+    }
 
     private static async Task<JsonElement> ReadAsync(HttpClient client, string path)
     {
@@ -54,27 +62,90 @@ public sealed class PaidTitlesPostgresTests : IDisposable
         Assert.Single(list.GetProperty("items").EnumerateArray(), item => item.GetProperty("id").GetGuid() == id);
 
     [PostgresFact]
+    public async Task An_operator_checkout_rechecks_every_title_in_the_configured_resource()
+    {
+        sold["Commerce:CreatorSales"] = "false";
+        sold["Commerce:DeliveryCheckKey"] = new string('k', 32);
+        await using var people = await StartAsync();
+        var workspace = people.Accounts.Team("works", "curator");
+        people.Accounts.Publish(workspace);
+        await using var db = people.Db();
+        var first = await ArtifactAsync(db, workspace, "Snow");
+        var second = await ArtifactAsync(db, workspace, "Ice");
+        Sell(first, "winter-pass");
+        Sell(second, "winter-pass");
+        people.Accounts.Offers.Add(new("winter-pass", "Winter", "sale", 500, "usd"));
+        using var service = people.Anonymous();
+        using var guest = people.Anonymous();
+        var detail = $"/api/games/{first}";
+        Assert.Equal("sale 500 usd", Price(await ReadAsync(guest, detail)));
+        Assert.Equal("sale 500 usd", Price(Item(await ReadAsync(guest, "/api/games"), first)));
+        const string path = "/api/commerce/delivery-check";
+        var request = new { id = Guid.NewGuid().ToString("N"), product = "ayrport", resource = "winter-pass",
+            version = "operator-v1", kind = "sale", subject = "buyer" };
+        Assert.Equal(HttpStatusCode.NotFound, (await service.PostAsJsonAsync(path, request)).StatusCode);
+        service.DefaultRequestHeaders.Add("X-Delivery-Key", sold["Commerce:DeliveryCheckKey"]);
+        using var answer = await service.PostAsJsonAsync(path, request);
+        Assert.Equal(HttpStatusCode.NoContent, answer.StatusCode);
+        Assert.Equal(request.id, answer.Headers.GetValues("X-Delivery-Check").Single());
+        Assert.Equal(HttpStatusCode.NotFound, (await service.PostAsJsonAsync(path, request with { kind = "tip" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await service.PostAsJsonAsync(path, request with { resource = "other" })).StatusCode);
+
+        var game = db.Games.Local.Single(g => g.Id == second);
+        var changed = db.GameReleases.Local.Single(release => release.Id == game.ActiveReleaseId);
+        var playable = changed.ArtifactJson;
+        changed.ArtifactJson = new ArtifactProfile("listen", ["music"], [], [], []).ToJson();
+        await db.SaveChangesAsync();
+        Assert.Equal(HttpStatusCode.NotFound, (await service.PostAsJsonAsync(path, request)).StatusCode);
+        Assert.Empty((await ReadAsync(guest, detail)).GetProperty("purchase").GetProperty("url").GetString()!);
+        Assert.Equal("", Price(Item(await ReadAsync(guest, "/api/games"), first)));
+        Assert.Equal("", Price(Item(await ReadAsync(guest, "/api/works"), first)));
+        changed.ArtifactJson = playable;
+        game.Audience = GameAudience.Private;
+        await db.SaveChangesAsync();
+        Assert.Equal(HttpStatusCode.NotFound, (await service.PostAsJsonAsync(path, request)).StatusCode);
+        Assert.Equal("", Price(await ReadAsync(guest, detail)));
+    }
+
+    [PostgresFact]
+    public async Task An_operator_offer_needs_an_eligible_artifact_but_a_missing_sample_does_not_revoke_access()
+    {
+        await using var people = await StartAsync();
+        var workspace = people.Accounts.Team("works", "curator");
+        people.Accounts.Publish(workspace);
+        await using var db = people.Db();
+        var id = await ArtifactAsync(db, workspace, "Waves", new ArtifactProfile("listen", ["music"], [], [], []));
+        Sell(id, "waves");
+        people.Accounts.Offers.Add(new("waves", "Waves", "sale", 500, "usd"));
+        people.Accounts.Purchases[("waves", "buyer")] = DateTimeOffset.UtcNow;
+        using var guest = people.Anonymous();
+        using var buyer = people.As("buyer");
+        var path = $"/api/games/{id}";
+        var detail = await ReadAsync(guest, path);
+        Assert.Empty(detail.GetProperty("purchase").GetProperty("url").GetString()!);
+        Assert.Equal("", Price(Item(await ReadAsync(guest, "/api/games"), id)));
+        Assert.Equal(HttpStatusCode.PaymentRequired, (await guest.PostAsync(path + "/launch", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await buyer.PostAsync(path + "/launch", null)).StatusCode);
+    }
+
+    [PostgresFact]
     public async Task A_page_shows_what_a_paid_title_is_and_costs_and_only_a_buyer_opens_it()
     {
         await using var people = await StartAsync();
         var workspace = people.Accounts.Team("works", "curator");
         people.Accounts.Publish(workspace);
         await using var db = people.Db();
-        var game = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "Waves");
+        var game = await ArtifactAsync(db, workspace, "Waves");
         var picture = await PlayableGames.PictureAsync(db, game);
-        var story = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "Harbour",
-            story: new() { Author = "Ada", Language = "en", Minutes = 5 });
-        var poem = await PlayableGames.PoemAsync(db, workspace, GameAudience.Public, "Tides",
-            new() { Text = "The sea\nturns and turns.", Excerpt = "The sea" });
-        var secret = await PlayableGames.SeedAsync(db, workspace, GameAudience.Private, title: "Draft");
+        var poem = await ArtifactAsync(db, workspace, "Tides", new ArtifactProfile("read", ["poem"], [], [], []));
+        var secret = await ArtifactAsync(db, workspace, "Draft", audience: GameAudience.Private);
         Sell(game, "waves");
-        Sell(story, "harbour");
         Sell(poem, "tides");
         Sell(secret, "draft");
         people.Accounts.Offers.Add(new("waves", "Waves", "sale", 500, "usd"));
         people.Accounts.Offers.Add(new("waves", "Waves, each month", "monthly", 200, "usd"));
-        people.Accounts.Offers.Add(new("harbour", "Harbour", "sale", 300, "eur"));
-        people.Accounts.Purchases[("waves", "buyer")] = people.Accounts.Purchases[("tides", "buyer")] = DateTimeOffset.UtcNow;
+        people.Accounts.Offers.Add(new("tides", "Tides", "sale", 300, "eur"));
+        people.Accounts.Purchases[("waves", "buyer")] = DateTimeOffset.UtcNow;
         using var guest = people.Anonymous();
         using var reader = people.As("reader");
         using var buyer = people.As("buyer");
@@ -92,25 +163,17 @@ public sealed class PaidTitlesPostgresTests : IDisposable
             foreach (var path in new[] { "scores", "achievements", "comments", "gamelets" })
                 Assert.Equal(HttpStatusCode.NotFound, (await visitor.GetAsync($"/api/games/{game}/{path}")).StatusCode);
 
-            Assert.Equal("sale 300 eur", Price(await ReadAsync(visitor, $"/api/stories/{story}")));
-            await TeamPeople.AssertProblemAsync(await visitor.PostAsync($"/api/stories/{story}/launch", null),
+            Assert.Equal("sale 300 eur", Price(await ReadAsync(visitor, $"/api/games/{poem}")));
+            await TeamPeople.AssertProblemAsync(await visitor.PostAsync($"/api/games/{poem}/launch", null),
                 HttpStatusCode.PaymentRequired, "purchase-required");
-
-            // Nothing is on offer for it now, so there is a page and a link, and no price.
-            var words = await ReadAsync(visitor, $"/api/works/{poem}");
-            Assert.Equal("", Price(words));
-            Assert.Equal("The sea", words.GetProperty("edition").GetProperty("excerpt").GetString());
-            Assert.DoesNotContain("turns", words.GetRawText());
-
             await TeamPeople.AssertProblemAsync(await visitor.GetAsync($"/api/games/{secret}"), HttpStatusCode.NotFound, "not-found");
         }
 
         Assert.Null(Price(await ReadAsync(buyer, $"/api/games/{game}")));
         Assert.Equal(HttpStatusCode.OK, (await buyer.PostAsync($"/api/games/{game}/launch", null)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await buyer.GetAsync($"/api/games/{game}/comments")).StatusCode);
-        Assert.Contains("turns", (await ReadAsync(buyer, $"/api/works/{poem}")).GetRawText());
         // A purchase opens that title only, and a refund closes it at once.
-        Assert.Equal("sale 300 eur", Price(await ReadAsync(buyer, $"/api/stories/{story}")));
+        Assert.Equal("sale 300 eur", Price(await ReadAsync(buyer, $"/api/games/{poem}")));
         people.Accounts.Purchases.Clear();
         Assert.NotNull(Price(await ReadAsync(buyer, $"/api/games/{game}")));
         Assert.Equal(HttpStatusCode.PaymentRequired, (await buyer.PostAsync($"/api/games/{game}/launch", null)).StatusCode);
@@ -118,48 +181,30 @@ public sealed class PaidTitlesPostgresTests : IDisposable
         // Without traffic nobody could open it this month, which the page says next to the price.
         people.Accounts.Publish(workspace, limits: new() { ["monthly_delivery_mb"] = 0 });
         var paused = await ReadAsync(guest, $"/api/games/{game}");
-        Assert.NotNull(Price(paused));
+        Assert.Equal("", Price(paused));
         Assert.Equal(JsonValueKind.String, paused.GetProperty("playReturnsAt").ValueKind);
     }
 
     [PostgresFact]
-    public async Task A_buyer_plays_a_gamelet_of_the_whole_title_and_a_graphic_that_the_operator_sells_stays_small()
+    public async Task A_refund_closes_the_artifact_even_for_an_open_session()
     {
         await using var people = await StartAsync();
         var workspace = people.Accounts.Team("works", "curator");
         people.Accounts.Publish(workspace);
         await using var db = people.Db();
-        var game = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "Waves");
-        var release = db.Games.Local.Single(g => g.Id == game).ActiveReleaseId!.Value;
-        var now = DateTimeOffset.UtcNow;
-        // It has no files of its own: the title's own page shows it, so it isn't a free sample.
-        var slot = new GameletRecord { Id = Guid.NewGuid(), GameId = game, Slug = "tide", Slot = 1, CreatedAt = now, StateToken = Guid.NewGuid() };
-        var declaration = ReleaseGameletRecord.From(release, new GameletDeclaration("tide", "Tide", "Ride a wave", 30, null), 0);
-        var revision = new GameletRevisionRecord { Id = Guid.NewGuid(), GameletId = slot.Id, Title = "Tide", Objective = declaration.Objective,
-            DurationSeconds = 30, Sha256 = declaration.Sha256, CreatedAt = now };
-        var folder = Path.Combine(root, "releases", release.ToString("N"));
-        Directory.CreateDirectory(folder);
-        await File.WriteAllTextAsync(Path.Combine(folder, "index.html"), "whole game");
-        db.AddRange(slot, declaration, revision);
-        await db.SaveChangesAsync();
-        slot.ActiveRevisionId = revision.Id;
-        await db.SaveChangesAsync();
-        var images = new NativeImage[] { new(Guid.NewGuid(), "Wave", null), new(Guid.NewGuid(), "Another", null) };
-        var art = await PlayableGames.WorkAsync(db, workspace, GameAudience.Public, "image", "Prints",
-            NativeEdition.Create(new() { AllowDownload = true }, images));
+        var game = await ArtifactAsync(db, workspace, "Waves");
         Sell(game, "waves");
-        Sell(art, "prints");
         people.Accounts.Purchases[("waves", "buyer")] = DateTimeOffset.UtcNow;
         using var guest = people.Anonymous();
         using var buyer = people.As("buyer");
-        var launch = $"/api/games/{game}/gamelets/{slot.Id}/launch";
-        Assert.Equal(HttpStatusCode.NotFound, (await guest.PostAsJsonAsync(launch, new { revisionId = revision.Id })).StatusCode);
-        var started = await buyer.PostAsJsonAsync(launch, new { revisionId = revision.Id });
+        var launch = $"/api/games/{game}/launch";
+        Assert.Equal(HttpStatusCode.PaymentRequired, (await guest.PostAsync(launch, null)).StatusCode);
+        using var started = await buyer.PostAsync(launch, null);
         Assert.Equal(HttpStatusCode.OK, started.StatusCode);
         var opened = await started.Content.ReadFromJsonAsync<JsonElement>();
         var origin = opened.GetProperty("contentOrigin").GetString();
         var ticket = new Uri(opened.GetProperty("embedUrl").GetString()!).Fragment["#ticket=".Length..];
-        using var session = await guest.PostAsJsonAsync(origin + "/__gamelet/session", new { ticket });
+        using var session = await guest.PostAsJsonAsync(origin + "/__session", new { ticket });
         Assert.Equal(HttpStatusCode.NoContent, session.StatusCode);
         async Task<HttpResponseMessage> IndexAsync()
         {
@@ -170,12 +215,28 @@ public sealed class PaidTitlesPostgresTests : IDisposable
         Assert.Equal("whole game", await (await IndexAsync()).Content.ReadAsStringAsync());
         people.Accounts.Purchases.Clear();
         Assert.Equal(HttpStatusCode.NotFound, (await IndexAsync()).StatusCode);
+    }
 
-        var page = await ReadAsync(guest, $"/api/works/{art}");
-        Assert.False(page.GetProperty("edition").GetProperty("allowDownload").GetBoolean());
-        await using var scope = people.Services.CreateAsyncScope();
-        var work = await scope.ServiceProvider.GetRequiredService<WorkReader>().OpenAsync(new(null, art, false, null), default);
-        Assert.True(work.Value!.PreviewOnly);
+    [PostgresFact]
+    public async Task An_operator_offer_cannot_use_a_reserved_creator_resource()
+    {
+        sold["Commerce:DeliveryCheckKey"] = new string('k', 32);
+        await using var people = await StartAsync();
+        var workspace = people.Accounts.Team("works", "curator");
+        people.Accounts.Publish(workspace);
+        await using var db = people.Db();
+        var game = await ArtifactAsync(db, workspace, "Waves");
+        var resource = TitleBinding.Resource(game);
+        Sell(game, resource);
+        people.Accounts.Offers.Add(new(resource, "Waves", "sale", 500, "usd"));
+        using var guest = people.Anonymous();
+        Assert.Equal("", Price(await ReadAsync(guest, $"/api/games/{game}")));
+        Assert.Equal("", Price(Item(await ReadAsync(guest, "/api/games"), game)));
+        guest.DefaultRequestHeaders.Add("X-Delivery-Key", sold["Commerce:DeliveryCheckKey"]);
+        var request = new { id = Guid.NewGuid().ToString("N"), product = "ayrport", resource,
+            version = "operator-v1", kind = "sale", subject = "buyer" };
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await guest.PostAsJsonAsync("/api/commerce/delivery-check", request)).StatusCode);
     }
 
     [PostgresFact]
@@ -185,10 +246,9 @@ public sealed class PaidTitlesPostgresTests : IDisposable
         var workspace = people.Accounts.Team("works", "curator");
         people.Accounts.Publish(workspace);
         await using var db = people.Db();
-        var game = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "Waves");
-        var free = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "Sand");
-        var poem = await PlayableGames.PoemAsync(db, workspace, GameAudience.Public, "Tides",
-            new() { Text = "The sea\nturns and turns." });
+        var game = await ArtifactAsync(db, workspace, "Waves");
+        var free = await ArtifactAsync(db, workspace, "Sand");
+        var poem = await ArtifactAsync(db, workspace, "Tides", new ArtifactProfile("read", ["poem"], [], [], []));
         Sell(game, "waves");
         Sell(poem, "tides");
         people.Accounts.Offers.Add(new("waves", "Waves", "sale", 500, "usd"));
@@ -206,14 +266,13 @@ public sealed class PaidTitlesPostgresTests : IDisposable
             Assert.Equal(price, Price(Item(works, game)));
             Assert.Null(Price(Item(works, free)));
             Assert.Equal("sale 100 usd", Price(Item(works, poem)));
-            Assert.DoesNotContain("turns", works.GetRawText());
         }
 
         var sitemap = await guest.GetStringAsync("/sitemap.xml");
-        Assert.Contains($"<loc>{App}/games/{game}</loc>", sitemap);
-        Assert.Contains($"<loc>{App}/poetry/{poem}</loc>", sitemap);
+        Assert.Contains($"<loc>{App}/artifacts/{game}</loc>", sitemap);
+        Assert.Contains($"<loc>{App}/artifacts/{poem}</loc>", sitemap);
         Assert.Contains("<title>Waves · Ayrport</title>", await guest.GetStringAsync($"/api/pages/titles/{game}"));
-        Assert.DoesNotContain("turns", await guest.GetStringAsync($"/api/pages/titles/{poem}"));
+        Assert.Contains($"/artifacts/{poem}", await guest.GetStringAsync($"/api/pages/titles/{poem}"));
     }
 
     [PostgresFact]
@@ -223,7 +282,7 @@ public sealed class PaidTitlesPostgresTests : IDisposable
         var workspace = people.Accounts.Team("works", "curator");
         people.Accounts.Publish(workspace);
         await using var db = people.Db();
-        var game = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "Waves");
+        var game = await ArtifactAsync(db, workspace, "Waves");
         Sell(game, "waves");
         people.Accounts.Offers.Add(new CommerceOffer("waves", "", "sale", 500, "usd"));
         using var guest = people.Anonymous();

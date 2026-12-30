@@ -107,7 +107,10 @@ public sealed class TitleSales(CreatorMarket market, IWorkspaceMemberships membe
     public async Task<string?> IssueAsync(IEditableGame game, string subject, Guid release, CancellationToken ct)
     {
         var grant = await rights.GetAsync(game.WorkspaceId, ct);
-        if (GameAccess.CanPublish(game.WorkspaceId, subject, await memberships.GetAsync(game.WorkspaceId, subject, ct), grant,
+        var actor = await memberships.GetAsync(game.WorkspaceId, subject, ct);
+        if (actor is not { Role: WorkspaceRole.Owner } || actor.Subject != subject || actor.WorkspaceId != game.WorkspaceId)
+            return "Only a current workspace owner can offer this title.";
+        if (GameAccess.CanPublish(game.WorkspaceId, subject, actor, grant,
                 clock.GetUtcNow()) != AccessDecision.Allowed || await access.PlayReturnsAtAsync(grant, null, ct) is not null)
             return "This workspace can’t sell anything right now. Check its plan and its downloads this month.";
         if (game.IsHidden) return "A moderator hid this title.";
@@ -126,7 +129,11 @@ public sealed class TitleSales(CreatorMarket market, IWorkspaceMemberships membe
     {
         if ((release ?? game.ActiveReleaseId) is not { } offered) throw new RuleException(409, "Choose a version first.");
         if (await IssueAsync(game, subject, offered, ct) is { } issue) throw new RuleException(400, issue);
-        var status = await ReadAsync(game, subject, ct);
+        CheckSeller(game, await ReadAsync(game, subject, ct));
+    }
+
+    private static void CheckSeller(IEditableGame game, CommerceListing status)
+    {
         if (status.State == "suspended")
             throw new RuleException(403, "We stopped the sale of this title. Contact us before you offer it again.");
         if (status.Shared)
@@ -162,6 +169,13 @@ public sealed class TitleSales(CreatorMarket market, IWorkspaceMemberships membe
         if (await market.Bindings.WaitingAsync(game.Id, ct))
             throw new RuleException(409, "An earlier change of this sale is still on its way. Try again in a minute.");
         var status = await ReadAsync(game, subject, ct);
+        CheckSeller(game, status);
+        await RequireOwnerAsync(game, subject, "Only a current workspace owner can offer this title.", ct);
+        if ((release ?? game.ActiveReleaseId) is not { } offered)
+            throw new RuleException(409, "Choose a version first.");
+        if (game.CreatorSale && await market.Bindings.SampleIssueAsync(game.Id, offered, game.Kind,
+                live: game.IsPublished && offered == game.ActiveReleaseId, ct) is { } issue)
+            throw new RuleException(409, issue);
         return status.State is "pending" or "active" && status.Amount == game.CreatorPrice && status.Label == game.Title &&
             status.Version == (release ?? game.ActiveReleaseId)?.ToString()
             ? status : await market.SendAsync(game, subject, "offer", status, ct, release);
@@ -179,7 +193,11 @@ public sealed class TitleSales(CreatorMarket market, IWorkspaceMemberships membe
             if (!Available(game) || game is not { IsPublished: true, CreatorPrice: > 0, ActiveReleaseId: { } release } ||
                 !await OwnsAsync(game, subject, ct) || await IssueAsync(game, subject!, release, ct) is not null) return;
             if (priceOnly && await ReadAsync(game, subject!, ct) is { State: not "new" } status)
-                await market.SendAsync(game, subject!, "price", status, ct);
+            {
+                CheckSeller(game, status);
+                if (await OwnsAsync(game, subject, ct))
+                    await market.SendAsync(game, subject!, "price", status, ct);
+            }
             else await OfferAsync(game, subject!, ct);
         }
         catch (ProblemException ex)
@@ -191,6 +209,7 @@ public sealed class TitleSales(CreatorMarket market, IWorkspaceMemberships membe
     public async Task<CommerceListing> PauseAsync(IEditableGame game, string subject, CancellationToken ct)
     {
         var status = await ReadAsync(game, subject, ct);
+        await RequireOwnerAsync(game, subject, "Only a current workspace owner can pause this title.", ct);
         return status.State == "active" ? await market.SendAsync(game, subject, "pause", status, ct) : status;
     }
 }

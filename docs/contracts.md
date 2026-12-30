@@ -641,6 +641,23 @@ A refused delegation returns 403 `administration-denied`. A changed title return
 request ID with different inputs returns 409 `request-conflict`. Refresh before choosing again. Ayrport stores the request
 ID, a fingerprint, the resulting revision and time with the change. Administration keeps the reason and operator audit.
 
+### Artifact moderation evidence
+
+For a feature-eligible artifact, the signed Administration title list includes the active release ID,
+live suitability and the SHA-256 digest of each approved preview in the existing `status` column.
+Only live slots whose revision matches that release, declaration and preview entry point qualify.
+An unavailable featured row can still be withdrawn but omits this evidence. Feature selection is
+title-wide. Its revision protects changes to the title. Refresh before comparing a report with live
+previews, since a slot can be withdrawn independently of the title.
+
+A report on a preview targets the parent title. The report version incorporates the release, live metadata
+revision and approved preview revisions. When report copies are enabled, the copy includes the listing,
+rating and digest references. No project source, preview files, private images or raw manifest are attached
+for a web artifact. Disabling copies keeps the references out of Support. Compare the stored references
+with the current release before taking action. A mismatch can indicate a newer edition or a withdrawn slot.
+Hiding a title also removes its previews from discovery and blocks further launches and file requests.
+A restoration reinstates eligibility checks and does not independently approve a replacement preview.
+
 ### Game jams
 
 The [founding catalog](configuration.md#founding-catalog) disables jam discovery and creation. Otherwise, with
