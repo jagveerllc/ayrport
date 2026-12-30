@@ -244,6 +244,77 @@ describe('A poem, graphic or track in the Studio', () => {
     http.expectNone((r) => r.url.startsWith('/api/works/'));
   });
 
+  const paidPoem = { ...live, activeReleaseId: 'r2', paid: true, price: 500 };
+  const versions = [
+    { ...release('r2', 2), version: 'Second version' },
+    { ...release('r1'), version: 'First version' },
+  ];
+
+  it('checks the selected paid excerpt without opening that version in the editor', async () => {
+    const { button, el, field, opened, state, tick } = await render(
+      { ...paidPoem, isPublished: false },
+      versions
+    );
+    const review = () => el.querySelector('app-publication-review')!.textContent;
+    await opened('r2', { text: 'High tide\nAt dawn', excerpt: 'High tide' });
+    expect(review()).toContain('High tide');
+    expect(button('Publish poem').disabled).toBe(false);
+
+    field('First version').click();
+    await tick();
+    expect(button('Publish poem').disabled).toBe(true);
+    expect(review()).not.toContain('High tide');
+    await opened('r1', { text: 'Low tide', excerpt: 'Low tide' });
+    expect(field('Poem').value).toBe('High tide\nAt dawn');
+    expect(review()).toContain('First version');
+    expect(review()).toContain('Low tide');
+    expect(state()).toContain('The excerpt is the whole poem');
+    expect(button('Publish poem').disabled).toBe(true);
+
+    field('Second version').click();
+    await tick();
+    expect(review()).toContain('High tide');
+    expect(review()).not.toContain('Low tide');
+    expect(button('Publish poem').disabled).toBe(false);
+  });
+
+  it('checks the newest saved version separately from Save and publish on a live poem', async () => {
+    const { button, el, field, opened, write } = await render(
+      { ...paidPoem, activeReleaseId: 'r1' },
+      versions
+    );
+    await opened('r2', { text: 'High tide at dawn', excerpt: 'High tide' });
+    await write(field('Excerpt'), 'High tide at dawn');
+    const review = el.querySelector('app-publication-review')!.textContent;
+    expect(review).toContain('Second version');
+    expect(review).toContain('High tide');
+    expect(review).not.toContain('High tide at dawn');
+    expect(button('Publish this version').disabled).toBe(false);
+    expect(button('Save and publish').disabled).toBe(true);
+    expect(button('Save version').disabled).toBe(false);
+  });
+
+  it('reviews and publishes the selected saved version of a live poem while keeping edits private', async () => {
+    const { answer, button, el, field, http, opened, write } = await render(paidPoem, versions);
+    await opened('r2', { text: 'High tide\nAt dawn', excerpt: 'High tide' });
+    await write(field('Excerpt'), 'At dawn');
+    field('First version').click();
+    await opened('r1', { text: 'Low tide\nAt dusk', excerpt: 'Low tide' });
+    const review = el.querySelector('app-publication-review')!.textContent;
+    expect(review).toContain('First version');
+    expect(review).toContain('Low tide');
+    expect(review).not.toContain('At dawn');
+    expect(review).not.toContain('New version from the current draft');
+
+    button('Publish this version').click();
+    const activated = await answer('PUT', base + '/active-release', null);
+    expect(activated.body).toEqual({ releaseId: 'r1' });
+    await answer('GET', base, { ...paidPoem, activeReleaseId: 'r1', stateToken: 'v2' });
+    await answer('GET', base + '/releases', versions);
+    http.expectNone(base + '/editions');
+    expect(field('Excerpt').value).toBe('At dawn');
+  });
+
   it('keeps an edited live listing separate from a private version save', async () => {
     const { answer, button, field, http, opened, tick, write } = await render(live, [
       release('r1'),

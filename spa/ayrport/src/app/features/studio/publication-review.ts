@@ -2,7 +2,6 @@ import { Component, computed, input } from '@angular/core';
 import { RegionDatePipe } from '@jagveerllc/platform/i18n';
 import type { StudioGame } from './studio-game';
 import type { GameRelease } from './studio-release-details';
-import type { StudioWorkComponent } from './studio-work';
 
 export type ListingReview = Pick<
   StudioGame,
@@ -88,11 +87,6 @@ export class PublicationReview {
   readonly issue = input.required<string>();
   readonly edited = input.required<boolean>();
   readonly release = input<GameRelease | null>();
-  readonly editor = input<StudioWorkComponent>();
+  readonly preview = input<string>();
   protected readonly parts = computed(() => paidParts[this.game().kind]);
-  protected readonly preview = computed(() => {
-    const editor = this.editor();
-    if (!editor || (!this.edited() && editor.open() !== this.release()?.id)) return '';
-    return editor.publicPreview();
-  });
 }
