@@ -17,7 +17,7 @@ import { Router } from '@angular/router';
 import { AuthService } from '@jagveerllc/platform/auth';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter, firstValueFrom, tap } from 'rxjs';
-import { UPLOAD_HTTP, errorMessage, inlineErrors, problemCode } from '@jagveerllc/platform/http';
+import { UPLOAD_HTTP, errorMessage, inlineErrors } from '@jagveerllc/platform/http';
 import { Instance } from '@/core/instance';
 import { formatSize } from '@/shared/utils/format-size';
 import { poll } from '@/shared/utils/poll';
@@ -47,61 +47,40 @@ export interface GameUpload {
   selector: 'app-studio-build-upload',
   template: `
     <div class="card" data-testid="build-upload">
-      <h2 class="section-title">{{ make() ? 'Save a version' : 'Upload a version' }}</h2>
-      @if (make()) {
-        <p class="mt-2 text-sm text-fg-2">
-          @if (story()) {
-            This keeps the story in your workspace, with its pictures and sounds. Only editors see a
-            version until you publish it.
-          } @else {
-            This uploads a playable ZIP and keeps a private copy of the project for this version.
-            Review it before publishing.
-          }
-        </p>
-      } @else {
-        <p class="mt-2 text-sm text-fg-2">
-          @if (story()) {
-            Upload the ZIP the Story tools made, or a custom web story with
-            <code>index.html</code> at the top. Include all artwork and scripts. To offer Explore
-            excerpts, declare them in <code>ayrport-game.json</code> with their destinations.
-          } @else {
-            ZIP your game’s web export: <code>index.html</code> at the top of the ZIP, or inside a
-            single folder that holds everything, with all its scripts and assets. No manifest is
-            needed.
-          }
-        </p>
-        <p class="mt-2 text-xs text-fg-3">
-          Use a self-contained, single-threaded web build with uncompressed asset files. External
-          services are unavailable. Preview each version before you publish it.
-          @if (guideUrl(); as guide) {
-            <a
-              class="font-medium text-accent-fg underline"
-              [href]="guide"
-              target="_blank"
-              rel="noopener"
-              >Packaging guide</a
-            >
-          }
-        </p>
-      }
+      <h2 class="section-title">Upload a version</h2>
+      <p class="mt-2 text-sm text-fg-2">
+        Choose a self-contained version 3 ZIP with <code>index.html</code>,
+        <code>ayrport-game.json</code> and every file needed by your artifact.
+      </p>
+      <p class="mt-2 text-xs text-fg-3">
+        Use a self-contained, single-threaded web build with uncompressed asset files. External
+        services are unavailable. Preview each version before you publish it.
+        @if (guideUrl(); as guide) {
+          <a
+            class="font-medium text-accent-fg underline"
+            [href]="guide"
+            target="_blank"
+            rel="noopener"
+            >Packaging guide</a
+          >
+        }
+      </p>
       @if (!available()) {
         <p class="mt-5 text-sm text-fg-2">This Ayrport takes no uploads right now.</p>
       } @else {
-        @if (!make()) {
-          <label for="game-zip" class="mt-6 block text-sm font-medium text-fg"
-            >Web {{ story() ? 'story' : 'game' }} ZIP</label
-          >
-          <input
-            #zip
-            id="game-zip"
-            type="file"
-            accept=".zip,application/zip"
-            (change)="chooseFile($event)"
-            class="mt-2 block w-full text-sm text-fg-2 file:mr-4 file:rounded-full file:border-0 file:bg-surface-2 file:px-4 file:py-2 file:text-fg"
-          />
-          @if (selectedFile(); as file) {
-            <p class="mt-2 text-xs text-fg-3">{{ file.name }} · {{ size(file.size) }}</p>
-          }
+        <label for="game-zip" class="mt-6 block text-sm font-medium text-fg"
+          >Web artifact ZIP</label
+        >
+        <input
+          #zip
+          id="game-zip"
+          type="file"
+          accept=".zip,application/zip"
+          (change)="chooseFile($event)"
+          class="mt-2 block w-full text-sm text-fg-2 file:mr-4 file:rounded-full file:border-0 file:bg-surface-2 file:px-4 file:py-2 file:text-fg"
+        />
+        @if (selectedFile(); as file) {
+          <p class="mt-2 text-xs text-fg-3">{{ file.name }} · {{ size(file.size) }}</p>
         }
         <label for="build-version" class="mt-4 block text-sm font-medium text-fg"
           >Version number <span class="font-normal text-fg-3">(optional)</span></label
@@ -153,7 +132,7 @@ export interface GameUpload {
                 [href]="guide"
                 target="_blank"
                 rel="noopener"
-                >How to package a {{ story() ? 'story' : 'game' }}</a
+                >How to package an artifact</a
               >
             }
           </div>
@@ -165,17 +144,9 @@ export interface GameUpload {
           type="button"
           class="btn btn-primary mt-5"
           (click)="uploadBuild()"
-          [disabled]="!(make() || selectedFile()) || uploading() || processing() || !canPublish()"
+          [disabled]="!selectedFile() || uploading() || processing() || !canPublish()"
         >
-          {{
-            uploading()
-              ? 'Uploading…'
-              : processing()
-                ? 'Checking…'
-                : make()
-                  ? 'Save version'
-                  : 'Upload version'
-          }}
+          {{ uploading() ? 'Uploading…' : processing() ? 'Checking…' : 'Upload version' }}
         </button>
       }
     </div>
@@ -183,24 +154,15 @@ export interface GameUpload {
 })
 export class StudioBuildUploadComponent implements OnInit, OnDestroy {
   /** The game's studio route, `/api/workspaces/{workspaceId}/games/{gameId}`. */
-  readonly story = input(false);
   readonly base = input.required<string>();
   /** The session storage key of an upload still being processed, to pick it up again. */
   readonly resumeKey = input.required<string>();
-  /** Makes the ZIP. Without it, people choose one of their own. */
-  readonly make = input<() => Promise<File>>();
-  /** A kit build is tied to one saved draft. Never attach these headers to an external ZIP. */
-  readonly conditions = input<(file: File) => Record<string, string>>();
   /** The workspace may publish now. */
   readonly canPublish = input(false);
   /** Storage and processing can take uploads (the `publishing` feature). */
   readonly available = input(true);
   /** An upload was validated: its release exists (and may be active). */
   readonly validated = output<GameUpload>();
-  /** Bind each generated ZIP to its own upload, including when another upload is resumed. */
-  readonly accepted = output<{ id: string; file: File }>();
-  /** The server rejected the draft conditions attached to this ZIP. */
-  readonly draftConflict = output<File>();
 
   private readonly http = inject(HttpClient);
   private readonly uploads = inject(UPLOAD_HTTP);
@@ -237,7 +199,7 @@ export class StudioBuildUploadComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     const info = this.router.lastSuccessfulNavigation()?.extras.info;
-    if (!this.make() && info instanceof StudioStart) {
+    if (info instanceof StudioStart) {
       const file = info.takeZip(this.auth.userId(), this.base());
       if (file) this.selectFile(file);
     }
@@ -269,22 +231,20 @@ export class StudioBuildUploadComponent implements OnInit, OnDestroy {
   }
 
   protected async uploadBuild(): Promise<void> {
-    const make = this.make();
-    if (!(make || this.selectedFile()) || !this.canPublish()) return;
+    if (!this.selectedFile() || !this.canPublish()) return;
     if (this.uploading() || this.processing()) return;
     this.uploading.set(true);
     this.uploadProgress.set(0);
     this.error.set('');
     this.upload.set(null);
-    let file: File | null = null;
     try {
-      file = make ? await make() : this.selectedFile();
+      const file = this.selectedFile();
       if (!file || this.destroyed) return;
       const response = await firstValueFrom(
         this.uploads
           .post<GameUpload>(this.uploadUrl(), file, {
             ...inlineErrors(),
-            headers: { 'Content-Type': 'application/zip', ...(make && this.conditions()?.(file)) },
+            headers: { 'Content-Type': 'application/zip', 'Ayrport-Release-Schema': '3' },
             observe: 'events',
             reportProgress: true,
           })
@@ -302,7 +262,6 @@ export class StudioBuildUploadComponent implements OnInit, OnDestroy {
       if (this.destroyed) return;
       const upload = response.body;
       if (!upload) throw new Error('Empty upload response');
-      this.accepted.emit({ id: upload.id, file });
       this.uploadProgress.set(100);
       this.upload.set(upload);
       this.selectedFile.set(null);
@@ -319,8 +278,6 @@ export class StudioBuildUploadComponent implements OnInit, OnDestroy {
       await this.follow(upload.id);
     } catch (error) {
       if (this.destroyed) return;
-      if (file && make && this.conditions() && problemCode(error) === 'draft-conflict')
-        this.draftConflict.emit(file);
       this.error.set(errorMessage(error));
     } finally {
       this.uploading.set(false);

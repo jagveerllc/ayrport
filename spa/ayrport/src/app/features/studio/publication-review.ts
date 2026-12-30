@@ -1,4 +1,4 @@
-import { Component, computed, input } from '@angular/core';
+import { Component, input } from '@angular/core';
 import { RegionDatePipe } from '@jagveerllc/platform/i18n';
 import type { StudioGame } from './studio-game';
 import type { GameRelease } from './studio-release-details';
@@ -9,20 +9,6 @@ export type ListingReview = Pick<
 > & {
   paid: boolean;
   credits: string;
-};
-
-const paidParts = {
-  game: ['Published gamelets are optional and stay free.', 'Full game and campaign'],
-  story: [
-    'A standalone excerpt is required. Publish the excerpt separately for review.',
-    'Full story and its media',
-  ],
-  image: ['The first graphic is the free cover.', 'Remaining graphics and originals'],
-  track: [
-    'A shorter 5–30 second sample from this recording is required.',
-    'Full recording, waveform and lyrics',
-  ],
-  poem: ['Only an optional shorter excerpt can be shown.', 'Full poem'],
 };
 
 /** Reflect the same release selection, listing form and blockers as the publish button. */
@@ -50,9 +36,7 @@ const paidParts = {
         </section>
         <section>
           <h3 class="font-semibold">Version and audience</h3>
-          @if (edited()) {
-            <p>New version from the current draft</p>
-          } @else if (release(); as target) {
+          @if (release(); as target) {
             <p>{{ target.version || (target.createdAt | regionDate: 'dateTime') }}</p>
           } @else {
             <p>No version selected</p>
@@ -60,12 +44,9 @@ const paidParts = {
           <p class="mt-1">{{ access() }}</p>
           @if (details.paid) {
             <h4 class="mt-2 font-semibold">Free preview</h4>
-            <p>{{ parts()[0] }}</p>
-            @if (preview(); as note) {
-              <p class="text-fg-2 whitespace-pre-wrap">{{ note }}</p>
-            }
+            <p>Published previews are always free.</p>
             <h4 class="mt-2 font-semibold">For buyers</h4>
-            <p>{{ parts()[1] }}</p>
+            <p>The full artifact</p>
           }
         </section>
       </div>
@@ -85,8 +66,5 @@ export class PublicationReview {
   readonly game = input.required<StudioGame>();
   readonly access = input.required<string>();
   readonly issue = input.required<string>();
-  readonly edited = input.required<boolean>();
   readonly release = input<GameRelease | null>();
-  readonly preview = input<string>();
-  protected readonly parts = computed(() => paidParts[this.game().kind]);
 }

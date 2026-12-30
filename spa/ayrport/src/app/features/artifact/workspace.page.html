@@ -1,0 +1,235 @@
+<section class="page workspace">
+  @if (session.expired()) {
+    <p role="alert">This editing session ended. Reopen the project from Studio.</p>
+  } @else {
+    <header class="flex flex-wrap items-center justify-between gap-3">
+      <div class="min-w-0">
+        <div class="flex flex-wrap items-center gap-2 text-sm text-fg-3">
+          <a [routerLink]="['/w', session.workspace?.slug]">Studio</a>
+          <span aria-hidden="true">/</span>
+          <span>{{ session.workspace?.name }}</span>
+        </div>
+        <h1 class="project-name mt-1 wrap-anywhere">{{ session.title()?.title ?? 'Workspace' }}</h1>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        @if (session.project()) {
+          <span class="text-sm text-fg-3" role="status">{{
+            busy() ||
+              {
+                none: 'New draft',
+                saving: 'Saving…',
+                saved: 'Saved',
+                failed: 'Save failed',
+                conflict: 'Draft changed',
+              }[draft.state()]
+          }}</span>
+          <button
+            class="btn btn-secondary"
+            [disabled]="busy() || draft.state() === 'conflict'"
+            (click)="save()"
+          >
+            Save draft
+          </button>
+          <a [routerLink]="session.manage" class="btn btn-secondary">Manage</a>
+          <button
+            class="btn btn-primary"
+            [disabled]="busy() || draft.state() === 'conflict'"
+            (click)="preview()"
+          >
+            {{ candidate.preview() ? 'Restart test' : 'Test' }}
+          </button>
+        }
+      </div>
+    </header>
+    @if (problem() || draft.problem()) {
+      <p class="my-4 wrap-anywhere text-danger-fg" role="alert">
+        {{ problem() || draft.problem() }}
+      </p>
+    }
+    @if (notice()) {
+      <p class="my-4 text-fg-2" role="status">{{ notice() }}</p>
+    }
+    @if (session.project(); as project) {
+      @if (brief()) {
+        <aside class="card mt-5">
+          <span class="eyebrow">Your idea · private to this tab</span>
+          <p class="mt-2 wrap-anywhere">{{ brief() }}</p>
+          <button class="btn btn-secondary mt-3" (click)="brief.set('')">Dismiss</button>
+        </aside>
+      }
+      @if (draft.state() === 'conflict') {
+        <aside class="card mt-5" role="alert">
+          <h2 class="section-title">The shared project changed</h2>
+          <p class="mt-2">
+            Your edits are still here. Download a copy or compare them with the latest draft.
+          </p>
+          @if (session.comparison()) {
+            <p class="my-2 wrap-anywhere">
+              {{ conflicts().join(', ') || 'The version history or project settings changed.' }}
+            </p>
+            <div class="flex flex-wrap gap-2">
+              <button class="btn btn-secondary" (click)="load()" [disabled]="busy()">
+                Replace my edits with the latest draft
+              </button>
+              <button class="btn btn-primary" (click)="keep()" [disabled]="busy()">
+                Use my draft for the team
+              </button>
+            </div>
+          } @else {
+            <button class="btn btn-secondary mt-2" (click)="compare()" [disabled]="busy()">
+              Compare
+            </button>
+          }
+        </aside>
+      }
+      <div class="toolbar">
+        <div class="flex flex-wrap gap-1" role="group" aria-label="Workspace">
+          <button class="view" [attr.aria-pressed]="pane() === 'files'" (click)="show('files')">
+            Files &amp; code
+          </button>
+          <button class="view" [attr.aria-pressed]="pane() === 'preview'" (click)="show('preview')">
+            Preview
+          </button>
+          <button class="view" [attr.aria-pressed]="pane() === 'history'" (click)="show('history')">
+            History
+          </button>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button class="btn btn-secondary" (click)="download()" [disabled]="busy()">
+            Download source
+          </button>
+          <input type="file" hidden #source accept=".zip" (change)="pick(source)" />
+          <button
+            class="btn btn-secondary"
+            (click)="source.click()"
+            [disabled]="busy() || draft.state() === 'conflict'"
+          >
+            Import source
+          </button>
+        </div>
+      </div>
+      @if (pending()) {
+        <div class="card mb-4" role="alert">
+          <h2 class="section-title">Replace the current draft?</h2>
+          <p class="my-2">
+            This replaces your files and edits. Download a copy first if you need to keep them.
+          </p>
+          <div class="flex flex-wrap gap-2">
+            <button class="btn btn-secondary" (click)="pending.set(null)">Cancel</button>
+            <button
+              class="btn btn-primary"
+              [disabled]="busy() || draft.state() === 'conflict'"
+              (click)="replace()"
+            >
+              Replace draft
+            </button>
+          </div>
+        </div>
+      }
+      <div [hidden]="pane() !== 'files'">
+        <app-artifact-files
+          [project]="project"
+          [read]="session.read"
+          [disabled]="!!busy() || !!pending()"
+          (changed)="session.edit($event)"
+        />
+      </div>
+      @if (pane() === 'preview' && !testUrl()) {
+        <div class="card py-16 text-center">
+          <h2 class="section-title">Private preview</h2>
+          <p class="mt-2 text-fg-2">
+            Test the saved draft here. Visitors still see the published version.
+          </p>
+          <button
+            class="btn btn-primary mt-5"
+            (click)="preview()"
+            [disabled]="busy() || draft.state() === 'conflict'"
+          >
+            Start test
+          </button>
+        </div>
+      }
+      @if (testUrl(); as url) {
+        <div [hidden]="pane() !== 'preview'">
+          <iframe
+            class="stage"
+            title="Private preview"
+            sandbox="allow-scripts allow-same-origin"
+            referrerpolicy="no-referrer"
+            [src]="url"
+          ></iframe>
+          <div class="flex items-center justify-between flex-wrap gap-3 mt-4">
+            <p class="text-sm text-fg-2">
+              Private test · expires {{ candidate.preview()?.expiresAt | date: 'shortTime' }}
+            </p>
+            <div class="flex flex-wrap gap-2">
+              <button class="btn btn-secondary" (click)="stop()" [disabled]="busy()">Stop</button>
+              <button
+                class="btn btn-primary"
+                [disabled]="busy() || !candidate.current()"
+                (click)="confirmVersion.set(true)"
+              >
+                Save version
+              </button>
+            </div>
+          </div>
+          @if (confirmVersion()) {
+            <div class="card mt-3" role="alert">
+              <h2 class="section-title">Save this tested version?</h2>
+              <p class="my-3">
+                All {{ project.files.length }} project files will be included. Remove private notes
+                and check that you have permission to publish every file. The new version stays
+                inactive.
+              </p>
+              <div class="flex flex-wrap gap-2">
+                <button class="btn btn-secondary" (click)="confirmVersion.set(false)">
+                  Cancel
+                </button>
+                <button class="btn btn-primary" [disabled]="busy()" (click)="createVersion()">
+                  Confirm and save
+                </button>
+              </div>
+            </div>
+          }
+        </div>
+      }
+      @if (pane() === 'history' && !busy()) {
+        <div class="card">
+          <h2 class="section-title">Saved versions</h2>
+          <p class="mt-1 text-fg-2">
+            Restore the source here. Choose the active version and publish from
+            <a class="underline" [routerLink]="session.manage">Manage</a>.
+          </p>
+          <ul class="mt-5 grid gap-4">
+            @for (version of session.versions(); track version.id) {
+              <li class="flex flex-wrap items-center justify-between gap-3">
+                <div class="min-w-0 wrap-anywhere">
+                  <strong>{{ version.version || (version.createdAt | date: 'medium') }}</strong>
+                  @if (session.title()?.activeReleaseId === version.id) {
+                    <span> · Active</span>
+                  }
+                  <p class="text-sm text-fg-3">
+                    {{ version.sha256.slice(0, 12) }} · {{ version.notes }}
+                  </p>
+                </div>
+                <button
+                  class="btn btn-secondary"
+                  (click)="pending.set(version)"
+                  [disabled]="draft.state() === 'conflict'"
+                >
+                  Restore source
+                </button>
+              </li>
+            } @empty {
+              <li role="status">Test your draft and save a version to see it here.</li>
+            }
+          </ul>
+        </div>
+      }
+    } @else if (busy()) {
+      <p role="status">{{ busy() }}…</p>
+    } @else {
+      <button class="btn btn-secondary" (click)="load()">Try again</button>
+    }
+  }
+</section>

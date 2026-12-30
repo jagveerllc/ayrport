@@ -1,0 +1,200 @@
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { DestroyRef, effect, inject, signal } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
+import { AuthService } from '@jagveerllc/platform/auth';
+import { inlineErrors } from '@jagveerllc/platform/http';
+import { trackUnsavedChanges } from '@jagveerllc/platform/ui';
+import { firstValueFrom } from 'rxjs';
+import { WorkspaceService } from '@/core/workspaces/workspace.service';
+import { DraftAutosave } from '../studio/draft-autosave';
+import type { StudioGame } from '../studio/studio-game';
+import type { GameRelease } from '../studio/studio-release-details';
+import { ArtifactCandidate } from './candidate';
+import {
+  type ArtifactProject,
+  exportSource,
+  importSource,
+  isProject,
+  projectHashes,
+} from './project';
+import { blankProject } from './starter';
+
+type Change = { project: ArtifactProject; attachments?: Map<string, Blob> };
+type Comparison = Awaited<ReturnType<DraftAutosave['compare']>>;
+interface Source {
+  content: ArtifactProject;
+  outputSha256: string;
+}
+
+export function changedFiles(local: ArtifactProject, other: unknown): string[] {
+  const byPath = (p: ArtifactProject) =>
+    new Map(p.files.map((f) => [f.path, 'text' in f ? 'text:' + f.text : f.sha256]));
+  const left = byPath(local);
+  const right = isProject(other) ? byPath(other) : new Map<string, string>();
+  return [...new Set([...left.keys(), ...right.keys()])]
+    .filter((p) => left.get(p) !== right.get(p))
+    .sort();
+}
+
+/** Holds one editor identity. Never carry a file, a revision, or an asynchronous result to another title. */
+export class ProjectSession {
+  private readonly http = inject(HttpClient);
+  private readonly route = inject(ActivatedRoute);
+  private readonly workspaces = inject(WorkspaceService);
+  private readonly auth = inject(AuthService);
+  readonly author = this.auth.userId();
+  readonly workspace = this.workspaces.current();
+  readonly id = this.route.snapshot.paramMap.get('gameId') ?? '';
+  readonly base =
+    '/api/workspaces/' +
+    encodeURIComponent(this.workspace?.id ?? '') +
+    '/games/' +
+    encodeURIComponent(this.id);
+  readonly manage = ['/w', this.workspace?.slug, 'games', this.id];
+  readonly title = signal<StudioGame | null>(null);
+  readonly project = signal<ArtifactProject | null>(null);
+  readonly versions = signal<GameRelease[]>([]);
+  readonly comparison = signal<Comparison | null>(null);
+  readonly expired = signal(false);
+  private baseVersion: string | null = null;
+  private attachments = new Map<string, Blob>();
+  private readonly teardown = inject(DestroyRef);
+
+  readonly draft = new DraftAutosave(
+    () => this.base,
+    () => {
+      const content = this.project();
+      return content
+        ? {
+            content,
+            releaseId: this.baseVersion,
+            files: this.attachments,
+            retained: new Set(projectHashes(content)),
+          }
+        : null;
+    },
+    () => {
+      this.baseVersion = null;
+    }
+  );
+  readonly candidate = new ArtifactCandidate(this.draft, () => this.project());
+  readonly read = (hash: string) =>
+    this.attachments.has(hash)
+      ? Promise.resolve(this.attachments.get(hash)!)
+      : this.draft.file(hash);
+
+  constructor() {
+    trackUnsavedChanges(() => this.draft.unsaved());
+    effect(() => {
+      if (!this.active()) {
+        this.expired.set(true);
+        this.draft.close();
+        void this.candidate.cancel();
+        this.project.set(null);
+        this.title.set(null);
+        this.comparison.set(null);
+        this.versions.set([]);
+        this.attachments.clear();
+      }
+    });
+  }
+  private active() {
+    return (
+      !!this.author &&
+      !this.teardown.destroyed &&
+      this.auth.userId() === this.author &&
+      this.workspaces.current()?.id === this.workspace?.id &&
+      this.workspaces.canEdit() &&
+      this.route.snapshot.paramMap.get('gameId') === this.id
+    );
+  }
+  private check() {
+    if (this.expired() || !this.active()) throw new Error('Reopen this project from Studio.');
+  }
+  async open() {
+    this.check();
+    const title = await firstValueFrom(this.http.get<StudioGame>(this.base, inlineErrors()));
+    if (title.isHidden || title.kind !== 'game') throw new Error('This project is unavailable.');
+    const stored = await this.draft.open();
+    this.check();
+    if (stored && !isProject(stored.content))
+      throw new Error('This draft cannot be opened. Download a saved version from Manage.');
+    this.title.set(title);
+    this.baseVersion = stored?.releaseId ?? null;
+    this.attachments.clear();
+    this.project.set((stored?.content as ArtifactProject) ?? blankProject());
+    this.comparison.set(null);
+    if (!stored) this.draft.changed();
+  }
+
+  edit({ project, attachments }: Change) {
+    this.check();
+    if (!isProject(project)) throw new Error('Check the project paths and file sizes.');
+    if (this.candidate.preview()) void this.candidate.cancel();
+    const held = new Set(projectHashes(project));
+    this.attachments = new Map(
+      [...this.attachments, ...(attachments ?? [])].filter(([hash]) => held.has(hash))
+    );
+    this.project.set(project);
+    this.comparison.set(null);
+    this.draft.changed();
+  }
+  async compare() {
+    const comparison = await this.draft.compare();
+    this.check();
+    this.comparison.set(comparison);
+  }
+  async keepMine() {
+    const compared = this.comparison();
+    this.check();
+    if (!compared) return;
+    await this.draft.keepMine(compared.other);
+    this.comparison.set(null);
+  }
+  async history() {
+    const versions = await firstValueFrom(
+      this.http.get<GameRelease[]>(this.base + '/releases', inlineErrors())
+    );
+    this.check();
+    this.versions.set(versions);
+  }
+  async restore(version: GameRelease) {
+    const source = await firstValueFrom(
+      this.http.get<Source>(
+        this.base + '/releases/' + encodeURIComponent(version.id) + '/source',
+        inlineErrors()
+      )
+    ).catch((error: unknown) => {
+      if (error instanceof HttpErrorResponse && error.status === 404)
+        throw new Error(
+          'This version has no attached source. For an external build, use the original project files.'
+        );
+      throw error;
+    });
+    this.check();
+    if (!isProject(source.content) || source.outputSha256 !== version.sha256)
+      throw new Error('This version has no matching project source.');
+    this.baseVersion = version.id;
+    this.edit({ project: source.content });
+    await this.draft.replaceWithVersion();
+  }
+  async import(file: File) {
+    const restored = await importSource(file);
+    this.check();
+    this.baseVersion = null;
+    this.edit(restored);
+    await this.draft.flush();
+  }
+  async export() {
+    const project = this.project();
+    if (!project) return;
+    const source = await exportSource(project, this.read);
+    this.check();
+    const url = URL.createObjectURL(source);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = source.name;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+  }
+}

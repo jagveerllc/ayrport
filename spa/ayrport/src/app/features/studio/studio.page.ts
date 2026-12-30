@@ -67,10 +67,10 @@ import { StudioTitles } from './studio-titles';
               @if (canCreate()) {
                 <!-- A new workspace starts an empty form. -->
                 @for (workspace of [current]; track workspace.id) {
-                  <app-studio-draft [workspace]="workspace" [kinds]="kinds" />
+                  <app-studio-draft [workspace]="workspace" />
                 }
               }
-              @if (workspaces.canPublish() && !kinds.length) {
+              @if (workspaces.canPublish() && !acceptsUploads) {
                 <p class="card text-sm text-fg-2">
                   New titles are paused on this Ayrport. You can still open your existing titles.
                 </p>
@@ -90,14 +90,14 @@ export class StudioPage {
 
   protected readonly instance = inject(Instance);
   /** What can be started here. */
-  protected readonly kinds = this.instance.publishable;
+  protected readonly acceptsUploads = this.instance.publishes('game');
 
   private readonly http = inject(HttpClient);
   protected readonly workspaces = inject(WorkspaceService);
   protected readonly usage = signal<WorkspaceUsage | null>(null);
   protected readonly usageError = signal(false);
   protected readonly canCreate = computed(
-    () => this.workspaces.canEdit() && this.workspaces.canPublish() && this.kinds.length > 0
+    () => this.workspaces.canEdit() && this.workspaces.canPublish() && this.acceptsUploads
   );
   private read = 0;
 

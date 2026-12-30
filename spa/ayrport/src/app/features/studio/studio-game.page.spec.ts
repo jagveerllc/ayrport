@@ -83,12 +83,13 @@ describe('StudioGamePage', () => {
 
   async function render(
     publishing = true,
-    loaded: typeof game & { kind?: string; work?: unknown } = game,
+    loaded: typeof game = game,
     releases: unknown[] = [],
     retention?: GameRetention,
     role: 'Owner' | 'Admin' | 'Member' = 'Owner',
     canPublish = true,
-    deepLink?: { fragment: string; release?: string }
+    deepLink?: { fragment: string; release?: string },
+    artifactStudioEnabled = false
   ) {
     TestBed.configureTestingModule({
       imports: [StudioGamePage],
@@ -96,7 +97,8 @@ describe('StudioGamePage', () => {
         provideRouter([]),
         provideTestApi({ workspaces: () => TestBed.inject(WorkspaceService) }),
         provideTestInstance({
-          kinds: ['game', 'story'],
+          kinds: ['game'],
+          artifactStudioEnabled,
           labels: testLabels,
           catalog: publishing ? {} : { publishable: [] },
         }),
@@ -377,7 +379,7 @@ describe('StudioGamePage', () => {
     const { fixture, http } = await render(true, game, [], undefined, 'Owner', false);
     const element = fixture.nativeElement as HTMLElement;
     const button = [...element.querySelectorAll('button')].find((b) =>
-      b.textContent.includes('Take game offline')
+      b.textContent.includes('Take artifact offline')
     )!;
     expect(button.disabled).toBe(false);
     const title = element.querySelector<HTMLInputElement>('#title')!;
@@ -416,7 +418,7 @@ describe('StudioGamePage', () => {
     );
     const page = fixture.nativeElement as HTMLElement;
     const publish = [...page.querySelectorAll('button')].find(
-      (button) => button.textContent.trim() === 'Publish game'
+      (button) => button.textContent.trim() === 'Publish artifact'
     )!;
     expect(publish.disabled).toBe(false);
     expect(page.textContent).not.toContain('Copy link');
@@ -438,7 +440,7 @@ describe('StudioGamePage', () => {
     request.flush(game);
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(page.textContent).toContain('Take game offline');
+    expect(page.textContent).toContain('Take artifact offline');
   });
 
   it('lists what is left before publishing, and opens the tab where each step is done', async () => {
@@ -459,7 +461,7 @@ describe('StudioGamePage', () => {
     const steps = [...page.querySelectorAll('[data-testid="publish-steps"] button')];
     const shown = () => page.querySelector('[role="tabpanel"]:not([hidden])')?.id;
     expect(steps.map((step) => step.textContent?.trim())).toEqual([
-      'Upload your game',
+      'Upload your artifact',
       'Describe it',
       'Add artwork',
       'Set the price and who can open it , done',
@@ -505,7 +507,7 @@ describe('StudioGamePage', () => {
       const { fixture, http } = await render(true, draft, [release('rel-1')], noRetention);
       const page = fixture.nativeElement as HTMLElement;
       const publish = [...page.querySelectorAll('button')].find(
-        (b) => b.textContent.trim() === 'Publish game'
+        (b) => b.textContent.trim() === 'Publish artifact'
       )!;
       publish.click();
       await fixture.whenStable();
@@ -562,7 +564,7 @@ describe('StudioGamePage', () => {
     page.querySelector<HTMLInputElement>('#releases input[value="rel-2"]')!.click();
     fixture.detectChanges();
     const publish = [...page.querySelectorAll('button')].find(
-      (button) => button.textContent.trim() === 'Publish game'
+      (button) => button.textContent.trim() === 'Publish artifact'
     )!;
     publish.click();
     await fixture.whenStable();
@@ -577,7 +579,7 @@ describe('StudioGamePage', () => {
     expect(page.querySelector('app-studio-publication [role="alert"]')?.textContent).toContain(
       'It changed meanwhile.'
     );
-    expect(page.textContent).toContain('This game is live');
+    expect(page.textContent).toContain('This artifact is live');
     http.expectNone((r) => r.method === 'PUT');
   });
 
@@ -594,7 +596,7 @@ describe('StudioGamePage', () => {
     page.querySelector<HTMLInputElement>('#releases input[value="rel-2"]')!.click();
     fixture.detectChanges();
     [...page.querySelectorAll('button')]
-      .find((button) => button.textContent.trim() === 'Publish game')!
+      .find((button) => button.textContent.trim() === 'Publish artifact')!
       .click();
     await fixture.whenStable();
     http.expectOne({ method: 'PUT', url: base + '/active-release' }).flush(null);
@@ -625,7 +627,7 @@ describe('StudioGamePage', () => {
     );
     const page = fixture.nativeElement as HTMLElement;
     const publish = [...page.querySelectorAll('button')].find(
-      (b) => b.textContent.trim() === 'Publish game'
+      (b) => b.textContent.trim() === 'Publish artifact'
     )!;
     expect(publish.disabled).toBe(true);
     expect(page.textContent).toContain('Choose the version you want to publish.');
@@ -666,7 +668,7 @@ describe('StudioGamePage', () => {
     publishing.flush({ ...saved, isPublished: true });
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(page.textContent).toContain('This game is live');
+    expect(page.textContent).toContain('This artifact is live');
   });
 
   it('asks an owner for the price of a draft, and sends it for its review when it is published', async () => {
@@ -685,7 +687,7 @@ describe('StudioGamePage', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     const publish = [...page.querySelectorAll('button')].find(
-      (b) => b.textContent.trim() === 'Publish game'
+      (b) => b.textContent.trim() === 'Publish artifact'
     )!;
     expect(page.querySelector<HTMLSelectElement>('#who')!.value).toBe('Public');
     expect(publish.disabled).toBe(false);
@@ -697,7 +699,7 @@ describe('StudioGamePage', () => {
     price.value = '4.50';
     price.dispatchEvent(new Event('input'));
     fixture.detectChanges();
-    expect(page.textContent).toContain('$4.50. Only people who buy it can open the full game.');
+    expect(page.textContent).toContain('$4.50. Only people who buy it can open the full artifact.');
     expect(publish.disabled).toBe(false);
     publish.click();
     await fixture.whenStable();
@@ -725,7 +727,7 @@ describe('StudioGamePage', () => {
     );
     const page = fixture.nativeElement as HTMLElement;
     const notice = () => page.querySelector('[data-testid="newer-version"]');
-    expect(notice()!.textContent).toMatch(/is saved but not live\. Players still get/);
+    expect(notice()!.textContent).toMatch(/is saved but not live\. Visitors still get/);
     notice()!.querySelector('button')!.click();
     const request = http.expectOne({ method: 'PUT', url: base + '/active-release' });
     expect(request.request.body).toEqual({ releaseId: 'rel-2', stateToken: 'original' });
@@ -755,7 +757,7 @@ describe('StudioGamePage', () => {
       (button) => button.textContent.trim() === 'Publish this version'
     )!;
     expect(activate.disabled).toBe(false);
-    expect(page.textContent).toContain('Players still get the live version.');
+    expect(page.textContent).toContain('Visitors still get the live version.');
     activate.click();
     const request = http.expectOne({ method: 'PUT', url: base + '/active-release' });
     expect(request.request.body).toEqual({ releaseId: 'rel-2', stateToken: 'original' });
@@ -766,7 +768,7 @@ describe('StudioGamePage', () => {
     (await releasesRead(http)).flush([release('rel-2'), release('rel-1')]);
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(page.textContent).toContain('Take game offline');
+    expect(page.textContent).toContain('Take artifact offline');
   });
 
   it('stays as it is while a moderator hides it', async () => {
@@ -781,7 +783,7 @@ describe('StudioGamePage', () => {
     );
     const page = fixture.nativeElement as HTMLElement;
     expect(page.querySelector('app-hidden-notice')?.textContent).toContain(
-      'Nobody can open this game'
+      'Nobody can open this artifact'
     );
     expect(page.querySelector('app-studio-publication')).toBeNull();
     expect(
@@ -1257,7 +1259,7 @@ describe('StudioGamePage', () => {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     try {
       expect(element.querySelector('a[href="/games/g-1"]')?.textContent).toContain(
-        'View live game'
+        'View live artifact'
       );
       for (const label of ['Copy Invitation link', 'Copy link']) {
         [...element.querySelectorAll('button')]
@@ -1374,17 +1376,6 @@ describe('StudioGamePage', () => {
     );
   });
 
-  const work = {
-    license: '',
-    process: '',
-    author: 'Alix',
-    minutes: 8,
-    language: 'en',
-    narrated: false,
-    accessibility: ['Reduced motion'],
-    credits: 'Illustrations by Piper',
-  };
-
   it('asks what the mature themes of a game are before it saves its details', async () => {
     const { fixture, http } = await render();
     const page = fixture.nativeElement as HTMLElement;
@@ -1397,7 +1388,7 @@ describe('StudioGamePage', () => {
     };
     await change('suitability', 'mature');
     const save = saveButton(page);
-    expect(page.textContent).toContain('Players confirm the notes before this game opens.');
+    expect(page.textContent).toContain('Visitors confirm the notes before this artifact opens.');
     expect(save.disabled).toBe(true);
     await change('content-notes', ' Scenes of grief ');
     expect(save.disabled).toBe(false);
@@ -1413,8 +1404,8 @@ describe('StudioGamePage', () => {
     await fixture.whenStable();
   });
 
-  it('calls a story a story when its details can no longer be saved', async () => {
-    const { fixture, http } = await render(true, { ...game, kind: 'story', work, labels: {} });
+  it('tells an editor that access to this artifact was revoked', async () => {
+    const { fixture, http } = await render(true, { ...game, labels: {} });
     const page = fixture.nativeElement as HTMLElement;
     const title = page.querySelector<HTMLInputElement>('#title')!;
     title.value = 'Another ending';
@@ -1429,13 +1420,13 @@ describe('StudioGamePage', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     expect(page.querySelector('app-studio-details [role="alert"]')!.textContent).toContain(
-      'You no longer have access to edit this story.'
+      'You no longer have access to edit this artifact.'
     );
     expect(title.value).toBe('Another ending');
   });
 
-  it('offers no embed code for a story for a mature audience', async () => {
-    const mature = { ...game, kind: 'story', work, suitability: 'mature', labels: {} };
+  it('offers no embed code for an artifact for a mature audience', async () => {
+    const mature = { ...game, suitability: 'mature', labels: {} };
     const { fixture } = await render(true, mature);
     const page = (fixture.nativeElement as HTMLElement).textContent;
     expect(page).toContain('Copy link');
@@ -1443,9 +1434,9 @@ describe('StudioGamePage', () => {
   });
 
   it.each([
-    ['Team', 'Unlisted', 'as soon as you save. Free. Anyone with the link can play.'],
-    ['Unlisted', 'Public', 'as soon as you save. Free. Anyone can play.'],
-    ['Public', 'Unlisted', 'as soon as you save. Free. Anyone with the link can play.'],
+    ['Team', 'Unlisted', 'as soon as you save. Free. Anyone with the link can open it.'],
+    ['Unlisted', 'Public', 'as soon as you save. Free. Anyone can open it.'],
+    ['Public', 'Unlisted', 'as soon as you save. Free. Anyone with the link can open it.'],
   ])('says what going from %s to %s does to a live game', async (from, to, text) => {
     const { fixture } = await render(true, { ...game, audience: from, isPublished: true });
     const root = fixture.nativeElement as HTMLElement;
@@ -1468,38 +1459,12 @@ describe('StudioGamePage', () => {
     expect(editor.isPublic()).toBe(true);
   });
 
-  it('edits a story with immutable kind and preview-specific reader links, excluding game-only panels', async () => {
-    const { fixture, http } = await render(
-      true,
-      { ...game, kind: 'story', work, labels: {} },
-      [release('rel-1')],
-      noRetention
+  it('links to the shared editor only when the instance enables private creation', async () => {
+    const { fixture } = await render(true, game, [], noRetention, 'Owner', true, undefined, true);
+    const page = fixture.nativeElement as HTMLElement;
+    expect(page.querySelector('a[href$="/games/g-1/edit"]')?.textContent).toContain(
+      'Open in Studio'
     );
-    const root = fixture.nativeElement as HTMLElement;
-    expect(
-      root.querySelector(
-        'app-studio-gamelets,app-studio-boards,app-studio-achievements,app-studio-plays'
-      )
-    ).toBeNull();
-    expect(root.querySelector('a[href="/stories/g-1"]')).toBeTruthy();
-    expect(root.textContent).toContain('Copy embed code');
-    const preview = root.querySelector<HTMLAnchorElement>('a[href^="/stories/g-1/read"]')!;
-    const params = new URL(preview.href).searchParams;
-    expect(params.get('release')).toBe('rel-1');
-    expect(params.get('workspace')).toBe('arcade');
-    expect(params.get('preview')).toBe('true');
-    expect(root.textContent).toContain('Web story ZIP');
-    expect(root.textContent).toContain('Cover and gallery');
-    expect(root.textContent).toContain('Delete story');
-    const field = root.querySelector<HTMLInputElement>('#byline')!;
-    field.value = 'Alix & Piper';
-    field.dispatchEvent(new Event('input'));
-    fixture.detectChanges();
-    saveButton(root).click();
-    const request = http.expectOne({ method: 'PUT', url: base });
-    expect(request.request.body.kind).toBe('story');
-    expect(request.request.body.work).toEqual({ ...work, author: 'Alix & Piper' });
-    request.flush({ ...game, ...request.request.body });
-    await fixture.whenStable();
+    expect(page.querySelector('a[href$="/design"],a[href$="/write"]')).toBeNull();
   });
 });

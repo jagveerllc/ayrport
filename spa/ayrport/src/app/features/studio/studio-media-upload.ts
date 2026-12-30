@@ -1,16 +1,5 @@
-import { ArtButton } from '../studio-media/art-button';
-import type { ArtPlacement } from '../studio-media/art-studio';
 import { HttpClient } from '@angular/common/http';
-import {
-  Component,
-  OnDestroy,
-  OnInit,
-  computed,
-  inject,
-  input,
-  output,
-  signal,
-} from '@angular/core';
+import { Component, OnDestroy, computed, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { errorMessage, inlineErrors } from '@jagveerllc/platform/http';
 import { ToastService } from '@jagveerllc/platform/ui';
@@ -25,7 +14,7 @@ const isSvg = (file: File): boolean => file.type === 'image/svg+xml' || /\.svg$/
 /** Adds an image to a title's logo or gallery. The server checks and converts it afterwards. */
 @Component({
   selector: 'app-studio-media-upload',
-  imports: [FormsModule, ArtButton],
+  imports: [FormsModule],
   template: `
     <form class="mt-6 border-t border-line pt-6" (ngSubmit)="upload()">
       <h3 class="text-sm font-semibold text-fg">Add an image</h3>
@@ -37,21 +26,10 @@ const isSvg = (file: File): boolean => file.type === 'image/svg+xml' || /\.svg$/
         [(ngModel)]="kind"
         (ngModelChange)="kindChosen()"
       >
-        <option value="screenshot">
-          {{ story() ? 'Scene still' : 'Gameplay screenshot' }}
-        </option>
-        <option value="illustration">
-          {{ story() ? 'Illustration or cover' : 'Illustration' }}
-        </option>
+        <option value="screenshot">Screenshot</option>
+        <option value="illustration">Illustration</option>
         <option value="logo">Logo{{ hasLogo() ? ' (replaces the current one)' : '' }}</option>
       </select>
-      <app-art-button
-        [base]="base().slice(0, -6)"
-        [kind]="story() ? 'story' : 'game'"
-        [destination]="kind === 'logo' ? 'Logo' : 'Gallery'"
-        [disabled]="!!blockedReason() || uploading()"
-        (placed)="useArt($event)"
-      />
       <label for="media-file" class="mt-4 block text-sm font-medium text-fg">Image</label>
       <input
         id="media-file"
@@ -122,7 +100,7 @@ const isSvg = (file: File): boolean => file.type === 'image/svg+xml' || /\.svg$/
     </form>
   `,
 })
-export class StudioMediaUploadComponent implements OnInit, OnDestroy {
+export class StudioMediaUploadComponent implements OnDestroy {
   private readonly http = inject(HttpClient);
   private readonly toast = inject(ToastService);
   /** `/api/workspaces/{workspaceId}/games/{gameId}/media`. */
@@ -130,7 +108,6 @@ export class StudioMediaUploadComponent implements OnInit, OnDestroy {
   /** The images there are, for what still fits. */
   readonly items = input.required<StudioMedia[]>();
   readonly limits = input.required<MediaLimits>();
-  readonly story = input(false);
   readonly canEdit = input(false);
   readonly uploaded = output<StudioMedia>();
 
@@ -145,10 +122,6 @@ export class StudioMediaUploadComponent implements OnInit, OnDestroy {
   protected caption = '';
   private fileInput: HTMLInputElement | null = null;
   private destroyed = false;
-
-  ngOnInit(): void {
-    if (this.story()) this.kind = 'illustration';
-  }
 
   ngOnDestroy(): void {
     this.destroyed = true;
@@ -186,19 +159,7 @@ export class StudioMediaUploadComponent implements OnInit, OnDestroy {
     );
   }
 
-  private origins: string[] = [];
-  protected useArt({ file, alt, credit, sources }: ArtPlacement) {
-    this.origins = sources;
-    this.take(file);
-    if (this.selectedFile()) {
-      if (this.fileInput) this.fileInput.value = '';
-      this.altText = alt;
-      this.caption = credit;
-    }
-  }
-
   protected chooseFile(event: Event): void {
-    this.origins = [];
     this.fileInput = event.target as HTMLInputElement;
     this.take(this.fileInput.files?.[0] ?? null);
   }
@@ -244,7 +205,6 @@ export class StudioMediaUploadComponent implements OnInit, OnDestroy {
     const form = new FormData();
     form.append('file', file, file.name);
     form.append('kind', this.kind);
-    if (this.origins.length) form.append('assetVersionIds', this.origins.join(','));
     form.append('altText', this.altText.trim());
     if (this.kind !== 'logo' && this.caption.trim()) form.append('caption', this.caption.trim());
     try {

@@ -26,9 +26,7 @@ import { type MediaLimits, type StudioMedia, processingErrorMessage } from './st
         @if (item().image; as image) {
           <img
             [class]="
-              item().kind === 'logo' || story()
-                ? 'h-full w-full object-contain'
-                : 'h-full w-full object-cover'
+              item().kind === 'logo' ? 'h-full w-full object-contain' : 'h-full w-full object-cover'
             "
             [appMediaSrc]="thumb(image).url"
             [mediaPublic]="false"
@@ -42,10 +40,7 @@ import { type MediaLimits, type StudioMedia, processingErrorMessage } from './st
       </div>
       <div class="min-w-0 flex-1">
         <p class="text-xs text-fg-3">
-          {{ story() && item().kind === 'screenshot' ? 'Scene still' : kindLabel(item().kind) }}
-          @if (story() && index() === 0 && item().kind !== 'logo') {
-            · Cover
-          }
+          {{ item().kind === 'screenshot' ? 'Screenshot' : kindLabel(item().kind) }}
           @if (item().kind !== 'logo') {
             · {{ index() + 1 }} of {{ count() }}
           }
@@ -82,12 +77,8 @@ import { type MediaLimits, type StudioMedia, processingErrorMessage } from './st
                 >Type</label
               >
               <select class="select" [id]="'kind-' + item().id" name="kind" [(ngModel)]="draftKind">
-                <option value="screenshot">
-                  {{ story() ? 'Scene still' : 'Gameplay screenshot' }}
-                </option>
-                <option value="illustration">
-                  {{ story() ? 'Illustration or cover' : 'Illustration' }}
-                </option>
+                <option value="screenshot">Screenshot</option>
+                <option value="illustration">Illustration</option>
               </select>
             }
             <div class="flex gap-2">
@@ -158,7 +149,6 @@ export class StudioMediaItemComponent {
   /** `/api/workspaces/{workspaceId}/games/{gameId}/media`. */
   readonly base = input.required<string>();
   readonly limits = input.required<MediaLimits>();
-  readonly story = input(false);
   readonly canEdit = input(false);
   /** Its place in the gallery, from 0, and how many images are in it. */
   readonly index = input(0);
@@ -186,7 +176,7 @@ export class StudioMediaItemComponent {
   );
 
   protected thumb(image: MediaImage) {
-    return this.story() ? (image.renditions.preview ?? image.renditions.full) : thumbnail(image);
+    return thumbnail(image);
   }
 
   protected failure(): string {

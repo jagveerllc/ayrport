@@ -43,22 +43,14 @@ const POLL_DEADLINE_MS = 5 * 60 * 1000;
   ],
   template: `
     <section class="card" aria-labelledby="media-title">
-      <h2 id="media-title" class="section-title">
-        {{ story() ? 'Cover and gallery' : 'Logo and gallery' }}
-      </h2>
+      <h2 id="media-title" class="section-title">Logo and gallery</h2>
       <p class="mt-2 text-sm text-fg-2">
-        @if (story()) {
-          Place the portrait cover first in the gallery. Add a landscape illustration and two scene
-          stills with descriptive text. Use spoiler-safe images suitable for everyone.
-        } @else {
-          Images appear on the game’s page and in the catalog. Each upload is checked and converted
-          before it appears.
-        }
+        Images appear on the artifact’s page and in the catalog. Each upload is checked and
+        converted before it appears.
       </p>
       @if (isPublic()) {
         <p class="mt-2 text-sm text-fg-2" data-testid="public-warning">
-          Changes to a published {{ story() ? 'story' : 'game' }}’s gallery are public as soon as
-          the images are ready.
+          Changes to a published artifact’s gallery are public as soon as the images are ready.
         </p>
       }
 
@@ -69,21 +61,15 @@ const POLL_DEADLINE_MS = 5 * 60 * 1000;
       } @else {
         @if (items().length === 0) {
           <p class="mt-6 text-sm text-fg-3">
-            No images yet.
-            {{
-              story()
-                ? 'Add a portrait illustration for the cover.'
-                : 'Without a logo, players see the game’s initials.'
-            }}
+            No images yet. Without a logo, visitors see the title’s initials.
           </p>
         } @else {
-          <ul class="mt-6 space-y-3" [attr.aria-label]="story() ? 'Story images' : 'Game images'">
+          <ul class="mt-6 space-y-3" aria-label="Artifact images">
             @for (item of items(); track item.id) {
               <li
                 [appStudioMediaItem]="item"
                 [base]="base() + '/media'"
                 [limits]="limits()"
-                [story]="story()"
                 [canEdit]="canEdit()"
                 [index]="gallery().indexOf(item)"
                 [count]="gallery().length"
@@ -105,7 +91,6 @@ const POLL_DEADLINE_MS = 5 * 60 * 1000;
             [base]="base() + '/media'"
             [items]="items()"
             [limits]="limits()"
-            [story]="story()"
             [canEdit]="canEdit()"
             (uploaded)="uploaded($event)"
           />
@@ -134,7 +119,6 @@ const POLL_DEADLINE_MS = 5 * 60 * 1000;
   `,
 })
 export class StudioMediaEditorComponent implements OnInit, OnDestroy {
-  readonly story = input(false);
   /** The game's studio route, `/api/workspaces/{workspaceId}/games/{gameId}`. */
   readonly base = input.required<string>();
   /** The workspace may publish now: uploads and edits. Removing needs only an editing role. */

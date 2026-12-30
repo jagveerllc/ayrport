@@ -7,7 +7,6 @@ import {
   computed,
   inject,
   input,
-  output,
   signal,
   viewChildren,
 } from '@angular/core';
@@ -16,14 +15,7 @@ import { errorMessage, inlineErrors, problemCode } from '@jagveerllc/platform/ht
 import { LoadErrorComponent, ToastService } from '@jagveerllc/platform/ui';
 import { firstValueFrom } from 'rxjs';
 import { ConfirmDialogComponent } from '@jagveerllc/platform/ui';
-import {
-  type GameRetention,
-  type StudioGame,
-  WORDS,
-  isNative,
-  previewOf,
-  sameListing,
-} from './studio-game';
+import { type GameRetention, type StudioGame, WORDS, previewOf, sameListing } from './studio-game';
 import { StudioReleaseDetailsComponent, type GameRelease } from './studio-release-details';
 import { StudioSale } from './studio-sale';
 import { RegionDatePipe } from '@jagveerllc/platform/i18n';
@@ -91,21 +83,16 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
                     } @else if (!game().isPublished && selectedId() === release.id) {
                       <span class="text-success-fg"> · Goes live when you publish</span>
                     }
-                    @if (editing() === release.id) {
-                      <span class="text-fg-2"> · In the editor</span>
-                    }
                   </span>
                 </span>
               </label>
-              @if (!native()) {
-                <app-studio-release-details
-                  [base]="base()"
-                  [release]="release"
-                  [canEdit]="canPublish() && canWrite()"
-                  [kind]="game().kind"
-                  (saved)="releaseSaved($event)"
-                />
-              }
+              <app-studio-release-details
+                [base]="base()"
+                [release]="release"
+                [canEdit]="canPublish() && canWrite()"
+                [kind]="game().kind"
+                (saved)="releaseSaved($event)"
+              />
               @if (releaseRemoval(release.id); as removeAt) {
                 <p class="mt-2 text-xs text-fg-2" data-testid="release-removal">
                   Kept until {{ removeAt | regionDate }}, or for good once you
@@ -113,37 +100,19 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
                 </p>
               }
               <div class="mt-3 flex flex-wrap gap-4">
-                @if (!native()) {
-                  @if (!game().remixCredit) {
-                    <button
-                      type="button"
-                      class="text-xs font-medium text-accent-fg"
-                      data-testid="download-release"
-                      (click)="downloadRelease(release)"
-                      [disabled]="downloadingId() !== null"
-                    >
-                      {{ downloadingId() === release.id ? 'Preparing download…' : 'Download' }}
-                    </button>
-                  }
-                  @if (isStory() && canWrite() && canPreview()) {
-                    <a
-                      class="text-xs font-medium text-accent-fg"
-                      [routerLink]="['/w', workspaceSlug(), 'games', game().id, 'write']"
-                      [queryParams]="{ release: release.id }"
-                      >Open in the editor</a
-                    >
-                  }
-                } @else if (canPublish() && canWrite() && editing() !== release.id) {
+                @if (!game().remixCredit) {
                   <button
                     type="button"
                     class="text-xs font-medium text-accent-fg"
-                    (click)="edit.emit(release.id)"
+                    data-testid="download-release"
+                    (click)="downloadRelease(release)"
+                    [disabled]="downloadingId() !== null"
                   >
-                    Open in the editor
+                    {{ downloadingId() === release.id ? 'Preparing download…' : 'Download' }}
                   </button>
                 }
                 @if (canPreview()) {
-                  @let preview = previewOf(game(), release.id, workspaceSlug());
+                  @let preview = previewOf(game(), release.id);
                   <a
                     class="text-xs font-medium text-accent-fg"
                     data-testid="release-preview"
@@ -184,9 +153,6 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
           <p class="mt-4 text-sm text-fg-2">
             {{ words().people }} still get the live version. Once you publish this one, everyone who
             opens the {{ words().name }} gets it.
-            @if (isStory()) {
-              Then review and publish its excerpts again.
-            }
           </p>
           <button
             type="button"
@@ -210,7 +176,7 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
           (release.version
             ? 'Version ' + release.version
             : 'The version from ' + (release.createdAt | regionDate: 'dateTime')) +
-          (native() ? ' will be deleted. ' : ' and its files will be deleted. ') +
+          ' and its files will be deleted. ' +
           words().people +
           ' can’t get it back.'
         "
@@ -229,14 +195,8 @@ export class StudioReleasesComponent implements OnInit, OnDestroy {
   readonly canPublish = input.required<boolean>();
   readonly canWrite = input.required<boolean>();
   readonly canPreview = input.required<boolean>();
-  readonly workspaceSlug = input.required<string>();
   /** The release the page's address names, selected once the list is read. */
   readonly linkedRelease = input<string | null>(null);
-  /** The version that is in the editor. */
-  readonly editing = input<string | null>(null);
-  /** Somebody wants this version in the editor. */
-  readonly edit = output<string>();
-  /** Reads the title again, for the page and all its cards. Null when a newer read replaced it. */
   readonly refreshGame = input.required<() => Promise<StudioGame | null>>();
 
   private readonly http = inject(HttpClient);
@@ -263,8 +223,6 @@ export class StudioReleasesComponent implements OnInit, OnDestroy {
       !this.needsReview()
     );
   });
-  protected readonly isStory = computed(() => this.game().kind === 'story');
-  protected readonly native = computed(() => isNative(this.game().kind));
   protected readonly words = computed(() => WORDS[this.game().kind]);
   protected readonly previewOf = previewOf;
   readonly releases = signal<GameRelease[]>([]);

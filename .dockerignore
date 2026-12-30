@@ -2,6 +2,7 @@
 *
 !backend/
 !spa/ayrport/
+!examples/artifacts/the-last-ferry/
 !docker/nginx/
 
 # Build output, dependencies and local state inside the included folders.

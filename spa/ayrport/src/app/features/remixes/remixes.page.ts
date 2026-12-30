@@ -8,13 +8,9 @@ import { LoadMore, pagedList } from '@jagveerllc/platform/lists';
 import { Dialog } from '@jagveerllc/platform/ui';
 import { firstValueFrom } from 'rxjs';
 import { Instance } from '@/core/instance';
-import { kindName } from '@/core/kinds';
 import { WorkspaceService } from '@/core/workspaces/workspace.service';
 import { studioPath } from '../studio/studio-game';
-import { STARTERS, starterDraft, type Starter } from '../studio/studio-starters';
 import { RemixOffer, type Offer } from './offer';
-
-type Selection = Starter | Offer;
 
 @Component({
   selector: 'app-remixes',
@@ -28,8 +24,6 @@ export class RemixesPage implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
   private readonly ref = inject(DestroyRef);
-  protected readonly kind = kindName;
-  protected readonly bundled = STARTERS.filter((s) => s.enabled && this.instance.canRemix(s.kind));
   protected readonly offers = pagedList<Offer>({
     fetch: async (cursor) => {
       const response = await firstValueFrom(
@@ -47,13 +41,9 @@ export class RemixesPage implements OnInit {
     key: (item) => item.grantId!,
     noun: [$localize`title`, $localize`titles`],
   });
-  protected readonly selection = signal<Selection | null>(null);
+  protected readonly selection = signal<Offer | null>(null);
   protected readonly checking = signal(false);
   protected readonly offer = signal<Offer | null>(null);
-  protected readonly starter = computed(() => {
-    const item = this.selection();
-    return item && 'revision' in item ? item : null;
-  });
   protected readonly destinations = computed(() =>
     this.workspaces.status() === 'ready'
       ? this.workspaces
@@ -75,7 +65,8 @@ export class RemixesPage implements OnInit {
       !!this.workspace() &&
       !!this.title().trim() &&
       this.title().length <= 200 &&
-      (!!this.starter() || (!!this.offer()?.grantId && this.accepted())) &&
+      !!this.offer()?.grantId &&
+      this.accepted() &&
       !this.saving() &&
       !this.created()
   );
@@ -113,7 +104,8 @@ export class RemixesPage implements OnInit {
   private eligible(item: Offer) {
     return (
       !!item.grantId &&
-      (item.kind === 'poem' || item.kind === 'game') &&
+      item.kind === 'game' &&
+      this.instance.artifactStudioEnabled &&
       this.instance.canRemix(item.kind)
     );
   }
@@ -130,13 +122,13 @@ export class RemixesPage implements OnInit {
     this.checking.set(false);
   }
 
-  protected async review(item: Selection) {
+  protected async review(item: Offer) {
     this.close();
     const read = this.read;
     this.selection.set(item);
     this.title.set(item.title);
     if (this.auth.isAuthenticated()) void this.workspaces.ensureLoaded();
-    if (!('grantId' in item) || !item.grantId) return;
+    if (!item.grantId) return;
     this.checking.set(true);
     try {
       const offer = await firstValueFrom(
@@ -155,9 +147,7 @@ export class RemixesPage implements OnInit {
   }
 
   private unavailable() {
-    this.error.set(
-      $localize`This offer is unavailable. Check the updated list for another starter.`
-    );
+    this.error.set($localize`This offer is unavailable. Check the updated list for another offer.`);
     this.offer.set(null);
     this.accepted.set(false);
     this.load();
@@ -167,19 +157,15 @@ export class RemixesPage implements OnInit {
     const author = this.auth.userId();
     const ws = this.workspace();
     const offer = this.offer();
-    const starter = this.starter();
     const title = this.title().trim();
-    if (!this.ready() || !ws || !author || (!starter && !offer)) return;
-    const kind = (starter ?? offer!).kind;
+    if (!this.ready() || !ws || !author || !offer) return;
     const base = '/api/workspaces/' + encodeURIComponent(ws.id);
     const fingerprint = JSON.stringify([
       ws.id,
       title,
-      starter?.id,
-      starter?.revision,
-      offer?.grantId,
-      offer?.digest,
-      offer?.termsVersion,
+      offer.grantId,
+      offer.digest,
+      offer.termsVersion,
     ]);
     if (this.attempt?.fingerprint !== fingerprint)
       this.attempt = { fingerprint, key: crypto.randomUUID() };
@@ -188,30 +174,23 @@ export class RemixesPage implements OnInit {
     this.error.set('');
     try {
       const result = await firstValueFrom(
-        starter
-          ? this.http.post<{ id: string }>(
-              base + '/games',
-              { title, kind, initialDraft: starterDraft(starter, title) },
-              { ...inlineErrors(), headers: { 'Idempotency-Key': requestId } }
-            )
-          : this.http.post<{ id: string }>(
-              base + '/remixes',
-              {
-                grantId: offer!.grantId,
-                requestId,
-                digest: offer!.digest,
-                termsVersion: offer!.termsVersion,
-                accepted: true,
-                title,
-              },
-              inlineErrors()
-            )
+        this.http.post<{ id: string }>(
+          base + '/remixes',
+          {
+            grantId: offer.grantId,
+            requestId,
+            digest: offer.digest,
+            termsVersion: offer.termsVersion,
+            accepted: true,
+            title,
+          },
+          inlineErrors()
+        )
       );
       if (this.ref.destroyed || this.auth.userId() !== author || this.workspace()?.id !== ws.id)
         return;
       const path = studioPath(ws.slug, result);
-      if (kind === 'game') path.push('design');
-      if (kind === 'story') path.push('write');
+      path.push('edit');
       this.created.set(path);
       this.attempt = undefined;
       await this.router.navigate(path);
@@ -221,7 +200,7 @@ export class RemixesPage implements OnInit {
         this.accepted.set(false);
         this.destination.set('');
         void this.workspaces.reload();
-        if (offer && e.status === 404) return this.unavailable();
+        if (e.status === 404) return this.unavailable();
       }
       this.error.set(errorMessage(e));
     } finally {

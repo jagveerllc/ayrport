@@ -13,6 +13,7 @@ import { instanceRoutes, workspaceGuard, workspaceHomeGuard } from '@jagveerllc/
 import { provideStubAuth, StubAuthProvider, testConfig } from '@jagveerllc/platform/testing';
 import type { PublicationKind } from '@/api/types';
 import { provideTestInstance, type TestInstance } from '@/core/instance.testing';
+import { KeptPages } from '@/core/page-history';
 import { pages, routes } from './app.routes';
 
 const shell = routes.find((route) => route.path === '')!.children!;
@@ -175,3 +176,18 @@ function listing(...discoverable: PublicationKind[]) {
   const catalog = { enabledKinds: [], readable: [], publishable: [], labels: {}, discoverable };
   return pages({ catalog, storyExcerpts: false, gameLibraries: [] });
 }
+
+it('keeps a project mounted only for the same workspace and title', () => {
+  TestBed.configureTestingModule({ providers: [provideRouter([])] });
+  const reuse = TestBed.inject(KeptPages);
+  const routeConfig = { path: 'games/:gameId/edit', data: { project: true } };
+  const page = (gameId: string, slug = 'personal') =>
+    ({
+      routeConfig,
+      params: { gameId, slug },
+      paramMap: { keys: ['gameId', 'slug'] },
+    }) as unknown as ActivatedRouteSnapshot;
+  expect(reuse.shouldReuseRoute(page('one'), page('one'))).toBe(true);
+  expect(reuse.shouldReuseRoute(page('one'), page('two'))).toBe(false);
+  expect(reuse.shouldReuseRoute(page('one'), page('one', 'team'))).toBe(false);
+});

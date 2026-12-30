@@ -34,7 +34,11 @@ async function render(items = firstPage, cursor?: string) {
       provideHttpClientTesting(),
       provideRouter([]),
       provideStubAuth(new StubAuthProvider().signIn()),
-      provideTestInstance({ remixesEnabled: true, projectsEnabled: true, kinds: ['game', 'poem'] }),
+      provideTestInstance({
+        remixesEnabled: true,
+        projectsEnabled: true,
+        artifactStudioEnabled: true,
+      }),
       provideTestWorkspaces(),
     ],
   });
@@ -106,7 +110,7 @@ describe('Explore starter gallery', () => {
     http.expectNone((request) => request.method === 'POST');
   });
 
-  it('uses the fresh game manifest and requires editing access through creation', async () => {
+  it('uses the fresh artifact manifest and requires editing access through creation', async () => {
     const { page, http, click, tick, destination, navigate, button } = await render();
     await click('Harbor lights');
     http.expectOne('/api/remixes/a').flush({ ...offer, digest: 'fresh' });
@@ -132,21 +136,13 @@ describe('Explore starter gallery', () => {
     expect(post.request.body).toMatchObject({ grantId: 'a', digest: 'fresh', accepted: true });
     post.flush({ id: 'g-1', kind: 'game', slug: 'lights' });
     await tick();
-    expect(navigate).toHaveBeenCalledWith(['/w', 'arcade', 'games', 'g-1', 'design']);
+    expect(navigate).toHaveBeenCalledWith(['/w', 'arcade', 'games', 'g-1', 'edit']);
   });
 
-  it('creates licensed starter text through ordinary Studio creation, without a community grant', async () => {
-    const { http, click, tick, destination, navigate, page } = await render();
-    await click('Paper Boats');
-    expect(page.textContent).toContain('Apache-2.0');
-    expect(page.textContent).toContain('the names of ports');
-    await destination();
-    await click('Create private draft');
-    const post = http.expectOne({ method: 'POST', url: '/api/workspaces/ws-1/games' });
-    expect(post.request.body.initialDraft.edition.text).toContain('grocery list');
-    expect(post.request.headers.get('Idempotency-Key')).toBeTruthy();
-    post.flush({ id: 'p-1' });
-    await tick();
-    expect(navigate).toHaveBeenCalledWith(['/w', 'arcade', 'games', 'p-1']);
+  it('links to Studio for original projects without offering legacy kits', async () => {
+    const { page } = await render([]);
+    expect(page.querySelector('a[href="/studio"]')).not.toBeNull();
+    expect(page.textContent).not.toContain('Studio examples');
+    expect(page.textContent).toContain('No community offers');
   });
 });

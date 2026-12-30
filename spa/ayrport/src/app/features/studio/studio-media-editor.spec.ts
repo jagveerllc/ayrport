@@ -107,7 +107,7 @@ describe('StudioMediaEditorComponent', () => {
       'm-3',
     ]);
     expect(rows[0].textContent).toContain('Logo');
-    expect(rows[1].textContent!.replace(/\s+/g, ' ')).toContain('Gameplay screenshot · 1 of 3');
+    expect(rows[1].textContent!.replace(/\s+/g, ' ')).toContain('Screenshot · 1 of 3');
     expect(rows[1].textContent).toContain('Caption m-1');
     expect(rows[1].querySelector('img')!.getAttribute('src')).toMatch(/^blob:/);
     expect(rows[2].querySelector('[data-testid="media-status"]')!.textContent).toBe('Processing…');
@@ -118,7 +118,7 @@ describe('StudioMediaEditorComponent', () => {
   it('explains when images appear on a published game', async () => {
     const { element } = await render([], { isPublic: true });
     expect(element.querySelector('[data-testid="public-warning"]')!.textContent).toContain(
-      'Changes to a published game’s gallery are public'
+      'Changes to a published artifact’s gallery are public'
     );
   });
 

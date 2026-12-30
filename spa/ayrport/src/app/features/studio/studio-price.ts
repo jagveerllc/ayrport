@@ -4,16 +4,6 @@ import { type Audience, audienceText, studioKind, type StudioGame } from './stud
 import { StudioSale, dollars, priceCents } from './studio-sale';
 import { StudioSellerStepsComponent } from './studio-seller-steps';
 
-/** What stays free of a paid title, and what that needs. */
-const FREE_PART: Record<StudioGame['kind'], string> = {
-  game: 'The page and its gamelets stay free. Each gamelet needs its own folder with an index.html and all its files.',
-  story:
-    'An excerpt stays free, so a story with a price needs one, in its own folder with an index.html.',
-  poem: 'The excerpt stays free. Leave it empty to keep the whole poem for buyers.',
-  image: 'The first graphic stays free as the cover, so add at least two.',
-  track: 'A short clip stays free. Cut it when you upload the recording.',
-};
-
 /** What a title costs and who can open it once this is saved. */
 export function accessText(
   { kind }: Pick<StudioGame, 'kind'>,
@@ -79,7 +69,7 @@ export function accessText(
         </p>
         @if (paid()) {
           <p class="text-sm" [class]="missing() ? 'box p-3' : 'text-fg-2'">
-            {{ missing() || freePart() }}
+            {{ missing() || 'The public listing and its published previews stay free.' }}
           </p>
         }
         <!-- Once it is live with a price, the card of its sale has them. -->
@@ -126,7 +116,6 @@ export class StudioPriceComponent {
     () => !!this.item().creatorSales && this.workspaces.isOwner() && !this.sale.offer()?.shared
   );
   protected readonly name = computed(() => studioKind(this.item().kind));
-  protected readonly freePart = computed(() => FREE_PART[this.item().kind]);
   protected readonly limits = computed(
     () => this.sale.offer()?.policy ?? { basisPoints: 0, minimumCents: 1, maximumCents: 999_999 }
   );

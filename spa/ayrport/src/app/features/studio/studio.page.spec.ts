@@ -75,19 +75,21 @@ describe('StudioPage', () => {
     expect(element.querySelector<HTMLInputElement>('#game-title')!.maxLength).toBe(200);
     expect(element.textContent).toContain('Arcade');
     expect(element.textContent).toContain('Hidden');
-    expect(element.querySelector('a[href="/w/arcade/games/g-1"]')?.textContent).toContain(
-      'Manage game'
-    );
+    expect(element.querySelector('a[href="/w/arcade/games/g-1"]')?.textContent).toContain('Manage');
     expect(element.textContent).toContain('1 of 5 used');
     expect(element.querySelector('[data-testid="cannot-publish"]')).toBeNull();
   });
 
-  it('puts the downloads for building beside the titles, below the new draft', async () => {
+  it('places the release guide beside the titles, below the new draft', async () => {
     const { http, settle, element } = await render();
     titles(http).flush(page([game]));
     http.expectOne('/api/workspaces/ws_1/usage').flush(usage);
     await settle();
     const tools = element.querySelector('app-creator-tools')!;
+    expect(tools.textContent).toContain('Version 3 release guide');
+    expect(tools.querySelector('a[download]')?.getAttribute('href')).toBe(
+      '/ayrport-desktop-upload.py'
+    );
     expect(tools.previousElementSibling!.tagName).toBe('APP-STUDIO-DRAFT');
     expect(tools.parentElement!.previousElementSibling!.tagName).toBe('APP-STUDIO-TITLES');
   });
@@ -273,25 +275,12 @@ describe('StudioPage', () => {
     );
   });
 
-  it('offers stories only when enabled, and creates one from its name', async () => {
-    const { http, element, settle } = await render({}, { kinds: ['game', 'story'] });
-    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+  it('hides creation when the web release pipeline is disabled', async () => {
+    const { http, element, settle } = await render({}, { catalog: { publishable: [] } });
     titles(http).flush(page([]));
     http.expectOne('/api/workspaces/ws_1/usage').flush(usage);
     await settle();
-    const buttons = [...element.querySelectorAll<HTMLButtonElement>('#new-game button')];
-    buttons.find((button) => button.textContent.trim() === 'story')!.click();
-    await settle();
-    const title = element.querySelector<HTMLInputElement>('#game-title')!;
-    title.value = 'The Ice Garden';
-    title.dispatchEvent(new Event('input'));
-    await settle();
-    expect(element.querySelectorAll('#new-game input, #new-game textarea')).toHaveLength(1);
-    element.querySelector<HTMLButtonElement>('#new-game button[type=submit]')!.click();
-    const request = http.expectOne({ method: 'POST', url: '/api/workspaces/ws_1/games' });
-    expect(request.request.body).toEqual({ kind: 'story', title: 'The Ice Garden' });
-    request.flush({ ...game, ...request.request.body });
-    await settle();
-    expect(navigate).toHaveBeenCalledWith(['/w', 'arcade', 'games', 'g-1']);
+    expect(element.querySelector('app-studio-draft')).toBeNull();
+    expect(element.textContent).toContain('New titles are paused');
   });
 });

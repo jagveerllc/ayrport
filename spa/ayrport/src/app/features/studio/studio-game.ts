@@ -1,5 +1,5 @@
 import type { Params } from '@angular/router';
-import type { PublicationKind, Suitability, WorkMetadata } from '@/api/types';
+import type { PublicationKind, Suitability } from '@/api/types';
 import type { TitleLabels } from '@/core/labels';
 import type { DisplayMode } from '@/features/games/game-card';
 
@@ -16,8 +16,6 @@ export interface StudioGame {
   /** An owner may still withdraw an earlier offer, even if new copies have been paused. */
   hasRemixGrant?: boolean;
   kind: PublicationKind;
-  /** Who made it and how. A game has none. */
-  work?: WorkMetadata | null;
   id: string;
   stateToken: string;
   workspaceId: string;
@@ -93,7 +91,7 @@ export const WORDS: Record<
   PublicationKind,
   { name: string; people: string; use: string; page: string }
 > = {
-  game: { name: 'game', people: 'Players', use: 'play', page: '/games' },
+  game: { name: 'artifact', people: 'Visitors', use: 'open it', page: '/games' },
   story: { name: 'story', people: 'Readers', use: 'read', page: '/stories' },
   poem: { name: 'poem', people: 'Readers', use: 'read', page: '/poetry' },
   image: { name: 'graphic', people: 'Visitors', use: 'see it', page: '/graphics' },
@@ -148,10 +146,6 @@ export const studioStatus = ({
 /** What a title of this kind is called in the Studio, which is in English. */
 export const studioKind = (kind: PublicationKind): string => WORDS[kind].name;
 
-/** Poems, graphics and music are written in the Studio instead of uploaded as a build. */
-export const isNative = (kind: string): boolean =>
-  kind === 'poem' || kind === 'image' || kind === 'track';
-
 /** The Studio page of a title. */
 export const studioPath = (workspace: string, title: { id: string }): string[] => [
   '/w',
@@ -163,18 +157,13 @@ export const studioPath = (workspace: string, title: { id: string }): string[] =
 /** Where an editor tries a version before anyone else gets it. */
 export function previewOf(
   { kind, id, activeReleaseId }: Pick<StudioGame, 'kind' | 'id' | 'activeReleaseId'>,
-  release: string,
-  workspace: string
+  release: string
 ): { path: string[]; query: Params } {
   const { page } = WORDS[kind];
-  if (isNative(kind)) return { path: [page, id], query: { preview: true, releaseId: release } };
-  return kind === 'story'
-    ? { path: [page, id, 'read'], query: { preview: true, release, workspace } }
-    : // The player says so when it isn't the version that people get.
-      {
-        path: [page, id, 'play'],
-        query: { preview: true, ...(release !== activeReleaseId && { release }) },
-      };
+  return {
+    path: [page, id, 'play'],
+    query: { preview: true, ...(release !== activeReleaseId && { release }) },
+  };
 }
 
 /** The retention notice: what the operator's retention policy will remove, and when. */

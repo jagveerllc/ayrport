@@ -22,6 +22,7 @@ export interface Settings {
   gameLibraries: readonly string[];
   /** The operator accepts editable game projects alongside uploaded builds. */
   projectsEnabled?: boolean;
+  artifactStudioEnabled?: boolean;
   remixesEnabled?: boolean;
   studioMediaEnabled?: boolean;
 }
@@ -42,6 +43,7 @@ export class Instance {
   readonly publishable = this.catalog.publishable;
   readonly storyExcerpts = this.config.settings.storyExcerpts;
   readonly studioMediaEnabled = this.config.settings.studioMediaEnabled === true;
+  readonly artifactStudioEnabled = this.config.settings.artifactStudioEnabled === true;
   readonly projectsEnabled = this.config.settings.projectsEnabled === true;
   readonly remixesEnabled = this.config.settings.remixesEnabled === true;
   /** Titles can be made in Studio. Without it, people write or upload what they made elsewhere. */

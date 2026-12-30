@@ -1,0 +1,265 @@
+<section
+  aria-label="Files and assets"
+  class="min-w-0"
+  (drop)="drop($event)"
+  (dragover)="$event.preventDefault(); dragging.set(true)"
+  (dragleave)="dragging.set(false)"
+  [class.dragging]="dragging()"
+>
+  <div class="flex flex-wrap items-center gap-2 pb-3">
+    <button
+      type="button"
+      class="btn btn-sm btn-secondary"
+      (click)="begin('new')"
+      [disabled]="locked()"
+    >
+      <app-icon name="plus" [size]="15" />New file
+    </button>
+    <button
+      type="button"
+      class="btn btn-sm btn-secondary"
+      (click)="picker.click()"
+      [disabled]="locked()"
+    >
+      Import files
+    </button>
+    <input
+      #picker
+      hidden
+      type="file"
+      multiple
+      aria-label="Choose files to import"
+      (change)="importFiles(picker.files); picker.value = ''"
+    />
+    <span class="text-xs text-fg-3" aria-live="polite">{{
+      importing() ? 'Checking files…' : 'Or drop files here'
+    }}</span>
+  </div>
+  @if (operation(); as op) {
+    <div class="mb-3 rounded-xl bg-surface-2 p-3 text-sm">
+      @if (op === 'delete') {
+        <p class="wrap-anywhere">
+          Remove <strong>{{ selectedFile()?.path }}</strong> from this project?
+        </p>
+        <div class="mt-2 flex flex-wrap gap-2">
+          <button
+            type="button"
+            class="btn btn-danger btn-sm"
+            [disabled]="locked()"
+            (click)="apply('')"
+          >
+            Delete file
+          </button>
+          <button type="button" class="btn btn-ghost btn-sm" (click)="begin(null)">Cancel</button>
+        </div>
+      } @else {
+        <form
+          class="flex flex-wrap items-center gap-2"
+          (submit)="$event.preventDefault(); apply(path.value)"
+          (keydown.escape)="begin(null)"
+        >
+          <input
+            #path
+            autofocus
+            class="input min-w-0 flex-1 basis-44"
+            aria-label="File path"
+            placeholder="e.g. scenes/opening.js"
+            maxlength="240"
+            required
+            [value]="op === 'rename' ? (selectedFile()?.path ?? '') : ''"
+          />
+          <button type="submit" class="btn btn-primary btn-sm" [disabled]="locked()">
+            {{ op === 'new' ? 'Add file' : 'Rename file' }}
+          </button>
+          <button type="button" class="btn btn-ghost btn-sm" (click)="begin(null)">Cancel</button>
+        </form>
+      }
+    </div>
+  }
+  @if (error()) {
+    <p class="mb-3 text-sm text-danger-fg wrap-anywhere" role="alert">{{ error() }}</p>
+  }
+  @if (message()) {
+    <p class="mb-3 text-sm text-fg-2" role="status">{{ message() }}</p>
+  }
+  <div class="panes rounded-2xl bg-surface-2">
+    <div class="library min-w-0 p-3">
+      <div class="mb-2 flex gap-1 text-sm font-semibold" role="group" aria-label="Filter project">
+        <button
+          type="button"
+          class="filter"
+          [attr.aria-pressed]="!assetsOnly()"
+          (click)="assetsOnly.set(false)"
+        >
+          All files
+        </button>
+        <button
+          type="button"
+          class="filter"
+          [attr.aria-pressed]="assetsOnly()"
+          (click)="assetsOnly.set(true)"
+        >
+          Assets
+        </button>
+      </div>
+      <label
+        class="mb-2 flex min-h-9 items-center gap-1.5 rounded-lg bg-surface-3 px-2.5 text-sm text-fg-2 focus-within:ring-2 focus-within:ring-accent-fg"
+      >
+        <app-icon name="search" [size]="15" />
+        <input
+          type="search"
+          #search
+          class="min-w-0 flex-1 bg-transparent outline-none"
+          aria-label="Search project files"
+          placeholder="Find files"
+          [value]="query()"
+          (input)="query.set(search.value)"
+          (keydown.escape)="query.set('')"
+        />
+      </label>
+      <div class="paths" aria-label="Project files" role="group">
+        @for (file of files(); track file.path) {
+          <button
+            type="button"
+            class="path flex min-w-0 items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm"
+            [attr.aria-current]="file.path === selectedFile()?.path ? 'true' : null"
+            (click)="choose(file.path)"
+            [title]="file.path"
+          >
+            @if ('text' in file) {
+              <span class="font-mono text-xs" aria-hidden="true">&lt;/&gt;</span>
+            } @else {
+              <app-icon
+                [name]="
+                  type(file.path).startsWith('audio/')
+                    ? 'sound'
+                    : type(file.path).startsWith('video/')
+                      ? 'play'
+                      : 'save'
+                "
+                [size]="16"
+              />
+            }
+            <span class="wrap-anywhere">{{ file.path }}</span>
+          </button>
+        } @empty {
+          <p class="px-2 py-3 text-sm text-fg-3">
+            {{
+              query()
+                ? 'No matches'
+                : assetsOnly()
+                  ? 'Import an image, video or sound.'
+                  : 'Add a file to get started.'
+            }}
+          </p>
+        }
+      </div>
+    </div>
+    <div class="editor min-w-0">
+      @if (selectedFile(); as file) {
+        <div class="flex flex-wrap items-center gap-1 px-3 py-2">
+          <strong class="mr-auto truncate font-mono text-xs" [title]="file.path">{{
+            file.path
+          }}</strong>
+          <button
+            type="button"
+            [disabled]="locked()"
+            class="btn btn-ghost btn-sm"
+            (click)="begin('rename')"
+          >
+            Rename
+          </button>
+          <button
+            type="button"
+            [disabled]="locked()"
+            class="btn btn-ghost btn-sm"
+            (click)="begin('delete')"
+          >
+            Delete
+          </button>
+        </div>
+        @if (code(); as source) {
+          <textarea
+            #editor
+            class="code block min-w-0 resize-none px-4 py-3 font-mono text-sm leading-6"
+            dir="ltr"
+            autocapitalize="off"
+            autocomplete="off"
+            autocorrect="off"
+            spellcheck="false"
+            wrap="off"
+            [readOnly]="locked()"
+            [attr.aria-label]="'Edit ' + source.path"
+            [value]="source.text"
+            (input)="edit(editor)"
+            (keyup)="moveCursor(editor)"
+            (select)="moveCursor(editor)"
+            (click)="moveCursor(editor)"
+          ></textarea>
+          <div
+            class="flex flex-wrap justify-between gap-2 px-4 py-2 text-xs tabular-nums text-fg-3"
+          >
+            <span>{{ lines() }} {{ lines() === 1 ? 'line' : 'lines' }}</span>
+            <span>{{ position() }}</span>
+          </div>
+        } @else {
+          <div
+            class="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 overflow-auto px-4 pb-4 text-sm"
+          >
+            @if (media(); as asset) {
+              @switch (asset.kind) {
+                @case ('image') {
+                  <img
+                    [src]="asset.url"
+                    [alt]="file.path"
+                    class="min-h-0 max-w-full object-contain"
+                  />
+                }
+                @case ('audio') {
+                  <audio
+                    [src]="asset.url"
+                    controls
+                    preload="metadata"
+                    class="w-full max-w-sm"
+                    [attr.aria-label]="file.path"
+                  ></audio>
+                }
+                @case ('video') {
+                  <video
+                    [src]="asset.url"
+                    controls
+                    muted
+                    playsinline
+                    preload="metadata"
+                    [attr.aria-label]="file.path"
+                    class="min-h-0 max-w-full"
+                  ></video>
+                }
+              }
+              <span class="text-xs text-fg-3">{{ asset.bytes.toLocaleString() }} bytes</span>
+              <code class="max-w-full select-all text-xs wrap-anywhere">{{ asset.snippet }}</code>
+              @if (hasPage()) {
+                <button
+                  type="button"
+                  class="btn btn-secondary btn-sm"
+                  [disabled]="locked()"
+                  (click)="insert(asset.snippet)"
+                >
+                  Insert into index.html
+                </button>
+              }
+            } @else if (previewError()) {
+              <p class="text-danger-fg" role="alert">{{ previewError() }}</p>
+            } @else {
+              <p class="text-fg-2" role="status">
+                {{ type(file.path) ? 'Loading preview…' : 'No preview for this file type.' }}
+              </p>
+            }
+          </div>
+        }
+      } @else {
+        <p class="m-auto p-6 text-center text-sm text-fg-3">Create index.html to begin.</p>
+      }
+    </div>
+  </div>
+</section>

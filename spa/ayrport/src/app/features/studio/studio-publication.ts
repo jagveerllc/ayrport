@@ -5,19 +5,10 @@ import { Router, RouterLink, type Params } from '@angular/router';
 import { inlineErrors } from '@jagveerllc/platform/http';
 import { ToastService, copyText } from '@jagveerllc/platform/ui';
 import { firstValueFrom } from 'rxjs';
-import type { PublicationKind } from '@/api/types';
 import { Instance } from '@/core/instance';
-import {
-  WORDS,
-  audienceText,
-  isNative,
-  previewOf,
-  publicationChange,
-  type StudioGame,
-} from './studio-game';
+import { WORDS, audienceText, previewOf, publicationChange, type StudioGame } from './studio-game';
 import type { StudioMediaEditorComponent } from './studio-media-editor';
 import type { StudioReleasesComponent } from './studio-releases';
-import type { StudioWorkComponent } from './studio-work';
 import { RegionDatePipe } from '@jagveerllc/platform/i18n';
 
 interface Step {
@@ -27,15 +18,6 @@ interface Step {
   /** The part of the page where it is done. */
   section: string;
 }
-
-/** The first step of each kind: what to do, and with what. */
-const MAKE: Record<PublicationKind, { label: string; help: string }> = {
-  game: { label: 'Upload your game', help: 'A ZIP of the finished web build.' },
-  story: { label: 'Write or upload it', help: 'Write the story here, or upload a ZIP of it.' },
-  poem: { label: 'Write it', help: 'Write or paste the poem.' },
-  image: { label: 'Add your graphics', help: 'One or more pictures, still or animated.' },
-  track: { label: 'Add the recording', help: 'One MP3 or WAV file.' },
-};
 
 /** What is left before a title can go live, and its links and next steps once it is. */
 @Component({
@@ -58,9 +40,6 @@ const MAKE: Record<PublicationKind, { label: string; help: string }> = {
                   : 'The version from ' + (newer.createdAt | regionDate: 'dateTime')
               }}</strong>
               is saved but not live. {{ words().people }} still get the one you published.
-              @if (game().kind === 'story' && excerpts()) {
-                Once you publish it, review and publish its excerpts again.
-              }
             </p>
             <div class="flex flex-wrap gap-2">
               @if (!releases().awaitsReview(newer.id)) {
@@ -117,8 +96,6 @@ const MAKE: Record<PublicationKind, { label: string; help: string }> = {
         <p class="mt-5 text-sm text-fg-2" data-testid="publish-state">
           @if (blocked(); as reason) {
             {{ reason }}
-          } @else if (unsavedVersion()) {
-            Ready to go live. What you changed is saved first. {{ access() }}
           } @else {
             @let release = releases().target()!;
             Ready to go live with
@@ -137,10 +114,8 @@ const MAKE: Record<PublicationKind, { label: string; help: string }> = {
       <app-publication-review
         [listing]="listing()"
         [game]="game()"
-        [edited]="unsavedVersion()"
         [release]="releases().target()"
         [issue]="releases().error() || blocked()"
-        [preview]="editor()?.publicationSample()?.preview"
         [access]="access()"
       />
       <div class="mt-5 flex flex-wrap gap-2">
@@ -196,7 +171,7 @@ const MAKE: Record<PublicationKind, { label: string; help: string }> = {
       </div>
       @if (preview()) {
         <p class="mt-2 text-xs text-fg-2">
-          Only workspace editors can preview. {{ previewNote() }}
+          Only workspace editors can preview. Release previews can use your saves and preferences.
         </p>
       }
       @if (manualLink(); as link) {
@@ -243,7 +218,7 @@ export class StudioPublicationComponent {
   readonly allowed = input.required<boolean>();
   /** Something on the page is being saved. */
   readonly busy = input.required<boolean>();
-  /** The details or the editor have changes that aren't saved. */
+  /** The details have changes that aren't saved. */
   readonly unsaved = input.required<boolean>();
   /** Why the page keeps it from being published. */
   readonly issue = input.required<string>();
@@ -252,14 +227,9 @@ export class StudioPublicationComponent {
   /** Saves what is on the page. Null when something wasn't saved. */
   readonly save = input.required<() => Promise<StudioGame | null>>();
   readonly releases = input.required<StudioReleasesComponent>();
-  /** Where a poem, graphic or track is made. */
-  readonly editor = input<StudioWorkComponent>();
-  /** The artwork of a game or story. */
+  /** Artwork for the public listing. */
   readonly media = input<StudioMediaEditorComponent>();
   readonly canPreview = input.required<boolean>();
-  readonly workspaceSlug = input.required<string>();
-  /** Stories can offer excerpts in Explore here. */
-  readonly excerpts = input(false);
   readonly updated = output<StudioGame>();
   /** Opens a part of the page by its id. */
   readonly show = output<string>();
@@ -287,45 +257,30 @@ export class StudioPublicationComponent {
       ? `Everyone can find it. Only people who buy it can open the full ${this.words().name}.`
       : audienceText(audience, kind);
   });
-  private readonly firstStep = computed(() => {
-    const game = this.game();
-    if (game.kind !== 'game') return MAKE[game.kind];
-    if (game.remixCredit)
-      return {
-        label: 'Build in the designer',
-        help: this.instance.projectsEnabled
-          ? 'Test and build this remix from your project.'
-          : 'Game design is paused on this installation.',
-      };
-    return this.instance.projectsEnabled
-      ? { label: 'Build or upload your game', help: 'Design it here or upload your own web build.' }
-      : MAKE.game;
-  });
+  private readonly firstStep = computed(() =>
+    this.instance.artifactStudioEnabled
+      ? {
+          label: 'Save a version',
+          help: 'Test your draft in Studio or upload a finished web build.',
+        }
+      : { label: 'Upload your artifact', help: 'Choose the ZIP of the finished web build.' }
+  );
   protected readonly steps = computed((): Step[] => {
-    const { kind, hasValidatedRelease, description } = this.game();
-    const { people } = this.words();
-    const story = kind === 'story';
+    const { hasValidatedRelease, description } = this.game();
     const media = this.media();
     return [
       {
         label: this.firstStep().label,
-        done: hasValidatedRelease || (this.unsavedVersion() && !this.editor()!.issue()),
+        done: hasValidatedRelease,
         help: hasValidatedRelease
-          ? `Try it in the private preview before ${people.toLowerCase()} do.`
+          ? 'Try the selected version in the private preview.'
           : this.firstStep().help,
-        section:
-          isNative(kind) ||
-          (kind === 'game' && (this.instance.projectsEnabled || !!this.game().remixCredit))
-            ? 'work'
-            : 'upload',
+        section: this.instance.artifactStudioEnabled || this.game().remixCredit ? 'work' : 'upload',
       },
       {
         label: 'Describe it',
         done: !!description.trim(),
-        help:
-          kind === 'game'
-            ? 'Players read this before they start, and search looks through it.'
-            : `${people} see this first. Check the byline${story ? ', the language and the minutes' : ' and the language'} too.`,
+        help: 'Tell visitors what to expect when they open your artifact.',
         section: 'description',
       },
       ...(media
@@ -333,9 +288,7 @@ export class StudioPublicationComponent {
             {
               label: 'Add artwork',
               done: media.hasArtwork(),
-              help: story
-                ? 'A cover for the catalog and shared links.'
-                : 'A logo and a screenshot for the catalog and shared links.',
+              help: 'A logo and a screenshot for the catalog and shared links.',
               section: 'media',
             },
           ]
@@ -349,13 +302,7 @@ export class StudioPublicationComponent {
     ];
   });
   protected readonly next = computed((): Pick<Step, 'label' | 'section'>[] => {
-    const { kind, audience } = this.game();
-    const open = audience === 'Public';
-    if (kind === 'story')
-      return open && this.excerpts()
-        ? [{ label: 'Offer an excerpt in Explore', section: 'excerpts' }]
-        : [];
-    if (kind !== 'game') return [];
+    const open = this.game().audience === 'Public';
     return [
       ...(this.media()?.hasArtwork()
         ? []
@@ -364,16 +311,13 @@ export class StudioPublicationComponent {
       ...(open ? [{ label: 'Offer a short challenge in Explore', section: 'gamelets' }] : []),
     ];
   });
-  /** What is in the editor becomes the version that goes live. */
-  protected readonly unsavedVersion = computed(() => !!this.editor()?.publishesDraft());
   /** Why it can't be published right now. */
   protected readonly blocked = computed((): string => {
     const releases = this.releases();
-    const id = this.unsavedVersion() ? 'new' : releases.selectedId();
+    const id = releases.selectedId();
     if (this.issue()) return this.issue();
     if (releases.awaitsReview(id))
       return 'People may have bought it, so a new version is reviewed first. Save it, then send it for review.';
-    if (this.unsavedVersion()) return '';
     if (releases.loading()) return 'Loading its versions…';
     if (!releases.releases().length) return `${this.firstStep().label} first.`;
     return releases.target() ? '' : 'Choose the version you want to publish.';
@@ -384,17 +328,8 @@ export class StudioPublicationComponent {
   /** The private preview of the version that goes live. Once it is live, people see it on its page. */
   protected readonly preview = computed(() => {
     const release = !this.game().isPublished && this.releases().selectedId();
-    return release && this.canPreview()
-      ? previewOf(this.game(), release, this.workspaceSlug())
-      : null;
+    return release && this.canPreview() ? previewOf(this.game(), release) : null;
   });
-  protected readonly previewNote = computed(
-    () =>
-      ({
-        game: 'Previews share your saves and preferences.',
-        story: 'Reading progress in previews is temporary.',
-      })[this.game().kind as string] ?? ''
-  );
   protected readonly livePath = computed(() => [this.words().page, this.game().id]);
   /** Other sites may show a card of it: what everyone may open, on a site everyone may browse. */
   protected readonly embeddable = computed(

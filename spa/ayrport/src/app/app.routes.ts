@@ -371,32 +371,20 @@ export const routes: Routes = [
           {
             path: 'games/:gameId',
             title: $localize`Studio`,
-            canDeactivate: [draftGuard],
+            data: { project: true },
+            canDeactivate: [unsavedChangesGuard],
             loadComponent: () =>
               import('./features/studio/studio-game.page').then((m) => m.StudioGamePage),
           },
           {
-            path: 'games/:gameId/write',
-            title: $localize`Story editor`,
-            canMatch: [
-              () => inject(Instance).publishes('story') || inject(Instance).opens('story'),
-            ],
+            path: 'games/:gameId/edit',
+            data: { project: true },
+            title: $localize`Studio`,
+            canMatch: [() => inject(Instance).artifactStudioEnabled],
             canDeactivate: [draftGuard],
             loadComponent: () =>
-              import('./features/story-editor/story-editor.page').then((m) => m.StoryEditorPage),
+              import('./features/artifact/workspace.page').then((m) => m.ArtifactWorkspacePage),
           },
-          {
-            path: 'games/:gameId/design',
-            title: $localize`Design`,
-            canMatch: [
-              () => inject(Instance).projectsEnabled && inject(Instance).publishes('game'),
-            ],
-            canDeactivate: [draftGuard],
-            loadComponent: () =>
-              import('./features/game-designer/design.page').then((m) => m.DesignPage),
-          },
-          // Links from before poems, graphics and tracks had the same page as games.
-          { path: 'works/:gameId', redirectTo: 'games/:gameId' },
           workspaceSettingsPages([
             {
               path: 'settings/publishing',

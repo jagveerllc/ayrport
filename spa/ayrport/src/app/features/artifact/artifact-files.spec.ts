@@ -1,0 +1,75 @@
+import { TestBed } from '@angular/core/testing';
+import { describe, it, expect } from 'vitest';
+import { ArtifactFiles } from './artifact-files';
+import type { ArtifactProject } from './project';
+
+function editProject() {
+  const fixture = TestBed.createComponent(ArtifactFiles);
+  const root = fixture.nativeElement as HTMLElement;
+  const project: ArtifactProject = {
+    kit: 'artifact-v1',
+    recipe: 'static-v1',
+    files: [
+      { path: 'index.html', text: '<body>Page</body>' },
+      { path: 'main.js', text: '// scene' },
+    ],
+  };
+  const edits: ArtifactProject[] = [];
+  fixture.componentRef.setInput('project', project);
+  fixture.componentRef.setInput('read', async () => new Blob());
+  fixture.componentInstance.changed.subscribe(({ project: next }) => {
+    edits.push(next);
+    fixture.componentRef.setInput('project', next);
+  });
+  fixture.detectChanges();
+  const click = (label: string) => {
+    const button = Array.from(root.querySelectorAll('button')).find(
+      (b) => b.title === label || b.textContent?.trim() === label
+    );
+    expect(button).toBeDefined();
+    button!.click();
+    fixture.detectChanges();
+  };
+  const submit = (path: string) => {
+    root.querySelector<HTMLInputElement>('input[aria-label="File path"]')!.value = path;
+    root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    fixture.detectChanges();
+  };
+  return { fixture, root, edits, click, submit };
+}
+describe('Artifact files', () => {
+  it('keeps a file intact on a conflicting rename and removes it only after confirmation', () => {
+    const { click, root, submit, edits } = editProject();
+    click('New file');
+    submit('scenes/level.js');
+    expect(root.querySelector('textarea')?.getAttribute('aria-label')).toBe('Edit scenes/level.js');
+    click('Rename');
+    submit('MAIN.js');
+    expect(root.querySelector('[role="alert"]')).not.toBeNull();
+    expect(edits.length).toBe(1);
+    submit('scenes/second.js');
+    click('Delete');
+    expect(edits.at(-1)?.files[2].path).toBe('scenes/second.js');
+    click('Delete file');
+    expect(edits.at(-1)?.files.map((f) => f.path)).toEqual(['index.html', 'main.js']);
+  });
+  it('searches and edits source as plain text', () => {
+    const { fixture, click, root, edits } = editProject();
+    const search = root.querySelector<HTMLInputElement>('input[type=search]')!;
+    search.value = 'Main';
+    search.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(root.querySelectorAll('.paths button')).toHaveLength(1);
+    click('main.js');
+    const code = root.querySelector('textarea')!;
+    expect(code.value).toBe('// scene');
+    code.value = '<iframe src="https://example.invalid"></iframe>';
+    code.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(root.querySelector('iframe')).toBeNull();
+    expect(edits.at(-1)?.files[1]).toEqual({ path: 'main.js', text: code.value });
+    fixture.componentRef.setInput('disabled', true);
+    fixture.detectChanges();
+    expect(code.readOnly).toBe(true);
+  });
+});

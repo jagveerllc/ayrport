@@ -37,7 +37,7 @@ const title = (id: string, more: object = {}) => ({
   ...more,
 });
 
-async function open(address = '/', config: TestInstance = { kinds: ['game', 'image'] }) {
+async function open(address = '/', config: TestInstance = {}) {
   workspace.set(testWorkspace({ id: 'ws_1' }));
   TestBed.configureTestingModule({
     providers: [
@@ -106,25 +106,24 @@ describe('StudioTitles', () => {
 
   it.each([true, false])('leads straight to the editor only with authoring: %s', async (on) => {
     const { element, answer } = await open('/', {
-      kinds: ['story', 'poem'],
+      artifactStudioEnabled: on,
       customization: on ? {} : withoutAuthoring,
     });
-    await answer([title('a', { kind: 'poem', isPublished: false })]);
-    expect(element.textContent).toContain('Manage poem');
-    expect(element.textContent.includes('Continue editing')).toBe(on);
+    await answer([title('a'), title('b', { isHidden: true })]);
+    expect(element.querySelector('a[href="/w/arcade/games/a"]')?.textContent).toContain('Manage');
+    expect(!!element.querySelector('a[href="/w/arcade/games/a/edit"]')).toBe(on);
+    expect(element.querySelector('a[href="/w/arcade/games/b/edit"]')).toBeNull();
   });
 
   it('shows a page of the titles, how many there are, and links to the other pages', async () => {
     const { element, address, answer, shown } = await open();
-    expect(await answer([title('a'), title('b', { kind: 'image' })], 912)).toEqual({
+    expect(await answer([title('a'), title('b')], 912)).toEqual({
       page: '1',
       limit: '20',
     });
     expect(shown()).toEqual(['Title a', 'Title b']);
     expect(count(element)).toBe('1–2 of 912 titles');
-    expect(element.querySelector('a[href="/w/arcade/games/b"]')!.textContent).toContain(
-      'Manage graphic'
-    );
+    expect(element.querySelector('a[href="/w/arcade/games/b"]')!.textContent).toContain('Manage');
     const pagers = [...element.querySelectorAll('nav')];
     expect(pagers.map((nav) => nav.getAttribute('aria-label'))).toEqual([
       'Pages, above the titles',
@@ -225,25 +224,22 @@ describe('StudioTitles', () => {
     expect(shown()).toEqual(['Title b']);
   });
 
-  it('narrows the list by type, status and access, and keeps that in the address', async () => {
+  it('narrows the list by status and access, and keeps that in the address', async () => {
     const { element, address, answer, choose, shown } = await open('/?page=2');
     await answer([title('a')], 21);
-    await choose('kind', 'image');
+    await choose('state', 'Draft');
     // What is there stays until the answer is.
     expect(shown()).toEqual(['Title a']);
     // The page of the longer list means nothing here.
-    expect(await answer([title('b')])).toEqual({ kind: 'image', page: '1', limit: '20' });
-    await choose('state', 'Draft');
-    await answer([title('b')]);
+    expect(await answer([title('b')])).toEqual({ state: 'Draft', page: '1', limit: '20' });
     await choose('audience', 'Team');
     expect(await answer([])).toEqual({
-      kind: 'image',
       state: 'Draft',
       audience: 'Team',
       page: '1',
       limit: '20',
     });
-    expect(address()).toBe('/?kind=image&state=Draft&audience=Team');
+    expect(address()).toBe('/?state=Draft&audience=Team');
     expect(element.textContent).toContain('None of your titles match.');
     button(element, 'Show all titles')!.click();
     expect(await answer([title('a')])).toEqual({ page: '1', limit: '20' });
@@ -290,7 +286,7 @@ describe('StudioTitles', () => {
   });
 
   it('goes back to the title that was opened, on the page where it was', async () => {
-    const { harness, element, answer, address, settle } = await open('/?kind=game');
+    const { harness, element, answer, address, settle } = await open('/?state=Draft');
     await answer([title('a')], 60);
     link(element, 'Page 3').click();
     await answer([title('b'), title('c')], 60);
@@ -304,11 +300,11 @@ describe('StudioTitles', () => {
     TestBed.inject(Router).setUpLocationChangeListener();
     TestBed.inject(Location).back();
     expect(await answer([title('b'), title('c')], 60)).toEqual({
-      kind: 'game',
+      state: 'Draft',
       page: '3',
       limit: '20',
     });
-    expect(address()).toBe('/?kind=game&page=3');
+    expect(address()).toBe('/?state=Draft&page=3');
     expect(document.activeElement!.getAttribute('data-title')).toBe('c');
     expect(scroll).toHaveBeenCalledOnce();
   });

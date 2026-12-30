@@ -1,28 +1,36 @@
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
-import { provideTestInstance } from '@/core/instance.testing';
+import { provideTestInstance, type TestInstance } from '@/core/instance.testing';
 import { CreatorTools } from './creator-tools';
 
 describe('CreatorTools', () => {
-  function files(config: Parameters<typeof provideTestInstance>[0]): (string | null)[] {
+  function render(config: TestInstance = {}): HTMLElement {
     TestBed.configureTestingModule({ providers: [provideTestInstance(config)] });
     const fixture = TestBed.createComponent(CreatorTools);
     fixture.detectChanges();
-    const links = (fixture.nativeElement as HTMLElement).querySelectorAll('a[download]');
-    return [...links].map((link) => link.getAttribute('href'));
+    return fixture.nativeElement;
   }
 
-  it('offers the game tools, and the desktop uploader only where it can sign in', () => {
-    expect(files({ customization: { features: { connectors: false } } })).toEqual([
-      '/sdk/ayrport.v2.js',
-      '/sdk/ayrport.v2.d.ts',
-      '/sdk/ayrport-godot.zip',
-      '/sdk/ayrport-sample-game.zip',
-      '/sdk/ayrport-upload.mjs',
-    ]);
+  it('shows a complete version 3 declaration and only the supported uploader', () => {
+    const tools = render();
+    const example = tools.querySelector('code.box')!;
+    expect(JSON.parse(example.textContent)).toEqual({
+      schemaVersion: 3,
+      runtime: 'web',
+      entrypoint: 'index.html',
+    });
+    expect(
+      [...tools.querySelectorAll('a[download]')].map((link) => link.getAttribute('href'))
+    ).toEqual(['/ayrport-desktop-upload.py']);
   });
 
-  it('adds the Story tools where stories can be uploaded', () => {
-    expect(files({ kinds: ['game', 'story'] })).toContain('/sdk/ayrport-stories.zip');
+  it('keeps the guide when the uploader cannot sign in', () => {
+    const tools = render({ customization: { features: { connectors: false } } });
+    expect(tools.textContent).toContain('ayrport-game.json');
+    expect(tools.querySelector('a[download]')).toBeNull();
+  });
+
+  it('hides publishing help where releases are disabled', () => {
+    expect(render({ catalog: { publishable: [] } }).querySelector('details')).toBeNull();
   });
 });

@@ -70,10 +70,10 @@ describe('StudioBuildUploadComponent', () => {
   const uploadButton = (element: HTMLElement) =>
     [...element.querySelectorAll('button')].find((b) => b.textContent?.includes('Upload version'))!;
 
-  it('says the manifest is optional and links the packaging guide', () => {
+  it('requires a multimedia manifest and links the packaging guide', () => {
     const { element } = render();
-    expect(element.textContent).toContain('No manifest is needed');
-    expect(element.textContent).toContain('inside a single');
+    expect(element.textContent).toContain('ayrport-game.json');
+    expect(element.textContent).toContain('version 3 ZIP');
     const guide = [...element.querySelectorAll('a')].find((a) =>
       a.textContent?.includes('Packaging guide')
     );
@@ -89,6 +89,7 @@ describe('StudioBuildUploadComponent', () => {
 
     const post = http.expectOne({ method: 'POST', url: `${base}/uploads` });
     expect(post.request.headers.get('Content-Type')).toBe('application/zip');
+    expect(post.request.headers.get('Ayrport-Release-Schema')).toBe('3');
     post.flush(upload({ status: 'Pending' }));
     await vi.advanceTimersByTimeAsync(0);
     expect(sessionStorage.getItem(resumeKey)).toBe(uploadId);

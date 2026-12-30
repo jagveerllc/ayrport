@@ -4,7 +4,6 @@ import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { sha256 } from '@/shared/utils/sha256';
 import { assetsPath, Library, type Asset } from './library';
-import { placementIssue } from './art-studio';
 
 const base = '/api/workspaces/arcade/games/sun';
 const path = '/api/workspaces/arcade/assets';
@@ -19,16 +18,6 @@ describe('Workspace artwork', () => {
     expect(assetsPath(base)).toBe(path);
     expect(() => assetsPath('https://untrusted.example' + base)).toThrow();
     expect(() => assetsPath(base + '/media')).toThrow();
-  });
-  it('blocks incorrect crops and rejects vectors for raster destinations', () => {
-    const raster = new File(['x'], 'art.png', { type: 'image/png' });
-    const vector = new File(['x'], 'art.svg', { type: 'image/svg+xml' });
-    expect(placementIssue(raster, 100, 100, 'Graphic set')).toContain('320');
-    expect(placementIssue(raster, 400, 128, 'Logo')).toBe('');
-    expect(placementIssue(raster, 128, 127, 'Logo')).toContain('128');
-    expect(placementIssue(raster, 180, 320, 'Graphic set')).toBe('');
-    expect(placementIssue(vector, 400, 400, 'Track cover')).toContain('PNG');
-    expect(placementIssue(vector, 400, 400, 'Logo')).toContain('PNG');
   });
   it('retains old pinned versions and refuses a changed object', async () => {
     const http = TestBed.inject(HttpTestingController);

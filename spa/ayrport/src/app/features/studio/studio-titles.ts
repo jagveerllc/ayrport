@@ -22,19 +22,13 @@ import type { Workspace } from '@/api/types';
 import { Instance } from '@/core/instance';
 import { Icon } from '@/shared/components/icon';
 import { typedSearch, typingPause } from '@/shared/utils/typed-search';
-import {
-  type Audience,
-  type StudioTitle,
-  studioKind,
-  studioPath,
-  studioStatus,
-} from './studio-game';
+import { type Audience, type StudioTitle, studioPath, studioStatus } from './studio-game';
 import { dollars } from './studio-sale';
 import { StudioPager } from './studio-pager';
 
 /** What the list can be narrowed to, by its name in the address and in the API. */
 interface Filter {
-  key: 'kind' | 'state' | 'audience';
+  key: 'state' | 'audience';
   name: string;
   all: string;
   options: readonly { value: string; label: string }[];
@@ -64,8 +58,6 @@ const ACCESS: Record<Audience, string> = {
 
 const same = (...values: string[]) => values.map((value) => ({ value, label: value }));
 
-const capitalized = (text: string) => text[0].toUpperCase() + text.slice(1);
-
 /** The workspace's titles, last changed first. The search, the filters and the page are in the address. */
 @Component({
   selector: 'app-studio-titles',
@@ -90,7 +82,7 @@ const capitalized = (text: string) => text[0].toUpperCase() + text.slice(1);
         <div class="mt-2 grid grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))] gap-2">
           @for (filter of filters; track filter.key) {
             @if (filter.options.length > 1) {
-              <label class="min-w-0" [class.max-sm:col-span-full]="filter.key === 'kind'">
+              <label class="min-w-0">
                 <span class="sr-only">{{ filter.name }}</span>
                 <select
                   class="select w-full"
@@ -156,24 +148,14 @@ const capitalized = (text: string) => text[0].toUpperCase() + text.slice(1);
               [routerLink]="path(workspace().slug, title)"
               (click)="leave(title.id)"
             >
-              Manage {{ name(title.kind) }}
+              Manage<span class="sr-only"> {{ title.title }}</span>
             </a>
-            @if (
-              instance.authoring &&
-              !title.isPublished &&
-              !title.isHidden &&
-              (title.kind === 'story' || title.kind === 'poem')
-            ) {
+            @if (instance.artifactStudioEnabled && !title.isHidden) {
               <a
                 class="btn btn-primary mt-4 ml-2 min-h-11"
-                [routerLink]="
-                  title.kind === 'story'
-                    ? [...path(workspace().slug, title), 'write']
-                    : path(workspace().slug, title)
-                "
-                [fragment]="title.kind === 'poem' ? 'work' : undefined"
+                [routerLink]="[...path(workspace().slug, title), 'edit']"
                 (click)="leave(title.id)"
-                >Continue editing<span class="sr-only"> {{ title.title }}</span></a
+                >Edit<span class="sr-only"> {{ title.title }}</span></a
               >
             }
           </article>
@@ -220,21 +202,12 @@ export class StudioTitles {
   private readonly injector = inject(Injector);
   private readonly announcer = inject(Announcer);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
-  protected readonly name = studioKind;
   protected readonly path = studioPath;
   protected readonly statusOf = studioStatus;
 
-  /** The kind, and for whom it is and what it costs, or how far a draft is. */
-  protected factsOf({
-    kind,
-    isPublished,
-    audience,
-    hasValidatedRelease,
-    paid,
-    price,
-  }: StudioTitle) {
+  /** For whom it is and what it costs, or how far a draft is. */
+  protected factsOf({ isPublished, audience, hasValidatedRelease, paid, price }: StudioTitle) {
     return [
-      capitalized(studioKind(kind)),
       isPublished
         ? ACCESS[audience]
         : hasValidatedRelease
@@ -244,17 +217,7 @@ export class StudioTitles {
     ].join(' · ');
   }
 
-  /** A kind is a choice where there are several. */
   protected readonly filters: readonly Filter[] = [
-    {
-      key: 'kind',
-      name: 'Type',
-      all: 'All types',
-      options: this.instance.kinds.map((kind) => ({
-        value: kind,
-        label: capitalized(studioKind(kind)),
-      })),
-    },
     {
       key: 'state',
       name: 'Status',
@@ -420,7 +383,7 @@ export class StudioTitles {
   /** The button goes with the empty list, so the search box takes the focus. */
   protected clear(): void {
     this.typed.set('');
-    this.narrow({ kind: null, state: null, audience: null });
+    this.narrow({ state: null, audience: null });
     this.box()?.nativeElement.focus();
   }
 }

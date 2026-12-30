@@ -5,6 +5,7 @@ COPY spa/ayrport/package.json spa/ayrport/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm \
     npm ci --ignore-scripts --no-audit --no-fund
 COPY spa/ayrport/ ./
+COPY examples/artifacts/the-last-ferry/ /examples/artifacts/the-last-ferry/
 RUN npm run build -- --configuration=production
 
 FROM nginxinc/nginx-unprivileged:1.31.7-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e AS runtime

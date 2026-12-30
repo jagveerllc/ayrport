@@ -331,7 +331,8 @@ export class KeptPages extends WorkspaceReuse {
   ): boolean {
     return (
       super.shouldReuseRoute(next, current) &&
-      (!kindOf(next) || next.paramMap.keys.every((key) => next.params[key] === current.params[key]))
+      ((!kindOf(next) && !next.routeConfig?.data?.['project']) ||
+        next.paramMap.keys.every((key) => next.params[key] === current.params[key]))
     );
   }
 
