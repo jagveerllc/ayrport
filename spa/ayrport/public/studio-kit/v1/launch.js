@@ -56,6 +56,9 @@
     const type = 'ayrport.gamelet.v1';
     let started = false;
     const send = (event, payload = {}) => parent.postMessage({ type, nonce, event, payload }, host);
+    function reportAudio() {
+      send('audioState', { state: muted ? 'muted' : 'playing' });
+    }
     function finish(result) {
       if (completed || disposed || !started) return;
       completed = true;
@@ -96,6 +99,8 @@
             reducedMotion: reducedMotion || !!payload?.reducedMotion,
           });
           send('ready');
+          // Explore waits for the sound state before it can preload the next card.
+          reportAudio();
           if (!payload?.paused) resume();
         } catch {
           send('error');
@@ -115,7 +120,7 @@
         if (event === 'mute' && typeof payload?.muted === 'boolean') {
           muted = payload.muted;
           game.mute(muted);
-          send('audioState', { state: muted ? 'muted' : 'playing' });
+          reportAudio();
         }
       }
     });
