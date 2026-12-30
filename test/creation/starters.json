@@ -1,0 +1,68 @@
+{
+  "starters": [
+    {
+      "path": "sdk/stories/templates/cinematic-short",
+      "revision": 1,
+      "license": "Apache-2.0",
+      "sha256": "cffc95690b344f1a9b837df06695b42a882bd1ef06b83a86b9f5922f31d0c170"
+    },
+    {
+      "path": "sdk/stories/templates/illustrated-story",
+      "revision": 1,
+      "license": "Apache-2.0",
+      "sha256": "d77d06ed8b9f8122f834c86d8152d5cb96c5cf51c123bb3c74a6c8a71004bc9e"
+    },
+    {
+      "path": "sdk/stories/templates/interactive-documentary",
+      "revision": 1,
+      "license": "Apache-2.0",
+      "sha256": "9f83d4199a7fcd2de4dd6bcd2a475230439393df7f23d0bd1ee95ce0c757050a"
+    },
+    {
+      "path": "sdk/stories/templates/interactive-fiction",
+      "revision": 1,
+      "license": "Apache-2.0",
+      "sha256": "dad1683fc9b7ed67eeccddaabbc8bbd606154268269799a2968e74d80265c9ec"
+    },
+    {
+      "path": "sdk/stories/templates/living-storybook",
+      "revision": 1,
+      "license": "Apache-2.0",
+      "sha256": "807c0c6656ad4977dfe36bac59133d8caad9d24aa8de6eb525e666e60d2d7cfb"
+    },
+    {
+      "path": "sdk/stories/templates/motion-comic",
+      "revision": 1,
+      "license": "Apache-2.0",
+      "sha256": "c438a37917758d4daa7f3142211222818d0e532631bcb7bc1a34a935faaa7fcd"
+    },
+    {
+      "path": "examples/web-game",
+      "revision": 1,
+      "license": "Apache-2.0",
+      "sha256": "d79c6ab8bd86edf38b7e20bef72c0f5e7c8257acfc117c424dcf13064736bf5a"
+    }
+  ],
+  "notices": [
+    {
+      "path": "sdk/NOTICE",
+      "license": "Apache-2.0"
+    },
+    {
+      "path": "sdk/LICENSE",
+      "license": "Apache License"
+    },
+    {
+      "path": "examples/LICENSE",
+      "license": "Apache License"
+    },
+    {
+      "path": "sdk/stories/reader/fonts/cormorant-garamond-OFL.txt",
+      "license": "SIL Open Font License"
+    },
+    {
+      "path": "sdk/stories/reader/fonts/source-serif-4-OFL.txt",
+      "license": "SIL Open Font License"
+    }
+  ]
+}
