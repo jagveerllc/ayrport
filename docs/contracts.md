@@ -292,6 +292,18 @@ can read files. The API checks membership again before storing a version.
   `/{id}/accept` or `/{id}/cancel` to decide. Acceptance permits local insertion. No background
   result edits a project. When `chargePending` is true, ask the operator to reconcile that ID.
 
+### Studio media problems
+
+| Status | Code | Recovery |
+|---|---|---|
+| 409 | `asset-conflict` | Reload the asset and compare its current version before saving again. |
+| 409 | `asset-in-use` | Check which title or saved version still uses the asset. Remove those references before deleting it. |
+| 409 | `asset-limit-reached` | This workspace has reached 2,000 versions. Remove an unused asset before adding another. |
+| 503 | `asset-unavailable` | Private storage is unavailable. Keep the local file and try later. |
+| 409 | `media-job-conflict` | Review the current job and provider terms again before confirming. |
+| 429 | `media-job-limit` | The provider allowance is unavailable. Check pending jobs and wait for capacity. |
+| 429 | `media-job-charge-pending` | Wait for settlement. If the receipt is missing, have an operator [reconcile the charge](media-reconciliation.md). Do not replay the request. |
+
 ## Community remix grants
 
 The interactive Studio uses these routes. API keys and connected assistants cannot accept
@@ -305,7 +317,8 @@ access when offered and copied.
   metadata, permitted components, terms and credit.
 - At `/api/workspaces/{workspaceId}/games/{gameId}/remix`, GET as the owner to review
   the exact subset and any active offer ID. POST `releaseId`, `digest`, `termsVersion`,
-  `terms`, `credit` and `rightsConfirmed: true`. DELETE with `?grantId={grantId}` to withdraw.
+  `terms`, `credit` and `rightsConfirmed: true`. On 409 `remix-changed`, review the current
+  release and terms and check for an existing grant before retrying. DELETE with `?grantId={grantId}` to withdraw.
 - `POST /api/workspaces/{workspaceId}/remixes` accepts `grantId`, `digest`, `termsVersion`,
   `accepted: true`, a UUID `requestId`, `title` and optional `slug`. The server derives the
   content from the exact approved release under lock. No submitted project or payment
