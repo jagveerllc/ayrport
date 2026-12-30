@@ -171,7 +171,7 @@ public sealed class SaveDraftCommandValidator : AbstractValidator<SaveDraftComma
     }
 }
 
-public sealed class SaveDraftCommandHandler(DraftAccess access, IDraftStore drafts, IEditionStore editions,
+public sealed class SaveDraftCommandHandler(DraftAccess access, IDraftStore drafts, IEditionStore editions, IWorkspaceAssetStore assets,
     IWorkspaceEntitlements entitlements, IUnitOfWork unitOfWork, TimeProvider clock)
     : IRequestHandler<SaveDraftCommand, DraftResult<SavedDraft>>
 {
@@ -199,6 +199,10 @@ public sealed class SaveDraftCommandHandler(DraftAccess access, IDraftStore draf
                 files ??= previous.Files;
             }
         }
+        // Library deletion takes this same workspace lock. Reject a missing or substituted source
+        // before committing any of the draft's files, including on a retry after a competing deletion.
+        if (title.Kind == PublicationKinds.Story && !await assets.NarrationAvailableAsync(request.WorkspaceId,
+                request.Content, files ?? [], cancellationToken)) return DraftOutcome.FilesMissing;
         // A workspace that is full can still correct and shorten what it has.
         var growth = bytes - current.Bytes;
         if (growth > 0)
