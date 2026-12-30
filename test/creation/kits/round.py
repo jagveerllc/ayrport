@@ -66,11 +66,11 @@ def smoke(directory):
         page.evaluate("send('initialize',{},'fake')")
         page.wait_for_timeout(80)
         assert not page.evaluate('events')
-        page.evaluate("send('initialize',{paused:true,muted:true})")
-        page.wait_for_timeout(700)
-        page.wait_for_function("events.some(m=>m.event==='ready')",timeout=5000)
-        assert not page.evaluate("events.some(m=>m.event==='started')")
-        page.evaluate("send('resume');send('mute',{muted:false});send('pause');send('resume')")
+        page.evaluate("send('initialize',{paused:true,muted:true,autoplay:true})")
+        page.wait_for_function("events.some(m=>m.event==='audioState')",timeout=5000)
+        assert page.evaluate("events.map(m=>m.event)") == ['ready','audioState']
+        assert page.evaluate("events[1].payload.state") == 'muted'
+        page.evaluate("send('mute',{muted:false});send('resume');send('pause');send('resume')")
         page.wait_for_function("events.some(m=>m.event==='started')")
         frame.evaluate("""([inputs,finish])=>{
           tick(0);
@@ -92,6 +92,8 @@ def smoke(directory):
         }""", [replay['changes'], finish])
         page.wait_for_function("events.some(m=>m.event==='completed')",timeout=4000)
         messages=page.evaluate('events')
+        assert [m['event'] for m in messages].count('started') == 1, messages
+        assert [m['payload']['state'] for m in messages if m['event']=='audioState'] == ['muted','playing'], messages
         assert [m['payload']['outcome'] for m in messages if m['event']=='completed']==['won'],messages
         page.evaluate("send('dispose')")
         assert not [u for u in requests if 'ayrport.v2.js' in u or '/api/' in u],requests
