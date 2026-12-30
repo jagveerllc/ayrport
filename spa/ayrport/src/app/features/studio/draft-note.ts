@@ -185,7 +185,10 @@ export class DraftNoteComponent {
     const game = this.game();
     return (this.comparison()?.releases ?? []).map((release) => ({
       release,
-      link: game ? previewOf(game, release.id, this.workspaceSlug()) : null,
+      // The title may predate this comparison. Pin even the version it considered active.
+      link: game
+        ? previewOf({ ...game, activeReleaseId: null }, release.id, this.workspaceSlug())
+        : null,
     }));
   });
 

@@ -385,7 +385,16 @@ describe('StudioGamePage', () => {
     title.dispatchEvent(new Event('input'));
     button.click();
     const request = http.expectOne(`${base}/publication`);
-    expect(request.request.body).toEqual({ published: false });
+    expect(request.request.body).toEqual({
+      published: false,
+      expected: {
+        stateToken: 'original',
+        revision: 2,
+        liveRevision: 2,
+        audience: 'Public',
+        activeReleaseId: 'rel-1',
+      },
+    });
     request.flush({ ...game, isPublished: false });
     await fixture.whenStable();
     expect(title.value).toBe('Unsaved');
@@ -418,7 +427,13 @@ describe('StudioGamePage', () => {
     const request = await publication(http);
     expect(request.request.body).toEqual({
       published: true,
-      expected: { revision: 2, liveRevision: 2, audience: 'Public', activeReleaseId: 'rel-1' },
+      expected: {
+        stateToken: 'original',
+        revision: 2,
+        liveRevision: 2,
+        audience: 'Public',
+        activeReleaseId: 'rel-1',
+      },
     });
     request.flush(game);
     await fixture.whenStable();
@@ -640,7 +655,13 @@ describe('StudioGamePage', () => {
     const publishing = await publication(http);
     expect(publishing.request.body).toEqual({
       published: true,
-      expected: { revision: 3, liveRevision: 2, audience: 'Public', activeReleaseId: 'rel-1' },
+      expected: {
+        stateToken: 'original',
+        revision: 3,
+        liveRevision: 2,
+        audience: 'Public',
+        activeReleaseId: 'rel-1',
+      },
     });
     publishing.flush({ ...saved, isPublished: true });
     await fixture.whenStable();

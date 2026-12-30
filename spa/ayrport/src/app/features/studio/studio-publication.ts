@@ -12,7 +12,7 @@ import {
   audienceText,
   isNative,
   previewOf,
-  publishing,
+  publicationChange,
   type StudioGame,
 } from './studio-game';
 import type { StudioMediaEditorComponent } from './studio-media-editor';
@@ -428,7 +428,7 @@ export class StudioPublicationComponent {
       const updated = await firstValueFrom(
         this.http.put<StudioGame>(
           `${this.base()}/publication`,
-          wasLive ? { published: false } : publishing(game),
+          publicationChange(game, !wasLive),
           inlineErrors()
         )
       );

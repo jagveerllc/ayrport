@@ -736,7 +736,9 @@ on `GET .../games/{gameId}`. Use `metadataRevision` for `revision` and
 
 If the target is missing or stale, an otherwise valid publish returns
 409 `game-conflict`. Show the user the current build and audience before
-trying again. An editor can always send `{"published":false}` to take the game offline.
+trying again. Studio includes the reviewed `stateToken` in `expected` when publishing
+and taking a title offline. The server checks any supplied target in both directions.
+Older interactive clients may still send `{"published":false}` without a target.
 
 ### Live details
 

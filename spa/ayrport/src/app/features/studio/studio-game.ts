@@ -76,15 +76,11 @@ export function sameListing(reviewed: StudioGame, current: StudioGame): boolean 
   );
 }
 
-/** What publishing a title sends: exactly what the page shows. */
-export const publishing = (
-  game: Pick<
-    StudioGame,
-    'metadataRevision' | 'liveMetadataRevision' | 'audience' | 'activeReleaseId'
-  >
-) => ({
-  published: true,
+/** Name the exact build and listing reviewed for either publication change. */
+export const publicationChange = (game: StudioGame, published: boolean) => ({
+  published,
   expected: {
+    stateToken: game.stateToken,
     revision: game.metadataRevision,
     liveRevision: game.liveMetadataRevision,
     audience: game.audience,
