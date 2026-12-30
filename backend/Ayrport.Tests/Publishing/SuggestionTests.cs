@@ -150,22 +150,27 @@ public sealed class SuggestionTests
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(url, body with { SceneId = "other" })).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(url, body with { Revision = Guid.NewGuid() })).StatusCode);
         Assert.Equal(0, fake.Calls);
-        using var ok = await client.PostAsJsonAsync(url, body);
+        // A second API replica shares admission receipts but has its own HTTP burst limiter.
+        // Keep the rejections above separate so this tests the database and not the eight-call limit.
+        await using var replica = server.WithWebHostBuilder(builder => builder.UseTestSubject(Owner)
+            .ConfigureTestServices(services => services.AddSingleton<IAiClient>(fake)));
+        using var writer = replica.CreateClient();
+        using var ok = await writer.PostAsJsonAsync(url, body);
         Assert.True(ok.IsSuccessStatusCode, await ok.Content.ReadAsStringAsync());
         Assert.Equal("A bay", (await ok.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("text").GetString());
-        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(url, body)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await writer.PostAsJsonAsync(url, body)).StatusCode);
         Assert.Equal(HttpStatusCode.UnprocessableEntity,
-            (await client.PostAsJsonAsync(url, body with { RequestId = Guid.NewGuid() })).StatusCode);
+            (await writer.PostAsJsonAsync(url, body with { RequestId = Guid.NewGuid() })).StatusCode);
         var timeout = body with { RequestId = Guid.NewGuid() };
-        using var failed = await client.PostAsJsonAsync(url, timeout);
+        using var failed = await writer.PostAsJsonAsync(url, timeout);
         Assert.Equal(HttpStatusCode.GatewayTimeout, failed.StatusCode);
         Assert.DoesNotContain("Sensitive details", await failed.Content.ReadAsStringAsync());
-        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(url, timeout)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await writer.PostAsJsonAsync(url, timeout)).StatusCode);
         Assert.Equal(1L, await api.DbAsync(db => db.Database.SqlQuery<long>($"""
             SELECT count("Lease") AS "Value" FROM "ProviderReservations"
             """).SingleAsync()));
         Assert.Equal(HttpStatusCode.TooManyRequests,
-            (await client.PostAsJsonAsync(url, body with { RequestId = Guid.NewGuid() })).StatusCode);
+            (await writer.PostAsJsonAsync(url, body with { RequestId = Guid.NewGuid() })).StatusCode);
         Assert.Equal(3, fake.Calls);
         Assert.Equal(32828L, await api.DbAsync(db => db.Database.SqlQuery<long>($"""
             SELECT sum("Tokens")::bigint AS "Value" FROM "ProviderReservations"
