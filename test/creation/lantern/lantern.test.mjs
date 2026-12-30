@@ -94,6 +94,50 @@ test("the same tick-indexed input wins twice, both as a full game and a timed sl
   assert.deepEqual([...resume.state.collected], ["flame-1", "flame-2"]);
 });
 
+test("checkpoints preserve only the remaining time on a collection gate", () => {
+  const p = challenge(starter());
+  const room = p.levels[0];
+  room.tiles.fill("........#...........", 0, 8);
+  room.tiles[8] = ".".repeat(20);
+  room.entities = [
+    { id: "start", kind: "spawn", x: 1, y: 8 },
+    { id: "light", kind: "lantern", x: 2, y: 8 },
+    { id: "flag", kind: "checkpoint", x: 4, y: 8 },
+    { id: "gate", kind: "door", x: 8, y: 8 },
+    { id: "end", kind: "exit", x: 11, y: 8 },
+  ];
+  room.rules = [
+    { id: "open", trigger: "collect", count: 1, door: "gate", seconds: 10 },
+  ];
+  assert.deepEqual(problems(p), []);
+  let progress;
+  const run = runtime.simulation(p, { onSave: (save) => (progress = save) });
+  for (let i = 0; i < 120; i++) run.step(2);
+  assert.equal(run.state.status, "won");
+  assert.deepEqual(progress.collected, ["light"]);
+  const resume = runtime.simulation(p, { progress });
+  for (let i = 0; i < 120; i++) resume.step(2);
+  assert.equal(resume.state.status, "won");
+  const waiting = runtime.simulation(p, { progress });
+  const remaining = waiting.state.open.get("gate");
+  assert.ok(remaining > 0 && remaining < 600);
+  for (let i = 1; i < remaining; i++) waiting.step();
+  assert.equal(waiting.state.open.size, 1);
+  waiting.step();
+  assert.equal(waiting.state.open.size, 0);
+  assert.equal(waiting.state.collected.size, 0);
+
+  // Old saves lacked timers. Invalid timers cannot hold a door open indefinitely.
+  for (const timers of [undefined, [["gate", 601]], [["other", 20]]]) {
+    const old = runtime.simulation(p, { progress: { ...progress, timers } });
+    assert.equal(old.state.open.size, 0);
+    assert.equal(old.state.collected.size, 0);
+    for (let i = 0; i < 20; i++) old.step(1);
+    for (let i = 0; i < 120; i++) old.step(2);
+    assert.equal(old.state.status, "won");
+  }
+});
+
 test("a closed gate blocks movement and a timed plate resets on the expiry tick", () => {
   const p = starter();
   const run = runtime.simulation(p);

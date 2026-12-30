@@ -237,6 +237,20 @@
           for (const rule of l.rules)
             if (!rule.seconds && progress.open.includes(rule.door)) s.open.set(rule.door, Infinity);
         }
+        if (Array.isArray(progress.timers) && progress.timers.length <= 16) {
+          for (const pair of progress.timers) {
+            if (!Array.isArray(pair) || pair.length !== 2) continue;
+            const [door, ticks] = pair;
+            if (l.rules.some((r) => r.door === door && number(ticks, 1, r.seconds * 60))) {
+              s.open.set(door, Math.max(s.open.get(door) || 0, s.tick + ticks));
+            }
+          }
+        }
+        // Older checkpoints saved the pickups but lost the timer. Return those
+        // lights to the room so a closed gate can be triggered again.
+        if (l.rules.some((r) =>
+          r.trigger === 'collect' && s.collected.size >= r.count && !s.open.has(r.door)
+        )) s.collected.clear();
         s.score = s.collected.size * 100;
       }
       spawn(s.checkpoint);
@@ -250,6 +264,9 @@
           checkpoint: s.checkpoint.id,
           collected: [...s.collected],
           open: [...s.open.keys()].filter((id) => s.open.get(id) === Infinity),
+          timers: [...s.open]
+            .filter(([, until]) => Number.isFinite(until) && until > s.tick)
+            .map(([door, until]) => [door, until - s.tick]),
         });
     }
     const sound = (effect) => options.effect?.(effect);
