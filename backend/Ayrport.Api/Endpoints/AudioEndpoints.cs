@@ -48,9 +48,15 @@ public static class AudioEndpoints
     private static async Task<IResult> UploadAsync(string workspaceId, Guid gameId, HttpContext http,
         IMediator mediator, int? clipStartSeconds, int? clipDurationSeconds, CancellationToken ct)
     {
+        Guid[] versions = [];
+        if (http.Request.Headers.TryGetValue("X-Ayrport-Asset-Versions", out var field))
+        {
+            if (http.User.AgentId() != null || http.User.IsKey()) return ApiProblems.NotFound();
+            versions = MediaUploadForm.ReadOrigins(field);
+        }
         var result = await mediator.Send(new UploadTrackCommand(http.User.Subject(), workspaceId, gameId,
             http.Request.ContentType, http.Request.ContentLength, http.Request.Body, clipStartSeconds,
-            clipDurationSeconds, http.DraftOnly()), ct);
+            clipDurationSeconds, http.DraftOnly(), versions), ct);
         return result.Outcome == TrackOutcome.Ok ? Results.Accepted(value: result.Value) : Problem(result.Outcome);
     }
 

@@ -32,7 +32,8 @@ internal sealed class InstanceFeatureBehavior<TRequest, TResponse>(InstanceConfi
         {
             // Switching off new media work preserves export and removal of existing private sources.
             ReserveWorkspaceAsset or StoreWorkspaceAsset => studioMedia.Enabled,
-            UploadGameMediaCommand { AssetVersionIds.Length: > 0 } when !studioMedia.Enabled => false,
+            UploadGameMediaCommand { AssetVersionIds.Length: > 0 } or
+                UploadTrackCommand { AssetVersionIds.Length: > 0 } when !studioMedia.Enabled => false,
             ListWorkspaceAssets or ReadWorkspaceAsset or DeleteWorkspaceAsset => true,
             // Closing a sale and checking status must remain possible when publishing is suspended.
             GetListing or GetTitleSales or ChangeListing { Offer: false } => true,
