@@ -163,7 +163,10 @@ public sealed record StudioGameView(Guid Id, string WorkspaceId, string Slug, st
     /// <summary>It can have a price here.</summary>
     public bool CreatorSales { get; init; }
 
-    /// <summary>Only people who bought it can open it.</summary>
+    /// <summary>Isolate free previews for both operator-configured and creator sales.</summary>
+    public bool StandalonePreviews { get; init; }
+
+    /// <summary>A creator sale, independent of the operator's catalog.</summary>
     public bool Paid { get; init; }
 
     /// <summary>In US cents: what a paid title costs, or the tip that a free one offers. 0 for none.</summary>
@@ -181,7 +184,13 @@ public sealed record StudioGameView(Guid Id, string WorkspaceId, string Slug, st
             game.IsHidden, game.MetadataRevision, game.ActiveReleaseId, labels.Keep(game.Kind, game.Labels), game.Controls,
             game.InputDevices, game.MobileFriendly, game.DisplayMode, game.LiveMetadataRevision,
             game.UpdatedAt, game.Kind, game.Work, game.Tags, game.Rating.Suitability, game.Rating.Notes,
-            game.SupportUrl, game.Color) { Paid = game.CreatorSale, Price = game.CreatorPrice, CreatorSales = market?.Enabled(game.Id) == true };
+            game.SupportUrl, game.Color)
+        {
+            Paid = game.CreatorSale,
+            Price = game.CreatorPrice,
+            CreatorSales = market?.Enabled(game.Id) == true,
+            StandalonePreviews = game.CreatorSale || market?.OperatorSale(game.Id) == true
+        };
     }
 }
 

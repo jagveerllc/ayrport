@@ -161,6 +161,11 @@ public sealed class SuggestionTests
         Assert.Equal(HttpStatusCode.GatewayTimeout, failed.StatusCode);
         Assert.DoesNotContain("Sensitive details", await failed.Content.ReadAsStringAsync());
         Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(url, timeout)).StatusCode);
+        Assert.Equal(1L, await api.DbAsync(db => db.Database.SqlQuery<long>($"""
+            SELECT count("Lease") AS "Value" FROM "ProviderReservations"
+            """).SingleAsync()));
+        Assert.Equal(HttpStatusCode.TooManyRequests,
+            (await client.PostAsJsonAsync(url, body with { RequestId = Guid.NewGuid() })).StatusCode);
         Assert.Equal(3, fake.Calls);
         Assert.Equal(32828L, await api.DbAsync(db => db.Database.SqlQuery<long>($"""
             SELECT sum("Tokens")::bigint AS "Value" FROM "ProviderReservations"

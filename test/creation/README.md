@@ -69,3 +69,21 @@ and [draft contract](../../docs/contracts.md#drafts) when repeating these tests 
 | Private input | Keep private suggestions out of team autosaves, release packages, logs and telemetry. Limit outgoing context to a reviewed selection. Budget and authorization failures leave the manual editor usable. |
 | Origins | Existing app and per-launch game hosts remain separate. New quick tests use only a pinned kit on an isolated origin with disposable saves. Check origin, frame and nonce. No scripts on the editor origin. |
 | Upgrade | Fresh title checks cannot establish retained-title compatibility. Preserve the upgrade exercise in compatibility.md as a release requirement. |
+
+### Writing pilot decision
+
+Keep live inference off pending creator trials and provider review. Rehearse the two tasks
+below in separate empty drafts, with and without suggestions. Alternate the order. Include
+a reader of the language for the right-to-left task. Have a second reader rate the finished
+piece against the brief without seeing which condition produced it.
+
+| Task | Success |
+|---|---|
+| Rewrite one verse of a short poem while preserving the first and last lines and a verbatim excerpt | Reopen the draft, verify spacing and direction, undo a later change without losing an independent edit |
+| Turn one opening scene into two different endings. Offer just the first path to visitors | Read both endings privately and inspect the standalone reader as a visitor. Unapproved scenes, captions, recordings and choices must be absent |
+
+Record completion, median time, interventions, intent rating, attempts, billed tokens and
+operator cost per success in aggregate. No prompts, draft text or account identifiers belong
+in this report. Require a higher completion rate or at least 25% less median time without a
+drop in blind quality. A simulated provider verifies the mechanics only. It cannot establish
+creative quality, human completion, real cost or safety of a particular model.

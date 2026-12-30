@@ -267,7 +267,7 @@ interface StoryBuild {
             [excerpts]="current.excerpts"
             [places]="places()"
             [paths]="paths()"
-            [paid]="game()?.paid ?? false"
+            [paid]="standalonePreviews()"
             [story]="current"
             [files]="files()"
             (changed)="change({ excerpts: $event })"
@@ -418,6 +418,10 @@ export class StoryEditorPage implements OnInit, OnDestroy {
   protected readonly files = signal<ReadonlyMap<string, Blob>>(new Map());
   private readonly addresses = new Map<Blob, string>();
   /** The version that it started from, or that was made of it last. */
+  protected readonly standalonePreviews = computed(() => {
+    const game = this.game();
+    return !!(game?.paid || game?.standalonePreviews);
+  });
   protected readonly release = signal<string | null>(null);
   /** The files that this version doesn't have, with their SHA-256. */
   private added = new Map<string, string>();
@@ -453,7 +457,7 @@ export class StoryEditorPage implements OnInit, OnDestroy {
   });
   protected readonly todo = computed(() => {
     const story = this.story();
-    return story ? problems(story, this.files(), this.game()?.paid) : [];
+    return story ? problems(story, this.files(), this.standalonePreviews()) : [];
   });
   protected readonly unfinished = computed(
     () => new Set(this.todo().map((problem) => problem.scene))
@@ -895,7 +899,7 @@ export class StoryEditorPage implements OnInit, OnDestroy {
     const file = await makeBuild(
       { story, files: build.files },
       await this.tools(),
-      this.game()?.paid
+      this.standalonePreviews()
     );
     if (build.generation !== this.generation || !this.canBuild())
       throw new StoryError('Reopen this story before saving.');

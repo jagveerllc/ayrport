@@ -60,9 +60,11 @@ public sealed class ProviderAdmission(AyrportDbContext db, ILogger<ProviderAdmis
 
         ProviderLimit[] limits = [installation, team, person];
         DateTimeOffset? retry = null;
-        foreach (var usage in totals)
+        for (var index = 0; index < limits.Length; index++)
         {
-            var limit = limits[usage.Scope];
+            // A first request can already reach the alert threshold on a small installation.
+            var usage = totals.Find(row => row.Scope == index) ?? new Usage(index, 0, 0, 0, null);
+            var limit = limits[index];
             if (usage.Requests >= limit.Requests || usage.Tokens + maximum > limit.Tokens) retry = day.AddDays(1);
             if (usage.Running >= limit.Concurrent && (retry is null || retry < usage.Next)) retry = usage.Next;
             if (usage.Requests + 1 >= limit.Requests * .8 || usage.Tokens + maximum >= limit.Tokens * .8m)

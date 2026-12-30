@@ -26,6 +26,7 @@ export interface StudioGame {
   creatorSales?: boolean;
   /** Only people who bought it can open it. */
   paid?: boolean;
+  standalonePreviews?: boolean;
   /** In US cents: what a paid title costs, or the tip that a free one asks for. */
   price?: number;
   hasValidatedRelease: boolean;

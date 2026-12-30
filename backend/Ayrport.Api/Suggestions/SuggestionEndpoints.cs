@@ -173,7 +173,8 @@ internal sealed class SuggestionEndpoints(DraftAccess access, IDraftStore drafts
         {
             // Settle independently of a closed browser. Failure leaves the full reservation in place.
             using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-            await budget.SettleAsync(receipt, used, cleanup.Token);
+            // An unknown outcome can still be running upstream. Let its lease expire naturally.
+            if (used.HasValue) await budget.SettleAsync(receipt, used, cleanup.Token);
         }
     }
 }
