@@ -1,0 +1,436 @@
+{
+  "format": "game/project.v1",
+  "kit": "ember-v1",
+  "simulation": 1,
+  "seed": 1707,
+  "progression": "course.v1",
+  "assets": {
+    "art": "a60ad941c11e3282b0082b41eb44ddf4ffc9f47683eef4c164c8cac1f338de88"
+  },
+  "bindings": {
+    "left": "ArrowLeft",
+    "right": "ArrowRight",
+    "brake": "Space",
+    "restart": "KeyR"
+  },
+  "challenge": {
+    "slug": "ember-pass",
+    "level": "rim",
+    "seconds": 16,
+    "objective": "Fly through every arch on the canyon rim in 16 seconds."
+  },
+  "levels": [
+    {
+      "id": "rim",
+      "name": "Ember Pass",
+      "hint": "Aim between the twin posts. Drag to steer.",
+      "grip": 9,
+      "acceleration": 5,
+      "camera": "steady",
+      "assist": true,
+      "controls": "one-thumb",
+      "gold": 13,
+      "clean": false,
+      "fork": null,
+      "points": [
+        {
+          "id": "bend-1",
+          "z": 0,
+          "x": 0,
+          "y": 0
+        },
+        {
+          "id": "bend-2",
+          "z": 48,
+          "x": 6,
+          "y": -5
+        },
+        {
+          "id": "bend-3",
+          "z": 96,
+          "x": -5,
+          "y": -12
+        },
+        {
+          "id": "bend-4",
+          "z": 154,
+          "x": 8,
+          "y": -15
+        },
+        {
+          "id": "bend-5",
+          "z": 210,
+          "x": -7,
+          "y": -22
+        },
+        {
+          "id": "bend-6",
+          "z": 260,
+          "x": 0,
+          "y": -25
+        }
+      ],
+      "markers": [
+        {
+          "id": "gate-1",
+          "kind": "gate",
+          "z": 34,
+          "x": 0,
+          "width": 60,
+          "swing": 0,
+          "period": 180
+        },
+        {
+          "id": "spark-1",
+          "kind": "pickup",
+          "z": 60,
+          "x": 15,
+          "width": 25,
+          "swing": 0,
+          "period": 180
+        },
+        {
+          "id": "gate-2",
+          "kind": "gate",
+          "z": 83,
+          "x": 14,
+          "width": 46,
+          "swing": 0,
+          "period": 180
+        },
+        {
+          "id": "flag-1",
+          "kind": "checkpoint",
+          "z": 110,
+          "x": 0,
+          "width": 80,
+          "swing": 0,
+          "period": 180
+        },
+        {
+          "id": "gate-3",
+          "kind": "gate",
+          "z": 143,
+          "x": -21,
+          "width": 36,
+          "swing": 0,
+          "period": 180
+        },
+        {
+          "id": "spark-2",
+          "kind": "pickup",
+          "z": 170,
+          "x": -18,
+          "width": 26,
+          "swing": 0,
+          "period": 180
+        },
+        {
+          "id": "gate-4",
+          "kind": "gate",
+          "z": 201,
+          "x": 12,
+          "width": 46,
+          "swing": 0,
+          "period": 180
+        },
+        {
+          "id": "gate-5",
+          "kind": "gate",
+          "z": 240,
+          "x": 0,
+          "width": 52,
+          "swing": 0,
+          "period": 180
+        }
+      ]
+    },
+    {
+      "id": "divide",
+      "name": "Sky Divide",
+      "hint": "Left for a boost and gems. Right for a checkpoint.",
+      "grip": 7,
+      "acceleration": 7,
+      "camera": "chase",
+      "assist": false,
+      "controls": "one-thumb",
+      "gold": 15,
+      "clean": false,
+      "fork": {
+        "start": 90,
+        "end": 202,
+        "rise": 4
+      },
+      "points": [
+        {
+          "id": "bend-1",
+          "z": 0,
+          "x": 0,
+          "y": 0
+        },
+        {
+          "id": "bend-2",
+          "z": 65,
+          "x": -9,
+          "y": -7
+        },
+        {
+          "id": "bend-3",
+          "z": 126,
+          "x": 6,
+          "y": -13
+        },
+        {
+          "id": "bend-4",
+          "z": 206,
+          "x": 5,
+          "y": -22
+        },
+        {
+          "id": "bend-5",
+          "z": 276,
+          "x": -8,
+          "y": -29
+        },
+        {
+          "id": "bend-6",
+          "z": 344,
+          "x": 6,
+          "y": -36
+        }
+      ],
+      "markers": [
+        {
+          "id": "gate-1",
+          "kind": "gate",
+          "z": 41,
+          "x": 19,
+          "width": 36,
+          "swing": 0,
+          "period": 180
+        },
+        {
+          "id": "gate-2",
+          "kind": "gate",
+          "z": 69,
+          "x": 0,
+          "width": 50,
+          "swing": 0,
+          "period": 180
+        },
+        {
+          "id": "spark-1",
+          "kind": "pickup",
+          "z": 108,
+          "x": -20,
+          "width": 32,
+          "swing": 0,
+          "period": 180
+        },
+        {
+          "id": "spark-2",
+          "kind": "pickup",
+          "z": 130,
+          "x": -24,
+          "width": 26,
+          "swing": 0,
+          "period": 180
+        },
+        {
+          "id": "flag-1",
+          "kind": "checkpoint",
+          "z": 145,
+          "x": 20,
+          "width": 40,
+          "swing": 0,
+          "period": 180
+        },
+        {
+          "id": "rock-1",
+          "kind": "hazard",
+          "z": 160,
+          "x": -14,
+          "width": 26,
+          "swing": 0,
+          "period": 180
+        },
+        {
+          "id": "spark-3",
+          "kind": "pickup",
+          "z": 184,
+          "x": -30,
+          "width": 20,
+          "swing": 0,
+          "period": 180
+        },
+        {
+          "id": "gate-3",
+          "kind": "gate",
+          "z": 241,
+          "x": -20,
+          "width": 35,
+          "swing": 0,
+          "period": 180
+        },
+        {
+          "id": "rock-2",
+          "kind": "hazard",
+          "z": 274,
+          "x": -18,
+          "width": 38,
+          "swing": 0,
+          "period": 180
+        },
+        {
+          "id": "gate-4",
+          "kind": "gate",
+          "z": 313,
+          "x": 20,
+          "width": 34,
+          "swing": 0,
+          "period": 180
+        }
+      ]
+    },
+    {
+      "id": "dusk",
+      "name": "Dusk Slalom",
+      "hint": "Clean run. Avoid striped barriers. Brake to change the timing.",
+      "grip": 6,
+      "acceleration": 9,
+      "camera": "chase",
+      "assist": false,
+      "controls": "buttons",
+      "gold": 14,
+      "clean": true,
+      "fork": null,
+      "points": [
+        {
+          "id": "bend-1",
+          "z": 0,
+          "x": 0,
+          "y": 0
+        },
+        {
+          "id": "bend-2",
+          "z": 52,
+          "x": 9,
+          "y": -6
+        },
+        {
+          "id": "bend-3",
+          "z": 100,
+          "x": -2,
+          "y": -10
+        },
+        {
+          "id": "bend-4",
+          "z": 168,
+          "x": 10,
+          "y": -17
+        },
+        {
+          "id": "bend-5",
+          "z": 234,
+          "x": -10,
+          "y": -25
+        },
+        {
+          "id": "bend-6",
+          "z": 280,
+          "x": 2,
+          "y": -30
+        },
+        {
+          "id": "bend-7",
+          "z": 332,
+          "x": -6,
+          "y": -33
+        }
+      ],
+      "markers": [
+        {
+          "id": "gate-1",
+          "kind": "gate",
+          "z": 48,
+          "x": -22,
+          "width": 32,
+          "swing": 0,
+          "period": 180
+        },
+        {
+          "id": "sweep-1",
+          "kind": "hazard",
+          "z": 78,
+          "x": 8,
+          "width": 24,
+          "swing": 17,
+          "period": 130
+        },
+        {
+          "id": "gate-2",
+          "kind": "gate",
+          "z": 118,
+          "x": 21,
+          "width": 32,
+          "swing": 0,
+          "period": 180
+        },
+        {
+          "id": "sweep-2",
+          "kind": "hazard",
+          "z": 153,
+          "x": -10,
+          "width": 22,
+          "swing": 18,
+          "period": 200
+        },
+        {
+          "id": "spark-1",
+          "kind": "pickup",
+          "z": 174,
+          "x": 21,
+          "width": 26,
+          "swing": 0,
+          "period": 180
+        },
+        {
+          "id": "gate-3",
+          "kind": "gate",
+          "z": 216,
+          "x": -24,
+          "width": 30,
+          "swing": 0,
+          "period": 180
+        },
+        {
+          "id": "sweep-3",
+          "kind": "hazard",
+          "z": 246,
+          "x": 8,
+          "width": 22,
+          "swing": 19,
+          "period": 120
+        },
+        {
+          "id": "gate-4",
+          "kind": "gate",
+          "z": 285,
+          "x": 18,
+          "width": 34,
+          "swing": 0,
+          "period": 180
+        },
+        {
+          "id": "gate-5",
+          "kind": "gate",
+          "z": 322,
+          "x": -8,
+          "width": 32,
+          "swing": 0,
+          "period": 180
+        }
+      ]
+    }
+  ]
+}
