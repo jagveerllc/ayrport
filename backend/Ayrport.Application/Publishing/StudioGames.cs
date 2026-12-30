@@ -226,7 +226,7 @@ public enum StudioOutcome
     Ok, NotFound, Forbidden, PublisherOffline, Conflict, AudienceRequired, TeamRequired, ReleaseRequired,
     PublishedGameLimit, PublicationConflict, Hidden, ReleaseNotFound, ActiveRelease, UploadsUnavailable,
     PackageTooLarge, ZipRequired, EmptyPackage, PublishedGameEditForbidden, InvalidUploadParts, PartTypeRequired,
-    InvalidWork, GeneralOnly, UploadsBusy, UploadInProgress, BoardLimit, DraftNeedsRelease
+    InvalidWork, GeneralOnly, UploadsBusy, UploadInProgress, BoardLimit, DraftNeedsRelease, DraftConflict, StorageFull
 }
 
 /// <summary>A studio handler's answer, which the endpoint maps to a response or a problem.</summary>

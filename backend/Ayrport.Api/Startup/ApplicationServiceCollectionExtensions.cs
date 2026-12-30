@@ -120,6 +120,9 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped<IPendingWorkStore, PendingWorkStore>();
         services.AddScoped<IDraftStore, DraftStore>();
         services.AddScoped<DraftAccess>();
+        services.AddSingleton(sp => new ProjectOptions(configuration.GetValue<bool>("Projects:Enabled") &&
+            sp.GetRequiredService<CatalogOptions>().Enabled(PublicationKinds.Game)));
+        services.AddScoped<IProjectSources, ProjectSources>();
         services.AddScoped<WorkFiles>();
         services.AddScoped<WorkReader>();
         return services;
