@@ -137,6 +137,15 @@ describe('Private project references', () => {
     expect(editor.originalIds()).toHaveLength(3);
   });
 
+  it('cancels a pending Library replacement when an artwork edit changes the project', async () => {
+    const { studio, project } = await setup(ArtStudio);
+    const editor = studio['editor']();
+    await studio['use']({ asset: project, file: studio['project']().build() });
+    expect(studio['replace']()?.asset).toBe(project);
+    editor.s.add('text');
+    expect(studio['replace']()).toBeNull();
+  });
+
   it('rejects unknown and mismatched picture versions before replacing the current project', async () => {
     const { studio, second, project } = await setup(ArtStudio);
     const editor = studio['editor']();
