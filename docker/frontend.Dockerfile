@@ -7,7 +7,7 @@ RUN --mount=type=cache,target=/root/.npm \
 COPY spa/ayrport/ ./
 COPY examples/web-starters/ /examples/web-starters/
 COPY examples/godot-starters/ /examples/godot-starters/
-COPY examples/artifacts/the-last-ferry/ /examples/artifacts/the-last-ferry/
+COPY examples/artifacts/ /examples/artifacts/
 RUN npm run build -- --configuration=production
 
 FROM nginxinc/nginx-unprivileged:1.31.7-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e AS runtime

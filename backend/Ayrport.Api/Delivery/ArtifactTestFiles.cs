@@ -5,15 +5,12 @@ using System.Text.Json;
 using Ayrport.Application.Publishing;
 using Ayrport.Application.Works;
 using Ayrport.Infrastructure.Database;
-using Microsoft.AspNetCore.StaticFiles;
 
 namespace Ayrport.Api.Delivery;
 
 /// <summary>Only for authenticated test sessions on a fresh origin. No release, play or player state is created.</summary>
 internal static class ArtifactTestFiles
 {
-    private static readonly FileExtensionContentTypeProvider Types = new();
-
     // Even a one-byte range checks the binary digest. At most 2 x 64 MiB are held per process.
     private static readonly SemaphoreSlim BinaryReads = new(2, 2);
 
@@ -55,7 +52,7 @@ internal static class ArtifactTestFiles
         var clock = http.RequestServices.GetRequiredService<TimeProvider>();
         if (clock.GetUtcNow() >= run.ExpiresAt) return;
 
-        var mime = Types.TryGetContentType(path, out var type) ? type : "application/octet-stream";
+        var mime = ArtifactMime.For(path);
         if (source.ValueKind == JsonValueKind.Undefined && path != GamePackageManifest.FileName) return;
         if (source.ValueKind == JsonValueKind.Undefined || !source.TryGetProperty("sha256", out var digest))
         {

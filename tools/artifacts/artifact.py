@@ -5,6 +5,7 @@ import argparse
 import html
 import io
 import json
+import re
 import runpy
 import shutil
 import stat
@@ -102,8 +103,61 @@ def collect(source, label):
     return files
 
 
-def build(source, output, label=None):
+def has_cue(text):
+    def milliseconds(value):
+        match = re.fullmatch(r"(?:([0-9]{2,6}):)?([0-5][0-9]):([0-5][0-9])\.([0-9]{3})", value)
+        if not match:
+            return float("nan")
+        hours, minutes, seconds, ms = map(int, match.groups("0"))
+        return ((hours * 60 + minutes) * 60 + seconds) * 1000 + ms
+
+    header, *blocks = re.split(r"\n{2,}", text.replace("\r\n", "\n").replace("\r", "\n"))
+    if not re.match(r"^WEBVTT(?:[ \t]|$)", header.split("\n")[0]):
+        return False
+    for block in blocks:
+        if re.match(r"^(NOTE|STYLE|REGION)(\s|$)", block):
+            continue
+        lines = block.split("\n")
+        index = 0 if "-->" in lines[0] else 1
+        if len(lines) <= index + 1 or not lines[index + 1].strip():
+            continue
+        parts = re.split(r"[ \t]+", lines[index])
+        if len(parts) >= 3 and parts[1] == "-->" and milliseconds(parts[0]) < milliseconds(parts[2]):
+            return True
+    return False
+
+
+def film(files, source, captions, poster):
+    if source.suffix.lower() not in (".webm", ".mp4") or not source.is_file():
+        raise Refused("Captions and a poster require a single WebM or MP4 input.")
+    if poster:
+        meta = upload["checked_stat"](poster)
+        suffix = poster.suffix.lower()
+        if suffix not in (".jpg", ".jpeg", ".png", ".webp") or meta.st_size > MAX_SOURCE:
+            raise Refused("Choose a PNG, JPEG or WebP poster up to 32 MiB.")
+        name = "poster" + suffix
+        files[name] = (poster, meta)
+        files["index.html"] = files["index.html"].replace(b"<video ", f'<video poster="{name}" '.encode(), 1)
+    if captions:
+        meta = upload["checked_stat"](captions)
+        if captions.suffix.lower() != ".vtt" or meta.st_size > MAX_TEXT:
+            raise Refused("Choose a WebVTT file up to 2 MiB.")
+        with io.BytesIO() as buffer:
+            upload["copy_exact"](captions, meta, buffer)
+            text = buffer.getvalue().decode("utf-8-sig")
+        if not has_cue(text):
+            raise Refused("Start the file with WEBVTT and include at least one timed cue.")
+        files["captions.vtt"] = text.encode()
+        track = b'<track default kind="captions" label="Captions" src="captions.vtt">'
+        files["index.html"] = files["index.html"].replace(b"</video>", track + b"</video>")
+    files[MANIFEST] = json.dumps({"schemaVersion": 3, "runtime": "web", "entrypoint": "index.html",
+                                  "action": "watch", "categories": ["film"]}).encode()
+
+
+def build(source, output, label=None, *, captions=None, poster=None):
     files = collect(source, label)
+    if captions or poster:
+        film(files, source, captions, poster)
     files.setdefault(MANIFEST, DEFAULT_MANIFEST)
     with zipfile.ZipFile(output, "w") as archive:
         for name, item in sorted(files.items()):
@@ -147,6 +201,8 @@ def main():
         cmd = commands.add_parser(command)
         cmd.add_argument("source", type=Path)
         cmd.add_argument("--label", help="Page title and media description")
+        cmd.add_argument("--captions", type=Path, help="WebVTT cues for a single video")
+        cmd.add_argument("--poster", type=Path, help="Poster image for a single video")
         if command == "pack":
             cmd.add_argument("--out", type=Path, required=True)
         if command == "preview":
@@ -161,9 +217,11 @@ def main():
 
     with tempfile.TemporaryFile() as package:
         if args.command == "check" and args.source.suffix.lower() == ".zip" and args.source.is_file():
+            if args.captions or args.poster:
+                raise Refused("Check the source video with its sidecars before packaging.")
             report = require_artifact(upload["prepare"](args.source, package))
         else:
-            report = build(args.source, package, args.label)
+            report = build(args.source, package, args.label, captions=args.captions, poster=args.poster)
         if args.command == "pack":
             if args.source.is_dir() and args.out.resolve().is_relative_to(args.source.resolve()):
                 raise Refused("Save the ZIP outside the input directory.")

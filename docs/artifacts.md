@@ -49,3 +49,64 @@ Use **Examples** to replace a draft with an independent editable copy. Download 
 Web and Godot projects have a private source directory and a generated `dist/` tree. Only the contents of `dist/` become public. Each source edit in Studio clears that output. Build again before testing. The same version and review steps apply. With no builder installed, download the source, export with the matching tools and upload the packaged ZIP in Manage.
 
 See [offline recipes](../tools/build/README.md) and [isolation and the private gateway](../deploy/artifact-builds/README.md). Build the `web`, `godot` and `smoke` targets of [artifact-builder.Dockerfile](../docker/artifact-builder.Dockerfile) using a reviewed `TOOLCHAIN` reference with an immutable registry digest. The Godot target expects its data directory under `/opt/ayrport/toolchain`. The smoke target needs a sandbox-capable Chromium. Use the final worker image digests in your deployment. Verify isolation on your worker nodes before enabling the gateway. Never give the web application a container runtime socket.
+
+## Editable examples and media
+
+From **Files & code**, use **Examples**, pick a project and confirm replacement.
+Download your current source first if you want to keep an unsaved experiment.
+A copy goes into the draft. Future changes to the original never modify that copy.
+The examples in `examples/artifacts` use ordinary HTML, CSS, SVG and JavaScript.
+They need neither model access nor a build worker.
+
+| Example | First edit |
+| --- | --- |
+| The Paper Lighthouse | Revise a paragraph in index.html, keep its ID and check the branch choices. Re-record narration for revised text. |
+| Tide Lines | Change the words and the line breaks, then test at a narrow width. |
+| Coast Gallery | Change the layers of an SVG. Check its alternative text before sharing. |
+| Orbit Studio | Change a cue and check motion with reduced motion enabled. |
+| Pulse Garden | Edit the score, play an isolated part and compare it with the mix. Keep a recording as a clip and include credits. |
+
+A static project ships **all** files. Keep research material, raw takes and private
+layers outside the project. Editing an example does not grant rights to additional
+assets. Check permission for recordings, fonts, visuals and voices before publishing.
+
+### A short captioned film
+
+Add a video (prefer WebM), a .vtt file and an optional poster image. Select the
+video in Files, choose captions and a poster, then insert into index.html. Browser
+controls provide play, pause, mute and seek. Adjust placement in the HTML and use
+**Test** to verify playback, including seeking across caption boundaries. Use
+`"action":"watch"` and `"categories":["film"]` in ayrport-game.json.
+Example cues for a file named captions.vtt follow.
+
+```text
+WEBVTT
+
+00:00:00.000 --> 00:00:03.500
+A bell rings in the fog.
+```
+
+Alternatively, package one locally encoded file from the repository root.
+
+```sh
+python3 -I tools/artifacts/artifact.py pack movie.webm --poster still.png --captions captions.vtt --out release.zip
+```
+
+A single CLI input video or poster is limited to 32 MiB each, captions to 2 MiB.
+Studio limits each uploaded asset to 64 MiB and total source text to 2 MiB, with
+separate project, archive and account quotas. A file extension is no guarantee of
+decoder support. The smoke test uses FFmpeg to create an original VP8 test pattern,
+then checks captions in Chromium at a phone viewport. No hosted transcoder,
+long-form streaming, paid audio provider or Csound service is enabled.
+
+### Release integrity
+
+Run `node scripts/starter.mjs` inside spa/ayrport. The build checks each catalog
+entry against the committed SHA-256 pins. Studio checks the bytes again before
+replacing a draft. For a reviewed update, run the script with `--update`, inspect
+the source diff and commit the changed lock with it. When distributing signed
+catalogs, sign the exact lock file offline. For example, with an Ed25519 key held
+outside the repository, use `openssl pkeyutl -sign -rawin -inkey "$KEY" -in src/app/features/artifact/catalog.lock.ts -out catalog.sig`.
+Set AYRPORT_CATALOG_PUBLIC_KEY and AYRPORT_CATALOG_SIGNATURE to the public PEM
+and detached signature paths in the verification job. Setting just one fails the
+build. Do not mount signing keys in the builder or expose them to the application.

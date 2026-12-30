@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The Paper Lighthouse</title>
+  <link rel="stylesheet" href="page.css">
+  <script defer src="reader.js"></script>
+</head>
+<body>
+  <main>
+    <img src="lantern.svg" alt="A folded lighthouse casts a triangle of light through a midnight sky. A paper boat floats below.">
+    <article>
+      <header>
+        <h1>The Paper Lighthouse</h1>
+        <nav aria-label="Reading position">
+          <label>Chapter <select id="chapter"></select></label>
+          <label>Paragraph <select id="paragraph"></select></label>
+        </nav>
+      </header>
+      <!-- Keep IDs stable for returning readers. Link to any paragraph with # and its ID. -->
+      <section>
+        <h2>The envelope</h2>
+        <p id="post">On the last day of the flood, I found a letter from my sister wedged under the kitchen door.</p>
+        <p id="folds">There was no ink on it. Only folds, an entire geography of them. When I held the paper to the stove a little tower rose from the middle. Its lamp was already lit.</p>
+        <p id="table">A paper boat tapped against the leg of our table. The beam was just long enough to reach it.</p>
+        <a href="#upstairs">Carry the tower upstairs</a>
+        <a href="#sail">Climb aboard</a>
+      </section>
+      <section>
+        <h2>The window</h2>
+        <p id="upstairs">I carried the tower to the attic and rested it on the sill. The beam grew with the distance.</p>
+        <p id="answer">Across the bay a kitchen window blinked back. Twice, then once. Our old signal for <em>stay there, I’m coming.</em></p>
+        <p id="kettle">I went downstairs to put the kettle on.</p>
+        <a href="#post">Try another ending</a>
+      </section>
+      <section>
+        <h2>The crossing</h2>
+        <p id="sail">As soon as my toe touched the boat I was small enough to fit inside it.</p>
+        <p id="ink">We sailed for hours through a night made of ink. At sunrise a hand reached down to lift me out.</p>
+        <p id="pocket">“I wondered if you’d remember,” my sister said, slipping me into the warm pocket of her coat.</p>
+        <a href="#post">Read again</a>
+      </section>
+      <audio controls hidden preload="none" aria-label="Selected paragraph"></audio>
+      <footer><div role="status"></div></footer>
+    </article>
+  </main>
+</body>
+</html>

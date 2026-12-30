@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 600">
+  <rect width="900" height="600" fill="#243057"/>
+  <g id="night">
+    <path fill="#493b68" d="M0 394l900-156v220H0"/>
+    <path fill="#8d4d72" d="M0 414l900-75v112H0"/>
+    <path stroke="#fff1c4" stroke-width="4" stroke-linecap="round" d="M34 51h1m112 40h1m364-46h1m66 78h1m-244 37h1m123 47h1m-99-158h1m437 4h1m77 55h1m-48 78h1m-90 12h1"/>
+    <circle cx="736" cy="102" r="33" fill="#fff1c4"/>
+    <circle cx="722" cy="92" r="32" fill="#243057"/>
+    <path fill="#132648" d="M407 441l156-70 62 26 42-5 141-78 92 20v130z"/>
+  </g>
+  <g id="keeper">
+    <path fill="#ffc46b" d="M0 53l252 85v22L0 299"/>
+    <path fill="#ffe9bf" d="M220 347l19-184h36l14 184z"/>
+    <path fill="#da5051" d="M235 199l43-20 4 40-51 18zm-9 83 59-24 3 35-66 26zM227 133l30-23 30 23z"/>
+    <path fill="#101e39" d="M224 158h65v9h-65zM233 133h48v27h-48zM308 294h75v60h-75zM298 298l46-39 46 39z"/>
+    <path fill="#ffda71" d="M241 137h18v20h-18zm24 0h10v20h-10zm62 174h11v13h-11zm20 0h11v13h-11z"/>
+  </g>
+  <g id="waves">
+    <path fill="#154063" d="M0 442h900v158H0z"/>
+    <path stroke="#5495a1" stroke-width="5" fill="none" d="M270 471q95-26 167 4t158-4 173 3 159-19M169 514q95-26 167 4t158-4 173 3 159-19M380 579q95-26 167 4t158-4 173 3 159-19"/>
+  </g>
+  <g id="headland">
+    <path fill="#302749" d="M0 298l188 31 204 8 142 91 6 66-77 11 42 95H0Z"/>
+    <path fill="#181d38" d="M0 302l57 25 108 6 112 73 40 63 107 38-57 15 110 78H0Z"/>
+    <path fill="#623c63" d="M183 339l192 6 148 83-109-35-77 18Z"/>
+  </g>
+</svg>

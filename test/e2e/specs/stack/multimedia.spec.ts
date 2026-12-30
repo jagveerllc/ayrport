@@ -21,6 +21,11 @@ async function guideFerry(page: Page, gameId: string, mode: 'preview' | 'public'
   await expect(title).toBeVisible({ timeout: 30_000 });
   const origin = new URL(gameFrameOf(page).url()).origin;
   expect(origin).not.toBe(new URL(APP).origin);
+  for (const method of ['GET', 'HEAD']) {
+    const type = await title.evaluate(async (_, method) =>
+      (await fetch('/cues.vtt', { method })).headers.get('Content-Type'), method);
+    expect(type).toMatch(/^text\/vtt/);
+  }
   await press('Sound off');
   await expect(frame.getByRole('button', { name: 'Sound on', pressed: true })).toBeVisible();
   await press('Sound on');
@@ -48,7 +53,7 @@ test('The Last Ferry works in a private desktop preview and a public phone playe
   const publisher = new Api('publisher');
   const bytes = zip(['ayrport-game.json', 'index.html', 'main.js'].map(name => ({
     name, data: readFileSync(`${ROOT}examples/artifacts/the-last-ferry/${name}`),
-  })));
+  })).concat([{ name: 'cues.vtt', data: Buffer.from('WEBVTT\n\n00:00.000 --> 00:02.000\nFog') }]));
   const workspace = await publishingWorkspace(publisher);
   const title = await publisher.createGame(workspace, unique('last-ferry'), 'The last ferry');
   const upload = await publisher.upload(workspace, title.id, bytes, { 'Ayrport-Release-Schema': '3' });

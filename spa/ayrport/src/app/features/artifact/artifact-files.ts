@@ -10,6 +10,7 @@ import {
   viewChild,
   type ElementRef,
 } from '@angular/core';
+import { videoSnippet } from './video';
 import { Icon } from '@/shared/components/icon';
 import { sha256 } from '@/shared/utils/sha256';
 import { MIB } from '@/shared/utils/format-size';
@@ -108,6 +109,19 @@ export class ArtifactFiles {
     this.project().files.some((f) => f.path === 'index.html' && 'text' in f)
   );
   protected readonly type = mediaType;
+  protected readonly captions = computed(() =>
+    this.project().files.filter((f) => 'text' in f && /\.vtt$/i.test(f.path))
+  );
+  protected readonly posters = computed(() =>
+    this.project().files.filter((f) => 'sha256' in f && /\.(jpe?g|png|webp|avif)$/i.test(f.path))
+  );
+  protected insertVideo(clip: string, cues: string, poster: string) {
+    try {
+      this.insert(videoSnippet(this.project(), clip, cues, poster));
+    } catch (error) {
+      this.report(error);
+    }
+  }
   protected readonly lines = computed(() => this.code()?.text.split('\n').length ?? 0);
   constructor() {
     effect((cleanup) => {

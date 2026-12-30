@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pulse Garden</title>
+  <link rel="stylesheet" href="garden.css">
+  <script defer src="score.js"></script>
+  <script defer src="audio.js"></script>
+  <script defer src="garden.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <div>
+        <p class="kicker">A living loop · 108 BPM</p>
+        <h1>Pulse Garden</h1>
+        <button id="play">Play loop</button>
+        <output id="position" aria-live="off">01 / 16</output>
+      </div>
+      <svg viewBox="-120 -120 240 240" aria-hidden="true">
+        <circle r="116" fill="none" stroke="#c7efbd" stroke-opacity=".2"/>
+        <g id="flower"></g>
+        <circle r="14" fill="#fff9d2"/>
+      </svg>
+    </header>
+    <p>Stop playback to edit. Select a seed to change its pitch or rest. Lock a bar to keep its notes.</p>
+    <fieldset id="fields">
+      <legend>Two bars of eight steps</legend>
+      <div class="bars">
+        <label><input type="checkbox" id="first"> Lock bar 1</label>
+        <label><input type="checkbox" id="second"> Lock bar 2</label>
+      </div>
+      <div id="tracks"></div>
+      <details>
+        <summary>Add a recording or export a stem</summary>
+        <p>Use a short PCM WAV you have the right to use. Your recording stays in this tab and plays once per loop, trimmed to fit. Reload to reset all edits.</p>
+        <label>Local recording <input id="clip" type="file" accept=".wav"></label>
+        <button id="clear" disabled>Remove recording</button>
+        <div class="row">
+          <label>Export
+            <select id="stem">
+              <option value="mix">Mix</option>
+              <option value="roots">Roots</option>
+              <option value="petals">Petals</option>
+              <option value="clip">Recording</option>
+            </select>
+          </label>
+          <button id="export">Save WAV</button>
+        </div>
+        <p>For downloads, run the source in a local browser outside the embedded player.</p>
+      </details>
+    </fieldset>
+    <p role="status" id="status"></p>
+    <footer>Original score and synthesized sounds by Ayrport · Apache-2.0<br>Credit any recording you add separately.</footer>
+  </main>
+</body>
+</html>

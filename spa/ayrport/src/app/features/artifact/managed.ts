@@ -8,6 +8,23 @@ import {
 } from './project';
 
 export const examples = [
+  {
+    id: 'paper-lighthouse',
+    title: 'Paper Lighthouse',
+    detail: 'Story · Illustrated chapters and branching paths',
+  },
+  { id: 'tide-lines', title: 'Tide Lines', detail: 'Poem · Typography and reading cues' },
+  {
+    id: 'coast-gallery',
+    title: 'Coast Gallery',
+    detail: 'Images · A collection of layered illustrations',
+  },
+  { id: 'orbit-studio', title: 'Orbit Studio', detail: 'Animation · A scene in motion' },
+  {
+    id: 'pulse-garden',
+    title: 'Pulse Garden',
+    detail: 'Music · An editable score with a visualizer',
+  },
   { id: 'tidal-light', title: 'Tidal light', detail: 'Web · TypeScript with lazy loading' },
   { id: 'blank-2d', title: 'Blank 2D', detail: 'Godot · A canvas for a new scene' },
   { id: 'blank-3d', title: 'Blank 3D', detail: 'Godot · A first 3D space' },

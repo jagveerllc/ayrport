@@ -19,6 +19,8 @@ import {
   projectHashes,
 } from './project';
 import { attachOutput, examples } from './managed';
+import { catalog } from './catalog.lock';
+import { sha256 } from '@/shared/utils/sha256';
 import { blankProject } from './starter';
 
 type Change = { project: ArtifactProject; attachments?: Map<string, Blob> };
@@ -134,9 +136,15 @@ export class ProjectSession {
   }
   async example(id: string) {
     if (!examples.some((item) => item.id === id)) return;
-    const project = await firstValueFrom(
-      this.http.get<unknown>('/examples/managed/' + id + '.json', inlineErrors())
+    const bytes = await firstValueFrom(
+      this.http.get('/examples/managed/' + id + '.json', {
+        ...inlineErrors(),
+        responseType: 'blob',
+      })
     );
+    if ((await sha256(bytes)) !== catalog[id])
+      throw new Error('Reload Studio to get the latest example.');
+    const project: unknown = JSON.parse(await bytes.text());
     if (!isProject(project) || project.starter !== id + '@1')
       throw new Error('Check the example and try again.');
     this.check();

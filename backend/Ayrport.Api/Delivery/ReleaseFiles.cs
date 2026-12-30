@@ -3,7 +3,6 @@ using Ayrport.Api.Startup;
 using Ayrport.Api.Storage;
 using Ayrport.Application.Delivery;
 using MediatR;
-using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Extensions.Options;
 using StringWithQualityHeaderValue = Microsoft.Net.Http.Headers.StringWithQualityHeaderValue;
 
@@ -17,8 +16,6 @@ namespace Ayrport.Api.Delivery;
 public sealed class ReleaseFiles(GameDeliverySettings delivery, IMediator mediator, SubjectRateLimits limits,
     IServiceProvider services, IOptions<StorageOptions> storageOptions)
 {
-    private static readonly FileExtensionContentTypeProvider ContentTypes = new();
-
     private bool InBucket => storageOptions.Value.Mode == StorageMode.Gcs;
 
     public async Task<IResult> SendAsync(string? filePath, HttpContext http, CancellationToken ct)
@@ -92,7 +89,7 @@ public sealed class ReleaseFiles(GameDeliverySettings delivery, IMediator mediat
         var bytes = file.BrotliBytes!.Value;
         response.Headers.ETag = $"\"{file.Sha256}-{ReleaseEncodings.Brotli}\"";
         response.Headers.ContentEncoding = ReleaseEncodings.Brotli;
-        response.ContentType = ContentType(file.Path);
+        response.ContentType = ArtifactMime.For(file.Path);
         response.ContentLength = bytes;
         if (HttpMethods.IsHead(http.Request.Method)) return (null, false);
         if (await mediator.Send(new ReserveDeliveryCommand(file, bytes), ct) is not DownloadRoom.Counted and var room)
@@ -139,7 +136,7 @@ public sealed class ReleaseFiles(GameDeliverySettings delivery, IMediator mediat
         if (!head && await mediator.Send(new ReserveDeliveryCommand(file, bytes), ct) is not DownloadRoom.Counted and var room)
             return (ApiProblems.NoRoom(room, file.Subject), false);
         response.StatusCode = range is null ? StatusCodes.Status200OK : StatusCodes.Status206PartialContent;
-        response.ContentType = ContentType(file.Path);
+        response.ContentType = ArtifactMime.For(file.Path);
         response.ContentLength = bytes;
         if (range is not null)
             response.Headers.ContentRange = $"bytes {range.Value.Start}-{range.Value.End}/{file.Bytes}";
@@ -157,10 +154,6 @@ public sealed class ReleaseFiles(GameDeliverySettings delivery, IMediator mediat
                 range?.Start ?? 0, bytes, ct);
         return (null, range is null);
     }
-
-    private static string ContentType(string path) =>
-        !path.EndsWith(".pck", StringComparison.OrdinalIgnoreCase) && ContentTypes.TryGetContentType(path, out var type)
-            ? type : "application/octet-stream";
 
     private static bool CanShare(HttpRequest request, GameFileGrant file, SharedLibraryOptions pin) =>
         HttpMethods.IsGet(request.Method) && !request.Headers.ContainsKey("Range") &&

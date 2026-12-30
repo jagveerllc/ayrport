@@ -238,7 +238,39 @@
               }
               <span class="text-xs text-fg-3">{{ asset.bytes.toLocaleString() }} bytes</span>
               <code class="max-w-full select-all text-xs wrap-anywhere">{{ asset.snippet }}</code>
-              @if (hasPage()) {
+              @if (hasPage() && asset.kind === 'video') {
+                <div class="grid gap-2">
+                  <label
+                    >Captions
+                    <select #cues class="input w-full">
+                      <option value="">No captions</option>
+                      @for (item of captions(); track item.path) {
+                        <option [value]="item.path">{{ item.path }}</option>
+                      }
+                    </select>
+                  </label>
+                  <label
+                    >Poster
+                    <select #poster class="input w-full">
+                      <option value="">First frame</option>
+                      @for (item of posters(); track item.path) {
+                        <option [value]="item.path">{{ item.path }}</option>
+                      }
+                    </select>
+                  </label>
+                  <span class="text-xs"
+                    >Add .vtt files and images to the project to use them here.</span
+                  >
+                  <button
+                    type="button"
+                    class="btn btn-secondary btn-sm"
+                    [disabled]="locked()"
+                    (click)="insertVideo(file.path, cues.value, poster.value)"
+                  >
+                    Insert into index.html
+                  </button>
+                </div>
+              } @else if (hasPage()) {
                 <button
                   type="button"
                   class="btn btn-secondary btn-sm"

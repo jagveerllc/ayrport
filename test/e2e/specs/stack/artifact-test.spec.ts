@@ -11,6 +11,7 @@ test('test an exact private revision, revoke it, then create an inactive version
   const workspace = await publishingWorkspace(publisher);
   const games = `/workspaces/${workspace}/games`;
   const files = [
+    { path: 'cues.vtt', text: 'WEBVTT\n\n00:00.000 --> 00:03.000\nWaves' },
     { path: 'index.html', text: '<main>Opening</main><script src="scene.js"></script>' },
     { path: 'scene.js', text: 'document.querySelector("main").textContent="Sea light";' },
     { path: 'ayrport-game.json', text: '{"schemaVersion":3,"runtime":"web","entrypoint":"index.html"}' },
@@ -52,6 +53,11 @@ test('test an exact private revision, revoke it, then create an inactive version
       frame.locator('main').evaluate(async (_, path) => (await fetch(path)).status, path);
     expect(await status('/api/config')).toBe(404);
     expect(await status('/scene.js')).toBe(200);
+    for (const method of ['GET', 'HEAD']) {
+      const type = await frame.locator('main').evaluate(async (_, method) =>
+        (await fetch('/cues.vtt', { method })).headers.get('Content-Type'), method);
+      expect(type).toMatch(/^text\/vtt/);
+    }
     expect(
       await frame.locator('main').evaluate(async () => {
         const range = await fetch('/scene.js', { headers: { Range: 'bytes=0-7' } });

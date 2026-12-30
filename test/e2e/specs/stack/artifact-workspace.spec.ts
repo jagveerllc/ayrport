@@ -39,5 +39,12 @@ test('create, edit, reload, preview, save a version and restore a private projec
   await button('Restore source').click();
   await button('Replace draft').click();
   await expect(code).toHaveValue(/Keep the light on/);
+  await button('Examples').click();
+  await page.getByRole('button', {name: /Paper Lighthouse/}).click();
+  await button('Replace draft').click();
+  await expect(code).toHaveValue(/The Paper Lighthouse/);
+  await button('Test').click();
+  await expect(frame.getByRole('heading', { name: 'The Paper Lighthouse' })).toBeVisible({timeout: 30000});
+  await expect(frame.getByLabel('Chapter')).toBeVisible();
   await context.close();
 });

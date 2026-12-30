@@ -27,6 +27,24 @@ class Artifacts(unittest.TestCase):
         artifact["build"](source, package, label)
         return zipfile.ZipFile(package)
 
+    def test_caption_and_poster_inputs(self):
+        for line in ["hello --> world", "00:03.000 --> 00:02.000", "00:61.000 --> 01:30.000"]:
+            self.assertFalse(artifact["has_cue"]("WEBVTT\n\n" + line + "\nHello"))
+        self.assertTrue(artifact["has_cue"]("WEBVTT Demo\n\n1\n00:03.125 --> 00:04.000\nA chime"))
+        clip = self.root / "clip.webm"
+        clip.write_bytes(b"video")
+        file = self.root / "test.vtt"
+        file.write_text("WEBVTT\n\nnot a cue")
+        with self.assertRaises(Refused):
+            artifact["build"](clip, io.BytesIO(), captions=file)
+        with self.assertRaises(Refused):
+            artifact["build"](clip, io.BytesIO(), poster=file)
+        with self.assertRaises(Refused):
+            artifact["build"](self.root / "clip.webm", io.BytesIO(), poster=clip)
+        file.write_text("WEBVTT\n\n00:00.000 --> 00:03.000\nA chime")
+        with self.assertRaises(Refused):
+            artifact["build"](file, io.BytesIO(), captions=file)
+
     def test_commands_and_reproducibility(self):
         def cli(*args):
             return subprocess.run([sys.executable, "-I", CLI, *args], cwd=self.root,

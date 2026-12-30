@@ -2,7 +2,7 @@
 *
 !backend/
 !spa/ayrport/
-!examples/artifacts/the-last-ferry/
+!examples/artifacts/
 !examples/godot-starters/
 !examples/web-starters/
 **/.godot/

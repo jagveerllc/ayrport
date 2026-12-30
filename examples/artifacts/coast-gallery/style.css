@@ -1,0 +1,19 @@
+* { box-sizing: border-box; }
+body { margin: 0; background: #fff6e3; color: #17273a; font: 16px/1.35 system-ui, sans-serif; }
+main { width: min(94%, max(28rem, 102vh), 60rem); margin: 2vh auto; }
+header, nav, #strip, figcaption { display: flex; align-items: center; }
+header { justify-content: space-between; border-bottom: 1px solid; padding: 0 0 .5rem; }
+header, #number { text-transform: uppercase; letter-spacing: .16em; font: bold .78rem monospace; }
+h1, h2 { font-family: Georgia, serif; font-weight: normal; line-height: 1; margin: 0; }
+h1 { font-size: clamp(2.4rem, 7vh, 5rem); margin: .15em 0 .23em; letter-spacing: -.05em; }
+figure, p { margin: 0; }
+img { display: block; width: 100%; height: auto; }
+figcaption { gap: 1rem; margin: 1rem 0; align-items: baseline; }
+#number { white-space: nowrap; color: #863425; }
+h2 { font-size: 1.6rem; margin-bottom: .25rem; }
+nav { justify-content: space-between; border-top: 1px solid; padding-top: .75rem; }
+#strip { gap: 4px; }
+button { border: 0; color: inherit; background: none; font-size: 1.5rem; cursor: pointer; min-height: 44px; min-width: 44px; padding: 3px; }
+#strip button { width: clamp(44px, 15vw, 90px); }
+button[aria-current=true] { background-color: #17273a; }
+button:hover, button:focus-visible { outline: solid 3px #ac3b23; outline-offset: 1px; }
