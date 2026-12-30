@@ -52,6 +52,11 @@ interface Replacement {
   project: GameProject;
   release: string | null;
 }
+interface GameBuild {
+  generation: number;
+  snapshot: DraftSnapshot;
+  mode: Mode;
+}
 
 @Component({
   selector: 'app-design',
@@ -77,7 +82,7 @@ export class DesignPage implements OnInit {
   private readonly author = this.auth.userId();
   private readonly destroyed = inject(DestroyRef);
   private readonly workspaces = inject(WorkspaceService);
-  private readonly workspace = this.workspaces.current();
+  protected readonly workspace = this.workspaces.current();
   private readonly route = inject(ActivatedRoute).snapshot;
   private readonly id = this.route.paramMap.get('gameId') ?? '';
   protected readonly base = `/api/workspaces/${encodeURIComponent(this.workspace?.id ?? '')}/games/${encodeURIComponent(this.id)}`;
@@ -111,8 +116,9 @@ export class DesignPage implements OnInit {
   );
   private release: string | null = null;
   private writing = false;
-  private pending = '';
-  private readonly builds = new WeakMap<File, { snapshot: DraftSnapshot; mode: Mode }>();
+  private generation = 0;
+  private pending: { id: string; build: GameBuild } | null = null;
+  private readonly builds = new WeakMap<File, GameBuild>();
   protected readonly draft = new DraftAutosave(
     () => this.base,
     () => {
@@ -132,6 +138,10 @@ export class DesignPage implements OnInit {
 
   constructor() {
     trackUnsavedChanges(() => this.draft.unsaved());
+    // Resolving a conflict can already account for a build that's still being polled.
+    effect(() => {
+      if (this.draft.state() === 'conflict') this.generation++;
+    });
     effect(() => {
       if (!this.active()) {
         this.revoked.set(true);
@@ -158,6 +168,8 @@ export class DesignPage implements OnInit {
   }
 
   private clear() {
+    this.generation++;
+    this.pending = null;
     this.choosing.set(false);
     this.review.set('untested');
     this.playing.set(null);
@@ -197,13 +209,15 @@ export class DesignPage implements OnInit {
     this.error.set('');
     this.notice.set('');
     try {
-      const [game, draft, releases] = await Promise.all([
+      const [game, draft] = await Promise.all([
         firstValueFrom(this.http.get<StudioGame>(this.base, inlineErrors())),
         this.draft.open(),
-        this.versions(),
       ]);
       if (!this.active()) return;
       if (game.kind !== 'game') throw new Error('Design is available for games only.');
+      // Read the counter before listing versions so a concurrent release fails the next draft write.
+      const releases = await this.versions();
+      if (!this.active()) return;
       this.game.set(game);
       this.releases.set(releases);
       this.preview.set(releases[0]?.id ?? '');
@@ -404,27 +418,28 @@ export class DesignPage implements OnInit {
       throw new Error('Check the project before saving a version.');
     this.writing = true;
     this.choosing.set(false);
+    const generation = this.generation;
     const mode = this.mode();
     const snapshot = await this.draft.flushAndSnapshot();
-    if (!snapshot || !this.active())
+    if (!snapshot || !this.active() || generation !== this.generation)
       throw new Error('Save or reconcile the draft before building.');
     if (mode !== this.mode()) throw new Error('Gamelet settings changed. Start the build again.');
     const file = await this.zip(this.project()!, mode);
-    this.builds.set(file, { snapshot, mode });
+    this.builds.set(file, { generation, snapshot, mode });
     return file;
   };
 
   protected readonly conditions = (file: File) => {
-    const { snapshot, mode } = this.builds.get(file) ?? {};
+    const build = this.builds.get(file);
     if (
-      !snapshot ||
-      !mode ||
-      mode !== this.mode() ||
+      build?.generation !== this.generation ||
+      build.mode !== this.mode() ||
       !this.active() ||
       !this.publishing() ||
-      !this.draft.isCurrent(snapshot)
+      !this.draft.isCurrent(build.snapshot)
     )
       throw new Error('The draft changed while building. Check it and try again.');
+    const { mode, snapshot } = build;
     return {
       'Ayrport-Project-Mode': mode,
       'If-Ayrport-Draft-Revision': snapshot.revision,
@@ -433,23 +448,47 @@ export class DesignPage implements OnInit {
   };
 
   protected accepted({ id, file }: { id: string; file: File }) {
-    if (this.builds.has(file)) this.pending = id;
+    const build = this.builds.get(file);
+    this.pending = build ? { id, build } : null;
+  }
+
+  protected conflict(file: File) {
+    const build = this.builds.get(file);
+    if (
+      build?.generation === this.generation &&
+      this.active() &&
+      this.draft.isCurrent(build.snapshot)
+    )
+      this.draft.state.set('conflict');
   }
 
   protected async built(upload: GameUpload) {
     if (!upload.releaseId || !this.active()) return;
-    this.preview.set(upload.releaseId);
-    if (this.pending === upload.id) {
-      this.pending = '';
+    const generation = this.generation;
+    const build = this.pending?.id === upload.id ? this.pending.build : null;
+    if (build) this.pending = null;
+    // Keep later edits on this build, but leave a replacement project's base untouched.
+    if (
+      build?.generation === generation &&
+      build.snapshot.releaseId === this.release &&
+      this.writing &&
+      this.draft.state() !== 'conflict'
+    ) {
+      this.preview.set(upload.releaseId);
       this.draft.acceptOwnRelease();
       this.release = upload.releaseId;
-      if (this.writing) await this.draft.flush();
+      await this.draft.flush();
+      if (generation !== this.generation || !this.active()) return;
+      if (this.draft.state() === 'conflict') this.release = build.snapshot.releaseId;
     }
     try {
       const versions = await this.versions();
-      if (this.active()) this.releases.set(versions);
+      if (this.active() && generation === this.generation) {
+        this.releases.set(versions);
+        if (!this.preview()) this.preview.set(upload.releaseId);
+      }
     } catch (error) {
-      this.error.set(this.describe(error));
+      if (this.active() && generation === this.generation) this.error.set(this.describe(error));
     }
   }
 

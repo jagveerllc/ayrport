@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { HttpClient } from '@angular/common/http';
-import { HttpTestingController } from '@angular/common/http/testing';
+import { HttpTestingController, type TestRequest } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
@@ -21,6 +21,9 @@ import type { GameProject } from './project';
 const base = '/api/workspaces/ws_1/games/g-1';
 const game = { id: 'g-1', kind: 'game', title: 'My game', activeReleaseId: 'other' };
 const release = { id: 'r-1', createdAt: '2026-02-02T10:00:00Z', version: '1' };
+const uploadId = '0f0e0d0c-0b0a-4909-8807-060504030201';
+const built = { ...release, id: 'r-2', version: '2' };
+const ready = { id: uploadId, status: 'Ready', releaseId: built.id };
 const saved = (content: GameProject) => ({
   content,
   revision: 'd-1',
@@ -58,14 +61,18 @@ async function render(
   const page = fixture.nativeElement as HTMLElement;
   const http = TestBed.inject(HttpTestingController);
   const tick = async () => {
-    await new Promise((done) => setTimeout(done));
+    if (vi.isFakeTimers()) await vi.advanceTimersByTimeAsync(0);
+    else await new Promise((done) => setTimeout(done));
     fixture.detectChanges();
   };
   fixture.detectChanges();
   http.expectOne(base).flush({ ...game, ...options });
+  // An older list must never be paired with the counter returned by a slower draft read.
+  http.expectNone(base + '/releases');
   http.expectOne(base + '/draft').flush(content ? { ...saved(content), files } : null, {
     headers: { 'X-Ayrport-Release-Revision': '3' },
   });
+  await tick();
   http.expectOne(base + '/releases').flush(versions);
   await tick();
   const find = <T extends HTMLElement>(selector: string) => page.querySelector<T>(selector)!;
@@ -81,21 +88,81 @@ async function render(
     cell(x, y).click();
     fixture.detectChanges();
   };
-  const save = async () => {
+  const save = async (counter = '3') => {
     click('Save draft');
     await tick();
     const request = http.expectOne({ method: 'PUT', url: base + '/draft' });
-    expect(request.request.headers.get('If-Ayrport-Release-Revision')).toBe('3');
+    expect(request.request.headers.get('If-Ayrport-Release-Revision')).toBe(counter);
     const body = request.request.body;
     request.flush({ revision: 'd-2' });
     await tick();
     return body;
   };
-  return { page, fixture, http, tick, find, button, click, cell, paint, save };
+  const upload = async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+      const path = String(url);
+      if (!/^\/(studio-kit\/v1|sdk)\/[a-zA-Z0-9.-]+$/.test(path)) throw new Error(path);
+      return new Response(readFileSync('public' + path, 'utf8'));
+    });
+    click('Save version');
+    return vi.waitFor(() => http.expectOne({ method: 'POST', url: base + '/uploads' }), {
+      timeout: 3000,
+    });
+  };
+  const processing = async (post?: TestRequest) => {
+    const request = post ?? (await upload());
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    request.flush({ id: uploadId, status: 'Processing' });
+    await tick();
+  };
+  const poll = async () => {
+    await vi.advanceTimersByTimeAsync(2000);
+    return http.expectOne(base + '/uploads/' + uploadId);
+  };
+  const reconcile = async () => {
+    expect(button('Save draft').disabled).toBe(true);
+    click('Compare changes');
+    http
+      .expectOne(base + '/draft')
+      .flush(
+        { ...saved(downhill()), revision: 'theirs', releaseRevision: '4', releaseId: built.id },
+        { headers: { 'X-Ayrport-Release-Revision': '4' } }
+      );
+    await tick();
+    http.expectOne(base + '/releases').flush([built, release]);
+    await tick();
+    const preview = find<HTMLAnchorElement>('[data-testid=compare-versions] a');
+    expect(preview.getAttribute('href')).toBe('/games/g-1/play?preview=true&release=r-2');
+    click('Replace shared draft with this page');
+    await tick();
+    const put = http.expectOne({ method: 'PUT', url: base + '/draft' });
+    expect(put.request.headers.get('If-Ayrport-Release-Revision')).toBe('4');
+    expect(put.request.body.revision).toBe('theirs');
+    put.flush({ revision: 'mine' });
+    await tick();
+    return put.request.body.content;
+  };
+  return {
+    page,
+    fixture,
+    http,
+    tick,
+    find,
+    button,
+    click,
+    cell,
+    paint,
+    save,
+    upload,
+    processing,
+    poll,
+    reconcile,
+  };
 }
 
 describe('Game design', () => {
   afterEach(() => {
+    vi.useRealTimers();
     TestBed.inject(HttpTestingController).verify();
     sessionStorage.clear();
     vi.restoreAllMocks();
@@ -345,7 +412,7 @@ describe('Game design', () => {
   it.each(['free', 'full', 'standalone'])(
     'binds the %s ZIP to the exact draft and release counter',
     async (mode) => {
-      const { click, http, find, fixture } = await render(starter(), [], [], {
+      const { click, http, find, fixture, upload, tick, button } = await render(starter(), [], [], {
         paid: mode !== 'free',
       });
       if (mode === 'standalone') {
@@ -357,23 +424,127 @@ describe('Game design', () => {
         find<HTMLInputElement>('app-gamelet-editor input[type=checkbox]').click();
         fixture.detectChanges();
       }
-      vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
-        const path = String(url);
-        if (!/^\/(studio-kit\/v1|sdk)\/[a-zA-Z0-9.-]+$/.test(path)) throw new Error(path);
-        return new Response(readFileSync('public' + path, 'utf8'));
-      });
-      click('Save version');
-      const post = await vi.waitFor(
-        () => http.expectOne({ method: 'POST', url: base + '/uploads' }),
-        { timeout: 3000 }
-      );
+      const post = await upload();
       expect(post.request.headers.get('Ayrport-Project-Mode')).toBe(mode);
       expect(post.request.headers.get('If-Ayrport-Draft-Revision')).toBe('d-1');
       expect(post.request.headers.get('If-Ayrport-Release-Revision')).toBe('3');
       expect(post.request.body.type).toBe('application/zip');
-      post.flush(null, { status: 409, statusText: 'Conflict' });
+      post.flush({ code: 'upload-in-progress' }, { status: 409, statusText: 'Conflict' });
+      await tick();
+      expect(button('Compare changes')).toBeUndefined();
+      expect(button('Save version').disabled).toBe(false);
     }
   );
+
+  it('pauses stale uploads and lets the editor compare before saving against the reviewed version', async () => {
+    const { upload, tick, button, reconcile } = await render(starter(), [release]);
+    const post = await upload();
+    post.flush({ code: 'draft-conflict' }, { status: 409, statusText: 'Conflict' });
+    await tick();
+    expect(button('Save version').disabled).toBe(true);
+    expect(await reconcile()).toEqual(starter());
+    expect(button('Save version').disabled).toBe(false);
+  });
+
+  it('does not count a release already seen while resolving a draft conflict', async () => {
+    const { processing, poll, http, tick, click, save, reconcile } = await render(starter(), [
+      release,
+    ]);
+    await processing();
+    const check = await poll();
+    click('Duplicate');
+    click('Save draft');
+    await tick();
+    http
+      .expectOne({ method: 'PUT', url: base + '/draft' })
+      .flush({ code: 'draft-conflict' }, { status: 409, statusText: 'Conflict' });
+    await tick();
+    expect((await reconcile()).levels).toHaveLength(starter().levels.length + 1);
+    check.flush(ready);
+    await tick();
+    http.expectNone(base + '/draft');
+    http.expectOne(base + '/releases').flush([built, release]);
+    click('Duplicate');
+    expect(await save('4')).toMatchObject({ releaseId: null, revision: 'mine' });
+  });
+
+  it('keeps edits in the same project when its build finishes', async () => {
+    const { processing, poll, click, tick, http } = await render(starter());
+    await processing();
+    const check = await poll();
+    click('Duplicate');
+    check.flush(ready);
+    await tick();
+    const put = http.expectOne({ method: 'PUT', url: base + '/draft' });
+    expect(put.request.headers.get('If-Ayrport-Release-Revision')).toBe('4');
+    expect(put.request.body.releaseId).toBe(built.id);
+    expect(put.request.body.content.levels).toHaveLength(starter().levels.length + 1);
+    put.flush({ revision: 'd-2' });
+    await tick();
+    http.expectOne(base + '/releases').flush([built]);
+  });
+
+  it.each(['version', 'import'])(
+    'keeps the original base of a replacement from %s when the earlier build finishes',
+    async (from) => {
+      const { upload, processing, poll, click, tick, http, save, find } = await render(starter(), [
+        release,
+      ]);
+      const post = await upload();
+      if (from === 'version') {
+        await processing(post);
+        click('Reopen private source');
+        http.expectOne(base + '/releases/r-1/source').flush({ content: downhill(), files: [] });
+      } else {
+        const field = find<HTMLInputElement>('input[type=file]');
+        const file = new File([JSON.stringify(downhill())], 'import.json');
+        Object.defineProperty(field, 'files', { value: [file] });
+        field.dispatchEvent(new Event('change'));
+      }
+      await tick();
+      click('Replace shared draft');
+      expect(await save()).toMatchObject({
+        releaseId: from === 'version' ? release.id : null,
+        content: downhill(),
+      });
+      // A replacement can happen before the upload is even acknowledged.
+      if (from === 'import') await processing(post);
+      (await poll()).flush(ready);
+      await tick();
+      http.expectNone(base + '/draft');
+      http.expectOne(base + '/releases').flush([built, release]);
+    }
+  );
+
+  it('does not count a resumed build again after reopening with its new release counter', async () => {
+    const { processing, poll, click, tick, http, save } = await render(starter(), [release]);
+    await processing();
+    click('Discard the draft');
+    click('Discard it');
+    await tick();
+    http.expectOne({ method: 'DELETE', url: base + '/draft?revision=d-1' }).flush(null);
+    await tick();
+    http.expectOne(base).flush(game);
+    http.expectOne(base + '/draft').flush(
+      {
+        ...saved(starter()),
+        files: [],
+        revision: 'reopened',
+        releaseId: release.id,
+        releaseRevision: '4',
+      },
+      { headers: { 'X-Ayrport-Release-Revision': '4' } }
+    );
+    await tick();
+    http.expectOne(base + '/releases').flush([built, release]);
+    await tick();
+    (await poll()).flush(ready);
+    await tick();
+    http.expectNone(base + '/draft');
+    http.expectOne(base + '/releases').flush([built, release]);
+    click('Duplicate');
+    expect(await save('4')).toMatchObject({ releaseId: release.id, revision: 'reopened' });
+  });
 
   it('retains existing draft attachments on edit without moving the bytes', async () => {
     const hashes = ['a'.repeat(64), 'b'.repeat(64)];

@@ -17,7 +17,7 @@ import { Router } from '@angular/router';
 import { AuthService } from '@jagveerllc/platform/auth';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter, firstValueFrom, tap } from 'rxjs';
-import { UPLOAD_HTTP, errorMessage, inlineErrors } from '@jagveerllc/platform/http';
+import { UPLOAD_HTTP, errorMessage, inlineErrors, problemCode } from '@jagveerllc/platform/http';
 import { Instance } from '@/core/instance';
 import { formatSize } from '@/shared/utils/format-size';
 import { poll } from '@/shared/utils/poll';
@@ -199,6 +199,8 @@ export class StudioBuildUploadComponent implements OnInit, OnDestroy {
   readonly validated = output<GameUpload>();
   /** Bind each generated ZIP to its own upload, including when another upload is resumed. */
   readonly accepted = output<{ id: string; file: File }>();
+  /** The server rejected the draft conditions attached to this ZIP. */
+  readonly draftConflict = output<File>();
 
   private readonly http = inject(HttpClient);
   private readonly uploads = inject(UPLOAD_HTTP);
@@ -274,8 +276,9 @@ export class StudioBuildUploadComponent implements OnInit, OnDestroy {
     this.uploadProgress.set(0);
     this.error.set('');
     this.upload.set(null);
+    let file: File | null = null;
     try {
-      const file = make ? await make() : this.selectedFile();
+      file = make ? await make() : this.selectedFile();
       if (!file || this.destroyed) return;
       const response = await firstValueFrom(
         this.uploads
@@ -299,7 +302,7 @@ export class StudioBuildUploadComponent implements OnInit, OnDestroy {
       if (this.destroyed) return;
       const upload = response.body;
       if (!upload) throw new Error('Empty upload response');
-      if (file) this.accepted.emit({ id: upload.id, file });
+      this.accepted.emit({ id: upload.id, file });
       this.uploadProgress.set(100);
       this.upload.set(upload);
       this.selectedFile.set(null);
@@ -315,7 +318,10 @@ export class StudioBuildUploadComponent implements OnInit, OnDestroy {
       }
       await this.follow(upload.id);
     } catch (error) {
-      if (!this.destroyed) this.error.set(errorMessage(error));
+      if (this.destroyed) return;
+      if (file && make && this.conditions() && problemCode(error) === 'draft-conflict')
+        this.draftConflict.emit(file);
+      this.error.set(errorMessage(error));
     } finally {
       this.uploading.set(false);
     }

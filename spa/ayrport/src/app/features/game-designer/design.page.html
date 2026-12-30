@@ -47,6 +47,8 @@
   } @else if (project(); as data) {
     <app-draft-note
       class="mt-3 block"
+      [game]="connected && publishing() ? game() : null"
+      [workspaceSlug]="workspace?.slug ?? ''"
       [draft]="draft"
       [written]="draft.state() !== 'none'"
       [saved]="!!releases().length"
@@ -233,6 +235,7 @@
         [base]="base"
         [resumeKey]="resumeKey"
         [canPublish]="publishing() && !issues().length && draft.state() !== 'conflict'"
+        (draftConflict)="conflict($event)"
         (accepted)="accepted($event)"
         (validated)="built($event)"
       />
