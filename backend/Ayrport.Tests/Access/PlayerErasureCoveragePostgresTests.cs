@@ -44,6 +44,9 @@ public sealed class PlayerErasureCoveragePostgresTests
     /// <summary>Columns that keep a person's subject on purpose (never a name or an address), and why.</summary>
     private static readonly Dictionary<string, string> Kept = new(StringComparer.Ordinal)
     {
+        ["RemixGrants.Grantor"] = "the workspace owner's private rights attestation until withdrawal or erasure",
+        ["RemixCopies.Grantor"] = "private license evidence retained with the recipient title to substantiate rights",
+        ["RemixCopies.Recipient"] = "the private record of who accepted terms on behalf of the workspace",
         ["DeletedAccounts.Subject"] =
             "a deleted account's subject stays, so a token issued before the deletion is refused (403 account-deleted)",
         ["GameUploads.CreatedBySubject"] =
@@ -70,7 +73,7 @@ public sealed class PlayerErasureCoveragePostgresTests
     private static bool CanNameAPerson(string property) =>
         property.Contains("Subject", StringComparison.Ordinal) ||
         property.Contains("Email", StringComparison.Ordinal) || property.EndsWith("Name", StringComparison.Ordinal) ||
-        property is "Creator" or "Owner" or "PlayerId";
+        property is "Creator" or "Owner" or "PlayerId" or "Grantor" or "Recipient";
 
     [Fact]
     public void Every_column_that_can_name_a_person_is_erased_or_kept_for_a_reason()

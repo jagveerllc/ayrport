@@ -451,6 +451,13 @@
             }
           }
         },
+        "remixes": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "type": "boolean" }
+          }
+        },
         "projects": {
           "type": "object",
           "additionalProperties": false,

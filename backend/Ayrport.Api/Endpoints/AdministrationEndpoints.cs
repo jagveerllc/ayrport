@@ -207,7 +207,7 @@ internal static class AdministrationEndpoints
         {
             new
             {
-                Id = "titles", Label = "Titles", Description = "Select public, general-audience titles to feature. For retired creator titles, copy the payment search into Accounts to check for purchases.",
+                Id = "titles", Label = "Titles", Description = "Select public, general-audience titles to feature. For retired creator titles, copy the payment search into Accounts to check for purchases. In Remixes, search by source or copy ID to review related titles individually.",
                 Columns = new[]
                 {
                     new { Key = "title", Label = "Title or payment search" }, new { Key = "maker", Label = "Creator" },
@@ -221,7 +221,8 @@ internal static class AdministrationEndpoints
                 Views = new[]
                 {
                     new { Id = "featured", Label = "Featured" }, new { Id = "available", Label = "Not featured" },
-                    new { Id = "retired", Label = "Retired creator titles" }
+                    new { Id = "retired", Label = "Retired creator titles" },
+                    new { Id = "remixes", Label = "Remixes" }
                 }
             }
         };

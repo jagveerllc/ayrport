@@ -22,6 +22,20 @@ public sealed class TitleSelections(AyrportDbContext db) : ITitleSelections
         return await Project(rows.OrderBy(g => g.Id).Take(take)).ToListAsync(ct);
     }
 
+    public async Task<IReadOnlyList<RelatedTitle>> RelatedAsync(Guid title, Guid? after, int take, CancellationToken ct)
+    {
+        var source = await db.RemixCopies.Where(c => c.GameId == title).Select(c => (Guid?)c.SourceGameId)
+            .SingleOrDefaultAsync(ct) ?? title;
+        var copies = db.RemixCopies.Where(c => c.SourceGameId == source);
+        if (after is { } cursor) copies = copies.Where(c => c.GameId.CompareTo(cursor) > 0);
+        return await (from copy in copies
+                      join game in db.Games on copy.GameId equals game.Id
+                      where game.RetiredAt == null
+                      orderby copy.GameId
+                      select new RelatedTitle(copy.GameId, source, copy.ReleaseId, copy.Credit, game.HiddenAt != null))
+            .Take(take).ToListAsync(ct);
+    }
+
     public async Task<IReadOnlyList<RetiredTitle>> RetiredAsync(string product, Guid? title, RetiredTitle? after,
         int take, CancellationToken ct)
     {

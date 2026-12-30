@@ -9,7 +9,15 @@ using Npgsql;
 
 namespace Ayrport.Infrastructure.Database;
 
-public sealed class GameDraftStore(AyrportDbContext db, CatalogOptions catalog) : IGameDraftStore
+/// <summary>Called only inside title creation after acquiring the destination workspace quota lock.</summary>
+public interface IRemixAdmission
+{
+    Task<ApprovedRemix?> AcceptAsync(GameDraft draft, RemixClaim claim, CancellationToken ct);
+}
+
+public sealed record ApprovedRemix(RemixCopy Lineage, string Content);
+
+public sealed class GameDraftStore(AyrportDbContext db, CatalogOptions catalog, IRemixAdmission? remixes = null) : IGameDraftStore
 {
     private static readonly ListOrder<StudioTitle> LastChanged =
         ListOrder<StudioTitle>.ByDescending(x => x.Game.UpdatedAt).ThenBy(x => x.Game.Id);
@@ -23,6 +31,7 @@ public sealed class GameDraftStore(AyrportDbContext db, CatalogOptions catalog) 
         CancellationToken cancellationToken = default)
     {
         GameRecord? added = null;
+        ApprovedRemix? copy = null;
         try
         {
             await using var transaction = await db.Database.BeginTransactionAsync(
@@ -44,6 +53,17 @@ public sealed class GameDraftStore(AyrportDbContext db, CatalogOptions catalog) 
                         .Where(x => x.Game.Id == prior.GameId).Select(Draft).SingleOrDefaultAsync(cancellationToken);
                     return existing is null ? new(DraftCreationDecision.NotFound)
                         : new(DraftCreationDecision.Created, Offered(existing));
+                }
+                if (receipt.Remix is { } claim)
+                {
+                    if (remixes == null) return new(DraftCreationDecision.NotFound);
+                    copy = await remixes.AcceptAsync(draft, claim, cancellationToken);
+                    if (copy == null) return new(DraftCreationDecision.NotFound);
+                    receipt = receipt with { Content = copy.Content };
+                    // Resolving the grant may have waited on withdrawal, repricing or a release change.
+                    access = await recheck();
+                    if (access.Decision != DraftCreationDecision.Created) return new(access.Decision);
+                    limit = access.Titles;
                 }
                 if (receipt.Content is { } text && !await RetainedStorage.FitsAsync(db, draft.WorkspaceId,
                         Encoding.UTF8.GetByteCount(text), access.StorageMb, cancellationToken))
@@ -76,6 +96,7 @@ public sealed class GameDraftStore(AyrportDbContext db, CatalogOptions catalog) 
                     GameId = draft.Id, Content = content, Bytes = Encoding.UTF8.GetByteCount(content),
                     Revision = Guid.NewGuid(), UpdatedAt = draft.CreatedAt, ReleaseRevision = 0
                 });
+            if (copy != null) db.RemixCopies.Add(copy.Lineage);
             await db.SaveChangesAsync(cancellationToken);
             if (receipt is not null)
                 await db.Database.ExecuteSqlAsync($"""
@@ -89,9 +110,12 @@ public sealed class GameDraftStore(AyrportDbContext db, CatalogOptions catalog) 
         {
             // Left in the context, it would be saved again with the next name that the caller tries, and refused with it.
             db.Entry(added!).State = EntityState.Detached;
+            if (copy != null) db.Entry(copy.Lineage).State = EntityState.Detached;
             if (receipt?.Content is not null)
                 foreach (var entry in db.ChangeTracker.Entries<WorkDraftRecord>().Where(x => x.Entity.GameId == draft.Id).ToList())
                     entry.State = EntityState.Detached;
+            if (error.InnerException is PostgresException { ConstraintName: "IX_RemixCopies_Recipient_RequestId" })
+                return new(DraftCreationDecision.CreateConflict);
             return new(DraftCreationDecision.SlugConflict);
         }
         catch (Exception error) when (error is PostgresException { SqlState: "40001" } ||

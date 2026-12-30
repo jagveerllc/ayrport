@@ -188,6 +188,10 @@ config:
       workspace: { requests: 0, costMicros: 0, concurrent: 0 }
       person: { requests: 0, costMicros: 0, concurrent: 0 }
 
+  # New community offers and copies. Accepted terms stay enforceable with this switch off.
+  remixes:
+    enabled: false
+
   # Native game designer and disposable testing on practice.<gameContent.rootDomain>.
   projects:
     enabled: false

@@ -296,6 +296,8 @@ public sealed class WorkspaceErasurePostgresTests
         ["ReleaseRevisions"] = "1",
         ["ProjectSources"] = "0",
         ["ProjectSourceFiles"] = "0",
+        ["RemixGrants"] = "0",
+        ["RemixCopies"] = "0",
         ["MediaJobs"] = "0",
         ["MediaCharges"] = "0",
         ["AudioAssetOrigins"] = "0",
@@ -367,6 +369,8 @@ public sealed class WorkspaceErasurePostgresTests
         ["ProjectSources"] = (db, _, game) => Count(db.ProjectSources.Where(s => s.GameId == game)),
         ["ProjectSourceFiles"] = (db, _, game) => Count(db.ProjectSourceFiles.Where(link =>
             db.WorkDraftFiles.Any(f => f.Id == link.FileId && f.GameId == game))),
+        ["RemixGrants"] = (db, workspace, _) => Count(db.RemixGrants.Where(g => g.WorkspaceId == workspace)),
+        ["RemixCopies"] = (db, workspace, _) => Count(db.RemixCopies.Where(c => c.WorkspaceId == workspace)),
         ["MediaJobs"] = (db, workspace, _) => Count(db.Set<MediaJob>().Where(j => j.WorkspaceId == workspace)),
         ["MediaCharges"] = (db, workspace, _) => Count(db.Set<MediaCharge>().Where(c => c.Workspace == MediaCharge.Hash(workspace))),
         ["AudioAssetOrigins"] = (db, _, game) => Count(db.Set<AudioAssetOrigin>().Where(o =>
@@ -588,6 +592,18 @@ public sealed class WorkspaceErasurePostgresTests
         db.JamEntries.Add(new JamEntryRecord { JamId = jam.Id, GameId = game, WorkspaceId = workspaceId, EnteredAt = Start });
         db.JamVotes.Add(new JamVoteRecord { JamId = jam.Id, GameId = game, Subject = Player, VotedAt = Start });
         db.WorkDrafts.Add(new WorkDraftRecord { GameId = game, Content = $$"""{"text":"{{words}}"}""", UpdatedAt = Start });
+        db.RemixGrants.Add(new RemixGrant
+        {
+            Id = Guid.NewGuid(), SourceGameId = game, ReleaseId = active, WorkspaceId = workspaceId,
+            Grantor = Owner, Kind = "game", Credit = words, Terms = words, TermsVersion = "v1",
+            Components = ["levels"], Digest = Hash(), CreatedAt = Start, WithdrawnAt = Start
+        });
+        db.RemixCopies.Add(new RemixCopy
+        {
+            GameId = game, WorkspaceId = workspaceId, GrantId = Guid.NewGuid(), RequestId = Guid.NewGuid(),
+            Recipient = Owner, Grantor = Friend, SourceGameId = Guid.NewGuid(), ReleaseId = Guid.NewGuid(),
+            Credit = words, Terms = words, TermsVersion = "v1", Components = ["levels"], Digest = Hash(), CreatedAt = Start
+        });
         var assetVersion = Guid.NewGuid();
         db.Set<MediaAssetOrigin>().Add(new MediaAssetOrigin { VersionId = assetVersion, MediaId = media });
         db.WorkspaceAssets.Add(new WorkspaceAsset

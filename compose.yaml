@@ -98,6 +98,7 @@ services:
     restart: unless-stopped
     environment:
       <<: *backend-environment
+      Remixes__Enabled: ${STUDIO_REMIXES_ENABLED:-false}
       StudioMedia__Enabled: ${STUDIO_MEDIA_ENABLED:-false}
       Projects__Enabled: ${STUDIO_PROJECTS_ENABLED:-false}
     volumes:

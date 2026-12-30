@@ -1,4 +1,5 @@
 using Ayrport.Api.Delivery;
+using Ayrport.Api.Remixes;
 using Ayrport.Api.Storage;
 using Ayrport.Application.Publishing;
 using Ayrport.Application.Works;
@@ -14,7 +15,8 @@ namespace Ayrport.Api.Startup;
 /// <param name="GameLibraries">Addresses of public files that most games start with, such as their engine.</param>
 /// <param name="ProjectsEnabled">Whether editors may work with private game projects.</param>
 /// <param name="StudioMediaEnabled">Whether the workspace has private media tools.</param>
-public sealed record WebSettings(CatalogKinds Catalog, bool StoryExcerpts, IReadOnlyList<string> GameLibraries, bool ProjectsEnabled, bool StudioMediaEnabled)
+/// <param name="RemixesEnabled">Allow new offers and copies. Existing credit survives disabling offers.</param>
+public sealed record WebSettings(CatalogKinds Catalog, bool StoryExcerpts, IReadOnlyList<string> GameLibraries, bool ProjectsEnabled, bool StudioMediaEnabled, bool RemixesEnabled = false)
 {
     /// <summary>The features as the web app shows them. Assistants work with games, so without games nobody is asked to connect one.</summary>
     public static InstanceConfiguration Shown(InstanceConfiguration instance, CatalogOptions catalog) =>
@@ -41,7 +43,9 @@ public sealed record WebSettings(CatalogKinds Catalog, bool StoryExcerpts, IRead
             readable.Contains("story") && stories.Excerpts,
             readable.Contains("game") ? services.GetRequiredService<GameDeliverySettings>().LibrariesAhead : [],
             services.GetRequiredService<ProjectOptions>().Enabled,
-            services.GetRequiredService<StudioMediaOptions>().Enabled);
+            services.GetRequiredService<StudioMediaOptions>().Enabled,
+            services.GetRequiredService<IOptionsMonitor<RemixOptions>>().CurrentValue.Enabled &&
+            instance.Enabled("publishing") && instance.Enabled("discovery") && instance.Enabled("delivery"));
 
         string[] Kinds(Func<string, bool> can) => [.. catalog.EnabledKinds.Where(can)];
     }

@@ -47,14 +47,17 @@ public enum DraftCreationDecision
 
 public sealed record DraftCreationResult(DraftCreationDecision Decision, GameDraft? Game = null);
 
-public sealed record CreationReceipt(string Key, string Request, string? Content)
+/// <summary>Only the dedicated grant acceptance endpoint constructs a claim. No source bytes come from the recipient.</summary>
+public sealed record RemixClaim(Guid GrantId, Guid RequestId, string Recipient, string TermsVersion, string Digest);
+
+public sealed record CreationReceipt(string Key, string Request, string? Content, RemixClaim? Remix = null)
 {
     public static CreationReceipt? For(CreateGameCommand request)
     {
         if (request.RequestId is not { } id) return null;
         static string Digest(object value) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value)));
         var scope = Digest(new { request.WorkspaceId, request.Subject, id });
-        return new(scope, Digest(request), request.InitialDraft?.GetRawText());
+        return new(scope, Digest(request), request.InitialDraft?.GetRawText(), request.Remix);
     }
 }
 
@@ -90,7 +93,8 @@ public interface IGameDraftStore
 public sealed record CreateGameCommand(string? Subject, string WorkspaceId, string? Slug, string Title,
     string Description, string Kind = PublicationKinds.Game, WorkMetadata? Work = null,
     IReadOnlyList<string>? Labels = null, IReadOnlyList<string>? Tags = null, string? ContentNotes = null,
-    Guid? RequestId = null, JsonElement? InitialDraft = null)
+    Guid? RequestId = null, JsonElement? InitialDraft = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RemixClaim? Remix = null)
     : IRequest<DraftCreationResult>;
 
 public sealed partial class CreateGameCommandValidator : AbstractValidator<CreateGameCommand>
@@ -105,6 +109,10 @@ public sealed partial class CreateGameCommandValidator : AbstractValidator<Creat
             Encoding.UTF8.GetByteCount(initial.GetRawText()) <= WorkDrafts.MaxBytes &&
             StarterContent.Valid(x.Kind, initial))
             .WithMessage("Start with a text-only story or poem and a unique request ID.");
+        RuleFor(x => x).Must(x => x.Remix is not { } remix ||
+            x.InitialDraft is null && x.Subject == remix.Recipient && x.RequestId == remix.RequestId &&
+            remix.RequestId != Guid.Empty && remix.GrantId != Guid.Empty)
+            .WithMessage("Review this release and accept its terms before making a copy.");
         RuleFor(x => x.WorkspaceId).Must(id => !string.IsNullOrWhiteSpace(id) && id.Length <= 64)
             .WithMessage(Invalid);
         RuleFor(x => x.Slug).Must(slug => slug is null || slug.Length <= 120 && SlugPattern().IsMatch(slug))

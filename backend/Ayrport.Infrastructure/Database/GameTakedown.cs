@@ -100,6 +100,10 @@ public static class GameTakedown
     /// </summary>
     private static async Task EndAsync(AyrportDbContext db, Guid[] games, DateTimeOffset now, CancellationToken ct)
     {
+        // Remove the retiring title's own records. Grants already accepted by other titles
+        // carry independent evidence and must keep their credit and restrictions.
+        await db.RemixGrants.Where(g => games.Contains(g.SourceGameId)).ExecuteDeleteAsync(ct);
+        await db.RemixCopies.Where(c => games.Contains(c.GameId)).ExecuteDeleteAsync(ct);
         await db.Set<GameComment>().Where(c => games.Contains(c.GameId)).ExecuteDeleteAsync(ct);
         await db.Set<DiscussionSetting>().Where(s => games.Contains(s.GameId)).ExecuteDeleteAsync(ct);
         await db.GameUploads.Where(u => games.Contains(u.GameId) &&

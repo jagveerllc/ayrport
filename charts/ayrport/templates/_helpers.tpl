@@ -20,6 +20,10 @@
   {{- include "ayrport.secretKeyRef" (dict "name" $jobs.existingSecret "key" "media-api-key" "optional" false) | nindent 2 }}
 {{- end }}
 {{- end }}
+{{- if and (not $worker) $v.config.remixes.enabled }}
+- name: Remixes__Enabled
+  value: "true"
+{{- end }}
 {{- if and (not $worker) $v.config.projects.enabled }}
 - name: Projects__Enabled
   value: "true"

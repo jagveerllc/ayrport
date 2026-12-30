@@ -69,8 +69,8 @@
 {{- range $component, $values := $v }}
 {{- if kindIs "map" $values }}
 {{- range $values.extraEnv }}
-{{- if regexMatch "^(ai|suggestions|projects|studiomedia)($|:|__)" (lower .name) }}
-{{- fail (printf "%s.extraEnv.%s: set it in config.suggestions, config.projects or config.studioMedia instead" $component .name) }}
+{{- if regexMatch "^(ai|suggestions|projects|studiomedia|remixes)($|:|__)" (lower .name) }}
+{{- fail (printf "%s.extraEnv.%s: set it in config.suggestions, config.projects, config.studioMedia or config.remixes instead" $component .name) }}
 {{- else if hasPrefix "foundingcatalog" (lower .name) }}
 {{- fail (printf "%s.extraEnv.%s: set it in config.foundingCatalog instead" $component .name) }}
 {{- else if regexMatch "^administration($|:|__)" (lower .name) }}
@@ -81,8 +81,8 @@
 {{- end }}
 {{- /* .NET merges lists from two places by index, so each has one. */}}
 {{- range $key, $_ := $c.extraAppSettings }}
-{{- if regexMatch "^(ai|suggestions|projects|studiomedia)($|:|__)" (lower $key) }}
-{{- fail (printf "config.extraAppSettings.%s: set it in config.suggestions, config.projects or config.studioMedia instead" $key) }}
+{{- if regexMatch "^(ai|suggestions|projects|studiomedia|remixes)($|:|__)" (lower $key) }}
+{{- fail (printf "config.extraAppSettings.%s: set it in config.suggestions, config.projects, config.studioMedia or config.remixes instead" $key) }}
 {{- else if hasPrefix "catalog" (lower $key) }}
 {{- fail (printf "config.extraAppSettings.%s: set it in config.catalog instead" $key) }}
 {{- else if hasPrefix "foundingcatalog" (lower $key) }}

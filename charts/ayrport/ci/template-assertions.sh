@@ -31,6 +31,13 @@ expect_has "Support is its own section" "$(doc Deployment t-ayrport-backend <<<"
 expect_lacks "the processor does not run Support" "$(doc Deployment t-ayrport-processing-worker <<<"$support")" AdministrationSupport__
 expect_refused "no colon override" "set it in config.administration" --set 'config.extraAppSettings.Administration:Enabled=true'
 
+echo "# Community remix pilot"
+expect_lacks "community offers default off" "$published" Remixes__
+remixes=$(render "${publishing[@]}" --set config.remixes.enabled=true)
+expect_has "community offers on the API" "$(doc Deployment t-ayrport-backend <<<"$remixes")" 'name: Remixes__Enabled'
+expect_lacks "no authoring options on the processor" "$(doc Deployment t-ayrport-processing-worker <<<"$remixes")" Remixes__
+expect_refused "no unreviewed remix flag override" "config.remixes" --set 'config.extraAppSettings.Remixes:Enabled=true'
+
 echo "# Game projects"
 expect_lacks "manual media defaults off" "$published" StudioMedia__
 manual=$(render "${publishing[@]}" --set config.studioMedia.enabled=true)
