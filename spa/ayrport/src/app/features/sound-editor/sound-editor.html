@@ -33,6 +33,18 @@
       Import audio
     </button>
   </div>
+  @if (pendingProject(); as file) {
+    <div class="panel row">
+      <p role="alert" class="space break-words">
+        Opening <strong>{{ file.name }}</strong> will discard unsaved edits and recordings in
+        <strong>{{ doc.name || 'this project' }}</strong>.
+      </p>
+      <button type="button" (click)="pendingProject.set(null)">Cancel</button>
+      <button type="button" class="primary" [disabled]="busy()" (click)="confirmReplacement()">
+        Replace project
+      </button>
+    </div>
+  }
   @if (sizeWarning()) {
     <p role="alert" class="text-danger-fg">{{ sizeWarning() }}</p>
   }
