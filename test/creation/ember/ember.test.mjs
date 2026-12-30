@@ -194,3 +194,77 @@ test("a moving barrier crosses its path and hits the glider only within its acti
   assert.equal(early.state.status, "lost");
   assert.equal(early.state.tick, 150);
 });
+
+test("steering reach from the start and from a saved flag matches full braking at every grip", () => {
+  for (const restart of [false, true]) {
+    for (let grip = 1; grip <= 10; grip++) {
+      const p = challenge(starter()),
+        l = p.levels[0];
+      const flag = l.markers.find((m) => m.kind === "checkpoint");
+      const gate = l.markers[0];
+      Object.assign(gate, { z: (restart ? flag.z : 0) + 5, x: 34, width: 8 });
+      Object.assign(l, {
+        grip,
+        assist: false,
+        markers: restart ? [flag, gate] : [gate],
+      });
+      const progress = restart
+        ? { schema: p.progression, level: l.id, checkpoint: flag.id }
+        : undefined;
+      assert.match(problems(p).join(), /Unreachable gate/);
+      assert.equal(runtime.valid(p), false);
+      // Measure the furthest position the actual integrator can reach in 5 m.
+      gate.x = 0;
+      gate.width = 80;
+      const drive = () => {
+        const run = runtime.simulation(p, { progress });
+        for (let tick = 0; tick < 25; tick++) run.step(2 | 4);
+        assert.equal(run.state.gates, 1);
+        return run.state.x;
+      };
+      const limit = drive();
+      gate.width = 8;
+      gate.x = Math.floor(limit / 60) + 4;
+      assert.equal(drive(), limit);
+      gate.x++;
+      assert.match(problems(p).join(), /Unreachable gate/);
+      assert.equal(runtime.valid(p), false);
+    }
+  }
+});
+
+test("steeper grades gain speed and mirrored bends cause opposite drift", () => {
+  function coast(bend, elevation) {
+    const p = challenge(starter()),
+      l = p.levels[0];
+    Object.assign(l, { assist: false, grip: 1 });
+    Object.assign(l.points[1], { x: bend, y: elevation });
+    const run = runtime.simulation(p);
+    for (let tick = 0; tick < 65; tick++) run.step();
+    return run.state;
+  }
+  const right = coast(12, 0),
+    left = coast(-12, 0),
+    flat = coast(0, 0);
+  assert.ok(right.x < 0);
+  assert.equal(right.x, -left.x);
+  assert.ok(right.z < flat.z);
+  assert.ok(coast(0, -12).z > flat.z);
+});
+
+test("raising a fork costs speed on its uphill ramp and leaves the lower route alone", () => {
+  function travel(rise, side) {
+    const p = starter();
+    p.levels[1].fork.rise = rise;
+    const run = runtime.simulation(p, {
+      level: "divide",
+      spawn: { x: 0, y: 69 },
+    });
+    const input = 8 | ((40 + 20 * side) << 4);
+    for (let tick = 0; tick < 96; tick++) run.step(input);
+    assert.equal(run.state.route, side);
+    return run.state.z;
+  }
+  assert.ok(travel(8, -1) < travel(1, -1));
+  assert.equal(travel(8, 1), travel(1, 1));
+});
