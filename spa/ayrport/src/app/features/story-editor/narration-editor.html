@@ -21,14 +21,12 @@
     </label>
     @if (line(); as paragraph) {
       <p class="whitespace-pre-line" dir="auto">{{ paragraph.text }}</p>
-      @for (text of [paragraph.text]; track text) {
-        <app-generated-sound
-          [base]="base()"
-          [text]="text"
-          mode="voice"
-          (accepted)="stage($event)"
-        />
-      }
+      <app-generated-sound
+        [base]="base()"
+        [text]="paragraph.text"
+        mode="voice"
+        (accepted)="stage($event)"
+      />
     }
     @if (target() === 'effect') {
       <app-generated-sound [base]="base()" mode="audio" (accepted)="stage($event)" />

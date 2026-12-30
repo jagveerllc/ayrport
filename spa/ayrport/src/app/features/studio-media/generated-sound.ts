@@ -1,4 +1,12 @@
-import { Component, computed, input, output, signal } from '@angular/core';
+import {
+  Component,
+  computed,
+  input,
+  output,
+  resource,
+  signal,
+  type SimpleChanges,
+} from '@angular/core';
 import { sha256 } from '@/shared/utils/sha256';
 import { FormsModule } from '@angular/forms';
 import { CandidateList } from './candidate-list';
@@ -28,7 +36,10 @@ export class GeneratedSound extends CandidateReview {
   readonly mode = input<'voice' | 'audio'>('audio');
   readonly text = input('');
   readonly accepted = output<GeneratedTake>();
-  private transcript = '';
+  private readonly transcript = resource({
+    params: () => (this.mode() === 'voice' ? this.text() : undefined),
+    loader: ({ params }) => sha256(new Blob([params])),
+  });
   protected readonly format = 'audio/wav';
   protected readonly service = computed(() => this.offer()?.[this.mode()]);
   protected readonly voiceOffer = computed(() => this.offer()?.voice);
@@ -39,20 +50,22 @@ export class GeneratedSound extends CandidateReview {
   protected pace = 1;
   protected rights = false;
 
-  protected override async refresh() {
-    if (this.mode() === 'voice') {
-      const text = this.text();
-      const digest = await sha256(new Blob([text]));
-      if (!this.active || text !== this.text()) return;
-      this.transcript = digest;
-    }
-    await super.refresh();
+  override ngOnChanges(changes: SimpleChanges) {
+    super.ngOnChanges(changes);
+    this.rights = false;
+    if (changes['text']) this.dismiss();
+    if (changes['base'] || changes['mode']) this.request.set(null);
   }
-  protected matches(job: MediaJob) {
-    return (
-      job.operation === this.mode() &&
-      (job.operation !== 'voice' || job.transcriptSha256 === this.transcript)
-    );
+  protected scope() {
+    return this.mode();
+  }
+  protected override previewProblem(job: MediaJob) {
+    if (job.operation === 'voice') {
+      if (this.transcript.error()) return 'Could not verify this paragraph.';
+      if (!this.transcript.hasValue()) return 'Checking paragraph…';
+      if (job.transcriptSha256 !== this.transcript.value()) return 'For a different paragraph.';
+    }
+    return super.previewProblem(job);
   }
   protected review() {
     this.rights = false;
@@ -81,27 +94,14 @@ export class GeneratedSound extends CandidateReview {
         await this.client.submit(this.base(), service, order.prompt, { ...order, rights: true });
         this.prompt = '';
       } finally {
-        await this.refresh();
+        await this.refresh(1);
       }
     });
   }
   protected accept(job: MediaJob, file: File) {
     void this.run(async () => {
-      if (
-        job.operation === 'voice' &&
-        job.transcriptSha256 !== (await sha256(new Blob([this.text()])))
-      ) {
-        throw new Error('The paragraph changed. Review a matching take.');
-      }
-      const evidence =
-        job.state === 'accepted' ? job : await this.client.decide(this.base(), job, 'accept');
-      if (
-        !this.active ||
-        evidence.state !== 'accepted' ||
-        evidence.id !== this.result()?.job.id ||
-        !this.matches(evidence)
-      )
-        return;
+      const evidence = await this.acceptPreview(job);
+      if (!evidence || this.result()?.job !== job) return;
       const credit =
         (evidence.voice ? 'Synthetic voice ' + evidence.voice : 'Generated audio') +
         ' · ' +

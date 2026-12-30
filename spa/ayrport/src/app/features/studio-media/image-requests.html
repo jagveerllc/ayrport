@@ -71,7 +71,10 @@
       <button type="button" class="btn btn-secondary" (click)="dismiss()">Close preview</button>
     }
     <app-candidate-list
-      [jobs]="list.jobs"
+      [rows]="rows()"
+      [page]="page()"
+      [hasMore]="list.hasMore"
+      (navigate)="navigate($event)"
       [working]="working()"
       (inspect)="inspect($event)"
       (reject)="reject($event)"
