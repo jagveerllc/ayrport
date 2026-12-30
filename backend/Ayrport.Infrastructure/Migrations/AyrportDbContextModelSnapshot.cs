@@ -1852,11 +1852,18 @@ namespace Ayrport.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<DateTimeOffset?>("AcceptedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<long>("Bytes")
                         .HasColumnType("bigint");
 
                     b.Property<byte[]>("Candidate")
                         .HasColumnType("bytea");
+
+                    b.Property<string>("CandidateSha256")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -1872,6 +1879,10 @@ namespace Ayrport.Infrastructure.Migrations
 
                     b.Property<int?>("Height")
                         .HasColumnType("integer");
+
+                    b.Property<string>("Language")
+                        .HasMaxLength(35)
+                        .HasColumnType("character varying(35)");
 
                     b.Property<Guid?>("LeaseId")
                         .HasColumnType("uuid");
@@ -1894,8 +1905,14 @@ namespace Ayrport.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<double?>("Pace")
+                        .HasColumnType("double precision");
+
                     b.Property<string>("Prompt")
                         .HasColumnType("text");
+
+                    b.Property<DateTimeOffset?>("RightsApprovedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<byte[]>("Source")
                         .HasColumnType("bytea");
@@ -1907,6 +1924,10 @@ namespace Ayrport.Infrastructure.Migrations
                     b.Property<string>("Subject")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<string>("Voice")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<int?>("Width")
                         .HasColumnType("integer");
