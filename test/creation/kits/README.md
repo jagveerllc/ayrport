@@ -1,12 +1,23 @@
 # Game creator integration checks
 
-Use Node 24 after installing the SPA dependencies. Review any change to a published runtime as
-a compatibility change. Keep old runtime bytes and identifiers available for retained projects.
-For a new version, include its digest in check-pins.mjs, then run it with --write and review the
-generated diff. The runtime, launcher, document, license and SDK are all pinned.
+Use Node 22.22.3+ or 24.15+ with the SPA dependencies installed. Run `test/creation/check.sh`
+for the starter inventory, game replays, launcher messages, runtime checks and reproducible ZIPs.
+Run `python3 test/creation/kits/schema.py` with the Story tools’ Python dependencies.
+
+Review any change to a released runtime for compatibility. Keep prior runtime bytes and
+identifiers available for retained projects. For a reviewed revision, run the following
+commands in order. The first refreshes the editor and server pins. The second uses the actual
+editor to regenerate the two free ZIP file inventories checked by the API tests. Review the
+diff for both kits and rerun `RemixKitTests` before merging.
+
+```sh
+node test/creation/kits/check-pins.mjs --write
+node test/creation/kits/build.mjs --write-fixtures
+test/creation/check.sh
+```
 
 Build the processor and API, install Python Playwright and Chromium, then run these commands
-from the repository root with a fresh output directory. The last check needs the local API on
+from the repository root with a fresh output directory. The practice checks need the local API on
 localhost:18061, its development wildcard game hosts on the same port and Projects__Enabled=true.
 Set GameDelivery__AppOrigin=http://localhost:18061 and GameDelivery__Port=18061 for that check.
 
@@ -15,6 +26,8 @@ out=$(mktemp -d)
 node test/creation/kits/build.mjs "$out/build.zip"
 dotnet backend/Ayrport.Processor/bin/Debug/net10.0/Ayrport.Processor.dll "$out/build.zip" "$out/processed"
 python3 test/creation/kits/round.py "$out/processed"
+dotnet backend/Ayrport.Processor/bin/Debug/net10.0/Ayrport.Processor.dll "$out/build.zip.ember" "$out/ember"
+python3 test/creation/kits/round.py "$out/ember"
 dotnet backend/Ayrport.Processor/bin/Debug/net10.0/Ayrport.Processor.dll "$out/build.zip.paid" "$out/demo"
 python3 test/creation/kits/round.py "$out/demo"
 dotnet backend/Ayrport.Processor/bin/Debug/net10.0/Ayrport.Processor.dll "$out/build.zip.ember.paid" "$out/ember-demo"
