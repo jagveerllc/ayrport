@@ -17,6 +17,8 @@ import { MediaSrcDirective } from '@/features/games/game-media';
 import { poll } from '@/shared/utils/poll';
 import { AuthService } from '@jagveerllc/platform/auth';
 import { originalRange, poemIssue, type WritingEditor } from './writing';
+import { ArtButton } from '../studio-media/art-button';
+import type { ArtExport } from '../art-editor/art-editor';
 import { StudioInspector } from './studio-inspector';
 import { DraftAutosave } from './draft-autosave';
 import { DraftNoteComponent } from './draft-note';
@@ -103,6 +105,7 @@ function work(edition: Partial<Edition>, pictures: Record<string, PictureText>):
     ConfirmDialogComponent,
     DraftNoteComponent,
     StudioInspector,
+    ArtButton,
     FormsModule,
     StudioSound,
     LoadErrorComponent,
@@ -509,9 +512,19 @@ export class StudioWorkComponent implements OnDestroy {
     });
   }
 
+  private readonly artwork = new WeakMap<File, PictureText>();
+  protected useArt({ file, alt, credit }: ArtExport) {
+    this.artwork.set(file, { altText: alt, caption: credit });
+    this.enqueue([file]);
+  }
+
   protected choose(field: HTMLInputElement): void {
     const files = Array.from(field.files ?? []);
     field.value = '';
+    this.enqueue(files);
+  }
+
+  private enqueue(files: File[]) {
     this.notice.set('');
     this.error.set('');
     if (files.length > this.uploads() - this.sending().length) {
@@ -556,6 +569,8 @@ export class StudioWorkComponent implements OnDestroy {
         if (!this.alive) return;
         this.keep(asset);
         this.add(asset);
+        const text = this.artwork.get(file);
+        if (text && this.edition().mediaIds.includes(asset.id)) this.describe(asset.id, text);
         void this.followPicture(asset, file);
       } catch (error) {
         this.fail(error, file.name);

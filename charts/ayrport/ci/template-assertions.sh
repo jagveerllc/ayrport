@@ -39,6 +39,17 @@ expect_lacks "manual editing needs no gateway" "$manual" StudioMedia__Jobs
 expect_lacks "no editor secrets on the worker" "$(doc Deployment t-ayrport-processing-worker <<<"$manual")" StudioMedia__
 expect_refused "gateway requires configured budgets" "config.studioMedia.jobs" --set config.studioMedia.jobs.enabled=true
 expect_refused "gateway key cannot be in app settings" "config.studioMedia" --set 'config.extraAppSettings.StudioMedia:Jobs:ApiKey=invalid'
+media=(--set config.studioMedia.enabled=true --set config.studioMedia.jobs.enabled=true --set config.studioMedia.jobs.model=example
+  --set 'config.studioMedia.jobs.workspaces[0]=demo' --set config.studioMedia.jobs.existingSecret=media
+  --set config.studioMedia.jobs.disclosure=test --set config.studioMedia.jobs.endpoint=https://studio.example.test
+  --set config.studioMedia.jobs.maxCostMicros=10000)
+for scope in installation workspace person; do
+  media+=(--set "config.studioMedia.jobs.$scope.requests=2,config.studioMedia.jobs.$scope.costMicros=20000,config.studioMedia.jobs.$scope.concurrent=1")
+done
+selection=$(render "${publishing[@]}" "${media[@]}")
+expect_has "generation requires distinct credentials" "$(doc Deployment t-ayrport-backend <<<"$selection")" \
+  'name: StudioMedia__Jobs__ApiKey' 'key: media-api-key' 'name: StudioMedia__Jobs__Workspaces__0' 'name: StudioMedia__Jobs__Installation__CostMicros'
+expect_lacks "no gateway on the worker" "$(doc Deployment t-ayrport-processing-worker <<<"$selection")" StudioMedia__ media-api-key
 expect_lacks "game projects default off" "$published" Projects__Enabled
 selection=$(render "${publishing[@]}" --set config.projects.enabled=true)
 expect_has "the API enables Studio" "$(doc Deployment t-ayrport-backend <<<"$selection")" 'name: Projects__Enabled'
