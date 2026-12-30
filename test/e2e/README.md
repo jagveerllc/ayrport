@@ -27,7 +27,7 @@ test/e2e/run.sh
 ```
 
 The runner installs the web app's packages (they bring the stand-in for Accounts) and the test tools once. Each run
-builds the sample game (`examples/web-game/package.py`) and compiles a [native game project](../creation/kits/README.md)
+builds the sample game (`examples/web-game/package.py`) and compiles both [native game projects](../creation/kits/README.md)
 with Studio. It starts the stack, waits until it is healthy and runs the specs. It stops the stack and removes its
 volumes even when a spec fails or you press Ctrl-C.
 
@@ -53,7 +53,7 @@ specs can run again on it.
 | `POSTGRES_PORT`, `ACCOUNTS_PORT` | `18062`, `18063` | published on 127.0.0.1 only |
 | `E2E_RUN` | a timestamp suffix | names this run's workspaces and games |
 | `E2E_IMAGE_PREFIX` | `ayrport-e2e` | the test stack's image names (`<prefix>-backend:local`, `<prefix>-frontend:local`), so two test stacks on one machine don't replace each other's |
-| `AYRPORT_PROJECT_ZIP` | `test/e2e/.build/kit.zip` | the native project ZIP from `test/creation/kits/build.mjs`, with its draft at the same path plus `.json` |
+| `AYRPORT_PROJECT_ZIP` | both generated kits | to test one project, the ZIP from `test/creation/kits/build.mjs`, with its draft at the same path plus `.json` |
 | `GODOT_BIN` | `godot` or `godot4` on `PATH` | Godot 4 with its Web export templates; when found, `run.sh` exports the cloud save demo (below) |
 | `E2E_GODOT` | `auto` | `auto`: the Godot scenarios run when Godot is installed and skip otherwise; `require`: a missing or failed export fails the run; `skip`: no export, the scenarios skip |
 | `E2E_GODOT_ZIP` | `test/e2e/.build/cloud-save-demo.zip` | the demo's export, as `godot-export.sh` writes it |
@@ -105,7 +105,7 @@ a run's time.
 | `accounts` | the workspace list, roles and switcher from Accounts; publishing with a plan, and roles resolved on every request; a lost right (402, games not served); a `serving_lost` event taking a public game offline, and a restored right not republishing it; everything failing closed while Accounts answers 503 or doesn't answer, with saves still working; `product` on every question; a deleted account blocked, then erased |
 | `audiences` | a Team's game set to Private, People, Team and Public in turn, for its Owner, a Member, a Viewer, a named person, an unrelated person and a visitor: details, images, launches and previews; editing rights by role; an expired grant |
 | `auth` | sign-in and back; sign-out ends the session at Accounts too; a protected page returns after sign-in, also when Accounts ended the session; 401 without a valid token |
-| `creation-project` | a saved native game draft and its processed ZIP, the source and digest retained with the release, and the exact HTML and runtime served in a private preview |
+| `creation-project` | a saved native game draft and its processed ZIP, the source and digest retained with the release, and the exact HTML, launcher and runtime served in a private preview |
 | `isolation` | an origin per launch; one-use, expiring tickets; cookies and tickets refused on another launch's host; no app token, cookie or referrer on a game origin; `/api`, `/health` and service workers refused there; the content CSP, and another site unable to frame a game; HEAD and Range |
 | `jams` | a jam that an operator announces, a creator enters and a player votes in, until everyone sees the result |
 | `labels` | a title labelled in the Studio from the instance's own labels and found by them; an unknown label refused |

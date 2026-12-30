@@ -29,8 +29,8 @@ the browser clock and the actual API origin checks. Neither test is a frame-rate
 ## Check a saved project with the real processor
 
 The [stack runner](../../e2e/README.md) and Cloud Build both enable projects in the test stack
-and build a fresh Lantern ZIP and its source. The test saves the draft, uploads the ZIP, checks
-the release's source and digest, and compares the private preview's HTML and runtime with the
+and build fresh Lantern and Ember ZIPs with their sources. For each kit the test saves the draft, uploads the ZIP, checks
+the release's source and digest, and compares the private preview's HTML, launcher and runtime with the
 original bytes. A Viewer must get a 404 for both source and preview.
 
 To run only this scenario with Compose, use `test/e2e/run.sh -- specs/stack/creation-project.spec.ts`.

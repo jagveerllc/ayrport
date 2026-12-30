@@ -461,6 +461,11 @@ rollout restores practice. Keep older kit bytes unchanged when adding a new kit.
 Turning off projects prevents new practice sessions. Previously built games use
 their own copies of the runtime. See [Design a game](native-studio.md#design-a-game).
 
+Remix approval checks the complete playable package against the reviewed runtime and launcher.
+If you tested a prerelease kit before these files were finalized, rebuild from its private source,
+review the new version and publish it before offering it for remix. Existing releases keep their
+original files. See the [kit compatibility checks](../test/creation/kits/README.md).
+
 ## Game delivery
 
 Each launch gets its own browser origin,

@@ -63,7 +63,10 @@ def smoke(archive, app):
         for _ in range(20):
             page.evaluate("""()=>{send('pause',true);send('mute',true);send('restart');send('pause',false)}""")
             page.wait_for_timeout(40)
-        page.wait_for_function("events.filter(e=>e==='restarted').length===20", timeout=5000)
+        # Keep the burst. Bound each wait for progress, independent of the GPU's total redraw time.
+        for count in range(1, 21):
+            page.wait_for_function("n => events.filter(e=>e==='restarted').length >= n",
+                                   arg=count, timeout=5000)
         page.evaluate("send('dispose');send('restart')")
         page.wait_for_timeout(100)
         assert page.evaluate('events') == ['ready', 'playing'] + ['restarted'] * 20, page.evaluate('events')
