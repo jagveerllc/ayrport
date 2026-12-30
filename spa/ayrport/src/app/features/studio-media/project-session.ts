@@ -10,13 +10,14 @@ import {
   afterRenderEffect,
   type OnDestroy,
 } from '@angular/core';
-import { sha256 } from '@/shared/utils/sha256';
+import type { LinkImage } from '../art-editor/art-files';
+import type { LoadSource } from '../sound-editor/sound-files';
 import { trackUnsavedChanges } from '@jagveerllc/platform/ui';
 import { Library, type Asset, type SelectedAsset } from './library';
 
 interface PortableProject {
   projectFile(references?: Map<string, string>): File;
-  importProject(file: File, load?: (id: string) => Promise<File>): Promise<void>;
+  importProject(file: File, sources?: { audio: LoadSource; image: LinkImage }): Promise<void>;
   sourceName(): string;
 }
 
@@ -25,7 +26,6 @@ interface PortableProject {
 export abstract class ProjectSession implements OnDestroy {
   protected abstract readonly editor: () => PortableProject;
   protected abstract sourceIds(): string[];
-  protected abstract bytes(id: string): Uint8Array<ArrayBuffer>;
   protected abstract clearPreview(): void;
   protected abstract readonly projectKind: 'graphics' | 'sound';
   protected abstract add(asset: Asset, file: File): Promise<void>;
@@ -46,15 +46,25 @@ export abstract class ProjectSession implements OnDestroy {
   protected readonly dirty = signal(false);
   protected readonly revision = signal(0);
   protected readonly parent = signal<Asset | undefined>(undefined);
-  private readonly origins = signal(new Map<string, Asset[]>());
-  protected readonly dependencies = computed(() =>
-    Array.from(new Set(this.sourceIds().flatMap((id) => this.origins().get(id) ?? [])))
-  );
+  private readonly origins = signal(new Map<string, Asset>());
+  private readonly legacy = signal<{ images: Set<string>; assets: Asset[] } | undefined>(undefined);
+  protected readonly dependencies = computed(() => {
+    const ids = this.sourceIds();
+    const active = new Map<string, Asset>();
+    for (const id of ids) {
+      const asset = this.origins().get(id);
+      if (asset) active.set(asset.id, asset);
+    }
+    const legacy = this.legacy();
+    if (legacy && ids.some((id) => legacy.images.has(id)))
+      for (const asset of legacy.assets) active.set(asset.id, asset);
+    return [...active.values()];
+  });
   protected readonly project = computed(() => ({
     build: () => {
       const sources = new Map<string, string>();
       for (const id of this.sourceIds()) {
-        const pinned = this.origins().get(id)?.[0];
+        const pinned = this.origins().get(id);
         if (pinned) sources.set(id, pinned.id);
       }
       return this.editor().projectFile(sources);
@@ -89,11 +99,13 @@ export abstract class ProjectSession implements OnDestroy {
     this.revision.update((n) => n + 1);
     this.dirty.set(true);
     this.discard.set(false);
+    this.replace.set(null);
     this.clearPreview();
   }
   protected replaced() {
     this.parent.set(undefined);
     this.origins.set(new Map());
+    this.legacy.set(undefined);
     this.replace.set(null);
   }
   protected save({ asset }: SelectedAsset) {
@@ -108,31 +120,41 @@ export abstract class ProjectSession implements OnDestroy {
     this.replace.set(null);
     await this.attempt(async () => {
       if (asset.kind === this.projectKind) {
-        const references = this.library.all().filter((a) => asset.dependencies.includes(a.id));
-        await this.editor().importProject(file, async (id) => {
-          const pinned = references.find((a) => a.id === id && a.kind === 'audio');
-          if (!pinned) throw new Error('The saved recording is missing from this project.');
-          return (await this.library.read(this.base(), pinned)).file;
+        const kind = asset.kind === 'sound' ? 'audio' : 'image';
+        const references = this.library
+          .all()
+          .filter((a) => a.kind === kind && asset.dependencies.includes(a.id));
+        const origins = new Map<string, Asset>();
+        const pin = (versionId: string, sourceId: string) => {
+          const pinned = references.find((a) => a.id === versionId);
+          if (!pinned) throw new Error('A saved source is missing from this project.');
+          origins.set(sourceId, pinned);
+          return pinned;
+        };
+        await this.editor().importProject(file, {
+          audio: async (versionId, id) =>
+            (await this.library.read(this.base(), pin(versionId, id))).file,
+          image: (versionId, id, digest) => {
+            if (pin(versionId, id).sha256 !== digest)
+              throw new Error('The saved picture could not be verified.');
+          },
         });
+        // Older artwork files recorded dependencies without linking them to images.
+        // Keep these rights while any original remains, without guessing links from pixels.
+        const linked = new Set(origins.values());
+        const assets = references.filter((a) => !linked.has(a));
+        const images = new Set(this.sourceIds().filter((id) => !origins.has(id)));
+        this.legacy.set(kind === 'image' && assets.length ? { images, assets } : undefined);
+        this.origins.set(origins);
         this.parent.set(asset);
         this.dirty.set(false);
         this.clearPreview();
-        // Reconnect private library references by content. Portable projects contain no workspace IDs.
-        const origins = new Map<string, Asset[]>();
-        for (const id of this.sourceIds()) {
-          const digest = await sha256(new Blob([this.bytes(id)]));
-          origins.set(
-            id,
-            references.filter((a) => a.sha256 === digest)
-          );
-        }
-        this.origins.set(origins);
       } else await this.add(asset, file);
       this.hidePanel();
     });
   }
   protected remember(id: string, asset: Asset) {
-    this.origins.update((map) => new Map(map).set(id, [asset]));
+    this.origins.update((map) => new Map(map).set(id, asset));
   }
   protected async attempt(fn: () => Promise<void>) {
     this.error.set('');

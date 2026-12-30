@@ -82,14 +82,11 @@ export class SoundEditor implements OnDestroy {
   stop() {
     this.s.stop();
   }
-  importProject(file: File, load?: LoadSource) {
-    return this.s.open(file, load);
+  importProject(file: File, sources?: { audio: LoadSource }) {
+    return this.s.open(file, sources?.audio);
   }
   projectFile(references?: Map<string, string>) {
     return projectFile(this.s.doc(), references);
-  }
-  clipBytes(id: string) {
-    return this.s.original(id).bytes.slice();
   }
   addClip(file: File, credit = '', provenance = '') {
     return this.s.addClip(file, credit, provenance);
