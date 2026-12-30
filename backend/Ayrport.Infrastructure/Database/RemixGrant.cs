@@ -19,6 +19,10 @@ public sealed class RemixGrant
     public DateTimeOffset CreatedAt { get; init; }
     public DateTimeOffset? WithdrawnAt { get; set; }
 
+    // Serialize new offers with account erasure even when there are no existing grants to lock.
+    public static Task LockGrantorAsync(AyrportDbContext db, string subject, CancellationToken ct) =>
+        db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({"remix:" + subject}, 0))", ct);
+
     internal static void Configure(ModelBuilder model)
     {
         model.Entity<RemixGrant>(b =>

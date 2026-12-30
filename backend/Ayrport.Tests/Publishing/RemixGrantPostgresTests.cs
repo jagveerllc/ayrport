@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using Ayrport.Api.Delivery;
 using Ayrport.Api.Remixes;
+using Ayrport.Application.Players;
 using Ayrport.Application.Publishing;
 using Ayrport.Application.Workspaces;
 using Ayrport.Domain.Access;
@@ -58,7 +59,8 @@ public sealed class RemixGrantPostgresTests
                 Content = content, Bytes = Encoding.UTF8.GetByteCount(content), InputSha256 = Sha(content),
                 OutputSha256 = release.Sha256
             });
-            var files = FreeKitOutput.Rebuild(JsonSerializer.Deserialize<JsonElement>(content));
+            var files = JsonSerializer.Deserialize<Dictionary<string, string>>(await File.ReadAllTextAsync(
+                Path.Combine(AppContext.BaseDirectory, kit[..^3] + "-files.json")))!;
             var home = await db.ReleaseFiles.SingleAsync(f => f.ReleaseId == release.Id && f.Path == "index.html");
             home.Sha256 = files["index.html"];
             files.Remove("index.html");
@@ -233,6 +235,21 @@ public sealed class RemixGrantPostgresTests
         var current = await GrantAsync(owner, api, id);
         Assert.Equal(next, current.ReleaseId);
         Assert.NotEqual(grant.Digest, current.Digest);
+    }
+
+    [PostgresFact]
+    public async Task Account_deletion_withdraws_and_scrubs_open_offers_in_a_surviving_team()
+    {
+        await using var api = await StartAsync();
+        await using var server = Server(api);
+        await using var host = server.WithWebHostBuilder(b => b.UseTestSubject(Owner));
+        using var owner = host.CreateClient();
+        var id = await SeedAsync(api);
+        await GrantAsync(owner, api, id);
+        await api.DbAsync(db => new PlayerDataEraser(db).EraseAsync(new PlayerDataScope(Owner, null, AccountDeleted: true)));
+        var receipt = await api.DbAsync(db => db.RemixGrants.SingleAsync());
+        Assert.NotNull(receipt.WithdrawnAt);
+        Assert.Equal(("", ""), (receipt.Grantor, receipt.Credit));
     }
 
     [PostgresFact]

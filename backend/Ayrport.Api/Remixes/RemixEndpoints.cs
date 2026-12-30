@@ -77,6 +77,8 @@ public static class RemixEndpoints
             return ApiProblems.Invalid("Confirm rights to every component and enter the author credit on one line, up to 120 characters.");
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await RemixGrant.LockGrantorAsync(db, actor, ct);
+        if (await db.DeletedAccounts.AnyAsync(a => a.Subject == actor, ct)) return ApiProblems.NotFound();
         await LockAsync(db, workspaceId, gameId, ct);
         if (await sources.PreviewAsync(workspaceId, gameId, ct) is not { } selection)
             return ApiProblems.NotFound();

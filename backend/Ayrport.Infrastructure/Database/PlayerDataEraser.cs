@@ -27,6 +27,10 @@ public sealed class PlayerDataEraser(AyrportDbContext db) : IPlayerDataEraser
                 await db.Set<MediaCharge>().Where(c => c.Person == MediaCharge.Hash(scope.Subject))
                     .ExecuteUpdateAsync(s => s.SetProperty(c => c.Person, (string?)null), ct);
                 await ProviderAdmission.ForgetPersonAsync(db, scope.Subject, ct);
+                await RemixGrant.LockGrantorAsync(db, scope.Subject, ct);
+                await db.RemixGrants.Where(g => g.Grantor == scope.Subject)
+                    .ExecuteUpdateAsync(s => s.SetProperty(g => g.WithdrawnAt, g => g.WithdrawnAt ?? DateTimeOffset.UtcNow)
+                        .SetProperty(g => g.Grantor, "").SetProperty(g => g.Credit, ""), ct);
             }
             await transaction.CommitAsync(ct);
             return deleted;

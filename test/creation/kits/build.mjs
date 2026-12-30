@@ -33,6 +33,10 @@ for (const kit of ['lantern','ember']) {
   const reversed = JSON.parse(JSON.stringify(project,(_,v)=>v && typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.entries(v).reverse()):v));
   assert.deepEqual(await pack(reversed),zip,'noncanonical ZIP');
   const files=unzipSync(zip);
+  const expected = JSON.parse(await readFile(new URL('../../fixtures/'+kit+'-files.json',import.meta.url)));
+  const hashes = Object.fromEntries(Object.entries(files).map(([name,bytes]) =>
+    [name,createHash('sha256').update(bytes).digest('hex')]));
+  assert.deepEqual(hashes,expected,'Free build differs from the server conformance fixture');
   assert.deepEqual(Object.keys(files).sort(),['LICENSE.txt','NOTICE.txt','ayrport-game.json','ayrport.v2.js','index.html','launch.js','runtime.js']);
   assert.equal(JSON.parse(text(files['ayrport-game.json'])).gamelets[0].slug,project.challenge.slug);
   assert.equal(JSON.parse(text(unzipSync(await pack(project,'full'))['ayrport-game.json'])).gamelets,undefined);
