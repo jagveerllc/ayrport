@@ -23,6 +23,13 @@ choose **Design**. The old ZIP upload path remains available. Start with Lantern
 a pressure plate, drawing a platform route and linking the plate to a gate. Check the route to
 the exit before building. Rooms need a spawn and an exit and must fit the kit’s limits.
 
+Choose Ember Pass to make a 3D downhill game. Ride through the gates and brake to line up
+the next turn. Edit the path, place checkpoints, and adjust grip, steering and the camera.
+Each gate must be reachable from the previous one. Try both routes at a fork. Keep stable
+course IDs when updating a game so returning players can resume. Try low detail on slower devices.
+Where game suggestions are available, review a proposed starter or a change to a selected setting
+before applying it. You can edit either game without a provider.
+
 - Use practice to test an edit, a selected point or the timed room. This runs on a dedicated
   game host. Nothing is uploaded by practice, and the practice session has no connected saves,
   scores or achievements. Your shared draft can still autosave while you edit.
@@ -40,6 +47,10 @@ the exit before building. Rooms need a spawn and an exit and must fit the kit’
 - A free build includes a challenge from the selected room. Check its objective and timer,
   then [stage, preview and enable it](gamelets.md#publish) separately. Saving a project or
   finishing practice never enables a gamelet or publishes a title.
+- Selling a game? Keep a second level in the full title. Win the selected challenge in practice,
+  then approve the entire selected level, including its name and hints, for the public demo.
+  A standalone build packages that level with its runtime and license in its own folder.
+  Check the demo again after an edit. You can also sell a full game with no gamelet.
 
 ## Request a writing suggestion
 

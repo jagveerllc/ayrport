@@ -66,17 +66,19 @@ public sealed class ProjectSources(AyrportDbContext db, DraftAccess access, IDra
         var same = db.ProjectSources.Where(s => s.GameId == gameId && s.Revision == revision.Draft &&
             s.ReleaseRevision == revision.Releases);
         await same.Where(s => s.ExpiresAt <= now).ExecuteDeleteAsync(ct);
-        var compiler = $"{GameProject.Compiler}/{revision.Mode}";
         if (await same.Select(s => new { s.Id, s.Compiler }).SingleOrDefaultAsync(ct) is { } existing)
         {
-            if (existing.Compiler != compiler) return StudioOutcome.DraftConflict;
+            if (!existing.Compiler.EndsWith("/" + revision.Mode, StringComparison.Ordinal)) return StudioOutcome.DraftConflict;
             var upload = await uploads.GetAsync(existing.Id, gameId, request.WorkspaceId, ct);
             return upload is null ? StudioOutcome.UploadInProgress : StudioResult<UploadView>.Ok(upload);
         }
         if (!(await drafts.StateAsync(gameId, ct)).Matches(revision.Draft, revision.Releases))
             return StudioOutcome.DraftConflict;
         var draft = await db.WorkDrafts.AsNoTracking().SingleAsync(d => d.GameId == gameId, ct);
-        if (draft.ReleaseRevision != revision.Releases || !GameProject.Buildable(JsonSerializer.Deserialize<JsonElement>(draft.Content)))
+        var project = JsonSerializer.Deserialize<JsonElement>(draft.Content);
+        var kit = GameProject.CompilerFor(project);
+        if (draft.ReleaseRevision != revision.Releases || kit == null ||
+            revision.Mode == "standalone" && project.GetProperty("levels").GetArrayLength() < 2)
             return StudioOutcome.DraftConflict;
         var limits = await entitlements.GetAsync(request.WorkspaceId, ct);
         if (!await RetainedStorage.FitsAsync(db, request.WorkspaceId, draft.Bytes, limits?.Limit("retained_bytes_mb"), ct))
@@ -91,7 +93,7 @@ public sealed class ProjectSources(AyrportDbContext db, DraftAccess access, IDra
         {
             Id = id, GameId = gameId, Revision = draft.Revision, ReleaseRevision = revision.Releases,
             BaseReleaseId = draft.ReleaseId, Content = draft.Content, Bytes = draft.Bytes,
-            Compiler = compiler, ExpiresAt = now.AddHours(1),
+            Compiler = $"{kit}/{revision.Mode}", ExpiresAt = now.AddHours(1),
             InputSha256 = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(input)))
         });
         db.ProjectSourceFiles.AddRange(files.Select(file => new ProjectSourceFileRecord { SourceId = id, FileId = file.Id }));

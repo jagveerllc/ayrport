@@ -15,6 +15,11 @@ out=$(mktemp -d)
 node test/creation/kits/build.mjs "$out/build.zip"
 dotnet backend/Ayrport.Processor/bin/Debug/net10.0/Ayrport.Processor.dll "$out/build.zip" "$out/processed"
 python3 test/creation/kits/round.py "$out/processed"
+dotnet backend/Ayrport.Processor/bin/Debug/net10.0/Ayrport.Processor.dll "$out/build.zip.paid" "$out/demo"
+python3 test/creation/kits/round.py "$out/demo"
+dotnet backend/Ayrport.Processor/bin/Debug/net10.0/Ayrport.Processor.dll "$out/build.zip.ember.paid" "$out/ember-demo"
+python3 test/creation/kits/round.py "$out/ember-demo"
+python3 test/creation/kits/practice.py "$out/build.zip.ember"
 python3 test/creation/kits/practice.py "$out/build.zip"
 ```
 

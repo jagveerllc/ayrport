@@ -25,7 +25,9 @@ def serve(folder):
 def smoke(directory):
     folder = pathlib.Path(directory)
     slug = json.loads((folder/'ayrport-game.json').read_text())['gamelets'][0]['slug']
-    game = serve(folder)
+    # For a paid title, only the isolated folder can be served to the visitor.
+    demo = folder/'gamelets'/slug
+    game = serve(demo if demo.is_dir() else folder)
     host = serve(folder)
     with sync_playwright() as tools:
         browser = tools.chromium.launch(executable_path=shutil.which('chromium'))
@@ -67,11 +69,11 @@ def smoke(directory):
         assert not page.evaluate("events.some(m=>m.event==='started')")
         page.evaluate("send('resume');send('mute',{muted:false});send('pause');send('resume')")
         page.wait_for_function("events.some(m=>m.event==='started')")
-        frame.evaluate("""()=>{
+        frame.evaluate("""ember=>{
           tick(0);
-          const changes={1:2,38:6,39:2,67:0,85:5,86:1,134:0,149:2};
+          const changes=ember ? {105:2,117:0,311:1,341:0,463:2,491:0} : {1:2,38:6,39:2,67:0,85:5,86:1,134:0,149:2};
           let held=0;
-          for(let i=1;i<=330;i++){
+          for(let i=1;i<=(ember?710:330);i++){
             if(i in changes){
               const next=changes[i];
               for(const [mask,code] of [[1,'ArrowLeft'],[2,'ArrowRight'],[4,'Space']]){
@@ -81,14 +83,14 @@ def smoke(directory):
             }
             tick();
           }
-        }""")
+        }""", slug == "ember-pass")
         page.wait_for_function("events.some(m=>m.event==='completed')",timeout=4000)
         messages=page.evaluate('events')
         assert [m['payload']['outcome'] for m in messages if m['event']=='completed']==['won'],messages
         page.evaluate("send('dispose')")
         assert not [u for u in requests if 'ayrport.v2.js' in u or '/api/' in u],requests
         assert not faults, faults
-        print('Processed room verified in Chromium, forged nonce ignored, pause, mute, resume and one win without SDK access')
+        print(slug, 'processed gamelet verified in Chromium, forged nonce ignored, pause, mute, resume and one win without SDK access')
         browser.close()
 
 

@@ -1,0 +1,12 @@
+[
+  { "at": "challenge.level", "value": "deleted" },
+  { "at": "challenge.seconds", "value": 121 },
+  { "at": "levels.0.points.0.z", "value": 20 },
+  { "at": "levels.0.points.1.y", "value": -190 },
+  { "at": "levels.0.markers.0.width", "value": 81 },
+  { "at": "levels.0.markers.0.x", "value": 80 },
+  { "at": "levels.0.markers.0.period", "value": 59 },
+  { "at": "levels.1.fork.end", "value": 95 },
+  { "at": "levels.1.markers.2.kind", "value": "gate" },
+  { "at": "levels.2.grip", "value": -1 }
+]

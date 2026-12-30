@@ -1,7 +1,7 @@
 import { zipSync } from 'fflate';
 import { sha256 } from '@/shared/utils/sha256';
-import { challenge, problems, type LanternProject } from './lantern';
-import { filePins, kitPins } from './kit-pins';
+import { challenge, problems, type GameProject, type Mode } from './project';
+import { filePins, kitPins, kitRuntime } from './kit-pins';
 
 const encoder = new TextEncoder();
 
@@ -33,16 +33,18 @@ function stable(value: unknown): string {
   );
 }
 
-export async function kitPackage(input: LanternProject, includeChallenge: boolean): Promise<Blob> {
+export async function kitPackage(input: GameProject, mode: Mode): Promise<Blob> {
   const project = structuredClone(input);
   const issue = problems(project)[0];
   if (issue) throw new Error(issue);
-  const demo = includeChallenge ? challenge(project) : null;
+  const demo = mode === 'full' ? null : challenge(project);
+  if (mode === 'standalone' && project.levels.length < 2)
+    throw new Error('Keep at least one other level for the full game.');
   const root = '/studio-kit/v1/';
   const [html, launch, runtime, sdk, license, notice] = await Promise.all([
     read(root + 'index.html', filePins.index),
     read(root + 'launch.js', filePins.launch),
-    read(root + 'lantern.js', kitPins[project.kit]),
+    read(root + kitRuntime[project.kit], kitPins[project.kit]),
     read('/sdk/ayrport.v2.js', filePins.sdk),
     read(root + 'LICENSE.txt', filePins.license),
     read(root + 'NOTICE.txt', filePins.notice),
@@ -65,18 +67,39 @@ export async function kitPackage(input: LanternProject, includeChallenge: boolea
         }
       : {}),
   };
-  const data = stable({ project, demo, standalone: false }).replaceAll('<', '\\u003c');
-  const index = new TextDecoder().decode(html).replace('__KIT_DATA__', () => data);
-  const files: Record<string, Uint8Array> = {
+  const template = new TextDecoder().decode(html);
+  function page(full: GameProject | null, sample: GameProject | null): Uint8Array {
+    const data = stable({ project: full, demo: sample, standalone: full === null }).replaceAll(
+      '<',
+      '\\u003c'
+    );
+    return encoder.encode(template.replace('__KIT_DATA__', () => data));
+  }
+
+  const shared = {
     'LICENSE.txt': license,
     'NOTICE.txt': notice,
-    'ayrport-game.json': encoder.encode(stable(manifest)),
-    'ayrport.v2.js': sdk,
-    'index.html': encoder.encode(index),
     'launch.js': launch,
     'runtime.js': runtime,
   };
+  const files: Record<string, Uint8Array> = {
+    ...shared,
+    'ayrport-game.json': encoder.encode(stable(manifest)),
+    'ayrport.v2.js': sdk,
+    'index.html': page(project, demo),
+  };
+  if (mode === 'standalone' && demo) {
+    // Only the pinned redistributable runtime and the reviewed room may cross this boundary.
+    const prefix = 'gamelets/' + demo.challenge.slug + '/';
+    for (const [name, bytes] of Object.entries(shared)) files[prefix + name] = bytes;
+    files[prefix + 'index.html'] = page(null, demo);
+  }
   // ZIP timestamps are local wall times. Use the same civil time in every timezone.
-  const zip = zipSync(files, { mtime: new Date(2000, 0, 1), level: 0 });
+  const ordered = Object.fromEntries(
+    Object.keys(files)
+      .sort()
+      .map((name) => [name, files[name]])
+  );
+  const zip = zipSync(ordered, { mtime: new Date(2000, 0, 1), level: 0 });
   return new Blob([zip as BlobPart], { type: 'application/zip' });
 }

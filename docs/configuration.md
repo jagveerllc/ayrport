@@ -102,7 +102,7 @@ Accounts, and Ayrport counts what they limit itself ([workspaces](workspaces.md#
 
 ## Optional Studio suggestions
 
-The writing pilot is off by default. It spends the operator’s provider budget. It does not
+Studio assistance is off by default. It spends the operator’s provider budget. It does not
 use a creator’s subscription, change quotas in Accounts or require a model for manual editing.
 Only editors of eligible general-audience titles in explicitly listed workspaces can send
 a request. The server checks permission and the saved version again. Drafts, publishing
@@ -135,7 +135,8 @@ for Gemini or Anthropic and optionally OpenAI. For Vertex, omit the Secret, use
 `ai.projectId` and `ai.location` and grant inference only to the API identity. Do not
 forward provider credentials through shared environment files or to processors.
 Supported writing actions are `draft`, `rewrite`, `breaks`, `critique`, `excerpt`, `outline`
-and `scene`. Restrict the list to approved tasks.
+and `scene`. With game projects enabled, add `starter` to suggest a kit from a brief or
+`tune` for scoped changes to a game setting. Restrict the list to approved tasks.
 
 Requests and raw token limits reset each UTC day. A single text request needs room
 for 32,768 tokens in each scope. Concurrent limits count live leases across replicas.

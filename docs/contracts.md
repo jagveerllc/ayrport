@@ -293,9 +293,9 @@ API keys and assistant connections cannot access drafts or source snapshots.
 `settings.projectsEnabled` in `GET /api/config`. Only signed-in workspace editors can use these operations.
 All paths below are relative to `/api/workspaces/{id}/games/{gameId}`.
 
-- Save a Lantern draft with `PUT /draft`, the release counter header and the current draft revision.
-  Its `content` is a `game/project.v1` object with `kit` set to `lantern-v1`, simulation 1 and the pinned art digest.
-  Unfinished rooms may be saved. Other schemas remain readable and cannot be overwritten by this client.
+- Save a game draft with `PUT /draft`, the release counter header and the current draft revision.
+  Its `content` is a `game/project.v1` object with `kit` set to `lantern-v1` or `ember-v1`, simulation 1 and the pinned art digest.
+  Unfinished rooms and courses may be saved. Other schemas remain readable and cannot be overwritten by this client.
   The 2 MiB draft may name up to 1,000 distinct title-local files in `files`. Upload each by SHA-256 first.
   `GET /draft` returns the sorted, distinct hashes attached to the current draft. Preserve them on every edit.
   For games an omitted list keeps the existing attachments and an explicit `[]` removes them.
@@ -303,7 +303,7 @@ All paths below are relative to `/api/workspaces/{id}/games/{gameId}`.
   requires uploading each verified file to that title first.
 - Send the built ZIP to `POST /uploads` with `If-Ayrport-Draft-Revision` and `If-Ayrport-Release-Revision`.
   Include `Ayrport-Project-Mode` to record the compiler profile. The default `full` omits a gamelet,
-  `free` includes one and `standalone` identifies a separately packaged challenge. Both revision headers
+  `free` includes one and `standalone` identifies a separately packaged challenge from a game with at least two levels. Both revision headers
   are required together. Omitting all three headers keeps external ZIP uploads independent of drafts.
 - A stale pair returns 409 `draft-conflict`. A reservation counts the frozen JSON against `retained_bytes_mb`
   and pins its exact file IDs without duplicating their storage. Insufficient space returns 402

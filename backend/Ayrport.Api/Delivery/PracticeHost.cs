@@ -12,6 +12,7 @@ internal static class PracticeHost
 {
     private sealed record Kit(string Id, string Runtime, string Hash);
     private static readonly Lazy<Kit> Lantern = new(() => Load("lantern-v1", "lantern"));
+    private static readonly Lazy<Kit> Ember = new(() => Load("ember-v1", "ember"));
     private static readonly Lazy<string> Bridge = new(() => Read("studio-practice.js"));
 
     private static string Read(string name)
@@ -28,7 +29,12 @@ internal static class PracticeHost
         return new(id, runtime, Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(runtime))));
     }
 
-    private static Kit? Find(string id) => id == "lantern-v1" ? Lantern.Value : null;
+    private static Kit? Find(string id) => id switch
+    {
+        "lantern-v1" => Lantern.Value,
+        "ember-v1" => Ember.Value,
+        _ => null
+    };
     private static bool Enabled(HttpContext context, GameDeliverySettings delivery) =>
         delivery.Enabled && context.RequestServices.GetService<ProjectOptions>()?.Enabled == true &&
         !context.RequestServices.GetRequiredService<IOptions<ProcessingOptions>>().Value.WorkerEnabled;

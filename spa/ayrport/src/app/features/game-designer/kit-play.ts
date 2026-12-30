@@ -10,7 +10,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { inlineErrors } from '@jagveerllc/platform/http';
-import { challenge as sample, problems, type LanternProject, type Point } from './lantern';
+import { challenge as sample, problems, type GameProject, type TestStart } from './project';
 import { kitPins } from './kit-pins';
 
 const channel = 'ayrport.practice.v1';
@@ -100,9 +100,10 @@ export function practiceAddress(host: Host, kit: string, pin: string, app: strin
 export class KitPlay {
   private readonly http = inject(HttpClient);
   private readonly frame = viewChild<ElementRef<HTMLIFrameElement>>('frame');
-  readonly project = input.required<LanternProject>();
+  readonly project = input.required<GameProject>();
   readonly level = input<string>();
-  readonly spawn = input<Point>();
+  readonly spawn = input<TestStart['spawn']>();
+  readonly detail = input<'high' | 'low'>('high');
   readonly challenge = input(false);
   readonly finished = output<{ won: boolean; score: number }>();
   protected readonly retry = signal(0);
@@ -122,6 +123,7 @@ export class KitPlay {
       this.level();
       this.spawn();
       this.challenge();
+      this.detail();
       this.error.set('');
     });
     effect((cleanup) => {
@@ -140,7 +142,7 @@ export class KitPlay {
       const pin = kitPins[kit];
       const nonce = crypto.randomUUID();
       const project = preview ? sample(data) : data;
-      const payload = { project, level, spawn, challenge: preview };
+      const payload = { project, level, spawn, challenge: preview, detail: this.detail() };
       if (new TextEncoder().encode(JSON.stringify(payload)).length > 512 * 1024) {
         this.error.set('Practice data must fit within 512 KiB. Try fewer rooms.');
         return;

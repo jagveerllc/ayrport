@@ -29,12 +29,13 @@
     try {
       if (event === "dispose") return dispose();
       if (event === "start" && !session) {
-        const { project, level, spawn, challenge } = payload;
+        const { project, level, spawn, challenge, detail } = payload;
         if (
           project?.kit !== kit ||
           project.format !== "game/project.v1" ||
           JSON.stringify(payload).length > 512 * 1024 ||
           typeof challenge !== "boolean" ||
+          (detail != null && detail !== "high" && detail !== "low") ||
           (level != null && typeof level !== "string") ||
           (spawn && (!Number.isInteger(spawn.x) || !Number.isInteger(spawn.y)))
         )
@@ -43,6 +44,7 @@
           level,
           spawn,
           challenge,
+          detail,
           muted: true,
           reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches,
           onSave(data) {
