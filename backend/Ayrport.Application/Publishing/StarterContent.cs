@@ -2,11 +2,12 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Ayrport.Application.Common;
+using Ayrport.Application.Works;
 
 namespace Ayrport.Application.Publishing;
 
-/// <summary>The text-only copies produced by Studio's starterDraft and poemDraft. These are editor scenes,
-/// with an empty next for the following scene and "-" for an ending or a decision.</summary>
+/// <summary>Studio starters are buildable game projects or text-only stories and poems.
+/// Editor scenes use an empty next for the following scene and "-" for an ending or a decision.</summary>
 public static partial class StarterContent
 {
     private static readonly JsonSerializerOptions Strict = new()
@@ -30,6 +31,7 @@ public static partial class StarterContent
     public static bool Valid(string kind, JsonElement initial)
     {
         if (initial.ValueKind != JsonValueKind.Object) return false;
+        if (kind == PublicationKinds.Game) return GameProject.Buildable(initial);
         try
         {
             if (kind == PublicationKinds.Poem)

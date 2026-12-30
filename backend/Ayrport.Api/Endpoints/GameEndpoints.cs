@@ -55,7 +55,8 @@ public static class GameEndpoints
                     return ApiProblems.Invalid("Use a UUID for the creation request.");
                 requestId = id;
             }
-            if (http.User.IsKey() && body?.InitialDraft is not null) return ApiProblems.NotFound();
+            if (body?.InitialDraft is not null && (http.User.IsKey() || http.User.AgentId() != null))
+                return ApiProblems.NotFound();
             var result = await mediator.Send(new CreateGameCommand(http.User.Subject(), workspaceId,
                 body?.Slug, body?.Title ?? "", body?.Description ?? "", body?.Kind ?? PublicationKinds.Game, body?.Work,
                 body?.Labels, RequestId: requestId, InitialDraft: body?.InitialDraft), ct);
