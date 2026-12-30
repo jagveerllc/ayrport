@@ -30,10 +30,15 @@ public static class RemixEndpoints
             if (http.User.IsKey() || http.User.AgentId() != null) return ApiProblems.NotFound();
             return await next(context);
         });
-        routes.MapGet("/remixes", async (RemixSources sources, CancellationToken ct) =>
-            Results.Ok(await sources.OffersAsync(null, ct))).LimitCatalog();
+        routes.MapGet("/remixes", async (string? cursor, HttpContext http, RemixSources sources, CancellationToken ct) =>
+        {
+            if (await sources.OffersAsync(cursor, ct) is not { } page)
+                return ApiProblems.Invalid("Use a cursor from an earlier page.");
+            if (page.NextCursor is { } next) http.Response.Headers["X-Ayrport-Next-Cursor"] = next;
+            return Results.Ok(page.Items);
+        }).LimitCatalog();
         routes.MapGet("/remixes/{grantId:guid}", async (Guid grantId, RemixSources sources, CancellationToken ct) =>
-            (await sources.OffersAsync(grantId, ct)).SingleOrDefault() is { } offer
+            await sources.OfferAsync(grantId, ct) is { } offer
                 ? Results.Ok(offer) : ApiProblems.NotFound()).LimitCatalog();
 
         var owner = routes.MapGroup("/workspaces/{workspaceId}/games/{gameId:guid}/remix").RequireAuthorization();

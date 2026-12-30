@@ -298,8 +298,11 @@ The interactive Studio uses these routes. API keys and connected assistants cann
 grants. A release is checked against current delivery rules, publication state and owner
 access when offered and copied.
 
-- `GET /api/remixes` lists recent eligible offers. `GET /api/remixes/{grantId}` reviews a
-  specific one. Both return public metadata, permitted components, terms and credit.
+- `GET /api/remixes` returns an array of eligible offers, newest first. Each page checks
+  up to 24 candidates. If the response includes `X-Ayrport-Next-Cursor`, pass its value
+  as `?cursor=…` to check older offers, even when the array is empty.
+  `GET /api/remixes/{grantId}` reviews a specific offer. Both routes return public
+  metadata, permitted components, terms and credit.
 - At `/api/workspaces/{workspaceId}/games/{gameId}/remix`, GET as the owner to review
   the exact subset and any active offer ID. POST `releaseId`, `digest`, `termsVersion`,
   `terms`, `credit` and `rightsConfirmed: true`. DELETE with `?grantId={grantId}` to withdraw.

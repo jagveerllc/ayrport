@@ -21,7 +21,13 @@ const offer = {
   digest: '123',
 };
 
-async function render() {
+const firstPage = [
+  offer,
+  { ...offer, grantId: null, title: 'Offline' },
+  { ...offer, kind: 'story', title: 'Unsupported' },
+];
+
+async function render(items = firstPage, cursor?: string) {
   TestBed.configureTestingModule({
     providers: [
       provideHttpClient(),
@@ -53,19 +59,39 @@ async function render() {
     await tick();
   };
   fixture.detectChanges();
-  http
-    .expectOne('/api/remixes')
-    .flush([
-      offer,
-      { ...offer, grantId: null, title: 'Offline' },
-      { ...offer, kind: 'story', title: 'Unsupported' },
-    ]);
+  http.expectOne('/api/remixes').flush(items, {
+    headers: cursor ? { 'X-Ayrport-Next-Cursor': cursor } : {},
+  });
   await tick();
   return { page, http, navigate, button, click, tick, destination };
 }
 
 describe('Explore starter gallery', () => {
   afterEach(() => TestBed.inject(HttpTestingController).verify());
+
+  it('lets readers continue past an empty page and retry without losing earlier offers', async () => {
+    const { page, http, click, button, tick } = await render([], 'older');
+    expect(page.textContent).not.toContain('No community offers');
+    http.expectNone('/api/remixes?cursor=older');
+    await click('Load more');
+    http.expectOne('/api/remixes?cursor=older').flush(firstPage, {
+      headers: { 'X-Ayrport-Next-Cursor': 'last' },
+    });
+    await tick();
+    expect(page.textContent).not.toMatch(/Offline|Unsupported/);
+    await click('Load more');
+    http.expectOne('/api/remixes?cursor=last').flush(null, { status: 503, statusText: 'Busy' });
+    await tick();
+    expect(button('Harbor lights')).toBeDefined();
+    await click('Try again');
+    http
+      .expectOne('/api/remixes?cursor=last')
+      .flush([offer, { ...offer, grantId: 'b', title: 'River' }]);
+    await tick();
+    expect(page.textContent?.match(/Harbor lights/g)).toHaveLength(1);
+    expect(button('River')).toBeDefined();
+    expect(button('Load more')).toBeUndefined();
+  });
 
   it('checks a community offer again and refreshes when a release is withdrawn', async () => {
     const { page, http, click, tick } = await render();

@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '@jagveerllc/platform/auth';
 import { errorMessage, inlineErrors } from '@jagveerllc/platform/http';
+import { LoadMore, pagedList } from '@jagveerllc/platform/lists';
 import { Dialog } from '@jagveerllc/platform/ui';
 import { firstValueFrom } from 'rxjs';
 import { Instance } from '@/core/instance';
@@ -17,7 +18,7 @@ type Selection = Starter | Offer;
 
 @Component({
   selector: 'app-remixes',
-  imports: [RouterLink, FormsModule, Dialog, RemixOffer],
+  imports: [RouterLink, FormsModule, Dialog, RemixOffer, LoadMore],
   templateUrl: './remixes.page.html',
 })
 export class RemixesPage implements OnInit {
@@ -29,9 +30,23 @@ export class RemixesPage implements OnInit {
   private readonly ref = inject(DestroyRef);
   protected readonly kind = kindName;
   protected readonly bundled = STARTERS.filter((s) => s.enabled && this.instance.canRemix(s.kind));
-  protected readonly loading = signal(false);
-  protected readonly failed = signal(false);
-  protected readonly offers = signal<Offer[]>([]);
+  protected readonly offers = pagedList<Offer>({
+    fetch: async (cursor) => {
+      const response = await firstValueFrom(
+        this.http.get<Offer[]>('/api/remixes', {
+          ...inlineErrors(),
+          params: cursor ? { cursor } : {},
+          observe: 'response',
+        })
+      );
+      return {
+        items: (response.body ?? []).filter((item) => this.eligible(item)),
+        nextCursor: response.headers.get('X-Ayrport-Next-Cursor'),
+      };
+    },
+    key: (item) => item.grantId!,
+    noun: [$localize`title`, $localize`titles`],
+  });
   protected readonly selection = signal<Selection | null>(null);
   protected readonly checking = signal(false);
   protected readonly offer = signal<Offer | null>(null);
@@ -82,25 +97,17 @@ export class RemixesPage implements OnInit {
       author = this.auth.userId();
       this.attempt = undefined;
       this.close();
+      this.load();
     });
   }
 
   ngOnInit() {
-    void this.load();
+    this.load();
   }
 
-  protected async load() {
-    if (this.loading() || !this.instance.remixesEnabled) return;
-    this.loading.set(true);
-    this.failed.set(false);
-    try {
-      const items = await firstValueFrom(this.http.get<Offer[]>('/api/remixes', inlineErrors()));
-      this.offers.set(items.filter((item) => this.eligible(item)));
-    } catch {
-      this.failed.set(true);
-    } finally {
-      this.loading.set(false);
-    }
+  protected load() {
+    if (this.instance.remixesEnabled) void this.offers.load();
+    else this.offers.clear();
   }
 
   private eligible(item: Offer) {
@@ -153,8 +160,7 @@ export class RemixesPage implements OnInit {
     );
     this.offer.set(null);
     this.accepted.set(false);
-    this.offers.set([]);
-    void this.load();
+    this.load();
   }
 
   protected async create() {
