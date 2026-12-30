@@ -12,6 +12,13 @@ public sealed class WorkspaceBlob
     public bool Stored { get; set; }
 }
 
+/// <summary>Private provenance of a title-local copy. No release or player response contains source ids.</summary>
+public sealed class MediaAssetOrigin
+{
+    public Guid MediaId { get; set; }
+    public Guid VersionId { get; set; }
+}
+
 /// <summary>Only an upload reservation expires. A completed version pins the blob and its source versions indefinitely.</summary>
 public sealed class WorkspaceAsset
 {
@@ -32,6 +39,13 @@ public sealed class WorkspaceAsset
 
     internal static void Configure(ModelBuilder model)
     {
+        model.Entity<MediaAssetOrigin>(b =>
+        {
+            b.ToTable("MediaAssetOrigins");
+            b.HasKey(x => new { x.MediaId, x.VersionId });
+            b.HasOne<GameMediaRecord>().WithMany().HasForeignKey(x => x.MediaId).OnDelete(DeleteBehavior.Cascade);
+            b.HasOne<WorkspaceAsset>().WithMany().HasForeignKey(x => x.VersionId).OnDelete(DeleteBehavior.Cascade);
+        });
         model.Entity<WorkspaceBlob>(b =>
         {
             b.ToTable("WorkspaceBlobs");
