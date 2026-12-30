@@ -134,6 +134,19 @@ describe('StudioGamePage', () => {
     return { fixture, http };
   }
 
+  it('keeps remix restrictions visible even when new copies and game projects are paused', async () => {
+    const copy = { ...game, remixCredit: 'Harbor Press' };
+    const { fixture } = await render(true, copy, [
+      { id: game.activeReleaseId, createdAt: '2026-01-02T00:00:00Z' },
+    ]);
+    const page = fixture.nativeElement as HTMLElement;
+    expect(page.textContent).toContain('Harbor Press');
+    expect(
+      page.querySelector('app-studio-build-upload, [data-testid="download-release"]')
+    ).toBeNull();
+    expect(page.querySelector('#support-url, app-studio-price, app-studio-remix')).toBeNull();
+  });
+
   it('keeps sales controls private to the owner even when an editor can publish', async () => {
     const enabled = { ...game, creatorSales: true };
     const { fixture, http } = await render(true, enabled, [], undefined, 'Admin');
