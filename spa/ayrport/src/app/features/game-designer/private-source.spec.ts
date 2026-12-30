@@ -1,6 +1,7 @@
 import { zipSync } from 'fflate';
 import { sha256 } from '@/shared/utils/sha256';
 import { starter } from './lantern';
+import { starter as downhill } from './ember';
 import { exportSource, importSource, retainedFiles } from './private-source';
 
 const bytes = (text: string) => new TextEncoder().encode(text);
@@ -16,6 +17,11 @@ const stored = (files: string[], entries: Record<string, Uint8Array>, level: 0 |
   );
 
 describe('Private game source', () => {
+  it('round-trips the full course progression without treating markers as Lantern entities', async () => {
+    const project = downhill();
+    const file = await exportSource(project, new Set(), vi.fn());
+    expect((await importSource(file)).project).toEqual(project);
+  });
   it('keeps JSON for a kit-only project and round-trips verified attachments in a separate archive', async () => {
     const project = starter();
     const file = new Blob(['private bytes']);

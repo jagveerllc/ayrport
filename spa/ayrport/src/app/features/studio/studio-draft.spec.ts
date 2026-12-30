@@ -93,6 +93,25 @@ describe('Studio creation', () => {
     expect(navigate).toHaveBeenCalledWith(['/w', 'arcade', 'games', 'game-1', 'design']);
   });
 
+  it('carries the downhill starter into the designer without replacing a custom title', async () => {
+    const { click, fill, title, request, settle, navigate } = render(true);
+    await click('game');
+    await click('Build in Studio');
+    await click('Ember Pass');
+    expect(title.value).toBe('Ember Pass');
+    await fill('#game-title', 'Snow line');
+    await click('Lantern Run');
+    await click('Ember Pass');
+    await click('Create draft');
+    const create = request();
+    expect(create.request.body).toEqual({ title: 'Snow line', kind: 'game' });
+    create.flush({ id: 'game-2' });
+    await settle();
+    expect(navigate).toHaveBeenCalledWith(['/w', 'arcade', 'games', 'game-2', 'design'], {
+      queryParams: { kit: 'ember-v1' },
+    });
+  });
+
   it('previews locally, sends one complete story and reuses the key after a lost response', async () => {
     const { click, fill, element, http, title, navigate, request, settle } = render();
     await click('Use an example');

@@ -209,7 +209,8 @@ export class StudioPartDirective {
               <div>
                 <h2 class="section-title">Design a game</h2>
                 <p class="mt-2 text-sm text-fg-2">
-                  Continue the shared project or start with Lantern Run. Playtest without uploading.
+                  Continue the shared project or start with a 2D platformer or 3D downhill course.
+                  Playtest without uploading.
                 </p>
               </div>
               <div class="flex flex-wrap gap-2">

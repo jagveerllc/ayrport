@@ -74,10 +74,30 @@
 
     @switch (mode) {
       @case ('design') {
-        <p class="mt-4 text-sm text-fg-2">
-          <strong>Lantern Run</strong> · Puzzle platformer <br />Start with two playable rooms. Move
-          the pressure plate, change how high you jump and time a short challenge.
-        </p>
+        <div class="mt-4 grid gap-2" role="group" aria-label="Game kit">
+          <button
+            type="button"
+            class="box p-4 text-left aria-pressed:ring-2 aria-pressed:ring-accent-fg"
+            [attr.aria-pressed]="!downhill"
+            (click)="downhill = false; start('design')"
+          >
+            <strong>Lantern Run</strong> · 2D platformer
+            <span class="mt-1 block text-sm text-fg-2"
+              >Paint two puzzle rooms, link switches to doors and change how high you jump.</span
+            >
+          </button>
+          <button
+            type="button"
+            class="box p-4 text-left aria-pressed:ring-2 aria-pressed:ring-accent-fg"
+            [attr.aria-pressed]="downhill"
+            (click)="downhill = true; start('design')"
+          >
+            <strong>Ember Pass</strong> · 3D downhill
+            <span class="mt-1 block text-sm text-fg-2"
+              >Shape three downhill courses, place gates and checkpoints and race the clock.</span
+            >
+          </button>
+        </div>
       }
       @case ('example') {
         <label class="find mt-4 block">

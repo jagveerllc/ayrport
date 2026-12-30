@@ -27,19 +27,28 @@ import { zipProblem } from '../studio/studio-start';
 import { KitPlay } from './kit-play';
 import { exportSource, importSource, retainedFiles, type Attachments } from './private-source';
 import { kitPackage } from './kit-package';
-import { LanternEditor, type TestStart } from './lantern-editor';
-import { isProject, problems, starter, type LanternProject } from './lantern';
+import { EmberEditor } from './ember-editor';
+import { GameAssist } from './game-assist';
+import { GameletEditor, type Review } from './gamelet-editor';
+import { LanternEditor } from './lantern-editor';
+import {
+  isProject,
+  problems,
+  starter,
+  type GameProject,
+  type Mode,
+  type TestStart,
+} from './project';
 
-type Mode = 'free' | 'full';
 interface Source {
   content: unknown;
   files: string[];
-  mode: Mode | 'standalone';
+  mode: Mode;
   outputSha256: string;
 }
 interface Replacement {
   attachments: Attachments;
-  project: LanternProject;
+  project: GameProject;
   release: string | null;
 }
 
@@ -53,6 +62,9 @@ interface Replacement {
     StudioBuildUploadComponent,
     KitPlay,
     LanternEditor,
+    EmberEditor,
+    GameletEditor,
+    GameAssist,
   ],
   templateUrl: './design.page.html',
 })
@@ -64,13 +76,14 @@ export class DesignPage implements OnInit {
   private readonly destroyed = inject(DestroyRef);
   private readonly workspaces = inject(WorkspaceService);
   private readonly workspace = this.workspaces.current();
-  private readonly id = inject(ActivatedRoute).snapshot.paramMap.get('gameId') ?? '';
+  private readonly route = inject(ActivatedRoute).snapshot;
+  private readonly id = this.route.paramMap.get('gameId') ?? '';
   protected readonly base = `/api/workspaces/${encodeURIComponent(this.workspace?.id ?? '')}/games/${encodeURIComponent(this.id)}`;
   protected readonly resumeKey = `ayrport.pendingUpload.${this.workspace?.id}.${this.id}`;
   protected readonly studio = ['/w', this.workspace?.slug, 'games', this.id];
   protected readonly connected = inject(Instance).opens('game');
   protected readonly game = signal<StudioGame | null>(null);
-  protected readonly project = signal<LanternProject | null>(null);
+  protected readonly project = signal<GameProject | null>(null);
   protected readonly revoked = signal(false);
   protected readonly attachments = signal<Attachments>(new Set());
   protected readonly loading = signal(false);
@@ -80,11 +93,17 @@ export class DesignPage implements OnInit {
   protected readonly preview = signal('');
   protected readonly replacement = signal<Replacement | null>(null);
   protected readonly playing = signal<TestStart | null>(null);
+  protected readonly choosing = signal(false);
+  protected readonly lowDetail = signal(false);
+  protected readonly review = signal<Review>('untested');
 
-  protected readonly back = signal<LanternProject[]>([]);
-  protected readonly forward = signal<LanternProject[]>([]);
+  protected readonly back = signal<GameProject[]>([]);
+  protected readonly forward = signal<GameProject[]>([]);
   protected readonly issues = computed(() => problems(this.project()));
   protected readonly free = computed(() => !this.game()?.paid && !this.game()?.standalonePreviews);
+  protected readonly mode = computed<Mode>(() =>
+    this.free() ? 'free' : this.review() === 'approved' ? 'standalone' : 'full'
+  );
   protected readonly publishing = computed(
     () => this.workspaces.canPublish() && !this.game()?.isHidden
   );
@@ -137,6 +156,8 @@ export class DesignPage implements OnInit {
   }
 
   private clear() {
+    this.choosing.set(false);
+    this.review.set('untested');
     this.playing.set(null);
     this.project.set(null);
     this.attachments.set(new Set());
@@ -208,7 +229,12 @@ export class DesignPage implements OnInit {
           );
         }
       }
-      if (this.active()) this.project.set(starter());
+      if (this.active()) {
+        this.choosing.set(true);
+        this.choose(
+          this.route.queryParamMap?.get('kit') === 'ember-v1' ? 'ember-v1' : 'lantern-v1'
+        );
+      }
     } catch (error) {
       if (this.active()) this.error.set(this.describe(error));
     } finally {
@@ -216,7 +242,14 @@ export class DesignPage implements OnInit {
     }
   }
 
-  protected change(next: LanternProject) {
+  protected choose(kit: GameProject['kit']) {
+    if (this.choosing() && this.project()?.kit !== kit) {
+      this.review.set('untested');
+      this.project.set(starter(kit));
+    }
+  }
+
+  protected change(next: GameProject) {
     if (!this.active() || !this.project()) return;
     if (!isProject(next)) {
       this.error.set('Use whole numbers and single lines of text. This change wasn’t saved.');
@@ -237,7 +270,9 @@ export class DesignPage implements OnInit {
     this.apply(next);
   }
 
-  private apply(project: LanternProject) {
+  private apply(project: GameProject) {
+    this.choosing.set(false);
+    this.review.set('untested');
     this.playing.set(null);
     this.project.set(project);
     this.writing = true;
@@ -245,6 +280,7 @@ export class DesignPage implements OnInit {
   }
 
   protected async save() {
+    this.choosing.set(false);
     this.writing = true;
     await this.draft.flush();
   }
@@ -264,7 +300,7 @@ export class DesignPage implements OnInit {
       const { content: project, mode, outputSha256, attachments } = await this.source(id);
       if (!this.active()) return;
       if (!rebuild) return this.replacement.set({ project, release: id, attachments });
-      if (mode !== 'free' && mode !== 'full')
+      if (mode !== 'free' && mode !== 'full' && mode !== 'standalone')
         throw new Error('This version requires a different compiler.');
       const file = await this.zip(project, mode);
       if ((await sha256(file)) !== outputSha256)
@@ -291,7 +327,7 @@ export class DesignPage implements OnInit {
     } catch {
       if (this.active())
         this.error.set(
-          'Choose a Lantern v1 project JSON up to 2 MiB or a private source ZIP up to 256 MiB with all its original files.'
+          'Choose a Lantern v1 or Ember v1 project JSON up to 2 MiB or a private source ZIP up to 256 MiB with all its original files.'
         );
     }
   }
@@ -313,8 +349,18 @@ export class DesignPage implements OnInit {
     this.document.getElementById('playtest')?.scrollIntoView?.({ block: 'start' });
   }
 
-  private async zip(project: LanternProject, mode: Mode = this.free() ? 'free' : 'full') {
-    const file = new File([await kitPackage(project, mode === 'free')], 'game.zip', {
+  protected finished(won: boolean) {
+    if (won && this.playing()?.challenge && !this.free() && this.review() === 'untested')
+      this.review.set('tested');
+  }
+
+  protected approve(include: boolean) {
+    if (this.review() !== 'untested' && (this.project()?.levels.length ?? 0) > 1)
+      this.review.set(include ? 'approved' : 'tested');
+  }
+
+  private async zip(project: GameProject, mode: Mode = this.mode()) {
+    const file = new File([await kitPackage(project, mode)], 'game.zip', {
       type: 'application/zip',
     });
     const problem = zipProblem(file);
@@ -348,10 +394,12 @@ export class DesignPage implements OnInit {
     if (!this.active() || this.issues().length || !this.publishing())
       throw new Error('Check the project before saving a version.');
     this.writing = true;
+    this.choosing.set(false);
+    const mode = this.mode();
     const snapshot = await this.draft.flushAndSnapshot();
     if (!snapshot || !this.active())
       throw new Error('Save or reconcile the draft before building.');
-    const mode = this.free() ? 'free' : 'full';
+    if (mode !== this.mode()) throw new Error('Gamelet settings changed. Start the build again.');
     const file = await this.zip(this.project()!, mode);
     this.builds.set(file, { snapshot, mode });
     return file;
@@ -362,6 +410,7 @@ export class DesignPage implements OnInit {
     if (
       !snapshot ||
       !mode ||
+      mode !== this.mode() ||
       !this.active() ||
       !this.publishing() ||
       !this.draft.isCurrent(snapshot)

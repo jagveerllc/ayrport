@@ -2,7 +2,9 @@
   <a class="back" [routerLink]="studio">Back to Studio</a>
   <div class="flex flex-wrap items-center justify-between gap-3">
     <div>
-      <p class="eyebrow">Design · Lantern v1</p>
+      <p class="eyebrow">
+        Design · {{ project()?.kit === 'ember-v1' ? 'Ember v1' : 'Lantern v1' }}
+      </p>
       <h1 class="page-title page-title-small">{{ game()?.title || 'Game designer' }}</h1>
     </div>
     @if (project() && !playing()) {
@@ -49,6 +51,30 @@
       (discarded)="discard()"
       (other)="open()"
     />
+    @if (choosing() && !playing()) {
+      <div role="group" aria-label="Starter kit" class="mt-4 flex flex-wrap items-center gap-2">
+        <span class="text-sm font-medium">Start with</span>
+        <button
+          type="button"
+          class="chip min-h-11"
+          [attr.aria-pressed]="data.kit === 'lantern-v1'"
+          (click)="choose('lantern-v1')"
+        >
+          Lantern · 2D platformer
+        </button>
+        <button
+          type="button"
+          class="chip min-h-11"
+          [attr.aria-pressed]="data.kit === 'ember-v1'"
+          (click)="choose('ember-v1')"
+        >
+          Ember · 3D downhill
+        </button>
+      </div>
+    }
+    @if (!playing()) {
+      <app-game-assist [base]="base" [draft]="draft" [project]="data" (changed)="change($event)" />
+    }
     <section id="playtest" class="mt-6 scroll-mt-24">
       @if (playing(); as session) {
         <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
@@ -69,6 +95,8 @@
           [level]="session.level"
           [spawn]="session.spawn"
           [challenge]="session.challenge ?? false"
+          [detail]="lowDetail() ? 'low' : 'high'"
+          (finished)="finished($event.won)"
         />
       }
       <div [hidden]="!!playing()">
@@ -82,11 +110,30 @@
             </ul>
           </div>
         }
-        <app-lantern-editor
+        @if (data.kit === 'ember-v1') {
+          <app-ember-editor
+            [project]="data"
+            [blocked]="!!issues().length"
+            [(lowDetail)]="lowDetail"
+            (changed)="change($event)"
+            (test)="test($event)"
+          />
+        } @else {
+          <app-lantern-editor
+            [project]="data"
+            [blocked]="!!issues().length"
+            (changed)="change($event)"
+            (test)="test($event)"
+          />
+        }
+        <app-gamelet-editor
           [project]="data"
           [blocked]="!!issues().length"
+          [free]="free()"
+          [review]="review()"
+          (approve)="approve($event)"
           (changed)="change($event)"
-          (test)="test($event)"
+          (test)="test({ challenge: true })"
         />
       </div>
     </section>
@@ -161,11 +208,9 @@
             fragment="releases"
             >Review version in Studio</a
           >
-          @if (free()) {
-            <a class="link block py-3" [routerLink]="studio" fragment="gamelets"
-              >Preview and publish gamelet revisions</a
-            >
-          }
+          <a class="link block py-3" [routerLink]="studio" fragment="gamelets"
+            >Preview and publish gamelet revisions</a
+          >
         }
       </section>
       <app-studio-build-upload

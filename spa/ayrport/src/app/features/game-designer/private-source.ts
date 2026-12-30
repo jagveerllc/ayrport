@@ -1,6 +1,6 @@
 import { unzipSync, zipSync } from 'fflate';
 import { sha256 } from '@/shared/utils/sha256';
-import { isProject, type LanternProject } from './lantern';
+import { isProject, type GameProject } from './project';
 
 const MiB = 1024 * 1024;
 const maxProject = 2 * MiB;
@@ -33,7 +33,7 @@ async function verify(hash: string, blob: Blob) {
 
 /** Attachments are opaque private data. Keep them out of practice, playable ZIPs and the DOM. */
 export async function exportSource(
-  project: LanternProject,
+  project: GameProject,
   attachments: Attachments,
   read: (hash: string) => Promise<Blob>
 ): Promise<File> {
@@ -66,7 +66,7 @@ const parse = (bytes: Uint8Array) =>
  * filter before fflate copies each entry. Never interpret a path or extract to the filesystem. */
 export async function importSource(
   file: File
-): Promise<{ project: LanternProject; attachments: Map<string, Blob> }> {
+): Promise<{ project: GameProject; attachments: Map<string, Blob> }> {
   const archive = /\.zip$/i.test(file.name);
   if (!file.size || file.size > (archive ? maxPackage : maxProject))
     throw new Error('Invalid file size.');
