@@ -46,23 +46,28 @@
   "notices": [
     {
       "path": "sdk/NOTICE",
-      "license": "Apache-2.0"
+      "license": "Apache-2.0",
+      "sha256": "62a8af2955fbab0599218c4c21770d25d2121503c0f6677a55c8761a5d85ab15"
     },
     {
       "path": "sdk/LICENSE",
-      "license": "Apache License"
+      "license": "Apache License",
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
     },
     {
       "path": "examples/LICENSE",
-      "license": "Apache License"
+      "license": "Apache License",
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
     },
     {
       "path": "sdk/stories/reader/fonts/cormorant-garamond-OFL.txt",
-      "license": "SIL Open Font License"
+      "license": "SIL Open Font License",
+      "sha256": "60700d351cac4650c51f3f9db318d2a420f8b45052dba2715eb5fec41f0f6956"
     },
     {
       "path": "sdk/stories/reader/fonts/source-serif-4-OFL.txt",
-      "license": "SIL Open Font License"
+      "license": "SIL Open Font License",
+      "sha256": "5f94c3fd3a23131a417ab5a0c8452de57e70c3cfb9f604d88241f7065ebf9fd9"
     }
   ]
 }

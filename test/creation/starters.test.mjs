@@ -15,6 +15,7 @@ function digest(dir) {
   const visit = path => {
     for (const entry of readdirSync(path, {withFileTypes: true}).sort((a, b) => a.name < b.name ? -1 : 1)) {
       const file = join(path, entry.name);
+      if (file === join(root, 'examples/web-game/dist') && entry.isDirectory()) continue;
       if (entry.isDirectory()) visit(file);
       else {
         assert.ok(entry.isFile(), file);
@@ -31,12 +32,20 @@ test('bundled starter content and license notices match the reviewed inventory',
   const folder = 'sdk/stories/templates';
   assert.deepEqual(readdirSync(join(root, folder)).sort(), manifest.starters
     .filter(s => s.path.startsWith(folder + '/')).map(s => s.path.slice(folder.length + 1)).sort());
+  assert.equal(manifest.starters.filter(s => s.path === 'examples/web-game').length, 1);
   for (const item of manifest.starters) {
     assert.equal(item.license, 'Apache-2.0');
     assert.ok(item.revision > 0);
     assert.equal(digest(join(root, item.path)), item.sha256, item.path + ' requires a new inventory revision');
   }
-  for (const {path, license} of manifest.notices) {
-    assert.ok(readFileSync(join(root, path), 'utf8').includes(license), path);
+  assert.deepEqual(manifest.notices.map(n => n.path).sort(), [
+    'examples/LICENSE', 'sdk/LICENSE', 'sdk/NOTICE',
+    'sdk/stories/reader/fonts/cormorant-garamond-OFL.txt',
+    'sdk/stories/reader/fonts/source-serif-4-OFL.txt',
+  ]);
+  for (const {path, license, sha256} of manifest.notices) {
+    const contents = readFileSync(join(root, path));
+    assert.ok(contents.toString().includes(license), path);
+    assert.equal(createHash('sha256').update(contents).digest('hex'), sha256, path);
   }
 });

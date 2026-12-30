@@ -54,3 +54,18 @@ coarse failure category. Collect voluntary returns by anonymous tally. No prompt
 creative output or analytics events. Keep session notes local and discard after aggregation. Record only
 aggregate results. Engineering can advance on reproducible automated checks while unmet field criteria
 continue to block public rollout.
+
+## Pre-expansion installation snapshot
+
+Use the [configuration matrix](../../docs/configuration.md), [workspace limits](../../docs/workspaces.md#limits)
+and [draft contract](../../docs/contracts.md#drafts) when repeating these tests on a different install.
+
+| Area | Rehearsal settings and design decision |
+| --- | --- |
+| Capabilities | The default catalog allows game and story. Story uploads and reading have separate switches, off by default. For the API rehearsal explicitly enable game, story, poem, image and track, story uploads, discovery and reading, isolated local processing, local storage, a disposable PostgreSQL database and a test Accounts issuer. |
+| Access | Stand-in Accounts grants publishing to the workspace. Exercise Owner, Member, Viewer and anonymous access separately. Editors can still edit existing drafts with lapsed publishing rights. Check creation, version saves, inference and publication independently. Never authorize a draft through an external assistant key. |
+| Capacity | The test issuer sets null limits. Confirmed titles consume a slot even while private. Browse before creation. Uploads still have a 256 MiB ZIP ceiling. Check retained bytes before copying sources. Connected previews can consume monthly delivery. Use disposable playtests for iteration. |
+| Conflicts | An editor shares one revisioned draft per title. A version can arrive separately, even out of upload order. Check local edits, draft revision and a release-change counter under lock. Offer comparison before replacing another editor’s changes. |
+| Private input | Keep private suggestions out of team autosaves, release packages, logs and telemetry. Limit outgoing context to a reviewed selection. Budget and authorization failures leave the manual editor usable. |
+| Origins | Existing app and per-launch game hosts remain separate. New quick tests use only a pinned kit on an isolated origin with disposable saves. Check origin, frame and nonce. No scripts on the editor origin. |
+| Upgrade | Fresh title checks cannot establish retained-title compatibility. Preserve the upgrade exercise in compatibility.md as a release requirement. |
