@@ -68,6 +68,9 @@ public sealed class WorkspaceAssetStore(AyrportDbContext db) : IWorkspaceAssetSt
             };
         }
         else if (blob.Bytes != upload.Bytes) return AssetOutcome.Invalid;
+        // A cleanup crash can leave a charged row after the last reference and the physical object are gone.
+        // Require a fresh write before reusing an unpinned row, even when its old digest matches.
+        else if (blob.Stored && !await saved.AnyAsync(a => a.BlobId == blob.Id, ct)) blob.Stored = false;
 
         var asset = new WorkspaceAsset
         {
