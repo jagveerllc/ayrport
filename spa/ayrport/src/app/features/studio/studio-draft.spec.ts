@@ -7,6 +7,7 @@ import { AuthService } from '@jagveerllc/platform/auth';
 import { provideStubAuth, StubAuthProvider } from '@jagveerllc/platform/testing';
 import { provideTestInstance } from '@/core/instance.testing';
 import { testWorkspace } from '@/core/workspaces/workspace.testing';
+import { starter } from '../game-designer/project';
 import { problems } from '../story-editor/story';
 import { StudioDraftComponent } from './studio-draft';
 import { StudioInspector } from './studio-inspector';
@@ -44,6 +45,7 @@ function render(projectsEnabled = false) {
     click: async (name: string) => {
       [...element.querySelectorAll('button')].find((b) => b.textContent.includes(name))!.click();
       fixture.detectChanges();
+      await vi.dynamicImportSettled();
       await settle();
     },
     fill: async (query: string, value: string) => {
@@ -79,7 +81,20 @@ describe('Studio starter catalog', () => {
 describe('Studio creation', () => {
   afterEach(() => TestBed.inject(HttpTestingController).verify());
 
-  it('offers the kit beside ZIP upload only when the instance accepts projects', async () => {
+  it('still creates blank games without projects enabled', async () => {
+    const { click, fill, element, request, settle, navigate } = render();
+    await click('game');
+    expect(element.textContent).not.toContain('Build in Studio');
+    await fill('#game-title', 'Sunset');
+    await click('Create draft');
+    const create = request();
+    expect(create.request.body).toEqual({ title: 'Sunset', kind: 'game' });
+    create.flush({ id: 'game-1' });
+    await settle();
+    expect(navigate).toHaveBeenCalledWith(['/w', 'arcade', 'games', 'game-1']);
+  });
+
+  it('creates a shared Lantern draft by default when building in Studio', async () => {
     const { click, element, title, request, settle, navigate } = render(true);
     await click('game');
     expect(element.textContent).toContain('Upload ZIP');
@@ -87,13 +102,17 @@ describe('Studio creation', () => {
     expect(title.value).toBe('Lantern Run');
     await click('Create draft');
     const create = request();
-    expect(create.request.body).toEqual({ title: 'Lantern Run', kind: 'game' });
+    expect(create.request.body).toEqual({
+      title: 'Lantern Run',
+      kind: 'game',
+      initialDraft: starter('lantern-v1'),
+    });
     create.flush({ id: 'game-1' });
     await settle();
     expect(navigate).toHaveBeenCalledWith(['/w', 'arcade', 'games', 'game-1', 'design']);
   });
 
-  it('carries the downhill starter into the designer without replacing a custom title', async () => {
+  it('retries the same downhill project and custom title without a URL hint', async () => {
     const { click, fill, title, request, settle, navigate } = render(true);
     await click('game');
     await click('Build in Studio');
@@ -104,12 +123,23 @@ describe('Studio creation', () => {
     await click('Ember Pass');
     await click('Create draft');
     const create = request();
-    expect(create.request.body).toEqual({ title: 'Snow line', kind: 'game' });
-    create.flush({ id: 'game-2' });
-    await settle();
-    expect(navigate).toHaveBeenCalledWith(['/w', 'arcade', 'games', 'game-2', 'design'], {
-      queryParams: { kit: 'ember-v1' },
+    const key = create.request.headers.get('Idempotency-Key');
+    expect(key).toBeTruthy();
+    expect(create.request.body).toEqual({
+      title: 'Snow line',
+      kind: 'game',
+      initialDraft: starter('ember-v1'),
     });
+    create.flush(null, { status: 503, statusText: 'Unavailable' });
+    await settle();
+    expect(navigate).not.toHaveBeenCalled();
+    await click('Create draft');
+    const retry = request();
+    expect(retry.request.headers.get('Idempotency-Key')).toBe(key);
+    expect(retry.request.body).toEqual(create.request.body);
+    retry.flush({ id: 'game-2' });
+    await settle();
+    expect(navigate).toHaveBeenCalledWith(['/w', 'arcade', 'games', 'game-2', 'design']);
   });
 
   it('previews locally, sends one complete story and reuses the key after a lost response', async () => {
