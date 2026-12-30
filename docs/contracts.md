@@ -342,7 +342,7 @@ Assistance is off by default. Manual saves, preview, export and publication use 
 | `story` | `outline` | Nonblank brief alone. Three connected scenes with two choices and two endings. The server assigns all IDs |
 | `story` | `scene` | `sceneId` selects one saved scene. Returns prose only |
 | `game` | `starter` | Nonblank brief alone. Chooses the built-in `lantern-v1` (2D) or `ember-v1` (3D) starter |
-| `game` | `tune` | Nonblank brief, saved `levelId` and 1–132 reviewed `settings`. Returns up to 16 changes |
+| `game` | `tune` | Nonblank brief, saved `levelId` and 1–133 reviewed `settings`. Returns up to 16 changes |
 
 A passage can be up to 16 KiB UTF-8. A poem after replacement must fit 64 KiB.
 Writing returns `{requestId,action,text,scenes,warnings}` with either text or story-format scenes.
