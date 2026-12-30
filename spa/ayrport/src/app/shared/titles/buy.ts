@@ -51,7 +51,7 @@ export function priceLine(purchase: Purchase | null | undefined): string {
             @if (offers.length > 1) {
               <span>{{ offer.label }}</span>&ngsp;
             }
-            <strong>{{ priceOf(offer) }}</strong>&ngsp;<span i18n>before tax</span>
+            <strong>{{ priceOf(offer) }}</strong>&ngsp;<span i18n>plus tax</span>
           </li>
         }
       </ul>

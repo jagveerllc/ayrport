@@ -76,11 +76,11 @@ async function passesAxe(page: Page) {
 }
 
 const pages = [
-  { path: '/games/waves', prices: ['Waves $5.00 before tax', 'Every game of ours $2.00 per month before tax'], shows: 'Steer with the arrow keys.' },
-  { path: '/stories/harbour', prices: ['$3.00 before tax'], shows: 'Language' },
-  { path: '/poetry/tides', prices: ['$1.00 before tax'], shows: 'The whole poem opens once you buy it.' },
-  { path: '/graphics/prints', prices: ['$9.00 before tax'], shows: '6 files' },
-  { path: '/music/song', prices: ['$1.50 before tax'], shows: '0:30' },
+  { path: '/games/waves', prices: ['Waves $5.00 plus tax', 'Every game of ours $2.00 per month plus tax'], shows: 'Steer with the arrow keys.' },
+  { path: '/stories/harbour', prices: ['$3.00 plus tax'], shows: 'Language' },
+  { path: '/poetry/tides', prices: ['$1.00 plus tax'], shows: 'The whole poem opens once you buy it.' },
+  { path: '/graphics/prints', prices: ['$9.00 plus tax'], shows: '6 files' },
+  { path: '/music/song', prices: ['$1.50 plus tax'], shows: '0:30' },
 ];
 
 for (const { path, prices, shows } of pages) {

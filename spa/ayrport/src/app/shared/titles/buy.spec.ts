@@ -40,11 +40,11 @@ function show(offers: Offer[], signedIn: boolean, until?: string, query = '') {
 
 describe('Buy', () => {
   it('names one price, or each way to buy with its own', () => {
-    expect(show([sale], true).prices).toEqual(['$5.00 before tax']);
+    expect(show([sale], true).prices).toEqual(['$5.00 plus tax']);
     TestBed.resetTestingModule();
     expect(show([sale, monthly], true).prices).toEqual([
-      'Waves $5.00 before tax',
-      'All of our games ¥1,200 per month before tax',
+      'Waves $5.00 plus tax',
+      'All of our games ¥1,200 per month plus tax',
     ]);
   });
 
@@ -72,7 +72,7 @@ describe('Buy', () => {
 
   it('shows a seller the price of their own title and their settings, not a button to buy it', () => {
     const own = show([sale], true, undefined, '&view=sell');
-    expect(own.prices).toEqual(['$5.00 before tax']);
+    expect(own.prices).toEqual(['$5.00 plus tax']);
     expect(own.action).toBeNull();
     expect(own.text).toContain('You sell this title');
     expect(own.text).toContain('Open seller settings');

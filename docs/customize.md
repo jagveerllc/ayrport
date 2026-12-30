@@ -267,7 +267,7 @@ Before you sell the first title, know what people see:
 - **Its page** says what it is, like any other: the description, the pictures, the labels and who made it. The price and **Buy**
   stand in place of **Play** or **Read**. **Buy** leads to the offer in Accounts, and people sign in first. Once they have paid,
   the title opens on every device where they are signed in. With several offers for one resource, the page lists each with its
-  label and price. Prices are before tax.
+  label and price. Tax is added to prices at checkout.
 - **The title itself stays closed** until then: a game, a story, the text of a poem, the files of a graphics post
   and the recording and lyrics of a track. So do its comments, likes, scores and full-game achievements.
 - **What a publisher chose as a taste is open to everyone**: a standalone gamelet or story excerpt, the passage of a poem and
