@@ -6,11 +6,14 @@ using Ayrport.Api.Storage;
 using Ayrport.Application.Access;
 using Ayrport.Application.Gamelets;
 using Ayrport.Application.Publishing;
+using Ayrport.Application.Workspaces;
 using Ayrport.Domain.Access;
 using Ayrport.Domain.Media;
 using Ayrport.Infrastructure.Database;
 using Ayrport.Tests.TestSupport;
+using Jagveer.Platform.Contracts.Problems;
 using Jagveer.Platform.Runtime.Accounts;
+using MediatR;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -29,6 +32,8 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
     private string label = "Sail";
     private long amount = 300;
     private string sellerStep = "ready";
+    /// <summary>Asks with an API key instead of signing in.</summary>
+    private const string KeyHolder = "key";
     /// <summary>A review approves everything at once.</summary>
     private bool reviewed;
     /// <summary>Accounts answers questions but takes no change.</summary>
@@ -61,7 +66,7 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
             ["Catalog:EnabledKinds:4"] = "track", ["Commerce:CreatorSales"] = enabled.ToString()
         }, configure: builder =>
         {
-            builder.UseTestSubject(subject, claims);
+            if (subject != KeyHolder) builder.UseTestSubject(subject, claims);
             builder.ConfigureTestServices(s =>
             {
                 var transport = new StubAccounts(Reply) { Before = request => slow && request.RequestUri!.AbsolutePath.EndsWith("/quote", StringComparison.Ordinal) ? Task.Delay(-1) : Task.CompletedTask }.Transport;
@@ -208,6 +213,14 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
         Assert.Contains("Choose a price from $0.99 to $199.99.", await Refused(await Publish(owner), HttpStatusCode.BadRequest));
         await Read(await PriceAsync(owner, workspace, id));
         Assert.Equal(HttpStatusCode.Forbidden, (await Publish(editor)).StatusCode);
+        // The owner's key and assistant can't sell for them either.
+        using var key = people.Host(KeyHolder).ClientFor(await TestKeys.MakeAsync(owner, workspace, AgentScopes.All));
+        Assert.Contains("An API key can’t change", await Refused(await PriceAsync(key, workspace, id, price: 400), HttpStatusCode.Forbidden));
+        Assert.Contains("its owner does that in Studio", await Refused(await Publish(key), HttpStatusCode.Forbidden));
+        await using (var asked = people.Services.CreateAsyncScope())
+            await Assert.ThrowsAsync<RuleException>(async () => await asked.ServiceProvider.GetRequiredService<ISender>().Send(
+                new SetPublicationCommand("owner", workspace, id, true, GameExpectation.From(await db.Games.AsNoTracking().SingleAsync()),
+                    Assisted: true)));
         Assert.False((await db.Games.AsNoTracking().SingleAsync()).IsPublished);
         Assert.DoesNotContain(calls, c => c.Path == "/v1/commerce/listings");
 
