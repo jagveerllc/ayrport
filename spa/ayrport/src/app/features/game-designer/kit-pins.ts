@@ -4,12 +4,12 @@ export const kitRuntime = {
   'ember-v1': 'ember.js',
 } as const;
 export const kitPins = {
-  'lantern-v1': '1a83f63bf0bee1c4daec249bf07ea7085c14ffe2b7753fe248189520d45c87b8',
-  'ember-v1': '1f29353f9b9f479c1146b1abbdd045707e85e529ca6f7f6e1eb23204ff2d61b8',
+  'lantern-v1': 'fed60d7c7260d3dc262a1d90835430009a2557196173f9d460e448ed74eee6a3',
+  'ember-v1': '54ccd893d1e64626c2455e55899e4d41ece1eed5fe6a089e3e82c0694e154841',
 } as const;
 export const filePins = {
   index: '36cfb816f39babee501cad292943fe48c4392b8d5662dc7d4c9f06dde545db19',
-  launch: 'ffe50403eb746345d6981d077a54521f324b0990c1263c1fb2ead980694f3144',
+  launch: 'd2cae136e1153c7d2b5fba449836e020196ba637e348d77a8abeb103501f9c2a',
   sdk: 'b6b44d1f95bbf6773f9764dcfd621a9adf03b5e41bf03900e12630baad4b1444',
   license: 'cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30',
   notice: '62a8af2955fbab0599218c4c21770d25d2121503c0f6677a55c8761a5d85ab15',

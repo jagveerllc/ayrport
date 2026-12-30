@@ -7,7 +7,7 @@ const script = new URL('../../../spa/ayrport/public/studio-kit/v1/launch.js', im
 const launch = readFileSync(script, 'utf8');
 
 // Exercise the shipped listener with a host and a kit that records when play begins.
-function gamelet() {
+function gamelet(AudioContext = class {}) {
   const origin = 'https://host.example';
   const type = 'ayrport.gamelet.v1';
   const nonce = 'ticket';
@@ -23,7 +23,7 @@ function gamelet() {
   };
   let receive;
   runInNewContext(launch, {
-    URL, URLSearchParams, parent, window: {},
+    URL, URLSearchParams, parent, window: {}, AudioContext,
     location: { hash: `#ayrport_gamelet=round&ayrport_origin=${origin}&ayrport_nonce=${nonce}` },
     document: {
       querySelector: () => ({ remove() {}, focus() {} }),
@@ -63,19 +63,19 @@ test('Explore can finish preloading while the kit stays paused and muted', () =>
   assert.deepEqual(messages.slice(2), [
     ['audioState', { state: 'muted' }],
     ['started', {}],
-    ['audioState', { state: 'playing' }],
+    ['audioState', { state: 'blocked' }],
   ]);
   assert.deepEqual(calls.filter(([name]) => name === 'mute'), [['mute', true], ['mute', false]]);
 });
 
-test('a cold unmuted launch reports its initial setting and starts once', () => {
-  const { send, messages } = gamelet();
+test('an unmuted launch without Web Audio is silent and starts once', () => {
+  const { send, messages } = gamelet(null);
   send('initialize', { paused: false, muted: false });
   send('resume');
   send('mute', { muted: true });
   assert.deepEqual(messages, [
     ['ready', {}],
-    ['audioState', { state: 'playing' }],
+    ['audioState', { state: 'silent' }],
     ['started', {}],
     ['audioState', { state: 'muted' }],
   ]);

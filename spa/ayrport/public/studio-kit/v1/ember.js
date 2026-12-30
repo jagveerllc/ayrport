@@ -894,14 +894,21 @@
       KeyS: 4,
     };
     const listeners = new AbortController();
+    function audioChanged() {
+      if (!disposed) options.onAudioChange?.(audio?.state);
+    }
     // Short effect envelopes. No audio nodes or clocks are created before a gesture.
     function unlock() {
       if (!muted && !paused && globalThis.AudioContext) {
         try {
-          audio ??= new AudioContext();
+          if (!audio) {
+            audio = new AudioContext();
+            audio.onstatechange = audioChanged;
+            audioChanged();
+          }
           if (audio.state === 'suspended') void audio.resume().catch(() => {});
         } catch {
-          /* Sound is optional even on devices without an audio output. */
+          if (!audio) options.onAudioChange?.('unavailable');
         }
       }
     }
@@ -924,8 +931,11 @@
       osc.stop(time + 0.17);
     }
     function silence() {
-      if (audio) void audio.close().catch(() => {});
+      if (!audio) return;
+      audio.onstatechange = null;
+      void audio.close().catch(() => {});
       audio = undefined;
+      audioChanged();
     }
     const fresh = (progress) =>
       simulation(project, {
