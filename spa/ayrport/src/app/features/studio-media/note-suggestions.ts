@@ -1,16 +1,15 @@
-import { Component, input, signal } from '@angular/core';
+import { Component, input } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { errorMessage } from '@jagveerllc/platform/http';
 import type { SoundEditor } from '../sound-editor/sound-editor';
 import type { SoundNote, SoundSelection } from '../sound-editor/sound-project';
-import { SelectionSuggestions, type Offer } from './selection-suggestions';
+import { SelectionSuggestions, type Offer, type SelectionSnapshot } from './selection-suggestions';
 
 interface Proposal {
   requestId: string;
   notes: SoundNote[];
 }
 interface Review {
-  revision: number;
+  source: SelectionSnapshot;
   selection: SoundSelection;
   notes: SoundNote[];
   credit: string;
@@ -62,7 +61,7 @@ interface Review {
         </button>
       }
       @if (review(); as result) {
-        @if (result.revision === revision() && selectionKey() === key(result.selection)) {
+        @if (current(result.source)) {
           <p class="font-semibold mt-3">Proposed additions</p>
           @for (n of result.notes; track $index) {
             <p>
@@ -92,53 +91,25 @@ interface Review {
       <p role="alert" class="text-danger-fg">{{ error() }}</p>
     }`,
 })
-export class NoteSuggestions extends SelectionSuggestions {
+export class NoteSuggestions extends SelectionSuggestions<SoundSelection, Review> {
   readonly editor = input.required<SoundEditor>();
   protected readonly action = 'notes';
-  protected readonly review = signal<Review | null>(null);
-  protected brief = '';
-  protected key(score: SoundSelection) {
-    return JSON.stringify(score);
-  }
-  protected selectionKey() {
-    return this.key(this.editor().selection());
-  }
+
   protected available(score: SoundSelection) {
     const count = score.lastBar - score.firstBar + 1;
     return count > score.lockedBars.length && count <= 8 && score.notes.length <= 96;
   }
-  protected async ask(service: Offer, score: SoundSelection) {
-    if (!this.available(score) || this.busy()) return;
-    this.busy.set(true);
-    this.review.set(null);
-    this.error.set('');
-    const revision = this.revision();
-    try {
-      const result = await this.propose<Proposal>(
-        service,
-        'track',
-        this.brief,
-        this.key(score),
-        revision,
-        { score }
-      );
-      if (result)
-        this.review.set({
-          revision,
-          selection: score,
-          notes: result.notes,
-          credit: 'Note suggestions · ' + service.provider,
-        });
-      else this.error.set('The score changed. Review the selection again.');
-    } catch (e) {
-      this.error.set(errorMessage(e));
-    } finally {
-      this.busy.set(false);
-    }
+  protected ask(service: Offer, score: SoundSelection) {
+    if (!this.available(score)) return;
+    return this.propose<Proposal>(service, 'track', score, { score }, (result, source) => ({
+      source,
+      selection: score,
+      notes: result.notes,
+      credit: 'Note suggestions · ' + service.provider,
+    }));
   }
   protected apply(result: Review) {
-    if (this.revision() !== result.revision || this.key(result.selection) !== this.selectionKey())
-      return;
+    if (!this.current(result.source)) return;
     try {
       this.editor().acceptNotes(result.selection, result.notes, result.credit);
       this.review.set(null);
