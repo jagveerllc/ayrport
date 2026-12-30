@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Ayrport.Infrastructure.Database;
 using static System.Buffers.Binary.BinaryPrimitives;
 
 namespace Ayrport.Api.MediaJobs;
@@ -8,16 +9,31 @@ internal static class JobAudio
 {
     public const int Maximum = 4 * 1024 * 1024;
 
-    // Early refusals supplement the licensed gateway's mandatory input and output rights/safety checks.
+    // Both admission and dispatch must see consent and a currently authorized voice.
     public static bool Allowed(MediaRequest input, MediaOffer offer) =>
         input.Rights && input.Image == null && input.Mask == null &&
-        !Regex.IsMatch(input.Prompt,
-            @"\b(?:clon(?:e|ing)|imitat(?:e|ion|ing)|impersonat(?:e|ion|ing)|voice of|sound(?:s)? like|in the style of|copyrighted|cover version|reproduce|recreate|copy the (?:melody|song|recording))\b",
-            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking) &&
-        (input.Operation == "audio" ? !input.HasVoiceSettings :
-            input.Prompt.IndexOfAny(['\r', '\n', '\u0085', '\u2028', '\u2029']) < 0 &&
-            input.Pace is >= 0.5 and <= 2 && input.Voice != null && input.Language != null &&
-            offer.Voices!.Contains(input.Voice) && offer.Languages!.Contains(input.Language));
+        Allowed(offer, input.Prompt, input.Voice, input.Language, input.Pace);
+
+    public static bool Allowed(MediaJob job, MediaOffer offer) =>
+        job.RightsApprovedAt != null && job.Source == null && job.Mask == null && job.Prompt != null &&
+        Allowed(offer, job.Prompt, job.Voice, job.Language, job.Pace);
+
+    // Early refusals supplement the licensed gateway's mandatory input and output rights/safety checks.
+    private static bool Allowed(MediaOffer offer, string prompt, string? voice, string? language, double? pace)
+    {
+        const RegexOptions flags = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking;
+        if (Regex.IsMatch(prompt, @"\b(?:clon(?:e|ing)|imitat(?:e|ion|ing)|impersonat(?:e|ion|ing)|" +
+            @"in the style of|copyrighted|cover version|reproduce|recreate|copy the (?:melody|song|recording))\b",
+            flags)) return false;
+
+        // Audio covers non-vocal sounds. Speech always uses a fixed synthetic speaker and plain text.
+        if (offer.Voices == null)
+            return voice == null && language == null && pace == null &&
+                !Regex.IsMatch(prompt, @"\b(?:voice|vocals?|lyrics?|sing(?:er|ing)?|speech|narrat(?:e|or|ion)|sounds? like)\b", flags);
+        return prompt.IndexOfAny(['\r', '\n', '\u0085', '\u2028', '\u2029']) < 0 &&
+            pace is >= 0.5 and <= 2 && voice != null && language != null &&
+            offer.Voices.Contains(voice) && offer.Languages!.Contains(language);
+    }
 
     // A canonical 44-byte header and exactly one whole-frame data chunk. No metadata, compression,
     // external references or arbitrary trailing chunks can reach the browser's audio decoder.

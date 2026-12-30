@@ -101,10 +101,17 @@ public sealed partial class MediaJobTests
             input with { Voice = null }, input with { Rights = false }, input with { Approved = false },
             input with { Prompt = "First.\nSecond." }, input with { Prompt = "Clone a famous voice." },
             input with { Image = Clip() }, test.Audio() with { Voice = "voice-1" },
-            test.Audio() with { Prompt = "Reproduce a copyrighted song." }
+            test.Audio() with { Prompt = "Reproduce a copyrighted song." },
+            test.Audio() with { Prompt = "Create a famous singer's voice." }
         }) Assert.Equal(HttpStatusCode.BadRequest, (await test.SendAsync(bad)).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await test.SendAsync(input with { Notice = test.Audio().Notice })).StatusCode);
         Assert.False(await api.DbAsync(db => db.Set<MediaCharge>().AnyAsync()));
+        var stale = await test.QueueAsync(test.Narrate());
+        await api.DbAsync(db => db.Set<MediaJob>().Where(j => j.Id == stale)
+            .ExecuteUpdateAsync(set => set.SetProperty(j => j.Voice, "unapproved")));
+        await test.RunAsync();
+        Assert.Empty(test.Orders);
+        Assert.Equal("failed", await test.StateAsync(stale));
         var id = await test.QueueAsync(input);
         test.Answer = order => Task.FromResult(Licensed(order));
         await test.RunAsync();
@@ -122,7 +129,7 @@ public sealed partial class MediaJobTests
             RightsApprovedAt: not null, AcceptedAt: not null });
         Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(Clip())), receipt!.CandidateSha256);
         await api.DbAsync(db => MediaJob.SweepAsync(db, DateTimeOffset.UtcNow.AddHours(25), default));
-        var row = await api.DbAsync(db => db.Set<MediaJob>().SingleAsync());
+        var row = await api.DbAsync(db => db.Set<MediaJob>().SingleAsync(j => j.Id == id));
         Assert.Null(row.Prompt);
         Assert.Null(row.Candidate);
         Assert.Equal(receipt.CandidateSha256, row.CandidateSha256);

@@ -77,6 +77,7 @@ internal sealed class MediaJobRunner(AyrportDbContext db, MediaJobAccess access,
         if (job is not { State: "running", Dispatched: false }) return null;
         var charge = await db.Set<MediaCharge>().SingleAsync(c => c.Id == job.Id, ct);
         if (!fits || grant == null || job.Model != grant.Offer.Model ||
+            job.Operation is "audio" or "voice" && !JobAudio.Allowed(job, grant.Offer) ||
             await budget.PendingAsync(charge.Person, now, ct) != null ||
             !await budget.FitsAsync(charge, grant.Offer.MaxCostMicros, now, ct))
         {
