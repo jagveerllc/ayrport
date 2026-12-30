@@ -221,8 +221,12 @@ export class StudioPartDirective {
               <div>
                 <h2 class="section-title">Design a game</h2>
                 <p class="mt-2 text-sm text-fg-2">
-                  Continue the shared project or start with a 2D platformer or 3D downhill course.
-                  Playtest without uploading.
+                  @if (item.remixCredit) {
+                    Open the shared project to playtest your changes and save a version.
+                  } @else {
+                    Continue the shared project or start with a 2D platformer or 3D downhill course.
+                    Playtest without uploading.
+                  }
                 </p>
               </div>
               <div class="flex flex-wrap gap-2">
@@ -231,7 +235,7 @@ export class StudioPartDirective {
                   [routerLink]="['/w', workspace()?.slug, 'games', item.id, 'design']"
                   >Build in Studio</a
                 >
-                @if (!item.isHidden) {
+                @if (!item.isHidden && !item.remixCredit) {
                   <button type="button" class="btn btn-secondary min-h-11" (click)="show('upload')">
                     Upload build
                   </button>
@@ -270,7 +274,7 @@ export class StudioPartDirective {
                 [game]="item"
                 [releases]="releaseList"
               />
-            } @else if (!native() && !item.isHidden) {
+            } @else if (!native() && !item.isHidden && !item.remixCredit) {
               <app-studio-build-upload
                 id="upload"
                 tabindex="-1"
