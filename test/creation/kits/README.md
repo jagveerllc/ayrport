@@ -20,3 +20,9 @@ python3 test/creation/kits/practice.py "$out/build.zip"
 
 The browser replay controls the animation clock for reproducibility. The practice test uses
 the browser clock and the actual API origin checks. Neither test is a frame-rate benchmark.
+
+To check an end-to-end save against the local test stack, set
+`AYRPORT_PROJECT_ZIP="$out/build.zip"` and run the stack suite's
+`creation-project.spec.ts` with projects enabled. It uploads the reproducible
+build once, verifies the private source digest, checks viewer denial and
+redeems a launch for the exact processed version.
