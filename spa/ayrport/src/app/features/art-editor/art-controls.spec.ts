@@ -101,6 +101,32 @@ describe('Replacing artwork', () => {
     expect(replaced).not.toHaveBeenCalled();
   });
 
+  it('protects unfinished pen points on clean projects and checks again after each edit', async () => {
+    const { editor, replaced, template, open, click, text } = render(false);
+    click('Pen');
+    const first = { x: 8, y: 12 };
+    editor.s.addPoint(first);
+    template('blank');
+    click('Cancel');
+    expect(editor.s.path()).toEqual([first]);
+    open();
+    expect(editor.pendingProject()?.name).toBe('Saved.json');
+    editor.s.addPoint({ x: 20, y: 8 });
+    await editor.confirmReplacement();
+    expect(text).not.toHaveBeenCalled();
+    template('orbit');
+    click('Back');
+    expect(editor.pendingProject()).toBeNull();
+    expect(editor.s.path()).toEqual([first]);
+    open();
+    click('Replace project');
+    editor.s.addPoint({ x: 24, y: 10 });
+    await vi.waitFor(() => expect(editor.busy()).toBe(false));
+    expect(editor.s.error()).toContain('artwork changed');
+    expect(editor.s.path()).toHaveLength(2);
+    expect(replaced).not.toHaveBeenCalled();
+  });
+
   it('starts a template or opens a file directly when clean', async () => {
     const { editor, replaced, template, open } = render(false);
     template('orbit');
