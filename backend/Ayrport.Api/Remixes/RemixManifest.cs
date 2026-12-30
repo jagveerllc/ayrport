@@ -31,7 +31,8 @@ internal sealed record RemixManifest(string Content, string[] Components)
             kind, release.GameId, release.Id, release.Sha256, Components, ContentSha256 = Sha256(Content), Version, Terms
         }));
 
-    internal static RemixManifest? From(string kind, GameReleaseRecord release, ProjectSourceRecord? project)
+    internal static RemixManifest? From(string kind, GameReleaseRecord release, ProjectSourceRecord? project,
+        ProcessedFile[] files)
     {
         if (kind == PublicationKinds.Poem)
         {
@@ -46,23 +47,14 @@ internal sealed record RemixManifest(string Content, string[] Components)
         if (kind != PublicationKinds.Game || project is null || project.Id != release.Id ||
             project.GameId != release.GameId || project.ReleaseId != release.Id || project.ExpiresAt != null ||
             project.OutputSha256 != release.Sha256 || !WorkDrafts.IsSha256(release.Sha256) ||
-            Encoding.UTF8.GetByteCount(project.Content) > WorkDrafts.MaxBytes ||
-            Sha256(project.Content) != project.InputSha256) return null;
-        try
-        {
-            var settings = JsonSerializer.Deserialize<JsonElement>(project.Content);
-            // CompilerFor checks every field, reference, art pin and limit, rejecting duplicate and unknown properties.
-            var kit = GameProject.CompilerFor(settings);
-            if (kit is not ("lantern-v1" or "ember-v1") || project.Compiler != kit + "/free") return null;
-            var count = settings.GetProperty("levels").GetArrayLength();
-            string[] components = kit == "lantern-v1"
-                ? ["Lantern v1 settings, seed and jump", $"{count} {(count == 1 ? "level" : "levels")} with names, hints, tiles, entities and rules", "Timed challenge"]
-                : ["Ember v1 settings and seed", $"{count} {(count == 1 ? "course" : "courses")} with names, hints, routes, markers and handling", "Timed challenge"];
-            return new(JsonSerializer.Serialize(settings), components);
-        }
-        catch (Exception error) when (error is JsonException or InvalidOperationException)
-        {
-            return null;
-        }
+            !FreeKitOutput.Matches(project, files)) return null;
+
+        var settings = JsonSerializer.Deserialize<JsonElement>(project.Content);
+        var kit = settings.GetProperty("kit").GetString();
+        var count = settings.GetProperty("levels").GetArrayLength();
+        string[] components = kit == "lantern-v1"
+            ? ["Lantern v1 settings, seed and jump", $"{count} {(count == 1 ? "level" : "levels")} with names, hints, tiles, entities and rules", "Timed challenge"]
+            : ["Ember v1 settings and seed", $"{count} {(count == 1 ? "course" : "courses")} with names, hints, routes, markers and handling", "Timed challenge"];
+        return new(JsonSerializer.Serialize(settings), components);
     }
 }

@@ -58,9 +58,17 @@ public sealed class RemixGrantPostgresTests
                 Content = content, Bytes = Encoding.UTF8.GetByteCount(content), InputSha256 = Sha(content),
                 OutputSha256 = release.Sha256
             });
+            var files = FreeKitOutput.Rebuild(JsonSerializer.Deserialize<JsonElement>(content));
+            var home = await db.ReleaseFiles.SingleAsync(f => f.ReleaseId == release.Id && f.Path == "index.html");
+            home.Sha256 = files["index.html"];
+            files.Remove("index.html");
+            db.ReleaseFiles.AddRange(files.Select(f => new ReleaseFileRecord
+            {
+                ReleaseId = release.Id, Path = f.Key, Sha256 = f.Value, Bytes = 1
+            }));
             var index = GameDeliveryConfig.LocalPath(api.Services, release.Id, "index.html");
             Directory.CreateDirectory(Path.GetDirectoryName(index)!);
-            await File.WriteAllTextAsync(index, "<script>privateBundle()</script>");
+            await File.WriteAllTextAsync(index, "local availability marker");
         }
         const string secret = """{"secret":"unsent draft"}""";
         db.WorkDrafts.Add(new WorkDraftRecord
@@ -253,6 +261,11 @@ public sealed class RemixGrantPostgresTests
             async Task Replace(string content, string compiler, string input) => await api.DbAsync(db =>
                 db.ProjectSources.Where(s => s.GameId == id).ExecuteUpdateAsync(set => set
                     .SetProperty(s => s.Content, content).SetProperty(s => s.InputSha256, input).SetProperty(s => s.Compiler, compiler)));
+            var unrelated = JsonSerializer.Deserialize<System.Text.Json.Nodes.JsonObject>(project.Content)!;
+            unrelated["seed"] = 2048;
+            await Replace(unrelated.ToJsonString(), project.Compiler, Sha(unrelated.ToJsonString()));
+            Assert.Null((await owner.GetFromJsonAsync<Status>(PathFor(api, id)))!.Offer);
+            Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync(review)).StatusCode);
             await Replace(project.Content, kit + "/standalone", project.InputSha256);
             Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync(review)).StatusCode);
             await Replace(project.Content, project.Compiler, new string('a', 64));

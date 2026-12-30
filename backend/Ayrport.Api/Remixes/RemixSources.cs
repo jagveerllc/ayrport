@@ -79,7 +79,9 @@ public sealed class RemixSources(AyrportDbContext db, IOptionsMonitor<RemixOptio
                     !db.ProjectSourceFiles.Any(f => f.SourceId == source.Id) &&
                     db.ReleaseFiles.Any(f => f.ReleaseId == release.Id && f.Path == "index.html" && f.Bytes > 0))
             orderby grant.CreatedAt descending, game.Id
-            select new { game.Id, game.Kind, game.WorkspaceId, game.Slug, game.LiveTitle, game.LiveWork, release, grant, source })
+            select new { game.Id, game.Kind, game.WorkspaceId, game.Slug, game.LiveTitle, game.LiveWork, release, grant, source,
+                files = db.ReleaseFiles.Where(file => file.ReleaseId == release.Id).Take(8)
+                    .Select(file => new ProcessedFile(file.Path, file.Bytes, file.Sha256)).ToArray() })
             .AsNoTracking().Take(24).ToArrayAsync(ct);
         if (rows.Length == 0) return [];
 
@@ -102,7 +104,7 @@ public sealed class RemixSources(AyrportDbContext db, IOptionsMonitor<RemixOptio
                 rights.GetValueOrDefault(ws) is not { } right || right.WorkspaceId != ws ||
                 !right.IsActiveAt(clock.GetUtcNow()) || !right.HasDeliveryLeft(used.GetValueOrDefault(ws)) ||
                 row.Kind == PublicationKinds.Game && !delivery.HasFile(row.release.Id, "index.html") ||
-                RemixManifest.From(row.Kind, row.release, row.source) is not { } manifest) continue;
+                RemixManifest.From(row.Kind, row.release, row.source, row.files) is not { } manifest) continue;
 
             var digest = manifest.Digest(row.Kind, row.release);
             if (grant != null && (grant.TermsVersion != RemixManifest.Version || grant.Terms != RemixManifest.Terms ||
