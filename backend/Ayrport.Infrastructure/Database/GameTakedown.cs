@@ -104,6 +104,7 @@ public static class GameTakedown
         await db.GameUploads.Where(u => games.Contains(u.GameId) && u.Version != null)
             .ExecuteUpdateAsync(set => set.SetProperty(u => u.Version, (string?)null), ct);
         await db.PendingWorks.Where(w => games.Contains(w.GameId)).ExecuteDeleteAsync(ct);
+        await db.ProjectSources.Where(s => games.Contains(s.GameId)).ExecuteDeleteAsync(ct);
         await db.WorkDrafts.Where(d => games.Contains(d.GameId)).ExecuteDeleteAsync(ct);
         await db.WorkDraftFiles.Where(f => games.Contains(f.GameId))
             .ExecuteUpdateAsync(set => set.SetProperty(f => f.ExpiresAt, now), ct);

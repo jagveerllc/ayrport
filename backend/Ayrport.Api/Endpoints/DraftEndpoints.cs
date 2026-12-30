@@ -23,6 +23,18 @@ public static class DraftEndpoints
     public static void Map(WebApplication app)
     {
         var draft = app.MapGroup("/api/workspaces/{workspaceId}/games/{gameId:guid}/draft").RequireAuthorization();
+        app.MapGet("/api/workspaces/{workspaceId}/games/{gameId:guid}/releases/{releaseId:guid}/source",
+            async (string workspaceId, Guid gameId, Guid releaseId, HttpContext http, IMediator mediator, CancellationToken ct) =>
+            {
+                if (http.User.AgentId() != null || http.User.IsKey()) return ApiProblems.NotFound();
+                var source = await mediator.Send(new GetProjectSource(http.User.Subject(), workspaceId, gameId, releaseId), ct);
+                if (source == null) return ApiProblems.NotFound();
+                http.Response.Headers.CacheControl = "private, no-store";
+                http.Response.Headers.XContentTypeOptions = "nosniff";
+                http.Response.Headers.ContentSecurityPolicy = "sandbox; default-src 'none'";
+                http.Response.Headers.ContentDisposition = "attachment; filename=project.json";
+                return Results.Ok(source);
+            }).RequireAuthorization().LimitPackageDownloads();
         SuggestionEndpoints.Map(draft);
         draft.MapGet("", async (string workspaceId, Guid gameId, HttpContext http, IMediator mediator, CancellationToken ct) =>
         {
@@ -92,6 +104,7 @@ public static class DraftEndpoints
 
     private static IResult Problem(DraftOutcome outcome) => outcome switch
     {
+        DraftOutcome.Invalid => ApiProblems.Invalid("Check the project format, kit and current release revision."),
         DraftOutcome.Conflict => ApiProblems.Problem(409, "draft-conflict",
             "The draft or its versions changed. Compare them before saving again."),
         DraftOutcome.FilesMissing => ApiProblems.Problem(409, "draft-files-missing",

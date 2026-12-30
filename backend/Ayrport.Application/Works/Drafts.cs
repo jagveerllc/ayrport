@@ -26,8 +26,8 @@ public static class WorkDrafts
     public static bool IsSha256(string? value) =>
         value is { Length: 64 } && value.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f');
 
-    /// <summary>A title that is written in the Studio. A game is made elsewhere.</summary>
-    public static bool Has(string kind) => kind != PublicationKinds.Game;
+    /// <summary>Game projects are an explicit server capability.</summary>
+    public static bool Has(string kind, bool projects) => kind == PublicationKinds.Game ? projects : PublicationKinds.IsKind(kind);
 }
 
 /// <summary>
@@ -122,12 +122,12 @@ public sealed record DraftResult<T>(DraftOutcome Outcome, T? Value = default)
 }
 
 /// <summary>Who may write a title's draft: its editors, also while the workspace can't publish or the title is hidden.</summary>
-public sealed class DraftAccess(IStudioGameStore games, IWorkspaceMemberships memberships, IDraftStore drafts)
+public sealed class DraftAccess(IStudioGameStore games, IWorkspaceMemberships memberships, IDraftStore drafts, ProjectOptions projects)
 {
     public async Task<IEditableGame?> OpenAsync(string workspaceId, Guid gameId, string? subject, CancellationToken ct) =>
         await StudioAccess.IsEditorAsync(memberships, workspaceId, subject, ct) &&
         await games.FindAsync(gameId, edit: false, ct) is { } game && game.WorkspaceId == workspaceId &&
-        WorkDrafts.Has(game.Kind) ? game : null;
+        WorkDrafts.Has(game.Kind, projects.Enabled) ? game : null;
 
     // OpenAsync keeps strangers out of the lock queue. The title lock rechecks ownership and retirement,
     // but an editor may also have lost their role while waiting for either lock.
@@ -176,7 +176,7 @@ public sealed class SaveDraftCommandHandler(DraftAccess access, IDraftStore draf
 {
     public async Task<DraftResult<SavedDraft>> Handle(SaveDraftCommand request, CancellationToken cancellationToken)
     {
-        if (await access.OpenAsync(request.WorkspaceId, request.GameId, request.Subject, cancellationToken) is null)
+        if (await access.OpenAsync(request.WorkspaceId, request.GameId, request.Subject, cancellationToken) is not { } title)
             return DraftOutcome.NotFound;
         var content = request.Content.GetRawText();
         var bytes = Encoding.UTF8.GetByteCount(content);
@@ -187,6 +187,12 @@ public sealed class SaveDraftCommandHandler(DraftAccess access, IDraftStore draf
             return DraftOutcome.NotFound;
         var current = await drafts.StateAsync(request.GameId, cancellationToken);
         if (!current.Matches(request.Revision, request.ReleaseRevision)) return DraftOutcome.Conflict;
+        if (title.Kind == PublicationKinds.Game)
+        {
+            if (request.ReleaseRevision is null || !GameProject.Valid(request.Content)) return DraftOutcome.Invalid;
+            if (current.Revision != null && (await drafts.FindAsync(request.GameId, cancellationToken))?.Draft is { } previous &&
+                !GameProject.Valid(previous.Content)) return DraftOutcome.Conflict;
+        }
         // A workspace that is full can still correct and shorten what it has.
         var growth = bytes - current.Bytes;
         if (growth > 0)
@@ -220,12 +226,15 @@ public sealed class DeleteDraftCommandHandler(DraftAccess access, IDraftStore dr
 {
     public async Task<DraftOutcome> Handle(DeleteDraftCommand request, CancellationToken cancellationToken)
     {
-        if (await access.OpenAsync(request.WorkspaceId, request.GameId, request.Subject, cancellationToken) is null)
+        if (await access.OpenAsync(request.WorkspaceId, request.GameId, request.Subject, cancellationToken) is not { } title)
             return DraftOutcome.NotFound;
         await using var transaction = await unitOfWork.BeginAsync(IsolationLevel.ReadCommitted, cancellationToken);
         if (!await access.LockForEditAsync(request.WorkspaceId, request.GameId, request.Subject, cancellationToken))
             return DraftOutcome.NotFound;
         var current = await drafts.StateAsync(request.GameId, cancellationToken);
+        if (title.Kind == PublicationKinds.Game && (request.ReleaseRevision is null ||
+            (await drafts.FindAsync(request.GameId, cancellationToken))?.Draft is { } previous && !GameProject.Valid(previous.Content)))
+            return DraftOutcome.Conflict;
         // Older clients can repeat a delete after losing its response.
         if (current.Revision is null && request.ReleaseRevision is null) return DraftOutcome.Ok;
         if (!current.Matches(request.Revision, request.ReleaseRevision)) return DraftOutcome.Conflict;
@@ -252,7 +261,7 @@ public sealed class SaveDraftFileCommandHandler(DraftAccess access, IDraftStore 
     public async Task<DraftOutcome> Handle(SaveDraftFileCommand request, CancellationToken cancellationToken)
     {
         if (await access.OpenAsync(request.WorkspaceId, request.GameId, request.Subject, cancellationToken)
-            is not { Kind: PublicationKinds.Story }) return DraftOutcome.NotFound;
+            is not { Kind: PublicationKinds.Story or PublicationKinds.Game }) return DraftOutcome.NotFound;
         if (!files.Enabled) return DraftOutcome.Unavailable;
         if (request.Bytes is not > 0 || !WorkDrafts.IsSha256(request.Sha256)) return DraftOutcome.Invalid;
         if (request.Bytes > WorkDrafts.MaxFileBytes) return DraftOutcome.TooLarge;

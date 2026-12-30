@@ -107,6 +107,7 @@ public sealed class DraftStore(AyrportDbContext db) : IDraftStore
     private IQueryable<WorkDraftFileRecord> Held(Guid gameId, DateTimeOffset now)
     {
         var soon = now + ClockDifference;
-        return db.WorkDraftFiles.Where(f => f.GameId == gameId && f.Stored && (f.ExpiresAt == null || f.ExpiresAt > soon));
+        return db.WorkDraftFiles.Where(f => f.GameId == gameId && f.Stored && (f.ExpiresAt == null || f.ExpiresAt > soon ||
+            db.ProjectSourceFiles.Any(pin => pin.FileId == f.Id)));
     }
 }

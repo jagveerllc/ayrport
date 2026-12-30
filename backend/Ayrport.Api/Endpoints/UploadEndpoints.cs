@@ -2,6 +2,7 @@ using Ayrport.Api.Auth;
 using Ayrport.Api.Startup;
 using Ayrport.Application.Publishing;
 using Ayrport.Application.Workspaces;
+using Ayrport.Application.Works;
 using Jagveer.Platform.Contracts.Problems;
 using Jagveer.Platform.Runtime.RateLimits;
 using Jagveer.Platform.Runtime.SignIn;
@@ -69,9 +70,22 @@ public static class UploadEndpoints
     private static async Task<IResult> Upload(string workspaceId, Guid gameId, HttpContext http, IMediator mediator,
         CancellationToken ct)
     {
+        ProjectRevision? project = null;
+        if (http.Request.Headers.ContainsKey("Ayrport-Project-Mode") ||
+            http.Request.Headers.ContainsKey("If-Ayrport-Release-Revision") ||
+            http.Request.Headers.ContainsKey("If-Ayrport-Draft-Revision"))
+        {
+            if (http.User.AgentId() != null || http.User.IsKey()) return ApiProblems.NotFound();
+            if (!DraftEndpoints.ReadReleaseRevision(http, out var releases) || releases == null ||
+                !Guid.TryParseExact(http.Request.Headers["If-Ayrport-Draft-Revision"], "D", out var draft))
+                return ApiProblems.Invalid("Send the current draft and release revisions together.");
+            var mode = http.Request.Headers.TryGetValue("Ayrport-Project-Mode", out var values) ? values.ToString() : "full";
+            if (mode is not ("full" or "free" or "standalone")) return ApiProblems.Invalid("Choose a project build mode.");
+            project = new ProjectRevision(draft, releases.Value, mode);
+        }
         var result = await mediator.Send(new UploadPackageCommand(http.User.Subject(), workspaceId, gameId,
             http.Request.ContentLength, http.Request.ContentType, http.Request.Body,
-            http.Request.Query["version"].LastOrDefault()), ct);
+            http.Request.Query["version"].LastOrDefault(), Project: project), ct);
         return Answer(result, http.Request.Path.Value!.TrimEnd('/'));
     }
 

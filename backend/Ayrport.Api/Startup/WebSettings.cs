@@ -1,6 +1,7 @@
 using Ayrport.Api.Delivery;
 using Ayrport.Api.Storage;
 using Ayrport.Application.Publishing;
+using Ayrport.Application.Works;
 using Jagveer.Platform.Contracts;
 using Jagveer.Platform.Runtime;
 using Microsoft.Extensions.Options;
@@ -11,7 +12,8 @@ namespace Ayrport.Api.Startup;
 /// <param name="Catalog">What people can do here with each kind of title, and the labels that sort it.</param>
 /// <param name="StoryExcerpts">Whether a story's page shows how it starts.</param>
 /// <param name="GameLibraries">Addresses of public files that most games start with, such as their engine.</param>
-public sealed record WebSettings(CatalogKinds Catalog, bool StoryExcerpts, IReadOnlyList<string> GameLibraries)
+/// <param name="ProjectsEnabled">Whether editors may work with private game projects.</param>
+public sealed record WebSettings(CatalogKinds Catalog, bool StoryExcerpts, IReadOnlyList<string> GameLibraries, bool ProjectsEnabled)
 {
     /// <summary>The features as the web app shows them. Assistants work with games, so without games nobody is asked to connect one.</summary>
     public static InstanceConfiguration Shown(InstanceConfiguration instance, CatalogOptions catalog) =>
@@ -36,7 +38,8 @@ public sealed record WebSettings(CatalogKinds Catalog, bool StoryExcerpts, IRead
                 Kinds(kind => instance.Enabled("publishing") && (kind == "poem" || uploads && (kind != "story" || stories.Uploads))),
                 catalog.EnabledKinds.ToDictionary(kind => kind, catalog.Labels.Of)),
             readable.Contains("story") && stories.Excerpts,
-            readable.Contains("game") ? services.GetRequiredService<GameDeliverySettings>().LibrariesAhead : []);
+            readable.Contains("game") ? services.GetRequiredService<GameDeliverySettings>().LibrariesAhead : [],
+            services.GetRequiredService<ProjectOptions>().Enabled);
 
         string[] Kinds(Func<string, bool> can) => [.. catalog.EnabledKinds.Where(can)];
     }

@@ -259,14 +259,15 @@ counts. The titles of a [deleted workspace](workspaces.md#a-deleted-workspace) d
 ## Drafts
 
 What people write in Creator studio is kept in the workspace while they type, before a version has it. A story, a poem, graphics or a
-track has at most one draft, which its editors share. It isn't open to API keys or assistants: they save versions.
+track has at most one draft, which its editors share. Games can use the same draft when the project pilot is enabled.
+API keys and assistant connections cannot access drafts or source snapshots.
 
 | Route | Answer |
 |---|---|
 | `GET /api/workspaces/{id}/games/{gameId}/draft` | `{content, releaseId, revision, updatedAt, releaseRevision}`, or 204 without a draft. `releaseId` is the version it started from |
 | `PUT .../draft` | Keeps `{content, releaseId, revision, files}` and answers `{revision, updatedAt}`. `content` is a JSON object of the editor's, up to 2 MiB. `revision` is the last one the editor read or saved, or null for the first: another one is 409 `draft-conflict` |
 | `DELETE .../draft?revision=` | A version has it now, or somebody gave it up |
-| `PUT .../draft/files/{sha256}` | A picture or sound of a story, up to 32 MiB, before its draft names it. It isn't checked: that happens when a version is made of it |
+| `PUT .../draft/files/{sha256}` | A story or project asset, up to 32 MiB, before its draft names it. It isn't checked: that happens when a version is made of it |
 | `GET .../draft/files/{sha256}` | The file for the title's editors, always as a download |
 
 - `GET .../draft` returns the title's current `X-Ayrport-Release-Revision` even on 204. The body's `releaseRevision` is the
@@ -283,8 +284,37 @@ track has at most one draft, which its editors share. It isn't open to API keys 
   deleted (409 `draft-needs-version`). A draft that names a file or a version that isn't here is refused with 409 `draft-files-missing`, and
   the editor sends the files again.
 - Drafts and their files count toward `retained_bytes_mb`. A full workspace can still shorten a draft. A file that no draft names is
-  removed after an hour.
+  removed after an hour unless a private source snapshot still uses it.
 - Editors keep their drafts when the publishing right ends or a moderator hides the title. Deleting the title deletes them.
+
+### Private game projects
+
+`Projects:Enabled` defaults to false. With games enabled in the catalog, the switch sets
+`settings.projectsEnabled` in `GET /api/config`. Only signed-in workspace editors can use these operations.
+All paths below are relative to `/api/workspaces/{id}/games/{gameId}`.
+
+- Save a Lantern draft with `PUT /draft`, the release counter header and the current draft revision.
+  Its `content` is a `game/project.v1` object with `kit` set to `lantern-v1`, simulation 1 and the pinned art digest.
+  Unfinished rooms may be saved. Other schemas remain readable and cannot be overwritten by this client.
+  The 2 MiB draft may name up to 1,000 distinct title-local files in `files`. Upload each by SHA-256 first.
+- Send the built ZIP to `POST /uploads` with `If-Ayrport-Draft-Revision` and `If-Ayrport-Release-Revision`.
+  Include `Ayrport-Project-Mode` to record the compiler profile. The default `full` omits a gamelet,
+  `free` includes one and `standalone` identifies a separately packaged challenge. Both revision headers
+  are required together. Omitting all three headers keeps external ZIP uploads independent of drafts.
+- A stale pair returns 409 `draft-conflict`. A reservation counts the frozen JSON against `retained_bytes_mb`
+  and pins its exact file IDs without duplicating their storage. Insufficient space returns 402
+  `storage-quota-exceeded`. The quota lock is released before streaming. A repeated submission of the same
+  revision pair and mode returns the recorded upload, or 409 `upload-in-progress` while it is arriving.
+  Abandoned reservations expire after an hour. Queued uploads follow normal processing and expiry.
+- Verification binds only the matching upload ID, title and ZIP digest in the release transaction.
+  Failures release the reservation. Later draft edits survive both outcomes. Invalidating a release
+  deletes its snapshot and file pins. Erasing the title also removes pending reservations.
+- `GET /releases/{releaseId}/source` returns a private JSON attachment with `content`, `files`, `revision`,
+  `baseReleaseId`, `compiler`, `mode`, `inputSha256` and `outputSha256`, or 404 without a verified source.
+  The input digest covers the original UTF-8 content text followed by the sorted, distinct file hashes,
+  joined by LF. The output digest covers the uploaded ZIP. Download each file using `GET /draft/files/{sha256}`
+  and verify the hash before reimport. The source records what the editor supplied. Compare a fresh build
+  to the output digest before claiming reproducibility. The playable export remains `GET /releases/{releaseId}/package`.
 
 ### Private writing suggestions
 
