@@ -38,24 +38,14 @@ public interface ITitleBindings
     Task<string?> SampleIssueAsync(Guid id, Guid release, string kind, bool live, CancellationToken ct);
 }
 
-public sealed record CreatorPolicy(int BasisPoints, long MinimumCents, long MaximumCents, long PayoutCents,
-    int HoldDays, int RefundDays, int Revision);
+/// <summary>Where the sale or the tips of a title stand, for its seller.</summary>
+public sealed record TitleListing : CommerceListing
+{
+    public TitleListing(CommerceListing listing) : base(listing) { }
 
-/// <param name="State">new, pending, active, paused, rejected or suspended.</param>
-/// <param name="Version">The release that the state is about. It can be another than the active one while a new release is reviewed.</param>
-/// <param name="SampleIssue">What the creator has to change before it can be sold.</param>
-/// <param name="Seller">What the seller still has to do in Accounts: apply, review, attention, payouts, or ready.</param>
-/// <param name="Shared">Another owner of the workspace sells it. Whoever asks can pause it and offer it at the same price.</param>
-/// <param name="Approved">The release that a review last approved. People may have bought it.</param>
-public sealed record CreatorListing(string Id, string Product, string Resource, string Kind, string State, string Label,
-    long Amount, string Currency, long Revision, string Version, string? Reason, long Fee, CreatorPolicy Policy, string? SampleIssue = null,
-    string? Seller = null, bool Shared = false, string? Approved = null);
-
-/// <summary>Paid sales or tips: how many, how many of them went back, and their cents before tax and for the creator.</summary>
-public sealed record SalesTotal(int Count, int Returned, long Net, long Share);
-
-/// <param name="Kind">sale or tip.</param>
-public sealed record TitleSalesView(string Kind, string Currency, SalesTotal Period, SalesTotal AllTime);
+    /// <summary>What the creator has to change before it can be sold.</summary>
+    public string? SampleIssue { get; init; }
+}
 
 public sealed record TitlePrice(PartForSale? Purchase, PartForSale? Tip)
 {
@@ -63,7 +53,7 @@ public sealed record TitlePrice(PartForSale? Purchase, PartForSale? Tip)
 }
 
 /// <summary>The signed service connection and product identity are the same ones used for workspace rights.</summary>
-public sealed class CreatorMarket(ITitleBindings bindings, AccountsTransport accounts, AppInstance app, AccountLinks links,
+public sealed class CreatorMarket(ITitleBindings bindings, AppInstance app, AccountLinks links,
     InstanceConfiguration instance, CreatorSalesOptions settings, Purchases legacy, CommerceClient commerce, ILogger<CreatorMarket> logger, IGameDeliveryConfig delivery,
     ILaunchStore launches, IEditionStore editions, IDeliveryMeter meter, IWorkspaceEntitlements entitlements, IMemoryCache cache, TimeProvider clock)
 {
@@ -89,15 +79,8 @@ public sealed class CreatorMarket(ITitleBindings bindings, AccountsTransport acc
     public string Product => app.Id;
     public ITitleBindings Bindings => bindings;
 
-    private sealed record Offer(string Id, string Product, string Resource, string Kind, string Label, long Amount, string Currency, long Revision);
-    private sealed record Quote(bool? Granted, Offer[]? Offers, bool Own = false);
-
     /// <summary>How long a free title waits for the amount of its tip, before it is shown without one.</summary>
     private static readonly TimeSpan TipWait = TimeSpan.FromSeconds(1);
-    private sealed record Withdrawal(bool Withdrawn);
-
-    private static AccountsUnavailableException Invalid() =>
-        new(new HttpRequestException("Accounts did not confirm the title, its offer or its purchase."));
 
     // No quota is consumed by checking. Recheck on each real launch and file request.
     public async Task<bool> CanStartAsync(TitleBinding title, string? subject, CancellationToken ct) =>
@@ -174,7 +157,7 @@ public sealed class CreatorMarket(ITitleBindings bindings, AccountsTransport acc
     {
         if (title.Product != app.Id || title.Version is not { } version || legacy.Sells(title.Id))
             // Only its tips are missing then. A title for sale stays closed until the operator sorts it out.
-            return title.Sale ? throw Invalid() : new(null, null);
+            return title.Sale ? throw new AccountsUnavailableException(new HttpRequestException("The title is for sale somewhere else.")) : new(null, null);
         var resource = TitleBinding.Resource(title.Id);
         // When sales close, keep verifying existing licenses. A tip never locks a free title.
         if (!show)
@@ -182,72 +165,41 @@ public sealed class CreatorMarket(ITitleBindings bindings, AccountsTransport acc
             var locked = title.Sale && (subject is null || !await commerce.HasAccessAsync(resource, subject, ct));
             return new(locked ? TitlePrice.Closed : null, null);
         }
-        Quote quote;
+        CommerceQuote quote;
         using var wait = CancellationTokenSource.CreateLinkedTokenSource(ct);
         if (!title.Sale) wait.CancelAfter(TipWait);
-        try
-        {
-            quote = await accounts.SendAsync<Quote>(HttpMethod.Post, "v1/commerce/quote",
-                new { product = app.Id, resource, accountSub = subject, version }, wait.Token);
-            if (quote.Granted is null || quote.Offers is null || quote.Offers.Length > 2 ||
-                quote.Offers.DistinctBy(o => o?.Kind).Count() != quote.Offers.Length ||
-                quote.Offers.Any(o => o is not { Kind: "sale" or "tip", Label.Length: > 0, Amount: > 0, Revision: > 0, Currency: "usd" }
-                    || o.Product != app.Id || o.Resource != resource || !ValidId(o.Id))) throw Invalid();
-        }
+        try { quote = await commerce.QuoteAsync(resource, version.ToString(), subject, wait.Token); }
         catch (Exception ex) when (!title.Sale && (ex is ProblemException || ex is OperationCanceledException && !ct.IsCancellationRequested))
         {
             return new(null, null);
         }
 
+        PartForSale? Find(string kind, string? url = null) => quote.Offers.FirstOrDefault(o => o.Kind == kind) is { } offer
+            ? new(url ?? links.Buy(offer), [new CommerceOffer(resource, offer.Label, kind, offer.Amount, offer.Currency)]) : null;
         // Nobody buys their own title. They see what it costs others, and get to their seller settings.
         if (quote.Own)
-            return new(title.Sale ? new PartForSale(links.Marketplace(resource) + "&view=sell",
-                [.. quote.Offers.Where(o => o.Kind == "sale").Select(o => new CommerceOffer(resource, o.Label, o.Kind, o.Amount, o.Currency))]) : null, null);
-        PartForSale? Find(string kind) => show && quote.Offers.FirstOrDefault(o => o.Kind == kind) is { } offer
-            ? new(links.Marketplace(resource) + "&offer=" + Uri.EscapeDataString(offer.Id) + "&artifact=" + Uri.EscapeDataString(title.Kind),
-                [new CommerceOffer(resource, offer.Label, kind, offer.Amount, offer.Currency)])
-            : null;
-        return new(title.Sale && !(subject is not null && quote.Granted == true) ? Find("sale") ?? TitlePrice.Closed : null,
+            return new(title.Sale ? Find("sale", links.Selling(resource)) ?? new PartForSale(links.Selling(resource), []) : null, null);
+        return new(title.Sale && !(subject is not null && quote.Granted) ? Find("sale") ?? TitlePrice.Closed : null,
             title.Tips ? Find("tip") : null);
     }
 
-    private static bool ValidId(string? id) => id?.StartsWith("listing-", StringComparison.Ordinal) == true &&
-        Guid.TryParseExact(id.AsSpan(8), "N", out _);
-
     /// <param name="action">offer, price or pause, on what <paramref name="status"/> says; null to ask for that.</param>
-    public async Task<CreatorListing> SendAsync(IEditableGame title, string subject, string? action, CreatorListing? status,
+    public Task<CommerceListing> SendAsync(IEditableGame title, string subject, string? action, CommerceListing? status,
         CancellationToken ct, Guid? replacement = null)
     {
-        var resource = TitleBinding.Resource(title.Id);
-        var product = app.Id;
-        var kind = title.CreatorSale ? "sale" : "tip";
-        var workspaceId = title.WorkspaceId;
         // A draft can ask for the limits of a price before it has a release.
-        var version = (replacement ?? title.ActiveReleaseId)?.ToString() ?? "none";
-        var rating = PublicationKinds.IsNative(title.Kind) ? null : title.Rating.Suitability;
-        var answer = action is null
-            ? await accounts.SendAsync<CreatorListing>(HttpMethod.Post, "v1/commerce/listings/status",
-                new { product, resource, kind, accountSub = subject, workspaceId, version }, ct)
-            : await accounts.SendAsync<CreatorListing>(HttpMethod.Post, "v1/commerce/listings",
-                new { product, resource, kind, accountSub = subject, workspaceId, label = title.Title,
-                    artifactType = title.Kind, version, rating, amount = title.CreatorPrice, revision = status!.Revision,
-                    policyRevision = status.Policy.Revision, action }, ct);
-        if (answer.Product != product || answer.Resource != resource || answer.Kind != kind ||
-            (answer.State == "new" ? answer.Revision != 0 : !ValidId(answer.Id) || answer.Revision < 1))
-            throw Invalid();
-        return answer;
+        var listing = new CommerceListingRequest(TitleBinding.Resource(title.Id), title.CreatorSale ? "sale" : "tip", subject,
+            title.WorkspaceId, (replacement ?? title.ActiveReleaseId)?.ToString() ?? "none");
+        return action is null ? commerce.ReadListingAsync(listing, ct) : commerce.ChangeListingAsync(listing with
+        {
+            Action = action, Label = title.Title, ArtifactType = title.Kind, Amount = title.CreatorPrice, Revision = status!.Revision,
+            Rating = PublicationKinds.IsNative(title.Kind) ? null : title.Rating.Suitability, PolicyRevision = status.Policy.Revision
+        }, ct);
     }
-
-    private sealed record Sold(IReadOnlyList<TitleSalesView>? Sales);
 
     /// <summary>What this person sold of a title, over the last days and altogether. Another owner of its workspace gets nothing.</summary>
-    public async Task<IReadOnlyList<TitleSalesView>> SalesAsync(IEditableGame title, string subject, int days, CancellationToken ct)
-    {
-        var answer = await accounts.SendAsync<Sold>(HttpMethod.Post, "v1/commerce/sales",
-            new { product = app.Id, resource = TitleBinding.Resource(title.Id), accountSub = subject, workspaceId = title.WorkspaceId, days }, ct);
-        return answer.Sales is { } sales && sales.All(s => s is { Kind: "sale" or "tip", Currency.Length: 3, Period: not null, AllTime: not null })
-            ? sales : throw Invalid();
-    }
+    public Task<IReadOnlyList<CommerceSales>> SalesAsync(IEditableGame title, string subject, int days, CancellationToken ct) =>
+        commerce.ReadSalesAsync(TitleBinding.Resource(title.Id), subject, title.WorkspaceId, days, ct);
 
     /// <summary>A takedown must succeed locally even when Accounts cannot acknowledge it yet.</summary>
     public async Task FlushAsync(Guid? title, CancellationToken ct)
@@ -256,9 +208,7 @@ public sealed class CreatorMarket(ITitleBindings bindings, AccountsTransport acc
         {
             try
             {
-                var answer = await accounts.SendAsync<Withdrawal>(HttpMethod.Post, "v1/commerce/listings/withdraw",
-                    new { product = app.Id, resource = TitleBinding.Resource(item.Title), version = item.Release, receipt = item.Id }, ct);
-                if (!answer.Withdrawn) throw Invalid();
+                await commerce.WithdrawAsync(TitleBinding.Resource(item.Title), item.Release.ToString(), item.Id, ct);
                 await bindings.ConfirmAsync(item.Id, ct);
             }
             catch (ProblemException ex)

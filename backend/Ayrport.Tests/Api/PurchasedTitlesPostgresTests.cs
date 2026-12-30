@@ -5,9 +5,7 @@ using Ayrport.Application.Access;
 using Ayrport.Application.Publishing;
 using Ayrport.Domain.Access;
 using Ayrport.Tests.TestSupport;
-using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Ayrport.Tests.Api;
 
@@ -16,36 +14,13 @@ public sealed class PurchasedTitlesPostgresTests
 {
     /// <summary>What the operator sells, on every host that starts after a test puts it here.</summary>
     private readonly Dictionary<string, string?> sold = [];
-    private TestAccounts? accounts;
-    /// <summary>What Accounts answers instead of the purchases.</summary>
-    private Func<HttpResponseMessage>? instead;
 
-    private async Task<TeamPeople> StartAsync()
-    {
-        var people = await TeamPeople.CreateAsync((connection, subject, claims) =>
-            new AyrportApiFactory(new(sold)
-            {
-                ["ConnectionStrings:Database"] = connection, ["Stories:Reading"] = "true", ["Stories:Discovery"] = "true",
-                ["Catalog:EnabledKinds:0"] = "game", ["Catalog:EnabledKinds:1"] = "story", ["Catalog:EnabledKinds:2"] = "poem"
-            }, configure: builder => builder.UseTestSubject(subject, claims)
-                .ConfigureTestServices(services => services.AddSingleton(new StubAccounts(Reply).Transport))));
-        accounts = people.Accounts;
-        return people;
-    }
-
-    private HttpResponseMessage Reply(HttpRequestMessage request)
-    {
-        Assert.Equal((HttpMethod.Post, "/v1/commerce/purchases"), (request.Method, request.RequestUri!.AbsolutePath));
-        using var stream = request.Content!.ReadAsStream();
-        var body = JsonSerializer.Deserialize<JsonElement>(stream);
-        Assert.Equal("ayrport", body.GetProperty("product").GetString());
-        var subject = body.GetProperty("accountSub").GetString();
-        return instead?.Invoke() ?? StubAccounts.Json(JsonSerializer.Serialize(new
+    private Task<TeamPeople> StartAsync() => TeamPeople.CreateAsync((connection, subject, claims) =>
+        new AyrportApiFactory(new(sold)
         {
-            resources = accounts!.Purchases.Where(bought => bought.Key.Subject == subject).OrderByDescending(bought => bought.Value)
-                .Select(bought => bought.Key.Resource)
-        }));
-    }
+            ["ConnectionStrings:Database"] = connection, ["Stories:Reading"] = "true", ["Stories:Discovery"] = "true",
+            ["Catalog:EnabledKinds:0"] = "game", ["Catalog:EnabledKinds:1"] = "story", ["Catalog:EnabledKinds:2"] = "poem"
+        }, configure: builder => builder.UseTestSubject(subject, claims)));
 
     private static async Task<string[]> TitlesAsync(HttpClient client, string path)
     {
@@ -128,11 +103,11 @@ public sealed class PurchasedTitlesPostgresTests
                      () => StubAccounts.Json("""{"resources":[null]}"""), () => StubAccounts.Json("<html>")
                  })
         {
-            instead = answer;
+            people.Accounts.InsteadOfPurchases = answer;
             Assert.Equal(HttpStatusCode.ServiceUnavailable, (await buyer.GetAsync("/api/purchases")).StatusCode);
         }
         // This one has no marketplace.
-        instead = () => new(HttpStatusCode.NotFound);
+        people.Accounts.InsteadOfPurchases = () => new(HttpStatusCode.NotFound);
         Assert.Empty(await TitlesAsync(buyer, "/api/purchases"));
     }
 }

@@ -51,6 +51,9 @@ public sealed class TestAccounts : IWorkspaceDirectory, IWorkspaceEntitlements, 
     /// <summary>Who bought what there.</summary>
     public ConcurrentDictionary<(string Resource, string Subject), DateTimeOffset> Purchases { get; } = [];
 
+    /// <summary>What it answers instead when somebody asks for everything that a person bought.</summary>
+    public Func<HttpResponseMessage>? InsteadOfPurchases { get; set; }
+
     /// <summary>How often somebody asked what a workspace may publish.</summary>
     public int PublishingQuestions { get; private set; }
 
@@ -202,6 +205,16 @@ public static class TestAccountsExtensions
         if (request.Method == HttpMethod.Get)
             return StubAccounts.Json(JsonSerializer.Serialize(new { offers = accounts.Offers }, JsonSerializerOptions.Web));
         using var body = request.Content!.ReadAsStream();
+        if (request.RequestUri!.AbsolutePath == "/v1/commerce/purchases")
+        {
+            var (product, subject) = JsonSerializer.Deserialize<CommercePurchasesRequest>(body, JsonSerializerOptions.Web)!;
+            Assert.Equal("ayrport", product);
+            return accounts.InsteadOfPurchases?.Invoke() ?? StubAccounts.Json(JsonSerializer.Serialize(new
+            {
+                resources = accounts.Purchases.Where(bought => bought.Key.Subject == subject).OrderByDescending(bought => bought.Value)
+                    .Select(bought => bought.Key.Resource)
+            }));
+        }
         var asked = JsonSerializer.Deserialize<CommerceAccessRequest>(body, JsonSerializerOptions.Web)!;
         return StubAccounts.Json(JsonSerializer.Serialize(
             new { granted = accounts.Purchases.ContainsKey((asked.Resource, asked.AccountSub)) }));

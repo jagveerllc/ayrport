@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.58.0 (2026-12-30)
+
+- **Selling a title uses what every app can use.** The calls to Accounts' creator marketplace and its question before a payment come from the shared packages
+  0.1.10, instead of code of Ayrport's own. What Ayrport sells is in `marketplace` in `deploy/product.json`: each kind of title with its name, its page and its
+  tax code. Nothing changes for creators, for buyers or in the settings.
+- An installation with creator sales needs Accounts 0.42.0 or later, as before. From Accounts 0.45.0 on, a catalog with a `ProductDescriptors` map of its own
+  needs the new `marketplace` section: update it together with Accounts.
+
 ## 0.57.1 (2026-12-30)
 
 - **Administration lists the paid titles that are gone for good**: [Retired creator titles](docs/creator-marketplace.md#reviewing-retired-titles)

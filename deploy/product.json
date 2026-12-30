@@ -13,6 +13,16 @@
   ],
   "meters": [],
   "servingFeature": "publish_games",
+  "marketplace": {
+    "sellAt": "/studio",
+    "items": [
+      { "type": "game", "name": "Game", "page": "/games/{id}", "taxCode": "txcd_10201000" },
+      { "type": "story", "name": "Story", "page": "/stories/{id}", "taxCode": "txcd_10302000" },
+      { "type": "poem", "name": "Poem", "page": "/poetry/{id}", "taxCode": "txcd_10302000" },
+      { "type": "track", "name": "Music", "page": "/music/{id}", "taxCode": "txcd_10401100" },
+      { "type": "image", "name": "Graphic", "page": "/graphics/{id}", "taxCode": "txcd_10501000" }
+    ]
+  },
   "connectorScopes": [
     {
       "scope": "ayrport.read",

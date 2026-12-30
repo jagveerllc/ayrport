@@ -2,6 +2,7 @@ using Ayrport.Application.Access;
 using Ayrport.Domain.Access;
 using Ayrport.Application.Plays;
 using FluentValidation;
+using Jagveer.Platform.Contracts.Accounts;
 using Jagveer.Platform.Contracts.Problems;
 using MediatR;
 using Microsoft.Extensions.Logging;
@@ -9,15 +10,15 @@ using Microsoft.Extensions.Logging;
 namespace Ayrport.Application.Publishing;
 
 /// <summary><c>GET /api/games/{gameId}/listing</c>: where the sale or the tips of a title stand, for an owner of its workspace.</summary>
-public sealed record GetListing(string? Subject, Guid GameId) : IRequest<CreatorListing?>;
+public sealed record GetListing(string? Subject, Guid GameId) : IRequest<TitleListing?>;
 
-public sealed class GetListingHandler(IStudioGameStore games, TitleSales sales) : IRequestHandler<GetListing, CreatorListing?>
+public sealed class GetListingHandler(IStudioGameStore games, TitleSales sales) : IRequestHandler<GetListing, TitleListing?>
 {
-    public async Task<CreatorListing?> Handle(GetListing request, CancellationToken ct)
+    public async Task<TitleListing?> Handle(GetListing request, CancellationToken ct)
     {
         if (await games.FindAsync(request.GameId, false, ct) is not { } game || !sales.Available(game) ||
             !await sales.OwnsAsync(game, request.Subject, ct)) return null;
-        var listing = await sales.ReadAsync(game, request.Subject!, ct);
+        var listing = new TitleListing(await sales.ReadAsync(game, request.Subject!, ct));
         return game is { ActiveReleaseId: { } release, CreatorPrice: > 0 }
             ? listing with { SampleIssue = await sales.IssueAsync(game, request.Subject!, release, ct) } : listing;
     }
@@ -27,7 +28,7 @@ public sealed class GetListingHandler(IStudioGameStore games, TitleSales sales) 
 /// <c>GET /api/games/{gameId}/listing/sales[?days=n]</c>: what an owner sold of the title over the same days as its
 /// <see cref="GetGamePlayStatsQuery"/>, and altogether. Accounts keeps the sales, and answers only to who gets the money.
 /// </summary>
-public sealed record GetTitleSales(string? Subject, Guid GameId, int Days = 30) : IRequest<IReadOnlyList<TitleSalesView>?>;
+public sealed record GetTitleSales(string? Subject, Guid GameId, int Days = 30) : IRequest<IReadOnlyList<CommerceSales>?>;
 
 public sealed class GetTitleSalesValidator : AbstractValidator<GetTitleSales>
 {
@@ -36,9 +37,9 @@ public sealed class GetTitleSalesValidator : AbstractValidator<GetTitleSales>
 }
 
 public sealed class GetTitleSalesHandler(IStudioGameStore games, TitleSales sales)
-    : IRequestHandler<GetTitleSales, IReadOnlyList<TitleSalesView>?>
+    : IRequestHandler<GetTitleSales, IReadOnlyList<CommerceSales>?>
 {
-    public async Task<IReadOnlyList<TitleSalesView>?> Handle(GetTitleSales request, CancellationToken ct) =>
+    public async Task<IReadOnlyList<CommerceSales>?> Handle(GetTitleSales request, CancellationToken ct) =>
         await games.FindAsync(request.GameId, false, ct) is { } game && sales.Available(game) &&
         await sales.OwnsAsync(game, request.Subject, ct) ? await sales.SoldAsync(game, request.Subject!, request.Days, ct) : null;
 }
@@ -49,17 +50,17 @@ public sealed class GetTitleSalesHandler(IStudioGameStore games, TitleSales sale
 /// saving, publishing and activating.
 /// </summary>
 /// <param name="Release">Another release of a title that people may have bought, for the review that it needs before they get it.</param>
-public sealed record ChangeListing(string? Subject, Guid GameId, bool Offer, Guid? Release = null) : IRequest<CreatorListing?>;
+public sealed record ChangeListing(string? Subject, Guid GameId, bool Offer, Guid? Release = null) : IRequest<TitleListing?>;
 
 public sealed class ChangeListingHandler(IStudioGameStore games, IGameReleaseStore releases, TitleSales sales)
-    : IRequestHandler<ChangeListing, CreatorListing?>
+    : IRequestHandler<ChangeListing, TitleListing?>
 {
-    public async Task<CreatorListing?> Handle(ChangeListing request, CancellationToken ct)
+    public async Task<TitleListing?> Handle(ChangeListing request, CancellationToken ct)
     {
         if (await games.FindAsync(request.GameId, false, ct) is not { CreatorPrice: > 0 } game || !sales.Available(game) ||
             !await sales.OwnsAsync(game, request.Subject, ct)) return null;
         var subject = request.Subject!;
-        if (!request.Offer) return await sales.PauseAsync(game, subject, ct);
+        if (!request.Offer) return new(await sales.PauseAsync(game, subject, ct));
         if (request.Release is { } other)
         {
             if (!game.CreatorSale || other == game.ActiveReleaseId ||
@@ -68,7 +69,7 @@ public sealed class ChangeListingHandler(IStudioGameStore games, IGameReleaseSto
         }
         else if (!game.IsPublished) throw new RuleException(409, "Publish the title first.");
         await sales.CheckAsync(game, subject, ct, request.Release);
-        return await sales.OfferAsync(game, subject, ct, request.Release);
+        return new(await sales.OfferAsync(game, subject, ct, request.Release));
     }
 }
 
@@ -96,10 +97,10 @@ public sealed class TitleSales(CreatorMarket market, IWorkspaceMemberships membe
         if (!await OwnsAsync(game, subject, ct)) throw new RuleException(403, message);
     }
 
-    public Task<CreatorListing> ReadAsync(IEditableGame game, string subject, CancellationToken ct) =>
+    public Task<CommerceListing> ReadAsync(IEditableGame game, string subject, CancellationToken ct) =>
         market.SendAsync(game, subject, null, null, ct);
 
-    public Task<IReadOnlyList<TitleSalesView>> SoldAsync(IEditableGame game, string subject, int days, CancellationToken ct) =>
+    public Task<IReadOnlyList<CommerceSales>> SoldAsync(IEditableGame game, string subject, int days, CancellationToken ct) =>
         market.SalesAsync(game, subject, days, ct);
 
     /// <summary>Why this release can't be sold, in words for its creator; null when it can.</summary>
@@ -136,9 +137,9 @@ public sealed class TitleSales(CreatorMarket market, IWorkspaceMemberships membe
         }
         if (status.Seller switch
         {
-            "apply" => "Apply as a seller first.",
-            "review" => "Your seller application is still in review. You can publish this title with a price once it is approved.",
-            "attention" => "Your seller settings need your attention first.",
+            SellerStep.Apply => "Apply as a seller first.",
+            SellerStep.Review => "Your seller application is still in review. You can publish this title with a price once it is approved.",
+            SellerStep.Attention => "Your seller settings need your attention first.",
             _ => null
         } is { } step) throw new RuleException(409, step);
         CheckPrice(game.CreatorPrice, status.Policy);
@@ -155,7 +156,7 @@ public sealed class TitleSales(CreatorMarket market, IWorkspaceMemberships membe
     /// Offers the title as it is now. It is on sale at once when a review approved exactly this, and otherwise as soon
     /// as one does.
     /// </summary>
-    public async Task<CreatorListing> OfferAsync(IEditableGame game, string subject, CancellationToken ct, Guid? release = null)
+    public async Task<CommerceListing> OfferAsync(IEditableGame game, string subject, CancellationToken ct, Guid? release = null)
     {
         await market.FlushAsync(game.Id, ct);
         if (await market.Bindings.WaitingAsync(game.Id, ct))
@@ -187,7 +188,7 @@ public sealed class TitleSales(CreatorMarket market, IWorkspaceMemberships membe
         }
     }
 
-    public async Task<CreatorListing> PauseAsync(IEditableGame game, string subject, CancellationToken ct)
+    public async Task<CommerceListing> PauseAsync(IEditableGame game, string subject, CancellationToken ct)
     {
         var status = await ReadAsync(game, subject, ct);
         return status.State == "active" ? await market.SendAsync(game, subject, "pause", status, ct) : status;

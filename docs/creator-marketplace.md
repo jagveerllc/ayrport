@@ -125,6 +125,8 @@ Apply the `CreatorListings` database migration and deploy the matching API to ev
 In Accounts, configure the creator marketplace for the same instance, with verified sellers, terms, approval and checkout
 controls. Games and stories need game delivery enabled with a working local or bucket storage configuration.
 Music and graphics need working storage. Keep the free samples available for as long as titles are sold.
+Accounts knows the kinds of titles, their pages and their tax codes from `marketplace` in Ayrport's
+product descriptor (`deploy/product.json`). A catalog in Accounts with descriptors of its own needs that section too.
 In Ayrport set `Commerce:CreatorSales` to `true`, or use the chart setting below. The default is off.
 
 ```yaml
@@ -173,6 +175,9 @@ Accounts can't be reached the title stays closed and off sale until the owner ch
 `GET /api/games/{id}/listing/sales[?days=30]` answers `{sales: [{kind, currency, period, allTime}]}` to the owner who sells the title: for its
 sales and its tips, over the last 1 to 30 UTC days and altogether, the `count`, how many were `returned`, `net` (cents before tax) and `share` (cents for
 the creator). Another owner gets an empty list, and anybody else 404. It never says who bought or when.
+
+Selling is a service of Accounts that any app can use, and the shared packages have the calls. What is Ayrport's own is the title: who may set
+its price, what stays free, and whether a version can be opened (`TitleSales`, `CreatorMarket` and `TitleDelivery`).
 
 Ayrport uses the authenticated Accounts service routes under `/v1/commerce/`. Listings use `listings/status`
 and `listings`, what a title sold comes from `sales`, and what a person bought from `purchases`. Withdrawal targets the prior release through `listings/withdraw` with a stable `receipt` UUID for each notice. The `quote` response supplies

@@ -1,3 +1,5 @@
+using Jagveer.Platform.Runtime.Accounts;
+
 namespace Ayrport.Api.Endpoints;
 
 public static class AyrportEndpoints
@@ -21,7 +23,7 @@ public static class AyrportEndpoints
         app.MapDiscussionEndpoints();
         app.MapGameletLaunchEndpoints();
         app.MapPublicationEndpoints();
-        app.MapDeliveryCheck();
+        app.MapCreatorSales();
         app.MapReleaseActivationEndpoints();
         app.MapGameSaveEndpoints();
         app.MapGameServicesEndpoints();

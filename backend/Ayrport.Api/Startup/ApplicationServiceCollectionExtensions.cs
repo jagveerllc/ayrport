@@ -1,3 +1,4 @@
+using Jagveer.Platform.Runtime.Accounts;
 using Jagveer.Platform.Runtime.Handlers;
 using MediatR;
 using Microsoft.Extensions.Options;
@@ -56,9 +57,7 @@ public static class ApplicationServiceCollectionExtensions
         services.AddSingleton(StorySettings.Read(configuration));
         services.AddHttpContextAccessor();
         services.AddScoped<INoticeConfirmations, NoticeConfirmations>();
-        services.AddOptions<CreatorSalesOptions>().Bind(configuration.GetSection(CreatorSalesOptions.SectionName)).ValidateOnStart();
-        services.AddSingleton<IValidateOptions<CreatorSalesOptions>, CreatorSalesOptionsValidator>();
-        services.AddSingleton(provider => provider.GetRequiredService<IOptions<CreatorSalesOptions>>().Value);
+        services.AddCreatorSales<TitleDelivery>(configuration);
         services.AddScoped<ITitleBindings, TitleBindings>();
         services.AddScoped<CreatorMarket>();
         services.AddScoped<TitleSales>();

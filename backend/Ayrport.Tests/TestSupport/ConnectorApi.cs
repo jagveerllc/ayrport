@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using Ayrport.Application.Access;
 using Ayrport.Application.Workspaces;
 using Ayrport.Domain.Access;
+using Jagveer.Platform.Accounts.Client;
 using Jagveer.Platform.Runtime.Outbound;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
@@ -93,7 +94,8 @@ public sealed class ConnectorApi
         foreach (var (i, kind) in (kinds.Length > 0 ? kinds : ["game", "story", "poem", "image", "track"]).Index()) settings[$"Catalog:EnabledKinds:{i}"] = kind;
         return new(settings, configure: builder => builder.ConfigureTestServices(services =>
         {
-            services.AddSingleton(new StubAccounts(Introspect).Transport);
+            var accounts = new StubAccounts(Introspect).Transport;
+            services.AddSingleton(accounts).AddSingleton(new CommerceClient(accounts, "ayrport"));
             services.AddSingleton<IWorkspaceMemberships>(Memberships);
             services.AddSingleton<IWorkspaceEntitlements>(new FakeEntitlements().With(
                 new(Team, true, DateTimeOffset.UtcNow.AddHours(1), Limits: new Dictionary<string, int?> { ["games"] = Titles })));
