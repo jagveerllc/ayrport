@@ -7,6 +7,7 @@ import {
   computed,
   inject,
   input,
+  output,
   signal,
   viewChildren,
 } from '@angular/core';
@@ -15,7 +16,7 @@ import { errorMessage, inlineErrors } from '@jagveerllc/platform/http';
 import { LoadErrorComponent, ToastService } from '@jagveerllc/platform/ui';
 import { firstValueFrom } from 'rxjs';
 import { ConfirmDialogComponent } from '@jagveerllc/platform/ui';
-import type { GameRetention, StudioGame } from './studio-game';
+import { type GameRetention, type StudioGame, WORDS, isNative, previewOf } from './studio-game';
 import { StudioReleaseDetailsComponent, type GameRelease } from './studio-release-details';
 import { StudioSale } from './studio-sale';
 import { RegionDatePipe } from '@jagveerllc/platform/i18n';
@@ -78,57 +79,63 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
                     } @else {
                       <strong>{{ release.createdAt | regionDate: 'dateTime' }}</strong>
                     }
-                    @if (game().activeReleaseId === release.id) {
-                      <span class="text-success-fg">
-                        · {{ game().isPublished ? 'Live' : 'Goes live when you publish' }}</span
-                      >
+                    @if (game().isPublished && game().activeReleaseId === release.id) {
+                      <span class="text-success-fg"> · Live</span>
+                    } @else if (!game().isPublished && selectedId() === release.id) {
+                      <span class="text-success-fg"> · Goes live when you publish</span>
+                    }
+                    @if (editing() === release.id) {
+                      <span class="text-fg-2"> · In the editor</span>
                     }
                   </span>
                 </span>
               </label>
-              <app-studio-release-details
-                [base]="base()"
-                [release]="release"
-                [canEdit]="canPublish() && canWrite()"
-                [story]="isStory()"
-                (saved)="releaseSaved($event)"
-              />
+              @if (!native()) {
+                <app-studio-release-details
+                  [base]="base()"
+                  [release]="release"
+                  [canEdit]="canPublish() && canWrite()"
+                  [kind]="game().kind"
+                  (saved)="releaseSaved($event)"
+                />
+              }
               @if (releaseRemoval(release.id); as removeAt) {
-                <p class="mt-2 text-xs text-warning-fg" data-testid="release-removal">
-                  Not in use. It is removed on {{ removeAt | regionDate }} unless you
+                <p class="mt-2 text-xs text-fg-2" data-testid="release-removal">
+                  Kept until {{ removeAt | regionDate }}, or for good once you
                   {{ game().isPublished ? 'publish' : 'choose' }} it.
                 </p>
               }
               <div class="mt-3 flex flex-wrap gap-4">
-                <button
-                  type="button"
-                  class="text-xs font-medium text-accent-fg"
-                  data-testid="download-release"
-                  (click)="downloadRelease(release)"
-                  [disabled]="downloadingId() !== null"
-                >
-                  {{ downloadingId() === release.id ? 'Preparing download…' : 'Download' }}
-                </button>
+                @if (!native()) {
+                  <button
+                    type="button"
+                    class="text-xs font-medium text-accent-fg"
+                    data-testid="download-release"
+                    (click)="downloadRelease(release)"
+                    [disabled]="downloadingId() !== null"
+                  >
+                    {{ downloadingId() === release.id ? 'Preparing download…' : 'Download' }}
+                  </button>
+                } @else if (canPublish() && canWrite() && editing() !== release.id) {
+                  <button
+                    type="button"
+                    class="text-xs font-medium text-accent-fg"
+                    (click)="edit.emit(release.id)"
+                  >
+                    Open in the editor
+                  </button>
+                }
+                @if (canPreview()) {
+                  @let preview = previewOf(game(), release.id, workspaceSlug());
+                  <a
+                    class="text-xs font-medium text-accent-fg"
+                    data-testid="release-preview"
+                    [routerLink]="preview.path"
+                    [queryParams]="preview.query"
+                    >Private preview</a
+                  >
+                }
                 @if (game().activeReleaseId !== release.id) {
-                  @if (canPreview()) {
-                    <!-- Try a version privately. Players keep the live one. -->
-                    <a
-                      class="text-xs font-medium text-accent-fg"
-                      data-testid="release-preview"
-                      [routerLink]="previewPath()"
-                      [queryParams]="{
-                        preview: true,
-                        release: release.id,
-                        workspace: isStory() ? workspaceSlug() : null,
-                      }"
-                      >Private preview</a
-                    >
-                    <span class="text-xs text-fg-2">{{
-                      isStory()
-                        ? 'Reading progress in previews is temporary.'
-                        : 'Previews share your saves and preferences.'
-                    }}</span>
-                  }
                   <button
                     type="button"
                     class="text-xs font-medium text-danger-fg"
@@ -144,47 +151,35 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
         </div>
         @if (needsReview()) {
           <p class="mt-4 text-sm text-fg-2">
-            A new version is reviewed before people who bought this {{ label() }} get it. Nobody
-            else can buy it during that review.
+            A new version is reviewed before people who bought this {{ words().name }} get it.
+            Nobody else can buy it during that review.
           </p>
-        }
-        @if (game().isPublished && selectedId() && game().activeReleaseId !== selectedId()) {
-          <p class="mt-4 text-sm text-fg-2">
-            {{ isStory() ? 'Readers' : 'Players' }} still get the live version. Once you publish
-            this one, everyone who opens the {{ label() }} gets it.
-            @if (isStory()) {
-              Then review and publish its excerpts again.
-            }
-          </p>
-        }
-        @if (needsReview()) {
           <button
             type="button"
-            class="btn btn-primary mt-3 mr-2"
+            class="btn btn-primary mt-3"
             (click)="sale.send('offer', selectedId()!)"
             [disabled]="busy() || sale.busy() || inReview() || !canPublish()"
           >
             {{ inReview() ? 'In review' : 'Send for review' }}
           </button>
         }
-        <button
-          type="button"
-          class="btn mt-3"
-          [class]="needsReview() ? 'btn-secondary' : 'btn-primary'"
-          (click)="activateRelease()"
-          [disabled]="
-            busy() ||
-            !canWrite() ||
-            !selectedId() ||
-            game().activeReleaseId === selectedId() ||
-            needsReview() ||
-            !canPublish()
-          "
-        >
-          {{
-            busy() ? 'Working…' : game().isPublished ? 'Publish this version' : 'Use this version'
-          }}
-        </button>
+        @if (replaces()) {
+          <p class="mt-4 text-sm text-fg-2">
+            {{ words().people }} still get the live version. Once you publish this one, everyone who
+            opens the {{ words().name }} gets it.
+            @if (isStory()) {
+              Then review and publish its excerpts again.
+            }
+          </p>
+          <button
+            type="button"
+            class="btn btn-primary mt-3"
+            (click)="publishSelected()"
+            [disabled]="busy() || !canWrite() || !canPublish()"
+          >
+            {{ busy() ? 'Working…' : 'Publish this version' }}
+          </button>
+        }
       }
       @if (actionError()) {
         <p class="mt-4 text-sm text-danger-fg" role="alert">{{ actionError() }}</p>
@@ -198,8 +193,8 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
           (release.version
             ? 'Version ' + release.version
             : 'The version from ' + (release.createdAt | regionDate: 'dateTime')) +
-          ' and its files will be deleted. ' +
-          (isStory() ? 'Readers' : 'Players') +
+          (native() ? ' will be deleted. ' : ' and its files will be deleted. ') +
+          words().people +
           ' can’t get it back.'
         "
         confirmLabel="Delete version"
@@ -216,10 +211,13 @@ export class StudioReleasesComponent implements OnInit, OnDestroy {
   readonly canPublish = input.required<boolean>();
   readonly canWrite = input.required<boolean>();
   readonly canPreview = input.required<boolean>();
-  readonly previewPath = input.required<string[]>();
   readonly workspaceSlug = input.required<string>();
   /** The release the page's address names, selected once the list is read. */
   readonly linkedRelease = input<string | null>(null);
+  /** The version that is in the editor. */
+  readonly editing = input<string | null>(null);
+  /** Somebody wants this version in the editor. */
+  readonly edit = output<string>();
   /** Reads the title again, for the page and all its cards. Null when a newer read replaced it. */
   readonly refreshGame = input.required<() => Promise<StudioGame | null>>();
 
@@ -235,12 +233,26 @@ export class StudioReleasesComponent implements OnInit, OnDestroy {
     const offer = this.sale.offer();
     return offer?.state === 'pending' && offer.version === this.selectedId();
   });
+  /** An earlier version is chosen in place of the live one. The page offers the newest one on top. */
+  protected readonly replaces = computed(() => {
+    const { isPublished, activeReleaseId } = this.game();
+    const selected = this.selectedId();
+    return (
+      isPublished &&
+      !!selected &&
+      selected !== activeReleaseId &&
+      selected !== this.releases()[0]?.id &&
+      !this.needsReview()
+    );
+  });
   protected readonly isStory = computed(() => this.game().kind === 'story');
-  protected readonly label = computed(() => (this.isStory() ? 'story' : 'game'));
+  protected readonly native = computed(() => isNative(this.game().kind));
+  protected readonly words = computed(() => WORDS[this.game().kind]);
+  protected readonly previewOf = previewOf;
   readonly releases = signal<GameRelease[]>([]);
-  readonly loading = signal(false);
+  readonly loading = signal(true);
   readonly error = signal('');
-  protected readonly selectedId = signal<string | null>(null);
+  readonly selectedId = signal<string | null>(null);
   protected readonly missing = signal(false);
   readonly busy = signal(false);
   protected readonly actionError = signal('');
@@ -248,13 +260,10 @@ export class StudioReleasesComponent implements OnInit, OnDestroy {
   protected readonly deletingId = signal<string | null>(null);
   protected readonly downloadingId = signal<string | null>(null);
   readonly retention = signal<GameRetention | null>(null);
-  /** The active build, when it is the one selected: what publishing would put live. */
-  readonly publishTarget = computed(() => {
-    const active = this.game().activeReleaseId;
-    return !this.missing() && this.selectedId() === active
-      ? this.releases().find((release) => release.id === active)
-      : undefined;
-  });
+  /** The version that is selected: what publishing puts live. */
+  readonly target = computed(() =>
+    this.releases().find((release) => release.id === this.selectedId())
+  );
   private linked: string | null = null;
   private destroyed = false;
   private read = 0;
@@ -385,15 +394,19 @@ export class StudioReleasesComponent implements OnInit, OnDestroy {
     }
   }
 
-  /** Selects a release and makes it the active one. */
-  activate(id: string): void {
+  /** Selects a version and puts it live. */
+  publish(id: string): void {
     this.selectRelease(id);
-    void this.activateRelease();
+    void this.publishSelected();
+  }
+  async publishSelected(): Promise<void> {
+    if (await this.activate()) this.toast.success('This version is live.');
   }
 
-  protected async activateRelease(): Promise<void> {
+  /** Makes the selected version the one that a published title shows. Null when that failed. */
+  async activate(): Promise<StudioGame | null> {
     const releaseId = this.selectedId();
-    if (!releaseId || !this.canWrite() || !this.canPublish() || this.busy()) return;
+    if (!releaseId || !this.canWrite() || !this.canPublish() || this.busy()) return null;
     this.busy.set(true);
     this.actionError.set('');
     try {
@@ -401,15 +414,11 @@ export class StudioReleasesComponent implements OnInit, OnDestroy {
         this.http.put(`${this.base()}/active-release`, { releaseId }, inlineErrors())
       );
       const game = await this.refreshGame()();
-      if (!game) return;
-      await this.load(releaseId);
-      this.toast.success(
-        game.isPublished
-          ? 'This version is live.'
-          : `This version goes live when you publish the ${this.label()}.`
-      );
+      if (game) await this.load(releaseId);
+      return game;
     } catch (error) {
       this.actionError.set(errorMessage(error));
+      return null;
     } finally {
       this.busy.set(false);
     }

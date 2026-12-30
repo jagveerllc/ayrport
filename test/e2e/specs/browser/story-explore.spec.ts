@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { config } from '../../lib/browser-app.ts';
+import { config, workBy } from '../../lib/browser-app.ts';
 
 const sample = {
   kind: 'story',
@@ -21,10 +21,7 @@ const story = {
   id: 'book',
   kind: 'story',
   title: 'Crossings',
-  story: {
-    author: 'Mia',
-    accessibility: [],
-  },
+  work: workBy('Mia', { minutes: 6 }),
 };
 const game = {
   ...sample,

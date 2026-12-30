@@ -1,7 +1,7 @@
 // A title that has to be bought says what it is and what it costs, everywhere. Only the title itself stays closed.
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { config, signedIn } from '../../lib/browser-app.ts';
+import { config, signedIn, workBy } from '../../lib/browser-app.ts';
 
 const kinds = ['game', 'story', 'poem', 'image', 'track'];
 const marketplace = 'https://accounts.example.test/marketplace?product=ayrport&resource=';
@@ -17,9 +17,8 @@ const picture = {
   renditions: Object.fromEntries(['full', 'w640', 'w1280', 'preview'].map((name) =>
     [name, { url: `/api/games/waves/media/cover/${name}`, width: 640, height: 360 }])),
 };
-const edition = {
-  author: 'Ada', language: 'en', direction: 'auto', tags: ['sea'], accessibility: [], allowDownload: false, coverIndex: 0,
-};
+const edition = { direction: 'auto', allowDownload: false, coverIndex: 0 };
+const made = { ...details, tags: ['sea'], contentNotes: '', work: workBy('Ada') };
 const cover = { id: 'c1', altText: 'A lighthouse', previewUrl: '/api/works/prints/images/c1/preview', fullUrl: '/api/works/prints/images/c1/preview' };
 
 const games = [{
@@ -29,16 +28,16 @@ const games = [{
 }];
 const stories = [{
   ...details, id: 'harbour', slug: 'harbour', kind: 'story', title: 'Harbour', media: { gallery: [picture] },
-  story: { author: 'Ada', language: 'en', minutes: 6, credits: '', narrated: true, accessibility: [] },
+  work: workBy('Ada', { minutes: 6, narrated: true }),
   purchase: { url: marketplace + 'harbour', offers: [offer('Harbour', 300)] },
 }];
 const works = [
-  { ...details, id: 'tides', kind: 'poem', title: 'Tides', images: [], edition: { ...edition, excerpt: 'The sea\n  turns' },
+  { ...made, id: 'tides', kind: 'poem', title: 'Tides', images: [], edition: { ...edition, excerpt: 'The sea\n  turns' },
     purchase: { url: marketplace + 'tides&offer=' + sale, offers: [offer('Tides', 100)] },
     tip: { url: marketplace + 'tides&offer=' + tip, offers: [offer('Tides', 200, 'tip')] } },
-  { ...details, id: 'prints', kind: 'image', title: 'Prints', images: [cover], fileCount: 6, edition,
+  { ...made, id: 'prints', kind: 'image', title: 'Prints', images: [cover], fileCount: 6, edition,
     purchase: { url: marketplace + 'prints', offers: [offer('Prints', 900)] } },
-  { ...details, id: 'song', kind: 'track', title: 'Low tide', images: [], clipUrl: '/api/works/song/audio/clip',
+  { ...made, id: 'song', kind: 'track', title: 'Low tide', images: [], clipUrl: '/api/works/song/audio/clip',
     edition: { ...edition, durationSeconds: 185, clipDurationSeconds: 30 },
     purchase: { url: marketplace + 'song', offers: [offer('Low tide', 150)] } },
 ];
@@ -58,8 +57,8 @@ async function open(page: Page): Promise<string[]> {
     if (pathname === '/api/stories') return route.fulfill({ json: { items: stories, nextCursor: null } });
     if (pathname === '/api/works') return route.fulfill({ json: { nextCursor: null, items: [
       ...games.map(({ media: _, ...game }) => ({ ...game, coverUrl: picture.renditions['w640'].url })),
-      ...works.map(({ images, edition, ...work }) =>
-        ({ ...work, author: edition.author, excerpt: 'excerpt' in edition ? edition.excerpt : null, coverUrl: images[0]?.previewUrl })),
+      ...works.map(({ images, edition, work, ...title }) =>
+        ({ ...title, author: work.author, excerpt: 'excerpt' in edition ? edition.excerpt : null, coverUrl: images[0]?.previewUrl })),
     ] } });
     const title = [...games, ...stories, ...works].find(({ id }) => pathname.endsWith('/' + id));
     if (title) return route.fulfill({ json: title });

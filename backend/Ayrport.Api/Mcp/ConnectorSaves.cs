@@ -14,11 +14,11 @@ using ModelContextProtocol.Server;
 
 namespace Ayrport.Api.Mcp;
 
-/// <summary>What a poem, graphic or track says about itself on its page.</summary>
+/// <summary>What a new poem, graphic or track says about itself on its page.</summary>
 public sealed record WorkDetails(
     [property: Description("The byline. The workspace's public name, unless given.")] string? Author = null,
     [property: Description("A language tag such as en or pt-BR")] string Language = "en",
-    [property: Description("Up to 12 words to find it by")] string[]? Tags = null,
+    [property: Description("Up to 10 words to find it by")] string[]? Tags = null,
     [property: Description("Who else to thank, and sources")] string? Credits = null,
     [property: Description("How it was made, with the AI tools that were used")] string? Process = null,
     string? License = null,
@@ -36,7 +36,7 @@ public sealed partial class ConnectorTools
     private const string TitleIdHint = "Adds a new version to this title instead of making a new one. Its listing stays as it is.";
     private const string DescriptionHint = "What the listing of a new title says, up to 2,000 characters";
     private const string VersionHint = "A short label for this version, such as 1.2";
-    private const string DetailsHint = "The byline, language and notes on the page. Leave them out of a new version to keep them; what you send replaces them all.";
+    private const string DetailsHint = "For a new title: the byline, language and notes on its page. A new version leaves them as they are, and ayrport_edit_title changes them.";
     private const string Afterwards = " Saves a private draft that only the workspace sees. It never publishes.";
     private const string Missing = " Files that this chat can't hand over get a link where the person adds them.";
 
@@ -68,14 +68,11 @@ public sealed partial class ConnectorTools
     {
         // The reader shows the story's name, which a new version keeps.
         var name = titleId is { } id ? (await FindAsync(grant, id, ct)).Title : title;
-        if (!StoryMetadata.KnownLanguage(language)) throw new McpException("Enter a language tag such as en or pt-BR.");
+        if (!WorkMetadata.KnownLanguage(language)) throw new McpException("Enter a language tag such as en or pt-BR.");
         var (packed, minutes) = scenes is { Length: > 0 } ? StoryBuild.Write(name ?? "", language, scenes) : (null, 5);
         using var build = packed;
-        var story = new StoryMetadata
-        {
-            Author = author ?? await AuthorAsync(grant, ct), Language = language, Minutes = minutes, Credits = credits ?? ""
-        };
-        return await SaveBuildAsync(grant, PublicationKinds.Story, titleId, title, description, story, build, zip, version, ct);
+        return await SaveBuildAsync(grant, PublicationKinds.Story, titleId, title, description, new(author, language, Credits: credits),
+            build, zip, version, ct, minutes);
     });
 
     [McpServerTool(Name = "ayrport_save_poem", Title = "Save a poem", ReadOnly = false, Destructive = false, OpenWorld = false)]
@@ -88,12 +85,10 @@ public sealed partial class ConnectorTools
         [Description(TitleIdHint)] Guid? titleId = null, [Description(VersionHint)] string? version = null,
         CancellationToken ct = default) => Execute(async grant =>
     {
-        var edition = EditionOf(details, titleId is { } id ? await NewestEditionAsync(grant, id, ct) : null, await AuthorAsync(grant, ct)) with
-        {
-            Text = text, Excerpt = excerpt
-        };
+        var before = titleId is { } id ? await NewestEditionAsync(grant, id, ct) : null;
+        var edition = new EditionInput { Text = text, Excerpt = excerpt, Direction = before?.Direction ?? "auto" };
         Check(edition.Validate(PublicationKinds.Poem), version);
-        var poem = await TitleAsync(grant, PublicationKinds.Poem, titleId, title, description, null, ct);
+        var poem = await TitleAsync(grant, PublicationKinds.Poem, titleId, title, description, details, ct);
         return await OnDraftAsync(poem, async () =>
         {
             var release = Guid.CreateVersion7();
@@ -138,21 +133,17 @@ public sealed partial class ConnectorTools
             if (wanted[^1].AltText != item.AltText || wanted[^1].Caption != item.Caption)
                 changes.Add(new(grant.Subject, grant.WorkspaceId, titleId!.Value, old, wanted[^1].AltText, wanted[^1].Caption, null, !grant.CanPublish));
         }
-        var edition = EditionOf(details, titleId is { } before ? await NewestEditionAsync(grant, before, ct) : null, await AuthorAsync(grant, ct)) with
-        {
-            AllowDownload = allowDownload
-        };
-        var plan = new WorkPlan(edition, [.. wanted], version, !grant.CanPublish);
+        var plan = new WorkPlan(new EditionInput { AllowDownload = allowDownload }, [.. wanted], version, !grant.CanPublish);
         Check(plan.WithFiles()!.Validate(PublicationKinds.Image), version);
         // An edition takes the words that its pictures have when it is made.
         foreach (var change in changes) Value(await sender.Send(change, ct));
-        return await SaveFilesAsync(grant, PublicationKinds.Image, titleId, title, description, null, plan, contents, ct);
+        return await SaveFilesAsync(grant, PublicationKinds.Image, titleId, title, description, details, plan, contents, ct);
     });
 
     [McpServerTool(Name = "ayrport_save_track", Title = "Save a music track", ReadOnly = false, Destructive = false, OpenWorld = false)]
     [McpMeta("securitySchemes", JsonValue = Write), McpMeta("ui", JsonValue = Ui), McpMeta("openai/outputTemplate", GamesResource.Uri)]
     [McpMeta("openai/fileParams", JsonValue = """["recording","cover"]""")]
-    [Description("Save a song or another recording of up to 15 minutes, as a new title or a new version. The recording is an MP3 or WAV file of up to 96 MB, and its cover a PNG, JPEG or WebP picture. With keepRecording a new version changes only the cover, the lyrics or the details." + Afterwards + Missing)]
+    [Description("Save a song or another recording of up to 15 minutes, as a new title or a new version. The recording is an MP3 or WAV file of up to 96 MB, and its cover a PNG, JPEG or WebP picture. With keepRecording a new version changes only the cover or the lyrics." + Afterwards + Missing)]
     public Task<CallToolResult> SaveTrack([Description("The MP3 or WAV file from this chat")] ChatFile? recording = null,
         [Description("The cover picture from this chat")] ChatFile? cover = null,
         [Description("Describes the cover for people who can't see it. Leave it out for a track without a cover.")] string? coverAltText = null,
@@ -176,14 +167,14 @@ public sealed partial class ConnectorTools
             if (recording is not null || sampleStartSeconds is not null)
                 throw new McpException("Another recording or sample needs the file again: send it, without keepRecording.");
         }
-        var edition = EditionOf(details, before, await AuthorAsync(grant, ct)) with { Lyrics = keepRecording ? lyrics ?? before!.Lyrics : lyrics };
+        var edition = new EditionInput { Lyrics = keepRecording ? lyrics ?? before!.Lyrics : lyrics };
         List<WorkFile> files = [keepRecording
             ? new(WorkFileKinds.Recording, Id: before!.AudioId, ClipId: before.ClipAudioId)
             : new(WorkFileKinds.Recording, ClipStartSeconds: sampleStartSeconds, ClipDurationSeconds: sampleSeconds)];
         if (!string.IsNullOrWhiteSpace(coverAltText)) files.Add(Picture(coverAltText, null));
         else if (keepRecording && before!.Images is [var picture, ..])
             files.Add(new(WorkFileKinds.Picture, picture.AltText, picture.Caption, picture.Id));
-        return await SaveFilesAsync(grant, PublicationKinds.Track, titleId, title, description, null,
+        return await SaveFilesAsync(grant, PublicationKinds.Track, titleId, title, description, details,
             new WorkPlan(edition, [.. files], version, !grant.CanPublish), [recording, cover], ct);
     });
 
@@ -200,23 +191,6 @@ public sealed partial class ConnectorTools
         Value(await sender.Send(new ListReleasesQuery(grant.Subject, grant.WorkspaceId, titleId, 0, 1), ct)) is [{ } newest]
             ? (await sender.Send(new ExportEditionQuery(grant.Subject, grant.WorkspaceId, titleId, newest.Id), ct))?.Edition : null;
 
-    /// <summary>
-    /// The details as they were sent, or those of the version before. What only the studio's form asks for stays in any case.
-    /// </summary>
-    private static EditionInput EditionOf(WorkDetails? details, NativeEdition? before, string author)
-    {
-        details ??= before is null ? new WorkDetails() : Details(before);
-        return new EditionInput
-        {
-            Author = string.IsNullOrWhiteSpace(details.Author) ? author : details.Author, Language = details.Language,
-            Tags = details.Tags ?? [], Credits = details.Credits, Process = details.Process, License = details.License,
-            ContentNotes = details.ContentNotes, Accessibility = before?.Accessibility ?? [], Direction = before?.Direction ?? "auto"
-        };
-    }
-
-    private static WorkDetails Details(NativeEdition edition) => new(edition.Author, edition.Language, edition.Tags, edition.Credits,
-        edition.Process, edition.License, edition.ContentNotes);
-
     private static void Check(string? problem, string? version)
     {
         if (problem is not null) throw new McpException(problem);
@@ -230,14 +204,14 @@ public sealed partial class ConnectorTools
     }
 
     private async Task<CallToolResult> SaveBuildAsync(AgentGrant grant, string kind, Guid? titleId, string? title, string? description,
-        StoryMetadata? story, Stream? build, ChatFile? zip, string? version, CancellationToken ct)
+        WorkDetails? details, Stream? build, ChatFile? zip, string? version, CancellationToken ct, int minutes = 0)
     {
         if (build is null)
-            return await SaveFilesAsync(grant, kind, titleId, title, description, story,
-                new WorkPlan(null, [new(WorkFileKinds.Build)], version), [zip], ct);
+            return await SaveFilesAsync(grant, kind, titleId, title, description, details,
+                new WorkPlan(null, [new(WorkFileKinds.Build)], version), [zip], ct, minutes);
         Check(null, version);
         Count(grant);
-        var saved = await TitleAsync(grant, kind, titleId, title, description, story, ct);
+        var saved = await TitleAsync(grant, kind, titleId, title, description, details, ct, minutes);
         return await OnDraftAsync(saved, async () =>
         {
             var upload = Value(await sender.Send(new UploadPackageCommand(grant.Subject, grant.WorkspaceId, saved.Id, build.Length,
@@ -247,12 +221,12 @@ public sealed partial class ConnectorTools
     }
 
     private async Task<CallToolResult> SaveFilesAsync(AgentGrant grant, string kind, Guid? titleId, string? title, string? description,
-        StoryMetadata? story, WorkPlan plan, IReadOnlyList<object?> contents, CancellationToken ct)
+        WorkDetails? details, WorkPlan plan, IReadOnlyList<object?> contents, CancellationToken ct, int minutes = 0)
     {
         Check(plan.WithFiles()?.Validate(kind), plan.Version);
         // A build counts when it arrives.
         if (plan.Edition is not null && contents.Any(content => content is not null)) Count(grant);
-        var saved = await TitleAsync(grant, kind, titleId, title, description, story, ct);
+        var saved = await TitleAsync(grant, kind, titleId, title, description, details, ct, minutes);
         return await OnDraftAsync(saved, () => SendFilesAsync(grant, saved, plan, contents, ct));
     }
 
@@ -291,7 +265,7 @@ public sealed partial class ConnectorTools
     }
 
     private async Task<StudioGameView> TitleAsync(AgentGrant grant, string kind, Guid? titleId, string? title, string? description,
-        StoryMetadata? story, CancellationToken ct)
+        WorkDetails? details, CancellationToken ct, int minutes = 0)
     {
         if (titleId is { } id)
         {
@@ -300,7 +274,14 @@ public sealed partial class ConnectorTools
                 : throw new McpException($"This title is a {KindName(existing.Kind)}. Save it with ayrport_save_{KindName(existing.Kind)}.");
         }
         if (string.IsNullOrWhiteSpace(title)) throw new McpException("Give the new title a name, or titleId to add a version to one.");
-        var made = await sender.Send(new CreateGameCommand(grant.Subject, grant.WorkspaceId, null, title, description ?? "", kind, story), ct);
+        details ??= new WorkDetails();
+        var made = await sender.Send(new CreateGameCommand(grant.Subject, grant.WorkspaceId, null, title, description ?? "", kind,
+            kind == PublicationKinds.Game ? null : new WorkMetadata
+            {
+                Author = string.IsNullOrWhiteSpace(details.Author) ? await AuthorAsync(grant, ct) : details.Author.Trim(),
+                Language = details.Language, Credits = details.Credits ?? "", License = details.License ?? "",
+                Process = details.Process ?? "", Minutes = minutes
+            }, Tags: details.Tags, ContentNotes: details.ContentNotes), ct);
         if (made.Game is { } game) return await FindAsync(grant, game.Id, ct);
         throw new McpException(made.Decision switch
         {
@@ -323,7 +304,7 @@ public sealed partial class ConnectorTools
             (await ArtworkAsync(grant, title.Id, ct)).Items.All(item => item.Kind == "logo");
         return new
         {
-            titleId = title.Id, kind = KindName(title.Kind), title = title.Title, title.IsPublished, url = StudioUrl(grant, title.Id, title.Kind),
+            titleId = title.Id, kind = KindName(title.Kind), title = title.Title, title.IsPublished, url = StudioUrl(grant, title.Id),
             uploadId, version.Status, version.ReleaseId,
             previewUrl = version.ReleaseId is { } release ? PreviewUrl(title.Id, title.Kind, release) : null,
             problem = version.Problem ?? (problems.Length > 0 ? problems : null),

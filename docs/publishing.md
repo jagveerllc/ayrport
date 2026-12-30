@@ -46,8 +46,8 @@ quota.
 
 1. In **Creator studio**, choose **Story** under **New draft**. If that option is missing, the workspace can't publish or story
    uploads are off. The kind can't change later.
-2. Give it a title and create the private draft. Its author is your workspace's name until you change it.
-3. Under **Details**, write the description, and check the author, the language and how many minutes it takes. Add credits, and
+2. Give it a title and create the private draft. Its byline is your workspace's name until you change it.
+3. Under **Details**, write the description, and check the byline, the language and how many minutes it takes. Add credits, and
    the accessibility features you tested. The story's page then has its [labels](labels.md) and its [content label](#content-label).
 
 ### Write it
@@ -82,7 +82,7 @@ bridge.
 1. Open **Versions**. What you saved in the story editor is already there. Choose a ZIP you built yourself under **Upload a version**.
 2. Put a portrait illustration first in the gallery for the cover. Add a landscape illustration and representative scene stills
    with alternative text. PNG, JPEG, WebP and [simple SVG drawings](media.md#svg-graphics) work.
-3. Check each version with **Open private preview** or its own **Private preview**. Reading progress in previews is temporary.
+3. Check each version with its **Private preview**. Reading progress in previews is temporary.
 
 ### Publish the story and its excerpts
 
@@ -210,9 +210,9 @@ The key acts as you: it stops working when you leave the workspace, when it expi
 
 ## 4. Try the private preview
 
-Select **Open private preview** to play the game as players will, on its own origin. To test another
-version, choose **Private preview** under it. **Copy preview link**
-copies a link to that particular version for other workspace editors.
+Select **Open private preview** to play the game as players will, on its own origin. **Copy preview link**
+copies a link to it for other workspace editors. To test another version, or any version once the game is live,
+choose **Private preview** under it in **Versions**.
 
 Try the game in each browser you support. Previews have separate scores, achievements and rooms and don't count
 as plays. **Saves and preferences are shared** between previews and the published game, for the same
@@ -222,11 +222,11 @@ signed-in player. Use a separate editor account or a dedicated test slot to avoi
 
 Under **Details**, edit the title and description. Choose the **Labels** that fit, such as a genre: people browse by them, and
 whoever runs this Ayrport decides [which there are](labels.md). Select the devices the game supports under **Play with**,
-explain the controls and choose a **Player shape** that fits your build. Under **Tags**, add up to 10 words people might search for that aren't in the
-title or description, such as the usual name for this kind of game. Tags appear on the game's page.
+and explain the controls. The rest is under **More details**. Choose a **Player shape** that fits your build. Under **Tags**, add up to 10 words people might
+search for that aren't in the title or description, such as the usual name for this kind of game. Tags appear on the game's page.
 **Color of its page** is the color behind the title on its page and on Home. **Suggest from the cover** offers a few that fit your
 cover, or pick your own; the words on it are black or white, whichever is easier to read. Without one it is gray.
-Select **Save details** when you're done. If the listing changed while you were editing,
+**Save** appears at the bottom of the page while something isn't saved. If the listing changed while you were editing,
 **Keep my edits** carries your changed fields over to the latest listing. Check who can open it
 again before saving. **Discard my edits** restores the latest listing.
 
@@ -242,7 +242,7 @@ with the ratio button.
 
 ### Support link
 
-Under **Support link**, add one address of your own, such as a page for tips or a shop. The title's page links to it as
+Under **More details**, add one **Support link**: an address of your own, such as a page for tips or a shop. The title's page links to it as
 **Support the creator on** the name of that site, and opens it in a new tab. It has to be a full address that starts with
 `https://`. Ayrport takes no share and isn't part of what happens there. Someone who reports the title reports the link
 too.
@@ -273,7 +273,7 @@ If the operator requires sign-in, even public and unlisted games require an acco
 | Your team | Every member of the team that owns the game (a Team workspace only) |
 | Only people you invite | Invited players and workspace editors |
 
-Use **Anyone with the link** for a playtest: publish, choose **Copy player link** and send it to whoever should try the game. They can
+Use **Anyone with the link** for a playtest: publish, choose **Copy link** and send it to whoever should try the game. They can
 comment on its page. Anyone who can browse this installation and gets the link can open it.
 Sharing the link can reveal its title, description and cover in a [link preview](contracts.md#public-pages).
 Choose **Only people you invite** if only invited players should have access.
@@ -297,9 +297,9 @@ images and achievements. They don't wait for a new version.
 ## 7. Publish
 
 **Publish this game** names the version it will go live with, what it costs and who can open it, or
-says what is missing. Select **Publish game**: it saves your unsaved details too. If another editor or upload changed the game meanwhile, check it again
+says what is missing. Select **Publish game**: it saves what you changed on the page too. If another editor or upload changed the game meanwhile, check it again
 and preview the new version before publishing. The game goes live immediately and public games appear in the
-catalog. The top of the game's page then has **View live game**, **Copy player link** and what you
+catalog. The top of the game's page then has **View live game**, **Copy link** and what you
 can set up next. Players still need access. A link to a public game shows its title, description and first picture
 wherever you post it, and search engines can find its page.
 

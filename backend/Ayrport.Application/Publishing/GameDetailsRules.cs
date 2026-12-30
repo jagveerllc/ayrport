@@ -40,6 +40,8 @@ public static class GameTags
     public const int Most = 10;
     public const int MaxLength = 30;
 
+    public static readonly string Invalid = $"Use up to {Most} tags of up to {MaxLength} characters each.";
+
     public static bool IsValid(IReadOnlyList<string>? tags) => tags is null || Normalize(tags) is { Length: <= Most } kept &&
         kept.All(tag => tag.Length is > 0 and <= MaxLength && !tag.Any(char.IsControl));
 

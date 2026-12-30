@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { config, signedIn } from '../../lib/browser-app.ts';
+import { config, signedIn, workBy } from '../../lib/browser-app.ts';
 
 const cards = ['Firefly', 'Night flight', 'Go for gold'].map((title, i) => ({
   gameId: 'orbit',
@@ -516,8 +516,8 @@ test('a game starts behind the poem before it, and the one after it keeps waitin
   const count = (part: string) => requests.filter(url => url.includes(part)).length;
   await page.route('**/api/config', route => route.fulfill({ json: config({ kinds: ['game', 'poem'] }) }));
   await page.route('**/api/works/*', route => route.fulfill({ json: {
-    id: 'tides', kind: 'poem', title: 'tides', description: '', releaseId: 'release', images: [],
-    edition: { author: 'Mia', language: 'en', direction: 'auto', coverIndex: 0, tags: [], accessibility: [], text: 'The sea turns.' },
+    id: 'tides', kind: 'poem', title: 'tides', description: '', releaseId: 'release', images: [], work: workBy('Mia'), tags: [], contentNotes: '',
+    edition: { direction: 'auto', coverIndex: 0, text: 'The sea turns.' },
   } }));
   await page.route('**/api/explore?*', route => route.fulfill({
     json: { items: [poem('tides'), cards[0], poem('dunes'), cards[1]], nextCursor: null },

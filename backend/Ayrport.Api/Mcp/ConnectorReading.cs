@@ -68,7 +68,7 @@ public sealed partial class ConnectorTools
         }
         return new
         {
-            details = Details(edition), edition.Text, edition.Excerpt, pictures = pictures.Count > 0 ? pictures : null,
+            edition.Text, edition.Excerpt, pictures = pictures.Count > 0 ? pictures : null,
             allowDownload = title.Kind == PublicationKinds.Image ? edition.AllowDownload : (bool?)null,
             edition.Lyrics, edition.DurationSeconds, sampleStartSeconds = edition.ClipStartSeconds, sampleSeconds = edition.ClipDurationSeconds
         };

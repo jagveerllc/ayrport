@@ -594,13 +594,13 @@ public sealed class HostedPackageProcessingPostgresTests
             var db = scope.ServiceProvider.GetRequiredService<AyrportDbContext>();
             var id = Guid.NewGuid();
             var now = DateTimeOffset.UtcNow;
-            var story = kind == PublicationKinds.Story ? new StoryMetadata
+            var story = kind == PublicationKinds.Story ? new WorkMetadata
             {
                 Author = "Harbour", Language = "en", Minutes = 3
             } : null;
             db.Games.Add(new GameRecord
             {
-                Kind = kind, Story = story, LiveStory = story,
+                Kind = kind, Work = story, LiveWork = story,
                 Id = id, WorkspaceId = WorkspaceId, Slug = "hosted-" + id.ToString("N"), Title = "Hosted",
                 Description = "Test", Audience = GameAudience.Team, HiddenAt = hidden ? now : null,
                 CreatedAt = now, UpdatedAt = now

@@ -1,0 +1,351 @@
+<fieldset class="card grid min-w-0 gap-5" [disabled]="!ready() || !!busy()">
+  <h2 class="section-title">Your {{ words().name }}</h2>
+  @if (kind() === 'poem') {
+    <label class="block text-sm font-medium"
+      >Poem
+      <textarea
+        class="textarea mt-2 w-full font-serif text-base leading-loose font-normal"
+        rows="14"
+        maxlength="65536"
+        aria-describedby="poem-help"
+        [dir]="edition().direction"
+        [ngModel]="edition().text"
+        (ngModelChange)="patch({ text: $event || null })"
+        placeholder="Paste or write your poem"
+      ></textarea>
+    </label>
+    <p id="poem-help" class="-mt-4 text-xs text-fg-3">
+      Up to 64 KiB of plain text. Line breaks and indentation stay as they are.
+    </p>
+    <label class="block text-sm font-medium"
+      >Excerpt (optional)
+      <textarea
+        class="textarea mt-2 font-normal"
+        rows="3"
+        maxlength="1000"
+        aria-describedby="excerpt-help"
+        [dir]="edition().direction"
+        [ngModel]="edition().excerpt"
+        (ngModelChange)="patch({ excerpt: $event || null })"
+        placeholder="Paste a passage exactly as it stands above"
+      ></textarea>
+    </label>
+    <p id="excerpt-help" class="-mt-4 text-xs text-fg-3">
+      Explore shows it instead of the first lines.
+    </p>
+    <label class="block text-sm font-medium"
+      >Writing direction
+      <select
+        class="select mt-2"
+        [ngModel]="edition().direction"
+        (ngModelChange)="patch({ direction: $event })"
+      >
+        <option value="auto">Automatic</option>
+        <option value="ltr">Left to right</option>
+        <option value="rtl">Right to left</option>
+      </select>
+    </label>
+    @if (edition().text) {
+      <details class="box p-4">
+        <summary class="cursor-pointer text-sm font-medium">See it on a phone</summary>
+        <p
+          class="mx-auto mt-4 max-w-80 font-serif text-lg leading-loose whitespace-pre-wrap wrap-anywhere"
+          [dir]="edition().direction"
+          [textContent]="edition().text"
+        ></p>
+      </details>
+    }
+  }
+  @if (kind() === 'track') {
+    <div>
+      <label class="block text-sm font-medium"
+        >{{ edition().audioId ? 'Another recording' : 'Recording' }}
+        <input
+          #sound
+          type="file"
+          accept=".mp3,.wav,audio/mpeg,audio/wav"
+          aria-describedby="recording-help"
+          (change)="recording.set(sound.files?.item(0) ?? null); sound.value = ''"
+          class="mt-2 block w-full text-sm font-normal text-fg-2 file:mr-4 file:rounded-full file:border-0 file:bg-surface-2 file:px-4 file:py-2 file:text-fg"
+        />
+      </label>
+      <p id="recording-help" class="mt-2 text-xs text-fg-3">
+        One MP3 or PCM WAV, up to 15 minutes and 96 MiB.
+      </p>
+      @if (recording(); as file) {
+        <div class="box mt-3 grid gap-3 p-4" data-testid="chosen-recording">
+          <p class="text-sm font-medium">{{ file.name }}</p>
+          <label class="flex items-center gap-2 text-sm"
+            ><input
+              type="checkbox"
+              class="checkbox"
+              [ngModel]="sample()"
+              (ngModelChange)="sample.set($event)"
+            />
+            Cut a sample that people can play for free</label
+          >
+          @if (sample()) {
+            <div class="grid gap-3 sm:grid-cols-2">
+              <label class="text-sm"
+                >Starts at (seconds)<input
+                  type="number"
+                  class="input mt-1"
+                  min="0"
+                  max="895"
+                  step="1"
+                  [ngModel]="start()"
+                  (ngModelChange)="start.set($event)"
+              /></label>
+              <label class="text-sm"
+                >Length (5 to 30 seconds)<input
+                  type="number"
+                  class="input mt-1"
+                  min="5"
+                  max="30"
+                  step="1"
+                  [ngModel]="length()"
+                  (ngModelChange)="length.set($event)"
+              /></label>
+            </div>
+          }
+          <div class="flex flex-wrap gap-2">
+            <button class="btn btn-secondary" type="button" (click)="uploadRecording()">
+              Upload now
+            </button>
+            <button class="btn btn-ghost" type="button" (click)="recording.set(null)">
+              Don’t use it
+            </button>
+          </div>
+        </div>
+      } @else if (edition().audioId) {
+        <p class="mt-2 text-sm text-success-fg">The recording is ready.</p>
+        @if (edition().clipAudioId) {
+          <p class="mt-1 text-sm text-fg-2">
+            It has a sample. You can hear it in the private preview.
+            <button class="link" type="button" (click)="patch({ clipAudioId: null })">
+              Remove the sample
+            </button>
+          </p>
+        }
+      }
+    </div>
+    <label class="block text-sm font-medium"
+      >Lyrics or transcript (optional)
+      <textarea
+        class="textarea mt-2 font-normal"
+        rows="6"
+        maxlength="32000"
+        [ngModel]="edition().lyrics"
+        (ngModelChange)="patch({ lyrics: $event || null })"
+      ></textarea>
+    </label>
+  }
+  @if (kind() !== 'poem') {
+    <div class="grid min-w-0 gap-4">
+      <label class="block text-sm font-medium">
+        {{ kind() === 'track' ? 'Cover (optional)' : 'Add graphics' }}
+        <input
+          #picture
+          type="file"
+          class="mt-2 block w-full text-sm font-normal text-fg-2 file:mr-4 file:rounded-full file:border-0 file:bg-surface-2 file:px-4 file:py-2 file:text-fg"
+          [multiple]="kind() === 'image'"
+          [accept]="
+            kind() === 'image'
+              ? 'image/png,image/jpeg,image/webp,image/svg+xml,.svg'
+              : 'image/png,image/jpeg,image/webp'
+          "
+          [disabled]="uploads() <= pending().length"
+          (change)="choose(picture)"
+          aria-describedby="file-help"
+        />
+      </label>
+      <div id="file-help" class="-mt-2 grid gap-1 text-xs leading-relaxed text-fg-3">
+        <p>
+          PNG, JPEG or WebP up to {{ limits().maxBytes / 1048576 }} MiB{{
+            kind() === 'image' ? ', or SVG up to ' + svgKiB() + ' KiB.' : '.'
+          }}
+        </p>
+        @if (kind() === 'image') {
+          <p>
+            {{ edition().mediaIds.length + pending().length }} of
+            {{ limits().maxGalleryImages }} files in this version. Choose several at once, then put
+            them in order and pick the cover.
+          </p>
+          @if (uploads() < room()) {
+            <p>
+              All versions together can have {{ 2 * limits().maxGalleryImages }} files. You can add
+              {{ uploads() }} more, or use the ones below again.
+            </p>
+          }
+          <p>
+            An SVG can move with animate and animateTransform. It has to be one file, without
+            scripts, stylesheets or links to other sites.
+          </p>
+        }
+      </div>
+      @for (entry of pending(); track entry.file) {
+        <fieldset class="box grid min-w-0 gap-3 p-3">
+          <legend class="px-1 text-sm font-medium">{{ entry.file.name }}</legend>
+          <label class="text-sm"
+            >What it shows
+            <input
+              class="input mt-1"
+              [maxlength]="limits().maxAltText"
+              [ngModel]="entry.alt"
+              (ngModelChange)="describe(entry, { alt: $event })"
+              required
+              placeholder="Describe it, and how it moves, for people who can’t see it"
+            />
+          </label>
+          <label class="text-sm"
+            >Caption (optional)
+            <input
+              class="input mt-1"
+              [maxlength]="limits().maxCaption"
+              [ngModel]="entry.caption"
+              (ngModelChange)="describe(entry, { caption: $event })"
+            />
+          </label>
+          <button
+            type="button"
+            class="link justify-self-start text-sm"
+            [attr.aria-label]="'Don’t use ' + entry.file.name"
+            (click)="forget(entry)"
+          >
+            Don’t use it
+          </button>
+        </fieldset>
+      }
+      @if (pending().length) {
+        <button
+          type="button"
+          class="btn btn-secondary justify-self-start"
+          [disabled]="undescribed()"
+          (click)="uploadPictures()"
+        >
+          Upload now
+        </button>
+      }
+      @for (id of edition().mediaIds; track id; let index = $index) {
+        @if (image(id); as asset) {
+          <article class="box p-3" [attr.aria-label]="asset.altText">
+            @if (asset.image; as art) {
+              <img
+                class="mx-auto max-h-64 max-w-full object-contain"
+                [appMediaSrc]="art.renditions.preview?.url ?? art.renditions.full.url"
+                [alt]="asset.altText"
+              />
+              @if (art.renditions.full.mediaType === 'image/svg+xml') {
+                <p class="eyebrow mt-3">
+                  {{ art.renditions.full.animated ? 'Animated SVG' : 'SVG' }}
+                </p>
+              }
+            }
+            <p class="mt-3 text-sm">{{ asset.altText }}</p>
+            @if (asset.caption) {
+              <p class="text-sm text-fg-2">{{ asset.caption }}</p>
+            }
+            <div class="mt-3 flex flex-wrap gap-2">
+              @if (kind() === 'image') {
+                <button
+                  class="btn btn-secondary"
+                  type="button"
+                  [disabled]="index === 0"
+                  (click)="move(index, -1)"
+                >
+                  Earlier
+                </button>
+                <button
+                  class="btn btn-secondary"
+                  type="button"
+                  [disabled]="index === edition().mediaIds.length - 1"
+                  (click)="move(index, 1)"
+                >
+                  Later
+                </button>
+                <button
+                  class="btn btn-secondary"
+                  type="button"
+                  [attr.aria-pressed]="edition().coverIndex === index"
+                  (click)="patch({ coverIndex: index })"
+                >
+                  {{ edition().coverIndex === index ? 'Cover' : 'Set as cover' }}
+                </button>
+              }
+              <button type="button" class="btn btn-ghost" (click)="move(index, 0)">
+                Take it out of this version
+              </button>
+            </div>
+          </article>
+        }
+      }
+      @if (unused().length) {
+        <div>
+          <h3 class="text-sm font-medium">Files that this version doesn’t use</h3>
+          <ul class="mt-2 grid gap-2">
+            @for (asset of unused(); track asset.id) {
+              <li class="flex flex-wrap items-center justify-between gap-3 text-sm">
+                <span class="min-w-0">{{ asset.altText }}</span>
+                <span class="flex gap-4">
+                  <button
+                    type="button"
+                    class="link"
+                    [attr.aria-label]="'Use ' + asset.altText"
+                    [disabled]="kind() === 'image' && room() <= pending().length"
+                    (click)="add(asset.id)"
+                  >
+                    Use
+                  </button>
+                  <button
+                    type="button"
+                    class="link"
+                    [attr.aria-label]="'Delete ' + asset.altText"
+                    (click)="confirmDelete.set(asset)"
+                  >
+                    Delete
+                  </button>
+                </span>
+              </li>
+            }
+          </ul>
+        </div>
+      }
+      @if (kind() === 'image') {
+        <div>
+          <label class="flex items-center gap-2 text-sm"
+            ><input
+              type="checkbox"
+              class="checkbox"
+              [ngModel]="edition().allowDownload"
+              (ngModelChange)="patch({ allowDownload: $event })"
+            />
+            People can download the files in full size</label
+          >
+          <p class="mt-1 text-xs text-fg-3">
+            Without this they can still save what their screen shows.
+          </p>
+        </div>
+      }
+    </div>
+  }
+  @if (busy() || notice(); as text) {
+    <p class="text-sm text-fg-2" role="status">{{ text }}</p>
+  }
+  @if (error()) {
+    <p class="text-sm text-danger-fg" role="alert">{{ error() }}</p>
+  }
+</fieldset>
+@if (confirmDelete(); as asset) {
+  <app-confirm-dialog
+    title="Delete this file?"
+    [message]="
+      '“' +
+      asset.altText +
+      '” is deleted for good. A file that a saved version uses can’t be deleted.'
+    "
+    confirmLabel="Delete file"
+    [busy]="!!busy()"
+    (confirmed)="deleteUnused(asset)"
+    (cancelled)="confirmDelete.set(null)"
+  />
+}

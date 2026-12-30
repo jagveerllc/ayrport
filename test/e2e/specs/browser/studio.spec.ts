@@ -64,10 +64,10 @@ test('an owner gives a draft a price and publishes it, and its sale waits for th
   await expect(page.getByText('Enter an amount from $0.99 to $199.99, such as 3.00.')).toBeVisible();
   await amount.fill('5.05');
   await expect(page.getByText('You get $4.54 of each sale')).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Apply as a seller' })).toHaveAttribute('href', /marketplace\?view=sell/);
+  await expect(page.getByRole('link', { name: 'Open the application' })).toHaveAttribute('href', /marketplace\?view=sell/);
   const publish = page.getByRole('button', { name: 'Publish game' });
   await expect(publish).toBeDisabled();
-  await page.getByRole('button', { name: 'Save details' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect.poll(() => writes[0]).toMatchObject({ audience: 'Public', paid: true, price: 505 });
   seller = 'ready';
   await page.reload();
@@ -84,13 +84,13 @@ test('a title edit in a stale tab preserves the newly restricted audience', asyn
   await page.locator('#title').fill('New title');
   await other.locator('#description').fill('New description');
   await other.locator('#who').selectOption('People');
-  await other.getByRole('button', { name: 'Save details' }).click();
+  await other.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(other.getByRole('alertdialog')).toContainText('Only the people you invite');
   expect(writes).toHaveLength(0);
   await other.getByRole('button', { name: 'Save and change it' }).click();
   await expect(other.getByTestId('people')).toBeVisible();
 
-  const save = page.getByRole('button', { name: 'Save details' });
+  const save = page.getByRole('button', { name: 'Save', exact: true });
   await save.click();
   await expect(page.locator('form').getByRole('alert')).toContainText('This game changed.');
   await expect(save).toBeDisabled();
@@ -118,7 +118,7 @@ test('a slow, refused save retains the draft and Stay preserves the original his
   await page.getByRole('link', { name: /Manage game/ }).click();
   const title = page.locator('#title');
   await title.fill('Draft title');
-  await page.getByRole('button', { name: 'Save details' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(title).toBeDisabled();
   await expect(page.locator('#who')).toBeDisabled();
   release();

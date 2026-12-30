@@ -211,8 +211,7 @@ import { DISPLAY_MODES, type GameCard, needsNotice } from './game-card';
       }
       @if (release) {
         <p class="player-note mb-4 text-sm text-fg-2" data-testid="preview-release" i18n>
-          You're previewing a release that players may not have yet: they get the game's active
-          release.
+          You're previewing a version that players may not have yet. They play the live one.
         </p>
       }
       @if (screen.error()) {

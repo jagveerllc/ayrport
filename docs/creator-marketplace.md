@@ -15,8 +15,9 @@ checkout, receipts and refunds, and gives Studio the currency, the allowed price
 3. Wait for the review. Each title is checked once before it is sold. The sale starts by itself when it is approved, and you get an email.
    When something has to change, Studio shows what. Change it, then choose **Send it for review**.
 
-To become a seller, follow **Apply as a seller** beside the price. Applications are reviewed too. Afterwards set up your payouts and finish what
-Stripe asks for: nobody can buy a title or leave a tip before that, even an approved one.
+To be paid you become a seller first, once for all your titles. Beside the price Studio lists the three steps and how far you are: **Apply as a
+seller**, **Wait for the review** and **Set up your payouts**. Each opens your seller's page in Accounts, which lists the same steps. Nobody can buy
+a title or leave a tip before all three are done, even an approved one.
 
 For a tip, leave **Free** selected and type an amount. Tips are reviewed and start in the same way, and the title is free all the time.
 

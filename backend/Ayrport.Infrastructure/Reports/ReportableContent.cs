@@ -86,8 +86,8 @@ public sealed class ReportableContent(AyrportDbContext db, ProfileDirectory peop
             Title = title.Title,
             Text = Lines([
                 title.Description, title.Controls, string.Join(", ", title.Tags ?? []),
-                title.Story?.Author, title.Rating.Notes, title.SupportUrl,
-                edition?.Author, edition?.Text ?? edition?.Excerpt, edition?.Lyrics, edition?.Process, edition?.Credits, edition?.ContentNotes,
+                title.Work?.Author, title.Rating.Notes, title.SupportUrl,
+                title.Work?.Credits, title.Work?.License, title.Work?.Process, edition?.Text ?? edition?.Excerpt, edition?.Lyrics,
                 .. edition?.Images.Select(image => Lines([image.AltText, image.Caption])) ?? [],
                 .. gamelets.Select(gamelet => Lines([gamelet.Title, gamelet.Objective])),
                 release?.Version, release?.Notes

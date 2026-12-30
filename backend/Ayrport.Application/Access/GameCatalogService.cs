@@ -54,7 +54,7 @@ public sealed class GameCatalogService(
             {
                 var game = candidate.Game;
                 if (search?.Story is null ? game.Kind != PublicationKinds.Game :
-                    game.Kind != PublicationKinds.Story || game.Story?.IsValid() != true)
+                    game.Kind != PublicationKinds.Story || !PublicationKinds.Valid(game.Kind, game.Work))
                     continue;
                 if (game.Rating.IsMature && search?.IncludeMature != true) continue;
                 // Editors can play many audiences. Never surface drafts or invited games here.

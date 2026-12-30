@@ -83,7 +83,7 @@ public sealed class FeaturedTitlesPostgresTests
         Assert.False(await db.Games.AnyAsync(g => g.IsFeatured));
     }
 
-    private static StoryMetadata Story => new() { Author = "Ada", Language = "en", Minutes = 5 };
+    private static WorkMetadata Story => new() { Author = "Ada", Language = "en", Minutes = 5 };
 
     private static async Task<bool?> FeaturedAsync(HttpClient client, string path) =>
         (await client.GetFromJsonAsync<GameCardView>(path))!.Featured;

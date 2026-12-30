@@ -361,7 +361,7 @@ export const routes: Routes = [
           },
           {
             path: 'games/:gameId',
-            title: $localize`Game · Studio`,
+            title: $localize`Studio`,
             canDeactivate: [unsavedChangesGuard],
             loadComponent: () =>
               import('./features/studio/studio-game.page').then((m) => m.StudioGamePage),
@@ -374,13 +374,8 @@ export const routes: Routes = [
             loadComponent: () =>
               import('./features/story-editor/story-editor.page').then((m) => m.StoryEditorPage),
           },
-          {
-            path: 'works/:gameId',
-            title: $localize`Studio`,
-            canDeactivate: [unsavedChangesGuard],
-            loadComponent: () =>
-              import('./features/studio/native-studio.page').then((m) => m.NativeStudioPage),
-          },
+          // Links from before poems, graphics and tracks had the same page as games.
+          { path: 'works/:gameId', redirectTo: 'games/:gameId' },
           workspaceSettingsPages([
             {
               path: 'settings/publishing',

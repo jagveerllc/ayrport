@@ -14,7 +14,7 @@ namespace Ayrport.Tests.Api;
 
 public sealed class StoryPublicationTests
 {
-    private static StoryMetadata Work => new()
+    private static WorkMetadata Work => new()
     {
         Author = "Rosa Álvarez", Language = "es", Minutes = 7,
         Narrated = true, Credits = "Ink and color",
@@ -84,11 +84,11 @@ public sealed class StoryPublicationTests
         foreach (var path in new[] { "", "/releases", "/stats", "/media", "/boards", "/achievements", "/gamelets", "/people" })
             Assert.Equal(HttpStatusCode.NotFound, (await editor.GetAsync($"{studio}/{game}{path}")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await editor.PutAsJsonAsync($"{studio}/{game}",
-            new { title = "Spoof", description = "", kind = "story", story = Work })).StatusCode);
+            new { title = "Spoof", description = "", kind = "story", work = Work })).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await editor.PostAsJsonAsync(studio,
             new { slug = "no", title = "Game" })).StatusCode);
         Assert.Equal(HttpStatusCode.Created, (await editor.PostAsJsonAsync(studio,
-            new { slug = "yes", title = "Story", kind = "story", story = Work })).StatusCode);
+            new { slug = "yes", title = "Story", kind = "story", work = Work })).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await editor.PutAsJsonAsync($"{studio}/{game}/publication",
             new { published = false })).StatusCode);
         Assert.False(await db.Games.AnyAsync(g => g.Id == game && g.IsPublished));
@@ -108,7 +108,7 @@ public sealed class StoryPublicationTests
         {
             var started = await (await editor.PostAsJsonAsync(path, new { title = "The tide!", kind = "story" })).Content.ReadFromJsonAsync<JsonElement>();
             Assert.Equal(slug, started.GetProperty("slug").GetString());
-            var story = started.GetProperty("story");
+            var story = started.GetProperty("work");
             Assert.Equal(("en", 5), (story.GetProperty("language").GetString(), story.GetProperty("minutes").GetInt32()));
             Assert.NotEqual("", story.GetProperty("author").GetString());
         }
@@ -127,7 +127,7 @@ public sealed class StoryPublicationTests
         static Dictionary<string, object> Labels(string style) => new() { ["audience-participation"] = true, ["style"] = style };
         var body = new
         {
-            slug = "minute", kind = "story", title = "Minute", description = "A village bell.", story = Work, labels = Labels("animated")
+            slug = "minute", kind = "story", title = "Minute", description = "A village bell.", work = Work, labels = Labels("animated")
         };
         await using var db = people.Db();
         people.Accounts.Publish(workspace);
@@ -155,7 +155,7 @@ public sealed class StoryPublicationTests
         Assert.Equal("""{"style":"animated","audience-participation":true}""", before.GetProperty("labels").GetRawText());
         var update = new
         {
-            body.title, body.description, audience = "Public", kind = "story", story = Work with { Minutes = 8 },
+            body.title, body.description, audience = "Public", kind = "story", work = Work with { Minutes = 8 },
             labels = Labels("motion-comic"), stateToken = before.GetProperty("stateToken").GetString()
         };
         await TeamPeople.AssertProblemAsync(await editor.PutAsJsonAsync(url, update with { kind = "game" }),
@@ -169,7 +169,7 @@ public sealed class StoryPublicationTests
         await TeamPeople.AssertProblemAsync(await editor.PutAsJsonAsync(url, update),
             HttpStatusCode.Conflict, "game-conflict");
         var row = await db.Games.AsNoTracking().SingleAsync(g => g.Id == id);
-        Assert.Equal(8, row.LiveStory?.Minutes);
+        Assert.Equal(8, row.LiveWork?.Minutes);
         var publish = await editor.PutAsJsonAsync(url + "/publication", PublicationBody.For(row));
         Assert.True(publish.IsSuccessStatusCode, await publish.Content.ReadAsStringAsync());
         Assert.Equal("story", (await editor.GetFromJsonAsync<JsonElement>(url)).GetProperty("kind").GetString());
@@ -183,8 +183,8 @@ public sealed class StoryPublicationTests
         Assert.Equal("story", card.Kind);
         Assert.Equal(id, card.Id);
         Assert.Equal(["style:motion-comic", "audience-participation:true"], card.Labels);
-        Assert.Equal(Work.Author, card.Story?.Author);
-        Assert.Equal(Work.Accessibility, card.Story?.Accessibility);
+        Assert.Equal(Work.Author, card.Work?.Author);
+        Assert.Equal(Work.Accessibility, card.Work?.Accessibility);
         Assert.Empty((await visitor.GetFromJsonAsync<ListPage<GameCardView>>("/api/stories?maxMinutes=5"))!.Items);
         Assert.Empty((await visitor.GetFromJsonAsync<ListPage<GameCardView>>("/api/stories?narrated=false"))!.Items);
         Assert.Empty((await visitor.GetFromJsonAsync<ListPage<GameCardView>>("/api/stories?label=audience-participation:false"))!.Items);
@@ -219,7 +219,7 @@ public sealed class StoryPublicationTests
         var advisory = Assert.Single((await anonymous.GetFromJsonAsync<ListPage<GameCardView>>(list + "?includeMature=true"))!.Items);
         Assert.True(advisory.RequiresAcknowledgement);
         Assert.Equal("", advisory.Description);
-        Assert.Equal(story is null ? null : "", advisory.Story?.Author);
+        Assert.Equal(story is null ? null : "", advisory.Work?.Author);
         Assert.Equal((ContentRating.Mature, notes), (advisory.Suitability, advisory.ContentNotes));
         Assert.True((await reader.GetFromJsonAsync<GameCardView>(path))!.RequiresAcknowledgement);
         var blocked = await reader.PostAsJsonAsync(path + "/launch", new { });
@@ -234,7 +234,7 @@ public sealed class StoryPublicationTests
         Assert.True((await anonymous.GetFromJsonAsync<GameCardView>(path))!.RequiresAcknowledgement);
         var detail = await reader.GetFromJsonAsync<GameCardView>(path);
         Assert.False(detail!.RequiresAcknowledgement);
-        Assert.Equal(story?.Author, detail.Story?.Author);
+        Assert.Equal(story?.Author, detail.Work?.Author);
         Assert.Equal((ContentRating.Mature, notes), (detail.Suitability, detail.ContentNotes));
         Assert.Equal(HttpStatusCode.OK, (await reader.PostAsJsonAsync(path + "/launch", new { })).StatusCode);
         var record = await db.Games.SingleAsync(g => g.Id == id);
@@ -283,14 +283,14 @@ public sealed class StoryPublicationTests
         Assert.Equal(HttpStatusCode.OK, (await gated.GetAsync($"/api/games/{game}")).StatusCode);
         Assert.Empty((await gated.GetFromJsonAsync<GameCardView[]>("/api/continue"))!);
         var create = await gated.PostAsJsonAsync($"/api/workspaces/{workspace}/games",
-            new { slug = "locked", title = "Locked", kind = "story", story = Work });
+            new { slug = "locked", title = "Locked", kind = "story", work = Work });
         Assert.Equal(HttpStatusCode.NotFound, create.StatusCode);
         await db.Games.Where(g => g.Id == id).ExecuteUpdateAsync(q => q.SetProperty(g => g.IsPublished, false));
         Assert.Empty((await editor.GetFromJsonAsync<GameCardView[]>("/api/continue"))!);
         Assert.True(await db.GameSaves.AnyAsync());
     }
 
-    private static async Task<Guid> Seed(AyrportDbContext db, string workspace, StoryMetadata story)
+    private static async Task<Guid> Seed(AyrportDbContext db, string workspace, WorkMetadata story)
     {
         var id = Guid.NewGuid();
         var release = Guid.NewGuid();
@@ -299,7 +299,7 @@ public sealed class StoryPublicationTests
         {
             Id = id, WorkspaceId = workspace, Title = "The bell", Slug = "bell", Description = "Hear it ring",
             Audience = GameAudience.Public, ActiveReleaseId = release, IsPublished = true, Kind = "story",
-            Story = story, CreatedAt = now, UpdatedAt = now
+            Work = story, CreatedAt = now, UpdatedAt = now
         });
         db.GameReleases.Add(new GameReleaseRecord
         {

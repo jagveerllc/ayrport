@@ -110,13 +110,13 @@ public sealed class GameMediaApi : IAsyncDisposable
         var gameId = Guid.NewGuid();
         var releaseId = Guid.NewGuid();
         var sha = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(releaseId.ToByteArray()));
-        var metadata = story ? new StoryMetadata
+        var metadata = story ? new WorkMetadata
         {
             Author = "Ada", Language = "en", Minutes = 3
         } : null;
         db.Games.Add(new GameRecord
         {
-            Kind = story ? PublicationKinds.Story : PublicationKinds.Game, Story = metadata, LiveStory = metadata,
+            Kind = story ? PublicationKinds.Story : PublicationKinds.Game, Work = metadata, LiveWork = metadata,
             Id = gameId, WorkspaceId = WorkspaceId, Slug = "media-" + gameId.ToString("N"), Title = "Media game",
             Description = "A test game", LiveTitle = "Media game", LiveDescription = "A test game",
             Audience = audience, IsPublished = published,

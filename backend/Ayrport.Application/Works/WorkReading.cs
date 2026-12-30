@@ -83,7 +83,8 @@ public sealed record WorkImageView(Guid Id, string AltText, string? Caption, str
 /// <param name="FileCount">How many files a graphics post has. <paramref name="Images"/> has only the cover until it is bought.</param>
 /// <param name="Purchase">What it costs and where to buy it, for someone who has to before they get the rest.</param>
 public sealed record WorkView(Guid Id, string Slug, string Title, string Description, string Kind, ProfileSummary? Maker,
-    [property: JsonConverter(typeof(LabelsJson))] IReadOnlyList<string> Labels, Guid ReleaseId, NativeEdition Edition, IReadOnlyList<WorkImageView> Images, string? ClipUrl, string? AudioUrl,
+    [property: JsonConverter(typeof(LabelsJson))] IReadOnlyList<string> Labels, WorkMetadata Work, IReadOnlyList<string> Tags,
+    string ContentNotes, Guid ReleaseId, NativeEdition Edition, IReadOnlyList<WorkImageView> Images, string? ClipUrl, string? AudioUrl,
     string? SupportUrl, string? Color, int? FileCount, PartForSale? Purchase, PartForSale? Tip = null);
 
 /// <summary><c>GET /api/works/{gameId}</c>: the page as JSON, counted as a download of the workspace's.</summary>
@@ -100,7 +101,7 @@ public sealed class GetWorkQueryHandler(WorkReader reader, IDeliveryMeter meter)
         var root = $"/api/works/{game.Access.Id}";
         var query = $"?releaseId={work.ReleaseId}" + (request.Work.Preview ? "&preview=true" : "");
         var page = JsonSerializer.SerializeToUtf8Bytes(new WorkView(game.Access.Id, game.Slug, game.Title,
-            game.Description, game.Kind, game.Maker, game.Labels ?? [], work.ReleaseId, edition,
+            game.Description, game.Kind, game.Maker, game.Labels ?? [], game.Work!, game.Tags ?? [], game.Rating.Notes, work.ReleaseId, edition,
             edition.Images.Select(image => new WorkImageView(image.Id, image.AltText, image.Caption,
                 $"{root}/images/{image.Id}/preview{query}", $"{root}/images/{image.Id}/{(work.PreviewOnly ? "preview" : "full")}{query}",
                 image.MediaType, image.Animated)).ToArray(),

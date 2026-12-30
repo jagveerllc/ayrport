@@ -54,7 +54,7 @@ public sealed class StoryExcerptTests
             Id = story.Id, WorkspaceId = workspace, Kind = "story", Slug = $"story-{story.Id:N}",
             Title = "The Lights on Wren Hill", Description = "One last watch", Audience = GameAudience.Public,
             IsPublished = published, ActiveReleaseId = story.Release, CreatedAt = now, UpdatedAt = now,
-            Story = new StoryMetadata
+            Work = new WorkMetadata
             {
                 Author = "S. Shore", Language = "en", Minutes = 5
             }

@@ -109,7 +109,7 @@ test('every page passes axe, menus open and at a phone width', async ({ browser 
   // The story editor, empty and with a story open.
   const story = await demo.post<{ id: string }>(`/workspaces/${personal.id}/games`, {
     slug: unique('a11y-story'), title: 'A story', description: 'Written in the page.', kind: 'story',
-    story: { author: 'A. Writer', language: 'en', minutes: 5, credits: '', accessibility: [] },
+    work: { author: 'A. Writer', language: 'en', minutes: 5, credits: '', accessibility: [] },
   });
   await page.goto(`${APP}/w/${personal.slug}/games/${story.id}/write`);
   const example = page.getByRole('button', { name: 'Open the example' });
@@ -206,9 +206,9 @@ test('stories, poems, graphics, music and collections pass axe, for players and 
     ['a collection', `/collections/${collection}`],
     ['a collection to edit', `/collections/${collection}/edit`],
     ['a saved collection', '/saved'],
-    ['a poem in the Studio', `${studio}/works/${poem.id}`],
-    ['a graphics post in the Studio', `${studio}/works/${image.id}`],
-    ['a track in the Studio', `${studio}/works/${track.id}`],
+    ['a poem in the Studio', `${studio}/games/${poem.id}`],
+    ['a graphics post in the Studio', `${studio}/games/${image.id}`],
+    ['a track in the Studio', `${studio}/games/${track.id}`],
   ]);
 
   // The keys that move around a zoomed picture don't change it.
@@ -238,7 +238,7 @@ test('stories, poems, graphics, music and collections pass axe, for players and 
   // A story: its page, and the reader with its controls shown and hidden.
   const details = { author: 'A. Writer', language: 'en', minutes: 5, credits: '', accessibility: [] };
   const { id } = await demo.post<{ id: string }>(`/workspaces/${personal.id}/games`, {
-    slug: unique('a11y-read'), title: 'A story to read', description: 'Written in the page.', kind: 'story', story: details,
+    slug: unique('a11y-read'), title: 'A story to read', description: 'Written in the page.', kind: 'story', work: details,
   });
   await page.goto(`${APP}${studio}/games/${id}/write`);
   await page.getByRole('button', { name: 'Open the example' }).click();
@@ -247,7 +247,7 @@ test('stories, poems, graphics, music and collections pass axe, for players and 
   await expect(page.getByText('Your version is saved.')).toBeVisible({ timeout: 90_000 });
   const story = await demo.game(personal.id, id);
   await demo.put(`/workspaces/${personal.id}/games/${id}`, {
-    stateToken: story.stateToken, title: story.title, description: story.description, audience: 'Public', kind: 'story', story: details,
+    stateToken: story.stateToken, title: story.title, description: story.description, audience: 'Public', kind: 'story', work: details,
   });
   await demo.setPublished(personal.id, id, true);
   await visitAll(page, [["a story's page", `/stories/${id}`]]);

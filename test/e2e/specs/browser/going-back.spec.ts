@@ -1,10 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
-import { config, goBack, signedIn } from '../../lib/browser-app.ts';
+import { config, goBack, signedIn, workBy } from '../../lib/browser-app.ts';
 
 const origin = 'https://story.example.test';
 const story = {
   id: 'book', slug: 'book', kind: 'story', title: 'Crossings', description: 'Six letters.',
-  story: { author: 'Ada', language: 'en', minutes: 9, narrated: true, accessibility: [] },
+  work: workBy('Ada', { minutes: 9, narrated: true }),
 };
 const launch = {
   embedUrl: origin + '/index.html#ticket=example', contentOrigin: origin, bridgeNonce: 'nonce_0123456789abc', canSave: true,

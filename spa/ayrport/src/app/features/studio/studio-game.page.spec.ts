@@ -17,6 +17,9 @@ import { StudioMediaEditorComponent } from './studio-media-editor';
 import type { GamePlayStats } from './play-stats';
 
 const unsaved = () => TestBed.inject(UnsavedChanges).any();
+/** The button at the bottom of the page. It is only there while something isn't saved. */
+const saveButton = (page: HTMLElement) =>
+  page.querySelector<HTMLButtonElement>('[data-testid="save-bar"] button[type="submit"]')!;
 
 const base = '/api/workspaces/ws_1/games/g-1';
 const game = {
@@ -74,10 +77,13 @@ describe('StudioGamePage', () => {
   /** The releases are read once the title was read again, a few steps after that answer. */
   const releasesRead = (http: HttpTestingController) =>
     vi.waitFor(() => http.expectOne(`${base}/releases`));
+  /** Publishing comes after everything that has to be saved first. */
+  const publication = (http: HttpTestingController) =>
+    vi.waitFor(() => http.expectOne({ method: 'PUT', url: `${base}/publication` }));
 
   async function render(
     publishing = true,
-    loaded: typeof game & { kind?: string; story?: unknown } = game,
+    loaded: typeof game & { kind?: string; work?: unknown } = game,
     releases: unknown[] = [],
     retention?: GameRetention,
     role: 'Owner' | 'Admin' | 'Member' = 'Owner',
@@ -111,7 +117,7 @@ describe('StudioGamePage', () => {
     const fixture = TestBed.createComponent(StudioGamePage);
     fixture.detectChanges();
     // What it is isn't known yet.
-    expect((fixture.nativeElement as HTMLElement).textContent).not.toMatch(/game|story/i);
+    expect((fixture.nativeElement as HTMLElement).textContent).not.toMatch(/game|story|poem/i);
     const http = TestBed.inject(HttpTestingController);
     http.expectOne(base).flush(loaded);
     await fixture.whenStable();
@@ -217,7 +223,7 @@ describe('StudioGamePage', () => {
     (await releasesRead(http)).flush([]);
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(button('Save details').disabled).toBe(true);
+    expect(saveButton(page).disabled).toBe(true);
     expect(title.value).toBe('My title');
     button('Discard my edits').click();
     await fixture.whenStable();
@@ -238,12 +244,12 @@ describe('StudioGamePage', () => {
     const title = page.querySelector<HTMLInputElement>('#title')!;
     title.value = 'Just saved';
     title.dispatchEvent(new Event('input'));
-    page.querySelector<HTMLButtonElement>('form button[type="submit"]')!.click();
+    fixture.detectChanges();
+    saveButton(page).click();
     http
       .expectOne({ method: 'PUT', url: base })
       .flush({ ...game, title: title.value, stateToken: 'saved' });
     await fixture.whenStable();
-    (await releasesRead(http)).flush([]);
     stale.flush(game);
     await fixture.whenStable();
     fixture.detectChanges();
@@ -270,7 +276,7 @@ describe('StudioGamePage', () => {
     const obsoleteReleases = http.expectOne(base + '/releases');
     fixture.detectChanges();
     expect(page.textContent).toContain('Checking access');
-    expect(page.textContent).not.toContain('No players added yet.');
+    expect(page.textContent).not.toContain('Nobody added yet.');
     refresh().flush({ ...game, audience: 'People', stateToken: 'updated', title: 'Latest' });
     await fixture.whenStable();
     http
@@ -302,23 +308,26 @@ describe('StudioGamePage', () => {
     expect(page.querySelector('[data-testid="people"]')).toBeNull();
   });
 
-  it('offers selectable player and private preview URLs if clipboard access fails', async () => {
-    const { fixture } = await render();
+  it.each([
+    ['Copy link', true, '/games/g-1'],
+    ['Copy preview link', false, '/games/g-1/play?preview=true'],
+  ])('offers a selectable URL if "%s" can’t copy it', async (label, isPublished, suffix) => {
+    const { fixture } = await render(
+      true,
+      { ...game, isPublished },
+      [release('rel-1')],
+      noRetention
+    );
     const page = fixture.nativeElement as HTMLElement;
     const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
     Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
     try {
-      for (const [label, suffix] of [
-        ['Copy player link', '/games/g-1'],
-        ['Copy preview link', '/games/g-1/play?preview=true&release=rel-1'],
-      ]) {
-        [...page.querySelectorAll('button')].find((b) => b.textContent.trim() === label)!.click();
-        await fixture.whenStable();
-        fixture.detectChanges();
-        expect(page.querySelector<HTMLInputElement>('label input[readonly]')?.value).toBe(
-          document.location.origin + suffix
-        );
-      }
+      [...page.querySelectorAll('button')].find((b) => b.textContent.trim() === label)!.click();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(page.querySelector<HTMLInputElement>('label input[readonly]')?.value).toBe(
+        document.location.origin + suffix
+      );
     } finally {
       if (clipboard) Object.defineProperty(navigator, 'clipboard', clipboard);
       else Reflect.deleteProperty(navigator, 'clipboard');
@@ -388,11 +397,12 @@ describe('StudioGamePage', () => {
       (button) => button.textContent.trim() === 'Publish game'
     )!;
     expect(publish.disabled).toBe(false);
-    expect(page.textContent).not.toContain('Copy player link');
+    expect(page.textContent).not.toContain('Copy link');
     expect(page.textContent).toContain('Copy preview link');
     http.expectNone((r) => r.method !== 'GET');
     publish.click();
-    const request = http.expectOne({ method: 'PUT', url: base + '/publication' });
+    await fixture.whenStable();
+    const request = await publication(http);
     expect(request.request.body).toEqual({
       published: true,
       expected: { revision: 2, liveRevision: 2, audience: 'Public', activeReleaseId: 'rel-1' },
@@ -426,7 +436,7 @@ describe('StudioGamePage', () => {
       'Add artwork',
       'Set the price and who can open it , done',
     ]);
-    expect(shown()).toBe('builds');
+    expect(shown()).toBe('work');
     for (const [step, part] of [
       [3, 'audience'],
       [2, 'media'],
@@ -436,7 +446,7 @@ describe('StudioGamePage', () => {
       (steps[step] as HTMLButtonElement).click();
       await fixture.whenStable();
       expect(document.activeElement?.id).toBe(part);
-      expect(shown()).toBe(part === 'upload' ? 'builds' : 'details');
+      expect(shown()).toBe(part === 'upload' ? 'work' : 'details');
     }
     expect(page.querySelector('#statistics-tab')).toBeNull();
     expect(page.querySelector('#comments-tab')).toBeNull();
@@ -460,7 +470,7 @@ describe('StudioGamePage', () => {
     expect(page.querySelector('#scores-tab')?.getAttribute('aria-selected')).toBe('true');
   });
 
-  it('requires a fresh choice when a different build was activated before publication', async () => {
+  it('publishes the version that it shows, also when somebody else chose another meanwhile', async () => {
     const draft = { ...game, isPublished: false };
     const { fixture, http } = await render(true, draft, [release('rel-1')], noRetention);
     const page = fixture.nativeElement as HTMLElement;
@@ -468,17 +478,28 @@ describe('StudioGamePage', () => {
       (b) => b.textContent.trim() === 'Publish game'
     )!;
     publish.click();
-    http
-      .expectOne(base + '/publication')
-      .flush({ code: 'publication-conflict' }, { status: 409, statusText: 'Conflict' });
+    await fixture.whenStable();
+    (await publication(http)).flush(
+      { code: 'publication-conflict' },
+      { status: 409, statusText: 'Conflict' }
+    );
     await fixture.whenStable();
     http.expectOne(base).flush({ ...draft, activeReleaseId: 'rel-2' });
     (await releasesRead(http)).flush([release('rel-2'), release('rel-1')]);
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(publish.disabled).toBe(true);
     expect(page.textContent).toContain('It changed meanwhile.');
     http.expectNone((r) => r.method === 'PUT');
+    publish.click();
+    await fixture.whenStable();
+    const choice = http.expectOne({ method: 'PUT', url: base + '/active-release' });
+    expect(choice.request.body).toEqual({ releaseId: 'rel-1' });
+    choice.flush(null);
+    await fixture.whenStable();
+    http.expectOne(base).flush({ ...draft, activeReleaseId: 'rel-1' });
+    (await releasesRead(http)).flush([release('rel-2'), release('rel-1')]);
+    await fixture.whenStable();
+    (await publication(http)).flush(game);
   });
 
   it('requires a resolved release, and saves the details before it publishes', async () => {
@@ -496,11 +517,8 @@ describe('StudioGamePage', () => {
       (b) => b.textContent.trim() === 'Publish game'
     )!;
     expect(publish.disabled).toBe(true);
-    expect(page.textContent).toContain('Previews share your saves and preferences');
+    expect(page.textContent).toContain('Choose the version you want to publish.');
     const radios = page.querySelectorAll<HTMLInputElement>('#releases input[type="radio"]');
-    radios[1].click();
-    fixture.detectChanges();
-    expect(publish.disabled).toBe(true);
     radios[0].click();
     fixture.detectChanges();
     expect(publish.disabled).toBe(false);
@@ -509,29 +527,29 @@ describe('StudioGamePage', () => {
     title.dispatchEvent(new Event('input'));
     fixture.detectChanges();
     expect(publish.disabled).toBe(true);
-    expect(page.textContent).toContain('Complete the details first.');
+    expect(page.textContent).toContain('Enter a title.');
     title.value = 'Unsaved';
     title.dispatchEvent(new Event('input'));
     fixture.detectChanges();
     expect(publish.disabled).toBe(false);
     http.expectNone((r) => r.method === 'PUT');
     publish.click();
+    await fixture.whenStable();
     const details = http.expectOne({ method: 'PUT', url: base });
     expect(details.request.body).toMatchObject({ title: 'Unsaved', audience: 'Public' });
     http.expectNone(base + '/publication');
     const saved = { ...game, isPublished: false, title: 'Unsaved', metadataRevision: 3 };
     details.flush(saved);
     await fixture.whenStable();
-    const publication = http.expectOne({ method: 'PUT', url: base + '/publication' });
-    expect(publication.request.body).toEqual({
+    const publishing = await publication(http);
+    expect(publishing.request.body).toEqual({
       published: true,
       expected: { revision: 3, liveRevision: 2, audience: 'Public', activeReleaseId: 'rel-1' },
     });
-    publication.flush({ ...saved, isPublished: true });
+    publishing.flush({ ...saved, isPublished: true });
     await fixture.whenStable();
     fixture.detectChanges();
     expect(page.textContent).toContain('This game is live');
-    http.match(`${base}/releases`).forEach((request) => request.flush([release('rel-1')]));
   });
 
   it('asks an owner for the price of a draft, and sends it for its review when it is published', async () => {
@@ -565,14 +583,13 @@ describe('StudioGamePage', () => {
     expect(page.textContent).toContain('$4.50. Only people who buy it can open the full game.');
     expect(publish.disabled).toBe(false);
     publish.click();
+    await fixture.whenStable();
     const details = http.expectOne({ method: 'PUT', url: base });
     expect(details.request.body).toMatchObject({ audience: 'Public', paid: true, price: 450 });
     const saved = { ...draft, audience: 'Public', paid: true, price: 450 };
     details.flush(saved);
     await fixture.whenStable();
-    http
-      .expectOne({ method: 'PUT', url: base + '/publication' })
-      .flush({ ...saved, isPublished: true });
+    (await publication(http)).flush({ ...saved, isPublished: true });
     await fixture.whenStable();
     fixture.detectChanges();
     for (const request of http.match('/api/games/g-1/listing').filter((r) => !r.cancelled))
@@ -580,7 +597,6 @@ describe('StudioGamePage', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     expect(page.querySelector('app-studio-sale')?.textContent).toContain('In review');
-    http.match(`${base}/releases`).forEach((request) => request.flush([release('rel-1')]));
   });
 
   it('says that a newer version waits, and publishes it in one step', async () => {
@@ -779,7 +795,7 @@ describe('StudioGamePage', () => {
     expect(element.querySelector('[data-testid="release-notes"]')!.textContent).toBe('Fixes.');
   });
 
-  it('offers a private preview of each release but the active one', async () => {
+  it('offers a private preview of each version', async () => {
     const { fixture } = await render(true, game, [release('rel-2'), release('rel-1')], noRetention);
     const links = [
       ...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLAnchorElement>(
@@ -787,9 +803,10 @@ describe('StudioGamePage', () => {
       ),
     ];
 
-    // Players keep the active release while an editor tries the other one.
+    // The link to the live one names no release, so the player shows no note about another version.
     expect(links.map((link) => link.getAttribute('href'))).toEqual([
       '/games/g-1/play?preview=true&release=rel-2',
+      '/games/g-1/play?preview=true',
     ]);
     expect(links[0].textContent?.trim()).toBe('Private preview');
   });
@@ -903,7 +920,6 @@ describe('StudioGamePage', () => {
     const preview = Array.from(element.querySelectorAll('a')).find((a) =>
       a.textContent?.includes('Open private preview')
     );
-    // The preview launches the active release, so the link names none (and the player shows no release note).
     expect(preview?.getAttribute('href')).toBe('/games/g-1/play?preview=true');
     expect(sessionStorage.getItem('ayrport.pendingUpload.ws_1.g-1')).toBeNull();
   });
@@ -952,11 +968,12 @@ describe('StudioGamePage', () => {
     labels.querySelector('input')!.click();
     fixture.detectChanges();
 
-    element.querySelector<HTMLButtonElement>('form button[type="submit"]')!.click();
+    saveButton(element).click();
     fixture.detectChanges();
     const put = http.expectOne({ method: 'PUT', url: base });
     expect(put.request.body).toEqual({
       stateToken: 'original',
+      kind: 'game',
       title: 'Space Rocks',
       description: 'Mind the rocks.',
       audience: 'Public',
@@ -976,8 +993,6 @@ describe('StudioGamePage', () => {
       labels: { genre: 'word', multiplayer: true },
       metadataRevision: 3,
     });
-    await fixture.whenStable();
-    (await releasesRead(http)).flush([]);
     await fixture.whenStable();
     fixture.detectChanges();
     expect(labels.querySelector('select')!.value).toBe('genre:word');
@@ -1017,7 +1032,7 @@ describe('StudioGamePage', () => {
     fixture.detectChanges();
     await fixture.whenStable();
 
-    element.querySelector<HTMLButtonElement>('form button[type="submit"]')!.click();
+    saveButton(element).click();
     fixture.detectChanges();
     const put = http.expectOne({ method: 'PUT', url: base });
     expect(put.request.body).toMatchObject({
@@ -1028,8 +1043,6 @@ describe('StudioGamePage', () => {
       displayMode: 'standard',
     });
     put.flush({ ...game, metadataRevision: 3 });
-    await fixture.whenStable();
-    (await releasesRead(http)).flush([]);
     await fixture.whenStable();
     fixture.detectChanges();
   });
@@ -1129,7 +1142,7 @@ describe('StudioGamePage', () => {
       expect(element.querySelector('a[href="/games/g-1"]')?.textContent).toContain(
         'View live game'
       );
-      for (const label of ['Copy Invitation link', 'Copy preview link', 'Copy player link']) {
+      for (const label of ['Copy Invitation link', 'Copy link']) {
         [...element.querySelectorAll('button')]
           .find((b) => (b.getAttribute('aria-label') ?? b.textContent.trim()) === label)!
           .click();
@@ -1137,7 +1150,6 @@ describe('StudioGamePage', () => {
       }
       expect(writeText.mock.calls).toEqual([
         ['http://app.example.test/shares/inv-2#token=secret'],
-        [document.location.origin + '/games/g-1/play?preview=true&release=rel-1'],
         [document.location.origin + '/games/g-1'],
       ]);
     } finally {
@@ -1197,7 +1209,7 @@ describe('StudioGamePage', () => {
     fixture.detectChanges();
 
     expect(element.querySelector('[data-testid="people"]')!.textContent).toContain(
-      'No players added yet.'
+      'Nobody added yet.'
     );
   });
 
@@ -1245,7 +1257,9 @@ describe('StudioGamePage', () => {
     );
   });
 
-  const story = {
+  const work = {
+    license: '',
+    process: '',
     author: 'Alix',
     minutes: 8,
     language: 'en',
@@ -1264,10 +1278,8 @@ describe('StudioGamePage', () => {
       await fixture.whenStable();
       fixture.detectChanges();
     };
-    const save = [...page.querySelectorAll('button')].find((b) =>
-      b.textContent.includes('Save details')
-    )!;
     await change('suitability', 'mature');
+    const save = saveButton(page);
     expect(page.textContent).toContain('Players confirm the notes before this game opens.');
     expect(save.disabled).toBe(true);
     await change('content-notes', ' Scenes of grief ');
@@ -1282,11 +1294,10 @@ describe('StudioGamePage', () => {
     });
     request.flush({ ...game, ...request.request.body });
     await fixture.whenStable();
-    http.match(`${base}/releases`).forEach((releases) => releases.flush([]));
   });
 
   it('calls a story a story when its details can no longer be saved', async () => {
-    const { fixture, http } = await render(true, { ...game, kind: 'story', story, labels: {} });
+    const { fixture, http } = await render(true, { ...game, kind: 'story', work, labels: {} });
     const page = fixture.nativeElement as HTMLElement;
     const title = page.querySelector<HTMLInputElement>('#title')!;
     title.value = 'Another ending';
@@ -1307,10 +1318,10 @@ describe('StudioGamePage', () => {
   });
 
   it('offers no embed code for a story for a mature audience', async () => {
-    const mature = { ...game, kind: 'story', story, suitability: 'mature', labels: {} };
+    const mature = { ...game, kind: 'story', work, suitability: 'mature', labels: {} };
     const { fixture } = await render(true, mature);
     const page = (fixture.nativeElement as HTMLElement).textContent;
-    expect(page).toContain('Copy reader link');
+    expect(page).toContain('Copy link');
     expect(page).not.toContain('Copy embed code');
   });
 
@@ -1334,14 +1345,19 @@ describe('StudioGamePage', () => {
     const root = fixture.nativeElement as HTMLElement;
     const editor = fixture.debugElement.query(By.directive(StudioMediaEditorComponent))
       .componentInstance as StudioMediaEditorComponent;
-    expect(root.textContent).toContain('Copy player link');
+    expect(root.textContent).toContain('Copy link');
     expect(root.textContent).toContain('Comments');
     expect(root.textContent).not.toContain('Copy embed code');
     expect(editor.isPublic()).toBe(true);
   });
 
   it('edits a story with immutable kind and preview-specific reader links, excluding game-only panels', async () => {
-    const { fixture, http } = await render(true, { ...game, kind: 'story', story, labels: {} });
+    const { fixture, http } = await render(
+      true,
+      { ...game, kind: 'story', work, labels: {} },
+      [release('rel-1')],
+      noRetention
+    );
     const root = fixture.nativeElement as HTMLElement;
     expect(
       root.querySelector(
@@ -1358,19 +1374,15 @@ describe('StudioGamePage', () => {
     expect(root.textContent).toContain('Web story ZIP');
     expect(root.textContent).toContain('Cover and gallery');
     expect(root.textContent).toContain('Delete story');
-    const field = root.querySelector<HTMLInputElement>('#story-author')!;
+    const field = root.querySelector<HTMLInputElement>('#byline')!;
     field.value = 'Alix & Piper';
     field.dispatchEvent(new Event('input'));
     fixture.detectChanges();
-    const save = [...root.querySelectorAll('button')].find(
-      (b) => b.textContent.trim() === 'Save details'
-    )!;
-    save.click();
+    saveButton(root).click();
     const request = http.expectOne({ method: 'PUT', url: base });
     expect(request.request.body.kind).toBe('story');
-    expect(request.request.body.story).toEqual({ ...story, author: 'Alix & Piper' });
+    expect(request.request.body.work).toEqual({ ...work, author: 'Alix & Piper' });
     request.flush({ ...game, ...request.request.body });
     await fixture.whenStable();
-    (await releasesRead(http)).flush([]);
   });
 });

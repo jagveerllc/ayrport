@@ -25,6 +25,7 @@ import { AuthService } from '@jagveerllc/platform/auth';
 import { BackLink, PageHistory } from '@/core/page-history';
 import { Instance } from '@/core/instance';
 import {
+  ConfirmDialogComponent,
   TabDirective,
   TabListDirective,
   ToastService,
@@ -42,19 +43,20 @@ import { StudioPlaysComponent } from './studio-plays';
 import { StudioBuildUploadComponent, type GameUpload } from './studio-build-upload';
 import { StudioSale, StudioSaleComponent } from './studio-sale';
 import { StudioDeleteGameComponent } from './studio-delete-game';
-import { isNative, isOpen, studioStatus, type StudioGame } from './studio-game';
+import { WORDS, isNative, isOpen, studioStatus, type StudioGame } from './studio-game';
 import { StudioPeopleComponent } from './studio-people';
 import { StudioPublicationComponent } from './studio-publication';
 import { StudioReleasesComponent } from './studio-releases';
+import { StudioWorkComponent } from './studio-work';
 import { StoryDrafts } from '../story-editor/story-drafts';
 import { RegionDatePipe } from '@jagveerllc/platform/i18n';
 
-type Part = 'builds' | 'details' | 'scores' | 'gamelets' | 'excerpts' | 'statistics' | 'comments';
+type Part = 'work' | 'details' | 'scores' | 'gamelets' | 'excerpts' | 'statistics' | 'comments';
 
 /** Where links to a smaller part of the page lead, by its id. */
 const SECTIONS: Record<string, Part> = {
-  upload: 'builds',
-  releases: 'builds',
+  upload: 'work',
+  releases: 'work',
   description: 'details',
   audience: 'details',
   media: 'details',
@@ -81,6 +83,7 @@ export class StudioPartDirective {
   selector: 'app-studio-game',
   providers: [StudioSale],
   imports: [
+    ConfirmDialogComponent,
     RegionDatePipe,
     BackLink,
     RouterLink,
@@ -102,6 +105,7 @@ export class StudioPartDirective {
     StudioPeopleComponent,
     StudioPublicationComponent,
     StudioReleasesComponent,
+    StudioWorkComponent,
   ],
   template: `
     <section class="page wrap-anywhere">
@@ -115,15 +119,15 @@ export class StudioPartDirective {
           <a [appBack]="studioLink()" class="btn btn-secondary mt-6">Back to studio</a>
         </div>
       } @else if (game(); as item) {
-        <p class="eyebrow">{{ workspace()?.name }}{{ isStory() ? ' · Story' : '' }}</p>
+        <p class="eyebrow">{{ workspace()?.name }} · {{ words().name }}</p>
         <h1 class="page-title page-title-small mt-1">{{ item.title }}</h1>
         <p class="mt-2 text-sm text-fg-3" data-testid="title-status">
           {{ status() }}
         </p>
         @if (item.isHidden) {
           <app-hidden-notice class="mt-6">
-            Nobody can open this {{ label() }}, and it can’t change. If it is shown again, it is as
-            you left it.
+            Nobody can open this {{ words().name }}, and it can’t change. If it is shown again, it
+            is as you left it.
           </app-hidden-notice>
         }
         @if (releases()?.retention()?.builds; as removal) {
@@ -131,16 +135,16 @@ export class StudioPartDirective {
             <h2 class="section-title text-warning-fg">Its versions will be removed</h2>
             <p class="mt-2 text-fg-2">
               @if (removal.reason === 'hidden') {
-                A moderator has hidden this {{ label() }}.
+                A moderator has hidden this {{ words().name }}.
               } @else {
                 This workspace’s publishing access has ended.
               }
-              Under this Ayrport’s retention policy, every version of this {{ label() }} will be
-              removed on
+              Under this Ayrport’s retention policy, every version of this {{ words().name }} will
+              be removed on
               <strong class="text-fg" data-testid="retention-date">{{
                 removal.removeAt | regionDate: 'longDate'
-              }}</strong>. Download any version you want to keep before then. The {{ label() }}’s
-              details and images stay.
+              }}</strong>. Download any version you want to keep before then. The
+              {{ words().name }}’s details and images stay.
             </p>
           </div>
         }
@@ -155,9 +159,9 @@ export class StudioPartDirective {
             }
           </div>
         }
-        @if (isStory() && (!canWrite() || !canPreview())) {
+        @if (item.kind !== 'game' && !item.isHidden && (!canWrite() || !canPreview())) {
           <p class="notice notice-info mt-6" role="status">
-            This Ayrport has paused {{ !canWrite() ? 'story editing' : 'story previews' }}.
+            This Ayrport has paused {{ words().name }} {{ canWrite() ? 'previews' : 'editing' }}.
           </p>
         }
         @if (!item.isHidden) {
@@ -166,26 +170,26 @@ export class StudioPartDirective {
             [base]="base"
             [game]="item"
             [allowed]="canChange() && canWrite()"
-            [saving]="details.saving()"
-            [detailsChanged]="details.hasEdits()"
-            [issue]="details.publishIssue()"
+            [busy]="busy()"
+            [unsaved]="unsaved()"
+            [issue]="publishIssue()"
             [access]="details.access()"
-            [saveDetails]="saveDetails"
+            [save]="save"
             [releases]="releaseList"
-            [media]="mediaEditor"
+            [editor]="editor()"
+            [media]="media()"
             [canPreview]="canPreview()"
-            [previewPath]="previewPath()"
             [workspaceSlug]="workspace()?.slug ?? ''"
             [excerpts]="instance.storyExcerpts"
             (updated)="display($event)"
             (show)="show($event)"
           />
           @if (item.isPublished && item.price && canSell()) {
-            <app-studio-sale class="mt-6" [item]="item" (activate)="releaseList.activate($event)" />
+            <app-studio-sale class="mt-6" [item]="item" (activate)="releaseList.publish($event)" />
           }
         }
 
-        <div appTabList class="tabs mt-10" [attr.aria-label]="isStory() ? 'Story' : 'Game'">
+        <div appTabList class="tabs mt-10" [attr.aria-label]="'Parts of this ' + words().name">
           @for (entry of tabs(); track entry.id) {
             <button
               type="button"
@@ -200,7 +204,7 @@ export class StudioPartDirective {
             </button>
           }
         </div>
-        <div appStudioPart="builds" [open]="tab()">
+        <div appStudioPart="work" [open]="tab()">
           @if (isStory() && canWrite() && !item.isHidden) {
             <div class="card mb-6 flex flex-wrap items-center justify-between gap-4">
               <div>
@@ -217,8 +221,20 @@ export class StudioPartDirective {
               >
             </div>
           }
-          <div class="grid items-start gap-6 lg:grid-cols-2">
-            @if (workspace() && !item.isHidden) {
+          <div
+            class="grid items-start gap-6"
+            [class]="
+              native() ? 'lg:grid-cols-[minmax(0,1.6fr)_minmax(18rem,1fr)]' : 'lg:grid-cols-2'
+            "
+          >
+            @if (native() && canChange() && canWrite()) {
+              <app-studio-work
+                class="block min-w-0"
+                [base]="base"
+                [game]="item"
+                [releases]="releaseList"
+              />
+            } @else if (!native() && !item.isHidden) {
               <app-studio-build-upload
                 id="upload"
                 tabindex="-1"
@@ -235,16 +251,17 @@ export class StudioPartDirective {
               #releaseList
               id="releases"
               tabindex="-1"
-              class="block scroll-mt-24"
+              class="block min-w-0 scroll-mt-24"
               [base]="base"
               [game]="item"
               [canPublish]="canChange()"
               [canWrite]="canWrite()"
               [canPreview]="canPreview()"
-              [previewPath]="previewPath()"
               [workspaceSlug]="workspace()?.slug ?? ''"
               [linkedRelease]="linkedRelease"
+              [editing]="editor()?.open() ?? null"
               [refreshGame]="reread"
+              (edit)="openVersion($event)"
             />
           </div>
         </div>
@@ -258,9 +275,10 @@ export class StudioPartDirective {
               [team]="workspace()?.kind === 'Team'"
               [canChange]="canChange()"
               [canWrite]="canWrite()"
-              [publishing]="publication()?.publishing() ?? false"
+              [freePart]="freePart()"
               [reread]="reread"
-              (saved)="detailsSaved($event)"
+              (saved)="display($event)"
+              (submitted)="saveAll()"
             />
             <div class="space-y-6">
               @if (item.audience === 'People') {
@@ -271,18 +289,19 @@ export class StudioPartDirective {
                   [canEdit]="canPublish()"
                 />
               }
-              <app-studio-media-editor
-                #mediaEditor
-                id="media"
-                tabindex="-1"
-                class="block scroll-mt-24"
-                [base]="base"
-                [story]="isStory()"
-                [canEdit]="canChange() && canWrite()"
-                [canUpload]="canWrite()"
-                [isPublic]="isOpen(item.audience)"
-                (changed)="releases()?.refreshAll()"
-              />
+              @if (!native()) {
+                <app-studio-media-editor
+                  id="media"
+                  tabindex="-1"
+                  class="block scroll-mt-24"
+                  [base]="base"
+                  [story]="isStory()"
+                  [canEdit]="canChange() && canWrite()"
+                  [canUpload]="canWrite()"
+                  [isPublic]="isOpen(item.audience)"
+                  (changed)="releases()?.refreshAll()"
+                />
+              }
             </div>
           </div>
           @if (workspaces.canManage() && !item.isHidden) {
@@ -297,7 +316,7 @@ export class StudioPartDirective {
             />
           }
         </div>
-        @if (!isStory()) {
+        @if (item.kind === 'game') {
           <div appStudioPart="scores" [open]="tab()" class="space-y-6">
             <app-studio-boards
               class="block"
@@ -356,20 +375,72 @@ export class StudioPartDirective {
             />
           }
         </div>
+        @if (unsaved() || busy()) {
+          <div class="save-bar" data-testid="save-bar">
+            <p class="min-w-0 flex-1 text-sm" role="status">{{ saveNote() }}</p>
+            @if (canGoLive()) {
+              <button
+                type="button"
+                class="btn btn-primary min-h-11"
+                [disabled]="busy() || !!saveIssue()"
+                (click)="saveAll(true)"
+              >
+                Save and publish
+              </button>
+            }
+            <!-- It belongs to the form of the details, so that Enter saves there too. -->
+            <button
+              type="submit"
+              form="details-form"
+              class="btn min-h-11"
+              [class]="canGoLive() ? 'btn-secondary' : 'btn-primary'"
+              [disabled]="busy() || !!saveIssue() || !canChange()"
+            >
+              Save
+            </button>
+          </div>
+        }
+        @if (replacing(); as release) {
+          <app-confirm-dialog
+            title="Open this version?"
+            message="It takes the place of what is in the editor. What you changed there and didn’t save is lost."
+            confirmLabel="Open it"
+            (confirmed)="openVersion(release, true)"
+            (cancelled)="replacing.set(null)"
+          />
+        }
       }
     </section>
+  `,
+  styles: `
+    .save-bar {
+      position: sticky;
+      bottom: var(--below);
+      z-index: 20;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.75rem;
+      margin-top: 1.5rem;
+      padding: 0.75rem 1.25rem;
+      border: 1px solid var(--color-line-strong);
+      border-radius: 1rem;
+      background: var(--color-surface);
+    }
   `,
 })
 export class StudioGamePage implements OnInit, OnDestroy {
   private readonly achievements = viewChild(StudioAchievementsComponent);
   private readonly gamelets = viewChild(StudioGameletsComponent);
   private readonly boards = viewChild(StudioBoardsComponent);
-  private readonly media = viewChild(StudioMediaEditorComponent);
+  protected readonly media = viewChild(StudioMediaEditorComponent);
+  private readonly work = viewChild(StudioWorkComponent);
+  protected readonly editor = computed(() => (this.work()?.ready() ? this.work() : undefined));
   private readonly buildUpload = viewChild(StudioBuildUploadComponent);
   private readonly details = viewChild(StudioDetailsComponent);
   private readonly people = viewChild(StudioPeopleComponent);
   protected readonly releases = viewChild(StudioReleasesComponent);
-  protected readonly publication = viewChild(StudioPublicationComponent);
+  private readonly publication = viewChild(StudioPublicationComponent);
 
   protected readonly hasEdits = (): boolean => {
     if (!this.game()) return false;
@@ -380,6 +451,7 @@ export class StudioGamePage implements OnInit, OnDestroy {
       this.gamelets()?.hasEdits() ||
       this.boards()?.hasEdits() ||
       this.media()?.hasEdits() ||
+      this.editor()?.hasEdits() ||
       this.buildUpload()?.hasEdits() ||
       this.releases()?.hasEdits()
     );
@@ -400,14 +472,14 @@ export class StudioGamePage implements OnInit, OnDestroy {
   protected readonly instance = inject(Instance);
   protected readonly isStory = computed(() => this.game()?.kind === 'story');
   protected readonly isOpen = isOpen;
-  protected readonly label = computed(() => (this.isStory() ? 'story' : 'game'));
+  private readonly kind = computed(() => this.game()?.kind ?? 'game');
+  protected readonly words = computed(() => WORDS[this.kind()]);
+  /** A poem, graphic or track, which is made on this page. */
+  protected readonly native = computed(() => isNative(this.kind()));
   /** This Ayrport takes new versions of it. */
-  protected readonly canWrite = computed(() => this.instance.publishes(this.label()));
+  protected readonly canWrite = computed(() => this.instance.publishes(this.kind()));
   protected readonly canPreview = computed(
-    () => this.instance.opens(this.label()) && !this.game()?.isHidden
-  );
-  protected readonly previewPath = computed(() =>
-    this.isStory() ? ['/stories', this.gameId, 'read'] : ['/games', this.gameId, 'play']
+    () => this.instance.opens(this.kind()) && !this.game()?.isHidden
   );
   /** The route's workspace, made current by the `/w/:slug` guard. */
   protected readonly workspace = this.workspaces.current;
@@ -430,26 +502,40 @@ export class StudioGamePage implements OnInit, OnDestroy {
     () => studioStatus({ ...this.game()!, canReturn: false }).name
   );
   private readonly sale = inject(StudioSale);
-  protected readonly saveDetails = () => this.details()!.save(true);
+  private readonly saving = signal(false);
+  protected readonly busy = computed(
+    () =>
+      this.saving() ||
+      !!this.details()?.saving() ||
+      !!this.editor()?.busy() ||
+      !!this.publication()?.publishing()
+  );
+  /** A version that somebody wants in the editor, which has changes that aren't saved. */
+  protected readonly replacing = signal<string | null>(null);
+  /** What the free part of it misses before it can be sold: in the editor, or in its version. */
+  protected readonly freePart = computed(
+    () => this.editor()?.freePart() ?? this.sale.offer()?.sampleIssue ?? ''
+  );
   protected readonly tabs = computed((): { id: Part; label: string }[] => {
     const game = this.game();
     if (!game) return [];
     const open = game.isPublished && isOpen(game.audience) && !game.isHidden;
+    const { name } = this.words();
+    const statistics = { id: 'statistics' as const, label: 'Statistics' };
     return [
-      { id: 'builds', label: 'Versions' },
+      { id: 'work', label: name[0].toUpperCase() + name.slice(1) },
       { id: 'details', label: 'Details' },
-      ...(this.isStory()
-        ? this.instance.storyExcerpts
-          ? [{ id: 'excerpts' as const, label: 'Excerpts' }]
-          : []
-        : [
+      ...(this.isStory() && this.instance.storyExcerpts
+        ? [{ id: 'excerpts' as const, label: 'Excerpts' }]
+        : []),
+      ...(game.kind === 'game'
+        ? [
             { id: 'scores' as const, label: 'Scores' },
             { id: 'gamelets' as const, label: 'Gamelets' },
-            ...(game.isPublished || game.activeReleaseId
-              ? [{ id: 'statistics' as const, label: 'Statistics' }]
-              : []),
-          ]),
-      ...(open ? [{ id: 'comments' as const, label: 'Comments' }] : []),
+            ...(game.isPublished || game.activeReleaseId ? [statistics] : []),
+          ]
+        : []),
+      ...(open && !this.native() ? [{ id: 'comments' as const, label: 'Comments' }] : []),
     ];
   });
   /** The tabs opened so far, the current one last. The rest load nothing yet. */
@@ -510,14 +596,8 @@ export class StudioGamePage implements OnInit, OnDestroy {
         this.pageError.set('This medium is unavailable on this Ayrport.');
         return;
       }
-      if (isNative(game.kind)) {
-        void this.router.navigate(['/w', this.workspace()?.slug, 'works', game.id], {
-          replaceUrl: true,
-        });
-        return;
-      }
       this.display(game);
-      this.open(game.hasValidatedRelease ? 'details' : 'builds');
+      this.open(game.hasValidatedRelease && !isNative(game.kind) ? 'details' : 'work');
       // The router scrolled before the game was here.
       if (this.route.snapshot.fragment) this.show(this.route.snapshot.fragment);
     } catch (error) {
@@ -575,9 +655,78 @@ export class StudioGamePage implements OnInit, OnDestroy {
     this.pageTitle.set(`${game.title} · Studio`);
   }
 
-  protected detailsSaved(game: StudioGame): void {
-    this.display(game);
-    void this.releases()?.load();
+  /** Something that the button at the bottom saves has changed. */
+  protected unsaved(): boolean {
+    return !!this.details()?.hasEdits() || !!this.editor()?.hasEdits();
+  }
+  protected saveIssue(): string {
+    const [details, editor] = [this.details(), this.editor()];
+    return (details?.hasEdits() && details.issue()) || (editor?.hasEdits() && editor.issue()) || '';
+  }
+  /** Why it can't be published as the page has it. */
+  protected publishIssue(): string {
+    const editor = this.editor();
+    const unwritten = editor && (editor.hasEdits() || !this.game()?.hasValidatedRelease);
+    return (unwritten && editor.issue()) || (this.details()?.publishIssue() ?? '');
+  }
+  /** The new version can go live with the same click. */
+  protected canGoLive(): boolean {
+    return (
+      !!this.game()?.isPublished &&
+      !!this.editor()?.hasEdits() &&
+      !this.releases()?.awaitsReview('new')
+    );
+  }
+  protected saveNote(): string {
+    if (this.busy()) return this.editor()?.busy() || 'Saving…';
+    const { people } = this.words();
+    return (
+      this.saveIssue() ||
+      (!this.game()?.isPublished
+        ? 'You have changes that aren’t saved.'
+        : this.editor()?.hasEdits()
+          ? `${people} keep the live version until you publish this one.`
+          : 'What you save is live at once.')
+    );
+  }
+
+  /** Saves the details and what is in the editor. Null when something wasn't saved. */
+  protected readonly save = async (publishing = true): Promise<StudioGame | null> => {
+    const [details, editor] = [this.details()!, this.editor()];
+    // A new draft has no audience yet. The form offers one.
+    const opens = publishing && this.game()?.audience === 'Private';
+    if ((details.hasEdits() || opens) && !(await details.save())) return null;
+    if (editor?.hasEdits()) {
+      const release = await editor.save();
+      if (!release || !(await this.releases()?.refreshAll(release))) return null;
+    }
+    return this.game();
+  };
+
+  protected async saveAll(live = false): Promise<void> {
+    if (this.busy() || !this.unsaved()) return;
+    this.saving.set(true);
+    const version = this.editor()?.hasEdits();
+    try {
+      if (!(await this.save(false))) return;
+      if (live) await this.releases()?.publishSelected();
+      else
+        this.toast.success(
+          version && this.game()?.isPublished
+            ? 'Saved as a new version, which isn’t live yet.'
+            : 'Saved.'
+        );
+    } finally {
+      this.saving.set(false);
+    }
+  }
+
+  /** Puts a version in the editor. */
+  protected openVersion(release: string, sure = false): void {
+    const editor = this.editor();
+    if (editor?.hasEdits() && !sure) return this.replacing.set(release);
+    this.replacing.set(null);
+    void editor?.show(release);
   }
 
   /** Read the title again, keeping what is being typed. Null when a newer read or a save replaced it. */

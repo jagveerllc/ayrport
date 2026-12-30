@@ -129,7 +129,7 @@ export class StoryDetailPage {
   protected readonly said = (text: string) => opening(text) === text.trim() || null;
   /** How long it takes, and whether somebody reads it aloud. */
   protected readonly facts = computed(() => {
-    const story = this.card()?.story;
+    const story = this.card()?.work;
     if (!story) return [];
     return [this.time(story.minutes, 'minute'), ...(story.narrated ? [$localize`narrated`] : [])];
   });

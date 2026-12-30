@@ -14,26 +14,27 @@ internal static class GameModel
     {
         model.Entity<GameRecord>(b =>
         {
+            // 0.54.0 creates the other kinds without Work. The release that drops its columns can require it here.
             b.ToTable("Games", table => table.HasCheckConstraint("CK_Games_PublicationKind",
-                "(\"Kind\" IN ('game', 'poem', 'image', 'track') AND \"Story\" IS NULL AND \"LiveStory\" IS NULL) OR " +
-                "(\"Kind\" = 'story' AND \"Story\" IS NOT NULL AND \"LiveStory\" IS NOT NULL)"));
+                "(\"Kind\" = 'game' AND \"Work\" IS NULL AND \"LiveWork\" IS NULL) OR " +
+                "\"Kind\" IN ('story', 'poem', 'image', 'track')"));
             b.Property(x => x.Kind).HasMaxLength(8).HasDefaultValue(PublicationKinds.Game).IsRequired()
                 .Metadata.SetAfterSaveBehavior(PropertySaveBehavior.Throw);
             if (relational)
             {
-                b.ComplexProperty(x => x.Story, story => story.ToJson());
-                b.ComplexProperty(x => x.LiveStory, story => story.ToJson());
+                b.ComplexProperty(x => x.Work, work => work.ToJson());
+                b.ComplexProperty(x => x.LiveWork, work => work.ToJson());
             }
             else
             {
                 // EF InMemory cannot materialize an optional JSON complex property with a primitive
                 // collection. Store the same document as a scalar so games with no metadata and both versions
-                // of a story round-trip without sharing a mutable Accessibility array.
-                var document = new ValueConverter<StoryMetadata?, string>(
+                // of a work round-trip without sharing a mutable Accessibility array.
+                var document = new ValueConverter<WorkMetadata?, string>(
                     value => JsonSerializer.Serialize(value, JsonSerializerOptions.Default),
-                    json => JsonSerializer.Deserialize<StoryMetadata>(json, JsonSerializerOptions.Default));
-                b.Property(x => x.Story).HasConversion(document);
-                b.Property(x => x.LiveStory).HasConversion(document);
+                    json => JsonSerializer.Deserialize<WorkMetadata>(json, JsonSerializerOptions.Default));
+                b.Property(x => x.Work).HasConversion(document);
+                b.Property(x => x.LiveWork).HasConversion(document);
             }
             b.Ignore(x => x.Rating);
             b.Property(x => x.CreatorProduct).HasMaxLength(128);

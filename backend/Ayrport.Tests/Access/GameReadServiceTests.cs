@@ -332,7 +332,7 @@ public sealed class GameReadServiceTests
         {
             var game = new GameDetails(
                 new GameSnapshot(GameId, WorkspaceId, audience, published, true, held, wasPublic),
-                "adventure", "An adventure", "Explore a world.", Kind: kind);
+                "adventure", "An adventure", "Explore a world.", Kind: kind, Work: WorkMetadata.Of(kind, "A"));
             Service = new GameReadService(new FakeGames(game), Grants, Entitlements, Memberships,
                 new FakeMakers(), new FixedClock(Now), Usage, purchases: sale?.Purchases, admission: admission,
                 operators: operators);

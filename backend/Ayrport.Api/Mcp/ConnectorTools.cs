@@ -97,8 +97,7 @@ public sealed partial class ConnectorTools(ISender sender, IHttpContextAccessor 
     // The words of the site: what the database calls an image is a graphic there.
     private static string KindName(string kind) => kind == PublicationKinds.Image ? "graphic" : kind;
 
-    private string StudioUrl(AgentGrant grant, Guid id, string kind) =>
-        $"{app.PublicUrl}/w/{grant.Slug}/{(PublicationKinds.IsNative(kind) ? "works" : "games")}/{id}";
+    private string StudioUrl(AgentGrant grant, Guid id) => $"{app.PublicUrl}/w/{grant.Slug}/games/{id}";
 
     private string PublicUrl(Guid id, string kind) =>
         $"{app.PublicUrl}/{PublicationKinds.PagePath(kind)}/{id}" + (kind == PublicationKinds.Game ? "/play" : "");
@@ -143,10 +142,10 @@ public sealed partial class ConnectorTools(ISender sender, IHttpContextAccessor 
     {
         title.Id, kind = KindName(title.Kind), title.Title, title.Description, labels = LabelsJson.Write(title.Labels),
         tags = title.Tags is { Count: > 0 } ? title.Tags : null, title.Audience, price = Cost(title.Paid, title.Price), title.IsPublished, title.IsHidden, title.StateToken, title.ActiveReleaseId,
-        title.Suitability, title.ContentNotes, title.SupportUrl, title.Color, title.Story,
+        title.Suitability, title.ContentNotes, title.SupportUrl, title.Color, title.Work,
         play = title.Kind != PublicationKinds.Game ? null
             : new { title.Controls, title.InputDevices, title.MobileFriendly, title.DisplayMode },
-        url = StudioUrl(grant, title.Id, title.Kind),
+        url = StudioUrl(grant, title.Id),
         previewUrl = title.ActiveReleaseId is { } active ? PreviewUrl(title.Id, title.Kind, active) : null,
         publicUrl = title.IsPublished && !title.IsHidden ? PublicUrl(title.Id, title.Kind) : null
     };
@@ -242,7 +241,7 @@ public sealed partial class ConnectorTools(ISender sender, IHttpContextAccessor 
                 title.Id, kind = KindName(title.Kind), title.Title, description = Summary(title.Description), title.Audience,
                 price = Cost(title.Paid, title.Price), title.IsPublished, title.HasValidatedRelease,
                 subtitle = $"{KindName(title.Kind)} · {title.Audience} · {(title.IsHidden ? "Hidden" : title.IsPublished ? "Published" : title.CanReturn ? "Offline" : "Draft")}",
-                url = StudioUrl(grant, title.Id, title.Kind)
+                url = StudioUrl(grant, title.Id)
             }),
             nextOffset = next < titles.Total ? next : (int?)null
         });

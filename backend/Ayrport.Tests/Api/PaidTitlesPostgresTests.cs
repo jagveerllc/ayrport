@@ -65,7 +65,7 @@ public sealed class PaidTitlesPostgresTests : IDisposable
         var story = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "Harbour",
             story: new() { Author = "Ada", Language = "en", Minutes = 5 });
         var poem = await PlayableGames.PoemAsync(db, workspace, GameAudience.Public, "Tides",
-            new() { Author = "A", Language = "en", Text = "The sea\nturns and turns.", Excerpt = "The sea" });
+            new() { Text = "The sea\nturns and turns.", Excerpt = "The sea" });
         var secret = await PlayableGames.SeedAsync(db, workspace, GameAudience.Private, title: "Draft");
         Sell(game, "waves");
         Sell(story, "harbour");
@@ -146,7 +146,7 @@ public sealed class PaidTitlesPostgresTests : IDisposable
         await db.SaveChangesAsync();
         var images = new NativeImage[] { new(Guid.NewGuid(), "Wave", null), new(Guid.NewGuid(), "Another", null) };
         var art = await PlayableGames.WorkAsync(db, workspace, GameAudience.Public, "image", "Prints",
-            NativeEdition.Create(new() { Author = "A", Language = "en", AllowDownload = true }, images));
+            NativeEdition.Create(new() { AllowDownload = true }, images));
         Sell(game, "waves");
         Sell(art, "prints");
         people.Accounts.Purchases[("waves", "buyer")] = DateTimeOffset.UtcNow;
@@ -188,7 +188,7 @@ public sealed class PaidTitlesPostgresTests : IDisposable
         var game = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "Waves");
         var free = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "Sand");
         var poem = await PlayableGames.PoemAsync(db, workspace, GameAudience.Public, "Tides",
-            new() { Author = "A", Language = "en", Text = "The sea\nturns and turns." });
+            new() { Text = "The sea\nturns and turns." });
         Sell(game, "waves");
         Sell(poem, "tides");
         people.Accounts.Offers.Add(new("waves", "Waves", "sale", 500, "usd"));

@@ -48,8 +48,7 @@ public sealed class ActivateReleaseCommandHandler(
         if (permission != AccessDecision.Allowed)
             return StudioAccess.Refusal(permission);
 
-        if (PublicationKinds.IsNative(game.Kind) && request.StateToken is null && request.Expected is null ||
-            request.StateToken is { } token && token != GameExpectation.From(game).Token(game.Id))
+        if (request.StateToken is { } token && token != GameExpectation.From(game).Token(game.Id))
             return StudioOutcome.Conflict;
 
         // A hidden game keeps its release until a moderator shows it again.

@@ -20,9 +20,10 @@ public static class GameTakedown
     public static async Task EraseAsync(AyrportDbContext db, Guid[] games, DateTimeOffset now, CancellationToken ct)
     {
         var erased = db.Games.Where(g => games.Contains(g.Id));
-        // A story always has its details (CK_Games_PublicationKind).
-        await erased.Where(g => g.Kind == PublicationKinds.Story).ExecuteUpdateAsync(set => set
-            .SetProperty(g => g.Story, new StoryMetadata()).SetProperty(g => g.LiveStory, new StoryMetadata()), ct);
+        await erased.Where(g => g.Kind != PublicationKinds.Game).ExecuteUpdateAsync(set => set
+            .SetProperty(g => g.Work, new WorkMetadata()).SetProperty(g => g.LiveWork, new WorkMetadata()), ct);
+        // Until they are dropped, 0.54.0's columns still have who made a story.
+        await db.Database.ExecuteSqlAsync($"""UPDATE "Games" SET "Story" = NULL, "LiveStory" = NULL WHERE "Id" = ANY({games})""", ct);
         await erased.ExecuteUpdateAsync(set => set
             .SetProperty(g => g.IsPublished, false)
             .SetProperty(g => g.Audience, GameAudience.Private)

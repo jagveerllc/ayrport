@@ -74,7 +74,7 @@ public sealed class CollectionListTests
         db.GameMediaRenditions.Add(new() { MediaId = small, Name = "thumb", Width = 480, Height = 270, Bytes = 60, Sha256 = new string('e', 64) });
         await db.SaveChangesAsync();
         var tides = await PlayableGames.PoemAsync(db, workspace, GameAudience.Public, "Tides",
-            new() { Author = "A", Language = "en", Text = "The sea", Excerpt = "The sea" });
+            new() { Text = "The sea", Excerpt = "The sea" });
 
         var coast = await SaveAsync(ada, "Coast", [tides, waves, maze], color: "#1B3A8C", introduction: "Salt and wind");
         var puzzles = await SaveAsync(ada, "Puzzles 100%", [maze], color: "#e5162b", coverId: maze);

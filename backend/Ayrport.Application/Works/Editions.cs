@@ -19,9 +19,9 @@ public sealed record NewEdition(Guid ReleaseId, Guid GameId, string Json, long B
 
 public sealed record StoredEdition(Guid ReleaseId, string Json);
 
-/// <summary>An edition's document with the details its editors take along: no credentials, URLs or storage paths.</summary>
+/// <summary>An edition's document with the title's details, for its editors to take along: no credentials, URLs or storage paths.</summary>
 public sealed record EditionExport(string Kind, string Slug, string Title, string Description, Guid ReleaseId,
-    DateTimeOffset CreatedAt, NativeEdition Edition);
+    DateTimeOffset CreatedAt, WorkMetadata Work, IReadOnlyList<string> Tags, string ContentNotes, NativeEdition Edition);
 
 /// <summary>The editions of poems, graphics and tracks, and the media an edition refers to.</summary>
 public interface IEditionStore
@@ -69,17 +69,13 @@ public sealed record EditionResult(EditionOutcome Outcome, Guid ReleaseId = defa
 
 /// <summary>
 /// <c>POST /api/workspaces/{workspaceId}/games/{gameId}/editions</c>: validates what an editor wrote and keeps it as a
-/// release. The first edition of a draft becomes its active one, so it can be previewed at once; later ones wait until
-/// an editor activates them.
+/// release. It only adds to the title, so it needs no state token: while that isn't published it becomes the one that
+/// goes live, as a build does, and otherwise it waits until an editor activates it.
 /// </summary>
 public sealed record CreateEditionCommand(string? Subject, string WorkspaceId, Guid GameId, EditionInput Input,
     bool DraftOnly = false, DraftedEdition? Drafted = null) : IRequest<EditionResult>;
 
-/// <summary>
-/// An edition from an assistant. Its ID is known before its files are checked. It needs no state token, because it only
-/// adds to the title: while that isn't published it becomes the preview, as a build does, and otherwise it waits until an
-/// editor activates it.
-/// </summary>
+/// <summary>An edition from an assistant. Its ID is known before its files are checked.</summary>
 public sealed record DraftedEdition(Guid ReleaseId, string? Version = null);
 
 public sealed class CreateEditionCommandValidator : AbstractValidator<CreateEditionCommand>
@@ -114,7 +110,6 @@ public sealed class CreateEditionCommandHandler(IStudioGameStore games, IEdition
             game.Kind != PublicationKinds.Poem && !instance.Enabled("processing")) return EditionOutcome.NotFound;
         if (game.IsHidden) return EditionOutcome.Hidden;
         if (game.IsPublished && draftOnly) return EditionOutcome.PublishedGameEditForbidden;
-        if (drafted is null && input.StateToken != GameExpectation.From(game).Token(gameId)) return EditionOutcome.Conflict;
         if (input.Validate(game.Kind) is { } error) return EditionResult.Invalid(error);
 
         var ready = input.MediaIds.Length == 0 ? new Dictionary<Guid, NativeImage>()
@@ -140,8 +135,7 @@ public sealed class CreateEditionCommandHandler(IStudioGameStore games, IEdition
 
         var now = clock.GetUtcNow();
         // People may have bought a paid title that was published once: they get only what a review approved.
-        var activate = !game.IsPublished && !(game.CreatorSale && game.FirstPublishedAt is not null) &&
-            (drafted is not null || game.ActiveReleaseId is null);
+        var activate = !game.IsPublished && !(game.CreatorSale && game.FirstPublishedAt is not null);
         var edition = new NewEdition(drafted?.ReleaseId ?? Guid.NewGuid(), gameId, json, utf8.Length,
             Convert.ToHexStringLower(SHA256.HashData(utf8)), now, activate,
             ReleaseDetails.Version(drafted?.Version));

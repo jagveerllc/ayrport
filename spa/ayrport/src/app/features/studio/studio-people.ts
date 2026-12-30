@@ -19,7 +19,7 @@ import type {
   ShareInvitation,
 } from '@/api/types';
 import { SharingApi } from '@/features/shares/sharing-api';
-import { isNative } from './studio-game';
+import { WORDS } from './studio-game';
 import { RegionDatePipe } from '@jagveerllc/platform/i18n';
 
 /** Who may open a title for named people, and the invitations they haven't accepted yet. */
@@ -30,10 +30,10 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
     <div class="card" data-testid="people">
       <h2 class="section-title">People with access</h2>
       <p class="mt-2 text-sm text-fg-2">
-        Invite {{ words().people }} by email. Whoever opens the link in it and signs in with that
-        verified address can {{ words().use }}, with their own free account. A link works once, for
-        seven days. Editors have access through their role. Access for others starts when the
-        {{ words().title }} is published.
+        Invite people by email. Whoever opens the link in it and signs in with that verified address
+        can {{ words().use }}, with their own free account. A link works once, for seven days.
+        Editors have access through their role. Access for others starts when the
+        {{ words().name }} is published.
       </p>
       <form
         class="mt-6 grid gap-3 sm:grid-cols-[1fr_auto]"
@@ -41,7 +41,7 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
         #personForm="ngForm"
       >
         <div>
-          <label for="person" class="block text-sm font-medium text-fg">{{ words().email }}</label>
+          <label for="person" class="block text-sm font-medium text-fg">Email address</label>
           <input
             id="person"
             name="person"
@@ -98,10 +98,10 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
       } @else if (loading()) {
         <p class="mt-5 text-sm text-fg-3" role="status">Checking access…</p>
       } @else if (people().length === 0 && invitations().length === 0) {
-        <p class="mt-5 text-sm text-fg-3">No {{ words().people }} added yet.</p>
+        <p class="mt-5 text-sm text-fg-3">Nobody added yet.</p>
       }
       @if (people().length > 0) {
-        <h3 class="eyebrow mt-6">{{ words().heading }}</h3>
+        <h3 class="eyebrow mt-6">{{ words().people }}</h3>
         <ul class="mt-2 divide-y divide-line">
           @for (person of people(); track person.id) {
             <li class="flex flex-wrap items-center justify-between gap-3 py-3">
@@ -182,32 +182,7 @@ export class StudioPeopleComponent implements OnDestroy {
   private readonly toast = inject(ToastService);
   private readonly sharingApi = inject(SharingApi);
 
-  protected readonly words = computed(() => {
-    const { kind } = this.game();
-    if (isNative(kind))
-      return {
-        title: 'work',
-        people: 'people',
-        heading: 'People',
-        email: 'Email address',
-        use: 'open the work',
-      };
-    return kind === 'story'
-      ? {
-          title: 'story',
-          people: 'readers',
-          heading: 'Readers',
-          email: 'Reader email',
-          use: 'read',
-        }
-      : {
-          title: 'game',
-          people: 'players',
-          heading: 'Players',
-          email: 'Player email',
-          use: 'play',
-        };
-  });
+  protected readonly words = computed(() => WORDS[this.game().kind]);
   protected readonly people = signal<PersonShare[]>([]);
   protected readonly invitations = signal<ShareInvitation[]>([]);
   /** The invitation just created: its link is shown once. */

@@ -59,9 +59,10 @@ public sealed class EditionStore(AyrportDbContext db) : IEditionStore
                          join release in db.GameReleases.AsNoTracking() on game.Id equals release.GameId
                          where game.Id == gameId && game.WorkspaceId == workspaceId && game.RetiredAt == null &&
                              release.Id == releaseId && release.IsValidated && release.NativeJson != null
-                         select new { game.Kind, game.Slug, game.Title, game.Description, release.CreatedAt, release.NativeJson })
+                         select new { game.Kind, game.Slug, game.Title, game.Description, game.Work, game.Tags, game.ContentNotes, release.CreatedAt, release.NativeJson })
             .SingleOrDefaultAsync(ct);
         return row is not null && PublicationKinds.IsNative(row.Kind) && NativeEdition.Read(row.NativeJson) is { } edition
-            ? new EditionExport(row.Kind, row.Slug, row.Title, row.Description, releaseId, row.CreatedAt, edition) : null;
+            ? new EditionExport(row.Kind, row.Slug, row.Title, row.Description, releaseId, row.CreatedAt, row.Work!, row.Tags,
+                row.ContentNotes, edition) : null;
     }
 }

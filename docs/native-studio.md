@@ -9,14 +9,17 @@ You need an editor's role in a workspace that [may publish](workspaces.md#publis
 your operator hasn't turned it on.
 
 1. In **Creator studio**, choose the kind under **New draft**, enter a title, and create the private draft.
-2. Prepare it: a byline and a language, alternative text for each graphic, and playback for music. Keep the source files for
-   your own records.
-3. Choose **Free**, or **Paid** with [a price](creator-marketplace.md) if titles can be sold here, and who can open it.
-4. Choose **Publish**. It saves everything on the page and puts it online. Or choose **Save draft** first and open the **Private preview** of
-   what you saved under **Versions**.
+2. Write the poem, add the graphics with a description of each, or choose the recording. Keep the source files for your own records.
+3. Under **Details**, check the byline and the language, and choose who can open it. Where titles can be sold, choose **Free**, or **Paid** with
+   [a price](creator-marketplace.md).
+4. Choose **Publish**. It saves everything on the page and puts it online. Or choose **Save** first, and then **Open private preview**.
 
-On a published work, **Save changes** saves the details, which are live at once. **Save new version** keeps what is in the editor as a private
-version, and **Publish this version** makes it the live one.
+The page is the same for every kind of title: its state and what is left to do on top, then a tab for the work and one for its details. **Save**
+appears at the bottom while something on it isn't saved.
+
+- **Details**, such as the title, the byline and the tags, belong to the title. On a published one they are live as soon as you save them.
+- **The work itself** is kept in versions. Saving makes a new one, and people keep the version you published until you choose **Publish this
+  version**, or **Save and publish** right away. **Open in the editor** starts from an earlier version.
 
 An assistant can [save a poem, graphics or a track from a chat](agents.md#from-a-chat-to-ayrport) in the same way, with the files you add
 to its link.
@@ -29,10 +32,9 @@ When a change fails, read [Troubleshooting and verification](#troubleshooting-an
 Studio holds up to 16 files so you can prepare a replacement set while a version is live.
 Keep a copy of any artwork you may want to use again. Deleting a version is permanent.
 
-1. Open another version in the editor and save your edits.
-2. Choose **Delete version** for the one you don't need and confirm. Any other version that uses its files keeps them.
-3. Choose **Delete unused file** and confirm for each file you want to remove. Only files that no remaining
-   version uses can be deleted.
+1. Under **Versions**, choose **Delete** for one you don't need and confirm. Any other version that uses its files keeps them.
+2. Under **Files that this version doesn't use**, choose **Delete** for each file you want to remove and confirm. A file that a remaining
+   version uses can't be deleted.
 
 ## Turn the kinds on
 
@@ -43,22 +45,26 @@ and their limits.
 
 ## Publishing API
 
-The API calls a version an *edition*, and each saved one a *release*.
+The API calls a version a *release*, and what a version of a poem, graphics or a track holds its *edition*.
 
 Use an authenticated publisher in the workspace. Create a draft with `POST /api/workspaces/{workspaceId}/games` and the following JSON.
 
 ```json
-{"title":"Evening","slug":"evening","description":"At the water’s edge","kind":"poem"}
+{"title":"Evening","slug":"evening","description":"At the water’s edge","kind":"poem","work":{"author":"M","language":"en","credits":"To N"},"tags":["sea"]}
 ```
 
-Use the returned ID to form `BASE=/api/workspaces/{workspaceId}/games/{id}`. The kind stays fixed. Read `GET BASE` before each edit and copy the current `stateToken` into the request. After uploading assets, refresh that token too.
+`work` says [who made it and how](contracts.md#game-page-details). Without it, the byline is the workspace's name and the language English. Only
+general-audience works are supported in these formats, and `contentNotes` can say what to know before opening one.
 
-Send one of these bodies to `POST BASE/editions`, matching the draft kind. Replace the sample IDs and tokens with the ones from your work. The response contains a `releaseId`.
+Use the returned ID to form `BASE=/api/workspaces/{workspaceId}/games/{id}`. The kind stays fixed.
+
+Send one of these bodies to `POST BASE/editions`, matching the draft kind. Replace the sample IDs with the ones from your work. The response
+contains a `releaseId`. On a draft that was never published, the newest version is the active one.
 
 **Poem**. Plain text preserves line breaks and indentation. The limit is 64 KiB of UTF-8. An optional excerpt must occur verbatim in the poem and fit within 1,000 characters. Directions are `auto`, `ltr` or `rtl`.
 
 ```json
-{"stateToken":"TOKEN","author":"M","language":"en","direction":"auto","text":"A red sky\n  over water\n\nI wait.","excerpt":"A red sky","tags":["sea"]}
+{"direction":"auto","text":"A red sky\n  over water\n\nI wait.","excerpt":"A red sky"}
 ```
 
 **Graphics** posts use `kind: "image"` for compatibility with existing works. One post can mix PNG, JPEG, WebP,
@@ -69,7 +75,7 @@ Choose the cover by its zero-based `coverIndex`. This example selects the second
 captions and alternative text for the entire set.
 
 ```json
-{"stateToken":"TOKEN","author":"M","language":"en","mediaIds":["e89b79b6-deb3-48d0-89c6-d168fe8a43b0","ede772c9-0ac6-4a8f-b789-65dfaff3f2e4"],"coverIndex":1,"allowDownload":true}
+{"mediaIds":["e89b79b6-deb3-48d0-89c6-d168fe8a43b0","ede772c9-0ac6-4a8f-b789-65dfaff3f2e4"],"coverIndex":1,"allowDownload":true}
 ```
 
 The public `/graphics` shelf uses `GET /api/works?kind=image`. Each card includes `fileCount` and an
@@ -77,21 +83,19 @@ The public `/graphics` shelf uses `GET /api/works?kind=image`. Each card include
 each file's `mediaType`, `animated`, `previewUrl` (still WebP) and `fullUrl` (WebP or SVG). If `allowDownload`
 is true, append `&download=true` to a full URL to download the processed rendition.
 
-**Track**. Post raw WAV or MP3 bytes to `POST BASE/audio`. To prepare an excerpt, append `?clipStartSeconds=0&clipDurationSeconds=15` (whole seconds, duration 5–30). Poll `GET BASE/audio/{id}` until `Ready`. Use the returned `id` as `audioId`. Include `clipAudioId` only for the excerpt processed with that track. A single ready raster file can be included in `mediaIds` as the cover.
+**Track**. Post raw WAV or MP3 bytes to `POST BASE/audio`. To cut a free sample, append `?clipStartSeconds=0&clipDurationSeconds=15` (whole seconds, duration 5–30). Poll `GET BASE/audio/{id}` until `Ready`. Use the returned `id` as `audioId`. Include `clipAudioId` only for the sample cut from that track. A single ready raster file can be included in `mediaIds` as the cover.
 
 ```json
-{"stateToken":"TOKEN","author":"M","language":"en","audioId":"d9698103-48b5-4562-b587-60214d193438","lyrics":"Waves on the shore","credits":"Recording by M"}
+{"audioId":"d9698103-48b5-4562-b587-60214d193438","lyrics":"Waves on the shore"}
 ```
 
-All three formats require a byline and language. Optional fields include `credits`, `process`, `license`, `contentNotes`, `tags` and `accessibility`. Only general-audience works are supported in these formats.
-
 1. Preview with `GET /api/works/{id}?preview=true&releaseId={releaseId}` as an editor. Use the returned graphic and audio URLs with the same credentials. Each read rechecks access.
-2. For later editions, select one with `PUT BASE/active-release` and `{"releaseId":"RELEASE_ID","stateToken":"TOKEN"}`.
-3. Save the listing with `PUT BASE` and `{"title":"Evening","description":"At the water’s edge","audience":"Public","stateToken":"TOKEN"}`. `supportUrl`, an `https` address of your own that its page links to, `labels`, [what sorts it](labels.md#label-a-title), and `color`, such as `#ffb224` for the top of its page, are optional.
+2. Put a later version of a published title live with `PUT BASE/active-release` and `{"releaseId":"RELEASE_ID"}`. Send the `stateToken` of `GET BASE` too, to be refused when somebody changed the title since.
+3. Save the listing with `PUT BASE` and `{"title":"Evening","description":"At the water’s edge","audience":"Public","stateToken":"TOKEN"}`, with the current `stateToken` of `GET BASE`. `work` and `tags`, as when you made it, `contentNotes` together with `"suitability":"general"`, `supportUrl`, an `https` address of your own that its page links to, `labels`, [what sorts it](labels.md#label-a-title), and `color`, such as `#ffb224` for the top of its page, are optional.
 4. Refresh `GET BASE`. Publish with `PUT BASE/publication` and `{"published":true,"expected":{"revision":2,"liveRevision":0,"audience":"Public","activeReleaseId":"RELEASE_ID"}}`, using the returned `metadataRevision`, `liveMetadataRevision`, `audience` and `activeReleaseId`.
 5. Read the active edition at `GET /api/works/{id}`. Withdraw it with `PUT BASE/publication` and `{"published":false}`. Old public media links stop working on withdrawal.
 
-Workspace editors can use `GET BASE/editions/{releaseId}/export` to download a JSON document containing the current listing and that edition. It works after withdrawal and when a medium is disabled, until the edition or work is removed. It includes graphic and recording IDs. Keep original media files separately.
+Workspace editors can use `GET BASE/editions/{releaseId}/export` to download a JSON document containing the title's current details and that edition. It works after withdrawal and when a medium is disabled, until the edition or work is removed. It includes graphic and recording IDs. Keep original media files separately.
 
 To [free space on a graphics post](#free-space-on-a-graphics-post) over the API, use `DELETE BASE/releases/{releaseId}` to discard an inactive edition. Then `DELETE BASE/media/{mediaId}` can remove a file that no remaining edition uses.
 
@@ -99,7 +103,7 @@ To [free space on a graphics post](#free-space-on-a-graphics-post) over the API,
 
 | HTTP code | Problem | Action |
 | --- | --- | --- |
-| 400 | `invalid-request` | Check the field limits, asset ownership, processing status and medium. An excerpt has 5 to 30 whole seconds, and both its start and its duration. |
+| 400 | `invalid-request` | Check the field limits, asset ownership, processing status and medium. A sample has 5 to 30 whole seconds, and both its start and its duration. |
 | 400, 415 | `invalid-audio` | Send a WAV or MP3 recording that isn't empty, with its `Content-Type`. |
 | 402 | `storage-quota-exceeded` | Remove unused assets or inactive releases, or increase the workspace allowance. |
 | 409 | `game-conflict` | Refresh the draft and reconcile concurrent changes before retrying. |
@@ -107,4 +111,4 @@ To [free space on a graphics post](#free-space-on-a-graphics-post) over the API,
 | 409 | `audio-in-progress` | Wait until the track's previous recording is `Ready` or `Failed`. |
 | 413 | `upload-too-large` | Send a smaller recording or edition: the workspace's `upload_bytes_mb` applies. |
 
-With a dedicated disposable PostgreSQL database in `AYRPORT_TEST_POSTGRES`, run `dotnet test Ayrport.Tests --filter 'FullyQualifiedName~NativePublicationTests|FullyQualifiedName~AudioPublicationTests'` from `backend`. From `spa/ayrport` run `npm test -- --watch=false --include='src/app/features/studio/*studio.page.spec.ts'`. For a manual check, open a draft preview while signed out and confirm it is unavailable, then publish, withdraw and retry an old asset URL.
+With a dedicated disposable PostgreSQL database in `AYRPORT_TEST_POSTGRES`, run `dotnet test Ayrport.Tests --filter 'FullyQualifiedName~NativePublicationTests|FullyQualifiedName~AudioPublicationTests'` from `backend`. From `spa/ayrport` run `npm test -- --watch=false --include='src/app/features/studio/*.spec.ts'`. For a manual check, open a draft preview while signed out and confirm it is unavailable, then publish, withdraw and retry an old asset URL.

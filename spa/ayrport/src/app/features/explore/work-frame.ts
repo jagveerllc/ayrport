@@ -55,7 +55,7 @@ interface Picture {
             [appTitleColor]="visible()!.color"
             [style.--lines]="lines().length"
             [style.--longest]="longest()"
-            [attr.lang]="visible()!.edition.language"
+            [attr.lang]="visible()!.work.language"
             [attr.dir]="visible()!.edition.direction"
           >
             <div>

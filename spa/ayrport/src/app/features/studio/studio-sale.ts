@@ -15,6 +15,7 @@ import { formatMoney } from '@jagveerllc/platform/i18n';
 import { type Subscription, fromEvent } from 'rxjs';
 import { WorkspaceService } from '@/core/workspaces/workspace.service';
 import { studioKind, type StudioGame } from './studio-game';
+import { StudioSellerStepsComponent } from './studio-seller-steps';
 
 /** Accounts' answer about the sale, or the tips, of a title. */
 export interface Offer {
@@ -72,35 +73,22 @@ export class StudioSale {
     const account = this.workspaces.accountUrl('account');
     return account && this.workspaces.accountLink(new URL('/marketplace?view=sell', account).href);
   });
-  /** Why this person can't sell yet, and whether that keeps a paid title from being published. */
-  readonly step = computed(() => {
-    switch (this.offer()?.seller) {
+  /** What this person still has to do in Accounts before anybody can pay them. */
+  readonly missing = computed(() => {
+    const seller = this.offer()?.seller;
+    return seller && seller !== 'ready' ? seller : null;
+  });
+  /** Why a title with a price can't be published yet, or nothing. */
+  readonly blocks = computed(() => {
+    switch (this.missing()) {
       case 'apply':
-        return {
-          text: 'To get paid you first apply as a seller. It takes a few minutes, and each application is reviewed.',
-          link: 'Apply as a seller',
-          blocks: 'Apply as a seller before you publish it with a price.',
-        };
+        return 'Apply as a seller before you publish it with a price.';
       case 'review':
-        return {
-          text: 'Your seller application is in review. You get an email once it is decided.',
-          link: 'See your application',
-          blocks: 'You can publish it with a price once your seller application is approved.',
-        };
+        return 'You can publish it with a price once your seller application is approved.';
       case 'attention':
-        return {
-          text: 'Your seller settings need your attention.',
-          link: 'Open your seller settings',
-          blocks: 'Check your seller settings before you publish it with a price.',
-        };
-      case 'payouts':
-        return {
-          text: 'Your payouts aren’t set up yet: Stripe still needs some details from you. Nobody can pay you before that.',
-          link: 'Finish your payout setup',
-          blocks: '',
-        };
+        return 'Check your seller application before you publish it with a price.';
       default:
-        return null;
+        return '';
     }
   });
   private title = '';
@@ -112,7 +100,7 @@ export class StudioSale {
     fromEvent(inject(DOCUMENT).defaultView!, 'focus')
       .pipe(takeUntilDestroyed())
       .subscribe(() => {
-        if (this.step() && !this.busy()) this.ask();
+        if (this.missing() && !this.busy()) this.ask();
       });
   }
 
@@ -153,6 +141,7 @@ export class StudioSale {
 /** Where the sale, or the tips, of a published title stand, with the one thing to do about it. */
 @Component({
   selector: 'app-studio-sale',
+  imports: [StudioSellerStepsComponent],
   template: `
     @if (view(); as sale) {
       <h2 class="section-title" id="sale-title">{{ sale.title }}</h2>
@@ -160,16 +149,7 @@ export class StudioSale {
       @if (sale.reason) {
         <p class="box p-3 text-sm">{{ sale.reason }}</p>
       }
-      @if (store.step(); as step) {
-        <p class="box p-3 text-sm">
-          <span
-            >{{ step.text }}
-            @if (store.sellerPage(); as url) {
-              <a class="link" [href]="url" target="_blank" rel="noopener">{{ step.link }}</a>
-            }
-          </span>
-        </p>
-      }
+      <app-studio-seller-steps [missing]="store.missing()" [page]="store.sellerPage()" />
       @if (store.offer()?.shared) {
         <p class="text-sm text-fg-2">
           Another owner of this workspace sells it and gets its earnings.
@@ -233,7 +213,7 @@ export class StudioSaleComponent {
             action: 'activate' as const,
             label: 'Publish the new version',
           };
-        if (this.store.step())
+        if (this.store.missing())
           return {
             ...base,
             title: paid ? 'Approved, but not on sale yet' : 'Approved, but tips are not on yet',

@@ -161,7 +161,7 @@ export class DiscoveryPage {
   protected readonly filtered = computed(() => Object.keys(this.filters()).length > 0);
   protected readonly languages = 'en es fr pt de zh ja hi ar ko it'.split(' ');
   protected readonly languageOptions = computed(() => {
-    const written = this.stories.items().map((card) => card.story?.language);
+    const written = this.stories.items().map((card) => card.work?.language);
     const all = new Set([...this.languages, ...written, this.filters().language]);
     return [...all].filter((code) => !!code).map((code) => [code!, languageName(code!)]);
   });
@@ -220,17 +220,17 @@ export class DiscoveryPage {
   protected readonly makerName = makerName;
   /** What stands above a featured title. */
   protected readonly featured = (card: GameCard): string =>
-    !card.story
+    card.kind !== 'story'
       ? $localize`Featured game`
-      : card.story.narrated
+      : card.work?.narrated
         ? $localize`Featured story, narrated`
         : $localize`Featured story`;
   /** What stands under a title on a shelf. */
   protected readonly lineOf = (card: GameCard | Card): string => {
     if ('requiresAcknowledgement' in card && needsNotice(card)) return $localize`Mature themes`;
     const label = this.instance.labels(card.kind).brief(card.labels);
-    if ('story' in card && card.story)
-      return [label, this.time(card.story.minutes)].filter(Boolean).join(', ');
+    if (card.kind === 'story' && 'work' in card && card.work)
+      return [label, this.time(card.work.minutes)].filter(Boolean).join(', ');
     return label || card.contentNotes || '';
   };
   private readonly day = Math.floor(Date.now() / 86400000);
@@ -247,7 +247,7 @@ export class DiscoveryPage {
     id: card.id,
     name: card.title,
     line: this.lineOf(card),
-    link: [card.story ? '/stories' : '/games', card.id],
+    link: [card.kind === 'story' ? '/stories' : '/games', card.id],
   });
   /** What the page lists: one row of each kind on Home, everything that a search finds, or the stories. */
   protected readonly shelves = computed(() => {

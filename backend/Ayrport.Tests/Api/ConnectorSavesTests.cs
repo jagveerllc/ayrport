@@ -52,7 +52,7 @@ public sealed class ConnectorSavesTests : ConnectorWorkshop
         Assert.Equal($"{ConnectorApi.Origin}/stories/{titleId}/read?preview=true&release={releaseId}", ready.GetProperty("previewUrl").GetString());
         await DbAsync(async db =>
         {
-            var story = (await db.Games.AsNoTracking().SingleAsync()).Story!;
+            var story = (await db.Games.AsNoTracking().SingleAsync()).Work!;
             Assert.Equal(("Ada", 1), (story.Author, story.Minutes));
             Assert.Equal("1.0", await db.GameReleases.Select(r => r.Version).SingleAsync());
             Assert.Contains("art/door.svg", await db.ReleaseFiles.Select(f => f.Path).ToListAsync());
@@ -84,15 +84,16 @@ public sealed class ConnectorSavesTests : ConnectorWorkshop
         Assert.Equal("Ready", ready.GetProperty("status").GetString());
         var (titleId, releaseId) = (ready.GetProperty("titleId").GetGuid(), ready.GetProperty("releaseId").GetGuid());
         Assert.Equal($"{ConnectorApi.Origin}/poetry/{titleId}?preview=true&releaseId={releaseId}", ready.GetProperty("previewUrl").GetString());
-        Assert.Equal($"{ConnectorApi.Origin}/w/team/works/{titleId}", ready.GetProperty("url").GetString());
+        Assert.Equal($"{ConnectorApi.Origin}/w/team/games/{titleId}", ready.GetProperty("url").GetString());
         Assert.Equal(HttpStatusCode.NotFound, (await visitor.GetAsync($"/api/works/{titleId}")).StatusCode);
 
         // A draft's newest version is the one that its preview shows. Some assistants send null for what they leave out.
         var better = await Call("ayrport_save_poem", new
         {
-            titleId, text = text + "\n", version = "2", title = (string?)null, details = new { author = "Ada", language = (string?)null }
+            titleId, text = text + "\n", version = "2", title = (string?)null, details = new { author = "Bea", language = (string?)null }
         });
         var title = (await Call("ayrport_title", new { titleId })).GetProperty("title");
+        Assert.Equal(("Ada", "shore"), (title.GetProperty("work").GetProperty("author").GetString(), title.GetProperty("tags")[0].GetString()));
         Assert.Equal(better.GetProperty("releaseId").GetGuid(), title.GetProperty("activeReleaseId").GetGuid());
         Assert.True((await PublishAsync(better)).GetProperty("isPublished").GetBoolean());
         async Task<string?> Read() => (await visitor.GetFromJsonAsync<JsonElement>($"/api/works/{titleId}")).GetProperty("edition").GetProperty("text").GetString();

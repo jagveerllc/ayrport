@@ -25,7 +25,7 @@ namespace Ayrport.Application.Access;
 public sealed record GameCardView(Guid Id, string Slug, string Title, string Description, GameMediaView Media,
     [property: JsonConverter(typeof(LabelsJson))] IReadOnlyList<string> Labels, IReadOnlyList<string> InputDevices,
     bool MobileFriendly, string DisplayMode, ProfileSummary? Maker, DateTimeOffset? ReleasedAt, long Plays, int Likes, string? Controls = null, bool? Liked = null,
-    GameReleaseNotes? Release = null, string Kind = PublicationKinds.Game, StoryMetadata? Story = null,
+    GameReleaseNotes? Release = null, string Kind = PublicationKinds.Game, WorkMetadata? Work = null,
     bool RequiresAcknowledgement = false, IReadOnlyList<string>? Tags = null,
     DateTimeOffset? PlayReturnsAt = null, string Suitability = ContentRating.General, string ContentNotes = "",
     string? SupportUrl = null, bool? Featured = null, string? Color = null, PartForSale? Purchase = null, PartForSale? Tip = null)
@@ -34,9 +34,9 @@ public sealed record GameCardView(Guid Id, string Slug, string Title, string Des
     public static GameCardView Notice(GameDetails game) =>
         new(game.Access.Id, game.Slug, game.Title, "", GameMediaView.Empty, [], [], false, game.DisplayMode, null,
             null, 0, 0, Kind: game.Kind, RequiresAcknowledgement: true, Suitability: game.Rating.Suitability,
-            ContentNotes: game.Rating.Notes, Story: game.Story is not { } story ? null : new StoryMetadata
+            ContentNotes: game.Rating.Notes, Work: game.Work is not { } work ? null : new WorkMetadata
             {
-                Minutes = story.Minutes, Language = story.Language
+                Minutes = work.Minutes, Language = work.Language
             });
 
     /// <summary>
@@ -49,7 +49,7 @@ public sealed record GameCardView(Guid Id, string Slug, string Title, string Des
             game.InputDevices ?? [], game.MobileFriendly, game.DisplayMode,
             game.Maker, game.ReleasedAt,
             (counts ?? GameCounts.None).Plays, (counts ?? GameCounts.None).Likes,
-            page ? game.Controls : null, page ? liked : null, page ? release : null, game.Kind, game.Story,
+            page ? game.Controls : null, page ? liked : null, page ? release : null, game.Kind, game.Work,
             Tags: page ? game.Tags : null,
             Suitability: game.Rating.Suitability, ContentNotes: game.Rating.Notes,
             SupportUrl: page && game.SupportUrl is { Length: > 0 } support ? support : null,

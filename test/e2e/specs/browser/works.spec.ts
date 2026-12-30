@@ -1,11 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
-import { config, signedIn } from '../../lib/browser-app.ts';
+import { config, signedIn, workBy } from '../../lib/browser-app.ts';
 
 const poem = {
   id: '5c112edc-367e-4129-b3ee-b04f9ff88fbf', title: 'Low water', kind: 'poem',
   author: 'Jo', tags: [], language: 'en', description: 'A quiet morning.', excerpt: 'The waves',
 };
+/** What only the answer about one title has. */
+const made = {work:workBy('Jo'),contentNotes:''};
 
 test.use({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
 
@@ -24,8 +26,7 @@ test('a journal offers text, optional credits and private bookmarks without game
       return route.fulfill({status:204});
     }
     if (path === '/api/works/'+poem.id) return route.fulfill({json:{
-      ...poem,images:[],edition:{author:poem.author,language:'en',direction:'auto',
-        text:'  The waves\n\n  <em>turn</em>',tags:[],accessibility:[]}
+      ...poem,images:[],...made,edition:{direction:'auto',text:'  The waves\n\n  <em>turn</em>'}
     }});
     return route.fulfill({json:[]});
   });
@@ -63,8 +64,7 @@ test('a long word in the name of a title stays whole on a phone', async ({page})
     const path = new URL(route.request().url()).pathname;
     if (path === '/api/config') return route.fulfill({json:config({kinds:['poem']})});
     if (path === '/api/works/'+poem.id) return route.fulfill({json:{
-      ...poem,title,images:[],edition:{author:poem.author,language:'en',direction:'auto',
-        text:'The waves',tags:[],accessibility:[]}
+      ...poem,title,images:[],...made,edition:{direction:'auto',text:'The waves'}
     }});
     return route.fulfill({json:[]});
   });
@@ -89,8 +89,7 @@ test('mobile discovery keeps filters while sorting and choosing a surprise', asy
     if (url.pathname === '/api/config') return route.fulfill({json:config({kinds})});
     if (url.pathname === '/api/works') return route.fulfill({json:{items:[poem],nextCursor:null}});
     if (url.pathname === '/api/works/'+poem.id) return route.fulfill({json:{
-      ...poem,images:[],edition:{author:poem.author,language:'en',direction:'auto',
-        text:'The waves',tags:[],accessibility:[]}
+      ...poem,images:[],...made,edition:{direction:'auto',text:'The waves'}
     }});
     return route.fulfill({json:[]});
   });
@@ -178,7 +177,7 @@ test('Home has a row for poems beside the games and stories, and its search find
 
 test('music plays on from page to page until its player is closed', async ({page}) => {
   const track = {...poem, title:'Low tide', kind:'track', excerpt:undefined, audioUrl:'/api/works/'+poem.id+'/audio', images:[],
-    edition:{author:'Jo',language:'en',tags:[],accessibility:[],waveform:[],durationSeconds:90}};
+    ...made,edition:{waveform:[],durationSeconds:90}};
   await page.route('**/api/**', route => {
     const path = new URL(route.request().url()).pathname;
     if (path === '/api/config') return route.fulfill({json:config({kinds:['track']})});

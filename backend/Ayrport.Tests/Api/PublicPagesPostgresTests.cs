@@ -222,7 +222,7 @@ public sealed class PublicPagesPostgresTests
                 ["ConnectionStrings:Database"] = connection, ["Stories:Reading"] = "true", ["Stories:Discovery"] = "true"
             }, configure: builder => builder.UseTestSubject(subject, claims)));
 
-    private static StoryMetadata Story => new()
+    private static WorkMetadata Story => new()
     {
         Author = "Ada", Language = "en", Minutes = 5
     };

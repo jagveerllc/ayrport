@@ -26,7 +26,7 @@ public interface IEditableGame
 
     /// <summary>In US cents; 0 for a free title without tips.</summary>
     long CreatorPrice { get; set; }
-    StoryMetadata? Story { get; set; }
+    WorkMetadata? Work { get; set; }
     ContentRating Rating { get; set; }
     Guid Id { get; }
     string WorkspaceId { get; }
@@ -157,7 +157,7 @@ public sealed record StudioGameView(Guid Id, string WorkspaceId, string Slug, st
     string Controls = "", IReadOnlyList<string>? InputDevices = null, bool MobileFriendly = false,
     string DisplayMode = GameDisplayModes.Wide, int LiveMetadataRevision = 0,
     [property: JsonIgnore] DateTimeOffset UpdatedAt = default, string Kind = PublicationKinds.Game,
-    StoryMetadata? Story = null, IReadOnlyList<string>? Tags = null,
+    WorkMetadata? Work = null, IReadOnlyList<string>? Tags = null,
     string Suitability = ContentRating.General, string ContentNotes = "", string SupportUrl = "", string Color = "")
 {
     /// <summary>It can have a price here.</summary>
@@ -180,7 +180,7 @@ public sealed record StudioGameView(Guid Id, string WorkspaceId, string Slug, st
             game.IsPublished, access?.Access.HasValidatedRelease == true,
             game.IsHidden, game.MetadataRevision, game.ActiveReleaseId, labels.Keep(game.Kind, game.Labels), game.Controls,
             game.InputDevices, game.MobileFriendly, game.DisplayMode, game.LiveMetadataRevision,
-            game.UpdatedAt, game.Kind, game.Story, game.Tags, game.Rating.Suitability, game.Rating.Notes,
+            game.UpdatedAt, game.Kind, game.Work, game.Tags, game.Rating.Suitability, game.Rating.Notes,
             game.SupportUrl, game.Color) { Paid = game.CreatorSale, Price = game.CreatorPrice, CreatorSales = market?.Enabled(game.Id) == true };
     }
 }
@@ -217,7 +217,7 @@ public enum StudioOutcome
     Ok, NotFound, Forbidden, PublisherOffline, Conflict, AudienceRequired, TeamRequired, ReleaseRequired,
     PublishedGameLimit, PublicationConflict, Hidden, ReleaseNotFound, ActiveRelease, UploadsUnavailable,
     PackageTooLarge, ZipRequired, EmptyPackage, PublishedGameEditForbidden, InvalidUploadParts, PartTypeRequired,
-    InvalidStory, UploadsBusy, UploadInProgress, BoardLimit
+    InvalidWork, GeneralOnly, UploadsBusy, UploadInProgress, BoardLimit
 }
 
 /// <summary>A studio handler's answer, which the endpoint maps to a response or a problem.</summary>

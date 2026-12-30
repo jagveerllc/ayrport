@@ -95,7 +95,7 @@ test('another editor’s browser opens the newest version, and its change is the
 
   // It is a version like any other: the Studio offers to put it in front of readers.
   await page.goto(`${APP}${new URL(storyPage).pathname}#releases`);
-  await expect(page.getByTestId('release-preview')).toHaveCount(1);
+  await expect(page.getByTestId('release-preview')).toHaveCount(2);
   await expect(page.getByText('· Goes live when you publish')).toBeVisible();
   await context.close();
 });

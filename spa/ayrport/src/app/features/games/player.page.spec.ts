@@ -163,7 +163,7 @@ describe('PlayPage release previews', () => {
         .find((a) => a.textContent.trim() === 'Game details')
         ?.getAttribute('href')
     ).toContain('preview=true&release=release-2');
-    expect(note?.textContent).toContain("they get the game's active release");
+    expect(note?.textContent).toContain('They play the live one');
   });
 
   it('ignores a release outside a preview: players get the active release', async () => {

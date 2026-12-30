@@ -111,7 +111,7 @@ public sealed class WorkspaceErasurePostgresTests
         db.Games.Add(new GameRecord
         {
             Id = Guid.NewGuid(), WorkspaceId = Gone, Slug = "a-story", Title = "A story", Description = "", CreatedAt = Start,
-            Kind = PublicationKinds.Story, Story = Story(Words(Gone)), LiveStory = Story(Words(Gone)), UpdatedAt = Start
+            Kind = PublicationKinds.Story, Work = Story(Words(Gone)), LiveWork = Story(Words(Gone)), UpdatedAt = Start
         });
         await db.SaveChangesAsync();
 
@@ -126,6 +126,8 @@ public sealed class WorkspaceErasurePostgresTests
             "GameMedia.SourceFormat", "GameMedia.SourceSha256", "GameMedia.Status",
             "GameBoards.Board", "GameBoards.Format", "GameBoards.Order"
         ];
+        // The columns that 0.54.0 wrote a story's details to.
+        await db.Database.ExecuteSqlAsync($"""UPDATE "Games" SET "Story" = "Work", "LiveStory" = "LiveWork" """);
         var unseeded = new List<string>();
         foreach (var table in new[] { "Games", "GameReleases", "GameUploads", "GameMedia", "GameBoards" })
         {
@@ -165,7 +167,7 @@ public sealed class WorkspaceErasurePostgresTests
             new GameRecord
             {
                 Id = unsaved, WorkspaceId = Gone, Slug = "short-story", Title = "Short story", Description = "",
-                Kind = PublicationKinds.Story, Story = Story("Ann"), LiveStory = Story("Ann"), FirstPublishedAt = Start,
+                Kind = PublicationKinds.Story, Work = Story("Ann"), LiveWork = Story("Ann"), FirstPublishedAt = Start,
                 CreatedAt = Start, UpdatedAt = Start
             });
         await db.SaveChangesAsync();
@@ -178,7 +180,7 @@ public sealed class WorkspaceErasurePostgresTests
         Assert.Equal(("", Words(Gone)), (rows[saved].Title, rows[saved].LiveTitle));
         Assert.Equal((draft.ToString(), "", ""), (rows[draft].Slug, rows[draft].Title, rows[draft].LiveTitle));
         Assert.Equal(("short-story", "", ""), (rows[unsaved].Slug, rows[unsaved].Title, rows[unsaved].LiveTitle));
-        Assert.Equal(("", ""), (rows[unsaved].Story!.Author, rows[unsaved].LiveStory!.Credits));
+        Assert.Equal(("", ""), (rows[unsaved].Work!.Author, rows[unsaved].LiveWork!.Credits));
         Assert.Equal(Start, rows[unsaved].RetiredAt);
     }
 
@@ -259,7 +261,7 @@ public sealed class WorkspaceErasurePostgresTests
     /// <summary>What the workspace's publisher writes everywhere. Only letters, so that JSON doesn't change it.</summary>
     private static string Words(string workspaceId) => "words-of-" + workspaceId.Replace('_', '-');
 
-    private static StoryMetadata Story(string author) => new() { Author = author, Language = "en", Minutes = 1, Credits = author, Accessibility = [author] };
+    private static WorkMetadata Story(string author) => new() { Author = author, Language = "en", Minutes = 1, Credits = author, Accessibility = [author] };
 
     /// <summary>The columns of the whole database that contain the words, as <c>Table.Column</c>.</summary>
     private static async Task<IReadOnlyList<string>> MentionsAsync(AyrportDbContext db, string words)

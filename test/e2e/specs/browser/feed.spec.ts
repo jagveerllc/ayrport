@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { config, signedIn } from '../../lib/browser-app.ts';
+import { config, signedIn, workBy } from '../../lib/browser-app.ts';
 
 const card = (kind: string, id: string, title: string, more: object = {}) => ({
   kind, gameId: id, gameletId: null, entry: null, revisionId: 'release', slug: id, title, gameTitle: title, gameSlug: id,
@@ -16,8 +16,8 @@ const cover = (work: string, id: string, animated = false) => ({
   renditions: { full: { url: image(work, id).fullUrl, animated }, preview: { url: image(work, id).previewUrl } },
 });
 const work = (kind: string, id: string, edition: object, more: object = {}) => ({
-  id, kind, title: id, description: '', releaseId: 'release', images: [], ...more,
-  edition: { author: 'Mia', language: 'en', direction: 'auto', coverIndex: 0, tags: [], accessibility: [], ...edition },
+  id, kind, title: id, description: '', releaseId: 'release', images: [], work: workBy('Mia'), tags: [], contentNotes: '', ...more,
+  edition: { direction: 'auto', coverIndex: 0, ...edition },
 });
 
 const cards = [

@@ -494,11 +494,11 @@ export class StoryEditorPage implements OnInit, OnDestroy {
 
   /** What the story's details in the Studio decide. */
   private details() {
-    const { slug, title, story } = this.game()!;
+    const { slug, title, work } = this.game()!;
     return {
       id: slug.slice(0, 64).replace(/-$/, ''),
       title: title.slice(0, 100),
-      language: story?.language ?? 'en',
+      language: work?.language ?? 'en',
     };
   }
 

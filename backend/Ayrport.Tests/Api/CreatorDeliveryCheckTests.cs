@@ -20,7 +20,7 @@ public sealed partial class CreatorMarketPostgresTests
         using var owner = people.As("owner");
         using var service = people.Anonymous();
         var id = await PlayableGames.PoemAsync(db, workspace, GameAudience.Public, "Sail",
-            new EditionInput { Author="A", Language="en", Text="Wave\nA verse", Excerpt="Wave" });
+            new EditionInput { Text="Wave\nA verse", Excerpt="Wave" });
         var version = db.Games.Local.Single().ActiveReleaseId!.Value;
         reviewed = true;
         await Read(await PriceAsync(owner, workspace, id));

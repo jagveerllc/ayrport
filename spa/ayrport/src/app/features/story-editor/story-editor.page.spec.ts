@@ -23,7 +23,7 @@ const game = {
   slug: 'the-door',
   title: 'The door',
   isHidden: false,
-  story: { language: 'de' },
+  work: { language: 'de' },
 };
 const tools = readFileSync('public/sdk/ayrport-stories.zip');
 const buffer = (bytes: Uint8Array) => new Uint8Array(bytes).buffer;

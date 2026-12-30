@@ -37,6 +37,11 @@ export function config({ kinds = ['game'], storyExcerpts = false, labeled = true
   };
 }
 
+/** Who made a title and how, as the API sends it. */
+export const workBy = (author: string, more: object = {}) => ({
+  author, language: 'en', minutes: 0, narrated: false, credits: '', license: '', process: '', accessibility: [], ...more,
+});
+
 /** Opens the app as somebody who signed in earlier: the session the app keeps in the browser. */
 export async function signedIn(target: Page | BrowserContext): Promise<void> {
   await target.addInitScript(({ authority, clientId }) => {

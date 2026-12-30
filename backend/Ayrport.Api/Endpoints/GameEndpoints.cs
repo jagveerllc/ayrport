@@ -12,7 +12,7 @@ using Ayrport.Application.Publishing;
 namespace Ayrport.Api.Endpoints;
 
 public sealed record CreateGameBody(string? Slug, string? Title, string? Description,
-    string? Kind = null, StoryMetadata? Story = null,
+    string? Kind = null, WorkMetadata? Work = null,
     [property: JsonConverter(typeof(LabelsJson))] IReadOnlyList<string>? Labels = null);
 
 /// <summary>
@@ -28,7 +28,7 @@ public static class GameEndpoints
             CancellationToken ct) =>
         {
             var result = await mediator.Send(new CreateGameCommand(http.User.Subject(), workspaceId,
-                body?.Slug, body?.Title ?? "", body?.Description ?? "", body?.Kind ?? PublicationKinds.Game, body?.Story,
+                body?.Slug, body?.Title ?? "", body?.Description ?? "", body?.Kind ?? PublicationKinds.Game, body?.Work,
                 body?.Labels), ct);
             return result.Decision switch
             {

@@ -86,7 +86,8 @@ public sealed record ExploreQuery(string? Subject, int Limit, string? Cursor = n
 public sealed record ExploreCandidate(Guid GameId, string WorkspaceId, string Kind, string GameTitle, string GameSlug,
     Guid? GameletId, Guid RevisionId, string Slug, string Title, string Objective, int DurationSeconds,
     string? AchievementId, string? NativeJson, long Turn, long Lane, string Color = "",
-    string Suitability = ContentRating.General, string ContentNotes = "", bool Paid = false, bool Standalone = false);
+    string Suitability = ContentRating.General, string ContentNotes = "", bool Paid = false, bool Standalone = false,
+    string? Author = null);
 
 /// <summary>
 /// Where a feed continues: after <see cref="Turn"/> and <see cref="Lane"/> of the shuffle that <see cref="Seed"/> makes of what was
@@ -271,7 +272,7 @@ public sealed class ExploreHandler(IExploreSelector selector, IExploreViewerStor
                 price is null && edition is null && (discussion?.Enabled ?? true),
                 row.Kind == PublicationKinds.Game && viewer.Completed?.Contains(row.GameletId!.Value) == true,
                 row.Kind switch { PublicationKinds.Game => "project", PublicationKinds.Story => "excerpt", _ => null }, warmup,
-                edition?.Author, TitleColor.Shown(row.Color), isPublic, Purchase: price);
+                edition is null ? null : row.Author, TitleColor.Shown(row.Color), isPublic, Purchase: price);
         }).ToArray();
     }
 

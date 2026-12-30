@@ -24,7 +24,7 @@ public sealed class ExploreChoiceTests
     private static async Task<Guid> PoemAsync(AyrportDbContext db, string workspace, string title, int daysOld = 100, params string[] labels)
     {
         var id = await PlayableGames.PoemAsync(db, workspace, GameAudience.Public, title,
-            new() { Author = "A", Language = "en", Text = "The sea", Excerpt = "The sea" }, labels);
+            new() { Text = "The sea", Excerpt = "The sea" }, labels);
         await db.Games.Where(g => g.Id == id).ExecuteUpdateAsync(set =>
             set.SetProperty(g => g.FirstPublishedAt, DateTimeOffset.UtcNow.AddDays(-daysOld)));
         return id;

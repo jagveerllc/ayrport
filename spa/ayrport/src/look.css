@@ -697,11 +697,14 @@ app-shell:not(.managing) .appbar-inner > :not(.appbar-brand, nav, div) {
   --color-surface-2: #3a3a3c;
   --color-surface-3: #48484a;
   --color-line: #48484a;
+  /* Lighter than on a card, for the same contrast. */
+  --color-accent-fg: color-mix(in oklab, var(--accent-fg) 82%, #ffffff);
   border-radius: 0.75rem;
   background-color: #2c2c2e;
 }
 :root[data-theme='light'] .box {
   --color-surface-2: #f1f1f1;
+  --color-accent-fg: var(--accent-fg);
   background-color: #ffffff;
 }
 .card-interactive:hover {

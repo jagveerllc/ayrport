@@ -23,7 +23,7 @@ public sealed class GameRepositoryTests
         var game = new GameRecord
         {
             Kind = kind,
-            Story = kind == PublicationKinds.Story ? new StoryMetadata
+            Work = kind == PublicationKinds.Story ? new WorkMetadata
             {
                 Author = "N. Lane", Language = "en", Minutes = 6,
                 Accessibility = ["Silent reading", "Keyboard controls"]
@@ -48,12 +48,12 @@ public sealed class GameRepositoryTests
         Assert.Equal(kind, live.Kind);
         if (kind == PublicationKinds.Story)
         {
-            Assert.NotNull(live.Story);
-            Assert.Equal(["Silent reading", "Keyboard controls"], live.Story.Accessibility);
-            game.Story = game.Story! with { Author = "Draft author", Accessibility = ["Reduced motion"] };
+            Assert.NotNull(live.Work);
+            Assert.Equal(["Silent reading", "Keyboard controls"], live.Work.Accessibility);
+            game.Work = game.Work! with { Author = "Draft author", Accessibility = ["Reduced motion"] };
         }
         else
-            Assert.Null(live.Story);
+            Assert.Null(live.Work);
         release.IsValidated = false;
         await db.SaveChangesAsync();
         var draft = await repository.GetAsync(gameId, current: true);
@@ -64,15 +64,15 @@ public sealed class GameRepositoryTests
         Assert.Equal(kind, draft.Kind);
         if (kind == PublicationKinds.Story)
         {
-            Assert.NotNull(draft.Story);
-            Assert.NotNull(previous.Story);
-            Assert.Equal("Draft author", draft.Story.Author);
-            Assert.Equal(["Reduced motion"], draft.Story.Accessibility);
-            Assert.Equal("N. Lane", previous.Story.Author);
-            Assert.Equal(["Silent reading", "Keyboard controls"], previous.Story.Accessibility);
+            Assert.NotNull(draft.Work);
+            Assert.NotNull(previous.Work);
+            Assert.Equal("Draft author", draft.Work.Author);
+            Assert.Equal(["Reduced motion"], draft.Work.Accessibility);
+            Assert.Equal("N. Lane", previous.Work.Author);
+            Assert.Equal(["Silent reading", "Keyboard controls"], previous.Work.Accessibility);
         }
         else
-            Assert.Null(draft.Story);
+            Assert.Null(draft.Work);
         release.IsValidated = true;
         game.MetadataRevision = game.LiveMetadataRevision = 2;
         game.HiddenAt = DateTimeOffset.UtcNow;

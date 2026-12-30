@@ -36,7 +36,7 @@ public interface IWorkspaceMemberships
 public sealed record GameDetails(GameSnapshot Access, string Slug, string Title, string Description,
     IReadOnlyList<string>? Labels = null, string Controls = "", IReadOnlyList<string>? InputDevices = null,
     bool MobileFriendly = false, string DisplayMode = "wide",
-    DateTimeOffset? ReleasedAt = null, string Kind = PublicationKinds.Game, StoryMetadata? Story = null,
+    DateTimeOffset? ReleasedAt = null, string Kind = PublicationKinds.Game, WorkMetadata? Work = null,
     IReadOnlyList<string>? Tags = null, ContentRating? Rating = null,
     string SupportUrl = "", ProfileSummary? Maker = null, string Color = "")
 {
@@ -327,7 +327,7 @@ public sealed class GameReadService(
         // A preview shows the current details, players the live ones.
         var game = await games.GetAsync(gameId, cancellationToken, current: preview);
         if (game is null || founding?.Serves(game.Access.WorkspaceId) == false || catalog?.Enabled(game.Kind) == false || game.Kind == PublicationKinds.Story &&
-            (stories?.Reading != true || game.Story?.IsValid() != true) ||
+            stories?.Reading != true || !PublicationKinds.Valid(game.Kind, game.Work) ||
             !preview && !noticeOnly && game.Rating.NoticeVersion() is { } required &&
             required != approvedNotice && confirmations?.Confirmed(gameId, required, subject) != true)
             return new(null, AccessDecision.NotFound);

@@ -24,7 +24,7 @@ public sealed class ExploreFeedTests
         }, configure: builder => builder.UseTestSubject(subject, claims)));
 
     private static EditionInput Words(string? text = null) =>
-        new() { Author = "A", Language = "en", Text = text, Excerpt = text?.Split('\n')[0] };
+        new() { Text = text, Excerpt = text?.Split('\n')[0] };
 
     /// <summary>A graphic of two pictures, the second of them its cover.</summary>
     private static async Task<(Guid Id, Guid Cover)> GraphicAsync(AyrportDbContext db, string workspace)

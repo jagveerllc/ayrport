@@ -93,7 +93,7 @@ test('People: the named people and the workspace’s editors, nobody else', asyn
   // with friend the same way through the API.
   const studio = await signIn(browser, 'publisher', { path: `/w/${teamSlug}/games/${game.id}` });
   await studio.page.locator('#who').selectOption('People');
-  await studio.page.getByRole('button', { name: 'Save details' }).click();
+  await studio.page.getByRole('button', { name: 'Save', exact: true }).click();
   await studio.page.locator('#person').fill(emailOf(player));
   await studio.page.getByRole('button', { name: 'Invite', exact: true }).click();
   const link = new URL(await studio.page.getByTestId('share-link-value').inputValue());
@@ -140,7 +140,7 @@ test('Team: every member of the workspace, Viewers included, and nobody else', a
 test('Unlisted: anyone with the link, signed in or not, and it is in no list', async ({ browser }) => {
   const studio = await signIn(browser, 'publisher', { path: `/w/${teamSlug}/games/${game.id}` });
   await studio.page.locator('#who').selectOption('Unlisted');
-  await studio.page.getByRole('button', { name: 'Save details' }).click();
+  await studio.page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(studio.page.getByRole('alertdialog')).toContainText('Anyone with the link can play.');
   await studio.page.getByRole('button', { name: 'Save and change it' }).click();
   await expect(studio.page.getByRole('button', { name: 'Take game offline' })).toBeVisible();
@@ -169,11 +169,12 @@ test('Public access for everyone at once, and the game stays live', async ({ bro
 test('Mature themes: the catalog lists the game on request, and its page opens after its content notes', async ({ browser }) => {
   const studio = await signIn(browser, 'publisher', { path: `/w/${teamSlug}/games/${game.id}` });
   await studio.page.getByLabel('Audience suitability').selectOption('Mature themes');
-  await expect(studio.page.getByRole('button', { name: 'Save details' })).toBeDisabled();
+  await expect(studio.page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
   await studio.page.getByLabel('Content notes').fill('Rockets are lost.');
-  await studio.page.getByLabel('Support link (optional)').fill('https://ko-fi.com/rockets');
-  await studio.page.getByRole('button', { name: 'Save details' }).click();
-  await expect(studio.page.getByText('Game details saved.')).toBeVisible();
+  await studio.page.getByTestId('more-details').locator('summary').click();
+  await studio.page.getByLabel('Support link').fill('https://ko-fi.com/rockets');
+  await studio.page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(studio.page.getByText('Saved.', { exact: true })).toBeVisible();
   await studio.context.close();
   expect((await actors.stranger.launch(game.id)).status, 'a launch without the choice to see it').toBe(404);
 

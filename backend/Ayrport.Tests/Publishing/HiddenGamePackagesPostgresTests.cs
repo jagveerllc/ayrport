@@ -169,13 +169,13 @@ public sealed class HiddenGamePackagesPostgresTests
         {
             var id = Guid.NewGuid();
             var now = DateTimeOffset.UtcNow;
-            var story = kind == PublicationKinds.Story ? new StoryMetadata
+            var story = kind == PublicationKinds.Story ? new WorkMetadata
             {
                 Author = "Harbour", Language = "en", Minutes = 3
             } : null;
             Db.Games.Add(new GameRecord
             {
-                Kind = kind, Story = story, LiveStory = story,
+                Kind = kind, Work = story, LiveWork = story,
                 Id = id, WorkspaceId = WorkspaceId, Slug = "hidden-" + id.ToString("N"), Title = "Hidden",
                 Description = "Test", Audience = GameAudience.Team, IsPublished = false,
                 HiddenAt = hidden ? now : null, CreatedAt = now, UpdatedAt = now

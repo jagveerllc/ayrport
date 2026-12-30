@@ -112,13 +112,31 @@ describe('The sale of a title', () => {
   it('doesn’t say that a title is on sale before its seller can be paid, and looks again when they come back', () => {
     const { fixture, page, button } = render({ seller: 'payouts' });
     expect(page.textContent).toContain('Approved, but not on sale yet');
-    expect(page.textContent).toContain('Finish your payout setup');
+    const steps = [...page.querySelectorAll('li')];
+    expect(steps.map((step) => step.querySelector('.sr-only') !== null)).toEqual([
+      true,
+      true,
+      false,
+    ]);
+    const now = page.querySelector('[aria-current="step"]')!;
+    expect(now).toBe(steps[2]);
+    expect(now.querySelector('a')!.textContent).toContain('Go to your payouts');
     expect(button()).toBeNull();
     window.dispatchEvent(new Event('focus'));
     TestBed.inject(HttpTestingController).expectOne({ method: 'GET', url }).flush(offer);
     fixture.detectChanges();
     expect(page.textContent).toContain('On sale for $3.00');
+    expect(page.querySelector('li')).toBeNull();
     window.dispatchEvent(new Event('focus'));
+  });
+
+  it('says what keeps a seller from publishing with a price, and shows the first step for it', () => {
+    const { page } = render({ seller: 'attention' });
+    const store = TestBed.inject(StudioSale);
+    expect(store.blocks()).toContain('Check your seller application');
+    const now = page.querySelector('[aria-current="step"]')!;
+    expect(now.textContent).toContain('needs your attention');
+    expect(page.querySelectorAll('li .sr-only').length).toBe(0);
   });
 
   it('is about the tip of a free title', () => {

@@ -171,12 +171,12 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog, Sto
         var rows = await Eligible().Where(g => ids.Contains(g.Id))
             .Select(g => new
             {
-                g.Id, g.Kind, g.WorkspaceId, g.LiveStory, g.LiveSuitability,
+                g.Id, g.Kind, g.WorkspaceId, g.LiveWork, g.LiveSuitability,
                 HasEdition = db.GameReleases.Any(r => r.GameId == g.Id && r.Id == g.ActiveReleaseId && r.NativeJson != null)
             }).ToArrayAsync(ct);
         var publishers = await PublishersAsync(rows.Select(r => r.WorkspaceId), viewer, ct);
         return (rows.Where(r => (r.HasEdition || !PublicationKinds.IsNative(r.Kind)) && publishers.Seen.ContainsKey(r.WorkspaceId) &&
-            Admits(r.Id, r.Kind, r.WorkspaceId, r.LiveStory, r.LiveSuitability, publishers.Grants.GetValueOrDefault(r.WorkspaceId),
+            Admits(r.Id, r.Kind, r.WorkspaceId, r.LiveWork, r.LiveSuitability, publishers.Grants.GetValueOrDefault(r.WorkspaceId),
                 publishers.Used.GetValueOrDefault(r.WorkspaceId), viewer)).ToDictionary(r => r.Id, r => r.Kind), publishers);
     }
 
@@ -212,7 +212,7 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog, Sto
         var rows = await Eligible().Where(g => kinds.Contains(g.Kind))
             .Select(g => new
             {
-                g.Id, g.Kind, g.WorkspaceId, g.LiveStory, g.LiveSuitability,
+                g.Id, g.Kind, g.WorkspaceId, g.LiveWork, g.LiveSuitability,
                 At = db.GameReleases.Where(r => r.GameId == g.Id && r.Id == g.ActiveReleaseId).Select(r => r.CreatedAt).First()
             }).OrderByDescending(g => g.At).Take(most).ToArrayAsync(ct);
         var workspaces = rows.Select(r => r.WorkspaceId).Distinct().ToArray();
@@ -220,7 +220,7 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog, Sto
         var seen = await makers.FindAsync(workspaces, viewer: null, ct);
         var pages = new List<WorkPage>(rows.Length);
         foreach (var row in rows)
-            if (Suits(row.Kind, row.LiveStory, row.LiveSuitability) && seen.ContainsKey(row.WorkspaceId) &&
+            if (Suits(row.Kind, row.LiveWork, row.LiveSuitability) && seen.ContainsKey(row.WorkspaceId) &&
                 IsServed(row.Id, row.WorkspaceId, grants.GetValueOrDefault(row.WorkspaceId), subject: null))
                 pages.Add(new(row.Id, row.Kind, row.At));
         return pages;
@@ -232,11 +232,11 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog, Sto
     /// A public list shows titles for a general audience only; the page of another one asks first. A Team sees all of its
     /// own, each with its notice.
     /// </summary>
-    private static bool Suits(string kind, StoryMetadata? story, string suitability, bool own = false) =>
-        (own || suitability == ContentRating.General) && (kind != PublicationKinds.Story || story?.IsValid() == true);
+    private static bool Suits(string kind, WorkMetadata? work, string suitability, bool own = false) =>
+        (own || suitability == ContentRating.General) && PublicationKinds.Valid(kind, work);
 
     /// <summary>Whether a list for this viewer, who sees its maker, has it now.</summary>
-    private bool Admits(Guid id, string kind, string workspace, StoryMetadata? story, string suitability, PublishingEntitlement? grant,
+    private bool Admits(Guid id, string kind, string workspace, WorkMetadata? story, string suitability, PublishingEntitlement? grant,
         long used, string? subject, bool paused = false, WorkspaceMembership? team = null) =>
         catalog.Discoverable(kind, stories) && Suits(kind, story, suitability, team is not null) &&
         (paused || grant?.HasDeliveryLeft(used, team is null ? 1 : DownloadMeter.MemberFactor) == true) &&
@@ -262,11 +262,11 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog, Sto
         db.GameReleases.Any(r => r.GameId == g.Id && r.Id == g.ActiveReleaseId && r.IsValidated));
 
     private sealed record Listing(Guid Id, string Kind, string Workspace, string Title, string Description,
-        string[] Labels, StoryMetadata? Story, DateTimeOffset? Published, Guid? ReleaseId, string? NativeJson,
+        string[] Labels, WorkMetadata? Work, DateTimeOffset? Published, Guid? ReleaseId, string? NativeJson,
         GameAudience Audience, ContentRating Rating, string Color, bool Paid);
 
     private Task<Listing[]> LoadAsync(IQueryable<GameRecord> games, CancellationToken ct) =>
-        games.Select(g => new Listing(g.Id, g.Kind, g.WorkspaceId, g.LiveTitle, g.LiveDescription, g.LiveLabels, g.LiveStory, g.FirstPublishedAt, g.ActiveReleaseId,
+        games.Select(g => new Listing(g.Id, g.Kind, g.WorkspaceId, g.LiveTitle, g.LiveDescription, g.LiveLabels, g.LiveWork, g.FirstPublishedAt, g.ActiveReleaseId,
             db.GameReleases.Where(r => r.GameId == g.Id && r.Id == g.ActiveReleaseId).Select(r => r.NativeJson).FirstOrDefault(),
             g.Audience, new ContentRating(g.LiveSuitability, g.LiveContentNotes), g.LiveColor, g.CreatorSale)).ToArrayAsync(ct);
 
@@ -284,7 +284,7 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog, Sto
         {
             var grant = grants.GetValueOrDefault(row.Workspace);
             // A Team's members see its works also while its profile is hidden or it has none.
-            if (!seen.TryGetValue(row.Workspace, out var maker) && team is null || !Admits(row.Id, row.Kind, row.Workspace, row.Story,
+            if (!seen.TryGetValue(row.Workspace, out var maker) && team is null || !Admits(row.Id, row.Kind, row.Workspace, row.Work,
                     row.Rating.Suitability, grant, used.GetValueOrDefault(row.Workspace), subject, paused, team)) continue;
             var native = NativeEdition.Read(row.NativeJson);
             if (PublicationKinds.IsNative(row.Kind) && native == null) continue;
@@ -295,7 +295,7 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog, Sto
             var by = maker?.NextTo(row.Audience);
             if (row.Rating.IsMature)
             {
-                result.Add(new(row.Id, row.Kind, row.Title, "", null, by, row.Story?.Language, [], row.Rating.Notes, null, null,
+                result.Add(new(row.Id, row.Kind, row.Title, "", null, by, row.Work?.Language, [], row.Rating.Notes, null, null,
                     null, null, row.Published));
                 continue;
             }
@@ -315,9 +315,9 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog, Sto
                 (url, thumb) = (Address(renditions.MinBy(r => Math.Abs(r.Width - 600))!), Address(renditions.MinBy(r => r.Width)!));
                 alt = image.AltText;
             }
-            result.Add(new(row.Id, row.Kind, row.Title, row.Description, native?.Author ?? row.Story?.Author,
-                by, native?.Language ?? row.Story?.Language, catalog.Labels.Keep(row.Kind, row.Labels),
-                native?.ContentNotes ?? (row.Rating.Notes is { Length: > 0 } notes ? notes : null),
+            result.Add(new(row.Id, row.Kind, row.Title, row.Description, row.Work?.Author,
+                by, row.Work?.Language, catalog.Labels.Keep(row.Kind, row.Labels),
+                row.Rating.Notes is { Length: > 0 } notes ? notes : null,
                 url, alt, native?.Excerpt, native?.DurationSeconds, row.Published,
                 row.Kind == PublicationKinds.Image ? count : null,
                 row.Kind == PublicationKinds.Image && native?.Images.Any(i => i.Animated) == true, TitleColor.Shown(row.Color),

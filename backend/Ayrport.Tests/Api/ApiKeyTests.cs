@@ -46,7 +46,7 @@ public sealed class ApiKeyTests
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"{path}/{game}")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync(path, new { slug = "no", title = "Game" })).StatusCode);
         var story = new { author = "Editor", language = "en", minutes = 3, suitability = "general" };
-        var created = await client.PostAsJsonAsync(path, new { slug = "yes", title = "Story", kind = "story", story });
+        var created = await client.PostAsJsonAsync(path, new { slug = "yes", title = "Story", kind = "story", work = story });
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var id = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"{path}/{id}")).StatusCode);
@@ -183,7 +183,7 @@ public sealed class ApiKeyTests
         var draft = new
         {
             title = "Sunrise", description = "Fire over the station", slug = "sunrise", kind = "story",
-            story = new { author = "S. Lee", language = "en", minutes = 4, suitability = "general" }
+            work = new { author = "S. Lee", language = "en", minutes = 4, suitability = "general" }
         };
         Assert.Equal(HttpStatusCode.Forbidden, (await reader.PostAsJsonAsync($"{root}/games", draft)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await publisher.PostAsJsonAsync($"{root}/games", draft)).StatusCode);
@@ -195,7 +195,7 @@ public sealed class ApiKeyTests
         Assert.Equal("story", details.GetProperty("kind").GetString());
         var change = new
         {
-            draft.title, draft.description, draft.story, audience = "Public",
+            draft.title, draft.description, draft.work, audience = "Public",
             stateToken = details.GetProperty("stateToken").GetString()
         };
         Assert.Equal(HttpStatusCode.Forbidden, (await writer.PutAsJsonAsync(path, change)).StatusCode);

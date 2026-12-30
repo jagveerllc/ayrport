@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.55.0 (2026-12-30)
+
+- **Studio has one page for every kind of title.** Poems, graphics and tracks have the same page as games and stories: the state and what is left
+  to do on top, then the work, its details and its versions. Their addresses under `/w/<workspace>/works` lead there.
+- **One Save for the whole page.** It appears at the bottom while something isn't saved, and saves the details and what is in the editor together.
+  On a live poem, graphic or track, **Save and publish** puts the new version live right away.
+- **The byline, the language, the tags and the notes of a poem, graphic or track belong to the title** and not to each version, as they did
+  for stories. A change of them is live at once and needs no new version. What the live version said moved to the title.
+- What a title rarely needs is under **More details**: tags, the support link, the color, the player shape, credits, license, how it was made and
+  accessibility. Every kind can have them, where they fit.
+- Pictures and recordings can be chosen and saved in one step. An upload of its own is only needed to put them in order first.
+- Any version of a poem, graphic or track can be previewed, and opened in the editor again. Studio asks before that replaces unsaved changes.
+- **The steps of a seller are a list beside the price**: apply, wait for the review, set up payouts. It shows which are done and leads to the next, and
+  Accounts shows the same list. It goes once nothing is missing.
+- For assistants: `ayrport_edit_title` changes the byline and the other details of every kind, and links to Studio lead to the one page.
+- For the API: a title's `story` is now `work`, for every kind but games, with `license` and `process`. `POST …/editions` takes only what is in the
+  version, without `stateToken`: `author`, `language`, `tags`, `accessibility`, `license`, `credits`, `process` and `contentNotes` go to
+  `PUT …/games/{id}`, and `GET /api/works/{id}` answers them beside `edition`. `PUT …/active-release` needs no `stateToken`.
+
 ## 0.54.0 (2026-12-30)
 
 - **A name is enough to start a title in Studio.** The form no longer asks for a slug, a description or a story's details. A story starts with the

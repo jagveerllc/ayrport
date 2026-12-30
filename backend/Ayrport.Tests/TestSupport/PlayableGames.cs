@@ -15,7 +15,7 @@ public static class PlayableGames
     /// <paramref name="audience"/> unless told otherwise. Returns its id.
     /// </summary>
     public static async Task<Guid> SeedAsync(AyrportDbContext db, string workspaceId, GameAudience audience,
-        bool published = true, string title = "Test game", StoryMetadata? story = null,
+        bool published = true, string title = "Test game", WorkMetadata? story = null,
         ContentRating? rating = null)
     {
         var now = DateTimeOffset.UtcNow;
@@ -26,7 +26,7 @@ public static class PlayableGames
         db.Games.Add(new GameRecord
         {
             Id = gameId, WorkspaceId = workspaceId, Slug = "game-" + gameId.ToString("N"), Title = title,
-            Kind = story == null ? "game" : "story", Story = story, Rating = rating ?? ContentRating.Everyone,
+            Kind = story == null ? "game" : "story", Work = story, Rating = rating ?? ContentRating.Everyone,
             Description = "A test game.", Audience = audience, IsPublished = published, FirstPublishedAt = published ? now : null, ActiveReleaseId = releaseId,
             MetadataRevision = 1, CreatedAt = now, UpdatedAt = now
         });
@@ -59,9 +59,9 @@ public static class PlayableGames
         {
             Id = id, WorkspaceId = workspaceId, Slug = $"{kind}-{id:N}", Kind = kind, Title = title,
             Description = "Evening", IsPublished = true, FirstPublishedAt = at, Audience = audience, ActiveReleaseId = release, CreatedAt = at,
-            UpdatedAt = at, Labels = labels
+            UpdatedAt = at, Labels = labels, Work = WorkMetadata.Of(kind, "A")
         };
-        work.GoLive(edition);
+        work.GoLive();
         db.Games.Add(work);
         db.GameReleases.Add(new GameReleaseRecord
         {

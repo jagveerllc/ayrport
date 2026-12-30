@@ -1,4 +1,5 @@
-import type { PublicationKind, StoryMetadata, Suitability } from '@/api/types';
+import type { Params } from '@angular/router';
+import type { PublicationKind, Suitability, WorkMetadata } from '@/api/types';
 import type { TitleLabels } from '@/core/labels';
 import type { DisplayMode } from '@/features/games/game-card';
 
@@ -11,7 +12,8 @@ export const isOpen = (audience: Audience): boolean =>
 
 export interface StudioGame {
   kind: PublicationKind;
-  story?: StoryMetadata | null;
+  /** Who made it and how. A game has none. */
+  work?: WorkMetadata | null;
   id: string;
   stateToken: string;
   workspaceId: string;
@@ -73,17 +75,21 @@ export const publishing = (
   },
 });
 
-const VERBS: Record<PublicationKind, string> = {
-  game: 'play',
-  story: 'read',
-  poem: 'read',
-  image: 'see it',
-  track: 'listen',
+/** How the Studio speaks about each kind: what a title is, who opens it and what they do, and where its page is. */
+export const WORDS: Record<
+  PublicationKind,
+  { name: string; people: string; use: string; page: string }
+> = {
+  game: { name: 'game', people: 'Players', use: 'play', page: '/games' },
+  story: { name: 'story', people: 'Readers', use: 'read', page: '/stories' },
+  poem: { name: 'poem', people: 'Readers', use: 'read', page: '/poetry' },
+  image: { name: 'graphic', people: 'Visitors', use: 'see it', page: '/graphics' },
+  track: { name: 'track', people: 'Listeners', use: 'listen', page: '/music' },
 };
 
 /** Who can open a title once it is published for this audience. */
 export const audienceText = (audience: Audience, kind: PublicationKind): string => {
-  const verb = VERBS[kind];
+  const verb = WORDS[kind].use;
   return {
     Private: 'Only workspace editors can preview.',
     People: `Only the people you invite and workspace editors can ${verb}.`,
@@ -126,20 +132,37 @@ export const studioStatus = ({
         ? { name: 'Offline', look: '' }
         : { name: 'Draft', look: 'badge-info' };
 
-/** The Studio uses English display names. The wire kind stays stable for existing titles. */
-export const studioKind = (kind: PublicationKind) => (kind === 'image' ? 'graphic' : kind);
+/** What a title of this kind is called in the Studio, which is in English. */
+export const studioKind = (kind: PublicationKind): string => WORDS[kind].name;
 
 /** Poems, graphics and music are written in the Studio instead of uploaded as a build. */
 export const isNative = (kind: string): boolean =>
   kind === 'poem' || kind === 'image' || kind === 'track';
 
 /** The Studio page of a title. */
-export const studioPath = (workspace: string, title: { id: string; kind: string }): string[] => [
+export const studioPath = (workspace: string, title: { id: string }): string[] => [
   '/w',
   workspace,
-  isNative(title.kind) ? 'works' : 'games',
+  'games',
   title.id,
 ];
+
+/** Where an editor tries a version before anyone else gets it. */
+export function previewOf(
+  { kind, id, activeReleaseId }: Pick<StudioGame, 'kind' | 'id' | 'activeReleaseId'>,
+  release: string,
+  workspace: string
+): { path: string[]; query: Params } {
+  const { page } = WORDS[kind];
+  if (isNative(kind)) return { path: [page, id], query: { preview: true, releaseId: release } };
+  return kind === 'story'
+    ? { path: [page, id, 'read'], query: { preview: true, release, workspace } }
+    : // The player says so when it isn't the version that people get.
+      {
+        path: [page, id, 'play'],
+        query: { preview: true, ...(release !== activeReleaseId && { release }) },
+      };
+}
 
 /** The retention notice: what the operator's retention policy will remove, and when. */
 export interface GameRetention {

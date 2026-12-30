@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { config } from '../../lib/browser-app.ts';
+import { config, workBy } from '../../lib/browser-app.ts';
 
 const sdk = (path: string) => readFileSync(new URL('../../../../sdk/' + path, import.meta.url), 'utf8');
 const origin = 'https://story.example.test';
-const title = { id: 'book', kind: 'story', title: 'Crossings', story: { narrated: true, accessibility: [] } };
+const title = { id: 'book', kind: 'story', title: 'Crossings', work: workBy('Ada', { minutes: 9, narrated: true }) };
 const scene = { id: 'one', title: 'Dawn', text: ['A crossing.'], audio: 'voice.mp3', durationSeconds: 60 };
 const book = { id: 'book', title: title.title, language: 'en', start: 'one', scenes: [scene] };
 

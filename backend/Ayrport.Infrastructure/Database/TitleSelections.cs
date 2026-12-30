@@ -48,7 +48,7 @@ public sealed class TitleSelections(AyrportDbContext db) : ITitleSelections
             new GameSnapshot(g.Id, g.WorkspaceId, g.Audience, g.IsPublished,
                 g.ActiveReleaseId != null && db.GameReleases.Any(r =>
                     r.Id == g.ActiveReleaseId && r.GameId == g.Id && r.IsValidated), g.HiddenAt != null, g.FirstPublishedAt != null),
-            g.LiveTitle, g.Kind, g.LiveStory, g.LiveSuitability, g.IsFeatured, Revision(g.Id, EF.Property<uint>(g, "xmin"))));
+            g.LiveTitle, g.Kind, g.LiveWork, g.LiveSuitability, g.IsFeatured, Revision(g.Id, EF.Property<uint>(g, "xmin"))));
 
     // Bind the existing PostgreSQL concurrency token to this title. A feature/unfeature cycle invalidates old views.
     private static string Revision(Guid id, uint version) =>

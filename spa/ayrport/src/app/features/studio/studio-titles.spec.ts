@@ -112,7 +112,7 @@ describe('StudioTitles', () => {
     });
     expect(shown()).toEqual(['Title a', 'Title b']);
     expect(count(element)).toBe('1–2 of 912 titles');
-    expect(element.querySelector('a[href="/w/arcade/works/b"]')!.textContent).toContain(
+    expect(element.querySelector('a[href="/w/arcade/games/b"]')!.textContent).toContain(
       'Manage graphic'
     );
     const pagers = [...element.querySelectorAll('nav')];

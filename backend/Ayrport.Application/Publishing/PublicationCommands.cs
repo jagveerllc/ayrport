@@ -40,7 +40,7 @@ public sealed class GetStudioGameQueryHandler(
 public sealed record UpdateGameCommand(string? Subject, string WorkspaceId, Guid GameId, string? Title,
     string? Description, GameAudience? Audience, string? StateToken, IReadOnlyList<string>? Labels = null,
     string? Controls = null, IReadOnlyList<string>? InputDevices = null, bool? MobileFriendly = null,
-    string? DisplayMode = null, bool DraftOnly = false, StoryMetadata? Story = null, string? Kind = null,
+    string? DisplayMode = null, bool DraftOnly = false, WorkMetadata? Work = null, string? Kind = null,
     IReadOnlyList<string>? Tags = null, ContentRating? Rating = null,
     string? SupportUrl = null, string? Color = null, bool? Paid = null, long? Price = null)
     : IRequest<StudioResult<StudioGameView>>;
@@ -60,10 +60,7 @@ public sealed class UpdateGameCommandValidator : AbstractValidator<UpdateGameCom
         RuleFor(x => x.Controls).Must(controls => controls is null || controls.Trim().Length <= GameDetailsText.MaxControls)
             .WithMessage(Invalid);
         RuleFor(x => x.InputDevices).Must(GameFacts.InputDevices.IsValid).WithMessage(Invalid);
-        RuleFor(x => x.Tags).Must(GameTags.IsValid).WithMessage(
-            $"Use up to {GameTags.Most} tags of up to {GameTags.MaxLength} characters each.");
-        RuleFor(x => x.Story).Must(story => story is null || story.IsValid())
-            .WithMessage("Provide a valid author, language and duration.");
+        RuleFor(x => x.Tags).Must(GameTags.IsValid).WithMessage(GameTags.Invalid);
         RuleFor(x => x.Rating).Must(rating => rating is null || rating.IsValid()).WithMessage(
             $"Choose general or mature. Mature titles need content notes, of up to {ContentRating.MaxNotes} characters.");
         RuleFor(x => x.SupportUrl).Must(url => url is null || SupportLink.Read(url) is not null).WithMessage(
@@ -111,9 +108,11 @@ public sealed class UpdateGameCommandHandler(
         if (game.Kind == PublicationKinds.Story && stories?.Uploads != true)
             return StudioOutcome.NotFound;
         if (request.Kind is not null && game.Kind != request.Kind ||
-            !PublicationKinds.Valid(game.Kind, request.Story) ||
-            request.Rating is not null && PublicationKinds.IsNative(game.Kind))
-            return StudioOutcome.InvalidStory;
+            request.Work is not null && !PublicationKinds.Valid(game.Kind, request.Work))
+            return StudioOutcome.InvalidWork;
+        // A poem, graphic or track has no page that asks before it opens.
+        if (request.Rating?.IsMature == true && PublicationKinds.IsNative(game.Kind))
+            return StudioOutcome.GeneralOnly;
         var title = request.Title!.Trim();
         var description = request.Description!.Trim();
         var labels = request.Labels is null ? game.Labels : catalog.Labels.Accept(game.Kind, request.Labels);
@@ -143,7 +142,7 @@ public sealed class UpdateGameCommandHandler(
             !game.InputDevices.SequenceEqual(devices) ||
             !game.Tags.SequenceEqual(tags) || game.MobileFriendly != mobile ||
             game.Rating != rating || game.SupportUrl != support || game.Color != color || repriced ||
-            request.Story?.Matches(game.Story) == false;
+            request.Work?.Matches(game.Work) == false;
         var offline = audience == GameAudience.Private;
         // Whoever opens it to everyone is seen by everyone.
         var widened = game.IsPublished && audience.IsOpen() && audience > game.Audience;
@@ -158,7 +157,7 @@ public sealed class UpdateGameCommandHandler(
         if (listingChanged)
         {
             game.Title = title;
-            if (request.Story is not null) game.Story = request.Story;
+            if (request.Work is not null) game.Work = request.Work;
             game.Rating = rating;
             game.SupportUrl = support;
             game.Color = color;
@@ -265,8 +264,8 @@ public sealed class SetPublicationCommandHandler(
                 return StudioAccess.Refusal(permission);
             if (game.Kind == PublicationKinds.Story && stories?.Uploads != true)
                 return StudioOutcome.NotFound;
-            if (!PublicationKinds.Valid(game.Kind, game.Story))
-                return StudioOutcome.InvalidStory;
+            if (!PublicationKinds.Valid(game.Kind, game.Work))
+                return StudioOutcome.InvalidWork;
             if (game.Audience == GameAudience.Private)
                 return StudioOutcome.AudienceRequired;
             if (game.IsHidden)

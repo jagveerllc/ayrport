@@ -24,7 +24,7 @@ public sealed partial class CreatorMarketPostgresTests
         using var editor = people.As("editor");
         using var guest = people.Anonymous();
         var poem = await PlayableGames.PoemAsync(db, workspace, GameAudience.Public, "Sail",
-            new EditionInput { Author = "A", Language = "en", Text = "Wave\nFirst paid text", Excerpt = "Wave" });
+            new EditionInput { Text = "Wave\nFirst paid text", Excerpt = "Wave" });
         var original = db.Games.Local.Single().ActiveReleaseId!.Value;
         var studio = $"/api/workspaces/{workspace}/games/{poem}";
         var reader = $"/api/works/{poem}";
@@ -35,7 +35,7 @@ public sealed partial class CreatorMarketPostgresTests
         Assert.Contains("First paid text", await buyer.GetStringAsync(reader));
         async Task<string> Token() =>
             (await owner.GetFromJsonAsync<JsonElement>(studio)).GetProperty("stateToken").GetString()!;
-        var revised = new { author = "A", language = "en", text = "Wave\nSecond paid text", excerpt = "Wave", stateToken = await Token() };
+        var revised = new { text = "Wave\nSecond paid text", excerpt = "Wave" };
         var edition = await Read(await owner.PostAsJsonAsync(studio + "/editions", revised));
         var next = edition.GetProperty("releaseId").GetGuid();
         Assert.NotEqual(original, next);
@@ -85,7 +85,7 @@ public sealed partial class CreatorMarketPostgresTests
         using var editor = people.As("editor");
         using var buyer = people.As("buyer");
         var poem = await PlayableGames.PoemAsync(db, workspace, GameAudience.Public, "Sail",
-            new EditionInput { Author = "A", Language = "en", Text = "Wave\nFirst paid text", Excerpt = "Wave" });
+            new EditionInput { Text = "Wave\nFirst paid text", Excerpt = "Wave" });
         var original = db.Games.Local.Single().ActiveReleaseId!.Value;
         var studio = $"/api/workspaces/{workspace}/games/{poem}";
         var listing = $"/api/games/{poem}/listing";
@@ -95,7 +95,7 @@ public sealed partial class CreatorMarketPostgresTests
         Assert.Equal(1, await new RetentionRepository(db).RemoveBuildsAsync([poem], DateTimeOffset.UtcNow, default));
         async Task<string> Token() =>
             (await owner.GetFromJsonAsync<JsonElement>(studio)).GetProperty("stateToken").GetString()!;
-        var revised = new { author = "A", language = "en", text = "Wave\nRestored paid text", excerpt = "Wave", stateToken = await Token() };
+        var revised = new { text = "Wave\nRestored paid text", excerpt = "Wave" };
         var edition = await Read(await owner.PostAsJsonAsync(studio + "/editions", revised));
         var next = edition.GetProperty("releaseId").GetGuid();
         var activate = new { releaseId = next, stateToken = await Token() };

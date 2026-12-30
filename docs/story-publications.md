@@ -29,7 +29,7 @@ Create a private draft with `POST /api/workspaces/{workspaceId}/games`. For a st
   "slug": "the-lights-on-wren-hill",
   "title": "The Lights on Wren Hill",
   "description": "On the lighthouse keeper’s last watch, a light answers from the hill.",
-  "story": {
+  "work": {
     "author": "Ayrport Originals",
     "language": "en",
     "minutes": 5,
@@ -43,13 +43,13 @@ Create a private draft with `POST /api/workspaces/{workspaceId}/games`. For a st
 - Use a language tag such as `en` or `es-MX` of at most 35 characters, and an estimated duration between 1 and 1440 whole minutes.
 - The author credit is required and may contain up to 160 characters. Give up to 2000 characters of additional credits and up to 12 distinct accessibility labels of 60 characters each.
 - What sorts the story, such as its style, are the [labels](labels.md#label-a-title) this Ayrport offers. Send them when you create the story or with a listing update.
-- The default for omitted kind is `game`. Only story drafts accept story metadata. Kind is immutable. On a story update supply the full `story` object alongside the regular [listing fields](contracts.md#game-page-details), audience and latest state token. Its `suitability` and `contentNotes` are listing fields too.
+- The default for omitted kind is `game`. Kind is immutable. Poems, graphics and tracks have `work` too, without `minutes` and `narrated`, and games don't. On an update supply the full `work` object, or leave it out to keep it, alongside the regular [listing fields](contracts.md#game-page-details), audience and latest state token. Its `suitability` and `contentNotes` are listing fields too.
 - Upload, review and publish the parent through the [usual workspace routes](publishing.md). Write, upload and publish permissions stay separate. Use the current state token and expected publication target. A publishing key must have the relevant editor permissions for the workspace.
 - Wrong content notes are [reported](workspaces.md#moderation) like anything else about a title. Taking a parent offline removes its reading and public excerpt access. The player can still export or delete their own saves.
 
 ## Find and read
 
-The public games catalog and games detail pages stay game-only. `GET /api/stories` returns `{items, nextCursor}` with up to 24 story cards, using the same base fields as a game card plus `kind`, `story` and `requiresAcknowledgement`. Search with `q` for title, description, author or publisher. Send `nextCursor` back as `cursor` with the same filters for the next page. Use the catalog's `sort` and the optional `language`, `minMinutes`, `maxMinutes`, `narrated` and [`label`](labels.md#filter-by-labels) filters. For combined search, run both catalog queries and keep results grouped by kind.
+The public games catalog and games detail pages stay game-only. `GET /api/stories` returns `{items, nextCursor}` with up to 24 story cards, using the same base fields as a game card plus `kind`, `work` and `requiresAcknowledgement`. Search with `q` for title, description, author or publisher. Send `nextCursor` back as `cursor` with the same filters for the next page. Use the catalog's `sort` and the optional `language`, `minMinutes`, `maxMinutes`, `narrated` and [`label`](labels.md#filter-by-labels) filters. For combined search, run both catalog queries and keep results grouped by kind.
 
 Stories with [mature themes](contracts.md#mature-themes) are left out unless the request has `includeMature=true`. Launch via `POST /api/stories/{id}/launch` rather than the game launch route.
 

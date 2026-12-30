@@ -8,7 +8,7 @@ namespace Ayrport.Application.Access;
 public sealed record StoryFilter(string? Language = null, int? MinMinutes = null, int? MaxMinutes = null,
     bool? Narrated = null)
 {
-    public bool IsValid() => (Language is null || StoryMetadata.KnownLanguage(Language)) &&
+    public bool IsValid() => (Language is null || WorkMetadata.KnownLanguage(Language)) &&
         MinMinutes is null or >= 1 and <= 1440 && MaxMinutes is null or >= 1 and <= 1440 &&
         !(MaxMinutes < MinMinutes);
 }
@@ -32,7 +32,7 @@ public sealed class ContinueReadingQueryHandler(IGameSaveStore saves, GameReadSe
         var saved = rows.Where(row => row.Slot == "autosave").Take(GameCatalogService.PageSize)
             .Select(row => row.GameId).ToList();
         var titles = await access.ReadPlayableAsync(saved, subject, Wanted, ListCatalogQuery.Budget,
-            game => game.Story is null || stories.Discovery && !game.Rating.IsMature, ct);
+            game => game.Work is null || stories.Discovery && !game.Rating.IsMature, ct);
         return await GameCards.CatalogAsync(titles.Select(title => title.Game!).ToList(), media, likes, ct);
     }
 }

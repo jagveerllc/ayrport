@@ -16,18 +16,19 @@ public sealed class NativePublicationTests
     [Fact]
     public void Editions_are_bounded_data_and_never_web_packages()
     {
-        var poem = new EditionInput { Author = "M", Language = "ar", Text = "  مساء\n\n   <foo>\té", Direction = "rtl" };
+        var poem = new EditionInput { Text = "  مساء\n\n   <foo>\té", Direction = "rtl" };
         Assert.Null(poem.Validate("poem"));
         Assert.Equal(poem.Text, NativeEdition.Read(NativeEdition.Create(poem, []).Serialize())?.Text);
         Assert.NotNull((poem with { Text = new string('é', 32769) }).Validate("poem"));
         Assert.NotNull((poem with { Text = "a\0b" }).Validate("poem"));
         Assert.NotNull((poem with { Excerpt = "other" }).Validate("poem"));
-        Assert.NotNull((poem with { Suitability = "mature" }).Validate("poem"));
         Assert.NotNull((poem with { AudioId = Guid.NewGuid() }).Validate("poem"));
         Assert.NotNull(poem.Validate("track"));
         foreach (var kind in new[] { "image", "track", "poem" })
         {
-            Assert.True(PublicationKinds.Valid(kind, null));
+            Assert.True(PublicationKinds.Valid(kind, WorkMetadata.Of(kind, "M")));
+            Assert.False(PublicationKinds.Valid(kind, null));
+            Assert.False(PublicationKinds.Valid(kind, WorkMetadata.Of("story", "M")));
             Assert.Throws<PackageRejectedException>(() => PackageDeclarations.Web.RequireCompatible(kind));
         }
     }
@@ -68,16 +69,20 @@ public sealed class NativePublicationTests
         await using var db = people.Db();
         people.Accounts.Publish(workspace);
         var path = $"/api/workspaces/{workspace}/games";
-        var draft = new { title = "Evening", description = "Short poem", slug = "evening", kind = "poem" };
+        var draft = new
+        {
+            title = "Evening", description = "Short poem", slug = "evening", kind = "poem", work = new { author = "M", language = "ar", credits = "To N" }
+        };
         var id = (await Body(await editor.PostAsJsonAsync(path, draft))).GetProperty("id").GetGuid();
         var studio = $"{path}/{id}";
         var read = $"/api/works/{id}";
         var editions = studio + "/editions";
         Assert.Single((await editor.GetFromJsonAsync<ListPage<JsonElement>>(path))!.Items);
         async Task<string> Token() => (await editor.GetFromJsonAsync<JsonElement>(studio)).GetProperty("stateToken").GetString()!;
-        var poem = new { author = "M", language = "ar", direction = "rtl", text = "  مساء\n\n  <script>x</script>", stateToken = await Token() };
+        var poem = new { direction = "rtl", text = "  مساء\n\n  <script>x</script>" };
         var first = (await Body(await editor.PostAsJsonAsync(editions, poem))).GetProperty("releaseId").GetGuid();
-        Assert.Equal(HttpStatusCode.Conflict, (await editor.PostAsJsonAsync(editions, poem)).StatusCode);
+        // While it is a draft, its newest version is the one that goes live.
+        Assert.Equal(first, (await editor.GetFromJsonAsync<JsonElement>(studio)).GetProperty("activeReleaseId").GetGuid());
         var preview = $"{read}?preview=true&releaseId={first}";
         Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync(preview)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync(read)).StatusCode);
@@ -86,12 +91,23 @@ public sealed class NativePublicationTests
         var row = await db.Games.AsNoTracking().SingleAsync(g => g.Id == id);
         var publication = studio + "/publication";
         await Body(await editor.PutAsJsonAsync(publication, PublicationBody.For(row)));
-        var second = (await Body(await editor.PostAsJsonAsync(editions, poem with { stateToken = await Token(), text = "new" })))
+        var second = (await Body(await editor.PostAsJsonAsync(editions, poem with { text = "new" })))
             .GetProperty("releaseId").GetGuid();
         Assert.NotEqual(first, second);
         Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync($"{read}?releaseId={second}")).StatusCode);
         using var live = await guest.GetAsync(read);
-        Assert.Equal(first, (await Body(live)).GetProperty("releaseId").GetGuid());
+        var shown = await Body(live);
+        Assert.Equal(first, shown.GetProperty("releaseId").GetGuid());
+        Assert.Equal(("M", "ar"), (shown.GetProperty("work").GetProperty("author").GetString(), shown.GetProperty("work").GetProperty("language").GetString()));
+        // Who made it belongs to the title: a change is live without a new version, and every version shows it.
+        await Body(await editor.PutAsJsonAsync(studio, new
+        {
+            draft.title, draft.description, audience = "Public", work = draft.work with { author = "Mira" }, tags = new[] { "dusk" },
+            suitability = "general", contentNotes = "Grief", stateToken = await Token()
+        }));
+        shown = await guest.GetFromJsonAsync<JsonElement>(read);
+        Assert.Equal((first, "Mira", "dusk", "Grief"), (shown.GetProperty("releaseId").GetGuid(),
+            shown.GetProperty("work").GetProperty("author").GetString(), shown.GetProperty("tags")[0].GetString(), shown.GetProperty("contentNotes").GetString()));
         Assert.DoesNotContain("<script>", await live.Content.ReadAsStringAsync());
         Assert.True(live.Headers.CacheControl?.NoStore);
         Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync($"/api/games/{id}")).StatusCode);
@@ -119,6 +135,7 @@ public sealed class NativePublicationTests
         Assert.Equal("attachment", export.Content.Headers.ContentDisposition?.DispositionType);
         Assert.True(export.Headers.CacheControl?.NoStore);
         Assert.Equal(poem.text, document.GetProperty("edition").GetProperty("text").GetString());
+        Assert.Equal("Mira", document.GetProperty("work").GetProperty("author").GetString());
         Assert.False(document.TryGetProperty("stateToken", out _));
         Assert.False(document.TryGetProperty("workspaceId", out _));
         (await editor.DeleteAsync($"{studio}/releases/{first}")).EnsureSuccessStatusCode();
@@ -149,8 +166,8 @@ public sealed class NativePublicationTests
         Assert.Equal(HttpStatusCode.NotFound, (await api.GetAsync($"/api/works/{id}/images/{vector}/full", null)).StatusCode);
 
         string Token(GameRecord g) => GameExpectation.From(g).Token(g.Id);
-        var data = new { language = "en", author = "N", mediaIds = new[] { portrait, vector },
-            coverIndex = 1, allowDownload = true, stateToken = Token(await api.GameAsync(id)) };
+        var data = new { mediaIds = new[] { portrait, vector },
+            coverIndex = 1, allowDownload = true };
         var release = (await Body(await Send(HttpMethod.Post, studio + "/editions", data))).GetProperty("releaseId").GetGuid();
         await Body(await Send(HttpMethod.Put, studio, new { draft.title, draft.description, audience = "Public", stateToken = Token(await api.GameAsync(id)) }));
         await Body(await Send(HttpMethod.Put, studio + "/publication", PublicationBody.For(await api.GameAsync(id))));

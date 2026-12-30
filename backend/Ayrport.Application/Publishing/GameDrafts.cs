@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Ayrport.Application.Access;
+using Ayrport.Application.Common;
 using Ayrport.Application.Workspaces;
 using Ayrport.Domain.Access;
 using FluentValidation;
@@ -16,9 +17,10 @@ namespace Ayrport.Application.Publishing;
 /// </summary>
 public sealed record GameDraft(Guid Id, string WorkspaceId, string Slug, string Title, string Description,
     GameAudience Audience, DateTimeOffset CreatedAt, bool IsPublished = false,
-    bool HasValidatedRelease = false, string Kind = PublicationKinds.Game, StoryMetadata? Story = null,
+    bool HasValidatedRelease = false, string Kind = PublicationKinds.Game, WorkMetadata? Work = null,
     bool IsHidden = false, bool CanReturn = false,
-    [property: JsonConverter(typeof(LabelsJson))] IReadOnlyList<string>? Labels = null, bool Paid = false, long Price = 0);
+    [property: JsonConverter(typeof(LabelsJson))] IReadOnlyList<string>? Labels = null, bool Paid = false, long Price = 0,
+    IReadOnlyList<string>? Tags = null, string ContentNotes = "");
 
 /// <summary>
 /// What the studio says a title is. <see cref="Offline"/>: it <see cref="GameDraft.CanReturn"/>. <see cref="Hidden"/>: a
@@ -66,20 +68,21 @@ public interface IGameDraftStore
 /// <summary>
 /// <c>POST /api/workspaces/{workspaceId}/games</c>: a private, unpublished draft, after current owning-workspace
 /// checks (an editor of a workspace that may publish, within its <c>games</c> limit). Missing details are empty, and
-/// those of a story have the workspace's name as its author.
+/// a story, poem, graphic or track has the workspace's name as its byline.
 /// </summary>
 /// <param name="Slug">A name of its own for scripts to find it by. Without one it has a free one like its title.</param>
 public sealed record CreateGameCommand(string? Subject, string WorkspaceId, string? Slug, string Title,
-    string Description, string Kind = PublicationKinds.Game, StoryMetadata? Story = null,
-    IReadOnlyList<string>? Labels = null) : IRequest<DraftCreationResult>;
+    string Description, string Kind = PublicationKinds.Game, WorkMetadata? Work = null,
+    IReadOnlyList<string>? Labels = null, IReadOnlyList<string>? Tags = null, string? ContentNotes = null)
+    : IRequest<DraftCreationResult>;
 
 public sealed partial class CreateGameCommandValidator : AbstractValidator<CreateGameCommand>
 {
     public CreateGameCommandValidator()
     {
         ClassLevelCascadeMode = CascadeMode.Stop;
-        RuleFor(x => x).Must(x => PublicationKinds.Valid(x.Kind, x.Story) || x is { Kind: PublicationKinds.Story, Story: null })
-            .WithMessage("Choose what kind of title it is. Only a story has story details, and those have to be complete.");
+        RuleFor(x => x).Must(x => PublicationKinds.IsKind(x.Kind) && (x.Work is null || PublicationKinds.Valid(x.Kind, x.Work)))
+            .WithMessage("Choose what kind of title it is. " + WorkMetadata.Invalid);
         RuleFor(x => x.WorkspaceId).Must(id => !string.IsNullOrWhiteSpace(id) && id.Length <= 64)
             .WithMessage(Invalid);
         RuleFor(x => x.Slug).Must(slug => slug is null || slug.Length <= 120 && SlugPattern().IsMatch(slug))
@@ -88,6 +91,9 @@ public sealed partial class CreateGameCommandValidator : AbstractValidator<Creat
             .WithMessage(Invalid);
         RuleFor(x => x.Description).Must(description => description.Length <= 2000)
             .WithMessage(Invalid);
+        RuleFor(x => x.Tags).Must(GameTags.IsValid).WithMessage(GameTags.Invalid);
+        RuleFor(x => x.ContentNotes).Must(notes => notes is null || PlainText.Fits(notes, ContentRating.MaxNotes))
+            .WithMessage($"Content notes have up to {ContentRating.MaxNotes} characters.");
     }
 
     private const string Invalid = "Check the title, slug and description.";
@@ -120,18 +126,15 @@ public sealed class CreateGameCommandHandler(
                 _ => DraftCreationDecision.PublisherOffline
             });
 
-        var story = request.Story ?? (request.Kind != PublicationKinds.Story ? null : new StoryMetadata
-        {
-            Author = await makers.BylineAsync(request.WorkspaceId, subject, cancellationToken) ??
-                (await directory.FindAsync(subject, request.WorkspaceId, cancellationToken))?.Name ?? "",
-            Language = "en", Minutes = 5
-        });
+        var work = request.Work ?? (request.Kind == PublicationKinds.Game ? null : WorkMetadata.Of(request.Kind,
+            await makers.BylineAsync(request.WorkspaceId, subject, cancellationToken) ??
+            (await directory.FindAsync(subject, request.WorkspaceId, cancellationToken))?.Name ?? ""));
         var labels = catalog.Labels.Accept(request.Kind, request.Labels ?? []);
         foreach (var slug in request.Slug is { } given ? [given] : TitleSlug.Choices(request.Title, request.Kind))
         {
             var draft = new GameDraft(Guid.NewGuid(), request.WorkspaceId, slug, request.Title.Trim(),
-                request.Description.Trim(), GameAudience.Private, clock.GetUtcNow(), Kind: request.Kind, Story: story,
-                Labels: labels);
+                request.Description.Trim(), GameAudience.Private, clock.GetUtcNow(), Kind: request.Kind, Work: work,
+                Labels: labels, Tags: GameTags.Normalize(request.Tags ?? []), ContentNotes: request.ContentNotes?.Trim() ?? "");
             var decision = await drafts.CreateWithinLimitAsync(draft, entitlement?.Limit("games"), cancellationToken);
             if (decision != DraftCreationDecision.SlugConflict)
                 return decision == DraftCreationDecision.Created ? new(decision, draft) : new(decision);

@@ -135,8 +135,8 @@ export class WorkPage {
     return $localize`Show graphic ${position}:position:: ${alt}:alt:`;
   }
 
-  card({ edition, ...work }: Work): Card {
-    return { ...work, author: edition.author };
+  card({ edition: _, work, ...title }: Work): Card {
+    return { ...title, author: work.author };
   }
 
   labelOf(card: Card): string {

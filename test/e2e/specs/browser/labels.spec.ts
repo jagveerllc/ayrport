@@ -1,11 +1,11 @@
 // The operator's labels sort the catalogs, and an instance shows nothing of the kinds it doesn't have.
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { config } from '../../lib/browser-app.ts';
+import { config, workBy } from '../../lib/browser-app.ts';
 
 const story = (id: string, title: string, labels: Record<string, string | boolean>) => ({
   id, slug: id, title, description: 'A story.', kind: 'story', labels,
-  story: { author: 'Mia', language: 'en', minutes: 6, credits: '', narrated: false, accessibility: [] },
+  work: workBy('Mia', { minutes: 6 }),
 });
 const stories = [
   story('siege', 'The Siege', { 'story-type': 'historical-fiction', style: 'illustrated', 'audience-participation': true }),

@@ -515,7 +515,7 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
         using var guest = people.Anonymous();
         using var buyer = people.As("buyer");
         using var owner = people.As("owner");
-        var input = new EditionInput { Author = "A", Language = "en" };
+        var input = new EditionInput();
         var poem = await PlayableGames.PoemAsync(db, workspace, GameAudience.Public, "Sail",
             input with { Text = "Wave\nSecret verse", Excerpt = "Wave" });
         var (audio, clip, cover, other) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
@@ -612,7 +612,7 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
     [Fact]
     public void A_sale_requires_an_actual_sample_without_the_complete_work()
     {
-        var input = new EditionInput { Author = "A", Language = "en", AudioId = Guid.NewGuid() };
+        var input = new EditionInput { AudioId = Guid.NewGuid() };
         Assert.NotNull(NativeEdition.Create(input, [], (30, [])).SaleIssue("track"));
         Assert.NotNull(NativeEdition.Create(input with { ClipAudioId = Guid.NewGuid() }, [], (30, []), (0, 30)).SaleIssue("track"));
         var image = new NativeImage(Guid.NewGuid(), "Caption", null);

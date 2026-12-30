@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { config, signedIn } from '../../lib/browser-app.ts';
+import { config, signedIn, workBy } from '../../lib/browser-app.ts';
 import { movingCircle, screenshot } from '../../lib/images.ts';
 
 const id = '16267232-babd-408e-809d-c1869956fac2';
@@ -12,15 +12,14 @@ const graphic = {
   language: 'en', coverUrl: motion + '/preview', alt: 'An orange circle', animated: true, fileCount: 2,
 };
 const post = {
-  ...graphic, releaseId: 'r1',
+  ...graphic, releaseId: 'r1', work: workBy(graphic.author), tags: [], contentNotes: '',
   images: [
     { id: 'motion', mediaType: 'image/svg+xml', animated: true, altText: 'An orange circle in motion',
       fullUrl: motion + '/full?releaseId=r1', previewUrl: motion + '/preview?releaseId=r1', caption: 'From side to side.' },
     { id: 'still', mediaType: 'image/webp', animated: false, altText: 'Blue sky',
       fullUrl: still + '/full', previewUrl: still + '/preview', caption: 'At rest.' },
   ],
-  edition: { author: graphic.author, language: 'en', direction: 'auto',
-    tags: [], accessibility: [], allowDownload: true, coverIndex: 0 },
+  edition: { direction: 'auto', allowDownload: true, coverIndex: 0 },
 };
 
 async function mockGallery(page: Page) {
@@ -96,7 +95,7 @@ test('a publisher uploads a batch with separate descriptions, then chooses the c
   await signedIn(page);
   await page.setViewportSize({ width: 390, height: 844 });
   const path = '/api/workspaces/team/games/' + id;
-  const draft = { ...graphic, workspaceId: 'team', slug: 'orbit', supportUrl: '', audience: 'Private',
+  const draft = { ...graphic, work: workBy('Jo'), tags: [], contentNotes: '', workspaceId: 'team', slug: 'orbit', supportUrl: '', audience: 'Private',
     isPublished: false, isHidden: false, hasValidatedRelease: false, activeReleaseId: null,
     metadataRevision: 1, liveMetadataRevision: 1, stateToken: 'v1' };
   const files = post.images.map(art => ({
@@ -144,15 +143,15 @@ test('a publisher uploads a batch with separate descriptions, then chooses the c
     { name: 'moving.svg', mimeType: 'image/svg+xml', buffer: movingCircle },
     { name: 'blue.png', mimeType: 'image/png', buffer: blueSky },
   ]);
-  const upload = page.getByRole('button', { name: 'Upload graphics' });
+  const upload = page.getByRole('button', { name: 'Upload now' });
   await expect(upload).toBeDisabled();
   for (const [i, name] of ['moving.svg', 'blue.png'].entries()) {
     const fields = page.getByRole('group', { name });
-    await fields.getByLabel('Alternative text').fill(files[i].altText);
+    await fields.getByLabel('What it shows').fill(files[i].altText);
     await fields.getByLabel('Caption').fill(files[i].caption);
   }
   await upload.click();
-  await expect(page.getByText('Your artwork is ready.', { exact: false })).toBeVisible({ timeout: 25_000 });
+  await expect(upload).toHaveCount(0, { timeout: 25_000 });
   expect(uploads).toHaveLength(2);
   expect(uploads[0]).toContain('An orange circle in motion');
   expect(uploads[1]).toContain('At rest.');
@@ -160,10 +159,9 @@ test('a publisher uploads a batch with separate descriptions, then chooses the c
   const blue = page.getByRole('article').filter({hasText: 'Blue sky'});
   await blue.getByRole('button', { name: 'Set as cover' }).click();
   await blue.getByRole('button', { name: 'Earlier' }).click();
-  await page.getByLabel('Public byline').fill('Jo');
-  await page.getByRole('button', { name: 'Save draft' }).click();
-  await expect(page.getByRole('link', { name: /Private preview/ }))
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByRole('link', { name: 'Open private preview' }))
     .toHaveAttribute('href', '/graphics/' + id + '?preview=true&releaseId=r1');
-  expect(editions).toMatchObject([{ mediaIds: ['still', 'motion'], coverIndex: 0, author: 'Jo' }]);
+  expect(editions).toMatchObject([{ mediaIds: ['still', 'motion'], coverIndex: 0 }]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

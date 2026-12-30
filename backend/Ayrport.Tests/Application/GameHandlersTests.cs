@@ -57,7 +57,9 @@ public sealed class GameHandlersTests
         var (draft, limit) = Assert.Single(drafts.Created);
         Assert.Equal(7, limit);
         Assert.Same(draft, result.Game);
-        Assert.Equal(new GameDraft(draft.Id, Workspace, "orbit", "Orbit", "Fly.", GameAudience.Private, Now), draft with { Labels = null });
+        Assert.Equal(new GameDraft(draft.Id, Workspace, "orbit", "Orbit", "Fly.", GameAudience.Private, Now),
+            draft with { Labels = null, Tags = null });
+        Assert.Empty(draft.Tags!);
         Assert.Equal(["genre:arcade", "multiplayer:false"], draft.Labels);
         await Assert.ThrowsAsync<ProblemException>(() =>
             handler.Handle(Create() with { Labels = ["genre:unheard-of"] }, CancellationToken.None));

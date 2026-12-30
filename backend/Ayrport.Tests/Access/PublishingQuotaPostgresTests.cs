@@ -121,7 +121,7 @@ public sealed class PublishingQuotaPostgresTests
         {
             var game = await PlayableGames.SeedAsync(fixture.Db, fixture.WorkspaceId, GameAudience.Public);
             var poem = await PlayableGames.PoemAsync(fixture.Db, fixture.WorkspaceId, GameAudience.Public, "Tide",
-                new EditionInput { Author = "Mira", Language = "en", Text = string.Concat(Enumerable.Repeat("Low water\n", 4000)) });
+                new EditionInput { Text = string.Concat(Enumerable.Repeat("Low water\n", 4000)) });
             var requests = new[] { (HttpMethod.Post, $"/api/games/{game}/launch"), (HttpMethod.Get, $"/api/works/{poem}") };
 
             async Task AssertAsync(string? subject, HttpStatusCode status, string? code)

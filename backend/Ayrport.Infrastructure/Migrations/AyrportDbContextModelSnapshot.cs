@@ -1016,7 +1016,7 @@ namespace Ayrport.Infrastructure.Migrations
                         .HasColumnType("xid")
                         .HasColumnName("xmin");
 
-                    b.ComplexProperty(typeof(Dictionary<string, object>), "LiveStory", "Ayrport.Infrastructure.Database.GameRecord.LiveStory#StoryMetadata", b1 =>
+                    b.ComplexProperty(typeof(Dictionary<string, object>), "LiveWork", "Ayrport.Infrastructure.Database.GameRecord.LiveWork#WorkMetadata", b1 =>
                         {
                             b1.PrimitiveCollection<string>("Accessibility")
                                 .IsRequired();
@@ -1030,16 +1030,22 @@ namespace Ayrport.Infrastructure.Migrations
                             b1.Property<string>("Language")
                                 .IsRequired();
 
+                            b1.Property<string>("License")
+                                .IsRequired();
+
                             b1.Property<int>("Minutes");
 
                             b1.Property<bool>("Narrated");
 
+                            b1.Property<string>("Process")
+                                .IsRequired();
+
                             b1
-                                .ToJson("LiveStory")
+                                .ToJson("LiveWork")
                                 .HasColumnType("jsonb");
                         });
 
-                    b.ComplexProperty(typeof(Dictionary<string, object>), "Story", "Ayrport.Infrastructure.Database.GameRecord.Story#StoryMetadata", b1 =>
+                    b.ComplexProperty(typeof(Dictionary<string, object>), "Work", "Ayrport.Infrastructure.Database.GameRecord.Work#WorkMetadata", b1 =>
                         {
                             b1.PrimitiveCollection<string>("Accessibility")
                                 .IsRequired();
@@ -1053,12 +1059,18 @@ namespace Ayrport.Infrastructure.Migrations
                             b1.Property<string>("Language")
                                 .IsRequired();
 
+                            b1.Property<string>("License")
+                                .IsRequired();
+
                             b1.Property<int>("Minutes");
 
                             b1.Property<bool>("Narrated");
 
+                            b1.Property<string>("Process")
+                                .IsRequired();
+
                             b1
-                                .ToJson("Story")
+                                .ToJson("Work")
                                 .HasColumnType("jsonb");
                         });
 
@@ -1081,7 +1093,7 @@ namespace Ayrport.Infrastructure.Migrations
 
                     b.ToTable("Games", null, t =>
                         {
-                            t.HasCheckConstraint("CK_Games_PublicationKind", "(\"Kind\" IN ('game', 'poem', 'image', 'track') AND \"Story\" IS NULL AND \"LiveStory\" IS NULL) OR (\"Kind\" = 'story' AND \"Story\" IS NOT NULL AND \"LiveStory\" IS NOT NULL)");
+                            t.HasCheckConstraint("CK_Games_PublicationKind", "(\"Kind\" = 'game' AND \"Work\" IS NULL AND \"LiveWork\" IS NULL) OR \"Kind\" IN ('story', 'poem', 'image', 'track')");
                         });
                 });
 

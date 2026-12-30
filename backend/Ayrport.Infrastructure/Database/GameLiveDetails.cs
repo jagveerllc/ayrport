@@ -19,8 +19,7 @@ public sealed class GameLiveDetails(AyrportDbContext db) : IGameLiveDetails
     /// </summary>
     internal static async Task CopyAsync(AyrportDbContext db, GameRecord game, CancellationToken ct)
     {
-        game.GoLive(!PublicationKinds.IsNative(game.Kind) ? null : NativeEdition.Read(await db.GameReleases
-            .Where(r => r.Id == game.ActiveReleaseId).Select(r => r.NativeJson).SingleOrDefaultAsync(ct)));
+        game.GoLive();
         foreach (var media in await db.GameMedia.Where(m => m.GameId == game.Id).ToListAsync(ct))
         {
             var visible = !PublicationKinds.IsNative(game.Kind) && media.DeletedAt == null && media.Status == GameMediaStatus.Ready;

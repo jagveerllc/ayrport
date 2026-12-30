@@ -28,9 +28,9 @@ internal static class CatalogNames
         ["touch"] = "touch phone mobile"
     };
 
-    public static string Of(GameRecord game, NativeEdition? edition) => string.Join('\n',
-        new[] { game.Title, game.Story?.Author, edition?.Author, Words.GetValueOrDefault(game.Kind) }
-            .Concat(edition?.Tags ?? []).Concat(game.Tags)
+    public static string Of(GameRecord game) => string.Join('\n',
+        new[] { game.Title, game.Work?.Author, Words.GetValueOrDefault(game.Kind) }
+            .Concat(game.Tags)
             .Concat(game.InputDevices.Select(key => Words.GetValueOrDefault(key, key)))
             .Where(name => !string.IsNullOrWhiteSpace(name)));
 

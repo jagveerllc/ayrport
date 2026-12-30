@@ -2,6 +2,7 @@ import { Component, computed, inject, input, model } from '@angular/core';
 import { WorkspaceService } from '@/core/workspaces/workspace.service';
 import { type Audience, audienceText, studioKind, type StudioGame } from './studio-game';
 import { StudioSale, dollars, priceCents } from './studio-sale';
+import { StudioSellerStepsComponent } from './studio-seller-steps';
 
 /** What stays free of a paid title, and what that needs. */
 const FREE_PART: Record<StudioGame['kind'], string> = {
@@ -28,6 +29,7 @@ export function accessText(
 /** Whether a title is free or paid, and what it costs. */
 @Component({
   selector: 'app-studio-price',
+  imports: [StudioSellerStepsComponent],
   template: `
     @if (editable()) {
       <fieldset class="grid min-w-0 gap-3" [disabled]="disabled()">
@@ -80,15 +82,9 @@ export function accessText(
             {{ missing() || freePart() }}
           </p>
         }
-        @if ((paid() || text().trim()) && sale.step(); as step) {
-          <p class="box p-3 text-sm" data-testid="seller-step">
-            <span
-              >{{ step.text }}
-              @if (sale.sellerPage(); as url) {
-                <a class="link" [href]="url" target="_blank" rel="noopener">{{ step.link }}</a>
-              }
-            </span>
-          </p>
+        <!-- Once it is live with a price, the card of its sale has them. -->
+        @if ((paid() || text().trim()) && !(item().isPublished && item().price)) {
+          <app-studio-seller-steps [missing]="sale.missing()" [page]="sale.sellerPage()" />
         }
       </fieldset>
     } @else if (item().paid || item().price) {
@@ -112,7 +108,8 @@ export function accessText(
 export class StudioPriceComponent {
   private readonly workspaces = inject(WorkspaceService);
   protected readonly sale = inject(StudioSale);
-  readonly item = input.required<Pick<StudioGame, 'kind' | 'paid' | 'price' | 'creatorSales'>>();
+  readonly item =
+    input.required<Pick<StudioGame, 'kind' | 'paid' | 'price' | 'creatorSales' | 'isPublished'>>();
   readonly disabled = input(false);
   /** What the sale of it still misses, when the page can tell. */
   readonly missing = input('');

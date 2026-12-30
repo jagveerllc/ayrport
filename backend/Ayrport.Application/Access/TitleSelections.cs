@@ -13,7 +13,7 @@ using MediatR;
 namespace Ayrport.Application.Access;
 
 /// <summary>Only live metadata is eligible for a selection. An existing selection can always be withdrawn.</summary>
-public sealed record SelectionCandidate(GameSnapshot Game, string Title, string Kind, StoryMetadata? Story,
+public sealed record SelectionCandidate(GameSnapshot Game, string Title, string Kind, WorkMetadata? Work,
     string Suitability, bool Featured, string Revision);
 
 public sealed record SelectionReceipt(string Fingerprint, string Revision);
@@ -47,7 +47,7 @@ public sealed class SelectionEligibility(InstanceConfiguration instance, IWorksp
         var published = candidates.Where(c =>
             c.Game is { Audience: GameAudience.Public, IsPublished: true, IsHidden: false, HasValidatedRelease: true } &&
             c.Suitability == ContentRating.General && catalog.Discoverable(c.Kind, stories) &&
-            (c.Kind == PublicationKinds.Game || c.Kind == PublicationKinds.Story && c.Story?.IsValid() == true)).ToList();
+            c.Kind is PublicationKinds.Game or PublicationKinds.Story && PublicationKinds.Valid(c.Kind, c.Work)).ToList();
         if (published.Count == 0) return found;
         var workspaces = published.Select(c => c.Game.WorkspaceId).Distinct().ToArray();
         var state = await rights.GetManyAsync(workspaces, ct);

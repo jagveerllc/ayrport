@@ -144,7 +144,7 @@ public sealed class AudioPublicationTests
             Assert.Equal((1, 5), await editions.ClipAsync(id, audioId, clipAudioId));
             async Task<string> Token() => (await editor.GetFromJsonAsync<JsonElement>(studio)).GetProperty("stateToken").GetString()!;
             using var edition = await editor.PostAsJsonAsync(studio + "/editions", new
-                { language = "en", author = "Alice", audioId, clipAudioId, stateToken = await Token() });
+                { audioId, clipAudioId });
             Assert.True(edition.IsSuccessStatusCode, await edition.Content.ReadAsStringAsync());
             var release = (await edition.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("releaseId").GetGuid();
             var url = $"/api/works/{id}/audio/{audioId}?releaseId={release}";

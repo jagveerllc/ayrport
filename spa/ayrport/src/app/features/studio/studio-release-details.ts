@@ -1,7 +1,9 @@
 import { HttpClient } from '@angular/common/http';
-import { Component, inject, input, output, signal } from '@angular/core';
+import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { errorMessage, inlineErrors } from '@jagveerllc/platform/http';
 import { firstValueFrom } from 'rxjs';
+import type { PublicationKind } from '@/api/types';
+import { WORDS } from './studio-game';
 
 /** A validated release as the studio lists it (`GET .../releases`). */
 export interface GameRelease {
@@ -76,8 +78,7 @@ export const MAX_RELEASE_NOTES = 2000;
           (input)="notes.set($any($event.target).value)"
         ></textarea>
         <p class="mt-1 text-xs text-fg-3">
-          {{ story() ? 'Readers' : 'Players' }} see both on the {{ story() ? 'story' : 'game' }}’s
-          page while this version is live.
+          {{ words().people }} see both on the {{ words().name }}’s page while this version is live.
         </p>
         @if (error()) {
           <p class="mt-2 text-sm text-danger-fg" role="alert">{{ error() }}</p>
@@ -105,8 +106,8 @@ export const MAX_RELEASE_NOTES = 2000;
   `,
 })
 export class StudioReleaseDetailsComponent {
+  readonly kind = input<PublicationKind>('game');
   /** The game's studio route, `/api/workspaces/{workspaceId}/games/{gameId}`. */
-  readonly story = input(false);
   readonly base = input.required<string>();
   readonly release = input.required<GameRelease>();
   /** The workspace may publish now and the game isn't suspended. */
@@ -115,6 +116,7 @@ export class StudioReleaseDetailsComponent {
   readonly saved = output<GameRelease>();
 
   private readonly http = inject(HttpClient);
+  protected readonly words = computed(() => WORDS[this.kind()]);
   protected readonly maxVersion = MAX_RELEASE_VERSION;
   protected readonly maxNotes = MAX_RELEASE_NOTES;
   protected readonly editing = signal(false);

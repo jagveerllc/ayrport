@@ -9,14 +9,25 @@ using ModelContextProtocol.Server;
 
 namespace Ayrport.Api.Mcp;
 
-/// <summary>What a story says about itself on its page. A field that is left out stays.</summary>
-public sealed record StoryChange(
+/// <summary>Who made a story, poem, graphic or track, and how. A field that is left out stays.</summary>
+public sealed record WorkChange(
     [property: Description("The byline")] string? Author = null,
     [property: Description("A language tag such as en or pt-BR")] string? Language = null,
-    [property: Description("How long it takes to read")] int? Minutes = null,
-    [property: Description("Who else to thank. Empty text removes it.")] string? Credits = null,
-    [property: Description("It is read aloud")] bool? Narrated = null,
-    [property: Description("What helps people read it, such as captions, up to 12")] string[]? Accessibility = null);
+    [property: Description("Who else to thank, and sources. Empty text removes it.")] string? Credits = null,
+    [property: Description("How it was made, with the AI tools that were used. Empty text removes it.")] string? Process = null,
+    [property: Description("Empty text removes it")] string? License = null,
+    [property: Description("What helps people read or hear it, such as captions, up to 12")] string[]? Accessibility = null,
+    [property: Description("For a story: how many minutes it takes to read")] int? Minutes = null,
+    [property: Description("For a story: it is read aloud")] bool? Narrated = null)
+{
+    public WorkMetadata Of(WorkMetadata before) => before with
+    {
+        Author = Author ?? before.Author, Language = Language ?? before.Language, Credits = Credits ?? before.Credits,
+        Process = Process ?? before.Process, License = License ?? before.License,
+        Accessibility = Accessibility ?? before.Accessibility, Minutes = Minutes ?? before.Minutes,
+        Narrated = Narrated ?? before.Narrated
+    };
+}
 
 public sealed partial class ConnectorTools
 {
@@ -31,33 +42,28 @@ public sealed partial class ConnectorTools
     public Task<CallToolResult> Edit(Guid titleId, [Description(TokenHint)] string stateToken,
         [Description("The name")] string? title = null, string? description = null,
         [Description("Every label it should have, by the keys from ayrport_context: {\"genre\":\"puzzle\",\"multiplayer\":false}")] Dictionary<string, JsonElement>? labels = null,
-        [Description("Words of your own to find a game or story by, up to 10")] string[]? tags = null,
+        [Description("Words of your own to find it by, up to 10")] string[]? tags = null,
         [Description("How to play a game")] string? controls = null, [Description("For a game: keyboard, mouse, touch, gamepad")] string[]? inputDevices = null,
         [Description("A game that works on phones")] bool? mobileFriendly = null,
         [Description("The frame of a game: wide, standard, portrait or fill")] string? displayMode = null,
         [Description("For a game or story: general, or mature with content notes")] string? suitability = null,
-        [Description("What to know before opening a game or story")] string? contentNotes = null,
+        [Description("What to know before opening it")] string? contentNotes = null,
         [Description("The maker's own page for tips or a shop: a full https address. Empty text removes it.")] string? supportUrl = null,
         [Description("The page's color, such as #ffb224. Empty text removes it.")] string? color = null,
-        [Description("For a story: the fields that change")] StoryChange? story = null,
+        [Description("For a story, poem, graphic or track: the byline and the other fields that change")] WorkChange? details = null,
         CancellationToken ct = default) => Execute(async grant =>
     {
         if (title == null && description == null && labels == null && tags == null && controls == null && inputDevices == null &&
             mobileFriendly == null && displayMode == null && suitability == null && contentNotes == null &&
-            supportUrl == null && color == null && story == null)
+            supportUrl == null && color == null && details == null)
             throw new McpException("Send at least one field to change.");
         var before = await ForChangeAsync(grant, titleId, stateToken, ct);
-        if (story != null && before.Story == null) throw new McpException("Only a story has these details.");
+        if (details != null && before.Work == null) throw new McpException("A game has no byline or language.");
         if (before.IsPublished) RequireLiveEdit(grant);
         return Result(Title(grant, Value(await sender.Send(new UpdateGameCommand(grant.Subject, grant.WorkspaceId, titleId,
             title ?? before.Title, description ?? before.Description, before.Audience, stateToken,
             labels is null ? null : LabelsJson.Read(labels), controls, inputDevices, mobileFriendly, displayMode,
-            Story: story == null ? before.Story : before.Story! with
-            {
-                Author = story.Author ?? before.Story.Author, Language = story.Language ?? before.Story.Language,
-                Minutes = story.Minutes ?? before.Story.Minutes, Credits = story.Credits ?? before.Story.Credits,
-                Narrated = story.Narrated ?? before.Story.Narrated, Accessibility = story.Accessibility ?? before.Story.Accessibility
-            }, Tags: tags,
+            Work: details == null ? before.Work : details.Of(before.Work!), Tags: tags,
             Rating: suitability == null && contentNotes == null ? null
                 : new(suitability ?? before.Suitability, contentNotes?.Trim() ?? before.ContentNotes),
             SupportUrl: supportUrl, Color: color), ct))));
@@ -99,7 +105,7 @@ public sealed partial class ConnectorTools
             throw new McpException("This title has a price. Its owner puts it on sale in Studio, where everyone can find it.");
         if (chosen != title.Audience)
             title = Value(await sender.Send(new UpdateGameCommand(grant.Subject, grant.WorkspaceId, titleId, title.Title,
-                title.Description, chosen, stateToken, Story: title.Story), ct));
+                title.Description, chosen, stateToken, Work: title.Work), ct));
         if (releaseId is { } release && release != title.ActiveReleaseId)
         {
             Value(await sender.Send(new ActivateReleaseCommand(grant.Subject, grant.WorkspaceId, titleId, release,

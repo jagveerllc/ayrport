@@ -264,7 +264,7 @@ counts. The titles of a [deleted workspace](workspaces.md#a-deleted-workspace) d
 | `GET /api/api-keys/current` | The [personal API key](#api-keys)'s workspace ID |
 | `GET /api/workspaces` | The caller's workspaces (`id`, `externalId`, `slug`, `name`, `kind`, `role`, `canPublish`, `paidThrough`, `entitlements`), from Accounts. `externalId` repeats `id`, and `entitlements` is always `included` with no features or limits: the pages every app shares read both |
 | `GET /api/workspaces/{id}/games[?q=&kind=&state=&audience=&page=&cursor=&limit=]` | The workspace's titles for its editors, last changed first: `{items, nextCursor, total}`, 50 to a page or up to 100 with `limit`. `total` counts those on all pages. `page` is the number of a page, from 1, and its answer has no `nextCursor`. To read all titles, follow `cursor` instead: a title that is added meanwhile moves no other to another page. `q` finds words in the title and the slug. `kind` is `game`, `story`, `poem`, `image` or `track`, `state` is `Draft`, `Published`, `Offline` (it [went offline with the plan](workspaces.md#publishing-rights) and can return) or `Hidden` (by a moderator), and `audience` is `Private`, `People`, `Team`, `Unlisted` or `Public` |
-| `POST /api/workspaces/{id}/games` | A new draft from its `title`, with a `kind` other than `game` and a `description` if you like; paid entitlement required. Without a `slug` it gets one made from the title. A `story` without its details gets the workspace's name as its author, English and five minutes |
+| `POST /api/workspaces/{id}/games` | A new draft from its `title`, with a `kind` other than `game` and a `description` if you like; paid entitlement required. Without a `slug` it gets one made from the title. `work`, `tags` and `contentNotes` are optional too ([below](#game-page-details)). Without `work`, any kind but a game gets the workspace's name as its byline, English and, for a story, five minutes |
 | `GET /api/workspaces/{id}/usage` | Editor-only counts for games, published games, `offlineGames` that went offline with the plan and can return, retained bytes, delivered bytes this UTC month, current limits, paid-through, and `hidden` while a moderator has hidden everything the workspace makes public |
 | `GET\|PUT /api/workspaces/{id}/games/{gameId}` | Studio metadata, audience, [labels](labels.md#label-a-title), the game page's details and its display setting ([below](#game-page-details)) |
 | `POST .../uploads[?version=]`, `GET .../uploads/{uploadId}` | Bounded ZIP upload, with an optional version label for its release, and processing status |
@@ -372,12 +372,15 @@ The studio's `PUT` also takes, each omitted or null to keep it:
   duplicates).
 - `labels`: every [label](labels.md#label-a-title) of the title, of any kind.
 - `tags`: up to 10 words or phrases of up to 30 characters each that people may search for, such as another name for
-  the kind of game. Trimmed, without repeats in any case, in the publisher's order; players see them on the game's
-  page. Stories take them too.
+  the kind of game. Trimmed, without repeats in any case, in the publisher's order; people see them on the title's
+  page. Any kind of title takes them.
+- `work`: who made a story, poem, graphic or track, and how. A game has none. `author` (the byline, up to 160 characters) and
+  `language` (a tag such as `en` or `pt-BR`) are needed. `credits` (up to 2,000 characters), `license` (250), `process`, how it was made
+  (4,000), and `accessibility` (up to 12 features of 60 characters) are optional. A story also has `minutes`, from 1 to 1,440, and `narrated`.
 - `mobileFriendly`: the publisher says the game works on a phone.
 - `suitability`: `general` (the default) or `mature`, and `contentNotes`: what to know before opening it, plain text up to
-  500 characters. Send the two together. A mature title needs notes. A poem, picture or track has its notes in its
-  edition and takes neither.
+  500 characters. Send the two together. A mature title needs notes. A poem, graphic or track is always `general`, and can
+  have notes.
 - `supportUrl`: the publisher's own page for tips or a shop, a full `https` address of up to 500 characters with a public
   host name and no port, name or password. Empty takes it away. Any kind of title takes it. It is stored in its normal form,
   with the host name in ASCII.

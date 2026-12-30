@@ -117,11 +117,17 @@ export type PublicationKind = 'game' | 'story' | 'poem' | 'image' | 'track';
 /** Who a title is for, as its publisher says. */
 export type Suitability = 'general' | 'mature';
 
-export interface StoryMetadata {
+/** Who made a story, poem, graphic or track, and how. A game has none. */
+export interface WorkMetadata {
   author: string;
   language: string;
-  minutes: number;
   credits: string;
-  narrated: boolean;
+  license: string;
+  /** How it was made. */
+  process: string;
   accessibility: string[];
+  /** How long a story takes to read. 0 for the other kinds. */
+  minutes: number;
+  /** A story that is read aloud. */
+  narrated: boolean;
 }

@@ -139,7 +139,7 @@
               <div class="feature-words">
                 <p class="feature-kind">{{ featured(card) }}</p>
                 <h2 class="heavy" [appTitleName]="card.title">
-                  <a [routerLink]="[card.story ? '/stories' : '/games', card.id]">{{
+                  <a [routerLink]="[card.kind === 'story' ? '/stories' : '/games', card.id]">{{
                     card.title
                   }}</a>
                 </h2>
@@ -147,7 +147,7 @@
                 <div class="feature-go">
                   @if (priceLine(card.purchase); as price) {
                     <span class="title-go">{{ price }}</span>
-                  } @else if (card.story) {
+                  } @else if (card.kind === 'story') {
                     <a class="title-go" [routerLink]="['/stories', card.id, 'read']">
                       <ng-container i18n>Read</ng-container>
                       <span class="sr-only">{{ card.title }}</span>
@@ -172,7 +172,9 @@
         <app-shelf name="Continue" i18n-name>
           @for (card of continuing(); track card.id) {
             <app-title-tile
-              [link]="card.story ? ['/stories', card.id, 'read'] : ['/games', card.id, 'play']"
+              [link]="
+                card.kind === 'story' ? ['/stories', card.id, 'read'] : ['/games', card.id, 'play']
+              "
               [name]="card.title"
               [line]="verb(card)"
             >

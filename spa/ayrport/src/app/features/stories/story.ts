@@ -2,20 +2,21 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { inlineErrors } from '@jagveerllc/platform/http';
-import type { StoryMetadata } from '@/api/types';
+import type { WorkMetadata } from '@/api/types';
 import { AUTOSAVE, AutosaveStore } from '@/core/autosave-store';
 import type { GameCard } from '../games/game-card';
 import type { SavedSlot } from '../saves/player-data-api';
 import { language } from '@jagveerllc/platform/i18n';
 
-export type StoryCard = GameCard & { kind: 'story'; story: StoryMetadata };
+export type StoryCard = GameCard & { kind: 'story'; work: WorkMetadata };
 
 export function isStory(card: GameCard): card is StoryCard {
-  return card.kind === 'story' && !!card.story;
+  return card.kind === 'story' && !!card.work;
 }
 
 /** What someone does with it: read a story, play a game. */
-export const verbFor = ({ story }: GameCard): string => (story ? $localize`Read` : $localize`Play`);
+export const verbFor = ({ kind }: GameCard): string =>
+  kind === 'story' ? $localize`Read` : $localize`Play`;
 
 export function languageName(code: string): string {
   try {

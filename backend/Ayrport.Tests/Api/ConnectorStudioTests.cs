@@ -220,10 +220,10 @@ public sealed class ConnectorStudioTests : ConnectorWorkshop
 
         var edited = await Call("ayrport_edit_title", new
         {
-            titleId, stateToken = await TokenAsync(titleId), color = "#FFB224", supportUrl = "https://tips.example.com/ada", story = new { credits = "To the sea", minutes = 4 }
+            titleId, stateToken = await TokenAsync(titleId), color = "#FFB224", supportUrl = "https://tips.example.com/ada", details = new { credits = "To the sea", minutes = 4 }
         });
         Assert.Equal(("#ffb224", "https://tips.example.com/ada", "Ada", "To the sea", 4), (edited.GetProperty("color").GetString(), edited.GetProperty("supportUrl").GetString(),
-            edited.GetProperty("story").GetProperty("author").GetString(), edited.GetProperty("story").GetProperty("credits").GetString(), edited.GetProperty("story").GetProperty("minutes").GetInt32()));
+            edited.GetProperty("work").GetProperty("author").GetString(), edited.GetProperty("work").GetProperty("credits").GetString(), edited.GetProperty("work").GetProperty("minutes").GetInt32()));
         await RefusalAsync(mcp, "ayrport_edit_title", new { titleId, stateToken = await TokenAsync(titleId), supportUrl = "http://tips.example.com" });
         var cleared = await Call("ayrport_edit_title", new { titleId, stateToken = await TokenAsync(titleId), color = "", description = "Rain" });
         Assert.Equal(("", "https://tips.example.com/ada"), (cleared.GetProperty("color").GetString(), cleared.GetProperty("supportUrl").GetString()));
@@ -236,8 +236,12 @@ public sealed class ConnectorStudioTests : ConnectorWorkshop
         var titleId = (await Call("ayrport_save_poem", new { title = "Mar", text = "O mar", excerpt = "mar", details })).GetProperty("titleId").GetGuid();
         await Call("ayrport_save_poem", new { titleId, text = "O mar\nvolta" });
         var poem = (await Call("ayrport_read_version", new { titleId })).GetProperty("edition");
-        Assert.Equal(("O mar\nvolta", "Ada", "pt-BR", "With an assistant"), (poem.GetProperty("text").GetString(), poem.GetProperty("details").GetProperty("author").GetString(),
-            poem.GetProperty("details").GetProperty("language").GetString(), poem.GetProperty("details").GetProperty("process").GetString()));
+        Assert.Equal("O mar\nvolta", poem.GetProperty("text").GetString());
+        // The byline and the notes belong to the title, so they are changed without a new version.
+        var edited = (await Call("ayrport_edit_title", new { titleId, stateToken = await TokenAsync(titleId), details = new { author = "Ada L." }, contentNotes = "Storms" }));
+        Assert.Equal(("Ada L.", "pt-BR", "With an assistant", "Storms"), (edited.GetProperty("work").GetProperty("author").GetString(),
+            edited.GetProperty("work").GetProperty("language").GetString(), edited.GetProperty("work").GetProperty("process").GetString(), edited.GetProperty("contentNotes").GetString()));
+        await RefusalAsync(mcp, "ayrport_edit_title", new { titleId, stateToken = await TokenAsync(titleId), suitability = "mature", contentNotes = "Storms" });
 
         var graphic = (await ReadyAsync(await Call("ayrport_save_graphic", new
         {
@@ -262,7 +266,7 @@ public sealed class ConnectorStudioTests : ConnectorWorkshop
         }));
         var last = (await Call("ayrport_read_version", new { titleId = graphic, releaseId = mixed.GetProperty("releaseId").GetGuid() })).GetProperty("edition");
         Assert.Equal(["Dawn", "Many stars"], Texts(last.GetProperty("pictures").EnumerateArray()));
-        Assert.Equal(("North", "Ada"), (last.GetProperty("pictures")[1].GetProperty("caption").GetString(), last.GetProperty("details").GetProperty("author").GetString()));
+        Assert.Equal("North", last.GetProperty("pictures")[1].GetProperty("caption").GetString());
         var middle = (await Call("ayrport_read_version", new { titleId = graphic, releaseId = reordered.GetProperty("uploadId").GetGuid() })).GetProperty("edition");
         Assert.Equal(["Dunes", "Many stars"], Texts(middle.GetProperty("pictures").EnumerateArray()));
         Assert.Equal(3, await CountAsync(db => db.GameMedia.Where(m => m.DeletedAt == null)));

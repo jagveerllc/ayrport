@@ -25,7 +25,9 @@ const sample: StoryCard = {
   kind: 'story',
   title: 'A Star',
   description: 'Follows a comet.',
-  story: {
+  work: {
+    license: '',
+    process: '',
     language: 'en',
     minutes: 4,
     author: 'J. Star',

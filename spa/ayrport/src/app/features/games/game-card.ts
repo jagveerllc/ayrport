@@ -1,5 +1,5 @@
 import { type ProfileSummary, profileName } from '@jagveerllc/platform/profiles';
-import type { PublicationKind, StoryMetadata, Suitability } from '@/api/types';
+import type { PublicationKind, WorkMetadata, Suitability } from '@/api/types';
 import type { TitleLabels } from '@/core/labels';
 import type { Purchase } from '@/shared/titles/buy';
 import type { GameMedia } from './game-media';
@@ -44,7 +44,7 @@ export function chosenOf<T extends { key: string }>(
  */
 export interface GameCard {
   kind: PublicationKind;
-  story?: StoryMetadata | null;
+  work?: WorkMetadata | null;
   suitability?: Suitability;
   /** What to know before opening it, as its publisher wrote it. */
   contentNotes?: string;

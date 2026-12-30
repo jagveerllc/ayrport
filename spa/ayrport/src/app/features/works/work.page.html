@@ -3,7 +3,7 @@
     <div class="title-words">
       <div class="title-kind">
         <app-kind-line [of]="w.kind" [labels]="w.labels" />
-        <app-made-by class="title-maker" [author]="w.edition.author" [maker]="w.maker" />
+        <app-made-by class="title-maker" [author]="w.work.author" [maker]="w.maker" />
       </div>
       <div>
         <div class="flex items-end justify-between gap-3">
@@ -170,7 +170,7 @@
         class="poem"
         [class.lines]="!wrap()"
         [style.--size]="size()"
-        [attr.lang]="w.edition.language"
+        [attr.lang]="w.work.language"
         [attr.dir]="w.edition.direction"
         tabindex="0"
       >
@@ -228,16 +228,16 @@
       >
         {{ w.description }}
       </p>
-      <app-made-by class="made-by" [author]="w.edition.author" [maker]="w.maker" />
+      <app-made-by class="made-by" [author]="w.work.author" [maker]="w.maker" />
       @if (w.images[index()]?.caption; as caption) {
         @if (w.kind === 'image') {
           <p class="mt-4 text-fg-2" dir="auto" aria-live="polite">{{ caption }}</p>
         }
       }
-      @if (w.edition.contentNotes) {
+      @if (w.contentNotes) {
         <p class="mt-5">
           <strong i18n>Content notes</strong><br />
-          {{ w.edition.contentNotes }}
+          {{ w.contentNotes }}
         </p>
       }
       @if (w.purchase && (w.fileCount ?? 0) > 1) {
@@ -288,21 +288,21 @@
           >Add to collection</a
         >
       }
-      @if (w.edition.credits || w.edition.process || w.edition.license) {
+      @if (w.work.credits || w.work.process || w.work.license) {
         <h2 class="section-title mt-10 mb-4" i18n>Credits and process</h2>
       }
-      @for (info of [w.edition.credits, w.edition.process, w.edition.license]; track $index) {
+      @for (info of [w.work.credits, w.work.process, w.work.license]; track $index) {
         @if (info) {
           <p class="mt-3 whitespace-pre-wrap text-fg-2" dir="auto">{{ info }}</p>
         }
       }
-      @if (w.edition.accessibility.length) {
-        <p class="mt-3 text-fg-3">{{ w.edition.accessibility.join(', ') }}</p>
+      @if (w.work.accessibility.length) {
+        <p class="mt-3 text-fg-3">{{ w.work.accessibility.join(', ') }}</p>
       }
       <app-label-links class="mt-6 block" [kind]="w.kind" [labels]="w.labels ?? null" />
-      @if (w.edition.tags.length) {
+      @if (w.tags.length) {
         <ul class="mt-2 flex flex-wrap gap-2" aria-label="Tags" i18n-aria-label>
-          @for (tag of w.edition.tags; track tag) {
+          @for (tag of w.tags; track tag) {
             <li>
               <a class="chip min-h-9 px-4 text-sm" routerLink="/works" [queryParams]="{ q: tag }">{{
                 tag
@@ -322,13 +322,9 @@
         </app-shelf>
       }
       @if (!preview()) {
-        <app-report-button
-          class="mt-12 block"
-          heading="Report this work"
-          i18n-heading
-          kind="title"
-          [itemId]="w.id"
-        />
+        <div class="mt-12">
+          <app-report-button heading="Report this work" i18n-heading kind="title" [itemId]="w.id" />
+        </div>
       }
     </div>
   </div>

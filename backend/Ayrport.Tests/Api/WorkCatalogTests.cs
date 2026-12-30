@@ -38,8 +38,12 @@ public sealed class WorkCatalogTests
         people.Accounts.Publish(workspace);
         var hidden = await PlayableGames.SeedAsync(db, workspace, GameAudience.Private, title: "Secret");
         var game = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "Waves");
-        var input = new EditionInput { Author = "A", Language = "en", Tags = ["shore"], Text = "The sea\n   turns.", Excerpt = "The sea" };
+        var input = new EditionInput { Text = "The sea\n   turns.", Excerpt = "The sea" };
         var id = await PlayableGames.PoemAsync(db, workspace, GameAudience.Public, "Tides", input, "form:free-verse", "theme:nature");
+        var tides = await db.Games.SingleAsync(g => g.Id == id);
+        tides.Tags = ["shore"];
+        tides.GoLive();
+        await db.SaveChangesAsync();
         var cards = (await guest.GetFromJsonAsync<JsonElement>("/api/works")).GetProperty("items");
         Assert.Equal([id, game], cards.EnumerateArray().Select(c => c.GetProperty("id").GetGuid()).ToArray());
         Assert.DoesNotContain("turns", cards.GetRawText());
@@ -111,10 +115,10 @@ public sealed class WorkCatalogTests
         people.Accounts.Publish(team);
         people.Accounts.Publish(other);
         await using var db = people.Db();
-        var text = new EditionInput { Author = "A", Language = "en", Text = "The sea", Excerpt = "The sea" };
+        var text = new EditionInput { Text = "The sea", Excerpt = "The sea" };
         var game = await PlayableGames.SeedAsync(db, team, GameAudience.Team, title: "Waves");
         var story = await PlayableGames.SeedAsync(db, team, GameAudience.Team, title: "Winter",
-            story: new StoryMetadata { Author = "B", Language = "en", Minutes = 4 }, rating: new("mature", "Bereavement"));
+            story: new WorkMetadata { Author = "B", Language = "en", Minutes = 4 }, rating: new("mature", "Bereavement"));
         var poem = await PlayableGames.PoemAsync(db, team, GameAudience.Team, "Tides", text);
         var open = await PlayableGames.PoemAsync(db, team, GameAudience.Public, "Dawn", text);
         await PlayableGames.SeedAsync(db, team, GameAudience.Private, title: "Draft");

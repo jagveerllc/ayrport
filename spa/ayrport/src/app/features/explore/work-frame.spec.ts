@@ -39,6 +39,9 @@ const work = (kind: WorkCard['kind'], edition: object, more: object = {}) =>
     id: 'w',
     kind,
     images: [],
+    work: { author: 'Mia', language: 'en', accessibility: [] },
+    tags: [],
+    contentNotes: '',
     ...more,
     edition: { coverIndex: 0, ...edition },
   }) as unknown as Work;

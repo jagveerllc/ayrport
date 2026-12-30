@@ -15,7 +15,7 @@ test('a game labelled in the Studio is found by its labels, and an unknown label
   await labels.getByLabel('Genre').selectOption('Puzzle');
   await labels.getByLabel('Style').selectOption('2D');
   await labels.getByLabel('Multiplayer').check();
-  await studio.page.getByRole('button', { name: 'Save details' }).click();
+  await studio.page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect.poll(async () => (await publisher.game(game.workspaceId, game.id)).labels)
     .toEqual({ genre: 'puzzle', style: '2d', multiplayer: true });
   await studio.context.close();

@@ -120,7 +120,7 @@ public sealed class ListWorksQueryValidator : AbstractValidator<ListWorksQuery>
         RuleFor(x => x.Sort).Must(WorkSorts.IsSort).WithMessage("Sort by new, undiscovered, popular or surprise.");
         RuleFor(x => x.Query).MaximumLength(CatalogSearch.MaxLength);
         RuleFor(x => x.Maker).MaximumLength(64);
-        RuleFor(x => x.Language).Must(language => language is null || StoryMetadata.KnownLanguage(language))
+        RuleFor(x => x.Language).Must(language => language is null || WorkMetadata.KnownLanguage(language))
             .WithMessage("Use a language tag such as en or pt-BR.");
         RuleFor(x => x.Labels).Custom((labels, context) =>
         {

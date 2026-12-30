@@ -44,12 +44,12 @@ public sealed class GameRepository(AyrportDbContext db, ProfileDirectory people,
             .Where(g => g.IsPublished && g.HiddenAt == null && g.RetiredAt == null && g.Audience == GameAudience.Public);
         if (search?.Story is { } story)
         {
-            games = games.Where(g => g.Kind == PublicationKinds.Story && g.LiveStory != null);
+            games = games.Where(g => g.Kind == PublicationKinds.Story && g.LiveWork != null);
             if (story.Language is { } language)
-                games = games.Where(g => EF.Functions.ILike(g.LiveStory!.Language, language));
-            if (story.MinMinutes is { } min) games = games.Where(g => g.LiveStory!.Minutes >= min);
-            if (story.MaxMinutes is { } max) games = games.Where(g => g.LiveStory!.Minutes <= max);
-            if (story.Narrated is { } narrated) games = games.Where(g => g.LiveStory!.Narrated == narrated);
+                games = games.Where(g => EF.Functions.ILike(g.LiveWork!.Language, language));
+            if (story.MinMinutes is { } min) games = games.Where(g => g.LiveWork!.Minutes >= min);
+            if (story.MaxMinutes is { } max) games = games.Where(g => g.LiveWork!.Minutes <= max);
+            if (story.Narrated is { } narrated) games = games.Where(g => g.LiveWork!.Narrated == narrated);
         }
         else
             games = games.Where(g => g.Kind == PublicationKinds.Game);
@@ -143,7 +143,7 @@ public sealed class GameRepository(AyrportDbContext db, ProfileDirectory people,
             r.Id == g.ActiveReleaseId && r.GameId == g.Id && r.IsValidated),
         g.LiveControls, g.LiveInputDevices, g.LiveMobileFriendly, g.DisplayMode,
         db.GameReleases.Where(r => r.Id == g.ActiveReleaseId && r.GameId == g.Id)
-            .Select(r => (DateTimeOffset?)(r.ValidatedAt ?? r.CreatedAt)).FirstOrDefault(), g.Kind, g.LiveStory,
+            .Select(r => (DateTimeOffset?)(r.ValidatedAt ?? r.CreatedAt)).FirstOrDefault(), g.Kind, g.LiveWork,
         g.LiveTags, g.FirstPublishedAt != null,
         new ContentRating(g.LiveSuitability, g.LiveContentNotes), g.LiveSupportUrl, g.LiveColor, g.ActiveReleaseId,
         g.CreatorProduct, g.CreatorSale, g.CreatorTips));
@@ -156,7 +156,7 @@ public sealed class GameRepository(AyrportDbContext db, ProfileDirectory people,
             r.Id == g.ActiveReleaseId && r.GameId == g.Id && r.IsValidated),
         g.Controls, g.InputDevices, g.MobileFriendly, g.DisplayMode,
         db.GameReleases.Where(r => r.Id == g.ActiveReleaseId && r.GameId == g.Id)
-            .Select(r => (DateTimeOffset?)(r.ValidatedAt ?? r.CreatedAt)).FirstOrDefault(), g.Kind, g.Story,
+            .Select(r => (DateTimeOffset?)(r.ValidatedAt ?? r.CreatedAt)).FirstOrDefault(), g.Kind, g.Work,
         g.Tags, g.FirstPublishedAt != null,
         new ContentRating(g.Suitability, g.ContentNotes), g.SupportUrl, g.Color, g.ActiveReleaseId,
         g.CreatorProduct, g.CreatorSale, g.CreatorTips));
@@ -165,7 +165,7 @@ public sealed class GameRepository(AyrportDbContext db, ProfileDirectory people,
         new GameSnapshot(row.Id, row.WorkspaceId, row.Audience, row.IsPublished,
             row.HasValidatedRelease, row.IsHidden, row.WasPublic),
         row.Slug, row.Title, row.Description, catalog.Labels.Keep(row.Kind, row.Labels), row.Controls, row.InputDevices, row.MobileFriendly,
-        row.DisplayMode, row.ReleasedAt, row.Kind, row.Story, row.Tags, row.Rating,
+        row.DisplayMode, row.ReleasedAt, row.Kind, row.Work, row.Tags, row.Rating,
         row.SupportUrl, Color: row.Color)
         {
             Binding = row.Sale || row.Tips ? new(row.Id, row.Version, row.Product, row.Sale, row.Tips, row.Kind, WorkspaceId: row.WorkspaceId) : null
@@ -175,7 +175,7 @@ public sealed class GameRepository(AyrportDbContext db, ProfileDirectory people,
         string Description, string[] Labels, GameAudience Audience, bool IsPublished, DateTimeOffset UpdatedAt,
         bool IsHidden,
         bool HasValidatedRelease, string Controls, string[] InputDevices,
-        bool MobileFriendly, string DisplayMode, DateTimeOffset? ReleasedAt, string Kind, StoryMetadata? Story,
+        bool MobileFriendly, string DisplayMode, DateTimeOffset? ReleasedAt, string Kind, WorkMetadata? Work,
         string[] Tags, bool WasPublic, ContentRating Rating, string SupportUrl, string Color,
         Guid? Version, string? Product, bool Sale, bool Tips);
 }

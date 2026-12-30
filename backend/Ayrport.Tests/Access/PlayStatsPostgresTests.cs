@@ -48,7 +48,7 @@ public sealed class PlayStatsPostgresTests
             // What was read since doesn't push games out of the list.
             for (var i = 0; i < 12; i++)
                 await plays.RecordAsync(Play(await PlayableGames.SeedAsync(db, workspace, GameAudience.Public,
-                    story: new StoryMetadata { Author = "B", Language = "en", Minutes = 4 }), "player-1", now.AddMinutes(1)));
+                    story: new WorkMetadata { Author = "B", Language = "en", Minutes = 4 }), "player-1", now.AddMinutes(1)));
             await db.Games.Where(g => g.Id == hidden)
                 .ExecuteUpdateAsync(set => set.SetProperty(g => g.IsPublished, false));
         }

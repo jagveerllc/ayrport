@@ -5,7 +5,7 @@ import { media } from '@/core/kinds';
 import { Saves } from '@/core/saves';
 import { inlineErrors } from '@jagveerllc/platform/http';
 import type { ProfileSummary } from '@jagveerllc/platform/profiles';
-import type { PublicationKind } from '@/api/types';
+import type { PublicationKind, WorkMetadata } from '@/api/types';
 import type { TitleLabels } from '@/core/labels';
 import type { Purchase } from '@/shared/titles/buy';
 
@@ -44,19 +44,14 @@ export interface Work {
   /** The person or Team that publishes it. Null for a preview by someone who doesn't see them. */
   maker?: ProfileSummary | null;
   releaseId: string;
+  work: WorkMetadata;
+  tags: string[];
+  contentNotes: string;
   edition: {
-    author: string;
-    language: string;
     direction: string;
     text?: string;
     allowDownload: boolean;
     lyrics?: string;
-    license?: string;
-    credits?: string;
-    process?: string;
-    tags: string[];
-    contentNotes?: string;
-    accessibility: string[];
     durationSeconds?: number;
     waveform?: number[];
     clipStartSeconds?: number;

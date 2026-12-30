@@ -11,28 +11,29 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { errorMessage, inlineErrors } from '@jagveerllc/platform/http';
-import { ConfirmDialogComponent, ToastService } from '@jagveerllc/platform/ui';
+import { ConfirmDialogComponent } from '@jagveerllc/platform/ui';
 import { firstValueFrom } from 'rxjs';
 import { Instance } from '@/core/instance';
 import { DISPLAY_MODES, INPUT_DEVICES, chosenOf } from '@/features/games/game-card';
-import { listingBody, listingEdits, listingForm } from './listing-form';
+import { type ListingForm, listingBody, listingEdits, listingForm } from './listing-form';
 import { StudioColorComponent } from './studio-color';
 import { StudioContentLabelComponent } from './studio-content-label';
-import { type StudioGame } from './studio-game';
+import { type StudioGame, studioKind } from './studio-game';
 import { StudioLabelsComponent } from './studio-labels';
 import { StudioPriceComponent, accessText, priceIssue } from './studio-price';
 import { StudioSale } from './studio-sale';
 import {
-  StudioStoryDetailsComponent,
-  metadata,
-  storyEdits,
-  storyError,
-  storyForm,
-} from './studio-story-details';
+  StudioWorkDetailsComponent,
+  type WorkForm,
+  workBody,
+  workEdits,
+  workForm,
+  workIssue,
+} from './studio-work-details';
 
 /**
- * What a game's or story's page says, and who may open it. The title can change while somebody types (a build, a cover, a
- * colleague): the form then keeps what was typed and asks what to do with it.
+ * What a title's page says, what it costs and who may open it. The page saves it. When a colleague changes the same details
+ * while somebody types, the form keeps what was typed and asks what to do with it.
  */
 @Component({
   selector: 'app-studio-details',
@@ -43,39 +44,45 @@ import {
     StudioContentLabelComponent,
     StudioLabelsComponent,
     StudioPriceComponent,
-    StudioStoryDetailsComponent,
+    StudioWorkDetailsComponent,
   ],
   template: `
-    <form class="card" (ngSubmit)="save()" #detailsForm="ngForm">
-      <h2 class="section-title">Details, price and audience</h2>
-      @if (game().isPublished) {
-        <p class="mt-2 text-sm text-fg-2">What you save here is live at once.</p>
-      }
-      <label for="title" class="mt-6 block text-sm font-medium text-fg">Title</label>
-      <input
-        id="title"
-        name="title"
-        [disabled]="saving()"
-        required
-        maxlength="200"
-        [(ngModel)]="form.title"
-        class="mt-2 input"
-      />
-      <label for="description" class="mt-5 block text-sm font-medium text-fg">Description</label>
-      <textarea
-        id="description"
-        name="description"
-        [disabled]="saving()"
-        rows="5"
-        maxlength="2000"
-        [(ngModel)]="form.description"
-        class="mt-2 textarea"
-      ></textarea>
-      <div id="audience" tabindex="-1" class="mt-5 grid scroll-mt-24 gap-5 focus:outline-none">
+    <form id="details-form" class="card grid min-w-0 gap-5" (ngSubmit)="submitted.emit()">
+      <div>
+        <h2 class="section-title">Details, price and audience</h2>
+        @if (game().isPublished) {
+          <p class="mt-2 text-sm text-fg-2">What you save here is live at once.</p>
+        }
+      </div>
+      <div>
+        <label for="title" class="block text-sm font-medium text-fg">Title</label>
+        <input
+          id="title"
+          name="title"
+          [disabled]="saving()"
+          required
+          maxlength="200"
+          [(ngModel)]="form.title"
+          class="mt-2 input"
+        />
+      </div>
+      <div>
+        <label for="description" class="block text-sm font-medium text-fg">Description</label>
+        <textarea
+          id="description"
+          name="description"
+          [disabled]="saving()"
+          rows="5"
+          maxlength="2000"
+          [(ngModel)]="form.description"
+          class="mt-2 textarea"
+        ></textarea>
+      </div>
+      <div id="audience" tabindex="-1" class="grid scroll-mt-24 gap-5 focus:outline-none">
         <app-studio-price
           [item]="game()"
           [disabled]="saving()"
-          [missing]="(form.paid && sale.offer()?.sampleIssue) || ''"
+          [missing]="form.paid ? freePart() : ''"
           [(paid)]="form.paid"
           [(text)]="form.price"
         />
@@ -103,63 +110,26 @@ import {
           </div>
         }
       </div>
-      <label for="tags" class="mt-5 block text-sm font-medium text-fg">Tags</label>
-      <input
-        id="tags"
-        name="tags"
-        [disabled]="saving()"
-        maxlength="340"
-        [(ngModel)]="form.tags"
-        [placeholder]="isStory() ? 'ghosts, small town' : 'falling blocks, relaxing'"
-        class="mt-2 input"
-        aria-describedby="tags-help"
-      />
-      <p id="tags-help" class="mt-1 text-xs text-fg-3">
-        Up to 10, with commas between them. Use words people search for that aren't in the title or
-        description. They appear on the {{ label() }}'s page.
-      </p>
-      <label for="support-url" class="mt-5 block text-sm font-medium text-fg"
-        >Support link (optional)</label
-      >
-      <input
-        id="support-url"
-        name="supportUrl"
-        type="url"
-        [disabled]="saving()"
-        maxlength="500"
-        [(ngModel)]="form.supportUrl"
-        placeholder="https://ko-fi.com/your-name"
-        class="mt-2 input"
-        aria-describedby="support-url-help"
-      />
-      <p id="support-url-help" class="mt-1 text-xs text-fg-3">
-        A shop or another page of yours. The {{ label() }}'s page links to it and names the site.
-      </p>
-      <app-studio-color
-        class="mt-5 block"
-        [base]="base()"
-        [title]="form.title"
-        [kind]="label()"
-        [disabled]="saving() || !canWrite()"
-        [(color)]="form.color"
-      />
+      @if (!isGame()) {
+        <app-studio-work-details
+          [kind]="game().kind"
+          [(fields)]="work"
+          [disabled]="saving() || !canWrite()"
+        />
+      }
       <app-studio-content-label
-        class="mt-5"
-        [story]="isStory()"
+        [kind]="game().kind"
         [disabled]="saving() || !canWrite()"
         [(suitability)]="form.suitability"
         [(notes)]="form.contentNotes"
       />
       <app-studio-labels
-        class="mt-5"
-        [kind]="label()"
+        [kind]="game().kind"
         [disabled]="saving() || !canWrite()"
         [(labels)]="form.labels"
       />
-      @if (isStory()) {
-        <app-studio-story-details [(fields)]="story" [disabled]="saving() || !canWrite()" />
-      } @else {
-        <fieldset class="mt-5" [disabled]="saving()" data-testid="input-devices">
+      @if (isGame()) {
+        <fieldset [disabled]="saving()" data-testid="input-devices">
           <legend class="block text-sm font-medium text-fg">Play with</legend>
           <div class="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3">
             @for (option of inputDevices; track option.key) {
@@ -175,20 +145,7 @@ import {
             }
           </div>
         </fieldset>
-        <label for="controls" class="mt-5 block text-sm font-medium text-fg"
-          >Controls and how to play</label
-        >
-        <textarea
-          id="controls"
-          name="controls"
-          [disabled]="saving()"
-          rows="4"
-          maxlength="1000"
-          [(ngModel)]="form.controls"
-          placeholder="Arrow keys move. Space jumps."
-          class="mt-2 textarea"
-        ></textarea>
-        <label class="mt-5 flex items-center gap-2 text-sm text-fg-2">
+        <label class="flex items-center gap-2 text-sm text-fg-2">
           <input
             type="checkbox"
             class="checkbox"
@@ -198,28 +155,109 @@ import {
           />
           Works on phones (players can find it with the catalog's phone filter)
         </label>
-        <label for="display-mode" class="mt-5 block text-sm font-medium text-fg"
-          >Player shape</label
-        >
-        <select
-          id="display-mode"
-          name="displayMode"
-          [disabled]="saving()"
-          [(ngModel)]="form.displayMode"
-          class="mt-2 select"
-          aria-describedby="display-mode-help"
-        >
-          @for (option of displayModes; track option.key) {
-            <option [value]="option.key">{{ option.label }}</option>
-          }
-        </select>
-        <p id="display-mode-help" class="mt-1 text-xs text-fg-3">
-          Changes take effect immediately. Phones start with the game filling the player. Players
-          can switch back to this frame.
-        </p>
+        <div>
+          <label for="controls" class="block text-sm font-medium text-fg"
+            >Controls and how to play</label
+          >
+          <textarea
+            id="controls"
+            name="controls"
+            [disabled]="saving()"
+            rows="4"
+            maxlength="1000"
+            [(ngModel)]="form.controls"
+            placeholder="Arrow keys move. Space jumps."
+            class="mt-2 textarea"
+          ></textarea>
+        </div>
       }
+      <details class="border-t border-line pt-3" data-testid="more-details">
+        <summary class="cursor-pointer py-2 font-medium text-fg">
+          More details
+          <span class="block text-sm font-normal text-fg-2">{{
+            isGame()
+              ? 'Tags, a link to your page, the color of its page and the shape of the player.'
+              : 'Tags, a link to your page, the color of its page, credits, license and accessibility.'
+          }}</span>
+        </summary>
+        <div class="mt-3 grid min-w-0 gap-5">
+          <div>
+            <label for="tags" class="block text-sm font-medium text-fg">Tags</label>
+            <input
+              id="tags"
+              name="tags"
+              [disabled]="saving()"
+              maxlength="340"
+              [(ngModel)]="form.tags"
+              [placeholder]="isGame() ? 'falling blocks, relaxing' : 'ghosts, small town'"
+              class="mt-2 input"
+              aria-describedby="tags-help"
+            />
+            <p id="tags-help" class="mt-1 text-xs text-fg-3">
+              Up to 10, with commas between them. Use words people search for that aren't in the
+              title or description. They appear on the {{ label() }}'s page.
+            </p>
+          </div>
+          <div>
+            <label for="support-url" class="block text-sm font-medium text-fg">Support link</label>
+            <input
+              id="support-url"
+              name="supportUrl"
+              type="url"
+              [disabled]="saving()"
+              maxlength="500"
+              [(ngModel)]="form.supportUrl"
+              placeholder="https://ko-fi.com/your-name"
+              class="mt-2 input"
+              aria-describedby="support-url-help"
+            />
+            <p id="support-url-help" class="mt-1 text-xs text-fg-3">
+              A shop or another page of yours. The {{ label() }}'s page links to it and names the
+              site.
+            </p>
+          </div>
+          <app-studio-color
+            class="block"
+            [base]="base()"
+            [title]="form.title"
+            [kind]="game().kind"
+            [disabled]="saving() || !canWrite()"
+            [(color)]="form.color"
+          />
+          @if (isGame()) {
+            <div>
+              <label for="display-mode" class="block text-sm font-medium text-fg"
+                >Player shape</label
+              >
+              <select
+                id="display-mode"
+                name="displayMode"
+                [disabled]="saving()"
+                [(ngModel)]="form.displayMode"
+                class="mt-2 select"
+                aria-describedby="display-mode-help"
+              >
+                @for (option of displayModes; track option.key) {
+                  <option [value]="option.key">{{ option.label }}</option>
+                }
+              </select>
+              <p id="display-mode-help" class="mt-1 text-xs text-fg-3">
+                Phones start with the game filling the player. Players can switch back to this
+                frame.
+              </p>
+            </div>
+          } @else {
+            <app-studio-work-details
+              [kind]="game().kind"
+              [more]="true"
+              [(fields)]="work"
+              [disabled]="saving() || !canWrite()"
+            />
+          }
+        </div>
+      </details>
       @if (conflict()) {
-        <div class="notice notice-info mt-5 flex-col" role="alert">
+        <div class="notice notice-info flex-col" role="alert">
           <p>
             <strong>This {{ label() }} changed.</strong> Your edits are still here.
           </p>
@@ -248,38 +286,20 @@ import {
           </div>
         </div>
       } @else if (changesAccess(game())) {
-        <p role="status" class="mt-4 text-sm text-fg-2">{{ accessChange() }}</p>
-      }
-      @if (issue(); as text) {
-        <p class="mt-4 text-sm text-fg-2" data-testid="details-issue">{{ text }}</p>
+        <p role="status" class="text-sm text-fg-2">{{ accessChange() }}</p>
       }
       @if (error()) {
-        <p class="mt-4 text-sm text-danger-fg" role="alert">{{ error() }}</p>
+        <p class="text-sm text-danger-fg" role="alert">{{ error() }}</p>
       }
-      <button
-        type="submit"
-        class="btn btn-primary mt-6"
-        [disabled]="
-          detailsForm.invalid ||
-          incomplete() ||
-          saving() ||
-          publishing() ||
-          conflict() ||
-          !game().stateToken ||
-          !canChange()
-        "
-      >
-        {{ saving() ? 'Saving…' : 'Save details' }}
-      </button>
     </form>
-    @if (confirmAccess()) {
+    @if (asking()) {
       <app-confirm-dialog
         title="Change who can open it?"
         [message]="accessChange()"
         confirmLabel="Save and change it"
         [destructive]="false"
-        (confirmed)="save(true)"
-        (cancelled)="confirmAccess.set(false)"
+        (confirmed)="answer(true)"
+        (cancelled)="answer(false)"
       />
     }
   `,
@@ -287,19 +307,21 @@ import {
 export class StudioDetailsComponent implements OnChanges, OnDestroy {
   private readonly http = inject(HttpClient);
   private readonly instance = inject(Instance);
-  private readonly toast = inject(ToastService);
   readonly base = input.required<string>();
   /** The title as it is now. */
   readonly game = input.required<StudioGame>();
   /** The workspace is a Team, so its members can be the audience. */
   readonly team = input(false);
   readonly canChange = input(false);
-  /** This Ayrport takes changes of a story. */
+  /** This Ayrport takes changes of this kind of title. */
   readonly canWrite = input(true);
-  readonly publishing = input(false);
+  /** What the free part of it still misses before it can be sold. */
+  readonly freePart = input('');
   /** Reads the title again. Null when something newer replaced the answer. */
   readonly reread = input.required<() => Promise<StudioGame | null>>();
   readonly saved = output<StudioGame>();
+  /** Enter was pressed in the form. */
+  readonly submitted = output();
 
   // What the form was filled from. The title that is shown can be newer.
   private readonly formBase = signal<StudioGame | null>(null);
@@ -308,30 +330,35 @@ export class StudioDetailsComponent implements OnChanges, OnDestroy {
   );
   readonly saving = signal(false);
   protected readonly sale = inject(StudioSale);
-  protected readonly confirmAccess = signal(false);
+  /** Waits for an answer: does this save change who can open a live title? */
+  protected readonly asking = signal<((yes: boolean) => void) | null>(null);
   protected readonly error = signal('');
   protected readonly inputDevices = INPUT_DEVICES;
   protected readonly displayModes = DISPLAY_MODES;
-  protected readonly isStory = computed(() => this.game().kind === 'story');
-  protected readonly label = computed(() => (this.isStory() ? 'story' : 'game'));
+  protected readonly isGame = computed(() => this.game().kind === 'game');
+  protected readonly label = computed(() => studioKind(this.game().kind));
   private readonly labelsOf = (game: StudioGame | null) =>
     this.instance.labels(game?.kind ?? 'game');
   protected form = listingForm(null, this.labelsOf(null));
-  protected story = storyForm();
+  protected work = workForm();
   private destroyed = false;
 
   ngOnChanges(): void {
-    const base = this.formBase();
-    if (this.game() === base) return;
-    this.confirmAccess.set(false);
-    if (!base || (!this.changedFrom(base) && !this.saving())) this.accept(this.game());
+    const [base, game] = [this.formBase(), this.game()];
+    if (game === base) return;
+    this.answer(false);
+    if (!base || (!this.changedFrom(base) && !this.saving())) this.accept(game);
+    // A version was saved, or something else that isn't in this form.
+    else if (!this.differs(listingForm(game, this.labelsOf(game)), workForm(game.work), base))
+      this.formBase.set(game);
   }
 
   ngOnDestroy(): void {
     this.destroyed = true;
+    this.answer(false);
   }
 
-  /** Something was typed, or the title changed under it. */
+  /** Something was typed, or somebody else changed the same details. */
   hasEdits(): boolean {
     return this.conflict() || this.changedFrom(this.game());
   }
@@ -341,7 +368,7 @@ export class StudioDetailsComponent implements OnChanges, OnDestroy {
     this.error.set('');
     this.formBase.set(game);
     this.form = listingForm(game, this.labelsOf(game));
-    this.story = storyForm(game.story);
+    this.work = workForm(game.work);
   }
 
   // Carry only fields the editor actually changed. Access always starts from the latest listing.
@@ -349,39 +376,35 @@ export class StudioDetailsComponent implements OnChanges, OnDestroy {
     const base = this.formBase();
     if (!base) return;
     const { audience: _, ...edits } = listingEdits(this.form, base, this.labelsOf(base));
-    const story = storyEdits(this.story, base.story);
+    const work = workEdits(this.work, base.work);
     this.accept(game);
-    if (game.kind === 'story') this.story = { ...this.story, ...story };
+    this.work = { ...this.work, ...work };
     this.form = { ...this.form, ...edits };
   }
 
-  /** Whether the details can't be saved as they are. */
-  protected incomplete(): boolean {
-    const { title, suitability, contentNotes } = this.form;
-    return (
-      !title.trim() ||
-      (suitability === 'mature' && !contentNotes.trim()) ||
-      (this.isStory() && (!this.canWrite() || !!storyError(this.story))) ||
-      !!this.issue()
-    );
-  }
-
-  /** Why the price can't be saved. */
-  protected issue(): string {
-    const { paid, price } = this.form;
-    const issue = priceIssue(paid, price, this.sale);
+  /** Why the form can't be saved, or nothing. */
+  issue(): string {
+    const { title, suitability, contentNotes, paid, price } = this.form;
+    if (this.conflict()) return 'Somebody else changed it. Look at the details first.';
+    if (!title.trim()) return 'Enter a title.';
+    if (suitability === 'mature' && !contentNotes.trim())
+      return 'Describe the mature themes in the content notes.';
+    const issue =
+      (!this.isGame() && workIssue(this.work, this.game().kind)) ||
+      priceIssue(paid, price, this.sale);
     // What is live closes for everyone as soon as it has a price, so the sale has to be possible.
     return issue || !paid || this.game().paid || !this.game().isPublished
       ? issue
-      : this.sale.step()?.blocks || this.sale.offer()?.sampleIssue || '';
+      : this.saleIssue();
   }
 
   /** Why it can't be published as the form has it. */
   publishIssue(): string {
-    if (this.conflict()) return 'Somebody else changed it. Look at the details first.';
-    if (this.issue()) return this.issue();
-    if (this.incomplete()) return 'Complete the details first.';
-    return (this.form.paid && (this.sale.step()?.blocks || this.sale.offer()?.sampleIssue)) || '';
+    return this.issue() || (this.form.paid ? this.saleIssue() : '');
+  }
+
+  private saleIssue(): string {
+    return this.sale.blocks() || this.freePart();
   }
 
   /** What it costs and who can open it, as the form has it. */
@@ -399,6 +422,10 @@ export class StudioDetailsComponent implements OnChanges, OnDestroy {
   protected accessChange(): string {
     return `This changes as soon as you save. ${this.access()}`;
   }
+  protected answer(yes: boolean): void {
+    this.asking()?.(yes);
+    this.asking.set(null);
+  }
 
   protected choose(device: string, checked: boolean): void {
     const devices = this.form.inputDevices.filter((chosen) => chosen !== device);
@@ -408,21 +435,14 @@ export class StudioDetailsComponent implements OnChanges, OnDestroy {
   }
 
   /** Saves the form. Null when it wasn't saved. */
-  async save(confirmed = false): Promise<StudioGame | null> {
+  async save(): Promise<StudioGame | null> {
+    const allowed = () =>
+      this.canChange() && !this.issue() && !this.saving() && (this.isGame() || this.canWrite());
     const base = this.formBase();
-    this.confirmAccess.set(false);
-    if (
-      !this.canChange() ||
-      this.incomplete() ||
-      this.saving() ||
-      this.publishing() ||
-      this.conflict() ||
-      !base?.stateToken
-    )
-      return null;
-    if (this.changesAccess(base) && !confirmed) {
-      this.confirmAccess.set(true);
-      return null;
+    if (!base?.stateToken || !allowed() || this.asking()) return null;
+    if (this.changesAccess(base)) {
+      const agreed = await new Promise<boolean>((answer) => this.asking.set(answer));
+      if (!agreed || !allowed()) return null;
     }
     this.saving.set(true);
     this.error.set('');
@@ -432,7 +452,8 @@ export class StudioDetailsComponent implements OnChanges, OnDestroy {
           this.base(),
           {
             stateToken: base.stateToken,
-            ...(this.isStory() ? { kind: 'story', story: metadata(this.story) } : {}),
+            kind: base.kind,
+            ...(!this.isGame() && { work: workBody(this.work) }),
             ...listingBody(this.form, base),
           },
           inlineErrors()
@@ -441,7 +462,6 @@ export class StudioDetailsComponent implements OnChanges, OnDestroy {
       if (this.destroyed) return null;
       this.accept(game);
       this.saved.emit(game);
-      this.toast.success(this.isStory() ? 'Story details saved.' : 'Game details saved.');
       return game;
     } catch (error) {
       if (
@@ -472,9 +492,12 @@ export class StudioDetailsComponent implements OnChanges, OnDestroy {
   }
 
   private changedFrom(game: StudioGame): boolean {
+    return this.differs(this.form, this.work, game);
+  }
+  private differs(form: ListingForm, work: WorkForm, game: StudioGame): boolean {
     return (
-      Object.keys(listingEdits(this.form, game, this.labelsOf(game))).length > 0 ||
-      (game.kind === 'story' && Object.keys(storyEdits(this.story, game.story)).length > 0)
+      Object.keys(listingEdits(form, game, this.labelsOf(game))).length > 0 ||
+      Object.keys(workEdits(work, game.work)).length > 0
     );
   }
 }

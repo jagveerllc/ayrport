@@ -8,8 +8,8 @@ namespace Ayrport.Infrastructure.Database;
 public sealed class GameRecord : IEditableGame
 {
     public string Kind { get; init; } = PublicationKinds.Game;
-    public StoryMetadata? Story { get; set; }
-    public StoryMetadata? LiveStory { get; set; }
+    public WorkMetadata? Work { get; set; }
+    public WorkMetadata? LiveWork { get; set; }
     public string Suitability { get; set; } = ContentRating.General;
     public string ContentNotes { get; set; } = "";
     public string LiveSuitability { get; set; } = ContentRating.General;
@@ -90,12 +90,12 @@ public sealed class GameRecord : IEditableGame
     /// <summary>The achievements players get (<c>IGameLiveDetails</c>): copied from the edited ones when they go live.</summary>
     public string? LiveAchievementsJson { get; set; }
 
-    /// <summary>Shows players its current details; <paramref name="edition"/> is a native work's active one.</summary>
-    public void GoLive(NativeEdition? edition = null)
+    /// <summary>Shows players its current details.</summary>
+    public void GoLive()
     {
         LiveMetadataRevision = MetadataRevision;
         LiveTitle = Title;
-        LiveStory = Story;
+        LiveWork = Work;
         LiveSuitability = Suitability;
         LiveContentNotes = ContentNotes;
         LiveSupportUrl = SupportUrl;
@@ -107,7 +107,7 @@ public sealed class GameRecord : IEditableGame
         LiveTags = Tags;
         LiveMobileFriendly = MobileFriendly;
         LiveAchievementsJson = AchievementsJson;
-        LiveNames = CatalogNames.Of(this, edition);
+        LiveNames = CatalogNames.Of(this);
     }
 
     /// <summary>

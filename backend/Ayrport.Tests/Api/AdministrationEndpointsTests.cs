@@ -159,7 +159,7 @@ public sealed partial class AdministrationEndpointsTests
         people.Accounts.Publish(workspace);
         var title = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "Snow day");
         var story = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "Spring",
-            story: new StoryMetadata { Author = "Ada", Language = "en", Minutes = 5 });
+            story: new WorkMetadata { Author = "Ada", Language = "en", Minutes = 5 });
         await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "No picture");
         var mature = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public,
             rating: new(ContentRating.Mature, "Injury"));
