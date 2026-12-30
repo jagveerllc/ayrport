@@ -12,16 +12,21 @@ The inspector lets you check selected text without changing it. You can still up
 Studio supplies a fresh UUID in `Idempotency-Key` when creating a title. Retrying the same request
 as the same person in that workspace returns the existing title without resetting the draft, even at
 the title limit. A different request with that key returns 409. A signed-in editor can include an
-`initialDraft` object with that key for a text-only story or poem. Storage and title limits are checked
-together. A failed creation leaves neither the title nor a working draft. A separate external assistant
-save creates a version and cannot replace the shared working draft.
+`initialDraft` object with that key for a text-only story or poem. With projects enabled, a game can
+start with a buildable `game/project.v1` object for `lantern-v1` or `ember-v1` without attachments.
+The server checks storage and title limits together. A failed creation leaves neither the title nor a
+working draft. API keys and connected assistants cannot supply `initialDraft`. A separate external
+assistant save creates a version and cannot replace the shared working draft.
 
 ## Design a game
 
-Where the operator has [enabled projects](configuration.md#game-projects), open a game in Studio and
-choose **Design**. The old ZIP upload path remains available. Start with Lantern Run. Try moving
-a pressure plate, drawing a platform route and linking the plate to a gate. Check the route to
-the exit before building. Rooms need a spawn and an exit and must fit the kit’s limits.
+Where the operator has [enabled projects](configuration.md#game-projects), choose **Build in Studio**
+and pick a kit. **Create draft** saves the project immediately, so reopening **Design** after a
+playtest brings back the chosen kit even without edits. You can still upload a ZIP.
+
+In Lantern Run, try moving a pressure plate, drawing a platform route and linking the plate to a
+gate. Check the route to the exit before building. Rooms need a spawn and an exit and must fit the
+kit’s limits.
 
 Choose Ember Pass to make a 3D downhill game. Ride through the gates and brake to line up
 the next turn. Edit the path, place checkpoints, and adjust grip, steering and the camera.

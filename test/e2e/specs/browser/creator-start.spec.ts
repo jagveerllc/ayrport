@@ -90,23 +90,36 @@ test('a phone creator can preview a starter before spending a slot, edit it and 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
-test('a phone creator can adjust a downhill checkpoint by keyboard and reopen the shared course', async ({ page, context }) => {
+test('a phone creator can reopen an untouched downhill course and then edit it by keyboard', async ({ page, context }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await signedIn(context);
-  const base = '/api/workspaces/team/games/g-1';
+  const games = '/api/workspaces/team/games';
+  const base = games + '/g-1';
   const instance = config();
   const responses: Record<string, unknown> = {
     '/api/config': { ...instance, settings: { ...instance.settings, projectsEnabled: true } },
     '/api/workspaces': [{ id: 'team', name: 'Arcade', slug: 'arcade', role: 'Owner', kind: 'Team', canPublish: true }],
-    [base]: { id: 'g-1', workspaceId: 'team', kind: 'game', title: 'Sunset', activeReleaseId: null },
+    '/api/workspaces/team/usage': { games: 0, publishedGames: 0, retainedBytes: 0, deliveredBytesThisMonth: 0, limits: {} },
+    [games]: { items: [], nextCursor: null, total: 0 },
+    [base]: { id: 'g-1', workspaceId: 'team', kind: 'game', title: 'Ember Pass', activeReleaseId: null },
     [base + '/draft/suggestions']: { enabled: false },
   };
   let draft: unknown = null;
+  let edits = 0;
   await context.route('**/api/**', route => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
+    if (request.method() === 'POST' && path === games) {
+      expect(request.headers()['idempotency-key']).toBeTruthy();
+      const { initialDraft } = request.postDataJSON();
+      expect(initialDraft.kit).toBe('ember-v1');
+      draft = { content: initialDraft, revision: 'starter', releaseId: null, files: [], releaseRevision: '0' };
+      return route.fulfill({ status: 201, json: responses[base] });
+    }
     if (path === base + '/draft') {
       if (request.method() === 'PUT') {
+        edits++;
+        expect(request.postDataJSON().revision).toBe('starter');
         expect(request.postDataJSON().content.kit).toBe('ember-v1');
         draft = { ...request.postDataJSON(), revision: 'saved', releaseId: null };
       }
@@ -115,9 +128,16 @@ test('a phone creator can adjust a downhill checkpoint by keyboard and reopen th
     expect(request.method()).toBe('GET');
     return route.fulfill({ json: responses[path] ?? [] });
   });
-  await page.goto('/w/arcade/games/g-1/design?kit=ember-v1');
+  await page.goto('/w/arcade');
+  await page.getByRole('button', { name: 'Build in Studio' }).click();
+  await page.getByRole('button', { name: /Ember Pass/ }).click();
+  await page.getByRole('button', { name: 'Create draft' }).click();
+  await expect(page).toHaveURL(/\/games\/g-1\/design$/);
   const checkpoint = page.getByRole('button', { name: /flag-1/ });
   await expect(checkpoint).toHaveAccessibleName(/110 m/);
+  await page.reload();
+  await expect(checkpoint).toHaveAccessibleName(/110 m/);
+  expect(edits).toBe(0);
   const saved = page.waitForResponse(r => r.url().endsWith('/draft') && r.request().method() === 'PUT');
   await checkpoint.press('Shift+ArrowDown');
   await expect(checkpoint).toBeFocused();

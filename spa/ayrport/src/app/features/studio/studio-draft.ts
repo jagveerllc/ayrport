@@ -178,16 +178,19 @@ export class StudioDraftComponent implements OnDestroy {
     if (!this.ready || this.auth.userId() !== this.author) return;
     const workspace = this.workspace();
     const title = this.title.trim();
-    const initialDraft = this.example
-      ? starterDraft(this.example, title)
-      : this.imported()
-        ? poemDraft(this.imported())
-        : undefined;
-    const body = { title, kind: this.kind, ...(initialDraft && { initialDraft }) };
-    const fingerprint = JSON.stringify(body);
+    const design = this.kind === 'game' && this.mode === 'design';
     this.saving.set(true);
     this.error.set('');
     try {
+      let initialDraft;
+      if (design) {
+        const { starter } = await import('../game-designer/project');
+        if (this.destroyed || this.auth.userId() !== this.author) return;
+        initialDraft = starter(this.downhill ? 'ember-v1' : 'lantern-v1');
+      } else if (this.example) initialDraft = starterDraft(this.example, title);
+      else if (this.imported()) initialDraft = poemDraft(this.imported());
+      const body = { title, kind: this.kind, ...(initialDraft && { initialDraft }) };
+      const fingerprint = JSON.stringify(body);
       if (this.attempt?.body !== fingerprint)
         this.attempt = { body: fingerprint, key: crypto.randomUUID() };
       const item = await firstValueFrom(
@@ -201,7 +204,7 @@ export class StudioDraftComponent implements OnDestroy {
       this.created = true;
       const path = studioPath(workspace.slug, item);
       if (this.kind === 'story' && (this.example || this.mode === 'idea')) path.push('write');
-      if (this.kind === 'game' && this.mode === 'design') path.push('design');
+      if (design) path.push('design');
       if (this.zip || this.mode === 'idea') {
         const info = new StudioStart(
           this.author,
@@ -210,8 +213,6 @@ export class StudioDraftComponent implements OnDestroy {
           this.zip
         );
         await this.router.navigate(path, { info, ...(this.zip && { fragment: 'upload' }) });
-      } else if (this.kind === 'game' && this.mode === 'design' && this.downhill) {
-        await this.router.navigate(path, { queryParams: { kit: 'ember-v1' } });
       } else {
         await this.router.navigate(path);
       }
