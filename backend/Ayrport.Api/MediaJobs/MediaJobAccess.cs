@@ -1,13 +1,17 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using Ayrport.Api.Startup;
+using Ayrport.Api.Storage;
 using Ayrport.Application.Access;
 using Ayrport.Application.Works;
 using Ayrport.Domain.Access;
 using Ayrport.Infrastructure.Database;
+using Jagveer.Platform.Contracts;
+using Jagveer.Platform.Runtime;
 using Jagveer.Platform.Runtime.Accounts;
 using Jagveer.Platform.Runtime.Profiles;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace Ayrport.Api.MediaJobs;
 
@@ -65,6 +69,9 @@ internal sealed class MediaJobAccess(AyrportDbContext db, DraftAccess drafts, ID
             await drafts.OpenAsync(workspace, gameId, actor, ct) is not { } game) return null;
         if (!options.Configured || !options.Workspaces.Contains(workspace) || !founding.Allows(actor, workspace) ||
             game.IsHidden || game.Rating.Suitability != "general" ||
+            // Text-only titles can still be publishable when media processing is disabled.
+            !services.GetRequiredService<InstanceConfiguration>().Enabled("processing") ||
+            !services.GetRequiredService<IOptions<ProcessingOptions>>().Value.PublishingAvailable ||
             !WebSettings.Read(services).Catalog.Publishable.Contains(game.Kind) ||
             await db.Set<Profile>().AnyAsync(p => p.Id == workspace && p.Hidden, ct)) return MediaOffer.Off;
         return new(true, options.Model, options.Disclosure, options.Notice, options.MaxCostMicros);
