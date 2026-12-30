@@ -12,6 +12,8 @@ public sealed class AyrportDbContext(DbContextOptions<AyrportDbContext> options)
     public DbSet<GameletCompletionRecord> GameletCompletions => Set<GameletCompletionRecord>();
     public DbSet<SeenCardRecord> SeenCards => Set<SeenCardRecord>();
     public DbSet<GameRecord> Games => Set<GameRecord>();
+    public DbSet<RemixGrant> RemixGrants => Set<RemixGrant>();
+    public DbSet<RemixCopy> RemixCopies => Set<RemixCopy>();
     public DbSet<FeatureReceipt> FeatureReceipts => Set<FeatureReceipt>();
     public DbSet<GameReleaseRecord> GameReleases => Set<GameReleaseRecord>();
     public DbSet<ReleaseFileRecord> ReleaseFiles => Set<ReleaseFileRecord>();
@@ -90,6 +92,7 @@ public sealed class AyrportDbContext(DbContextOptions<AyrportDbContext> options)
         GameletLaunchModel.Configure(model);
         DiscussionModel.Configure(model);
         GameModel.Configure(model, Database.IsRelational());
+        RemixGrant.Configure(model);
         ReleaseModel.Configure(model);
         WorkspaceAsset.Configure(model);
         DeliveryModel.Configure(model);
