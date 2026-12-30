@@ -264,7 +264,7 @@ API keys and assistant connections cannot access drafts or source snapshots.
 
 | Route | Answer |
 |---|---|
-| `GET /api/workspaces/{id}/games/{gameId}/draft` | `{content, releaseId, revision, updatedAt, releaseRevision}`, or 204 without a draft. `releaseId` is the version it started from |
+| `GET /api/workspaces/{id}/games/{gameId}/draft` | `{content, releaseId, revision, updatedAt, releaseRevision, files}`, or 204 without a draft. `releaseId` is the version it started from |
 | `PUT .../draft` | Keeps `{content, releaseId, revision, files}` and answers `{revision, updatedAt}`. `content` is a JSON object of the editor's, up to 2 MiB. `revision` is the last one the editor read or saved, or null for the first: another one is 409 `draft-conflict` |
 | `DELETE .../draft?revision=` | A version has it now, or somebody gave it up |
 | `PUT .../draft/files/{sha256}` | A story or project asset, up to 32 MiB, before its draft names it. It isn't checked: that happens when a version is made of it |
@@ -297,6 +297,10 @@ All paths below are relative to `/api/workspaces/{id}/games/{gameId}`.
   Its `content` is a `game/project.v1` object with `kit` set to `lantern-v1`, simulation 1 and the pinned art digest.
   Unfinished rooms may be saved. Other schemas remain readable and cannot be overwritten by this client.
   The 2 MiB draft may name up to 1,000 distinct title-local files in `files`. Upload each by SHA-256 first.
+  `GET /draft` returns the sorted, distinct hashes attached to the current draft. Preserve them on every edit.
+  For games an omitted list keeps the existing attachments and an explicit `[]` removes them.
+  Reopening a saved version can reuse its hashes directly on the same title. Importing to a different title
+  requires uploading each verified file to that title first.
 - Send the built ZIP to `POST /uploads` with `If-Ayrport-Draft-Revision` and `If-Ayrport-Release-Revision`.
   Include `Ayrport-Project-Mode` to record the compiler profile. The default `full` omits a gamelet,
   `free` includes one and `standalone` identifies a separately packaged challenge. Both revision headers

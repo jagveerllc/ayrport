@@ -11,18 +11,28 @@ public sealed class DraftStore(AyrportDbContext db) : IDraftStore
     /// <summary>A file that is about to be removed isn't taken again, whatever the clocks of two servers say.</summary>
     private static readonly TimeSpan ClockDifference = TimeSpan.FromMinutes(1);
 
+    private sealed record DraftRow(string? Content, Guid? ReleaseId, Guid? Revision, DateTimeOffset? UpdatedAt,
+        long? ReleaseRevision, long Counter, string[] Files);
+
     public async Task<DraftSnapshot?> FindAsync(Guid gameId, CancellationToken ct = default)
     {
-        // One statement, so a release committed during the request can't be paired with an earlier draft.
-        var row = await (from game in db.Games.AsNoTracking()
-                         where game.Id == gameId && game.RetiredAt == null
-                         from draft in db.WorkDrafts.Where(d => d.GameId == game.Id).DefaultIfEmpty()
-                         from counter in db.ReleaseRevisions.Where(r => r.GameId == game.Id).DefaultIfEmpty()
-                         select new { Draft = draft, Counter = (long?)counter.Revision ?? 0 }).SingleOrDefaultAsync(ct);
+        // Keep content, references and counter in a single snapshot. An array avoids sending up to 2 MiB of
+        // draft text once per file. Only the current draft's references have a null expiry.
+        var row = await db.Database.SqlQuery<DraftRow>($"""
+            SELECT d."Content", d."ReleaseId", d."Revision", d."UpdatedAt", d."ReleaseRevision",
+                   COALESCE(r."Revision", 0) AS "Counter",
+                   ARRAY(SELECT DISTINCT f."Sha256"::text FROM "WorkDraftFiles" f
+                         WHERE f."GameId" = d."GameId" AND f."Stored" AND f."ExpiresAt" IS NULL
+                         ORDER BY 1) AS "Files"
+            FROM "Games" g
+            LEFT JOIN "WorkDrafts" d ON d."GameId" = g."Id"
+            LEFT JOIN "ReleaseRevisions" r ON r."GameId" = g."Id"
+            WHERE g."Id" = {gameId} AND g."RetiredAt" IS NULL
+            """).SingleOrDefaultAsync(ct);
         if (row is null) return null;
-        var value = row.Draft is { } d
-            ? new WorkDraft(JsonSerializer.Deserialize<JsonElement>(d.Content), d.ReleaseId, d.Revision, d.UpdatedAt,
-                d.ReleaseRevision?.ToString(CultureInfo.InvariantCulture))
+        var value = row is { Content: { } content, Revision: { } revision, UpdatedAt: { } updated }
+            ? new WorkDraft(JsonSerializer.Deserialize<JsonElement>(content), row.ReleaseId, revision, updated,
+                row.ReleaseRevision?.ToString(CultureInfo.InvariantCulture), row.Files)
             : null;
         return new DraftSnapshot(value, row.Counter);
     }

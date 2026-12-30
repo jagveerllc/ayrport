@@ -33,10 +33,11 @@ public static class WorkDrafts
 /// <summary>
 /// What the editors of a title are writing and no version has yet. A title has one, which they share. The Studio made
 /// <paramref name="Content"/> and reads it again: the server only keeps it. <paramref name="ReleaseId"/> is the version it
-/// started from.
+/// started from. <paramref name="Files"/> lists the hashes this draft retains, excluding unreferenced uploads and
+/// files kept only by older versions.
 /// </summary>
 public sealed record WorkDraft(JsonElement Content, Guid? ReleaseId, Guid Revision, DateTimeOffset UpdatedAt,
-    string? ReleaseRevision);
+    string? ReleaseRevision, string[] Files);
 
 /// <summary>The current counter is independent of the one saved with the draft. Even a title without a draft has one.</summary>
 public sealed record DraftSnapshot(WorkDraft? Draft, long ReleaseRevision);
@@ -187,11 +188,16 @@ public sealed class SaveDraftCommandHandler(DraftAccess access, IDraftStore draf
             return DraftOutcome.NotFound;
         var current = await drafts.StateAsync(request.GameId, cancellationToken);
         if (!current.Matches(request.Revision, request.ReleaseRevision)) return DraftOutcome.Conflict;
+        var files = request.Files;
         if (title.Kind == PublicationKinds.Game)
         {
             if (request.ReleaseRevision is null || !GameProject.Valid(request.Content)) return DraftOutcome.Invalid;
-            if (current.Revision != null && (await drafts.FindAsync(request.GameId, cancellationToken))?.Draft is { } previous &&
-                !GameProject.Valid(previous.Content)) return DraftOutcome.Conflict;
+            if (current.Revision != null && (await drafts.FindAsync(request.GameId, cancellationToken))?.Draft is { } previous)
+            {
+                if (!GameProject.Valid(previous.Content)) return DraftOutcome.Conflict;
+                // An older project editor may omit the field. Only an explicit empty list removes all attachments.
+                files ??= previous.Files;
+            }
         }
         // A workspace that is full can still correct and shorten what it has.
         var growth = bytes - current.Bytes;
@@ -205,7 +211,7 @@ public sealed class SaveDraftCommandHandler(DraftAccess access, IDraftStore draf
         if (request.ReleaseId is { } version && !await drafts.HasVersionAsync(request.GameId, version, cancellationToken))
             return DraftOutcome.FilesMissing;
         var now = clock.GetUtcNow();
-        if (!await drafts.KeepFilesAsync(request.GameId, [.. (request.Files ?? []).Distinct()], now,
+        if (!await drafts.KeepFilesAsync(request.GameId, [.. (files ?? []).Distinct()], now,
                 now + WorkDrafts.FileGrace, cancellationToken)) return DraftOutcome.FilesMissing;
         var draft = new NewDraft(request.GameId, content, bytes, request.ReleaseId, Guid.NewGuid(), now,
             current.ReleaseRevision);
