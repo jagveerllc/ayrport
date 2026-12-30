@@ -156,7 +156,7 @@ export function starter(): EmberProject {
         camera: 'chase',
         assist: false,
         controls: 'buttons',
-        gold: 14,
+        gold: 15,
         clean: true,
         fork: null,
         points: route(
