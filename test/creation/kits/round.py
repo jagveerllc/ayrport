@@ -70,8 +70,14 @@ def smoke(directory):
         page.wait_for_function("events.some(m=>m.event==='audioState')",timeout=5000)
         assert page.evaluate("events.map(m=>m.event)") == ['ready','audioState']
         assert page.evaluate("events[1].payload.state") == 'muted'
-        page.evaluate("send('mute',{muted:false});send('resume');send('pause');send('resume')")
+        page.evaluate("send('mute',{muted:false});send('resume')")
         page.wait_for_function("events.some(m=>m.event==='started')")
+        assert page.evaluate("events.filter(m=>m.event==='audioState').at(-1).payload.state") == 'blocked'
+        # A real game input unlocks sound. Pause clears the input before the recorded run.
+        frame.locator('canvas').press('ArrowRight')
+        page.wait_for_function("events.some(m=>m.event==='audioState' && m.payload.state==='playing')",timeout=5000)
+        page.evaluate("send('pause');send('resume');send('mute',{muted:true})")
+        page.wait_for_function("events.at(-1).payload.state==='muted'",timeout=5000)
         frame.evaluate("""([inputs,finish])=>{
           tick(0);
           const changes=Object.fromEntries(inputs);
@@ -93,7 +99,9 @@ def smoke(directory):
         page.wait_for_function("events.some(m=>m.event==='completed')",timeout=4000)
         messages=page.evaluate('events')
         assert [m['event'] for m in messages].count('started') == 1, messages
-        assert [m['payload']['state'] for m in messages if m['event']=='audioState'] == ['muted','playing'], messages
+        assert [m['payload']['state'] for m in messages if m['event']=='audioState'] == [
+            'muted', 'blocked', 'playing', 'blocked', 'muted'
+        ], messages
         assert [m['payload']['outcome'] for m in messages if m['event']=='completed']==['won'],messages
         page.evaluate("send('dispose')")
         assert not [u for u in requests if 'ayrport.v2.js' in u or '/api/' in u],requests

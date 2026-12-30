@@ -55,9 +55,22 @@
       return;
     const type = 'ayrport.gamelet.v1';
     let started = false;
+    let output = globalThis.AudioContext ? 'blocked' : 'silent';
     const send = (event, payload = {}) => parent.postMessage({ type, nonce, event, payload }, host);
     function reportAudio() {
-      send('audioState', { state: muted ? 'muted' : 'playing' });
+      send('audioState', { state: muted ? 'muted' : output });
+    }
+    function onAudioChange(state) {
+      // Pausing releases the context. The next game input can unlock a fresh one.
+      const next =
+        state === 'running'
+          ? 'playing'
+          : state === 'closed' || state === 'unavailable'
+            ? 'silent'
+            : 'blocked';
+      if (disposed || next === output) return;
+      output = next;
+      if (!muted) reportAudio();
     }
     function finish(result) {
       if (completed || disposed || !started) return;
@@ -95,6 +108,7 @@
         try {
           mount(true, {
             onFinish: finish,
+            onAudioChange,
             onSave: () => {},
             reducedMotion: reducedMotion || !!payload?.reducedMotion,
           });
