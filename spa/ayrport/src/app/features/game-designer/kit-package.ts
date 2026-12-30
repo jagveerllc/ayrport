@@ -1,4 +1,5 @@
 import { zipSync } from 'fflate';
+import { sha256 } from '@/shared/utils/sha256';
 import { challenge, problems, type LanternProject } from './lantern';
 import { filePins, kitPins } from './kit-pins';
 
@@ -14,11 +15,7 @@ async function read(path: string, hash: string): Promise<Uint8Array> {
   const bytes = encoder.encode(
     new TextDecoder('utf-8', { fatal: true }).decode(raw).replace(/\r\n?/g, '\n')
   );
-  const digest = await crypto.subtle.digest('SHA-256', bytes);
-  const actual = Array.from(new Uint8Array(digest), (byte) =>
-    byte.toString(16).padStart(2, '0')
-  ).join('');
-  if (actual !== hash)
+  if ((await sha256(new Blob([bytes]))) !== hash)
     throw new Error('The game kit changed. Reload Studio before building this version.');
   return bytes;
 }

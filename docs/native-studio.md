@@ -27,7 +27,10 @@ the exit before building. Rooms need a spawn and an exit and must fit the kit’
   game host. Nothing is uploaded by practice, and the practice session has no connected saves,
   scores or achievements. Your shared draft can still autosave while you edit.
 - **Export private source** keeps the editable project. It can include unfinished rooms. Store
-  it safely. Importing source lets you edit it again. An external ZIP cannot recover source.
+  it safely. A kit-only project exports as JSON. With attachments, the private ZIP contains
+  the project and its files, checked by SHA-256 on import. Attachments stay out of gameplay.
+  A private ZIP is limited to 256 MiB, 1,000 attached files and 32 MiB per file.
+  Importing source lets you edit it again. An external playable ZIP cannot recover source.
 - **Export playable ZIP** builds a runnable game. Players can inspect its code and all its
   gameplay data, including level names and hints. Keep secrets out. The ZIP omits draft history,
   private discussions, assistant requests, credentials and player records.
