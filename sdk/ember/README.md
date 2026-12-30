@@ -37,10 +37,12 @@ to x − swing and back over one period in simulation ticks. Markers must be at 
 apart and fit between −40 and +40 dm over the whole motion path. The optional fork locks
 the chosen side between its start and end. Keep mandatory gates clear of the fork. A marker
 on a branch must stay entirely on that side. The reach check uses maximum lateral travel
-at braking speed. Playtest tight turns, timing and recovery before release.
+at braking speed. At starts and checkpoint retries the glider needs time to build lateral
+speed from rest. Playtest tight turns, timing and recovery before release.
 
-Grip controls lateral response, acceleration controls recovery after braking, and both
-range from 1 to 10. Assistance centres the glider once lined up within 30 m of a gate.
+Steeper descents add speed. Sharp bends and the approach to a raised branch slow the glider.
+Lower grip makes it drift farther to the outside of a bend while coasting. Grip controls
+lateral response and acceleration controls recovery after braking. Both range from 1 to 10. Assistance centres the glider once lined up within 30 m of a gate.
 Choose a steady or chase camera and one-thumb or button controls for each course.
 
 ## Embedding and replay
