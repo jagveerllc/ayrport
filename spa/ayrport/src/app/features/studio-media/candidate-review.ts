@@ -130,8 +130,10 @@ export abstract class CandidateReview implements OnChanges, OnDestroy {
       await this.refresh();
       return;
     }
-    const accepted =
-      job.state === 'accepted' ? job : await this.client.decide(this.base(), job, 'accept');
+    const base = this.base();
+    const scope = this.scope();
+    const accepted = job.state === 'accepted' ? job : await this.client.decide(base, job, 'accept');
+    if (!this.active || base !== this.base() || scope !== this.scope()) return;
     if (
       this.result()?.job !== job ||
       !this.available(job) ||
