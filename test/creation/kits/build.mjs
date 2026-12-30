@@ -1,10 +1,14 @@
 // Node 24. Compile the exact editor code in memory against the deployed assets.
 import { strict as assert } from 'node:assert';
 import { createRequire } from 'node:module';
-import { readFile,writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import './check-pins.mjs';
+
+const outputPath = process.argv[2];
+if (outputPath) await mkdir(dirname(outputPath), { recursive: true });
 
 const spa = new URL('../../../spa/ayrport/',import.meta.url);
 const require = createRequire(new URL('package.json',spa));
@@ -72,8 +76,8 @@ for (const kit of ['lantern','ember']) {
   await assert.rejects(pack(project),/game kit changed/);
   tamper=false;
   console.log(kit,'verified deterministic ZIP, isolated playable demo, closed project shape and pinned runtime',createHash('sha256').update(zip).digest('hex'));
-  if(process.argv[2]) {
-    const output=process.argv[2]+(kit==='ember'?'.ember':'');
+  if (outputPath) {
+    const output = outputPath + (kit === 'ember' ? '.ember' : '');
     await writeFile(output,zip);
     await writeFile(output+'.json',JSON.stringify(project));
     await writeFile(output+'.paid',paid);

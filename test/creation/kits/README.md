@@ -26,8 +26,22 @@ python3 test/creation/kits/practice.py "$out/build.zip"
 The browser replay controls the animation clock for reproducibility. The practice test uses
 the browser clock and the actual API origin checks. Neither test is a frame-rate benchmark.
 
-To check an end-to-end save against the local test stack, set
-`AYRPORT_PROJECT_ZIP="$out/build.zip"` and run the stack suite's
-`creation-project.spec.ts` with projects enabled. It uploads the reproducible
-build once, verifies the private source digest, checks viewer denial and
-redeems a launch for the exact processed version.
+## Check a saved project with the real processor
+
+The [stack runner](../../e2e/README.md) and Cloud Build both enable projects in the test stack
+and build a fresh Lantern ZIP and its source. The test saves the draft, uploads the ZIP, checks
+the release's source and digest, and compares the private preview's HTML and runtime with the
+original bytes. A Viewer must get a 404 for both source and preview.
+
+To run only this scenario with Compose, use `test/e2e/run.sh -- specs/stack/creation-project.spec.ts`.
+
+For an API already running locally with the settings above, use a test instance connected to
+the Accounts stand-in on port 18063 with publishing enabled. Install the test tools once with
+`(cd test/e2e && npm ci)`. This command uses the ZIP and adjacent JSON file from the first
+step above and runs just this scenario without the Compose log check.
+
+```sh
+(cd test/e2e && APP=http://localhost:18061 HTTP_PORT=18061 ACCOUNTS=http://localhost:18063 \
+  AYRPORT_PROJECT_ZIP="$out/build.zip" \
+  npx playwright test --config specs/stack --timeout=180000 creation-project.spec.ts)
+```
