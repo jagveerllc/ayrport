@@ -40,6 +40,34 @@ describe('Catalog discovery', () => {
   afterEach(() => http.verify());
   const request = () => http.expectOne((r) => r.url === '/api/works');
 
+  it('keeps the original creator beside a poem excerpt when bylines are shown or hidden', async () => {
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/poetry', CatalogPage);
+    request().flush({
+      items: [
+        { ...card, excerpt: 'A quiet sea', author: 'New poet', remixCredit: 'Harbor Press' },
+        { ...card, id: 'b' },
+      ],
+      nextCursor: null,
+    });
+    await harness.fixture.whenStable();
+    const element = harness.routeNativeElement!;
+    const [remix, original] = element.querySelectorAll('app-work-card');
+    expect(remix.textContent).toContain('A quiet sea');
+    expect(remix.textContent).toContain('Original creator · Harbor Press');
+    expect(remix.textContent).not.toContain('New poet');
+    expect(original.textContent).not.toContain('Original creator');
+    const toggle = element.querySelector<HTMLButtonElement>('#filters button[aria-pressed]')!;
+    toggle.click();
+    harness.detectChanges();
+    expect(remix.textContent).toContain('New poet');
+    expect(remix.textContent).toContain('Original creator · Harbor Press');
+    toggle.click();
+    harness.detectChanges();
+    expect(remix.textContent).not.toContain('New poet');
+    expect(remix.textContent).toContain('Original creator · Harbor Press');
+  });
+
   it('selects the requested order, carries search filters into pagination and resets the cursor on sort', async () => {
     const harness = await RouterTestingHarness.create();
     const page = await harness.navigateByUrl(
