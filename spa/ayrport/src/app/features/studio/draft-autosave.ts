@@ -14,6 +14,8 @@ export interface Draft {
   releaseId: string | null;
   /** The pictures and sounds that this version doesn't have, by their SHA-256. */
   files?: ReadonlyMap<string, Blob>;
+  /** Attachments already held by this title. Keep their references without moving their bytes. */
+  retained?: ReadonlySet<string>;
 }
 
 export interface StoredDraft {
@@ -22,6 +24,7 @@ export interface StoredDraft {
   revision: string;
   updatedAt: string;
   releaseRevision?: string;
+  files?: string[];
 }
 
 /** Private to the editor. Never send the fingerprint (it contains unpublished text). */
@@ -126,14 +129,11 @@ export class DraftAutosave {
     this.revision = draft?.revision ?? null;
     this.releaseRevision = releaseRevision;
     this.sent.clear();
-    // A story's content also maps each path to its file digest.
-    const files = (draft?.content as { files?: Record<string, string> } | null)?.files;
+    // Older story drafts carry the digest list inside the content, keyed by path.
+    const paths = (draft?.content as { files?: Record<string, string> } | null)?.files;
+    const hashes = Array.isArray(draft?.files) ? draft.files : Object.values(paths ?? {});
     this.kept = draft
-      ? JSON.stringify([
-          draft.content,
-          draft.releaseId,
-          [...new Set(Object.values(files ?? {}))].sort(),
-        ])
+      ? JSON.stringify([draft.content, draft.releaseId, [...new Set(hashes)].sort()])
       : '';
     const stale =
       draft?.releaseRevision != null &&
@@ -295,10 +295,12 @@ export class DraftAutosave {
     }
   }
 
+  private digests({ files, retained }: Draft): string[] {
+    return [...new Set([...(files?.keys() ?? []), ...(retained ?? [])])].sort();
+  }
+
   private text(draft: Draft | null): string {
-    return draft
-      ? JSON.stringify([draft.content, draft.releaseId, [...(draft.files?.keys() ?? [])].sort()])
-      : '';
+    return draft ? JSON.stringify([draft.content, draft.releaseId, this.digests(draft)]) : '';
   }
 
   private async save(generation: number, retry = true): Promise<void> {
@@ -359,13 +361,11 @@ export class DraftAutosave {
     };
   }
 
-  private async put(
-    { content, releaseId, files = new Map() }: Draft,
-    generation: number
-  ): Promise<void> {
+  private async put(draft: Draft, generation: number): Promise<void> {
+    const { content, releaseId, files } = draft;
     // Capture the condition before asynchronous file transfers.
     const options = this.conditions();
-    for (const [sha256, file] of files) {
+    for (const [sha256, file] of files ?? []) {
       if (this.sent.has(sha256)) continue;
       await firstValueFrom(this.http.put(`${this.address}/files/${sha256}`, file, inlineErrors()));
       if (!this.active(generation)) return;
@@ -374,7 +374,7 @@ export class DraftAutosave {
     const { revision } = await firstValueFrom(
       this.http.put<{ revision: string }>(
         this.address,
-        { content, releaseId, revision: this.revision, files: [...files.keys()] },
+        { content, releaseId, revision: this.revision, files: this.digests(draft) },
         options
       )
     );

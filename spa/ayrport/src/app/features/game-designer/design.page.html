@@ -93,6 +93,12 @@
     <div class="mt-6 grid items-start gap-5 md:grid-cols-2">
       <section class="card min-w-0 space-y-3">
         <h2 class="section-title">Project files</h2>
+        @if (attachments().size) {
+          <p class="text-sm text-fg-2">
+            The private source ZIP includes {{ attachments().size }} attached files. Playtests and
+            playable exports use only the kit.
+          </p>
+        }
         <div class="flex flex-wrap gap-2">
           <button type="button" class="btn btn-secondary min-h-11" (click)="download()">
             Export private source
@@ -112,7 +118,7 @@
             #file
             type="file"
             class="block w-full text-sm file:me-3 file:min-h-11 file:rounded-full file:bg-surface-2 file:px-3"
-            accept=".json,application/json"
+            accept=".json,application/json,.zip,application/zip"
             (change)="importSource(file)"
           />
         </label>
@@ -176,13 +182,13 @@
     @if (replacement(); as next) {
       <app-confirm-dialog
         title="Replace the shared draft?"
-        message="This replaces the workspace project. Saved versions and the live game stay the same. Cancel to export your current work first."
+        message="This replaces the workspace project and its attached files. Saved versions and the live game stay the same. Cancel to export your current work first."
         confirmLabel="Replace shared draft"
         (confirmed)="replace(next)"
         (cancelled)="replacement.set(null)"
       />
     }
-  } @else {
+  } @else if (!revoked()) {
     <button type="button" class="btn btn-secondary mt-4" (click)="open()">Try again</button>
   }
 </section>

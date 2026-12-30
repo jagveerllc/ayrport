@@ -28,10 +28,7 @@ export async function preparePicture(file: File): Promise<Blob> {
   return drawn;
 }
 
-export async function sha256(file: Blob): Promise<string> {
-  const hash = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
-  return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, '0')).join('');
-}
+export { sha256 } from '@/shared/utils/sha256';
 
 /** How long a sound lasts, in whole seconds. Zero when the browser can't play it. */
 export function soundSeconds(url: string): Promise<number> {

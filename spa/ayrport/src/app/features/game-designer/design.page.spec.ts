@@ -21,7 +21,11 @@ const saved = (content: LanternProject) => ({
   releaseRevision: '3',
 });
 
-async function render(content?: LanternProject, versions: (typeof release)[] = []) {
+async function render(
+  content?: LanternProject,
+  versions: (typeof release)[] = [],
+  files: string[] = []
+) {
   TestBed.configureTestingModule({
     imports: [DesignPage],
     providers: [
@@ -48,7 +52,9 @@ async function render(content?: LanternProject, versions: (typeof release)[] = [
   http.expectOne(base).flush(game);
   http
     .expectOne(base + '/draft')
-    .flush(content ? saved(content) : null, { headers: { 'X-Ayrport-Release-Revision': '3' } });
+    .flush(content ? { ...saved(content), files } : null, {
+      headers: { 'X-Ayrport-Release-Revision': '3' },
+    });
   http.expectOne(base + '/releases').flush(versions);
   await tick();
   const find = <T extends HTMLElement>(selector: string) => page.querySelector<T>(selector)!;
@@ -182,6 +188,49 @@ describe('Game design', () => {
     expect(post.request.headers.get('If-Ayrport-Release-Revision')).toBe('3');
     expect(post.request.body.type).toBe('application/zip');
     post.flush(null, { status: 409, statusText: 'Conflict' });
+  });
+
+  it('retains existing draft attachments on edit without moving the bytes', async () => {
+    const hashes = ['a'.repeat(64), 'b'.repeat(64)];
+    const { click, paint, save } = await render(starter(), [], hashes);
+    click('Tile');
+    paint(0, 0);
+    expect((await save()).files).toEqual(hashes);
+  });
+
+  it('retains attachments from the latest private source on first save', async () => {
+    const files = ['a'.repeat(64)];
+    const { http, tick, save } = await render(undefined, [release]);
+    http.expectOne(base + '/releases/r-1/source').flush({ content: starter(), files });
+    await tick();
+    expect(await save()).toMatchObject({ releaseId: 'r-1', files });
+  });
+
+  it('disposes of play and refuses pending exports permanently when the same workspace revokes edit access', async () => {
+    const { click, http, tick, page } = await render(starter());
+    const role = (role: 'Owner' | 'Viewer') =>
+      TestBed.inject(WorkspaceService).setWorkspaces([
+        testWorkspace({ id: 'ws_1', slug: 'mine', role }),
+      ]);
+    const download = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => undefined);
+    click('Test gamelet');
+    await tick();
+    const host = http.expectOne('/api/studio/kits/lantern-v1');
+    expect(page.querySelector('iframe')).not.toBeNull();
+    click('Export private source');
+    role('Viewer');
+    await tick();
+    expect(host.cancelled).toBe(true);
+    expect(page.querySelector('iframe')).toBeNull();
+    expect(page.textContent).toContain('Your access changed');
+    role('Owner');
+    await tick();
+    expect(page.textContent).not.toContain('Export private source');
+    expect(page.querySelector('.board')).toBeNull();
+    expect(download).not.toHaveBeenCalled();
+    http.expectNone(() => true);
   });
 
   it('rejects a foreign project without silently replacing it with the starter', async () => {
