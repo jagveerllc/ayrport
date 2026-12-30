@@ -72,7 +72,7 @@ internal sealed class SuggestionEndpoints(DraftAccess access, IDraftStore drafts
             !founding.Allows(actor, workspace) || !WebSettings.Read(http.RequestServices).Catalog.Publishable.Contains(game.Kind) ||
             await db.Set<Profile>().AnyAsync(p => p.Id == workspace && p.Hidden, ct)) return Capability.Off;
         var allowed = SuggestionTask.Allowed(game.Kind).Intersect(options.Actions)
-            .Where(action => action != "layout" || media.Enabled).ToArray();
+            .Where(action => action is not ("layout" or "notes") || media.Enabled).ToArray();
         // An older tab (or replica) must never silently approve a different recipient.
         var notice = Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
         {

@@ -5,6 +5,13 @@ import { firstValueFrom } from 'rxjs';
 
 export interface MediaJob {
   chargePending?: boolean;
+  voice?: string;
+  language?: string;
+  pace?: number;
+  notice?: string;
+  acceptedAt?: string;
+  rightsApprovedAt?: string;
+  candidateSha256?: string;
   id: string;
   operation: string;
   state: string;
@@ -21,6 +28,8 @@ export interface JobOffer {
 }
 export interface JobList {
   capability: JobOffer;
+  voice?: JobOffer & { voices: string[]; languages: string[] };
+  audio?: JobOffer;
   jobs: MediaJob[];
 }
 export function base64(blob: Blob): Promise<string> {

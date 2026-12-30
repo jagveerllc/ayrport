@@ -49,6 +49,13 @@ done
 selection=$(render "${publishing[@]}" "${media[@]}")
 expect_has "generation requires distinct credentials" "$(doc Deployment t-ayrport-backend <<<"$selection")" \
   'name: StudioMedia__Jobs__ApiKey' 'key: media-api-key' 'name: StudioMedia__Jobs__Workspaces__0' 'name: StudioMedia__Jobs__Installation__CostMicros'
+voice=(--set config.studioMedia.jobs.voice.enabled=true --set config.studioMedia.jobs.voice.model=example
+  --set config.studioMedia.jobs.voice.disclosure=test --set config.studioMedia.jobs.voice.maxCostMicros=8500)
+expect_refused "a voice needs an approved list" "approved voices and languages" "${media[@]}" "${voice[@]}"
+voice+=(--set 'config.studioMedia.jobs.voice.voices[0]=studio-1' --set 'config.studioMedia.jobs.voice.languages[0]=en-US')
+expect_has "audio-only deployment" "$(render "${publishing[@]}" "${media[@]}" "${voice[@]}" --set-string config.studioMedia.jobs.model=)" \
+  'name: StudioMedia__Jobs__Voice__Voices__0' 'name: StudioMedia__Jobs__Voice__Languages__0'
+expect_refused "the most expensive provider must fit" "spending allowance" "${media[@]}" "${voice[@]}" --set config.studioMedia.jobs.voice.maxCostMicros=30000
 expect_lacks "no gateway on the worker" "$(doc Deployment t-ayrport-processing-worker <<<"$selection")" StudioMedia__ media-api-key
 expect_lacks "game projects default off" "$published" Projects__Enabled
 selection=$(render "${publishing[@]}" --set config.projects.enabled=true)

@@ -94,6 +94,20 @@
     @if (kind() === 'track') {
       @if (canRelease()) {
         <div class="grid gap-3">
+          <app-sound-button
+            [base]="base()"
+            [disabled]="!!recording() || !!busy()"
+            (placed)="useRecording($event)"
+          />
+          @if (trackCredit(); as credit) {
+            <label
+              >Copy these reviewed credits into the title details before publishing<textarea
+                class="input"
+                readonly
+                [value]="credit"
+              ></textarea>
+            </label>
+          }
           <label class="block text-sm font-medium"
             >{{ edition().audioId ? 'Another recording' : 'Recording' }}
             <input

@@ -144,7 +144,7 @@
             <app-asset-picker
               [base]="base()"
               [project]="project()"
-              (busy)="busy.set($event)"
+              (busy)="panelBusy.set($event)"
               (selected)="use($event)"
               (saved)="save($event)"
             />
@@ -162,7 +162,7 @@
               [base]="base()"
               [editor]="editor()"
               [revision]="revision()"
-              (busy)="busy.set($event)"
+              (busy)="panelBusy.set($event)"
             />
           }
         }

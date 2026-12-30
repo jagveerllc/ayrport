@@ -15,12 +15,30 @@
 {{- fail "config.administration.existingSecret must name a Secret with administration-signing-key" }}
 {{- end }}
 {{- $jobs := $c.studioMedia.jobs }}
+{{- if and (or $jobs.audio.enabled $jobs.voice.enabled) (not $jobs.enabled) }}
+{{- fail "config.studioMedia.jobs must be enabled for audio or voice" }}
+{{- end }}
 {{- if $jobs.enabled }}
-{{- if or (not $c.studioMedia.enabled) (not (hasPrefix "https://" $jobs.endpoint)) (not $jobs.existingSecret) (not $jobs.model) (not $jobs.disclosure) (not $jobs.workspaces) (lt (int $jobs.maxCostMicros) 1) }}
-{{- fail "config.studioMedia.jobs needs enabled studioMedia, an HTTPS endpoint, model, disclosure, workspaces, existingSecret and maxCostMicros" }}
+{{- if or (not $c.studioMedia.enabled) (not (hasPrefix "https://" $jobs.endpoint)) (not $jobs.existingSecret) (not $jobs.workspaces) }}
+{{- fail "config.studioMedia.jobs needs enabled studioMedia, an HTTPS endpoint, workspaces and existingSecret" }}
+{{- end }}
+{{- $max := 0 }}
+{{- range $offer := list (dict "enabled" $jobs.model "model" $jobs.model "disclosure" $jobs.disclosure "maxCostMicros" $jobs.maxCostMicros) $jobs.audio $jobs.voice }}
+{{- if $offer.enabled }}
+{{- if or (not $offer.model) (not $offer.disclosure) (lt (int $offer.maxCostMicros) 1) }}
+{{- fail "config.studioMedia.jobs needs a model, disclosure and positive maxCostMicros for each enabled service" }}
+{{- end }}
+{{- $max = max $max $offer.maxCostMicros }}
+{{- end }}
+{{- end }}
+{{- if not $max }}
+{{- fail "config.studioMedia.jobs needs at least one configured service" }}
+{{- end }}
+{{- if and $jobs.voice.enabled (or (not $jobs.voice.voices) (not $jobs.voice.languages)) }}
+{{- fail "config.studioMedia.jobs.voice requires approved voices and languages" }}
 {{- end }}
 {{- range $limit := list $jobs.installation $jobs.workspace $jobs.person }}
-{{- if or (lt (int $limit.requests) 1) (lt (int $limit.costMicros) (int $jobs.maxCostMicros)) (lt (int $limit.concurrent) 1) }}
+{{- if or (lt (int $limit.requests) 1) (lt (int $limit.costMicros) (int $max)) (lt (int $limit.concurrent) 1) }}
 {{- fail "config.studioMedia.jobs requires a positive request, concurrency and spending allowance in every scope" }}
 {{- end }}
 {{- end }}

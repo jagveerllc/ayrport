@@ -411,6 +411,28 @@
                 "existingSecret": { "type": "string" },
                 "workspaces": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
                 "maxCostMicros": { "type": "integer", "minimum": 0 },
+                "audio": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "enabled": { "type": "boolean" },
+                    "model": { "type": "string" },
+                    "disclosure": { "type": "string" },
+                    "maxCostMicros": { "type": "integer", "minimum": 0 }
+                  }
+                },
+                "voice": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "enabled": { "type": "boolean" },
+                    "model": { "type": "string" },
+                    "disclosure": { "type": "string" },
+                    "maxCostMicros": { "type": "integer", "minimum": 0 },
+                    "voices": { "type": "array", "maxItems": 64, "uniqueItems": true, "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$" } },
+                    "languages": { "type": "array", "maxItems": 64, "uniqueItems": true, "items": { "type": "string", "maxLength": 35, "pattern": "^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$" } }
+                  }
+                },
                 "installation": { "$ref": "#/properties/config/properties/studioMedia/definitions/budget" },
                 "workspace": { "$ref": "#/properties/config/properties/studioMedia/definitions/budget" },
                 "person": { "$ref": "#/properties/config/properties/studioMedia/definitions/budget" }
@@ -468,7 +490,8 @@
                   "scene",
                   "starter",
                   "tune",
-                  "layout"
+                  "layout",
+                  "notes"
                 ]
               }
             },

@@ -278,11 +278,16 @@ can read files. The API checks membership again before storing a version.
   retained references and the head still matches. A stale or pinned history returns 409.
 - A title image upload can add one multipart field `assetVersionIds` with up to 256
   comma-separated source version IDs. The media file still goes through normal processing.
-  Other titles and players never obtain access to the private originals.
+  A master audio upload uses the same list in the `X-Ayrport-Asset-Versions` header.
+  Only authenticated workspace editors can link library originals. Other titles and players
+  never obtain access to the private originals.
 - `GET /games/{gameId}/media-jobs` returns the current offer and the requesting person's
   recent jobs. A request requires explicit approval of the current notice. Send `requestId`
   (a fresh UUID), `approved: true`, `notice` and `prompt` by POST. Include both `image` and
-  `mask` for an edit. See [the gateway contract](configuration.md#image-generation).
+  `mask` for an edit. The `audio` and `voice` offers are optional. Send the corresponding
+  `operation`, `rights: true` and a prompt or single paragraph. For voice, include `voice`,
+  `language` and `pace`. Results are private WAV files until the creator places a mix.
+  See [the gateway contract](configuration.md#image-generation).
 - Under that route, GET `/{id}` for status, GET `/{id}/result` for reviewed bytes and POST
   `/{id}/accept` or `/{id}/cancel` to decide. Acceptance permits local insertion. No background
   result edits a project. When `chargePending` is true, ask the operator to reconcile that ID.
@@ -357,6 +362,10 @@ Only a signed-in workspace editor can ask for a suggestion. API keys and assista
 Both routes are relative to `/api/workspaces/{id}/games/{gameId}`. Responses are private and uncached.
 Assistance is off by default. Manual saves, preview, export and publication use their usual routes and permissions.
 
+- For `notes` on a track, supply a `score` with instrument, bpm, firstBar, lastBar,
+  lockedBars and up to 96 notes from unlocked bars. Select at most eight one-based bars.
+  Each addition has bar, sixteenth step (0–15), length within the bar, pitch and velocity.
+  Review all proposed additions against the same selection before accepting.
 - `GET /draft/suggestions` returns `{enabled,provider,disclosure,actions,notice}`. An editor outside the pilot receives
   `false`, null provider and disclosure, and an empty list. A hidden or mature title is ineligible. Display the
   disclosure and the exact words or settings to be sent before requesting a proposal. Return the opaque notice with the

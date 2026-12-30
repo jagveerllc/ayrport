@@ -108,8 +108,8 @@ Set `StudioMedia:Enabled` on the API, `STUDIO_MEDIA_ENABLED=true` in Compose or
 the API and web bundle. Manual tools use the existing private storage, database and processing.
 Back up the release bucket or local private files and database together. Turning the option off
 blocks new library writes. Retained files are still available to authorized editors through the API
-for retrieval and deletion. Titles already built remain readable. The optional text action `layout`
-requires both this option and the [suggestion controls](#optional-studio-suggestions).
+for retrieval and deletion. Titles already built remain readable. The optional actions `layout` and `notes`
+require both this option and the [suggestion controls](#optional-studio-suggestions).
 
 ### Image generation
 
@@ -152,6 +152,41 @@ API clears inputs at dispatch and sweeps abandoned work. A timeout or unknown ou
 reservation. Reconcile expired unconfirmed `MediaCharges` entries by ID against the provider's
 ledger using the [reconciliation procedure](media-reconciliation.md). Unconfirmed spending records
 survive until reconciliation. Never resubmit the uncertain request.
+
+### Audio and approved narration
+
+Manual composition, import and recording work without a gateway. Serve `/record.html` over
+HTTPS as a top-level page on the web origin. Preserve its narrow microphone permission and
+the default denial on the application, game and practice hosts, including at the reverse proxy.
+Keep the recording page free of third-party scripts.
+
+Add either or both blocks under `config.studioMedia.jobs` in the preceding example.
+The endpoint, Secret, workspace list and all three budgets are shared. The highest per-job
+price must fit each budget. To leave images disabled omit the top-level model, disclosure
+and price. Disable everything by switching off the individual offers and then the gateway.
+
+```yaml
+audio:
+  enabled: true
+  model: licensed-sounds
+  disclosure: "Replace with recipient, terms and retention for sounds."
+  maxCostMicros: 50000
+voice:
+  enabled: true
+  model: licensed-narration
+  disclosure: "Replace with recipient, terms and retention for speech."
+  maxCostMicros: 50000
+  voices: ["studio-1"]
+  languages: ["en-US"]
+```
+
+Only use a gateway that enforces original non-vocal output for `audio` and literal plain-text
+narration for `voice`. Allow only licensed synthetic voice IDs. Reject impersonation, cloning,
+instructions in the text and copying protected music. Use the same receipt contract with
+`licensed: true` and base64 `audio` instead of image data. Speech adds `voice`, `language` and
+`pace` (0.5–2) to the request and requires the same voice ID in the receipt. Audio must be
+canonical PCM16 WAV, mono or stereo, 16, 22.05, 24, 32, 44.1 or 48 kHz, 0.1–90 seconds and
+at most 4 MiB. Review terms and test with a private workspace before admitting real material.
 
 ## Optional Studio suggestions
 

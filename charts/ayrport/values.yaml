@@ -182,6 +182,8 @@ config:
       workspaces: []
       existingSecret: ""
       maxCostMicros: 0
+      audio: { enabled: false, model: "", disclosure: "", maxCostMicros: 0 }
+      voice: { enabled: false, model: "", disclosure: "", maxCostMicros: 0, voices: [], languages: [] }
       installation: { requests: 0, costMicros: 0, concurrent: 0 }
       workspace: { requests: 0, costMicros: 0, concurrent: 0 }
       person: { requests: 0, costMicros: 0, concurrent: 0 }

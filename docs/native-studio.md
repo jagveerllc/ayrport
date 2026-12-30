@@ -101,6 +101,41 @@ If the provider is unavailable or you run out of requests, you can still write, 
 Check any excerpt after revising its source and review each selected scene and its complete
 media files before making a free preview of a paid story.
 
+## Compose or record
+
+Open a track and choose **Compose or record**. Set a tempo, choose an instrument and tap
+steps to write notes. Each bar has sixteen steps. Select a few bars, listen on a loop and
+arrange sections. Locked bars stay out of suggestions. Only accepted additions enter the
+score. Undo an edit to remove it.
+
+Import recordings or choose **Record** to open a separate recording window. Use HTTPS,
+allow the window to open and grant microphone access there. Stop and review before sending
+the take to the editor. Canceling discards it. If permission is unavailable, import a file.
+Use time fields to trim, split, pan and fade clips. Listen to a part on its own before mixing.
+
+Save your editable project to Library or download a copy. The project includes the pinned
+instrument bank version, notes, mix, source recordings, credits and private provenance.
+Keep it private. A project must fit in 32 MiB including embedded audio. For a larger session,
+keep your originals and export stems and a master locally before leaving.
+
+Use **Review mix** for PCM WAV or **Review MP3** for a smaller file. The recording can be
+0.1 to 900 seconds and must fit both the workspace limit and 96 MiB. The separate MP3 worker
+uses [LAME](https://lame.sourceforge.net/) through
+[@breezystack/lamejs 1.2.7](https://github.com/shijinyu/lamejs), licensed under LGPL-3.0.
+To replace or rebuild the encoder, update the dependency and rebuild the SPA.
+Confirm rights before placing a master. Review attribution in the title details. A verified
+replacement clears the previous sample. Cut a new 5–30 second sample for a paid track.
+
+In a story, record or import a take for each paragraph. Review the transcript, captions
+and timing, then mix the scene. Revisit changed text before exporting. Effects are lowered
+under speech. Listen to every branch and check the sample separately. Only packaged files
+are needed for playback.
+
+A configured provider can propose an original non-vocal clip or read one approved paragraph.
+Review the exact material and permission before sending. Listen to pronunciation and pace,
+then accept or reject the result. The recording is a single clip. Always keep your own rights
+records and include required disclosures in the listing. Cloning and impersonation are excluded.
+
 ## Publish a work
 
 You need an editor's role in a workspace that [may publish](workspaces.md#publishing-rights). If the kind you want is missing,

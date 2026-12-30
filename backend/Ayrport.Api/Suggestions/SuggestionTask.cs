@@ -12,7 +12,7 @@ namespace Ayrport.Api.Suggestions;
 internal sealed record SuggestionRequest(Guid RequestId, string Kind, string Action, string Brief,
     [property: JsonRequired] Guid? Revision, [property: JsonRequired] Guid? ReleaseId, string ReleaseRevision,
     string? SceneId = null, int? Start = null, int? End = null, string? Notice = null,
-    string? LevelId = null, GameSetting[]? Settings = null, LayoutBox[]? Boxes = null);
+    string? LevelId = null, GameSetting[]? Settings = null, LayoutBox[]? Boxes = null, ScoreSelection? Score = null);
 
 /// <summary>Shared admission ceiling and safety boundary. Tasks supply a closed output schema and validator.</summary>
 internal abstract record SuggestionTask(SuggestionRequest Input, AiRequest Question)
@@ -26,13 +26,16 @@ internal abstract record SuggestionTask(SuggestionRequest Input, AiRequest Quest
     public static string[] Allowed(string kind) => kind switch
     {
         PublicationKinds.Game => ["starter", "tune", "layout"],
-        PublicationKinds.Image or PublicationKinds.Track => ["layout"],
+        PublicationKinds.Track => ["layout", "notes"],
+        PublicationKinds.Image => ["layout"],
         PublicationKinds.Story => [.. WritingTask.Actions(kind), "layout"],
         _ => WritingTask.Actions(kind)
     };
 
     public static SuggestionTask? Create(SuggestionRequest request, JsonElement content)
     {
+        if (request.Action == "notes") return NoteTask.Prepare(request);
+        if (request.Score != null) return null;
         if (request.Action == "layout") return LayoutTask.Prepare(request);
         if (request.Boxes != null) return null;
         return request.Kind == PublicationKinds.Game ? GameTask.Prepare(request, content) : WritingTask.Prepare(request, content);

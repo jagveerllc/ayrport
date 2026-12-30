@@ -1,17 +1,9 @@
-import { HttpClient } from '@angular/common/http';
-import { Component, inject, input, signal, type OnInit } from '@angular/core';
+import { Component, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { errorMessage, inlineErrors } from '@jagveerllc/platform/http';
-import { firstValueFrom } from 'rxjs';
+import { errorMessage } from '@jagveerllc/platform/http';
 import type { ArtEditor, ArtEdit } from '../art-editor/art-editor';
+import { SelectionSuggestions, type Offer } from './selection-suggestions';
 
-interface Offer {
-  enabled: boolean;
-  notice: string;
-  actions: string[];
-  provider: string;
-  disclosure: string;
-}
 interface Proposal {
   requestId: string;
   edits: { index: number; x: number; y: number; fill?: string }[];
@@ -87,15 +79,10 @@ interface Proposal {
       <p role="alert" class="text-danger-fg">{{ error() }}</p>
     }`,
 })
-export class LayoutSuggestions implements OnInit {
-  private readonly http = inject(HttpClient);
-  readonly base = input.required<string>();
+export class LayoutSuggestions extends SelectionSuggestions {
+  protected readonly action = 'layout';
   readonly kind = input.required<string>();
   readonly editor = input.required<ArtEditor>();
-  readonly revision = input.required<number>();
-  protected readonly offer = signal<Offer | null>(null);
-  protected readonly busy = signal(false);
-  protected readonly error = signal('');
   protected readonly proposal = signal<{
     revision: number;
     selection: string;
@@ -105,19 +92,6 @@ export class LayoutSuggestions implements OnInit {
   protected selectionKey() {
     return JSON.stringify(this.editor().selection());
   }
-  async ngOnInit() {
-    this.busy.set(true);
-    try {
-      const service = await firstValueFrom(
-        this.http.get<Offer>(this.base() + '/draft/suggestions', inlineErrors())
-      );
-      if (service.enabled && service.actions.includes('layout')) this.offer.set(service);
-    } catch {
-      this.offer.set(null);
-    } finally {
-      this.busy.set(false);
-    }
-  }
   protected async ask(service: Offer) {
     this.proposal.set(null);
     this.error.set('');
@@ -125,17 +99,7 @@ export class LayoutSuggestions implements OnInit {
     const revision = this.revision(),
       selection = this.selectionKey(),
       items = this.editor().selection();
-    const brief = this.brief,
-      requestId = crypto.randomUUID(),
-      draft = this.base() + '/draft';
     try {
-      const snapshot = await firstValueFrom(
-        this.http.get<{ revision: string; releaseId: string | null }>(draft, {
-          ...inlineErrors(),
-          observe: 'response',
-        })
-      );
-      if (revision !== this.revision() || selection !== this.selectionKey()) return;
       const boxes = items.map(({ x, y, width, height, fill }) => ({
         x: Math.round(x!),
         y: Math.round(y!),
@@ -143,25 +107,16 @@ export class LayoutSuggestions implements OnInit {
         height: Math.round(height!),
         fill: fill || null,
       }));
-      const result = await firstValueFrom(
-        this.http.post<Proposal>(
-          draft + '/suggestions',
-          {
-            requestId,
-            notice: service.notice,
-            kind: this.kind(),
-            action: 'layout',
-            brief,
-            boxes,
-            revision: snapshot.body?.revision ?? null,
-            releaseId: snapshot.body?.releaseId ?? null,
-            releaseRevision: snapshot.headers.get('X-Ayrport-Release-Revision'),
-          },
-          inlineErrors()
-        )
+      const result = await this.propose<Proposal>(
+        service,
+        this.kind(),
+        this.brief,
+        selection,
+        revision,
+        { boxes }
       );
-      if (result.requestId !== requestId || result.edits.some((e) => !items[e.index]))
-        throw new Error('Invalid selection');
+      if (!result) return;
+      if (result.edits.some((e) => !items[e.index])) throw new Error('Invalid selection');
       const edits = result.edits.map(({ index, x, y, fill }) => ({
         index,
         id: items[index].id,

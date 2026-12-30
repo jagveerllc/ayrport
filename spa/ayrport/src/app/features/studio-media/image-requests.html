@@ -70,37 +70,12 @@
       </button>
       <button type="button" class="btn btn-secondary" (click)="dismiss()">Close preview</button>
     }
-    @for (job of list.jobs; track job.id) {
-      <div class="border-t border-line py-2">
-        <p>{{ job.operation }} · {{ job.model }} · {{ job.state }}</p>
-        @if (job.chargePending) {
-          <p>
-            Ask the operator to check receipt <code class="break-all">{{ job.id }}</code> before
-            trying again.
-          </p>
-        }
-        @if (job.state === 'ready' || job.state === 'accepted') {
-          <button
-            type="button"
-            class="btn btn-secondary"
-            [disabled]="working()"
-            (click)="inspect(job)"
-          >
-            Preview
-          </button>
-        }
-        @if (job.state === 'ready' || pending.includes(job.state)) {
-          <button
-            type="button"
-            class="btn btn-secondary"
-            [disabled]="working()"
-            (click)="reject(job)"
-          >
-            {{ job.state === 'ready' ? 'Reject' : 'Cancel' }}
-          </button>
-        }
-      </div>
-    }
+    <app-candidate-list
+      [jobs]="list.jobs"
+      [working]="working()"
+      (inspect)="inspect($event)"
+      (reject)="reject($event)"
+    />
   }
   @if (error()) {
     <p class="text-danger-fg" role="alert">{{ error() }}</p>

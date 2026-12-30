@@ -17,6 +17,7 @@ import { MediaSrcDirective } from '@/features/games/game-media';
 import { poll } from '@/shared/utils/poll';
 import { AuthService } from '@jagveerllc/platform/auth';
 import { originalRange, poemIssue, type WritingEditor } from './writing';
+import { SoundButton } from '../studio-media/sound-button';
 import { ArtButton } from '../studio-media/art-button';
 import type { ArtPlacement } from '../studio-media/art-studio';
 import { StudioInspector } from './studio-inspector';
@@ -106,6 +107,7 @@ function work(edition: Partial<Edition>, pictures: Record<string, PictureText>):
     DraftNoteComponent,
     StudioInspector,
     ArtButton,
+    SoundButton,
     FormsModule,
     StudioSound,
     LoadErrorComponent,
@@ -200,7 +202,7 @@ export class StudioWorkComponent implements OnDestroy {
       this.edition().mediaIds.some((id) => this.isChecked(id))
   );
   /** Something would be lost by leaving. */
-  readonly unsaved = computed(() => this.draft.unsaved() || !!this.sending().length);
+  readonly unsaved = computed(() => this.draft.unsaved() || !!this.sending().length || !!this.recording());
   /** Why it can't be saved, or nothing. */
   readonly issue = computed(() => {
     const { text, audioId, mediaIds } = this.edition();
@@ -640,20 +642,40 @@ export class StudioWorkComponent implements OnDestroy {
     if (index >= 0) this.move(index, 0);
   }
 
+  protected readonly trackCredit = signal('');
   protected chooseRecording(field: HTMLInputElement): void {
     const file = field.files?.item(0);
     field.value = '';
-    if (!file) return;
+    if (file) this.useRecording({ file });
+  }
+  protected useRecording({
+    file,
+    sources = [],
+    credit = '',
+  }: {
+    file: File;
+    sources?: string[];
+    credit?: string;
+  }) {
+    if (this.recording()) return;
     void this.record('Uploading the recording…', async () => {
       const { id } = await firstValueFrom(
         this.http.post<Recording>(this.base() + '/audio', file, {
           ...inlineErrors(),
-          headers: { 'Content-Type': /[.]wav$/i.test(file.name) ? 'audio/wav' : 'audio/mpeg' },
+          headers: {
+            'Content-Type': /[.]wav$/i.test(file.name) ? 'audio/wav' : 'audio/mpeg',
+            ...(sources.length ? { 'X-Ayrport-Asset-Versions': sources.join(',') } : {}),
+          },
         })
       );
-      if (this.alive) this.patch({ audioId: id, clipAudioId: null });
+      const ready = await this.follow<Recording>('/audio/' + id);
+      if (!ready || !this.alive) return;
+      if (ready.status !== 'Ready')
+        throw new Error(processingErrorMessage(ready.errorCode ?? null, this.limits()));
+      this.patch({ audioId: id, clipAudioId: null });
+      this.trackCredit.set(credit);
       this.heard.set(0);
-      await this.followRecording();
+      this.start.set(0);
     });
   }
   /** The sample starts where the recording plays now. */
