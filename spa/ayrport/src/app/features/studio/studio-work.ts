@@ -210,6 +210,12 @@ export class StudioWorkComponent implements OnDestroy {
   readonly hasEdits = computed(
     () => JSON.stringify(this.work()) !== JSON.stringify(this.before().work)
   );
+  /** Every edit replaces the work. Keep its identity and the open version together during a save. */
+  readonly version = computed(() => ({
+    work: this.work(),
+    release: this.open(),
+    edited: this.hasEdits(),
+  }));
   /** First publication saves edits. Switching a live title uses the saved version as it stands. */
   readonly publishesDraft = computed(() => !this.game().isPublished && this.hasEdits());
   readonly draftSample = computed(() => sample(this.kind(), this.edition()));
@@ -423,14 +429,21 @@ export class StudioWorkComponent implements OnDestroy {
   /** Saves everything as a new version. Null when it wasn't saved. */
   async save(): Promise<string | null> {
     if (!this.canRelease() || this.issue()) return null;
+    const reviewed = this.version();
     const active = () =>
-      this.alive && this.canRelease() && !!this.author && this.auth.userId() === this.author;
+      this.alive &&
+      this.ready() &&
+      this.canRelease() &&
+      !!this.author &&
+      this.auth.userId() === this.author;
     let release: string | null = null;
     await this.run('Saving…', async () => {
-      const saved = this.work();
+      const saved = reviewed.work;
       const snapshot = this.draft.tracksReleases ? await this.draft.flushAndSnapshot() : null;
       const current = () =>
-        active() && (!this.draft.tracksReleases || (!!snapshot && this.draft.isCurrent(snapshot)));
+        active() &&
+        this.version() === reviewed &&
+        (!this.draft.tracksReleases || (!!snapshot && this.draft.isCurrent(snapshot)));
       for (const id of saved.edition.mediaIds) {
         if (!current()) return;
         await this.describeOnServer(id);
@@ -449,17 +462,24 @@ export class StudioWorkComponent implements OnDestroy {
         this.http.post<{ releaseId: string }>(this.base() + '/editions', saved.edition, options)
       );
       if (!active()) return;
+      release = releaseId;
+      // The request succeeded, but a later edit must keep its own draft and base version.
+      if (this.version() !== reviewed) return;
       this.writingDraft = false;
       this.before.set({ release: releaseId, work: saved });
       this.open.set(releaseId);
       this.newer.set(false);
-      release = releaseId;
     });
     // A version has it now.
     if (release) {
       this.draft.acceptOwnRelease();
       await this.draft.flush();
-      if (!active() || this.draft.unsaved()) {
+      if (
+        !active() ||
+        this.draft.unsaved() ||
+        this.work() !== reviewed.work ||
+        this.open() !== release
+      ) {
         this.error.set('A version was saved. Resolve the draft changes before publishing.');
         return null;
       }

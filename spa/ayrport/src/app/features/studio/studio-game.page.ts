@@ -818,17 +818,23 @@ export class StudioGamePage implements OnInit, OnDestroy {
   /** Saves the details and what is in the editor. Null when something wasn't saved. */
   protected readonly save = async (publishing = true): Promise<StudioGame | null> => {
     const [details, editor, releases] = [this.details()!, this.editor(), this.releases()!];
+    const version = editor?.version();
     let reviewed = this.game()!;
     let selected = releases.selectedId();
     // A new draft has no audience yet. The form offers one.
     const opens = publishing && reviewed.audience === 'Private';
     // Saving a version never sends pending listing edits. Explicit publication still validates both.
-    if ((publishing || !editor?.hasEdits()) && (details.hasEdits() || opens)) {
+    if ((publishing || !version?.edited) && (details.hasEdits() || opens)) {
       const saved = await details.save();
       if (!saved) return null;
+      if (
+        publishing &&
+        (version !== this.editor()?.version() || selected !== releases.selectedId())
+      )
+        return releases.conflict();
       reviewed = saved;
     }
-    if (editor?.hasEdits()) {
+    if (editor && version?.edited) {
       selected = await editor.save();
       if (!selected || !(await releases.refreshAll(selected))) return null;
       const current = this.game();
@@ -836,7 +842,9 @@ export class StudioGamePage implements OnInit, OnDestroy {
       // A new edition can become active on an offline title. It never switches a live one.
       if (
         publishing &&
-        (!sameListing(reviewed, current) ||
+        (this.editor()?.version().work !== version.work ||
+          editor.open() !== selected ||
+          !sameListing(reviewed, current) ||
           current.liveMetadataRevision !== reviewed.liveMetadataRevision ||
           (current.activeReleaseId !== reviewed.activeReleaseId &&
             (reviewed.isPublished || current.activeReleaseId !== selected)))
