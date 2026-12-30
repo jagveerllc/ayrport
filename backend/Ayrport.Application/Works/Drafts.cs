@@ -35,18 +35,29 @@ public static class WorkDrafts
 /// <paramref name="Content"/> and reads it again: the server only keeps it. <paramref name="ReleaseId"/> is the version it
 /// started from.
 /// </summary>
-public sealed record WorkDraft(JsonElement Content, Guid? ReleaseId, Guid Revision, DateTimeOffset UpdatedAt);
+public sealed record WorkDraft(JsonElement Content, Guid? ReleaseId, Guid Revision, DateTimeOffset UpdatedAt,
+    string? ReleaseRevision);
+
+/// <summary>The current counter is independent of the one saved with the draft. Even a title without a draft has one.</summary>
+public sealed record DraftSnapshot(WorkDraft? Draft, long ReleaseRevision);
+
+public sealed record DraftState(Guid? Revision, int Bytes, long ReleaseRevision)
+{
+    public bool Matches(Guid? revision, long? releaseRevision) =>
+        Revision == revision && (releaseRevision is null || ReleaseRevision == releaseRevision);
+}
 
 public sealed record SavedDraft(Guid Revision, DateTimeOffset UpdatedAt);
 
-public sealed record NewDraft(Guid GameId, string Content, int Bytes, Guid? ReleaseId, Guid Revision, DateTimeOffset UpdatedAt);
+public sealed record NewDraft(Guid GameId, string Content, int Bytes, Guid? ReleaseId, Guid Revision,
+    DateTimeOffset UpdatedAt, long ReleaseRevision);
 
 /// <summary>A picture or sound of a story's draft.</summary>
 public sealed record DraftFile(Guid Id, long Bytes);
 
 public interface IDraftStore
 {
-    Task<WorkDraft?> FindAsync(Guid gameId, CancellationToken ct = default);
+    Task<DraftSnapshot?> FindAsync(Guid gameId, CancellationToken ct = default);
 
     /// <summary>
     /// Holds the workspace's quota lock and the title until the current transaction ends. False when the title is gone.
@@ -59,8 +70,8 @@ public interface IDraftStore
     /// <summary>Whether the draft started from this version.</summary>
     Task<bool> StartedFromAsync(Guid gameId, Guid releaseId, CancellationToken ct = default);
 
-    /// <summary>The draft's revision and size. Call it under the lock before a change.</summary>
-    Task<(Guid Revision, int Bytes)?> StateAsync(Guid gameId, CancellationToken ct = default);
+    /// <summary>The draft's revision and size and the title's release counter. Call it under the lock before a change.</summary>
+    Task<DraftState> StateAsync(Guid gameId, CancellationToken ct = default);
 
     Task SaveAsync(NewDraft draft, CancellationToken ct = default);
 
@@ -119,16 +130,16 @@ public sealed class DraftAccess(IStudioGameStore games, IWorkspaceMemberships me
         WorkDrafts.Has(game.Kind) ? game : null;
 }
 
-/// <summary><c>GET /api/workspaces/{workspaceId}/games/{gameId}/draft</c>: no value when nothing is being written.</summary>
-public sealed record GetDraftQuery(string? Subject, string WorkspaceId, Guid GameId) : IRequest<DraftResult<WorkDraft>>;
+/// <summary><c>GET /api/workspaces/{workspaceId}/games/{gameId}/draft</c>: the draft and release counter in one read.</summary>
+public sealed record GetDraftQuery(string? Subject, string WorkspaceId, Guid GameId) : IRequest<DraftSnapshot?>;
 
 public sealed class GetDraftQueryHandler(DraftAccess access, IDraftStore drafts)
-    : IRequestHandler<GetDraftQuery, DraftResult<WorkDraft>>
+    : IRequestHandler<GetDraftQuery, DraftSnapshot?>
 {
-    public async Task<DraftResult<WorkDraft>> Handle(GetDraftQuery request, CancellationToken cancellationToken) =>
+    public async Task<DraftSnapshot?> Handle(GetDraftQuery request, CancellationToken cancellationToken) =>
         await access.OpenAsync(request.WorkspaceId, request.GameId, request.Subject, cancellationToken) is null
-            ? DraftOutcome.NotFound
-            : new DraftResult<WorkDraft>(DraftOutcome.Ok, await drafts.FindAsync(request.GameId, cancellationToken));
+            ? null
+            : await drafts.FindAsync(request.GameId, cancellationToken);
 }
 
 /// <summary>
@@ -138,7 +149,8 @@ public sealed class GetDraftQueryHandler(DraftAccess access, IDraftStore drafts)
 /// <paramref name="Files"/>, by their SHA-256.
 /// </summary>
 public sealed record SaveDraftCommand(string? Subject, string WorkspaceId, Guid GameId, JsonElement Content,
-    Guid? ReleaseId, Guid? Revision, IReadOnlyList<string>? Files) : IRequest<DraftResult<SavedDraft>>;
+    Guid? ReleaseId, Guid? Revision, IReadOnlyList<string>? Files, long? ReleaseRevision = null)
+    : IRequest<DraftResult<SavedDraft>>;
 
 public sealed class SaveDraftCommandValidator : AbstractValidator<SaveDraftCommand>
 {
@@ -168,9 +180,9 @@ public sealed class SaveDraftCommandHandler(DraftAccess access, IDraftStore draf
         await using var transaction = await unitOfWork.BeginAsync(IsolationLevel.ReadCommitted, cancellationToken);
         if (!await drafts.LockAsync(request.WorkspaceId, request.GameId, cancellationToken)) return DraftOutcome.NotFound;
         var current = await drafts.StateAsync(request.GameId, cancellationToken);
-        if (current?.Revision != request.Revision) return DraftOutcome.Conflict;
+        if (!current.Matches(request.Revision, request.ReleaseRevision)) return DraftOutcome.Conflict;
         // A workspace that is full can still correct and shorten what it has.
-        var growth = bytes - (current?.Bytes ?? 0);
+        var growth = bytes - current.Bytes;
         if (growth > 0 && !await editions.FitsAsync(request.WorkspaceId, growth, limits?.Limit("retained_bytes_mb"),
                 cancellationToken)) return DraftOutcome.StorageFull;
         // A story's draft takes the pictures and sounds that it doesn't name from the version it started from.
@@ -179,7 +191,8 @@ public sealed class SaveDraftCommandHandler(DraftAccess access, IDraftStore draf
         var now = clock.GetUtcNow();
         if (!await drafts.KeepFilesAsync(request.GameId, [.. (request.Files ?? []).Distinct()], now,
                 now + WorkDrafts.FileGrace, cancellationToken)) return DraftOutcome.FilesMissing;
-        var draft = new NewDraft(request.GameId, content, bytes, request.ReleaseId, Guid.NewGuid(), now);
+        var draft = new NewDraft(request.GameId, content, bytes, request.ReleaseId, Guid.NewGuid(), now,
+            current.ReleaseRevision);
         await drafts.SaveAsync(draft, cancellationToken);
         await transaction.CommitAsync(SaveConflict.None, cancellationToken);
         return new(DraftOutcome.Ok, new SavedDraft(draft.Revision, now));
@@ -189,8 +202,8 @@ public sealed class SaveDraftCommandHandler(DraftAccess access, IDraftStore draf
 /// <summary>
 /// <c>DELETE /api/workspaces/{workspaceId}/games/{gameId}/draft?revision=</c>: a version has it now, or its writer gave it up.
 /// </summary>
-public sealed record DeleteDraftCommand(string? Subject, string WorkspaceId, Guid GameId, Guid? Revision)
-    : IRequest<DraftOutcome>;
+public sealed record DeleteDraftCommand(string? Subject, string WorkspaceId, Guid GameId, Guid? Revision,
+    long? ReleaseRevision = null) : IRequest<DraftOutcome>;
 
 public sealed class DeleteDraftCommandHandler(DraftAccess access, IDraftStore drafts, IUnitOfWork unitOfWork,
     TimeProvider clock) : IRequestHandler<DeleteDraftCommand, DraftOutcome>
@@ -201,8 +214,11 @@ public sealed class DeleteDraftCommandHandler(DraftAccess access, IDraftStore dr
             return DraftOutcome.NotFound;
         await using var transaction = await unitOfWork.BeginAsync(IsolationLevel.ReadCommitted, cancellationToken);
         if (!await drafts.LockAsync(request.WorkspaceId, request.GameId, cancellationToken)) return DraftOutcome.NotFound;
-        if (await drafts.StateAsync(request.GameId, cancellationToken) is not { } current) return DraftOutcome.Ok;
-        if (current.Revision != request.Revision) return DraftOutcome.Conflict;
+        var current = await drafts.StateAsync(request.GameId, cancellationToken);
+        // Older clients can repeat a delete after losing its response.
+        if (current.Revision is null && request.ReleaseRevision is null) return DraftOutcome.Ok;
+        if (!current.Matches(request.Revision, request.ReleaseRevision)) return DraftOutcome.Conflict;
+        if (current.Revision is null) return DraftOutcome.Ok;
         var now = clock.GetUtcNow();
         await drafts.KeepFilesAsync(request.GameId, [], now, now + WorkDrafts.FileGrace, cancellationToken);
         await drafts.DeleteAsync(request.GameId, cancellationToken);

@@ -2006,6 +2006,19 @@ namespace Ayrport.Infrastructure.Migrations
                     b.ToTable("ReleaseGamelets", (string)null);
                 });
 
+            modelBuilder.Entity("Ayrport.Infrastructure.Database.ReleaseRevisionRecord", b =>
+                {
+                    b.Property<Guid>("GameId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("GameId");
+
+                    b.ToTable("ReleaseRevisions", (string)null);
+                });
+
             modelBuilder.Entity("Ayrport.Infrastructure.Database.RetentionPolicyRecord", b =>
                 {
                     b.Property<string>("Category")
@@ -2108,6 +2121,9 @@ namespace Ayrport.Infrastructure.Migrations
 
                     b.Property<Guid?>("ReleaseId")
                         .HasColumnType("uuid");
+
+                    b.Property<long?>("ReleaseRevision")
+                        .HasColumnType("bigint");
 
                     b.Property<Guid>("Revision")
                         .HasColumnType("uuid");
@@ -2752,6 +2768,15 @@ namespace Ayrport.Infrastructure.Migrations
                     b.HasOne("Ayrport.Infrastructure.Database.GameReleaseRecord", null)
                         .WithMany()
                         .HasForeignKey("ReleaseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Ayrport.Infrastructure.Database.ReleaseRevisionRecord", b =>
+                {
+                    b.HasOne("Ayrport.Infrastructure.Database.GameRecord", null)
+                        .WithMany()
+                        .HasForeignKey("GameId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

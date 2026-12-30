@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Ayrport.Application.Works;
 using Ayrport.Infrastructure.Database;
@@ -10,16 +11,27 @@ public sealed class DraftStore(AyrportDbContext db) : IDraftStore
     /// <summary>A file that is about to be removed isn't taken again, whatever the clocks of two servers say.</summary>
     private static readonly TimeSpan ClockDifference = TimeSpan.FromMinutes(1);
 
-    public async Task<WorkDraft?> FindAsync(Guid gameId, CancellationToken ct = default) =>
-        await db.WorkDrafts.AsNoTracking().SingleOrDefaultAsync(d => d.GameId == gameId, ct) is { } draft
-            ? new WorkDraft(JsonSerializer.Deserialize<JsonElement>(draft.Content), draft.ReleaseId, draft.Revision, draft.UpdatedAt)
+    public async Task<DraftSnapshot?> FindAsync(Guid gameId, CancellationToken ct = default)
+    {
+        // One statement, so a release committed during the request can't be paired with an earlier draft.
+        var row = await (from game in db.Games.AsNoTracking()
+                         where game.Id == gameId && game.RetiredAt == null
+                         from draft in db.WorkDrafts.Where(d => d.GameId == game.Id).DefaultIfEmpty()
+                         from counter in db.ReleaseRevisions.Where(r => r.GameId == game.Id).DefaultIfEmpty()
+                         select new { Draft = draft, Counter = (long?)counter.Revision ?? 0 }).SingleOrDefaultAsync(ct);
+        if (row is null) return null;
+        var value = row.Draft is { } d
+            ? new WorkDraft(JsonSerializer.Deserialize<JsonElement>(d.Content), d.ReleaseId, d.Revision, d.UpdatedAt,
+                d.ReleaseRevision?.ToString(CultureInfo.InvariantCulture))
             : null;
+        return new DraftSnapshot(value, row.Counter);
+    }
 
     public async Task<bool> LockAsync(string workspaceId, Guid gameId, CancellationToken ct = default)
     {
         await WorkspaceQuotaLock.AcquireAsync(db, workspaceId, ct);
         return (await db.Database.SqlQuery<Guid>($"""
-            SELECT "Id" AS "Value" FROM "Games" WHERE "Id" = {gameId} AND "RetiredAt" IS NULL FOR SHARE
+            SELECT "Id" AS "Value" FROM "Games" WHERE "Id" = {gameId} AND "WorkspaceId" = {workspaceId} AND "RetiredAt" IS NULL FOR SHARE
             """).ToListAsync(ct)).Count == 1;
     }
 
@@ -29,16 +41,23 @@ public sealed class DraftStore(AyrportDbContext db) : IDraftStore
     public Task<bool> StartedFromAsync(Guid gameId, Guid releaseId, CancellationToken ct = default) =>
         db.WorkDrafts.AnyAsync(d => d.GameId == gameId && d.ReleaseId == releaseId, ct);
 
-    public async Task<(Guid Revision, int Bytes)?> StateAsync(Guid gameId, CancellationToken ct = default) =>
-        await db.WorkDrafts.AsNoTracking().Where(d => d.GameId == gameId).Select(d => new { d.Revision, d.Bytes })
-            .SingleOrDefaultAsync(ct) is { } draft ? (draft.Revision, draft.Bytes) : null;
+    // Read after the lock statement so READ COMMITTED sees a release that held the title while we waited.
+    public Task<DraftState> StateAsync(Guid gameId, CancellationToken ct = default) =>
+        (from game in db.Games
+         where game.Id == gameId
+         from draft in db.WorkDrafts.Where(d => d.GameId == game.Id).DefaultIfEmpty()
+         from counter in db.ReleaseRevisions.Where(r => r.GameId == game.Id).DefaultIfEmpty()
+         select new DraftState((Guid?)draft.Revision, (int?)draft.Bytes ?? 0, (long?)counter.Revision ?? 0))
+            .SingleAsync(ct);
 
     public Task SaveAsync(NewDraft draft, CancellationToken ct = default) =>
         db.Database.ExecuteSqlAsync($"""
-            INSERT INTO "WorkDrafts" ("GameId", "Content", "Bytes", "ReleaseId", "Revision", "UpdatedAt")
-            VALUES ({draft.GameId}, {draft.Content}, {draft.Bytes}, {draft.ReleaseId}, {draft.Revision}, {draft.UpdatedAt})
+            INSERT INTO "WorkDrafts" ("GameId", "Content", "Bytes", "ReleaseId", "Revision", "UpdatedAt", "ReleaseRevision")
+            VALUES ({draft.GameId}, {draft.Content}, {draft.Bytes}, {draft.ReleaseId}, {draft.Revision}, {draft.UpdatedAt},
+                {draft.ReleaseRevision})
             ON CONFLICT ("GameId") DO UPDATE SET "Content" = EXCLUDED."Content", "Bytes" = EXCLUDED."Bytes",
-                "ReleaseId" = EXCLUDED."ReleaseId", "Revision" = EXCLUDED."Revision", "UpdatedAt" = EXCLUDED."UpdatedAt"
+                "ReleaseId" = EXCLUDED."ReleaseId", "Revision" = EXCLUDED."Revision", "UpdatedAt" = EXCLUDED."UpdatedAt",
+                "ReleaseRevision" = EXCLUDED."ReleaseRevision"
             """, ct);
 
     public async Task<bool> KeepFilesAsync(Guid gameId, IReadOnlyCollection<string> files, DateTimeOffset now,

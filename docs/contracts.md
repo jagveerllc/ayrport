@@ -263,12 +263,19 @@ track has at most one draft, which its editors share. It isn't open to API keys 
 
 | Route | Answer |
 |---|---|
-| `GET /api/workspaces/{id}/games/{gameId}/draft` | `{content, releaseId, revision, updatedAt}`, or 204 without a draft. `releaseId` is the version it started from |
+| `GET /api/workspaces/{id}/games/{gameId}/draft` | `{content, releaseId, revision, updatedAt, releaseRevision}`, or 204 without a draft. `releaseId` is the version it started from |
 | `PUT .../draft` | Keeps `{content, releaseId, revision, files}` and answers `{revision, updatedAt}`. `content` is a JSON object of the editor's, up to 2 MiB. `revision` is the last one the editor read or saved, or null for the first: another one is 409 `draft-conflict` |
 | `DELETE .../draft?revision=` | A version has it now, or somebody gave it up |
 | `PUT .../draft/files/{sha256}` | A picture or sound of a story, up to 32 MiB, before its draft names it. It isn't checked: that happens when a version is made of it |
 | `GET .../draft/files/{sha256}` | The file for the title's editors, always as a download |
 
+- `GET .../draft` returns the title's current `X-Ayrport-Release-Revision` even on 204. The body's `releaseRevision` is the
+  decimal string saved with the draft and can be absent on older drafts. If they differ, compare versions before continuing.
+  Every release insert, validation change and removal advances the counter, including assistant saves, uploads that finish
+  out of order and automatic retention. A version's upload time cannot tell you which change committed last.
+- Send the current value as `If-Ayrport-Release-Revision` on `PUT` and `DELETE` alongside the draft revision. A change to
+  either returns 409 `draft-conflict` without changing the draft or its file references. Reconcile both before retrying.
+  A malformed header returns 400 `invalid-request`. Older clients that omit it still check the draft revision alone.
 - A story's draft names in `files` only what the version it started from doesn't have. While there is such a draft, that version can't be
   deleted (409 `draft-needs-version`). A draft that names a file or a version that isn't here is refused with 409 `draft-files-missing`, and
   the editor sends the files again.

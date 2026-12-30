@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Ayrport.Api.Auth;
 using Ayrport.Api.Startup;
@@ -15,26 +16,35 @@ public sealed record SaveDraftBody(JsonElement Content, Guid? ReleaseId, Guid? R
 /// <summary>What people are writing in the Studio and no version has yet. Keys and assistants save versions.</summary>
 public static class DraftEndpoints
 {
+    private const string RevisionHeader = "If-Ayrport-Release-Revision";
+    private const string InvalidRevision = $"Send one non-negative integer in {RevisionHeader}.";
+
     public static void Map(WebApplication app)
     {
         var draft = app.MapGroup("/api/workspaces/{workspaceId}/games/{gameId:guid}/draft").RequireAuthorization();
         draft.MapGet("", async (string workspaceId, Guid gameId, HttpContext http, IMediator mediator, CancellationToken ct) =>
         {
             var result = await mediator.Send(new GetDraftQuery(http.User.Subject(), workspaceId, gameId), ct);
-            return result.Outcome != DraftOutcome.Ok ? Problem(result.Outcome)
-                : result.Value is { } found ? Results.Ok(found) : Results.NoContent();
+            if (result is null) return ApiProblems.NotFound();
+            http.Response.Headers["X-Ayrport-Release-Revision"] = result.ReleaseRevision.ToString(CultureInfo.InvariantCulture);
+            return result.Draft is { } found ? Results.Ok(found) : Results.NoContent();
         }).LimitEdits();
         draft.MapPut("", async (string workspaceId, Guid gameId, SaveDraftBody body, HttpContext http, IMediator mediator,
             CancellationToken ct) =>
         {
+            if (!ReadReleaseRevision(http, out var expected)) return ApiProblems.Invalid(InvalidRevision);
             var result = await mediator.Send(new SaveDraftCommand(http.User.Subject(), workspaceId, gameId, body.Content,
-                body.ReleaseId, body.Revision, body.Files), ct);
+                body.ReleaseId, body.Revision, body.Files, expected), ct);
             return result.Outcome == DraftOutcome.Ok ? Results.Ok(result.Value) : Problem(result.Outcome);
         }).WithMetadata(new RequestSizeLimitAttribute(WorkDrafts.MaxBytes + 128 * 1024)).LimitDrafts();
         draft.MapDelete("", async (string workspaceId, Guid gameId, Guid? revision, HttpContext http, IMediator mediator,
             CancellationToken ct) =>
-            await mediator.Send(new DeleteDraftCommand(http.User.Subject(), workspaceId, gameId, revision), ct) is var outcome &&
-            outcome == DraftOutcome.Ok ? Results.NoContent() : Problem(outcome)).LimitDrafts();
+        {
+            if (!ReadReleaseRevision(http, out var expected)) return ApiProblems.Invalid(InvalidRevision);
+            var outcome = await mediator.Send(new DeleteDraftCommand(http.User.Subject(), workspaceId, gameId, revision,
+                expected), ct);
+            return outcome == DraftOutcome.Ok ? Results.NoContent() : Problem(outcome);
+        }).LimitDrafts();
         draft.MapPut("/files/{sha256}", async (string workspaceId, Guid gameId, string sha256, HttpContext http,
             IMediator mediator, CancellationToken ct) =>
         {
@@ -49,6 +59,16 @@ public static class DraftEndpoints
             };
         }).WithMetadata(new RequestSizeLimitAttribute(WorkDrafts.MaxFileBytes)).LimitDrafts();
         draft.MapGet("/files/{sha256}", ReadFileAsync).LimitMediaBytes();
+    }
+
+    private static bool ReadReleaseRevision(HttpContext http, out long? expected)
+    {
+        expected = null;
+        if (!http.Request.Headers.TryGetValue(RevisionHeader, out var values)) return true;
+        if (values.Count != 1 || !long.TryParse(values[0], NumberStyles.None, CultureInfo.InvariantCulture, out var value))
+            return false;
+        expected = value;
+        return true;
     }
 
     private static async Task<IResult> ReadFileAsync(string workspaceId, Guid gameId, string sha256, HttpContext http,
@@ -71,7 +91,7 @@ public static class DraftEndpoints
     private static IResult Problem(DraftOutcome outcome) => outcome switch
     {
         DraftOutcome.Conflict => ApiProblems.Problem(409, "draft-conflict",
-            "This draft was changed somewhere else. Read it again before you save."),
+            "The draft or its versions changed. Compare them before saving again."),
         DraftOutcome.FilesMissing => ApiProblems.Problem(409, "draft-files-missing",
             "The draft names a version or a file that isn't here. Send its files first."),
         DraftOutcome.TooLarge => ApiProblems.Problem(413, "upload-too-large",
