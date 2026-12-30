@@ -233,6 +233,11 @@ public sealed class WorkDraftsPostgresTests
 
         var revision = await Revision(await Save(api, story, "a", null, releaseId: older));
         await Refused(await api.SendAsync(HttpMethod.Delete, path, Owner), HttpStatusCode.Conflict, "draft-needs-version");
+        await api.DbAsync(db => db.GameReleases.Where(r => r.Id == older)
+            .ExecuteUpdateAsync(set => set.SetProperty(r => r.InactiveSince, DateTimeOffset.UtcNow.AddDays(-10))));
+        Assert.Equal(0, await api.DbAsync(db => new RetentionRepository(db)
+            .RemoveInactiveReleasesAsync(DateTimeOffset.UtcNow, default)));
+        Assert.True(await api.DbAsync(db => db.GameReleases.AnyAsync(r => r.Id == older && r.IsValidated)));
         using (var unchanged = await api.GetAsync(Draft(api, story), Owner))
             Assert.Equal("2", Assert.Single(unchanged.Headers.GetValues("X-Ayrport-Release-Revision")));
         revision = await Revision(await Save(api, story, "a", revision));
@@ -244,6 +249,39 @@ public sealed class WorkDraftsPostgresTests
         // It is gone, so the editor that still has it open sends all the files itself.
         await Refused(await Save(api, story, "b", revision, releaseId: older), HttpStatusCode.Conflict, "draft-files-missing");
         await Refused(await Save(api, story, "b", revision, releaseId: Guid.NewGuid()), HttpStatusCode.Conflict, "draft-files-missing");
+    }
+
+    [PostgresTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Waiting_writes_use_the_current_role_and_storage_limit(bool revoke)
+    {
+        await using var api = await StartAsync();
+        var story = await api.CreateGameAsync(GameAudience.Team, published: false, story: true);
+        var revision = await Revision(await Save(api, story, "keep", null));
+        await using var scope = api.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AyrportDbContext>();
+        await using var hold = await db.Database.BeginTransactionAsync();
+        await WorkspaceQuotaLock.AcquireAsync(db, api.WorkspaceId, default);
+
+        List<Task<HttpResponseMessage>> writes = [Save(api, story, "longer", revision), Send(api, story, Picture)];
+        if (revoke) writes.Add(api.SendAsync(HttpMethod.Delete, $"{Draft(api, story)}?revision={revision}", Owner));
+        // All requests passed their initial check. Change Accounts before letting them acquire the quota lock.
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        while (await db.Database.SqlQuery<int>($"""
+            SELECT count(*)::int AS "Value" FROM pg_locks WHERE locktype = 'advisory' AND NOT granted
+                AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+            """).SingleAsync(timeout.Token) < writes.Count)
+            await Task.Delay(25, timeout.Token);
+        if (revoke) api.Accounts.Join(api.WorkspaceId, Owner, WorkspaceRole.Viewer);
+        else api.Accounts.Publish(api.WorkspaceId, limits: new() { ["retained_bytes_mb"] = 0 });
+        await hold.RollbackAsync();
+
+        foreach (var response in await Task.WhenAll(writes))
+            await Refused(response, revoke ? HttpStatusCode.NotFound : HttpStatusCode.PaymentRequired,
+                revoke ? "not-found" : "storage-quota-exceeded");
+        Assert.Equal(revision, (await db.WorkDrafts.SingleAsync()).Revision);
+        Assert.False(await db.WorkDraftFiles.AnyAsync());
     }
 
     [PostgresFact]

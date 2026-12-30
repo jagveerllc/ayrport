@@ -122,12 +122,18 @@ public sealed record DraftResult<T>(DraftOutcome Outcome, T? Value = default)
 }
 
 /// <summary>Who may write a title's draft: its editors, also while the workspace can't publish or the title is hidden.</summary>
-public sealed class DraftAccess(IStudioGameStore games, IWorkspaceMemberships memberships)
+public sealed class DraftAccess(IStudioGameStore games, IWorkspaceMemberships memberships, IDraftStore drafts)
 {
     public async Task<IEditableGame?> OpenAsync(string workspaceId, Guid gameId, string? subject, CancellationToken ct) =>
         await StudioAccess.IsEditorAsync(memberships, workspaceId, subject, ct) &&
         await games.FindAsync(gameId, edit: false, ct) is { } game && game.WorkspaceId == workspaceId &&
         WorkDrafts.Has(game.Kind) ? game : null;
+
+    // OpenAsync keeps strangers out of the lock queue. The title lock rechecks ownership and retirement,
+    // but an editor may also have lost their role while waiting for either lock.
+    public async Task<bool> LockForEditAsync(string workspaceId, Guid gameId, string? subject, CancellationToken ct) =>
+        await drafts.LockAsync(workspaceId, gameId, ct) &&
+        await StudioAccess.IsEditorAsync(memberships, workspaceId, subject, ct);
 }
 
 /// <summary><c>GET /api/workspaces/{workspaceId}/games/{gameId}/draft</c>: the draft and release counter in one read.</summary>
@@ -175,16 +181,20 @@ public sealed class SaveDraftCommandHandler(DraftAccess access, IDraftStore draf
         var content = request.Content.GetRawText();
         var bytes = Encoding.UTF8.GetByteCount(content);
         if (bytes > WorkDrafts.MaxBytes) return DraftOutcome.TooLarge;
-        var limits = await entitlements.GetAsync(request.WorkspaceId, cancellationToken);
 
         await using var transaction = await unitOfWork.BeginAsync(IsolationLevel.ReadCommitted, cancellationToken);
-        if (!await drafts.LockAsync(request.WorkspaceId, request.GameId, cancellationToken)) return DraftOutcome.NotFound;
+        if (!await access.LockForEditAsync(request.WorkspaceId, request.GameId, request.Subject, cancellationToken))
+            return DraftOutcome.NotFound;
         var current = await drafts.StateAsync(request.GameId, cancellationToken);
         if (!current.Matches(request.Revision, request.ReleaseRevision)) return DraftOutcome.Conflict;
         // A workspace that is full can still correct and shorten what it has.
         var growth = bytes - current.Bytes;
-        if (growth > 0 && !await editions.FitsAsync(request.WorkspaceId, growth, limits?.Limit("retained_bytes_mb"),
-                cancellationToken)) return DraftOutcome.StorageFull;
+        if (growth > 0)
+        {
+            var limits = await entitlements.GetAsync(request.WorkspaceId, cancellationToken);
+            if (!await editions.FitsAsync(request.WorkspaceId, growth, limits?.Limit("retained_bytes_mb"), cancellationToken))
+                return DraftOutcome.StorageFull;
+        }
         // A story's draft takes the pictures and sounds that it doesn't name from the version it started from.
         if (request.ReleaseId is { } version && !await drafts.HasVersionAsync(request.GameId, version, cancellationToken))
             return DraftOutcome.FilesMissing;
@@ -213,7 +223,8 @@ public sealed class DeleteDraftCommandHandler(DraftAccess access, IDraftStore dr
         if (await access.OpenAsync(request.WorkspaceId, request.GameId, request.Subject, cancellationToken) is null)
             return DraftOutcome.NotFound;
         await using var transaction = await unitOfWork.BeginAsync(IsolationLevel.ReadCommitted, cancellationToken);
-        if (!await drafts.LockAsync(request.WorkspaceId, request.GameId, cancellationToken)) return DraftOutcome.NotFound;
+        if (!await access.LockForEditAsync(request.WorkspaceId, request.GameId, request.Subject, cancellationToken))
+            return DraftOutcome.NotFound;
         var current = await drafts.StateAsync(request.GameId, cancellationToken);
         // Older clients can repeat a delete after losing its response.
         if (current.Revision is null && request.ReleaseRevision is null) return DraftOutcome.Ok;
@@ -245,17 +256,18 @@ public sealed class SaveDraftFileCommandHandler(DraftAccess access, IDraftStore 
         if (!files.Enabled) return DraftOutcome.Unavailable;
         if (request.Bytes is not > 0 || !WorkDrafts.IsSha256(request.Sha256)) return DraftOutcome.Invalid;
         if (request.Bytes > WorkDrafts.MaxFileBytes) return DraftOutcome.TooLarge;
-        var limits = await entitlements.GetAsync(request.WorkspaceId, cancellationToken);
-        var now = clock.GetUtcNow();
         var file = new DraftFile(Guid.NewGuid(), request.Bytes.Value);
         await using (var transaction = await unitOfWork.BeginAsync(IsolationLevel.ReadCommitted, cancellationToken))
         {
-            if (!await drafts.LockAsync(request.WorkspaceId, request.GameId, cancellationToken)) return DraftOutcome.NotFound;
+            if (!await access.LockForEditAsync(request.WorkspaceId, request.GameId, request.Subject, cancellationToken))
+                return DraftOutcome.NotFound;
+            var now = clock.GetUtcNow();
             if (await drafts.RenewFileAsync(request.GameId, request.Sha256, now, now + WorkDrafts.FileGrace, cancellationToken))
             {
                 await transaction.CommitAsync(SaveConflict.None, cancellationToken);
                 return DraftOutcome.Ok;
             }
+            var limits = await entitlements.GetAsync(request.WorkspaceId, cancellationToken);
             if (!await editions.FitsAsync(request.WorkspaceId, file.Bytes, limits?.Limit("retained_bytes_mb"), cancellationToken))
                 return DraftOutcome.StorageFull;
             await drafts.AddFileAsync(request.GameId, request.Sha256, file, now + WorkDrafts.FileGrace, cancellationToken);
@@ -276,7 +288,7 @@ public sealed class SaveDraftFileCommandHandler(DraftAccess access, IDraftStore 
         finally
         {
             // Also when the browser went away: what arrived of it is removed with its row.
-            if (!saved) await drafts.ExpireFileAsync(file.Id, now, CancellationToken.None);
+            if (!saved) await drafts.ExpireFileAsync(file.Id, clock.GetUtcNow(), CancellationToken.None);
         }
     }
 }
