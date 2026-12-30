@@ -12,7 +12,8 @@ public sealed class GameUploadStore(AyrportDbContext db) : IGameUploadStore
             Id = upload.Id, GameId = upload.GameId, WorkspaceId = upload.WorkspaceId,
             CreatedBySubject = upload.CreatedBySubject, Status = GameUploadStatus.Pending,
             ArchiveBytes = upload.ArchiveBytes, ArchiveSha256 = upload.ArchiveSha256,
-            ArchivePath = upload.ArchivePath, CreatedAt = upload.CreatedAt, Version = upload.Version
+            ArchivePath = upload.ArchivePath, CreatedAt = upload.CreatedAt, Version = upload.Version,
+            ReleaseSchema = upload.ReleaseSchema
         });
 
     public async Task<UploadView?> GetAsync(Guid uploadId, Guid gameId, string workspaceId,

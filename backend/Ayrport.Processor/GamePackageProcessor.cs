@@ -93,7 +93,9 @@ public static class GamePackageProcessor
                     throw Damaged("An entry did not match its declared size.");
                 results.Add(new(path, written, Convert.ToHexStringLower(hash.GetHashAndReset())));
             }
-            if (await GameSdk.AddAsync(outputDirectory, inspection.EntryPoint, results, ct) is { } sdk)
+            // A version 3 release pins all dependencies, including its SDK, in the submitted archive.
+            if (inspection.Declarations.Artifact is null &&
+                await GameSdk.AddAsync(outputDirectory, inspection.EntryPoint, results, ct) is { } sdk)
                 results.Add(sdk);
             var package = new ProcessedPackage(inspection.EntryPoint, archiveHash, results,
                 results.Sum(f => f.Bytes)) { Declarations = inspection.Declarations };

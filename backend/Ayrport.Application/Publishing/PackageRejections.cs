@@ -102,7 +102,7 @@ public static class PackageRejections
         Link => "The ZIP contains a symbolic link or another special file. Put a copy of the real file in its place.",
         MissingIndex => "There is no index.html at the top of the ZIP, or inside its only folder. The start page must have that name, in lowercase.",
         IndexInSubfolder => "index.html is in a folder with other files or folders beside it. ZIP the contents of that folder, or the folder alone.",
-        InvalidManifest => "ayrport-game.json, or a gamelet or excerpt it declares, isn't valid. Correct it, or delete the file if you declare neither.",
+        InvalidManifest => "Check ayrport-game.json, its preview folders and the release schema used when uploading.",
         ReservedName => "The ZIP has a file or folder at a path Ayrport keeps for itself, such as api, mcp or health at its top. Rename or move it.",
         ProcessingFailed => "Ayrport couldn't finish checking the package. This is usually temporary: upload it again in a few minutes.",
         RetainedQuotaExceeded => "The workspace's storage is full. Delete versions you no longer need, then upload again.",

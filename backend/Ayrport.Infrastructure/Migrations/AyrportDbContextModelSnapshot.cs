@@ -1522,6 +1522,9 @@ namespace Ayrport.Infrastructure.Migrations
                     b.Property<Guid?>("ReleaseId")
                         .HasColumnType("uuid");
 
+                    b.Property<int?>("ReleaseSchema")
+                        .HasColumnType("integer");
+
                     b.Property<DateTimeOffset?>("StartedAt")
                         .HasColumnType("timestamp with time zone");
 

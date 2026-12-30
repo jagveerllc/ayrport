@@ -50,6 +50,12 @@ public sealed class ReleaseCommitter(AyrportDbContext db, IWorkspaceEntitlements
     public async Task CommitAsync(GameUploadRecord upload, ProcessedPackage package,
         IReadOnlyDictionary<string, long> brotli, string storageKey, PublisherRights rights, CancellationToken ct)
     {
+        var profile = package.Declarations.Artifact;
+        if (upload.ReleaseSchema != (profile is null ? (int?)null : 3))
+            throw new PackageRejectedException(PackageRejections.InvalidManifest,
+                "The requested release schema does not match the verified output.");
+        if (profile is not null && (!rights.CanActivate || upload.ArchiveSha256 != package.ArchiveSha256))
+            throw new InvalidDataException("The upload changed or the publisher no longer has publishing access.");
         await WorkspaceQuotaLock.AcquireAsync(db, upload.WorkspaceId, ct);
         await RetainedStorageQuota.EnsureFitsAsync(db, upload.WorkspaceId, package.TotalBytes, rights.RetainedLimitMb, ct);
         var now = clock.GetUtcNow();
@@ -59,6 +65,8 @@ public sealed class ReleaseCommitter(AyrportDbContext db, IWorkspaceEntitlements
         var game = await db.Games.SingleOrDefaultAsync(g => g.Id == upload.GameId &&
                 g.WorkspaceId == upload.WorkspaceId && g.RetiredAt == null, ct)
             ?? throw new InvalidDataException("The upload's game is unavailable.");
+        if (profile is not null && (game.HiddenAt is not null || game.Kind != PublicationKinds.Game))
+            throw new InvalidDataException("This title cannot receive a multimedia release.");
         if (await db.RemixCopies.AnyAsync(copy => copy.GameId == game.Id, ct))
         {
             var source = await db.ProjectSources.AsNoTracking()
@@ -70,12 +78,13 @@ public sealed class ReleaseCommitter(AyrportDbContext db, IWorkspaceEntitlements
         // A published release stays active until the publisher activates the new one, and a title that a moderator hid never gets
         // one that no moderator has seen.
         // People may have bought a paid title that was published once: they get only what a review approved.
-        var activate = rights.CanActivate && !game.IsPublished && game.HiddenAt == null &&
+        // Uploading an artifact creates a version. Only an explicit activation can change the live version.
+        var activate = profile is null && rights.CanActivate && !game.IsPublished && game.HiddenAt == null &&
             !(game.CreatorSale && game.FirstPublishedAt != null);
         db.GameReleases.Add(new GameReleaseRecord
         {
             Id = upload.Id, GameId = game.Id, Sha256 = package.ArchiveSha256,
-            StoryManifestJson = package.Declarations.Story?.Write(), StorageKey = storageKey, IsValidated = true,
+            ArtifactJson = profile?.ToJson(), StoryManifestJson = package.Declarations.Story?.Write(), StorageKey = storageKey, IsValidated = true,
             CreatedAt = upload.CreatedAt, ValidatedAt = now, InactiveSince = activate ? null : now,
             Version = upload.Version
         });

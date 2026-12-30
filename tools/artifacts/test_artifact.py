@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 import io
+import json
 import runpy
 import subprocess
 import sys
@@ -8,6 +9,7 @@ import unittest
 import wave
 import zipfile
 from pathlib import Path
+from unittest.mock import patch
 
 CLI = Path(__file__).with_name("artifact.py")
 artifact = runpy.run_path(str(CLI))
@@ -31,6 +33,8 @@ class Artifacts(unittest.TestCase):
                                   capture_output=True).returncode
 
         self.assertEqual(cli("init", "hello"), 0)
+        declaration = self.root / "hello" / artifact["MANIFEST"]
+        self.assertEqual(json.loads(declaration.read_bytes())["schemaVersion"], 3)
         self.assertEqual(cli("pack", "hello", "--out", "one.zip"), 0)
         self.assertEqual(cli("check", "one.zip"), 0)
         self.assertEqual(cli("pack", "hello", "--out", "two.zip"), 0)
@@ -44,6 +48,7 @@ class Artifacts(unittest.TestCase):
             wav.setparams((1, 1, 8000, 0, "NONE", "NONE"))
             wav.writeframes(bytes([128]) * 800)
         with self.build(source, 'Sea "<air>"') as package:
+            self.assertEqual(package.read(artifact["MANIFEST"]), artifact["DEFAULT_MANIFEST"])
             self.assertEqual(package.read("media.wav"), source.read_bytes())
             page = package.read("index.html")
             self.assertIn(b'<audio controls', page)
@@ -73,6 +78,67 @@ class Artifacts(unittest.TestCase):
         (self.root / "linked.txt").symlink_to(self.root / "index.html")
         with self.assertRaises(Refused):
             self.build(self.root)
+
+    def test_shared_release_vectors(self):
+        fixtures = artifact["ROOT"] / "spec/artifacts/vectors.json"
+        for i, fixture in enumerate(json.loads(fixtures.read_bytes())):
+            with self.subTest(fixture["name"]):
+                root = self.root / str(i)
+                root.mkdir()
+                (root / "index.html").write_text("full")
+                release = fixture["release"]
+                manifest = json.dumps(release).encode()
+                (root / artifact["MANIFEST"]).write_bytes(manifest)
+                for sample in release.get("previews", []):
+                    folder = root / "previews" / sample["slug"]
+                    folder.mkdir(parents=True, exist_ok=True)
+                    (folder / "index.html").write_text("preview")
+                if fixture["valid"]:
+                    with self.build(root) as package:
+                        self.assertEqual(package.read(artifact["MANIFEST"]), manifest)
+                else:
+                    with self.assertRaises(Refused):
+                        self.build(root)
+
+    def test_undeclared_missing_and_ambiguous_files(self):
+        (self.root / "index.html").write_text("full")
+        for path in ["previews/extra/index.html", "PREVIEWS/cover/index.html", "a/ayrport-game.json",
+                     "assets/ok.", "assets/#link", "previews/cover/api/request"]:
+            with self.subTest(path=path):
+                output = self.root / path
+                output.parent.mkdir(parents=True, exist_ok=True)
+                output.write_text("extra")
+                with self.assertRaises(Refused):
+                    self.build(self.root)
+                output.unlink()
+        for raw in [b'{"schemaVersion":2,"runtime":"web","entrypoint":"index.html"}',
+                    artifact["DEFAULT_MANIFEST"].replace(b'{', b'{"schemaVersion":3,'),
+                    artifact["DEFAULT_MANIFEST"].replace(b'}', b',"previews":[{"mode":"view",'
+                                                         b'"slug":"cover","title":"Sun","durationSeconds":1}]}')]:
+            with self.subTest(raw=raw):
+                manifest = self.root / artifact["MANIFEST"]
+                manifest.write_bytes(raw)
+                with self.assertRaises(Refused):
+                    self.build(self.root)
+                self.assertEqual(manifest.read_bytes(), raw)
+
+    def test_reserved_and_ambiguous_directories(self):
+        uploader = artifact["upload"]
+        self.assertTrue(uploader["reserved_path"]("release-inventory.json/file.js"))
+        with self.assertRaises(Refused):
+            uploader["check_artifact"]({"schemaVersion": 3, "runtime": "web", "entrypoint": "index.html"},
+                                       {"index.html", "music", "music/score.wav"})
+
+    def test_release_schema_header_on_v3_only(self):
+        uploader = artifact["upload"]
+        with patch("urllib.request.build_opener") as opener:
+            response = opener.return_value.open.return_value.__enter__.return_value
+            response.status = 200
+            response.read.return_value = b"{}"
+            for schema, expected in [(None, None), (3, "3")]:
+                uploader["request"]("https://example.invalid", b"zip", size=3, schema=schema)
+                request = opener.return_value.open.call_args.args[0]
+                self.assertEqual(request.get_header("Ayrport-release-schema"), expected)
 
     def test_oversized_single_source(self):
         file = self.root / "long.webm"

@@ -4,7 +4,7 @@ namespace Ayrport.Application.Publishing;
 
 /// <summary>Plain web builds are compatible with both kinds. Explicit declarations bind the build to one kind.</summary>
 public sealed record PackageDeclarations(string? RequiredKind, IReadOnlyList<GameletDeclaration> Gamelets,
-    StoryDeclaration? Story)
+    StoryDeclaration? Story, ArtifactProfile? Artifact = null)
 {
     public static PackageDeclarations Web { get; } = new(null, [], null);
 
@@ -30,7 +30,7 @@ public static class GamePackageManifest
 {
     public const string FileName = "ayrport-game.json";
     public const string EntryPoint = "index.html";
-    private const int SchemaVersion = 2;
+    public const int ArtifactSchemaVersion = 3;
 
     /// <summary>
     /// Checks a package's files, and its manifest when it has one (<paramref name="manifest"/> null: none). Both trust
@@ -55,10 +55,12 @@ public static class GamePackageManifest
 
         try
         {
-            if (manifest.CanSeek && manifest.Length - manifest.Position > GamePackageInspector.MaxManifestBytes)
-                throw Invalid("The manifest is larger than 32 KiB.");
-            using var document = JsonDocument.Parse(manifest, new JsonDocumentOptions { MaxDepth = 8 });
-            return ParseObject(document.RootElement);
+            var buffer = new byte[GamePackageInspector.MaxManifestBytes + 1];
+            var count = manifest.ReadAtLeast(buffer, buffer.Length, throwOnEndOfStream: false);
+            if (count == buffer.Length) throw Invalid("The manifest is larger than 32 KiB.");
+            var start = buffer.AsSpan(0, count).StartsWith(System.Text.Encoding.UTF8.Preamble) ? 3 : 0;
+            using var document = JsonDocument.Parse(buffer.AsMemory(start, count - start), new JsonDocumentOptions { MaxDepth = 8 });
+            return ParseObject(document.RootElement, files);
         }
         catch (JsonException error)
         {
@@ -72,14 +74,22 @@ public static class GamePackageManifest
         }
     }
 
-    private static PackageDeclarations ParseObject(JsonElement root)
+    private static PackageDeclarations ParseObject(JsonElement root, IReadOnlyCollection<string> files)
     {
         if (root.ValueKind != JsonValueKind.Object ||
             !root.TryGetProperty("schemaVersion", out var schema) || schema.ValueKind != JsonValueKind.Number ||
-            !schema.TryGetInt32(out var version) || version != SchemaVersion ||
-            !root.TryGetProperty("entrypoint", out var entry) || entry.ValueKind != JsonValueKind.String ||
+            !schema.TryGetInt32(out var version))
+            throw Invalid("A package needs a numeric schemaVersion.");
+        if (version == ArtifactSchemaVersion)
+        {
+            var profile = ArtifactProfile.Parse(root);
+            ArtifactInventory.Validate(profile, files);
+            return new(PublicationKinds.Game, [], null, profile);
+        }
+
+        if (version != 2 || !root.TryGetProperty("entrypoint", out var entry) || entry.ValueKind != JsonValueKind.String ||
             entry.GetString() != EntryPoint)
-            throw Invalid("The manifest must declare schemaVersion 2 and the entrypoint index.html.");
+            throw Invalid("The manifest must declare a supported schemaVersion and the entrypoint index.html.");
 
         // Ambiguous duplicate properties must not be interpreted differently by different consumers.
         var properties = new HashSet<string>(StringComparer.Ordinal);

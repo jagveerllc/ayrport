@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 3,
+  "runtime": "web",
+  "entrypoint": "index.html",
+  "action": "explore",
+  "categories": ["story", "puzzle", "illustration"]
+}

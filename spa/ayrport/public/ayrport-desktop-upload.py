@@ -73,7 +73,7 @@ def check_name(name, allowed=(), *, prebuilt=False):
 def reserved_path(path):
     """Paths the processor writes or game hosts answer themselves (GamePackageInspector.ReservedPath)."""
     path = path.casefold()
-    return path in ("release-inventory.json", "package-rejection.json", "__launch", "__session") or any(
+    return path.partition("/")[0] in ("release-inventory.json", "package-rejection.json", "__launch", "__session") or any(
         path == folder or path.startswith(folder + "/")
         for folder in ("api", "mcp", "health", "__gamelet", ".well-known/oauth-protected-resource"))
 
@@ -149,6 +149,75 @@ def check_gamelets(entries):
             raise Refused(f"Gamelet {index} has an invalid achievementId.")
 
 
+def check_artifact(data, paths):
+    """Mirror the version 3 declaration and the release inventory rules without dependencies."""
+    if (set(data) - {"schemaVersion", "runtime", "entrypoint", "action", "categories", "routes",
+                     "capabilities", "previews"} or data.get("runtime") != "web"
+            or data.get("entrypoint") != "index.html"
+            or data.get("action", "explore") not in ("view", "listen", "play", "read", "watch", "explore")):
+        raise Refused("Use the web runtime, index.html and supported version 3 fields.")
+
+    def slugs(name, limit):
+        values = data.get(name, [])
+        if (not isinstance(values, list) or len(values) > limit or not all(map(valid_slug, values))
+                or len(set(values)) != len(values)):
+            raise Refused(f"Provide an array of up to {limit} unique slugs in {name}.")
+        return set(values)
+
+    def label(value, limit):
+        return (isinstance(value, str) and value.strip() and len(value) <= limit
+                and not re.search(r"[\x00-\x1f\x7f-\x9f\u2028\u2029\ud800-\udfff]", value))
+
+    slugs("categories", 12)
+    if slugs("capabilities", 5) - {"progress", "preferences", "scores", "achievements", "rooms"}:
+        raise Refused("Unknown capability.")
+    routes = slugs("routes", 256)
+    previews = data.get("previews", [])
+    if not isinstance(previews, list) or len(previews) > 20:
+        raise Refused("Provide an array of up to 20 previews.")
+    seen = set()
+    for index, preview in enumerate(previews, 1):
+        if not isinstance(preview, dict) or set(preview) - {
+                "slug", "mode", "title", "durationSeconds", "objective", "routeId"}:
+            raise Refused(f"Preview {index} contains invalid fields.")
+        slug, mode = preview.get("slug"), preview.get("mode")
+        if not valid_slug(slug) or slug in seen or not label(preview.get("title"), 80):
+            raise Refused(f"Preview {index} needs a unique slug and a single-line title.")
+        seen.add(slug)
+        seconds = preview.get("durationSeconds")
+        if (mode not in ("view", "clip", "continue", "challenge") or type(seconds) is not int
+                or not (5 if mode == "challenge" else 1) <= seconds <= 120):
+            raise Refused(f"Preview {index} needs a supported mode and duration.")
+        if (("objective" in preview) != (mode == "challenge")
+                or mode == "challenge" and not label(preview["objective"], 200)):
+            raise Refused("Only challenges require an objective.")
+        if (("routeId" in preview) != (mode == "continue")
+                or mode == "continue" and (not valid_slug(preview["routeId"]) or preview["routeId"] not in routes)):
+            raise Refused("Only continuation previews require a declared route.")
+        if f"previews/{slug}/index.html" not in paths:
+            raise Refused(f"Include previews/{slug}/index.html.")
+
+    names = {}
+    for path in paths:
+        check_name(path)
+        parts = path.split("/")
+        parent = ""
+        for part in parts:
+            if parent and parent[1:] in paths:
+                raise Refused(f"A file is also used as a directory: {path!r}.")
+            if not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9._ -]*", part) or part.endswith((" ", ".")):
+                raise Refused(f"Invalid artifact path: {path!r}.")
+            parent += "/" + part
+            if names.setdefault(parent.lower(), parent) != parent:
+                raise Refused(f"Inconsistent path casing: {path!r}.")
+        if path != "ayrport-game.json" and any(part.lower() == "ayrport-game.json" for part in parts):
+            raise Refused("Include only one declaration at the root of the release.")
+        if parts[0].lower() == "previews" and (
+                len(parts) < 3 or parts[0] != "previews" or parts[1] not in seen
+                or reserved_path("/".join(parts[2:]))):
+            raise Refused(f"Invalid or undeclared preview path: {path!r}.")
+
+
 def check_manifest(archive, prefix, paths):
     """Validate the optional manifest with the processor's size and shape limits."""
     manifest = prefix + "ayrport-game.json"
@@ -181,9 +250,12 @@ def check_manifest(archive, prefix, paths):
     except (ValueError, RecursionError, zipfile.BadZipFile) as error:
         raise Refused("The game manifest is unreadable or invalid JSON.") from error
     check_depth(data)
+    if isinstance(data, dict) and type(data.get("schemaVersion")) is int and data["schemaVersion"] == 3:
+        check_artifact(data, {path.removeprefix(prefix) for path in paths})
+        return 3
     if (not isinstance(data, dict) or type(data.get("schemaVersion")) is not int or data["schemaVersion"] != 2
             or data.get("entrypoint") != "index.html" or data.get("runtime") != "web"):
-        raise Refused("The game manifest must declare schemaVersion 2, the web runtime and the entrypoint index.html.")
+        raise Refused("The game manifest must declare schemaVersion 3, the web runtime and the entrypoint index.html.")
     if "engine" in data and (not isinstance(data["engine"], str) or not data["engine"].strip()):
         raise Refused("Optional engine metadata must be a non-empty string.")
     if "excerpts" in data:
@@ -239,9 +311,12 @@ def inspect(package, allowed=()):
             raise Refused("Choose the web export with index.html at its root.")
         if any(reserved_path(name.removeprefix(prefix)) for name in game_paths):
             raise Refused("Move files at paths Ayrport keeps for itself (api/, mcp/, health/, __launch, ...).")
-        check_manifest(archive, prefix, game_paths)
+        schema = check_manifest(archive, prefix, game_paths)
     package.seek(0)
-    return dict(files=len(paths), bytes=expanded, archiveBytes=size)
+    report = dict(files=len(paths), bytes=expanded, archiveBytes=size)
+    if schema is not None:
+        report["schemaVersion"] = schema
+    return report
 
 
 def checked_stat(path):
@@ -308,12 +383,14 @@ class NoRedirects(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def request(url, body=None, *, token=None, size=None, expected=200, timeout=20):
+def request(url, body=None, *, token=None, size=None, expected=200, timeout=20, schema=None):
     headers = {"Accept": "application/json"}
     if token:
         headers["Authorization"] = "Bearer " + token
     if size is not None:
         headers.update({"Content-Type": "application/zip", "Content-Length": str(size)})
+        if schema == 3:
+            headers["Ayrport-Release-Schema"] = "3"
     elif isinstance(body, dict):
         headers["Content-Type"] = "application/json"
         body = json.dumps(body).encode()
@@ -435,11 +512,11 @@ def sign_in(resource, expected=None):
     return issuer, client, token, response.get("scope", "")
 
 
-def upload(resource, game, version, package, size, token):
+def upload(resource, game, version, package, size, token, schema=None):
     path = f"{resource}/games/{game}/uploads"
     query = "?" + urllib.parse.urlencode({"version": version}) if version else ""
     # A dropped response may still mean the upload succeeded. Never replay the POST.
-    state = request(path + query, package, token=token, size=size, expected=202, timeout=300)
+    state = request(path + query, package, token=token, size=size, expected=202, timeout=300, schema=schema)
     upload_id = str(uuid.UUID(state["id"]))
     info(f"Ayrport is checking upload {upload_id}.")
     deadline, delay = time.monotonic() + 300, 2
@@ -492,7 +569,8 @@ def main():
         try:
             if set(granted.split()) != set(SCOPES.split()):
                 raise Refused("Choose a workspace where you can publish games and allow Ayrport build uploads.")
-            result = upload(resource, str(args.game), args.version, package, report["archiveBytes"], token)
+            result = upload(resource, str(args.game), args.version, package, report["archiveBytes"], token,
+                            report.get("schemaVersion"))
             print(json.dumps(result))
         finally:
             try:

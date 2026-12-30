@@ -41,8 +41,10 @@ public static class UploadEndpoints
         parts.MapPost("/complete", async (string workspaceId, Guid gameId, CompleteBody body,
             HttpContext http, IMediator mediator, CancellationToken ct) =>
         {
+            if (!ReadSchema(http, out var schema)) return ApiProblems.Invalid("Unsupported release schema.");
             var upload = await mediator.Send(new UploadPackageCommand(http.User.Subject(), workspaceId, gameId,
-                null, "application/zip", Stream.Null, body.Version, new UploadParts(body.PartIds, body.Sha256)), ct);
+                null, "application/zip", Stream.Null, body.Version, new UploadParts(body.PartIds, body.Sha256),
+                ReleaseSchema: schema), ct);
             if (upload.Outcome == StudioOutcome.UploadsBusy)
                 http.Response.Headers.RetryAfter = "10";
             return Answer(upload, $"/api/workspaces/{Uri.EscapeDataString(workspaceId)}/games/{gameId}/uploads");
@@ -67,9 +69,20 @@ public static class UploadEndpoints
         }).LimitCatalog();
     }
 
+    // Bind both direct and multipart uploads to the declaration the publisher approved.
+    private static bool ReadSchema(HttpContext http, out int? schema)
+    {
+        schema = null;
+        if (!http.Request.Headers.TryGetValue("Ayrport-Release-Schema", out var values)) return true;
+        if (values.Count != 1 || values[0] != "3") return false;
+        schema = 3;
+        return true;
+    }
+
     private static async Task<IResult> Upload(string workspaceId, Guid gameId, HttpContext http, IMediator mediator,
         CancellationToken ct)
     {
+        if (!ReadSchema(http, out var schema)) return ApiProblems.Invalid("Unsupported release schema.");
         ProjectRevision? project = null;
         if (http.Request.Headers.ContainsKey("Ayrport-Project-Mode") ||
             http.Request.Headers.ContainsKey("If-Ayrport-Release-Revision") ||
@@ -85,7 +98,7 @@ public static class UploadEndpoints
         }
         var result = await mediator.Send(new UploadPackageCommand(http.User.Subject(), workspaceId, gameId,
             http.Request.ContentLength, http.Request.ContentType, http.Request.Body,
-            http.Request.Query["version"].LastOrDefault(), Project: project), ct);
+            http.Request.Query["version"].LastOrDefault(), Project: project, ReleaseSchema: schema), ct);
         return Answer(result, http.Request.Path.Value!.TrimEnd('/'));
     }
 

@@ -15,3 +15,11 @@ The existing web delivery path and title key continue to carry ownership, access
 An action is the verb shown to a visitor. Categories are search labels. Neither can enable a service, change an entitlement, grant permission to publish, or authorize access to a file. A list of requested capabilities may further restrict the services allowed by the host.
 
 The web configuration exposes `settings.artifactStudioEnabled` when private projects, authoring, web titles, publishing, processing and delivery are all available. This describes instance capabilities. The server checks workspace and title permissions for each operation. Turning off authoring should leave a publisher's ability to submit an externally prepared build intact.
+
+## Uploading a version
+
+Run `python3 -I tools/artifacts/artifact.py pack examples/artifacts/the-last-ferry --out ferry.zip` from the repository root to produce a demonstration release. Run `python3 -I tools/artifacts/artifact.py check ferry.zip` to check a release locally.
+
+Send the ZIP as `application/zip` with the `Ayrport-Release-Schema: 3` header on the existing uploads endpoint. For multipart uploads, send this header on completion. An absent or mismatched schema for a version 3 release fails processing with `package-invalid-manifest`. Unknown header values fail before storage. Include any SDK scripts you need in the build itself. The processor adds no script to a version 3 package.
+
+A Ready result means the verified files are stored. The publisher must explicitly select the version, then publish the title for the intended audience. Replacing a version never silently changes that audience.

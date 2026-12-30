@@ -1,10 +1,9 @@
-// This two-file package uses the original web contract. All interaction is in the
-// artifact, including the change from a still illustration to a playable puzzle.
+// One verified version changes from a still illustration to a playable puzzle.
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { Api } from '../../lib/api.ts';
 import { APP, ROOT } from '../../lib/env.ts';
-import { publishPublic, publishingWorkspace, readyGame } from '../../lib/games.ts';
+import { publishPublic, publishingWorkspace, unique } from '../../lib/games.ts';
 import { spend } from '../../lib/pace.ts';
 import { gameFrame, gameFrameOf } from '../../lib/player.ts';
 import { signIn } from '../../lib/session.ts';
@@ -47,10 +46,21 @@ async function guideFerry(page: Page, gameId: string, mode: 'preview' | 'public'
 
 test('The Last Ferry works in a private desktop preview and a public phone player', async ({ browser }) => {
   const publisher = new Api('publisher');
-  const bytes = zip(['index.html', 'main.js'].map(name => ({
+  const bytes = zip(['ayrport-game.json', 'index.html', 'main.js'].map(name => ({
     name, data: readFileSync(`${ROOT}examples/artifacts/the-last-ferry/${name}`),
   })));
-  const game = await readyGame(publisher, await publishingWorkspace(publisher), 'last-ferry', bytes);
+  const workspace = await publishingWorkspace(publisher);
+  const title = await publisher.createGame(workspace, unique('last-ferry'), 'The last ferry');
+  const upload = await publisher.upload(workspace, title.id, bytes, { 'Ayrport-Release-Schema': '3' });
+  expect(upload.status, upload.errorCode ?? 'ready').toBe('Ready');
+  expect((await publisher.game(workspace, title.id)).activeReleaseId).toBeNull();
+  expect(await publisher.releases(workspace, title.id)).toMatchObject([{
+    id: upload.releaseId,
+    artifact: { action: 'explore', categories: ['story', 'puzzle', 'illustration'] },
+  }]);
+  await publisher.activate(workspace, title.id, upload.releaseId!);
+  const game = await publisher.game(workspace, title.id);
+  expect(game.activeReleaseId).toBe(upload.releaseId);
   expect((await new Api().details(game.id)).status).toBe(404);
   const desktop = await signIn(browser, 'publisher');
   const preview = await guideFerry(desktop.page, game.id, 'preview');

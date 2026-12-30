@@ -44,7 +44,7 @@ public sealed record UploadView(Guid Id, Guid GameId, string Status, long Archiv
 
 /// <summary>A stored package's upload row; its release takes <see cref="Version"/> (<see cref="ReleaseDetails"/>).</summary>
 public sealed record NewUpload(Guid Id, Guid GameId, string WorkspaceId, string CreatedBySubject, long ArchiveBytes,
-    string ArchiveSha256, string ArchivePath, DateTimeOffset CreatedAt, string? Version = null);
+    string ArchiveSha256, string ArchivePath, DateTimeOffset CreatedAt, string? Version = null, int? ReleaseSchema = null);
 
 public interface IGameUploadStore
 {
@@ -63,7 +63,8 @@ public interface IGameUploadStore
 /// <see cref="Version"/> (the <c>version</c> query parameter) becomes the release's version label.
 /// </summary>
 public sealed record UploadPackageCommand(string? Subject, string WorkspaceId, Guid GameId, long? ContentLength,
-    string? ContentType, Stream Body, string? Version = null, UploadParts? Parts = null, ProjectRevision? Project = null)
+    string? ContentType, Stream Body, string? Version = null, UploadParts? Parts = null, ProjectRevision? Project = null,
+    int? ReleaseSchema = null)
     : IRequest<StudioResult<UploadView>>;
 
 public sealed class UploadPackageCommandValidator : AbstractValidator<UploadPackageCommand>
@@ -72,6 +73,8 @@ public sealed class UploadPackageCommandValidator : AbstractValidator<UploadPack
     {
         RuleFor(x => x.Version).Must(ReleaseDetails.IsValidVersion)
             .WithMessage(UpdateReleaseDetailsCommandValidator.InvalidVersion);
+        RuleFor(x => x.ReleaseSchema).Must(schema => schema is null or 3)
+            .WithMessage("Only release schema 3 is supported for multimedia artifacts.");
         RuleFor(x => x.Parts).Must(p => p is null || p.Valid)
             .WithMessage("Supply ordered, distinct part IDs and the ZIP's lowercase SHA-256.");
     }
@@ -141,7 +144,7 @@ public sealed class UploadPackageCommandHandler(
         {
             keys = parts.PartIds!.Select(part =>
                 UploadParts.Key(request.Subject, request.WorkspaceId, request.GameId, part)).ToArray();
-            id = parts.UploadId(keys, ReleaseDetails.Version(request.Version));
+            id = parts.UploadId(keys, ReleaseDetails.Version(request.Version), request.ReleaseSchema);
             var existing = await uploads.GetAsync(id, request.GameId, request.WorkspaceId, cancellationToken);
             if (existing != null) return StudioResult<UploadView>.Ok(existing);
             var now = clock.GetUtcNow();
@@ -169,7 +172,7 @@ public sealed class UploadPackageCommandHandler(
         try
         {
             uploads.Add(new NewUpload(id, request.GameId, request.WorkspaceId, request.Subject!, stored.Bytes, stored.Sha256,
-                stored.ArchivePath, clock.GetUtcNow(), ReleaseDetails.Version(request.Version)));
+                stored.ArchivePath, clock.GetUtcNow(), ReleaseDetails.Version(request.Version), request.ReleaseSchema));
             await unitOfWork.SaveAsync(SaveConflict.None, cancellationToken);
         }
         catch

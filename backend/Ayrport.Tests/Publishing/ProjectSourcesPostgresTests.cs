@@ -167,6 +167,9 @@ public sealed class ProjectSourcesPostgresTests
         var initial = await api.DbAsync(db => RetainedStorage.UsedBytesAsync(db, api.WorkspaceId, default));
         var upload = await Read<UploadView>(await Upload(client, path, draft.Revision, zip));
         Assert.Equal(upload.Id, (await Read<UploadView>(await Upload(client, path, draft.Revision, zip))).Id);
+        client.DefaultRequestHeaders.Add("Ayrport-Release-Schema", "3");
+        Assert.Equal(HttpStatusCode.Conflict, (await Upload(client, path, draft.Revision, zip)).StatusCode);
+        client.DefaultRequestHeaders.Remove("Ayrport-Release-Schema");
         var source = $"{path}/releases/{upload.Id}/source";
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(source)).StatusCode);
         Assert.Equal(initial * 2 - file.Length, await api.DbAsync(db => RetainedStorage.UsedBytesAsync(db, api.WorkspaceId, default)));

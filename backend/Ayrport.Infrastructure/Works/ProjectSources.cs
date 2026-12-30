@@ -38,7 +38,7 @@ public sealed class ProjectSources(AyrportDbContext db, DraftAccess access, IDra
                 .ExecuteUpdateAsync(set => set.SetProperty(s => s.OutputSha256, body.Sha256)
                     .SetProperty(s => s.ExpiresAt, (DateTimeOffset?)null), ct) != 1) return StudioOutcome.DraftConflict;
             uploads.Add(new NewUpload(id, request.GameId, request.WorkspaceId, request.Subject!, body.Bytes,
-                body.Sha256, body.ArchivePath, now, ReleaseDetails.Version(request.Version)));
+                body.Sha256, body.ArchivePath, now, ReleaseDetails.Version(request.Version), request.ReleaseSchema));
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
             queued = true;
@@ -70,7 +70,11 @@ public sealed class ProjectSources(AyrportDbContext db, DraftAccess access, IDra
         {
             if (!existing.Compiler.EndsWith("/" + revision.Mode, StringComparison.Ordinal)) return StudioOutcome.DraftConflict;
             var upload = await uploads.GetAsync(existing.Id, gameId, request.WorkspaceId, ct);
-            return upload is null ? StudioOutcome.UploadInProgress : StudioResult<UploadView>.Ok(upload);
+            if (upload is null) return StudioOutcome.UploadInProgress;
+            if (!await db.GameUploads.AnyAsync(row => row.Id == existing.Id &&
+                    row.ReleaseSchema == request.ReleaseSchema, ct))
+                return StudioOutcome.DraftConflict;
+            return StudioResult<UploadView>.Ok(upload);
         }
         if (!(await drafts.StateAsync(gameId, ct)).Matches(revision.Draft, revision.Releases))
             return StudioOutcome.DraftConflict;

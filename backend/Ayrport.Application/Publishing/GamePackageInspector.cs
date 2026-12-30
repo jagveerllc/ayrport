@@ -45,7 +45,7 @@ public static class GamePackageInspector
 
     /// <summary>The first path a game host would never serve from the package, or null.</summary>
     public static string? ReservedPath(IEnumerable<string> paths) => paths.FirstOrDefault(path =>
-        ReservedRootFiles.Contains(path) || ReservedFolders.Any(folder =>
+        ReservedRootFiles.Contains(path.Split('/', 2)[0]) || ReservedFolders.Any(folder =>
             path.Equals(folder, StringComparison.OrdinalIgnoreCase) ||
             path.StartsWith(folder + "/", StringComparison.OrdinalIgnoreCase)));
 

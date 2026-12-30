@@ -22,6 +22,8 @@ upload = runpy.run_path(str(ROOT / "spa/ayrport/public/ayrport-desktop-upload.py
 Refused = upload["Refused"]
 MAX_SOURCE = 32 * 1024 * 1024
 MAX_TEXT = 2 * 1024 * 1024
+MANIFEST = "ayrport-game.json"
+DEFAULT_MANIFEST = b'{"schemaVersion":3,"runtime":"web","entrypoint":"index.html"}\n'
 
 
 def page(label, body):
@@ -102,6 +104,7 @@ def collect(source, label):
 
 def build(source, output, label=None):
     files = collect(source, label)
+    files.setdefault(MANIFEST, DEFAULT_MANIFEST)
     with zipfile.ZipFile(output, "w") as archive:
         for name, item in sorted(files.items()):
             # Fixed timestamps, OS and permissions. No local paths or metadata.
@@ -116,7 +119,13 @@ def build(source, output, label=None):
                     upload["copy_exact"](*item, dest)
             if output.tell() > upload["MAX_ZIP"]:
                 raise Refused("The archive exceeds 256 MiB.")
-    return upload["inspect"](output)
+    return require_artifact(upload["inspect"](output))
+
+
+def require_artifact(report):
+    if report.get("schemaVersion") != 3:
+        raise Refused("Provide a version 3 declaration in ayrport-game.json.")
+    return report
 
 
 def preview(package, port):
@@ -145,13 +154,14 @@ def main():
     args = parser.parse_args()
     if args.command == "init":
         args.folder.mkdir()
+        (args.folder / MANIFEST).write_bytes(DEFAULT_MANIFEST)
         (args.folder / "main.js").write_text('document.body.textContent = "Hello, Ayrport!";\n', encoding="utf-8")
         (args.folder / "index.html").write_bytes(page("Untitled", '<script src="main.js"></script>'))
         return
 
     with tempfile.TemporaryFile() as package:
         if args.command == "check" and args.source.suffix.lower() == ".zip" and args.source.is_file():
-            report = upload["prepare"](args.source, package)
+            report = require_artifact(upload["prepare"](args.source, package))
         else:
             report = build(args.source, package, args.label)
         if args.command == "pack":

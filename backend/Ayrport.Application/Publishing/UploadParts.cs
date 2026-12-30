@@ -41,7 +41,9 @@ public sealed record UploadParts(Guid[]? PartIds, string? Sha256)
         Digest(new { subject, workspace, game, id });
 
     // An exact retry gets the same upload and can recover a lost acknowledgement, even after part cleanup.
-    internal Guid UploadId(Guid[] keys, string? version) => Digest(new { keys, Sha256, version });
+    internal Guid UploadId(Guid[] keys, string? version, int? releaseSchema = null) => releaseSchema is null
+        ? Digest(new { keys, Sha256, version })
+        : Digest(new { keys, Sha256, version, releaseSchema });
 
     private static Guid Digest<T>(T input)
     {

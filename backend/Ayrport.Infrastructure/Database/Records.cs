@@ -191,6 +191,9 @@ public sealed class GameUploadRecord
     public Guid? ReleaseId { get; set; }
     public string? ErrorCode { get; set; }
 
+    /// <summary>The requested release contract, checked again after processing the archive.</summary>
+    public int? ReleaseSchema { get; set; }
+
     /// <summary>The version label given with the package, which its release takes.</summary>
     public string? Version { get; set; }
 

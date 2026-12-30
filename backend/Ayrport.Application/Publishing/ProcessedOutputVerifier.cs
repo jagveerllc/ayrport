@@ -27,7 +27,8 @@ public static class ProcessedOutputVerifier
     {
         await ThrowIfRejectedAsync(outputDirectory, ct);
         var inventoryPath = Path.Combine(outputDirectory, "release-inventory.json");
-        if (!File.Exists(inventoryPath) || new FileInfo(inventoryPath).Length > MaxInventoryBytes)
+        if (!File.Exists(inventoryPath) || File.GetAttributes(inventoryPath).HasFlag(FileAttributes.ReparsePoint) ||
+            new FileInfo(inventoryPath).Length > MaxInventoryBytes)
             throw new InvalidDataException("The processor inventory is missing or too large.");
         ProcessedPackage? package;
         try
@@ -74,10 +75,10 @@ public static class ProcessedOutputVerifier
             .Select(path => Path.GetRelativePath(outputDirectory, path)
                 .Replace(Path.DirectorySeparatorChar, '/'))
             .Where(path => path != "release-inventory.json")
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        if (!actualFiles.SetEquals(names))
-            throw new InvalidDataException("The processor output contains unexpected files.");
+            .ToHashSet(StringComparer.Ordinal);
         var paths = package.Files.Select(file => file.Path).ToArray();
+        if (!actualFiles.SetEquals(paths))
+            throw new InvalidDataException("The processor output contains unexpected files.");
         if (GamePackageInspector.ReservedPath(paths) is not null)
             throw new InvalidDataException("The processor output has a reserved path.");
         // The manifest is optional; when there is one it must be the exact file name, as the inspector reads it.
