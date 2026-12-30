@@ -44,7 +44,7 @@ quota.
 
 ### Describe the story
 
-1. In **Creator studio**, choose **Story** under **New draft**. If that option is missing, the workspace can't publish or story
+1. In **Creator studio**, choose **Story** under **Create**. If that option is missing, the workspace can't publish or story
    uploads are off. The kind can't change later.
 2. Give it a title and create the private draft. Its byline is your workspace's name until you change it.
 3. Under **Details**, write the description, and check the byline, the language and how many minutes it takes. Add credits, and
@@ -104,7 +104,7 @@ For scoped API publishing and operator controls, see [Story publications](story-
 
 ## 1. Create the game
 
-Open **Creator studio** and fill in **New game draft**. On a phone, tap **New draft** to jump to the form.
+Open **Creator studio** and choose **Game** under **Create**. On a phone, tap **+ Create** to jump to the form.
 
 Its **Title**, the name players see, is enough: everything else comes later, on the game's own page.
 

@@ -36,7 +36,7 @@ options:
     - DOTNET_NOLOGO=true
     - DOTNET_CLI_TELEMETRY_OPTOUT=true
 
-timeout: 2700s
+timeout: 3600s
 
 steps:
   # The checks of the source files come before anything writes to the checkout.
