@@ -6,6 +6,7 @@ using Ayrport.Application.Works;
 using Ayrport.Infrastructure.Reports;
 using Ayrport.Domain.Access;
 using Ayrport.Infrastructure.Database;
+using Ayrport.Tests.Api;
 using Ayrport.Tests.Retention;
 using Ayrport.Tests.TestSupport;
 using Jagveer.Platform.Contracts.Accounts;
@@ -52,6 +53,7 @@ public sealed class ReportableContentPostgresTests
         Assert.Equal(($"http://app.ayrport.localhost:4200/games/{game}", api.WorkspaceId, "Retained"),
             (title.Url, title.Author!.WorkspaceId, title.Title));
         Assert.Contains("A game", title.Text);
+        Assert.Null(title.Context);
 
         var answer = (await CopyAsync(api, "comment", reply))!;
         Assert.Equal((Author, "Because."), (answer.Author!.Sub, answer.Text));
@@ -78,6 +80,23 @@ public sealed class ReportableContentPostgresTests
         Assert.Null(await CopyAsync(api, "comment", comment));
         Assert.Null(await CopyAsync(api, "collection", Guid.NewGuid()));
         Assert.Null(await CopyAsync(api, "achievement", game));
+    }
+
+    [PostgresFact]
+    public async Task A_remix_report_keeps_only_public_credit_and_source_references_after_retirement()
+    {
+        await using var api = await StartAsync();
+        var (game, _, _, _) = await SeedAsync(api);
+        await api.DbAsync(db => AcceptedRemix.AddAsync(db, game, api.WorkspaceId));
+        var copy = await api.DbAsync(db => db.RemixCopies.SingleAsync(c => c.GameId == game));
+        var report = (await CopyAsync(api, "title", game))!;
+
+        Assert.True(await api.DbAsync(db => new GameRetirement(db).RetireAsync(game, api.Clock.GetUtcNow())));
+        Assert.False(await api.DbAsync(db => db.RemixCopies.AnyAsync(c => c.GameId == game)));
+        Assert.Null(await CopyAsync(api, "title", game));
+        Assert.Equal($"Remix of title {copy.SourceGameId}, release {copy.ReleaseId}.\nOriginal creator · {copy.Credit}",
+            report.Context);
+        Assert.Equal("A game", report.Text);
     }
 
     [PostgresFact]
