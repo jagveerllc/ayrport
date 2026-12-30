@@ -145,4 +145,131 @@ public sealed class RemixGrantPostgresTests
         Assert.Equal(HttpStatusCode.NoContent, (await owner.DeleteAsync(withdraw)).StatusCode);
         Assert.Equal(renewed.GrantId, Assert.Single((await guest.GetFromJsonAsync<RemixOffer[]>("/api/remixes"))!).GrantId);
     }
+
+    [PostgresFact]
+    public async Task Public_offer_tracks_availability_and_never_follows_a_replacement_release()
+    {
+        await using var api = await StartAsync();
+        await using var server = Server(api);
+        await using var host = server.WithWebHostBuilder(b => b.UseTestSubject(Owner));
+        using var owner = host.CreateClient();
+        using var guest = server.CreateClient();
+        var id = await SeedAsync(api);
+        var grant = await GrantAsync(owner, api, id);
+        var review = "/api/remixes/" + grant.GrantId;
+
+        async Task Refused()
+        {
+            Assert.Empty((await guest.GetFromJsonAsync<RemixOffer[]>("/api/remixes"))!);
+            Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync(review)).StatusCode);
+        }
+        async Task Change(Action<GameRecord> change) => await api.DbAsync(async db =>
+        {
+            change(await db.Games.SingleAsync(g => g.Id == id));
+            await db.SaveChangesAsync();
+        });
+
+        Assert.Equal(HttpStatusCode.OK, (await guest.GetAsync(review)).StatusCode);
+        await Change(g => g.CreatorSale = true);
+        await Refused();
+        await Change(g => { g.CreatorSale = false; g.CreatorTips = true; });
+        await Refused();
+        await Change(g => { g.CreatorTips = false; g.HiddenAt = DateTimeOffset.UtcNow; });
+        await Refused();
+        await Change(g => { g.HiddenAt = null; g.LiveSuitability = ContentRating.Mature; });
+        await Refused();
+        await Change(g => { g.LiveSuitability = ContentRating.General; g.Audience = GameAudience.Unlisted; });
+        await Refused();
+        await Change(g => { g.Audience = GameAudience.Public; g.IsPublished = false; });
+        await Refused();
+        await Change(g => g.IsPublished = true);
+        await api.DbAsync(db => db.HideAsync(api.WorkspaceId));
+        await Refused();
+        await api.DbAsync(db => db.HideAsync(api.WorkspaceId, false));
+        api.Accounts.Join(api.WorkspaceId, Owner, WorkspaceRole.Member);
+        await Refused();
+        api.Accounts.Join(api.WorkspaceId, Owner, WorkspaceRole.Owner);
+        api.Accounts.Publish(api.WorkspaceId, limits: new() { ["monthly_delivery_mb"] = 0 });
+        await Refused();
+        api.Accounts.Publish(api.WorkspaceId, DateTimeOffset.UtcNow.AddDays(-1));
+        await Refused();
+        api.Accounts.Publish(api.WorkspaceId);
+        Assert.Equal(HttpStatusCode.OK, (await guest.GetAsync(review)).StatusCode);
+
+        await using var priced = server.WithWebHostBuilder(b =>
+            b.UseSetting($"Commerce:Resources:{id}", "priced-poem").UseTestSubject(Viewer));
+        api.Accounts.Purchases[("priced-poem", Viewer)] = DateTimeOffset.UtcNow;
+        using var buyer = priced.CreateClient();
+        Assert.Equal(HttpStatusCode.NotFound, (await buyer.GetAsync(review)).StatusCode);
+
+        var next = Guid.NewGuid();
+        await api.DbAsync(async db =>
+        {
+            var json = NativeEdition.Create(new EditionInput { Text = "Another version" }, []).Serialize();
+            var now = DateTimeOffset.UtcNow;
+            db.GameReleases.Add(new GameReleaseRecord
+            {
+                Id = next, GameId = id, IsValidated = true, ValidatedAt = now, CreatedAt = now, Sha256 = Sha(json),
+                StorageKey = $"native/{next:N}", NativeJson = json, NativeBytes = Encoding.UTF8.GetByteCount(json)
+            });
+            await db.SaveChangesAsync();
+        });
+        await Change(g => g.ActiveReleaseId = next);
+        await Refused();
+        var path = PathFor(api, id);
+        var stale = (await owner.GetFromJsonAsync<Status>(path))!;
+        Assert.Equal(grant.GrantId, stale.ActiveGrantId);
+        Assert.Null(stale.Offer);
+        Assert.Equal(HttpStatusCode.NoContent, (await owner.DeleteAsync(path + "?grantId=" + grant.GrantId)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await owner.PostAsJsonAsync(path, Approval(grant))).StatusCode);
+        var current = await GrantAsync(owner, api, id);
+        Assert.Equal(next, current.ReleaseId);
+        Assert.NotEqual(grant.Digest, current.Digest);
+    }
+
+    [PostgresFact]
+    public async Task Game_manifest_requires_a_bound_buildable_snapshot_with_no_attachments()
+    {
+        await using var api = await StartAsync();
+        await using var server = Server(api);
+        await using var host = server.WithWebHostBuilder(b => b.UseTestSubject(Owner));
+        using var owner = host.CreateClient();
+        using var guest = server.CreateClient();
+
+        var upload = await api.CreateGameAsync(GameAudience.Public, published: true);
+        Assert.Null((await owner.GetFromJsonAsync<Status>(PathFor(api, upload)))!.Offer);
+        foreach (var kit in new[] { "lantern-v1", "ember-v1" })
+        {
+            var id = await SeedAsync(api, kit);
+            var grant = await GrantAsync(owner, api, id);
+            var preview = (await owner.GetFromJsonAsync<Status>(PathFor(api, id)))!;
+            Assert.Contains(kit, preview.SourcePreview);
+            Assert.DoesNotContain("privateBundle", preview.SourcePreview);
+            var review = "/api/remixes/" + grant.GrantId;
+            var json = await guest.GetStringAsync(review);
+            foreach (var secret in new[] { "privateBundle", "unsent draft", "\"seed\":" }) Assert.DoesNotContain(secret, json);
+
+            var project = await api.DbAsync(db => db.ProjectSources.SingleAsync(s => s.GameId == id));
+            async Task Replace(string content, string compiler, string input) => await api.DbAsync(db =>
+                db.ProjectSources.Where(s => s.GameId == id).ExecuteUpdateAsync(set => set
+                    .SetProperty(s => s.Content, content).SetProperty(s => s.InputSha256, input).SetProperty(s => s.Compiler, compiler)));
+            await Replace(project.Content, kit + "/standalone", project.InputSha256);
+            Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync(review)).StatusCode);
+            await Replace(project.Content, project.Compiler, new string('a', 64));
+            Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync(review)).StatusCode);
+            var script = project.Content.Insert(project.Content.IndexOf('{') + 1, "\"script\": \"unapproved\",");
+            await Replace(script, project.Compiler, Sha(script));
+            Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync(review)).StatusCode);
+            await Replace(project.Content, project.Compiler, project.InputSha256);
+            Assert.Equal(HttpStatusCode.OK, (await guest.GetAsync(review)).StatusCode);
+            await api.DbAsync(async db =>
+            {
+                var file = Guid.NewGuid();
+                db.WorkDraftFiles.Add(new WorkDraftFileRecord { Id = file, GameId = id, Sha256 = Sha("private"), Bytes = 7, Stored = true });
+                db.ProjectSourceFiles.Add(new ProjectSourceFileRecord { SourceId = project.Id, FileId = file });
+                await db.SaveChangesAsync();
+            });
+            Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync(review)).StatusCode);
+        }
+    }
 }
