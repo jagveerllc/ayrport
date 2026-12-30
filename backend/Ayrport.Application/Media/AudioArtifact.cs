@@ -15,6 +15,35 @@ public sealed record AudioArtifact(int DurationSeconds, int[] Waveform, byte[] M
     public static bool ValidClip(int start, int duration) =>
         duration is >= 5 and <= MaxClipSeconds && start >= 0 && start <= MaxSeconds - duration;
 
+    /// <summary>Which bytes of a stored stream to read for <see cref="Cut"/>: 128 kb/s are 16,000 bytes a second, and a
+    /// frame has at most 418.</summary>
+    public static (long Offset, int Count) CutRange(long bytes, int start, int duration)
+    {
+        var offset = Math.Max(0, start * 16000L - 2 * 418);
+        return (offset, (int)Math.Clamp((start + duration) * 16000L + 4 * 418 - offset, 0, Math.Max(0, bytes - offset)));
+    }
+
+    /// <summary>
+    /// The whole frames of a clip, from a part of a stored stream. Null when the recording ends before the clip does. The
+    /// first frame may need bits of the one before it, and players start with the next one then, 26 milliseconds later.
+    /// </summary>
+    public static byte[]? Cut(ReadOnlySpan<byte> part, int duration)
+    {
+        var frames = (duration * 44100 + 1151) / 1152;
+        for (var start = 0; start < part.Length; start++)
+        {
+            var (end, count) = (start, 0);
+            for (; count < frames && FrameBytes(part[end..]) is > 0 and var size; count++) end += size;
+            if (count == frames) return part[start..end].ToArray();
+        }
+        return null;
+    }
+
+    /// <summary>The length of the frame that starts here, or 0.</summary>
+    private static int FrameBytes(ReadOnlySpan<byte> stream) =>
+        stream.Length >= 4 && stream[0] == 255 && stream[1] == 251 && (stream[2] & 252) == 144 &&
+        417 + ((stream[2] >> 1) & 1) is var size && size <= stream.Length ? size : 0;
+
     public static async Task<AudioArtifact> ReadAsync(string path, CancellationToken ct,
         int? clipStartSeconds = null, int? clipDurationSeconds = null)
     {
@@ -51,10 +80,9 @@ public sealed record AudioArtifact(int DurationSeconds, int[] Waveform, byte[] M
         var samples = 0;
         for (var i = 0; i < output.Length;)
         {
-            if (i + 4 > output.Length || output[i] != 255 || output[i + 1] != 251 || (output[i + 2] & 252) != 144)
-                throw new InvalidDataException("Unexpected audio frame or metadata.");
-            i += 417 + ((output[i + 2] >> 1) & 1);
-            if (i > output.Length) throw new InvalidDataException("Incomplete audio frame.");
+            var size = FrameBytes(output.AsSpan(i));
+            if (size == 0) throw new InvalidDataException("Unexpected audio frame or metadata.");
+            i += size;
             samples += 1152;
         }
         if (samples < frames || samples - frames > 3456)

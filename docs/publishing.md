@@ -56,8 +56,9 @@ Select **Open the story editor** on the draft's page. Start with an empty scene 
 has text, a picture, a sound and what comes next: another scene, a choice of two to eight, or the end. The editor lists what is
 still missing. **Save version** keeps the story in your workspace, after the same checks as an uploaded ZIP.
 
-Until then the draft is in this browser only, for your account. The editor opens the newest version on any
-computer, and also those the Story tools made. Pictures can be PNG, JPEG, WebP or SVG, and sounds MP3. Photos are drawn again at
+While you write, the draft is saved in the workspace by itself. You can go on with it on another computer, and so can the other editors
+of your team, one at a time: when two people change it at once, the editor asks which draft to keep. Without a draft it opens the
+newest version, also one that the Story tools made. Pictures can be PNG, JPEG, WebP or SVG, and sounds MP3. Photos are drawn again at
 up to 2,400 pixels, which also removes where they were taken.
 
 **To work with files instead,** download the **Story tools** from Creator studio, unzip them into an empty folder and follow
@@ -316,9 +317,10 @@ finished uploads and what a moderator hid. A red dot on it says that something i
 and requests for a new invitation that you haven't seen after ten minutes also come by email, all of them in one. After an
 email the next one comes a day later, or an hour later when you looked since. Your account's email settings turn them off.
 
-The **Statistics** tab of the game's studio page has the last 7 or 30 days: plays, players and how many came back, how long they played, where
-they came from, what they played on, load times, how each version did, and where its scripts failed. It counts plays, and never
-says who played.
+The **Statistics** tab of a title's studio page has the last 7 or 30 days: its plays, reads, views or listens, how many signed-in people
+came and came back, where they came from, their devices, and how each version did. A game and a story also have how long they were on
+the screen, and a game its load times and where its scripts failed. Statistics count, and never say who it was. A poem or graphic counts
+when it was open for three seconds, and a track when somebody plays it. Previews, samples and excerpts don't count.
 
 **Game jams** are at `/jams`, and the one that is on is also at the top of **Games**. Make a new game for its theme, publish it for
 everyone and choose **Enter** on the jam's page before the deadline. A workspace has one entry, which you can change until then.
@@ -352,8 +354,6 @@ script gets Ayrport's current one. Existing versions keep the code they came wit
 Each version can have a number and a text on **what's new**, plain text of up to 2,000 characters. Set
 the number when you upload, and change either under **Versions** with **Edit number and notes**.
 Players see them under "What's new" on the game's page. A change to the live version shows there immediately.
-
-**Statistics** shows how many plays and players the game had each day.
 
 ## Publish gamelets
 

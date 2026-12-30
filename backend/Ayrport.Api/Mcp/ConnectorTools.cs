@@ -267,14 +267,9 @@ public sealed partial class ConnectorTools(ISender sender, IHttpContextAccessor 
 
     [McpServerTool(Name = "ayrport_stats", Title = "Check a title's activity", ReadOnly = true, Destructive = false, OpenWorld = false)]
     [McpMeta("securitySchemes", JsonValue = Read)]
-    [Description("Get the plays of a game or story over 1 to 30 days: players, time, where they came from, devices, load times, releases and script errors.")]
+    [Description("Get how often a title was played, read, seen or heard over 1 to 30 days, all called plays: signed-in people, where they came from, devices and versions. Games and stories also have the time people spent, and games load times and script errors.")]
     public Task<CallToolResult> Stats(Guid titleId, int days = 30, CancellationToken ct = default) => Execute(async grant =>
-    {
-        // Only a launch counts as a play. For the other kinds the answer would be zeros, which reads as "nobody came".
-        if (PublicationKinds.IsNative((await FindAsync(grant, titleId, ct)).Kind))
-            throw new McpException("Ayrport counts the plays of games and stories. It has no numbers for poems, graphics and tracks.");
-        return Result(Value(await sender.Send(new GetGamePlayStatsQuery(grant.Subject, grant.WorkspaceId, titleId, days), ct)));
-    });
+        Result(Value(await sender.Send(new GetGamePlayStatsQuery(grant.Subject, grant.WorkspaceId, titleId, days), ct))));
 
     [McpServerTool(Name = "ayrport_upload_status", Title = "Check what was saved", ReadOnly = true, Destructive = false, OpenWorld = false)]
     [McpMeta("securitySchemes", JsonValue = Read)]

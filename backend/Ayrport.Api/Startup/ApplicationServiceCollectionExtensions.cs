@@ -118,6 +118,8 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped<IEditionStore, EditionStore>();
         services.AddScoped<ITrackStore, TrackStore>();
         services.AddScoped<IPendingWorkStore, PendingWorkStore>();
+        services.AddScoped<IDraftStore, DraftStore>();
+        services.AddScoped<DraftAccess>();
         services.AddScoped<WorkFiles>();
         services.AddScoped<WorkReader>();
         return services;

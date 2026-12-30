@@ -38,7 +38,7 @@ public sealed partial class ConnectorTools
 
     [McpServerTool(Name = "ayrport_edit_title", Title = "Edit a title's listing", ReadOnly = false, Destructive = true, OpenWorld = true)]
     [McpMeta("securitySchemes", JsonValue = Write)]
-    [Description("Change the fields that you send, and only those. On a published title the change is visible at once and also needs publishing permission. The words and files of a title are in its versions, and the pictures of a game or story are its artwork: neither changes here.")]
+    [Description("Change the fields that you send, and only those. On a published title the change is visible at once and also needs publishing permission. A price is only for a draft that was never public: nothing is sold before its owner publishes it in Studio. The words and files of a title are in its versions, and the pictures of a game or story are its artwork: neither changes here.")]
     public Task<CallToolResult> Edit(Guid titleId, [Description(TokenHint)] string stateToken,
         [Description("The name")] string? title = null, string? description = null,
         [Description("Every label it should have, by the keys from ayrport_context: {\"genre\":\"puzzle\",\"multiplayer\":false}")] Dictionary<string, JsonElement>? labels = null,
@@ -51,12 +51,16 @@ public sealed partial class ConnectorTools
         [Description("The maker's own page for tips or a shop: a full https address. Empty text removes it.")] string? supportUrl = null,
         [Description("The page's color, such as #ffb224. Empty text removes it.")] string? color = null,
         [Description("For a story, poem, graphic or track: the byline and the other fields that change")] WorkChange? details = null,
+        [Description("What a draft will cost in US dollars, such as 4.5. Only when the person named the amount, and only for an owner of the workspace.")] decimal? price = null,
         CancellationToken ct = default) => Execute(async grant =>
     {
         if (title == null && description == null && labels == null && tags == null && controls == null && inputDevices == null &&
             mobileFriendly == null && displayMode == null && suitability == null && contentNotes == null &&
-            supportUrl == null && color == null && details == null)
+            supportUrl == null && color == null && details == null && price == null)
             throw new McpException("Send at least one field to change.");
+        if (price != null && grant.IsApiKey) throw new McpException("An API key can’t change what a title costs. Its owner does that in Studio.");
+        if (price is { } dollars && (dollars is <= 0 or > 9999 || dollars * 100 % 1 != 0))
+            throw new McpException("Send the price in dollars and whole cents, such as 4.5. Its owner makes a title free in Studio.");
         var before = await ForChangeAsync(grant, titleId, stateToken, ct);
         if (details != null && before.Work == null) throw new McpException("A game has no byline or language.");
         if (before.IsPublished) RequireLiveEdit(grant);
@@ -66,7 +70,7 @@ public sealed partial class ConnectorTools
             Work: details == null ? before.Work : details.Of(before.Work!), Tags: tags,
             Rating: suitability == null && contentNotes == null ? null
                 : new(suitability ?? before.Suitability, contentNotes?.Trim() ?? before.ContentNotes),
-            SupportUrl: supportUrl, Color: color), ct))));
+            SupportUrl: supportUrl, Color: color, Paid: price == null ? null : true, Price: (long?)(price * 100), Assisted: true), ct))));
     });
 
     [McpServerTool(Name = "ayrport_edit_release", Title = "Edit a release's version and notes", ReadOnly = false, Destructive = true, OpenWorld = true)]

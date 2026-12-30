@@ -48,7 +48,6 @@ import { StudioPeopleComponent } from './studio-people';
 import { StudioPublicationComponent } from './studio-publication';
 import { StudioReleasesComponent } from './studio-releases';
 import { StudioWorkComponent } from './studio-work';
-import { StoryDrafts } from '../story-editor/story-drafts';
 import { RegionDatePipe } from '@jagveerllc/platform/i18n';
 
 type Part = 'work' | 'details' | 'scores' | 'gamelets' | 'excerpts' | 'statistics' | 'comments';
@@ -362,7 +361,7 @@ export class StudioPartDirective {
         </div>
         <div appStudioPart="statistics" [open]="tab()">
           @if (opened().has('statistics')) {
-            <app-studio-plays [workspaceId]="workspaceId" [gameId]="item.id" />
+            <app-studio-plays [workspaceId]="workspaceId" [item]="item" [seller]="canSell()" />
           }
         </div>
         <div appStudioPart="comments" [open]="tab()" class="card">
@@ -451,7 +450,8 @@ export class StudioGamePage implements OnInit, OnDestroy {
       this.gamelets()?.hasEdits() ||
       this.boards()?.hasEdits() ||
       this.media()?.hasEdits() ||
-      this.editor()?.hasEdits() ||
+      // What is written is kept as a draft, so leaving loses it only while it isn’t.
+      this.editor()?.unsaved() ||
       this.buildUpload()?.hasEdits() ||
       this.releases()?.hasEdits()
     );
@@ -532,9 +532,9 @@ export class StudioGamePage implements OnInit, OnDestroy {
         ? [
             { id: 'scores' as const, label: 'Scores' },
             { id: 'gamelets' as const, label: 'Gamelets' },
-            ...(game.isPublished || game.activeReleaseId ? [statistics] : []),
           ]
         : []),
+      ...(game.isPublished || game.activeReleaseId ? [statistics] : []),
       ...(open && !this.native() ? [{ id: 'comments' as const, label: 'Comments' }] : []),
     ];
   });
@@ -576,6 +576,11 @@ export class StudioGamePage implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.destroyed = true;
+  }
+
+  /** Called before the page is left. */
+  async saveDraft(): Promise<void> {
+    await this.editor()?.draft.leave();
   }
 
   private async load(): Promise<void> {
@@ -683,7 +688,9 @@ export class StudioGamePage implements OnInit, OnDestroy {
     return (
       this.saveIssue() ||
       (!this.game()?.isPublished
-        ? 'You have changes that aren’t saved.'
+        ? this.details()?.hasEdits()
+          ? 'You have changes that aren’t saved.'
+          : 'Save makes a version of your draft.'
         : this.editor()?.hasEdits()
           ? `${people} keep the live version until you publish this one.`
           : 'What you save is live at once.')
@@ -756,10 +763,6 @@ export class StudioGamePage implements OnInit, OnDestroy {
     this.destroyed = true;
     this.game.set(null);
     this.toast.success(`${game.title} was deleted.`);
-    if (game.kind === 'story')
-      new StoryDrafts(window.indexedDB, this.auth.userId() ?? '', game.id).delete().catch(() => {
-        // A browser that keeps nothing has no draft either.
-      });
     void this.router.navigateByUrl(this.studioLink());
   }
 }

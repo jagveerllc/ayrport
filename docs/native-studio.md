@@ -9,17 +9,24 @@ You need an editor's role in a workspace that [may publish](workspaces.md#publis
 your operator hasn't turned it on.
 
 1. In **Creator studio**, choose the kind under **New draft**, enter a title, and create the private draft.
-2. Write the poem, add the graphics with a description of each, or choose the recording. Keep the source files for your own records.
+2. Write the poem, add the graphics, or choose the recording. Files upload as soon as you choose them, and then ask for what they still need: a
+   description for each graphic, and for a track with a price a free sample. Keep the source files for your own records.
 3. Under **Details**, check the byline and the language, and choose who can open it. Where titles can be sold, choose **Free**, or **Paid** with
    [a price](creator-marketplace.md).
 4. Choose **Publish**. It saves everything on the page and puts it online. Or choose **Save** first, and then **Open private preview**.
 
-The page is the same for every kind of title: its state and what is left to do on top, then a tab for the work and one for its details. **Save**
-appears at the bottom while something on it isn't saved.
+The page is the same for every kind of title: its state and what is left to do on top, then a tab for the work, one for its details and one for its
+[statistics](publishing.md#7-publish). **Save** appears at the bottom while something on it isn't saved.
+
+What you write saves itself in the workspace as a draft while you work, for a poem, graphics, a track and a story. You can go on in another browser, and so
+can the other editors. Only **Save** makes a version of it. **Discard the draft** goes back to the newest version.
 
 - **Details**, such as the title, the byline and the tags, belong to the title. On a published one they are live as soon as you save them.
 - **The work itself** is kept in versions. Saving makes a new one, and people keep the version you published until you choose **Publish this
   version**, or **Save and publish** right away. **Open in the editor** starts from an earlier version.
+
+**The sample of a track** is a part of its recording, 5 to 30 seconds long. Listen to the recording in the editor, choose **Start it where the recording plays
+now**, then **Cut the sample**. You can cut another one at any time without sending the recording again.
 
 An assistant can [save a poem, graphics or a track from a chat](agents.md#from-a-chat-to-ayrport) in the same way, with the files you add
 to its link.
@@ -83,7 +90,7 @@ The public `/graphics` shelf uses `GET /api/works?kind=image`. Each card include
 each file's `mediaType`, `animated`, `previewUrl` (still WebP) and `fullUrl` (WebP or SVG). If `allowDownload`
 is true, append `&download=true` to a full URL to download the processed rendition.
 
-**Track**. Post raw WAV or MP3 bytes to `POST BASE/audio`. To cut a free sample, append `?clipStartSeconds=0&clipDurationSeconds=15` (whole seconds, duration 5–30). Poll `GET BASE/audio/{id}` until `Ready`. Use the returned `id` as `audioId`. Include `clipAudioId` only for the sample cut from that track. A single ready raster file can be included in `mediaIds` as the cover.
+**Track**. Post raw WAV or MP3 bytes to `POST BASE/audio`. To cut a free sample, append `?clipStartSeconds=0&clipDurationSeconds=15` (whole seconds, duration 5–30). Poll `GET BASE/audio/{id}` until `Ready`. Use the returned `id` as `audioId`. Include `clipAudioId` only for the sample cut from that track. `POST BASE/audio/{id}/clips` with `{"startSeconds":45,"durationSeconds":20}` cuts another sample from a recording that is ready. A single ready raster file can be included in `mediaIds` as the cover.
 
 ```json
 {"audioId":"d9698103-48b5-4562-b587-60214d193438","lyrics":"Waves on the shore"}
@@ -108,6 +115,8 @@ To [free space on a graphics post](#free-space-on-a-graphics-post) over the API,
 | 402 | `storage-quota-exceeded` | Remove unused assets or inactive releases, or increase the workspace allowance. |
 | 409 | `game-conflict` | Refresh the draft and reconcile concurrent changes before retrying. |
 | 409 | `title-hidden` | A moderator hides the work. Read the decision in the account center, where you can appeal. |
+| 409 | `draft-conflict` | Somebody else changed the [draft](contracts.md#drafts) since you read it. Read it again, then save with its new `revision`. |
+| 409 | `draft-files-missing` | Send the files that the draft names to `PUT BASE/draft/files/{sha256}` first, or name them all when the version it started from was deleted. |
 | 409 | `audio-in-progress` | Wait until the track's previous recording is `Ready` or `Failed`. |
 | 413 | `upload-too-large` | Send a smaller recording or edition: the workspace's `upload_bytes_mb` applies. |
 

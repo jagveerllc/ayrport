@@ -64,8 +64,8 @@ public sealed record DeleteReleaseCommand(string? Subject, string WorkspaceId, G
     : IRequest<StudioOutcome>;
 
 public sealed class DeleteReleaseCommandHandler(
-    IStudioGameStore store, IGameReleaseStore releaseStore, IWorkspaceMemberships memberships, IUnitOfWork unitOfWork,
-    TimeProvider clock) : IRequestHandler<DeleteReleaseCommand, StudioOutcome>
+    IStudioGameStore store, IGameReleaseStore releaseStore, Works.IDraftStore drafts, IWorkspaceMemberships memberships,
+    IUnitOfWork unitOfWork, TimeProvider clock) : IRequestHandler<DeleteReleaseCommand, StudioOutcome>
 {
     public async Task<StudioOutcome> Handle(DeleteReleaseCommand request, CancellationToken cancellationToken)
     {
@@ -83,6 +83,9 @@ public sealed class DeleteReleaseCommandHandler(
             return StudioOutcome.ReleaseNotFound;
         if (!release.IsValidated)
             return StudioOutcome.Ok;
+        // The draft has the pictures and sounds that it added, and the rest is in this version.
+        if (game.Kind == PublicationKinds.Story && await drafts.StartedFromAsync(request.GameId, request.ReleaseId, cancellationToken))
+            return StudioOutcome.DraftNeedsRelease;
         release.Invalidate();
         store.Touch(game, clock.GetUtcNow());
         return (await unitOfWork.SaveAsync(SaveConflict.Concurrency, cancellationToken)).IsSaved

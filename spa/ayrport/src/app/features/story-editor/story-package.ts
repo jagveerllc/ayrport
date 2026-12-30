@@ -1,5 +1,5 @@
 import { unzipSync, zipSync, type UnzipFileInfo } from 'fflate';
-import { isStory, type Story } from './story';
+import { isStory, storyFiles, type Story } from './story';
 
 /** What a story is made of: its text, and its pictures and sounds by their path in the package. */
 export interface StoryProject {
@@ -19,6 +19,9 @@ export const EXAMPLES: readonly { key: string; name: string }[] = [
   { key: 'cinematic-short', name: 'Cinematic short' },
   { key: 'interactive-documentary', name: 'Interactive documentary' },
 ];
+
+/** The media type of a file by its name, or nothing. */
+export const typeOf = (path: string): string => TYPES[path.split('.').pop()!] ?? '';
 
 const TYPES: Record<string, string> = {
   svg: 'image/svg+xml',
@@ -47,7 +50,7 @@ export function openStory(zip: Uint8Array, folder = ''): StoryProject | null {
       files: new Map(
         files.map(([name, content]) => [
           name,
-          new Blob([content as BlobPart], { type: TYPES[name.split('.').pop()!] ?? '' }),
+          new Blob([content as BlobPart], { type: typeOf(name) }),
         ])
       ),
     };
@@ -70,10 +73,7 @@ export async function makeBuild(project: StoryProject, tools: Uint8Array): Promi
     'story.json': encode(JSON.stringify(story)),
     'ayrport-game.json': encode(JSON.stringify(manifest(story))),
   };
-  const used = new Set([
-    ...(story.assets ?? []),
-    ...story.scenes.flatMap((scene) => [scene.image, scene.audio].filter((name) => !!name)),
-  ] as string[]);
+  const used = storyFiles(story);
   for (const name of used) {
     const file = files.get(name);
     if (!file) throw new Error(`The file ${name} is missing.`);

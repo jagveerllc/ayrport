@@ -28,9 +28,22 @@ public static class AudioEndpoints
             return await mediator.Send(new GetTrackStatusQuery(http.User.Subject(), workspaceId, gameId, audioId), ct)
                 is { } track ? Results.Ok(track) : ApiProblems.NotFound();
         }).AllowKeys(AgentScopes.Read).LimitCatalog();
+        studio.MapPost("/{audioId:guid}/clips", async (string workspaceId, Guid gameId, Guid audioId, CutSampleBody? body,
+            HttpContext http, IMediator mediator, CancellationToken ct) =>
+        {
+            var result = await mediator.Send(new CutSampleCommand(http.User.Subject(), workspaceId, gameId, audioId,
+                body?.StartSeconds ?? 0, body?.DurationSeconds ?? 0, http.DraftOnly()), ct);
+            return result.Outcome == TrackOutcome.Ok ? Results.Created((string?)null, result.Value) : Problem(result.Outcome);
+        }).AllowKeys(AgentScopes.Write).LimitMediaUploads();
+        studio.MapGet("/{audioId:guid}/stream", async (string workspaceId, Guid gameId, Guid audioId, HttpContext http,
+            IMediator mediator, IDeliveryMeter meter, AudioStorage storage, CancellationToken ct) =>
+            await mediator.Send(new OpenStudioTrackQuery(http.User.Subject(), workspaceId, gameId, audioId), ct)
+                is { } track ? await SendAsync(track, audioId, http, meter, storage, ct) : ApiProblems.NotFound()).LimitMediaBytes();
         app.MapMethods("/api/works/{gameId:guid}/audio/{audioId:guid}", [HttpMethods.Get, HttpMethods.Head], StreamAsync)
             .LimitMediaBytes();
     }
+
+    private sealed record CutSampleBody(int StartSeconds, int DurationSeconds);
 
     private static async Task<IResult> UploadAsync(string workspaceId, Guid gameId, HttpContext http,
         IMediator mediator, int? clipStartSeconds, int? clipDurationSeconds, CancellationToken ct)
@@ -45,10 +58,12 @@ public static class AudioEndpoints
     {
         TrackOutcome.PublisherOffline => StudioProblems.For(StudioOutcome.PublisherOffline),
         TrackOutcome.PublishedGameEditForbidden => ApiProblems.PublishedGameEditForbidden(),
-        TrackOutcome.InvalidClip => ApiProblems.Invalid("Choose a clip of 5 to 30 seconds within the track."),
+        TrackOutcome.InvalidClip => ApiProblems.Invalid("A sample has 5 to 30 whole seconds and ends before the recording does."),
         TrackOutcome.UnknownFormat => ApiProblems.Problem(415, "invalid-audio", "Choose an MP3 or PCM WAV file."),
         TrackOutcome.Empty => ApiProblems.Invalid("The recording is empty."),
         TrackOutcome.TooLarge => ApiProblems.Problem(413, "upload-too-large", "Track exceeds the upload limit."),
+        TrackOutcome.StorageFull => ApiProblems.Problem(402, "storage-quota-exceeded",
+            "The workspace storage limit has been reached."),
         TrackOutcome.Busy =>
             ApiProblems.Problem(409, "audio-in-progress", "Wait for the current recording to finish processing."),
         _ => ApiProblems.NotFound()
@@ -58,7 +73,13 @@ public static class AudioEndpoints
         IDeliveryMeter meter, AudioStorage storage, CancellationToken ct)
     {
         var read = await mediator.Send(new OpenTrackQuery(NativeEndpoints.Request(http, gameId), audioId), ct);
-        if (read.Value is not { } track) return NativeEndpoints.Refused(read.Outcome, http);
+        return read.Value is { } track ? await SendAsync(track, audioId, http, meter, storage, ct)
+            : NativeEndpoints.Refused(read.Outcome, http);
+    }
+
+    private static async Task<IResult> SendAsync(OpenTrack track, Guid audioId, HttpContext http, IDeliveryMeter meter,
+        AudioStorage storage, CancellationToken ct)
+    {
         var (request, response, size) = (http.Request, http.Response, track.Bytes);
         response.Headers["Cross-Origin-Resource-Policy"] = "same-origin";
         response.Headers.XContentTypeOptions = "nosniff";

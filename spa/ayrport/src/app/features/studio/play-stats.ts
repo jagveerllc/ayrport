@@ -1,6 +1,52 @@
 import { formatNumber } from '@jagveerllc/platform/i18n';
+import type { PublicationKind } from '@/api/types';
 
-/** One UTC day of a game's plays. */
+/** What the statistics of a kind call a play, who plays, and what makes one. The API calls it a play for every kind. */
+export interface PlayWords {
+  /** Above the figures. */
+  title: string;
+  one: string;
+  many: string;
+  people: string;
+  /** "Time played", where a frame tells how long it was on the screen. */
+  time?: string;
+  rule: string;
+}
+
+const READ = { title: 'Reads', one: 'read', many: 'reads', people: 'readers' };
+
+export const PLAY_WORDS: Record<PublicationKind, PlayWords> = {
+  game: {
+    title: 'Plays',
+    one: 'play',
+    many: 'plays',
+    people: 'players',
+    time: 'Time played',
+    rule: 'A play counts when someone starts the published game.',
+  },
+  story: {
+    ...READ,
+    time: 'Time read',
+    rule: 'A read counts when someone opens the published story.',
+  },
+  poem: { ...READ, rule: 'A read counts when the published poem was open for three seconds.' },
+  image: {
+    title: 'Views',
+    one: 'view',
+    many: 'views',
+    people: 'visitors',
+    rule: 'A view counts when the published graphic was open for three seconds.',
+  },
+  track: {
+    title: 'Listens',
+    one: 'listen',
+    many: 'listens',
+    people: 'listeners',
+    rule: 'A listen counts when someone plays the published track. Its sample doesn’t count.',
+  },
+};
+
+/** One UTC day of a title's plays. */
 export interface PlayDay {
   /** `yyyy-MM-dd`, UTC. */
   day: string;
@@ -9,7 +55,7 @@ export interface PlayDay {
   players: number;
 }
 
-/** `GET /api/workspaces/{id}/games/{gameId}/stats`: the game's plays for its editors. */
+/** `GET /api/workspaces/{id}/games/{gameId}/stats`: the title's plays for its editors. */
 export interface GamePlayStats {
   days: number;
   daily: PlayDay[];

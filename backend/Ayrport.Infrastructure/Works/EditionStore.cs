@@ -21,12 +21,13 @@ public sealed class EditionStore(AyrportDbContext db) : IEditionStore
     public async Task<(int DurationSeconds, int[] Waveform)?> TrackAsync(Guid gameId, Guid audioId,
         CancellationToken ct = default) =>
         await db.AudioAssets.AsNoTracking().SingleOrDefaultAsync(a => a.Id == audioId && a.GameId == gameId &&
-            a.Status == "Ready" && a.Bytes > 0, ct) is { } audio ? (audio.DurationSeconds, audio.Waveform) : null;
+            a.SourceAudioId == null && a.Status == "Ready" && a.Bytes > 0, ct) is { } audio ? (audio.DurationSeconds, audio.Waveform) : null;
 
     public async Task<(int StartSeconds, int DurationSeconds)?> ClipAsync(Guid gameId, Guid audioId, Guid clipId,
         CancellationToken ct = default) =>
-        await db.AudioAssets.AsNoTracking().SingleOrDefaultAsync(a => a.Id == audioId && a.GameId == gameId &&
-            a.ClipAudioId == clipId && a.Status == "Ready" && a.ClipBytes > 0, ct) is
+        // One that was uploaded with the recording is in its row, and one that was cut later has a row of its own.
+        await db.AudioAssets.AsNoTracking().SingleOrDefaultAsync(a => a.GameId == gameId && a.Status == "Ready" &&
+            (a.Id == audioId && a.ClipAudioId == clipId && a.ClipBytes > 0 || a.Id == clipId && a.SourceAudioId == audioId), ct) is
             { ClipStartSeconds: { } start, ClipDurationSeconds: { } duration } ? (start, duration) : null;
 
     public Task<bool> FitsAsync(string workspaceId, long bytes, int? limitMb, CancellationToken ct = default) =>

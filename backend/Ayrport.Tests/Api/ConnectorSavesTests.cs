@@ -117,13 +117,13 @@ public sealed class ConnectorSavesTests : ConnectorWorkshop
     }
 
     [PostgresFact]
-    public async Task A_name_that_another_title_has_is_no_obstacle_and_a_poem_has_no_plays_to_count()
+    public async Task A_name_that_another_title_has_is_no_obstacle_and_a_new_poem_was_never_opened()
     {
         foreach (var address in new[] { "evening-tide", "evening-tide-2", "evening-tide-3" })
         {
             var titleId = (await Call("ayrport_save_poem", new { title = "Evening tide", text = "The sea turns." })).GetProperty("titleId").GetGuid();
             await DbAsync(async db => Assert.Equal(address, await db.Games.Where(g => g.Id == titleId).Select(g => g.Slug).SingleAsync()));
-            Assert.Contains("no numbers for poems", await ConnectorApi.RefusalAsync(mcp, "ayrport_stats", new { titleId }));
+            Assert.Equal(0, (await Call("ayrport_stats", new { titleId })).GetProperty("allTimePlays").GetInt32());
         }
     }
 

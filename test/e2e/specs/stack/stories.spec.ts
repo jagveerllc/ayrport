@@ -61,7 +61,7 @@ test('an editor writes a story with a picture and a choice, and reads it in the 
   await expect(page.getByTestId('story-check')).toContainText('Nothing is missing');
 
   // A reload brings the draft back, with its picture.
-  await expect(page.getByTestId('draft-state')).toContainText('saved in this browser');
+  await expect(page.getByTestId('draft-state')).toContainText('saved in the workspace');
   await page.reload();
   await expect(page.getByTestId('scenes').getByRole('listitem')).toHaveCount(3);
   await expect(page.getByTestId('scene-picture')).toBeVisible();

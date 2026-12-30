@@ -45,6 +45,12 @@ public sealed record CreatorListing(string Id, string Product, string Resource, 
     long Amount, string Currency, long Revision, string Version, string? Reason, long Fee, CreatorPolicy Policy, string? SampleIssue = null,
     string? Seller = null, bool Shared = false, string? Approved = null);
 
+/// <summary>Paid sales or tips: how many, how many of them went back, and their cents before tax and for the creator.</summary>
+public sealed record SalesTotal(int Count, int Returned, long Net, long Share);
+
+/// <param name="Kind">sale or tip.</param>
+public sealed record TitleSalesView(string Kind, string Currency, SalesTotal Period, SalesTotal AllTime);
+
 public sealed record TitlePrice(PartForSale? Purchase, PartForSale? Tip)
 {
     public static readonly PartForSale Closed = new("", []);
@@ -224,6 +230,17 @@ public sealed class CreatorMarket(ITitleBindings bindings, AccountsTransport acc
             (answer.State == "new" ? answer.Revision != 0 : !ValidId(answer.Id) || answer.Revision < 1))
             throw Invalid();
         return answer;
+    }
+
+    private sealed record Sold(IReadOnlyList<TitleSalesView>? Sales);
+
+    /// <summary>What this person sold of a title, over the last days and altogether. Another owner of its workspace gets nothing.</summary>
+    public async Task<IReadOnlyList<TitleSalesView>> SalesAsync(IEditableGame title, string subject, int days, CancellationToken ct)
+    {
+        var answer = await accounts.SendAsync<Sold>(HttpMethod.Post, "v1/commerce/sales",
+            new { product = app.Id, resource = TitleBinding.Resource(title.Id), accountSub = subject, workspaceId = title.WorkspaceId, days }, ct);
+        return answer.Sales is { } sales && sales.All(s => s is { Kind: "sale" or "tip", Currency.Length: 3, Period: not null, AllTime: not null })
+            ? sales : throw Invalid();
     }
 
     /// <summary>A takedown must succeed locally even when Accounts cannot acknowledge it yet.</summary>

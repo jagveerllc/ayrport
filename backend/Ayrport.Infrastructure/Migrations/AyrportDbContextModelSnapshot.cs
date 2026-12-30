@@ -69,6 +69,9 @@ namespace Ayrport.Infrastructure.Migrations
                     b.Property<Guid>("GameId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("SourceAudioId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTimeOffset?>("StartedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -2059,6 +2062,64 @@ namespace Ayrport.Infrastructure.Migrations
                     b.ToTable("SeenCards", (string)null);
                 });
 
+            modelBuilder.Entity("Ayrport.Infrastructure.Database.WorkDraftFileRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("Bytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset?>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("GameId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Sha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<bool>("Stored")
+                        .HasColumnType("boolean");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExpiresAt")
+                        .HasFilter("\"ExpiresAt\" IS NOT NULL");
+
+                    b.HasIndex("GameId", "Sha256");
+
+                    b.ToTable("WorkDraftFiles", (string)null);
+                });
+
+            modelBuilder.Entity("Ayrport.Infrastructure.Database.WorkDraftRecord", b =>
+                {
+                    b.Property<Guid>("GameId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Bytes")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid?>("ReleaseId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("Revision")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("GameId");
+
+                    b.ToTable("WorkDrafts", (string)null);
+                });
+
             modelBuilder.Entity("Ayrport.Infrastructure.Database.WorkspaceRetentionRecord", b =>
                 {
                     b.Property<string>("WorkspaceId")
@@ -2705,6 +2766,24 @@ namespace Ayrport.Infrastructure.Migrations
                 });
 
             modelBuilder.Entity("Ayrport.Infrastructure.Database.SeenCardRecord", b =>
+                {
+                    b.HasOne("Ayrport.Infrastructure.Database.GameRecord", null)
+                        .WithMany()
+                        .HasForeignKey("GameId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Ayrport.Infrastructure.Database.WorkDraftFileRecord", b =>
+                {
+                    b.HasOne("Ayrport.Infrastructure.Database.GameRecord", null)
+                        .WithMany()
+                        .HasForeignKey("GameId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Ayrport.Infrastructure.Database.WorkDraftRecord", b =>
                 {
                     b.HasOne("Ayrport.Infrastructure.Database.GameRecord", null)
                         .WithMany()

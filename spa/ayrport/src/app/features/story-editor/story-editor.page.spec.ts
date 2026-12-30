@@ -6,7 +6,6 @@ import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/route
 import { UPLOAD_HTTP } from '@jagveerllc/platform/http';
 import { StubAuthProvider, provideStubAuth, provideTestApi } from '@jagveerllc/platform/testing';
 import { UnsavedChanges } from '@jagveerllc/platform/ui';
-import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { provideTestInstance } from '@/core/instance.testing';
@@ -52,14 +51,23 @@ const build = (story: Partial<Story>) =>
     })
   );
 
+/** The scenes of `build` as the editor writes them. */
+const writtenScenes = [
+  scene('door', { paragraphIds: ['p-1'], next: 'hall' }),
+  scene('hall', { paragraphIds: ['p-1'] }),
+] as unknown as Story['scenes'];
+
 /** Answers a request that is made a few steps later. */
 const answer = async (http: HttpTestingController, url: string, body: ArrayBuffer) =>
   (await vi.waitFor(() => http.expectOne(url))).flush(body);
 
 describe('StoryEditorPage', () => {
+  /** The draft as the workspace has it, and its files. */
+  let stored: { content: object; releaseId: string | null; revision: string } | null;
+  let kept: Map<string, Blob>;
   beforeEach(() => {
-    vi.stubGlobal('indexedDB', new IDBFactory());
-    vi.stubGlobal('IDBKeyRange', IDBKeyRange);
+    stored = null;
+    kept = new Map();
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:picture');
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
   });
@@ -67,7 +75,6 @@ describe('StoryEditorPage', () => {
     TestBed.inject(HttpTestingController).verify();
     sessionStorage.clear();
     vi.useRealTimers();
-    vi.unstubAllGlobals();
   });
 
   async function render(releases: { id: string }[] = [], loaded: object = game) {
@@ -91,7 +98,24 @@ describe('StoryEditorPage', () => {
     const http = TestBed.inject(HttpTestingController);
     http.expectOne(base).flush(loaded);
     http.expectOne(`${base}/releases`).flush(releases);
+    (await vi.waitFor(() => http.expectOne(`${base}/draft`))).flush(stored);
     return editor(fixture, http);
+  }
+
+  /** The workspace takes and gives what the editor asks. */
+  function serve(http: HttpTestingController): void {
+    for (const request of http.match((r) => r.url.startsWith(`${base}/draft`))) {
+      const { method, url, body } = request.request;
+      const file = url.split('/files/')[1];
+      if (file && method === 'GET') request.flush(kept.get(file)!);
+      else if (file) {
+        kept.set(file, body as Blob);
+        request.flush(null);
+      } else {
+        stored = method === 'PUT' ? { ...(body as typeof stored)!, revision: 'x' } : null;
+        request.flush(stored);
+      }
+    }
   }
 
   function editor(fixture: ComponentFixture<StoryEditorPage>, http: HttpTestingController) {
@@ -124,11 +148,15 @@ describe('StoryEditorPage', () => {
         [...page.querySelectorAll('[data-testid=scenes] li')].map((item) =>
           item.textContent.replace(/\s+/g, ' ').trim()
         ),
-      saved: () =>
-        vi.waitFor(() => {
+      saved: async () => {
+        await fixture.whenStable();
+        void fixture.componentInstance.saveDraft();
+        await vi.waitFor(() => {
+          serve(http);
           fixture.detectChanges();
           expect(TestBed.inject(UnsavedChanges).any()).toBe(false);
-        }),
+        });
+      },
     };
   }
 
@@ -204,28 +232,54 @@ describe('StoryEditorPage', () => {
     expect(first.find<HTMLInputElement>('#story-title').value).toBe('Built before');
     await first.saved();
 
+    expect(stored).toBeNull();
+
     first.type('#scene-title', 'The gate');
     expect(TestBed.inject(UnsavedChanges).any()).toBe(true);
     await first.saved();
+    // What the version has isn't sent again.
+    expect(stored).toMatchObject({ releaseId: 'r-2', content: { files: {} }, files: [] });
     first.fixture.destroy();
     TestBed.resetTestingModule();
 
-    // Another editor made a build in the meantime.
+    // Another editor saved a version in the meantime.
     const again = await render([{ id: 'r-3' }, { id: 'r-2' }]);
+    const theirs = build({ title: 'Theirs' });
+    await answer(again.http, `${base}/releases/r-3/package`, theirs);
+    await answer(again.http, `${base}/releases/r-2/package`, build({}));
     await again.settle('#scene-title');
     expect(again.scenes()).toEqual(['1 The gate', '2 hall']);
     expect(again.find('[data-testid=newer-version]')).not.toBeNull();
     again.click('Open it instead');
-    await answer(again.http, `${base}/releases/r-3/package`, build({ title: 'Theirs' }));
+    again.click('Discard it');
+    await answer(again.http, `${base}/releases/r-3/package`, theirs);
     await vi.waitFor(() => {
       again.fixture.detectChanges();
       expect(again.scenes()).toEqual(['1 door', '2 hall']);
     });
     await again.saved();
-    await vi.waitFor(() => {
-      again.fixture.detectChanges();
-      expect(again.find('[data-testid=newer-version]')).toBeNull();
-    });
+    expect(stored).toBeNull();
+    expect(again.find('[data-testid=newer-version]')).toBeNull();
+  });
+
+  it('lets go of a draft that the newest version already has', async () => {
+    const first = await render([{ id: 'r-1' }]);
+    await answer(first.http, `${base}/releases/r-1/package`, build({}));
+    await first.settle('#scene-title');
+    first.type('#story-title', 'In a version since');
+    await first.saved();
+    expect(stored).not.toBeNull();
+    first.fixture.destroy();
+    TestBed.resetTestingModule();
+
+    // The page was closed while that version was being checked.
+    const again = await render([{ id: 'r-2' }, { id: 'r-1' }]);
+    const story = { title: 'In a version since', scenes: writtenScenes };
+    await answer(again.http, `${base}/releases/r-2/package`, build(story));
+    await again.settle('#scene-title');
+    expect(again.find('[data-testid=draft-state]').textContent).toContain('newest version has');
+    await again.saved();
+    expect(stored).toBeNull();
   });
 
   it('says that a hidden story takes no new version', async () => {
@@ -296,6 +350,24 @@ describe('StoryEditorPage', () => {
     type('#scene-description', 'The moon over a gate.');
     expect(check.textContent).toContain('Nothing is missing');
     await saved();
+    // It comes back from the workspace, also in another browser.
+    const [[hash, picture]] = kept;
+    expect(stored).toMatchObject({
+      releaseId: null,
+      content: { files: { 'art/full-moon.svg': hash } },
+      files: [hash],
+    });
+    expect(await picture.text()).toBe('<svg/>');
+    fixture.destroy();
+    TestBed.resetTestingModule();
+    const again = await render();
+    await vi.waitFor(() => {
+      serve(again.http);
+      again.fixture.detectChanges();
+      expect(again.find('[data-testid=scene-picture]')).not.toBeNull();
+    });
+    expect(again.scenes()).toEqual(['1 Outside']);
+    expect(again.find('[data-testid=story-check]').textContent).toContain('Nothing is missing');
   });
 
   it('asks before a scene is deleted', async () => {

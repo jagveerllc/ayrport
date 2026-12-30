@@ -91,7 +91,7 @@ test('a phone gallery starts still with reduced motion, supports playback, navig
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
-test('a publisher uploads a batch with separate descriptions, then chooses the cover and order', async ({ page }) => {
+test('a publisher adds several files at once, describes each, then chooses the cover and order', async ({ page }) => {
   await signedIn(page);
   await page.setViewportSize({ width: 390, height: 844 });
   const path = '/api/workspaces/team/games/' + id;
@@ -99,13 +99,14 @@ test('a publisher uploads a batch with separate descriptions, then chooses the c
     isPublished: false, isHidden: false, hasValidatedRelease: false, activeReleaseId: null,
     metadataRevision: 1, liveMetadataRevision: 1, stateToken: 'v1' };
   const files = post.images.map(art => ({
-    id: art.id, kind: 'illustration', status: 'Ready', altText: art.altText, caption: art.caption,
+    id: art.id, kind: 'illustration', status: 'Ready', altText: '', caption: null as string | null,
     image: { renditions: {
       preview: { url: path + '/media/' + art.id + '/preview' },
       full: { url: path + '/media/' + art.id + '/full', mediaType: art.mediaType, animated: art.animated },
     }},
   }));
   const uploads: string[] = [];
+  let kept: unknown;
   const editions: unknown[] = [];
   await page.route('**/api/**', async route => {
     const req = route.request();
@@ -126,7 +127,13 @@ test('a publisher uploads a batch with separate descriptions, then chooses the c
     if (url === path + '/media') return route.fulfill({json: {items: files.slice(0, uploads.length)}});
     if (url.endsWith('/preview')) return route.fulfill({contentType: 'image/png', body: blueSky});
     const item = files.find(file => url === path + '/media/' + file.id);
+    if (item && req.method() === 'PATCH') Object.assign(item, req.postDataJSON());
     if (item) return route.fulfill({json: item});
+    if (url === path + '/draft') {
+      if (req.method() !== 'PUT') return route.fulfill({status: 204});
+      kept = req.postDataJSON().content;
+      return route.fulfill({json: { revision: 'd1', updatedAt: '2026-12-30T10:00:00Z' }});
+    }
     if (url === path + '/editions') {
       editions.push(req.postDataJSON());
       return route.fulfill({json: { releaseId: 'r1' }});
@@ -143,25 +150,23 @@ test('a publisher uploads a batch with separate descriptions, then chooses the c
     { name: 'moving.svg', mimeType: 'image/svg+xml', buffer: movingCircle },
     { name: 'blue.png', mimeType: 'image/png', buffer: blueSky },
   ]);
-  const upload = page.getByRole('button', { name: 'Upload now' });
-  await expect(upload).toBeDisabled();
-  for (const [i, name] of ['moving.svg', 'blue.png'].entries()) {
-    const fields = page.getByRole('group', { name });
-    await fields.getByLabel('What it shows').fill(files[i].altText);
-    await fields.getByLabel('Caption').fill(files[i].caption);
+  // Each file goes up as soon as it is chosen, and only then asks what it shows.
+  for (const [i, art] of post.images.entries()) {
+    const fields = page.getByRole('article', { name: 'Graphic ' + (i + 1) });
+    await expect(fields.locator('img')).toBeVisible({ timeout: 25_000 });
+    await fields.getByLabel('What it shows').fill(art.altText);
+    await fields.getByLabel('Caption').fill(art.caption);
   }
-  await upload.click();
-  await expect(upload).toHaveCount(0, { timeout: 25_000 });
   expect(uploads).toHaveLength(2);
-  expect(uploads[0]).toContain('An orange circle in motion');
-  expect(uploads[1]).toContain('At rest.');
   await expect(page.getByText('Animated SVG', { exact: true })).toBeVisible();
-  const blue = page.getByRole('article').filter({hasText: 'Blue sky'});
-  await blue.getByRole('button', { name: 'Set as cover' }).click();
-  await blue.getByRole('button', { name: 'Earlier' }).click();
+  await page.getByRole('article', { name: 'Graphic 2' }).getByRole('button', { name: 'Set as cover' }).click();
+  await page.getByRole('article', { name: 'Graphic 2' }).getByRole('button', { name: 'Earlier' }).click();
+  await expect.poll(() => JSON.stringify(kept)).toContain('An orange circle in motion');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByRole('link', { name: 'Open private preview' }))
     .toHaveAttribute('href', '/graphics/' + id + '?preview=true&releaseId=r1');
   expect(editions).toMatchObject([{ mediaIds: ['still', 'motion'], coverIndex: 0 }]);
+  expect(files.map(({ altText, caption }) => ({ altText, caption })))
+    .toEqual(post.images.map(({ altText, caption }) => ({ altText, caption })));
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

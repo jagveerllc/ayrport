@@ -91,6 +91,9 @@ checks them and makes the version, or puts the pictures on the page, by itself. 
 | `ayrport.write` | `ayrport_save_game`, `ayrport_save_story`, `ayrport_save_poem`, `ayrport_save_graphic`, `ayrport_save_track`, `ayrport_save_artwork`, `ayrport_edit_artwork`, `ayrport_edit_scoring`, `ayrport_edit_title`, `ayrport_edit_release`, `ayrport_read_version` | New titles and versions as private drafts, what the workspace's own versions contain, the page's texts and pictures, scoreboards and achievements, version numbers and notes |
 | `ayrport.publish` | `ayrport_publish`, `ayrport_unpublish` | Publish for an audience, change who can open a published title, publish another version, take a title offline |
 
+An owner's assistant can set the **price** of a draft that was never public, with `ayrport_edit_title`. It can't make a paid title free, change the
+price once the title was public, or put a title on sale: Studio shows the price, and its owner publishes it there.
+
 Every connection requires read access. Writing or publishing requires current editor access and a
 workspace with publishing rights. Editing a live listing, or the number and notes of the live version, requires
 **both** permissions. Workspace limits and moderators' decisions apply. Player records, saves,

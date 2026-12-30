@@ -47,6 +47,8 @@ public static class StorageServiceCollectionExtensions
         var processUploads = instance.Enabled("processing");
         services.AddSingleton<AudioStorage>();
         services.AddSingleton<ReleaseStorage>();
+        services.AddSingleton<DraftFileStorage>();
+        services.AddSingleton<IDraftFiles>(sp => sp.GetRequiredService<DraftFileStorage>());
         services.AddSingleton<ITrackFiles>(sp => sp.GetRequiredService<AudioStorage>());
         if (processUploads && instance.Enabled("publishing") &&
             (processing.WorkerEnabled || processing.Mode == ProcessingMode.Local && environment.IsDevelopment()))
@@ -85,6 +87,7 @@ public static class StorageServiceCollectionExtensions
             services.AddSingleton<ReleaseFileCleanup>();
             services.AddHostedService<ReleaseCleanupWorker>();
             services.AddSingleton<GameMediaCleanup>();
+            services.AddSingleton<DraftFileCleanup>();
             services.AddHostedService<MediaCleanupWorker>();
         }
         // On the API only; replicas take turns (an advisory lock). With no period set

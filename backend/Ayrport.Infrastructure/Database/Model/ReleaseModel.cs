@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Ayrport.Infrastructure.Database;
 
-/// <summary>Uploads, works whose files are on their way, and the immutable releases made from them.</summary>
+/// <summary>Drafts, uploads, works whose files are on their way, and the immutable releases made from them.</summary>
 internal static class ReleaseModel
 {
     public static void Configure(ModelBuilder model)
@@ -60,6 +60,25 @@ internal static class ReleaseModel
             b.HasIndex(x => x.LinkHash).IsUnique();
             b.HasIndex(x => new { x.CreatedAt, x.Id }).HasFilter("\"State\" = 'Checking'");
             b.HasIndex(x => x.ExpiresAt);
+        });
+        model.Entity<WorkDraftRecord>(b =>
+        {
+            b.ToTable("WorkDrafts");
+            b.HasKey(x => x.GameId);
+            b.Property(x => x.GameId).ValueGeneratedNever();
+            b.Property(x => x.Content).IsRequired();
+            b.HasOne<GameRecord>().WithMany().HasForeignKey(x => x.GameId).OnDelete(DeleteBehavior.Cascade);
+        });
+        model.Entity<WorkDraftFileRecord>(b =>
+        {
+            b.ToTable("WorkDraftFiles");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Id).ValueGeneratedNever();
+            b.Property(x => x.Sha256).HasMaxLength(64).IsRequired();
+            // Its row goes after its file.
+            b.HasOne<GameRecord>().WithMany().HasForeignKey(x => x.GameId).OnDelete(DeleteBehavior.Restrict);
+            b.HasIndex(x => new { x.GameId, x.Sha256 });
+            b.HasIndex(x => x.ExpiresAt).HasFilter("\"ExpiresAt\" IS NOT NULL");
         });
         model.Entity<ReleaseFileRecord>(b =>
         {

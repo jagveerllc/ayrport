@@ -278,12 +278,18 @@ An instance with `track` in `Catalog:EnabledKinds` can accept raw MP3 (`audio/mp
    Malformed audio, an excerpt beyond the end of the song or insufficient retained storage can cause failure.
 3. On success, save an edition with `audioId` set to the recording ID. Include `clipAudioId` to make the clip
    part of that edition. The clip must belong to the recording. Check the recording and clip in preview
-   before approval. Each new selection requires uploading the recording again.
+   before approval.
+4. To choose another part later, send `POST` with `/{id}/clips` appended to that path and
+   `{"startSeconds":45,"durationSeconds":20}`. The 201 response has the new `clipAudioId`, ready to use in an edition.
+   The recording isn't needed again.
+
+Editors can play either with `GET` and `/{id}/stream` appended, also before an edition has it.
 
 The isolated processor converts samples to 44.1 kHz stereo, measures 128 waveform peaks and encodes the
-track and any clip separately at 128 kb/s MP3. It discards source metadata and embedded artwork.
-Both stored streams count toward `retained_bytes_mb`. The worker removes source files after processing.
-Unattached recordings are eligible for cleanup after 24 hours. A validated edition keeps the recording
+track and any clip of the upload separately at 128 kb/s MP3. A clip that is cut later is a copy of the stored stream's
+frames, so it needs no processing. The processor discards source metadata and embedded artwork.
+All stored streams count toward `retained_bytes_mb`. The worker removes source files after processing.
+Unattached recordings and clips are eligible for cleanup after 24 hours. A validated edition keeps the recording
 and its clip even if another edition is active.
 
 Use the edition's `audioUrl` and optional `clipUrl` for playback. Each `GET` or `HEAD` checks the exact
@@ -295,7 +301,8 @@ still count that block. HEAD requests and rejected ranges count nothing.
 | HTTP status | Code | Action |
 |---|---|---|
 | 400 or 415 | `invalid-audio` | Send a nonempty MP3 or PCM WAV with its correct media type. |
-| 400 | `invalid-request` | Check both clip parameters or remove both. |
+| 400 | `invalid-request` | Check both clip parameters or remove both. The clip has to end before the recording does. |
+| 402 | `storage-quota-exceeded` | Remove unused assets or inactive releases, or increase the workspace allowance. |
 | 409 | `audio-in-progress` | Wait for the previous upload of this work to finish. |
 | 413 | `upload-too-large` | Reduce the source file size. |
 | 429 | `download-limit` | The publisher's titles reached their limit of monthly downloads. It ends on the 1st. |

@@ -1,3 +1,4 @@
+import type { HttpRequest } from '@angular/common/http';
 import { HttpTestingController, type TestRequest } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
@@ -72,7 +73,12 @@ describe('A poem, graphic or track in the Studio', () => {
     http.verify();
   });
 
-  async function render(title: object = draft, releases: object[] = [], media: object[] = []) {
+  async function render(
+    title: object = draft,
+    releases: object[] = [],
+    media: object[] = [],
+    stored: object | null = null
+  ) {
     const auth = new StubAuthProvider().signIn();
     TestBed.configureTestingModule({
       imports: [StudioGamePage],
@@ -96,9 +102,19 @@ describe('A poem, graphic or track in the Studio', () => {
     const fixture = TestBed.createComponent(StudioGamePage);
     const http = TestBed.inject(HttpTestingController);
     const el: HTMLElement = fixture.nativeElement;
+    /** What was done with the draft. The workspace takes all of it. */
+    const drafts: { method: string; body: unknown }[] = [];
     const tick = async (ms = 0) => {
       await vi.advanceTimersByTimeAsync(ms);
       fixture.detectChanges();
+      const change = (r: HttpRequest<unknown>) =>
+        r.method !== 'GET' && r.url.startsWith(base + '/draft');
+      for (const request of http.match(change)) {
+        drafts.push({ method: request.request.method, body: request.request.body });
+        request.flush({ revision: `d${drafts.length}` });
+        await vi.advanceTimersByTimeAsync(0);
+        fixture.detectChanges();
+      }
     };
     /** Answers a request, which can come a few steps after the answer before it. */
     const answer = async (method: string, url: string, body: object | null, status = 200) => {
@@ -113,9 +129,10 @@ describe('A poem, graphic or track in the Studio', () => {
       return request.request;
     };
     const { kind } = title as typeof draft;
-    const opened = (id: string, content: object = {}) =>
+    const opened = (id: string, content: object = {}, images: object[] = []) =>
       answer('GET', `/api/works/p-1?preview=true&releaseId=${id}`, {
         edition: { ...edition, ...content },
+        images,
       });
     const button = (text: string, parent: ParentNode = el) =>
       [...parent.querySelectorAll('button')].find(
@@ -150,11 +167,12 @@ describe('A poem, graphic or track in the Studio', () => {
     await answer('GET', base, title);
     await answer('GET', base + '/releases', releases);
     if (kind !== 'poem') await answer('GET', base + '/media', { items: media });
+    await answer('GET', base + '/draft', stored, stored ? 200 : 204);
     const toast = vi.spyOn(TestBed.inject(ToastService), 'success');
     const unsaved = () => TestBed.inject(UnsavedChanges).any();
     return {
-      ...{ answer, auth, button, choose, el, field, http, opened, save, state, tick, toast },
-      ...{ unsaved, write },
+      ...{ answer, auth, button, choose, drafts, el, field, http, opened, save, state, tick },
+      ...{ toast, unsaved, write },
     };
   }
 
@@ -300,68 +318,90 @@ describe('A poem, graphic or track in the Studio', () => {
     expect(el.querySelector('textarea')).toBeNull();
   });
 
-  it('uploads the pictures that were chosen, keeps their order and cover, and saves one version', async () => {
+  it('uploads pictures as they are chosen, and saves what was written about them with the version', async () => {
     const page = await render({ ...draft, kind: 'image', audience: 'Unlisted' });
     const { answer, button, choose, el, field, http, save, state, tick, write } = page;
-    const upload = async (id: string, file: File, alt: string, caption: string | null) => {
-      const { body } = await answer('POST', base + '/media', { id, status: 'Pending' });
+    const upload = async (id: string, file: File) => {
+      const { body } = await answer('POST', base + '/media', {
+        id,
+        status: 'Pending',
+        altText: '',
+      });
       const form = body as FormData;
       expect(form.get('file')).toBe(file);
-      expect(form.get('altText')).toBe(alt);
-      expect(form.get('caption')).toBe(caption);
       expect(form.get('kind')).toBe('illustration');
-      await tick(2000);
     };
-    const files = () => [...el.querySelectorAll('app-studio-work fieldset fieldset')];
+    const cards = () => [...el.querySelectorAll('article')];
+    const shown = () => cards().map((card) => field('What it shows', card).value);
     expect(state()).toBe('Add a graphic first.');
     await choose([raster, svg]);
-    expect(files().map((file) => file.querySelector('legend')!.textContent)).toEqual([
-      'blue.png',
-      'circle.svg',
-    ]);
+    expect(el.textContent).toContain('Uploading blue.png and 1 more…');
     expect(page.unsaved()).toBe(true);
+    expect(state()).toBe('Wait until your files are here.');
+    await upload('a', raster);
+    // The first can be described while the second is on its way.
+    await write(field('What it shows', cards()[0]), ' Blue ');
+    await upload('b', svg);
     expect(save().disabled).toBe(true);
-    expect(state()).toBe('Describe each picture you chose.');
-    await write(field('What it shows', files()[0]), ' Blue ');
-    await write(field('What it shows', files()[1]), 'An orange circle');
-    await write(field('Caption', files()[1]), 'In motion');
-    save().click();
-    const still = { id: 'a', status: 'Ready', altText: 'Blue' };
-    await upload('a', raster, 'Blue', null);
-    await answer('GET', base + '/media/a', still);
-    await answer('GET', base + '/media', { items: [still] });
-    await upload('b', svg, 'An orange circle', 'In motion');
+    await tick(2000);
+    await answer('GET', base + '/media/a', { id: 'a', status: 'Ready', altText: '' });
     await answer('GET', base + '/media/b', {
       id: 'b',
       status: 'Failed',
       errorCode: 'invalid-image',
     });
-    // What worked stays, and nothing was saved.
-    http.expectNone(base + '/editions');
-    expect(el.textContent).toContain('self-contained SVG');
-    expect(files()).toHaveLength(1);
+    // What isn't accepted leaves the version, and the rest stays.
+    expect(el.textContent).toContain('circle.svg: Use a self-contained SVG');
+    expect(shown()).toEqual([' Blue ']);
 
-    button('Upload now').click();
-    const moving = { id: 'c', status: 'Ready', altText: 'An orange circle', caption: 'In motion' };
-    await upload('c', svg, 'An orange circle', 'In motion');
-    await answer('GET', base + '/media/c', moving);
-    await answer('GET', base + '/media', { items: [moving, still] });
-    expect(files()).toHaveLength(0);
-    const cards = el.querySelectorAll('article');
-    expect([...cards].map((card) => card.getAttribute('aria-label'))).toEqual([
-      'Blue',
-      'An orange circle',
-    ]);
-    button('Set as cover', cards[1]).click();
-    button('Earlier', cards[1]).click();
+    await choose([svg]);
+    await upload('c', svg);
+    await tick(2000);
+    await answer('GET', base + '/media/c', { id: 'c', status: 'Ready', altText: '' });
+    expect(state()).toBe('Describe each picture.');
+    await write(field('What it shows', cards()[1]), 'An orange circle');
+    await write(field('Caption', cards()[1]), 'In motion');
+    button('Set as cover', cards()[1]).click();
+    button('Earlier', cards()[1]).click();
     await tick();
-    expect(el.querySelector('article')!.getAttribute('aria-label')).toBe('An orange circle');
+    expect(shown()).toEqual(['An orange circle', ' Blue ']);
     save().click();
+    const words = await answer('PATCH', base + '/media/c', {
+      id: 'c',
+      status: 'Ready',
+      altText: 'An orange circle',
+      caption: 'In motion',
+    });
+    expect(words.body).toEqual({ altText: 'An orange circle', caption: 'In motion' });
+    const more = await answer('PATCH', base + '/media/a', {
+      id: 'a',
+      status: 'Ready',
+      altText: 'Blue',
+    });
+    expect(more.body).toEqual({ altText: 'Blue', caption: null });
     const { body } = await answer('POST', base + '/editions', { releaseId: 'r1' });
-    expect(body).toMatchObject({ mediaIds: ['c', 'a'], coverIndex: 0 });
+    expect(body).toEqual({ ...edition, mediaIds: ['c', 'a'], coverIndex: 0 });
+    await tick();
     await answer('GET', base, { ...draft, kind: 'image', activeReleaseId: 'r1', stateToken: 'v2' });
     await answer('GET', base + '/releases', [release('r1')]);
     expect(page.unsaved()).toBe(false);
+    http.expectNone((r) => r.method === 'PATCH');
+  });
+
+  it('changes what a picture says without another upload', async () => {
+    const item = { id: 'a', altText: 'Blue', caption: null, status: 'Ready' };
+    const page = await render({ ...live, kind: 'image' }, [release('r1')], [item]);
+    const { answer, el, field, opened, save, write } = page;
+    await opened('r1', { mediaIds: ['a'] }, [item]);
+    expect(save()).toBeNull();
+    await write(field('What it shows', el.querySelector('article')!), 'A blue sea');
+    save().click();
+    await answer('PATCH', base + '/media/a', { ...item, altText: 'A blue sea' });
+    const { body } = await answer('POST', base + '/editions', { releaseId: 'r2' });
+    expect(body).toMatchObject({ mediaIds: ['a'] });
+    await answer('GET', base, { ...live, kind: 'image', stateToken: 'v2' });
+    await answer('GET', base + '/releases', [release('r2', 2), release('r1')]);
+    expect(save()).toBeNull();
   });
 
   it('refuses too many or too large pictures before any upload', async () => {
@@ -386,7 +426,7 @@ describe('A poem, graphic or track in the Studio', () => {
     expect(field('Add graphics').disabled).toBe(true);
     button('Use Graphic 1').click();
     await tick();
-    expect(el.querySelector('article')!.getAttribute('aria-label')).toBe('Graphic 1');
+    expect(field('What it shows').value).toBe('Graphic 1');
     const remove = async (status: number, body: object | null) => {
       button('Delete Graphic 0').click();
       await tick();
@@ -401,33 +441,107 @@ describe('A poem, graphic or track in the Studio', () => {
     expect(button('Use Graphic 0')).toBeUndefined();
   });
 
-  it('uploads a recording with a sample as part of saving a track', async () => {
+  it('uploads a recording at once, and cuts a sample from it afterwards', async () => {
     const page = await render({ ...draft, kind: 'track', audience: 'Unlisted' });
-    const { answer, choose, el, field, save, state, tick, write } = page;
+    const { answer, button, choose, el, field, http, save, state, tick, write } = page;
     expect(state()).toBe('Choose the recording first.');
     const song = new File(['sound'], 'song.mp3', { type: 'audio/mpeg' });
     await choose([song], field('Recording'));
-    field('Cut a sample').click();
-    await tick();
-    await write(field('Starts at'), '12');
-    await write(field('Length'), '20');
-    await write(field('Lyrics'), 'La la');
-    save().click();
-    const sent = await answer('POST', base + '/audio?clipStartSeconds=12&clipDurationSeconds=20', {
-      id: 'full',
-      status: 'Pending',
-      clipAudioId: 'part',
-    });
+    const sent = await answer('POST', base + '/audio', { id: 'full', clipAudioId: null });
     expect(sent.body).toBe(song);
     expect(sent.headers.get('Content-Type')).toBe('audio/mpeg');
+    await write(field('Lyrics'), 'La la');
+    expect(state()).toBe('Wait until your files are here.');
     await tick(2000);
     await answer('GET', base + '/audio/full', { id: 'full', status: 'Ready' });
+    expect(state()).toContain('What you changed is saved first.');
+
+    await write(field('Length'), '40');
+    button('Cut the sample').click();
+    await tick();
+    expect(el.textContent).toContain('5 to 30 seconds long');
+    http.expectNone(base + '/audio/full/clips');
+    // It starts where the recording plays, which is there before a version has it.
+    const listen = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:song');
+    vi.spyOn(URL, 'revokeObjectURL').mockReturnValue();
+    button('Listen to the recording').click();
+    await answer('GET', base + '/audio/full/stream', new Blob(['sound']));
+    const player = el.querySelector('audio')!;
+    expect(player.src).toBe('blob:song');
+    Object.defineProperty(player, 'currentTime', { value: 12.7 });
+    player.dispatchEvent(new Event('timeupdate'));
+    await tick();
+    button('Start it where the recording plays now').click();
+    await tick();
+    expect(field('Starts at').value).toBe('12');
+    listen.mockClear();
+    await write(field('Length'), '20');
+    button('Cut the sample').click();
+    const cut = await answer('POST', base + '/audio/full/clips', { clipAudioId: 'part' });
+    expect(cut.body).toEqual({ startSeconds: 12, durationSeconds: 20 });
+    expect(el.textContent).toContain('It has a sample');
+    button('Listen to the sample').click();
+    await answer('GET', base + '/audio/part/stream', new Blob(['part']));
+    expect(listen).toHaveBeenCalledOnce();
+    save().click();
     const { body } = await answer('POST', base + '/editions', { releaseId: 'r1' });
     expect(body).toMatchObject({ audioId: 'full', clipAudioId: 'part', lyrics: 'La la' });
+    await tick();
     await answer('GET', base, { ...draft, kind: 'track', activeReleaseId: 'r1', stateToken: 'v2' });
     await answer('GET', base + '/releases', [release('r1')]);
-    expect(el.textContent).toContain('It has a sample.');
     expect(page.unsaved()).toBe(false);
+  });
+
+  it('keeps what is written as a draft, and lets go of it once a version has it', async () => {
+    const page = await render(draft);
+    const { answer, drafts, el, field, save, tick, unsaved, write } = page;
+    const said = () => el.querySelector('[data-testid="draft-state"]')!.textContent!.trim();
+    await write(field('Poem'), 'High');
+    await write(field('Poem'), 'High tide');
+    expect([said(), unsaved()]).toEqual(['Saving the draft…', true]);
+    await tick(2000);
+    expect(drafts).toEqual([
+      {
+        method: 'PUT',
+        body: {
+          content: { edition: { ...edition, text: 'High tide' }, pictures: {} },
+          releaseId: null,
+          revision: null,
+          files: [],
+        },
+      },
+    ]);
+    // It can be left now, though no version has it.
+    expect([said(), unsaved()]).toEqual(['Your draft is saved in the workspace.', false]);
+    save().click();
+    await answer('POST', base + '/editions', { releaseId: 'r1' });
+    await tick();
+    expect(drafts.at(-1)!.method).toBe('DELETE');
+    await answer('GET', base, { ...draft, activeReleaseId: 'r1', stateToken: 'v2' });
+    await answer('GET', base + '/releases', [release('r1')]);
+    expect([said(), unsaved()]).toEqual(['', false]);
+  });
+
+  it('goes on with a draft, says when there is a newer version, and can discard it', async () => {
+    const stored = {
+      content: { edition: { ...edition, text: 'Spring tide' } },
+      releaseId: 'r1',
+      revision: 'd0',
+    };
+    const page = await render(live, [release('r2', 2), release('r1')], [], stored);
+    const { button, drafts, el, field, opened, tick } = page;
+    await opened('r2', { text: 'High tide' });
+    expect(field('Poem').value).toBe('Spring tide');
+    const note = el.querySelector('app-draft-note')!;
+    expect(note.textContent).toContain('There is a newer version than the one this draft');
+    button('Discard the draft').click();
+    await tick();
+    el.querySelector<HTMLButtonElement>('app-confirm-dialog [data-testid="confirm"]')!.click();
+    await opened('r2', { text: 'High tide' });
+    await tick();
+    expect(field('Poem').value).toBe('High tide');
+    expect(drafts).toEqual([{ method: 'DELETE', body: null }]);
+    expect(note.textContent!.trim()).toBe('');
   });
 
   it('says what the free part of a graphic still misses before it can be sold', async () => {
@@ -435,7 +549,7 @@ describe('A poem, graphic or track in the Studio', () => {
     const paid = { ...draft, kind: 'image', audience: 'Public', creatorSales: true };
     const page = await render({ ...paid, paid: true, price: 500 }, [release('r1')], items);
     const { answer, button, opened, state, tick } = page;
-    await opened('r1', { mediaIds: ['a'] });
+    await opened('r1', { mediaIds: ['a'] }, [items[0]]);
     const policy = {
       basisPoints: 1000,
       minimumCents: 100,

@@ -49,12 +49,15 @@ describe('Arrival', () => {
     await open('/games/g-2');
     await open('/games');
     await open('/stories/s-1/read');
+    await open('/explore');
+    await open('/poetry/p-1');
     await open('/games/g-1');
     await open('/games/g-2');
-    expect(['g-1', 'g-2', 's-1', 'g-9'].map((id) => arrival.source(id))).toEqual([
+    expect(['g-1', 'g-2', 's-1', 'p-1', 'g-9'].map((id) => arrival.source(id))).toEqual([
       'example.com',
       'explore',
       'here',
+      'explore',
       'here',
     ]);
   });

@@ -92,6 +92,12 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
         HttpResponseMessage Json(object value) => StubAccounts.Json(JsonSerializer.Serialize(value));
         if (path == "/v1/commerce/access")
             return Json(new { granted = body.GetProperty("accountSub").GetString() == "buyer" && bought.Contains(resource) });
+        if (path == "/v1/commerce/sales")
+        {
+            var (recent, all) = (new { count = 2, returned = 1, net = 600, share = 212 }, new { count = 5, returned = 1, net = 1500, share = 1012 });
+            var sold = new[] { new { kind = "sale", currency = "usd", period = recent, allTime = all } };
+            return Json(new { sales = body.GetProperty("accountSub").GetString() == seller ? sold : [] });
+        }
         var version = body.GetProperty("version").GetString()!;
         if (path == "/v1/commerce/quote")
         {
@@ -310,6 +316,20 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
         Assert.Equal(("price", "paused", 500), (Sent(), state, amount));
         await Read(await owner.PostAsJsonAsync(listing, new { action = "offer" }));
         Assert.Equal(("offer", "active"), (Sent(), state));
+
+        // What it sold is for the owner who gets the money.
+        var sold = (await Read(await owner.GetAsync(listing + "/sales?days=7"))).GetProperty("sales")[0];
+        Assert.Equal(("sale", 2, 1012), (sold.GetProperty("kind").GetString(), sold.GetProperty("period").GetProperty("count").GetInt32(),
+            sold.GetProperty("allTime").GetProperty("share").GetInt32()));
+        Assert.Equal((workspace, 7), (calls[^1].Body.GetProperty("workspaceId").GetString(), calls[^1].Body.GetProperty("days").GetInt32()));
+        people.Accounts.Join(workspace, "partner", WorkspaceRole.Owner);
+        people.Accounts.Join(workspace, "helper", WorkspaceRole.Admin);
+        using var partner = people.As("partner");
+        using var helper = people.As("helper");
+        Assert.Empty((await Read(await partner.GetAsync(listing + "/sales"))).GetProperty("sales").EnumerateArray());
+        foreach (var other in new[] { helper, buyer })
+            Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync(listing + "/sales")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await owner.GetAsync(listing + "/sales?days=31")).StatusCode);
 
         await Read(await PriceAsync(owner, workspace, id, price: 500, title: "Sail on"));
         Assert.Contains(calls, c => c.Path == "/v1/commerce/listings/withdraw");

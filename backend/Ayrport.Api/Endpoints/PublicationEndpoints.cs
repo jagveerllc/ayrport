@@ -41,6 +41,9 @@ public static class PublicationEndpoints
         listing.MapGet("", async (HttpContext http, Guid gameId, ISender sender, CancellationToken ct) =>
             await sender.Send(new GetListing(http.User.Subject(), gameId), ct) is { } result
                 ? Results.Ok(result) : ApiProblems.NotFound()).LimitCatalog();
+        listing.MapGet("/sales", async (HttpContext http, Guid gameId, ISender sender, CancellationToken ct, int days = 30) =>
+            await sender.Send(new GetTitleSales(http.User.Subject(), gameId, days), ct) is { } sales
+                ? Results.Ok(new { sales }) : ApiProblems.NotFound()).LimitCatalog();
         listing.MapPost("", async (HttpContext http, Guid gameId, ListingBody body, ISender sender, CancellationToken ct) =>
             body.Action is not ("offer" or "pause") ? throw new RuleException(400, "Choose offer or pause.")
             : await sender.Send(new ChangeListing(http.User.Subject(), gameId, body.Action == "offer", body.Release), ct) is { } result

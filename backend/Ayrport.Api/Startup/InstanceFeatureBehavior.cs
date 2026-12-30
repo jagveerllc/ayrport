@@ -31,7 +31,7 @@ internal sealed class InstanceFeatureBehavior<TRequest, TResponse>(InstanceConfi
         var allowed = request switch
         {
             // Closing a sale and checking status must remain possible when publishing is suspended.
-            GetListing or ChangeListing { Offer: false } => true,
+            GetListing or GetTitleSales or ChangeListing { Offer: false } => true,
             ChangeListing or SaveCollectionCommand { Visibility: not CollectionVisibility.Private } or SaveJamCommand or EnterJamCommand =>
                 configuration.Enabled("publishing") && configuration.Enabled("discovery") && configuration.Enabled("delivery"),
             ChangeDiscussionCommand { Action: PostComment } => configuration.Enabled("publishing") && configuration.Enabled("delivery"),

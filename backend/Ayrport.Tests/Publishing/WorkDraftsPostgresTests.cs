@@ -1,0 +1,170 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Ayrport.Api.Storage;
+using Ayrport.Domain.Access;
+using Ayrport.Infrastructure.Database;
+using Ayrport.Tests.Media;
+using Ayrport.Tests.TestSupport;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using static Ayrport.Tests.Media.GameMediaApi;
+
+namespace Ayrport.Tests.Publishing;
+
+/// <summary>What the editors of a title are writing: one draft, which nobody overwrites by accident, with its files.</summary>
+public sealed class WorkDraftsPostgresTests
+{
+    private const string Colleague = "media-colleague";
+    private static readonly byte[] Picture = Encoding.UTF8.GetBytes("not checked, so it is only ever a download");
+
+    private static string Draft(GameMediaApi api, Guid game) => $"/api/workspaces/{api.WorkspaceId}/games/{game}/draft";
+    private static string Sha(byte[] file) => Convert.ToHexStringLower(SHA256.HashData(file));
+
+    private static Task<HttpResponseMessage> Save(GameMediaApi api, Guid game, string text, Guid? revision, string subject = Owner,
+        string[]? files = null, Guid? releaseId = null) =>
+        api.SendAsync(HttpMethod.Put, Draft(api, game), subject,
+            JsonContent.Create(new { content = new { text }, releaseId, revision, files }));
+
+    private static async Task<Guid> Revision(HttpResponseMessage response)
+    {
+        using (response)
+        {
+            Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+            return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("revision").GetGuid();
+        }
+    }
+
+    private static async Task Refused(HttpResponseMessage response, HttpStatusCode status, string code)
+    {
+        using (response)
+            Assert.Equal((status, code), (response.StatusCode,
+                (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString()));
+    }
+
+    private static Task<HttpResponseMessage> Send(GameMediaApi api, Guid game, byte[] file, string? sha = null) =>
+        api.SendAsync(HttpMethod.Put, $"{Draft(api, game)}/files/{sha ?? Sha(file)}", Owner, new ByteArrayContent(file));
+
+    [PostgresFact]
+    public async Task Editors_share_one_draft_and_nobody_writes_over_it_unseen()
+    {
+        await using var api = await StartAsync();
+        api.Accounts.Join(api.WorkspaceId, Colleague, WorkspaceRole.Member);
+        var story = await api.CreateGameAsync(GameAudience.Public, published: true, story: true);
+        using (var none = await api.GetAsync(Draft(api, story), Owner))
+            Assert.Equal(HttpStatusCode.NoContent, none.StatusCode);
+
+        var release = (await api.GameAsync(story)).ActiveReleaseId!.Value;
+        var first = await Revision(await Save(api, story, "one", null, releaseId: release));
+        // Two people had it open. The second learns about the first one's words, and can then decide.
+        await Refused(await Save(api, story, "two", null, Colleague), HttpStatusCode.Conflict, "draft-conflict");
+        using (var read = await api.GetAsync(Draft(api, story), Colleague))
+        {
+            var draft = await read.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal(("one", release, first), (draft.GetProperty("content").GetProperty("text").GetString(),
+                draft.GetProperty("releaseId").GetGuid(), draft.GetProperty("revision").GetGuid()));
+        }
+        var second = await Revision(await Save(api, story, "two", first, Colleague));
+        Assert.NotEqual(first, second);
+        await Refused(await api.SendAsync(HttpMethod.Delete, $"{Draft(api, story)}?revision={first}", Owner),
+            HttpStatusCode.Conflict, "draft-conflict");
+
+        // Only editors know of it, and a title that is made elsewhere has none.
+        foreach (var other in new[] { Viewer, Stranger })
+        {
+            await Refused(await api.GetAsync(Draft(api, story), other), HttpStatusCode.NotFound, "not-found");
+            await Refused(await Save(api, story, "x", second, other), HttpStatusCode.NotFound, "not-found");
+        }
+        var game = await api.CreateGameAsync(GameAudience.Team, published: false);
+        await Refused(await Save(api, game, "x", null), HttpStatusCode.NotFound, "not-found");
+        await Refused(await api.SendAsync(HttpMethod.Put, Draft(api, story), Owner, JsonContent.Create(new { content = "x", revision = second })),
+            HttpStatusCode.BadRequest, "invalid-request");
+
+        using (var deleted = await api.SendAsync(HttpMethod.Delete, $"{Draft(api, story)}?revision={second}", Owner))
+            Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        // It is gone, so whoever still has it open doesn't bring it back unasked.
+        await Refused(await Save(api, story, "three", second), HttpStatusCode.Conflict, "draft-conflict");
+    }
+
+    [PostgresFact]
+    public async Task A_story_keeps_the_files_that_its_draft_names()
+    {
+        await using var api = await StartAsync();
+        var story = await api.CreateGameAsync(GameAudience.Team, published: false, story: true);
+        var sha = Sha(Picture);
+        await Refused(await Save(api, story, "a", null, files: [sha]), HttpStatusCode.Conflict, "draft-files-missing");
+        await Refused(await Send(api, story, Picture, sha: new string('0', 64)), HttpStatusCode.BadRequest, "invalid-request");
+        await Refused(await Save(api, story, "a", null, files: [new string('0', 64)]), HttpStatusCode.Conflict, "draft-files-missing");
+
+        foreach (var _ in new[] { 1, 2 })
+            using (var sent = await Send(api, story, Picture))
+                Assert.Equal(HttpStatusCode.NoContent, sent.StatusCode);
+        var revision = await Revision(await Save(api, story, "a", null, files: [sha, sha]));
+        using (var read = await api.GetAsync($"{Draft(api, story)}/files/{sha}", Owner))
+        {
+            Assert.Equal(Picture, await read.Content.ReadAsByteArrayAsync());
+            Assert.Equal(("application/octet-stream", "attachment"),
+                (read.Content.Headers.ContentType!.MediaType, read.Content.Headers.ContentDisposition!.DispositionType));
+        }
+        await Refused(await api.GetAsync($"{Draft(api, story)}/files/{sha}", Viewer), HttpStatusCode.NotFound, "not-found");
+
+        // What never arrived whole goes at once, what the draft uses stays, and both count as storage until then.
+        Task<int> Sweep() => api.Services.GetRequiredService<DraftFileCleanup>().SweepAsync(default);
+        Assert.Equal(1, await Sweep());
+        var draft = Encoding.UTF8.GetByteCount("""{"text":"a"}""");
+        Assert.Equal(Picture.Length + draft, await api.DbAsync(db => RetainedStorage.UsedBytesAsync(db, api.WorkspaceId, default)));
+
+        // A version has it now. For an hour the next draft can use the file again without sending it.
+        using (await api.SendAsync(HttpMethod.Delete, $"{Draft(api, story)}?revision={revision}", Owner)) { }
+        Assert.Equal(0, await Sweep());
+        revision = await Revision(await Save(api, story, "b", null, files: [sha]));
+        await Revision(await Save(api, story, "c", revision, files: []));
+        await api.DbAsync(db => db.WorkDraftFiles.ExecuteUpdateAsync(set => set.SetProperty(f => f.ExpiresAt, DateTimeOffset.UtcNow.AddMinutes(-1))));
+        Assert.Equal(1, await Sweep());
+        Assert.Empty(Directory.EnumerateFiles(Path.Combine(api.Root, "drafts")));
+        Assert.Equal(draft, await api.DbAsync(db => RetainedStorage.UsedBytesAsync(db, api.WorkspaceId, default)));
+    }
+
+    [PostgresFact]
+    public async Task A_version_stays_while_a_storys_draft_takes_its_files_from_it()
+    {
+        await using var api = await StartAsync();
+        var story = await api.CreateGameAsync(GameAudience.Team, published: false, story: true);
+        var older = await api.DbAsync(async db =>
+        {
+            var release = new GameReleaseRecord
+            {
+                Id = Guid.NewGuid(), GameId = story, Sha256 = new string('a', 64), StorageKey = "releases/older", IsValidated = true,
+                CreatedAt = DateTimeOffset.UtcNow.AddDays(-1), ValidatedAt = DateTimeOffset.UtcNow.AddDays(-1)
+            };
+            db.GameReleases.Add(release);
+            await db.SaveChangesAsync();
+            return release.Id;
+        });
+        var path = $"/api/workspaces/{api.WorkspaceId}/games/{story}/releases/{older}";
+
+        var revision = await Revision(await Save(api, story, "a", null, releaseId: older));
+        await Refused(await api.SendAsync(HttpMethod.Delete, path, Owner), HttpStatusCode.Conflict, "draft-needs-version");
+        revision = await Revision(await Save(api, story, "a", revision));
+        using (var deleted = await api.SendAsync(HttpMethod.Delete, path, Owner))
+            Assert.True(deleted.IsSuccessStatusCode, await deleted.Content.ReadAsStringAsync());
+
+        // It is gone, so the editor that still has it open sends all the files itself.
+        await Refused(await Save(api, story, "b", revision, releaseId: older), HttpStatusCode.Conflict, "draft-files-missing");
+        await Refused(await Save(api, story, "b", revision, releaseId: Guid.NewGuid()), HttpStatusCode.Conflict, "draft-files-missing");
+    }
+
+    [PostgresFact]
+    public async Task A_full_workspace_can_still_shorten_its_draft()
+    {
+        await using var api = await StartAsync();
+        var story = await api.CreateGameAsync(GameAudience.Team, published: false, story: true);
+        var revision = await Revision(await Save(api, story, "long enough", null));
+        api.Accounts.Publish(api.WorkspaceId, limits: new() { ["retained_bytes_mb"] = 0 });
+        await Refused(await Save(api, story, "longer than before", revision), HttpStatusCode.PaymentRequired, "storage-quota-exceeded");
+        await Refused(await Send(api, story, Picture), HttpStatusCode.PaymentRequired, "storage-quota-exceeded");
+        await Revision(await Save(api, story, "short", revision));
+    }
+}

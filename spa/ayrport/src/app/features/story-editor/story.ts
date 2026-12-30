@@ -384,6 +384,35 @@ export function isStory(value: unknown): value is Story {
   );
 }
 
+/** A story as `edit` makes it, which may still miss a lot. */
+export function isEdited(value: unknown): value is EditedStory {
+  const story = value as Partial<EditedStory> | null;
+  const texts = (item: object, ...keys: string[]): boolean =>
+    keys.every((key) => typeof (item as Record<string, unknown>)[key] === 'string');
+  return (
+    story?.formatVersion === 1 &&
+    texts(story, 'id', 'title', 'language') &&
+    Array.isArray(story.excerpts) &&
+    Array.isArray(story.scenes) &&
+    story.scenes.length > 0 &&
+    story.scenes.every(
+      (scene) =>
+        texts(scene, 'id', 'title', 'description', 'text', 'captions', 'next') &&
+        Array.isArray(scene.choices)
+    )
+  );
+}
+
+/** The pictures and sounds that a story uses, by their path in the package. */
+export const storyFiles = (story: {
+  assets?: string[];
+  scenes: { image?: string; audio?: string }[];
+}): Set<string> =>
+  new Set([
+    ...(story.assets ?? []),
+    ...story.scenes.flatMap(({ image, audio }) => [image, audio].filter((path) => !!path)),
+  ] as string[]);
+
 /** Puts a scene after another one, in the way the reader already takes from it. */
 export function insertAfter(
   scenes: EditedScene[],

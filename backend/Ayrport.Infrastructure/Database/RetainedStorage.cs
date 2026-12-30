@@ -4,7 +4,7 @@ namespace Ayrport.Infrastructure.Database;
 
 /// <summary>
 /// What a workspace's <c>retained_bytes_mb</c> limit counts, everywhere it is checked or shown: every byte Ayrport
-/// stores for the workspace's games, including release files, gamelet documents, native editions, tracks, clips and WebP renditions. A
+/// stores for the workspace's games, including release files, gamelet documents, native editions, tracks, clips, WebP renditions and drafts with their files. A
 /// release or image being deleted keeps counting until the cleanup workers have removed its files (and with them its
 /// file or rendition rows), so the count always matches what storage holds. Uploaded ZIPs and processor outputs are
 /// transient and don't count.
@@ -26,7 +26,10 @@ public static class RetainedStorage
                            select (long?)rendition.Bytes).SumAsync(ct) ?? 0;
         var audio = await db.AudioAssets.AsNoTracking().Where(a => games.Contains(a.GameId))
             .SumAsync(a => (long?)(a.Bytes + a.ClipBytes), ct) ?? 0;
-        return releases + native + media + audio;
+        var drafts = await db.WorkDrafts.AsNoTracking().Where(d => games.Contains(d.GameId)).SumAsync(d => (long?)d.Bytes, ct) ?? 0;
+        var draftFiles = await db.WorkDraftFiles.AsNoTracking().Where(f => games.Contains(f.GameId))
+            .SumAsync(f => (long?)f.Bytes, ct) ?? 0;
+        return releases + native + media + audio + drafts + draftFiles;
     }
 
     /// <summary>

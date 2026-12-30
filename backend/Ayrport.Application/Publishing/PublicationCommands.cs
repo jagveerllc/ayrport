@@ -37,12 +37,13 @@ public sealed class GetStudioGameQueryHandler(
 /// <c>PUT /api/workspaces/{workspaceId}/games/{gameId}</c>: an editor of a workspace that may publish changes the
 /// game's details. Changes to a live listing take effect immediately, also who can open it. Private takes it offline.
 /// </summary>
+/// <param name="Assisted">An assistant asks. It can price a draft that was never public, and makes nothing free.</param>
 public sealed record UpdateGameCommand(string? Subject, string WorkspaceId, Guid GameId, string? Title,
     string? Description, GameAudience? Audience, string? StateToken, IReadOnlyList<string>? Labels = null,
     string? Controls = null, IReadOnlyList<string>? InputDevices = null, bool? MobileFriendly = null,
     string? DisplayMode = null, bool DraftOnly = false, WorkMetadata? Work = null, string? Kind = null,
     IReadOnlyList<string>? Tags = null, ContentRating? Rating = null,
-    string? SupportUrl = null, string? Color = null, bool? Paid = null, long? Price = null)
+    string? SupportUrl = null, string? Color = null, bool? Paid = null, long? Price = null, bool Assisted = false)
     : IRequest<StudioResult<StudioGameView>>;
 
 public sealed class UpdateGameCommandValidator : AbstractValidator<UpdateGameCommand>
@@ -130,8 +131,12 @@ public sealed class UpdateGameCommandHandler(
         if (repriced)
         {
             if (sales is null) return StudioOutcome.NotFound;
+            if (request.Assisted && (!paid || game.IsPublished || game.FirstPublishedAt is not null))
+                throw new RuleException(403, "An assistant can only set the price of a draft that was never public. Its owner changes everything else about it in Studio.");
             await sales.RequireOwnerAsync(game, request.Subject, "Only an owner of the workspace can change what a title costs.",
                 cancellationToken);
+            // Studio shows the limits next to the price. An assistant hears of them here.
+            if (request.Assisted) TitleSales.CheckPrice(price, (await sales.ReadAsync(game, request.Subject!, cancellationToken)).Policy);
         }
         if (audience == GameAudience.Team && game.Audience != GameAudience.Team &&
             await directory.FindAsync(request.Subject!, game.WorkspaceId, cancellationToken) is not { Kind: "Team" })

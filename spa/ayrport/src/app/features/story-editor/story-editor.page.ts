@@ -1,4 +1,4 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import {
   Component,
   ElementRef,
@@ -10,6 +10,7 @@ import {
   effect,
   inject,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -26,6 +27,8 @@ import { firstValueFrom } from 'rxjs';
 import { Instance } from '@/core/instance';
 import { WorkspaceService } from '@/core/workspaces/workspace.service';
 import { StudioBuildUploadComponent, type GameUpload } from '@/features/studio/studio-build-upload';
+import { DraftAutosave, type StoredDraft } from '@/features/studio/draft-autosave';
+import { DraftNoteComponent } from '@/features/studio/draft-note';
 import type { StudioGame } from '@/features/studio/studio-game';
 import type { GameRelease } from '@/features/studio/studio-release-details';
 import {
@@ -33,39 +36,48 @@ import {
   StoryError,
   edit,
   insertAfter,
+  isEdited,
   move,
   newScene,
   problems,
   remove,
+  storyFiles,
   write,
   type Choice,
   type EditedScene,
   type EditedStory,
+  type Story,
 } from './story';
-import { StoryDrafts } from './story-drafts';
 import { StoryExcerptsForm } from './story-excerpts';
-import { assetPath, preparePicture, soundSeconds } from './story-files';
+import { assetPath, preparePicture, sha256, soundSeconds } from './story-files';
 import {
   STORY_TOOLS,
   makeBuild,
   EXAMPLES,
   openExample,
   openStory,
+  typeOf,
   type StoryProject,
 } from './story-package';
 import { StorySceneForm, type PickedFile, type ScenePlace } from './story-scene';
 
-const SAVE_AFTER_MS = 500;
+const hashes = async (files: ReadonlyMap<string, Blob>): Promise<Map<string, string>> =>
+  new Map(
+    await Promise.all(
+      [...files].map(async ([path, file]): Promise<[string, string]> => [path, await sha256(file)])
+    )
+  );
 
 /**
  * Writes a story in the page and saves versions of it: the package the Story tools make, uploaded and checked like any
- * other. The draft stays in this browser until then. Any version can be opened here again.
+ * other. Until then it is the title's draft, which is kept in the workspace. Any version can be opened here again.
  */
 @Component({
   selector: 'app-story-editor',
   imports: [
     RouterLink,
     ConfirmDialogComponent,
+    DraftNoteComponent,
     HiddenNotice,
     LoadErrorComponent,
     StorySceneForm,
@@ -119,37 +131,17 @@ const SAVE_AFTER_MS = 500;
           }
         </div>
       } @else if (story(); as current) {
-        <p class="mt-2 text-sm text-fg-2" role="status" data-testid="draft-state">
-          @if (saveFailed()) {
-            <span class="text-warning-fg"
-              >This browser can’t keep the draft. Save a version before you leave this page.</span
-            >
-          } @else if (!saved()) {
-            Saving in this browser…
-          } @else if (changed()) {
-            Your draft is saved in this browser only. Save a version to keep it in your workspace.
-          } @else {
-            This is what your newest version has.
-          }
-        </p>
-        @if (newer()) {
-          <div class="notice notice-info mt-4 flex-col items-start" data-testid="newer-version">
-            <p>There is a newer version than the one this draft started from.</p>
-            <div class="flex flex-wrap gap-2">
-              <button
-                type="button"
-                class="btn btn-secondary min-h-11"
-                [disabled]="opening()"
-                (click)="openNewer()"
-              >
-                Open it instead of my draft
-              </button>
-              <button type="button" class="btn btn-ghost min-h-11" (click)="keepDraft()">
-                Keep my draft
-              </button>
-            </div>
-          </div>
-        }
+        <app-draft-note
+          class="mt-2 block"
+          same="This is what your newest version has."
+          [draft]="draft"
+          [written]="changed()"
+          [saved]="!!latest()"
+          [newer]="newer()"
+          (other)="load()"
+          (kept)="newer.set(false)"
+          (discarded)="discard()"
+        />
 
         <label class="mt-6 block text-sm font-medium text-fg" for="story-title"
           >Title on the first page</label
@@ -361,18 +353,21 @@ export class StoryEditorPage implements OnInit, OnDestroy {
   protected readonly game = signal<StudioGame | null>(null);
   /** The newest version isn't one the Story tools or this page made. */
   protected readonly foreign = signal(false);
-  protected readonly newer = signal<string | null>(null);
+  protected readonly latest = signal<string | null>(null);
+  /** The draft started from a version that isn't the newest. */
+  protected readonly newer = signal(false);
 
   protected readonly story = signal<EditedStory | null>(null);
   private readonly files = signal<ReadonlyMap<string, Blob>>(new Map());
   private readonly addresses = new Map<Blob, string>();
+  /** The version that it started from, or that was made of it last. */
   protected readonly release = signal<string | null>(null);
+  /** The files that this version doesn't have, with their SHA-256. */
+  private added = new Map<string, string>();
+  /** It has something that no version has. */
   protected readonly changed = signal(false);
   protected readonly justBuilt = signal(false);
-  protected readonly saved = signal(true);
-  protected readonly saveFailed = signal(false);
   protected readonly deleting = signal(false);
-  private saving?: ReturnType<typeof setTimeout>;
   private madeFrom: EditedStory | null = null;
 
   protected readonly selected = signal('');
@@ -399,10 +394,33 @@ export class StoryEditorPage implements OnInit, OnDestroy {
   protected readonly examples = EXAMPLES;
 
   private readonly author = this.auth.userId() ?? '';
-  private readonly drafts = new StoryDrafts(window.indexedDB, this.author, this.gameId);
+  protected readonly draft = new DraftAutosave(
+    () => this.base,
+    () => {
+      const story = this.story();
+      if (!story || !this.changed()) return null;
+      const used = storyFiles(story);
+      const added = [...this.added].filter(([path]) => used.has(path));
+      return {
+        content: { story, files: Object.fromEntries(added) },
+        releaseId: this.release(),
+        files: new Map(added.map(([path, hash]) => [hash, this.files().get(path)!])),
+      };
+    },
+    async () => {
+      this.added = await hashes(this.files());
+      this.release.set(null);
+    }
+  );
 
   constructor() {
-    trackUnsavedChanges(() => !this.saved() || this.saveFailed());
+    trackUnsavedChanges(() => this.draft.unsaved());
+    effect(() => {
+      this.story();
+      this.changed();
+      this.release();
+      if (!this.loading()) untracked(() => this.draft.changed());
+    });
     // Someone else who signs in on this page must not see the draft.
     effect(() => {
       if ((this.auth.userId() ?? '') === this.author) return;
@@ -415,8 +433,12 @@ export class StoryEditorPage implements OnInit, OnDestroy {
     void this.load();
   }
 
+  /** Called before the page is left. */
+  saveDraft(): Promise<void> {
+    return this.draft.leave();
+  }
+
   ngOnDestroy(): void {
-    if (!this.saved()) void this.save();
     for (const address of this.addresses.values()) URL.revokeObjectURL(address);
   }
 
@@ -432,13 +454,13 @@ export class StoryEditorPage implements OnInit, OnDestroy {
       this.game.set(game);
       this.pageTitle.set(`${game.title} · Story editor`);
       const latest = releases[0]?.id ?? null;
-      const kept = await this.drafts.read().catch(() => null);
-      if (kept && (kept.draft.changed || kept.draft.release === latest)) {
-        this.release.set(kept.draft.release);
-        this.changed.set(kept.draft.changed);
-        this.show(kept);
-        if (latest !== kept.draft.release) this.newer.set(latest);
-      } else if (latest) this.foreign.set(!(await this.openBuild(latest)));
+      this.latest.set(latest);
+      this.newer.set(false);
+      const [draft, newest] = await Promise.all([
+        this.draft.open(),
+        latest ? this.package(latest) : null,
+      ]);
+      if (!draft || !(await this.openDraft(draft, newest))) this.openNewest(newest);
     } catch (error) {
       this.loadError.set(this.explain(error));
     } finally {
@@ -446,17 +468,64 @@ export class StoryEditorPage implements OnInit, OnDestroy {
     }
   }
 
-  /** False when the version has no story that can be edited here. */
-  private async openBuild(release: string): Promise<boolean> {
+  /** The story in a version. Null when it has none that can be edited here. */
+  private async package(release: string): Promise<StoryProject | null> {
     const zip = await firstValueFrom(
       this.http.get(`${this.base}/releases/${encodeURIComponent(release)}/package`, {
         ...inlineErrors(),
         responseType: 'arraybuffer',
       })
     );
-    const project = openStory(new Uint8Array(zip));
-    if (project) await this.start(project, release);
-    return !!project;
+    return openStory(new Uint8Array(zip));
+  }
+
+  /** False when there is nothing in the draft that the newest version doesn't have. */
+  private async openDraft(draft: StoredDraft, newest: StoryProject | null): Promise<boolean> {
+    const { story, files: added = {} } = draft.content as {
+      story?: unknown;
+      files?: Record<string, string>;
+    };
+    if (!isEdited(story) || (newest && this.packed(story) === JSON.stringify(newest.story)))
+      return false;
+    const first = draft.releaseId;
+    // Its text stays when that version is gone, and the list of what is missing names the files.
+    const base =
+      first === this.latest()
+        ? newest
+        : first &&
+          (await this.package(first).catch((error: unknown) => {
+            if (error instanceof HttpErrorResponse && error.status === 404) return null;
+            throw error;
+          }));
+    const files = new Map(base ? base.files : []);
+    for (const [path, hash] of Object.entries(added)) {
+      const file = await this.draft.file(hash);
+      files.set(path, new Blob([file], { type: typeOf(path) }));
+    }
+    this.added = new Map(Object.entries(added));
+    this.release.set(base ? first : null);
+    this.changed.set(true);
+    this.show({ story, files });
+    this.newer.set(first !== this.latest());
+    return true;
+  }
+
+  private openNewest(newest: StoryProject | null): void {
+    this.foreign.set(!!this.latest() && !newest);
+    this.added = new Map();
+    this.release.set(newest && this.latest());
+    this.changed.set(false);
+    this.show(newest && { story: edit(newest.story), files: newest.files });
+  }
+
+  /** Lets go of the draft, for the newest version or a new start. */
+  protected async discard(): Promise<void> {
+    await this.attempt(async () => {
+      const latest = this.latest();
+      this.openNewest(latest ? await this.package(latest) : null);
+      this.newer.set(false);
+      await this.draft.flush();
+    });
   }
 
   protected startEmpty(): Promise<void> {
@@ -466,7 +535,7 @@ export class StoryEditorPage implements OnInit, OnDestroy {
       scenes: [newScene(END)],
       excerpts: [],
     });
-    return this.start({ story, files: new Map() }, null);
+    return this.start({ story, files: new Map() });
   }
 
   protected async startFromExample(example: string): Promise<void> {
@@ -474,22 +543,8 @@ export class StoryEditorPage implements OnInit, OnDestroy {
       const project = openExample(await this.tools(), example);
       if (!project)
         throw new StoryError('The example couldn’t be opened. Start with an empty scene.');
-      await this.start({ ...project, story: { ...project.story, ...this.details() } }, null);
+      await this.start({ ...project, story: { ...project.story, ...this.details() } });
     });
-  }
-
-  protected async openNewer(): Promise<void> {
-    await this.attempt(async () => {
-      if (!(await this.openBuild(this.newer()!)))
-        throw new StoryError('That version has a reader of its own, so it can’t be opened here.');
-      this.newer.set(null);
-    });
-  }
-
-  protected keepDraft(): void {
-    this.release.set(this.newer());
-    this.newer.set(null);
-    this.saveSoon();
   }
 
   /** What the story's details in the Studio decide. */
@@ -502,30 +557,23 @@ export class StoryEditorPage implements OnInit, OnDestroy {
     };
   }
 
-  private async start(project: StoryProject, release: string | null): Promise<void> {
-    const story = edit(project.story);
-    this.release.set(release);
-    this.changed.set(!release);
-    this.show({ draft: { story }, files: project.files });
-    this.saved.set(false);
-    await this.keep(() =>
-      this.drafts.replace({ story, release, changed: this.changed() }, project.files)
-    );
+  private async start({ story, files }: StoryProject): Promise<void> {
+    this.added = await hashes(files);
+    this.release.set(null);
+    this.changed.set(true);
+    this.show({ story: edit(story), files });
   }
 
-  private show(
-    project: { draft: { story: EditedStory }; files: ReadonlyMap<string, Blob> } | null
-  ): void {
+  private show(project: { story: EditedStory; files: ReadonlyMap<string, Blob> } | null): void {
     this.files.set(project?.files ?? new Map());
-    this.story.set(project?.draft.story ?? null);
-    this.selected.set(project?.draft.story.scenes[0].id ?? '');
+    this.story.set(project?.story ?? null);
+    this.selected.set(project?.story.scenes[0].id ?? '');
   }
 
   protected change(change: Partial<EditedStory>): void {
     this.story.update((story) => story && { ...story, ...change });
     this.changed.set(true);
     this.justBuilt.set(false);
-    this.saveSoon();
   }
 
   protected changeScene(id: string, change: Partial<EditedScene>): void {
@@ -534,33 +582,6 @@ export class StoryEditorPage implements OnInit, OnDestroy {
         scene.id === id ? { ...scene, ...change } : scene
       ),
     });
-  }
-
-  private saveSoon(): void {
-    this.saved.set(false);
-    clearTimeout(this.saving);
-    this.saving = setTimeout(() => void this.save(), SAVE_AFTER_MS);
-  }
-
-  private save(): Promise<void> {
-    clearTimeout(this.saving);
-    const story = this.story();
-    if (!story) return Promise.resolve();
-    return this.keep(() =>
-      this.drafts.write({ story, release: this.release(), changed: this.changed() })
-    );
-  }
-
-  private async keep(work: () => Promise<void>): Promise<void> {
-    const story = this.story();
-    try {
-      await work();
-      this.saveFailed.set(false);
-    } catch {
-      this.saveFailed.set(true);
-    }
-    // Something typed in the meantime has its own save coming.
-    if (this.story() === story) this.saved.set(true);
   }
 
   protected go(id: string, field?: string): void {
@@ -618,13 +639,13 @@ export class StoryEditorPage implements OnInit, OnDestroy {
         ? new Blob([file], { type: 'audio/mpeg' })
         : await preparePicture(file);
       const path = assetPath(file.name, content.type, new Set(this.files().keys()));
+      this.added.set(path, await sha256(content));
       this.files.update((files) => new Map(files).set(path, content));
       const seconds = isSound ? await soundSeconds(this.addressOf(path)!) : 0;
       this.changeScene(scene.id, {
         [part]: path,
         ...(seconds ? { durationSeconds: seconds } : {}),
       });
-      await this.keep(() => this.drafts.addFile(path, content));
     });
   }
 
@@ -643,22 +664,26 @@ export class StoryEditorPage implements OnInit, OnDestroy {
     return new Uint8Array(zip);
   }
 
+  /** The story as a version has it. Its language is one of the details. */
+  private packed(story: EditedStory): string {
+    return JSON.stringify({ ...write(story), language: this.details().language });
+  }
+
   protected readonly make = async (): Promise<File> => {
     this.madeFrom = this.story()!;
-    const { language } = this.details();
-    return makeBuild(
-      { story: { ...write(this.madeFrom), language }, files: this.files() },
-      await this.tools()
-    );
+    const story = JSON.parse(this.packed(this.madeFrom)) as Story;
+    return makeBuild({ story, files: this.files() }, await this.tools());
   };
 
   protected built(upload: GameUpload): void {
-    this.release.set(upload.releaseId);
-    this.newer.set(null);
+    this.latest.set(upload.releaseId);
+    this.newer.set(false);
     this.justBuilt.set(true);
-    // Changes made while it was checked are in no version yet.
+    // What was changed or added while it was checked is in no version yet.
+    if (this.madeFrom) for (const path of storyFiles(this.madeFrom)) this.added.delete(path);
+    this.release.set(upload.releaseId);
     this.changed.set(this.story() !== this.madeFrom);
-    void this.save();
+    void this.draft.flush();
   }
 
   private explain(error: unknown): string {

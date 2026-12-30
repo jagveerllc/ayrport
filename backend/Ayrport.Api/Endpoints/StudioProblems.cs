@@ -46,6 +46,8 @@ internal static class StudioProblems
         StudioOutcome.ReleaseNotFound => ApiProblems.Problem(404, "release-not-found", "This version was deleted."),
         StudioOutcome.ActiveRelease => ApiProblems.Problem(409, "active-release",
             "This is the version in use. Choose another one before you delete it."),
+        StudioOutcome.DraftNeedsRelease => ApiProblems.Problem(409, "draft-needs-version",
+            "The draft in the story editor uses the pictures and sounds of this version. Save or discard the draft first."),
         StudioOutcome.BoardLimit => ApiProblems.Problem(409, "board-limit",
             $"This game has reached its {GameScores.MaxBoards}-board limit."),
         StudioOutcome.UploadsUnavailable =>

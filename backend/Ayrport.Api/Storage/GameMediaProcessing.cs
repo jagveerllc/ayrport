@@ -351,7 +351,8 @@ public sealed class GameMediaCleanup(IServiceScopeFactory scopes, IGameMediaStor
     }
 }
 
-public sealed class MediaCleanupWorker(GameMediaCleanup cleanup, ILogger<MediaCleanupWorker> logger)
+/// <summary>Runs <see cref="GameMediaCleanup"/> and <see cref="DraftFileCleanup"/> every minute.</summary>
+public sealed class MediaCleanupWorker(GameMediaCleanup cleanup, DraftFileCleanup drafts, ILogger<MediaCleanupWorker> logger)
     : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -361,6 +362,9 @@ public sealed class MediaCleanupWorker(GameMediaCleanup cleanup, ILogger<MediaCl
             try { await cleanup.SweepAsync(stoppingToken); }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
             catch (Exception error) { logger.LogError(error, "Game media cleanup failed"); }
+            try { await drafts.SweepAsync(stoppingToken); }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
+            catch (Exception error) { logger.LogError(error, "Draft file cleanup failed"); }
             await Task.Delay(TimeSpan.FromMinutes(1), stoppingToken);
         }
     }

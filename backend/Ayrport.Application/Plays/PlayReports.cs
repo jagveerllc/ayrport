@@ -64,14 +64,17 @@ public static class PlaySources
     public const string Link = "link";
 
     public static IReadOnlyList<string> All { get; } = [Here, Explore, Embed, Link];
+
+    /// <summary>One of them, or another site's host.</summary>
+    public static bool IsSource(string? source) =>
+        All.Contains(source) || source is { Length: <= 100 } && ReportPlayCommand.Host.IsMatch(source);
 }
 
 public sealed class ReportPlayCommandValidator : AbstractValidator<ReportPlayCommand>
 {
     public ReportPlayCommandValidator()
     {
-        RuleFor(x => x.Source).Must(source => PlaySources.All.Contains(source) ||
-                source is { Length: <= 100 } && ReportPlayCommand.Host.IsMatch(source))
+        RuleFor(x => x.Source).Must(PlaySources.IsSource)
             .When(x => x.Source is not null).WithMessage("Source isn't one that Ayrport knows, or a host name.");
         RuleFor(x => x.Device).Must(device => ReportPlayCommand.Devices.Contains(device))
             .When(x => x.Device is not null).WithMessage("Device must be phone, tablet or computer.");

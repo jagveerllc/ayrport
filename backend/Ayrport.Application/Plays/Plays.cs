@@ -5,11 +5,19 @@ using MediatR;
 
 namespace Ayrport.Application.Plays;
 
-/// <summary>A player's launch that was just redeemed.</summary>
-public sealed record StartedPlay(Guid LaunchId, Guid GameId, Guid ReleaseId, string? Subject, DateTimeOffset At);
+/// <summary>A player's launch that was just redeemed, or a poem, graphic or track that was opened (<see cref="CountOpenCommand"/>).</summary>
+/// <param name="LaunchId">A new id where there is no launch.</param>
+public sealed record StartedPlay(Guid LaunchId, Guid GameId, Guid ReleaseId, string? Subject, DateTimeOffset At)
+{
+    public string? Source { get; init; }
+    public string? Device { get; init; }
+
+    /// <summary>It goes into the person's "Recently played".</summary>
+    public bool Recent { get; init; } = true;
+}
 
 /// <summary>
-/// Counts player ticket redemptions on the launch origin, excluding publisher previews.
+/// Counts player ticket redemptions on the launch origin and opened works, excluding publisher previews.
 /// Per game and UTC day it keeps the plays, the signed-in ones and the distinct signed-in
 /// players (deduplicated through a hash of their subject kept for <see cref="PlayStats.PlayerDays"/> days); per
 /// play, what <see cref="ReportPlayCommand"/> says about it, without who played; per signed-in player, the games they

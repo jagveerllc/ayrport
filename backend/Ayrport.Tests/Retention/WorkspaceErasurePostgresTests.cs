@@ -118,7 +118,7 @@ public sealed class WorkspaceErasurePostgresTests
         string[] fixedValues =
         [
             "Games.Audience", "Games.Color", "Games.CreatorProduct", "Games.DisplayMode", "Games.InputDevices", "Games.Kind",
-            "Games.Labels", "Games.LiveColor", "Games.LiveInputDevices", "Games.LiveLabels", "Games.LiveSuitability", "Games.Suitability", "Games.WorkspaceId",
+            "Games.Labels", "Games.LiveColor", "Games.LiveInputDevices", "Games.LiveLabels", "Games.LiveStory", "Games.LiveSuitability", "Games.Story", "Games.Suitability", "Games.WorkspaceId",
             "GameReleases.Sha256", "GameReleases.StorageKey",
             "GameUploads.ArchivePath", "GameUploads.ArchiveSha256", "GameUploads.CreatedBySubject", "GameUploads.ErrorCode",
             "GameUploads.Status", "GameUploads.WorkspaceId",
@@ -126,8 +126,6 @@ public sealed class WorkspaceErasurePostgresTests
             "GameMedia.SourceFormat", "GameMedia.SourceSha256", "GameMedia.Status",
             "GameBoards.Board", "GameBoards.Format", "GameBoards.Order"
         ];
-        // The columns that 0.54.0 wrote a story's details to.
-        await db.Database.ExecuteSqlAsync($"""UPDATE "Games" SET "Story" = "Work", "LiveStory" = "LiveWork" """);
         var unseeded = new List<string>();
         foreach (var table in new[] { "Games", "GameReleases", "GameUploads", "GameMedia", "GameBoards" })
         {
@@ -291,6 +289,9 @@ public sealed class WorkspaceErasurePostgresTests
         ["Bookmarks"] = "1",
         ["Exhibitions"] = "1",
         ["PendingWorks"] = "0",
+        ["WorkDrafts"] = "0",
+        // The cleanup deletes the file, and then this row.
+        ["WorkDraftFiles"] = "expired=True",
         ["GameUploads"] = "Failed:game-retired, Failed:game-retired, Failed:invalid-zip, Ready:",
         ["GamePlayGrants"] = "0",
         ["GameShareInvitations"] = "",
@@ -352,6 +353,9 @@ public sealed class WorkspaceErasurePostgresTests
         ["Bookmarks"] = (db, _, game) => Count(db.Set<BookmarkRecord>().Where(b => b.GameId == game)),
         ["Exhibitions"] = (db, _, game) => Count(db.Set<ExhibitionRecord>().Where(e => e.CoverId == game)),
         ["PendingWorks"] = (db, _, game) => Count(db.PendingWorks.Where(w => w.GameId == game)),
+        ["WorkDrafts"] = (db, _, game) => Count(db.WorkDrafts.Where(d => d.GameId == game)),
+        ["WorkDraftFiles"] = async (db, _, game) => Join((await db.WorkDraftFiles.AsNoTracking().Where(f => f.GameId == game)
+            .ToListAsync()).Select(f => $"expired={f.ExpiresAt != null}")),
         ["GameUploads"] = async (db, _, game) => Join((await db.GameUploads.AsNoTracking()
                 .Where(u => u.GameId == game).ToListAsync())
             .Select(u => u.Status + ":" + u.ErrorCode).Order(StringComparer.Ordinal)),
@@ -561,6 +565,11 @@ public sealed class WorkspaceErasurePostgresTests
         db.Jams.Add(jam);
         db.JamEntries.Add(new JamEntryRecord { JamId = jam.Id, GameId = game, WorkspaceId = workspaceId, EnteredAt = Start });
         db.JamVotes.Add(new JamVoteRecord { JamId = jam.Id, GameId = game, Subject = Player, VotedAt = Start });
+        db.WorkDrafts.Add(new WorkDraftRecord { GameId = game, Content = $$"""{"text":"{{words}}"}""", UpdatedAt = Start });
+        db.WorkDraftFiles.Add(new WorkDraftFileRecord
+        {
+            Id = Guid.NewGuid(), GameId = game, Sha256 = new string('d', 64), Bytes = 1, Stored = true
+        });
         foreach (var status in new[] { "Uploading", "Pending", "Processing", "Ready" })
             db.AudioAssets.Add(new AudioAsset
             {

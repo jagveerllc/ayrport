@@ -34,8 +34,13 @@ was free can't be called back.
 | Rename it, or change its content rating | Save the details. The title goes back to review, and nobody can buy it until that is done. |
 
 One owner of a workspace sells a title and gets its earnings: the one who published it with a price first. The workspace's other owners can
-stop the sale, and start it again at the same price. Only the seller changes the price. Members, API keys and assistants can edit a paid title, but
-not its price, and they can't publish it.
+stop the sale, and start it again at the same price. Only the seller changes the price. An owner's assistant can name the price of a draft
+that was never public. Otherwise members, API keys and assistants can edit a paid title, but not its price, and they can't publish it.
+
+### See what it earns
+
+The **Statistics** tab of the title shows its seller how many people bought it or left a tip, how many sales went back, and what they earned, over the
+last 7 or 30 days and altogether. The link there leads to each sale and your payouts in Accounts. Neither says who bought it.
 
 ## What stays free
 
@@ -43,7 +48,7 @@ not its price, and they can't publish it.
 | --- | --- |
 | Game | Any published gamelet. Each declared challenge needs its own standalone files. Games without gamelets can also be sold. |
 | Story | A published standalone excerpt, which every story with a price needs. Declare at least one in the version. Publish the title, then the excerpt: that sends the story for its review. |
-| Music | A separate audio clip, which every track with a price needs. Select its start and length when you upload the recording. It must be shorter than the recording. The complete recording, waveform and lyrics stay behind the purchase check. |
+| Music | A separate audio clip, which every track with a price needs. Cut it from the recording in the editor. It must be shorter than the recording. The complete recording, waveform and lyrics stay behind the purchase check. |
 | Graphics | The first graphic. Use at least two images and select the first as the cover. If downloads are allowed, people can also download the free cover. |
 | Poem | An optional excerpt shorter than the full text. Leave it empty to keep the whole poem for buyers. |
 
@@ -165,8 +170,12 @@ Only a signed-in owner of the workspace can send them. The title's answer has bo
 never makes that release active. Both only matter for a published title: saving, publishing and activating tell Accounts by themselves, and when
 Accounts can't be reached the title stays closed and off sale until the owner chooses **Put it on sale**.
 
+`GET /api/games/{id}/listing/sales[?days=30]` answers `{sales: [{kind, currency, period, allTime}]}` to the owner who sells the title: for its
+sales and its tips, over the last 1 to 30 UTC days and altogether, the `count`, how many were `returned`, `net` (cents before tax) and `share` (cents for
+the creator). Another owner gets an empty list, and anybody else 404. It never says who bought or when.
+
 Ayrport uses the authenticated Accounts service routes under `/v1/commerce/`. Listings use `listings/status`
-and `listings`. Withdrawal targets the prior release through `listings/withdraw` with a stable `receipt` UUID for each notice. The `quote` response supplies
+and `listings`, and what a title sold comes from `sales`. Withdrawal targets the prior release through `listings/withdraw` with a stable `receipt` UUID for each notice. The `quote` response supplies
 a current grant and available offers. After sales close, the `access` check can still verify a purchase.
 Title responses keep the existing `purchase` field and can include a separate `tip`. An empty purchase URL and
 no offers indicate closed sales. The return from checkout conveys no grant. A refund takes effect on the next

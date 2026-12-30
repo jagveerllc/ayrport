@@ -1,6 +1,13 @@
 import { Component, computed, input } from '@angular/core';
 import { formatDate } from '@jagveerllc/platform/i18n';
-import { formatCount, formatDuration, type GamePlayStats, type PlayShare } from './play-stats';
+import type { PublicationKind } from '@/api/types';
+import {
+  formatCount,
+  formatDuration,
+  type GamePlayStats,
+  PLAY_WORDS,
+  type PlayShare,
+} from './play-stats';
 
 const SOURCES: Record<string, string> = {
   here: 'Other pages here',
@@ -23,7 +30,7 @@ interface Share {
   percent: number;
 }
 
-/** What stands behind a game's plays: how players came, their devices, how each build did, and where scripts failed. */
+/** What stands behind a title's plays: how people came, their devices, how each version did, and where a game's scripts failed. */
 @Component({
   selector: 'app-studio-play-details',
   template: `
@@ -66,10 +73,14 @@ interface Share {
           <thead class="text-xs text-fg-3">
             <tr>
               <th scope="col" class="py-1 pr-4 font-normal">Version</th>
-              <th scope="col" class="py-1 pr-4 font-normal">Plays</th>
-              <th scope="col" class="py-1 pr-4 font-normal">Time played</th>
-              <th scope="col" class="py-1 pr-4 font-normal">Load time</th>
-              <th scope="col" class="py-1 font-normal">Plays with errors</th>
+              <th scope="col" class="py-1 pr-4 font-normal">{{ words().title }}</th>
+              @if (words().time; as time) {
+                <th scope="col" class="py-1 pr-4 font-normal">{{ time }}</th>
+              }
+              @if (kind() === 'game') {
+                <th scope="col" class="py-1 pr-4 font-normal">Load time</th>
+                <th scope="col" class="py-1 font-normal">Plays with errors</th>
+              }
             </tr>
           </thead>
           <tbody class="text-fg-2">
@@ -79,18 +90,26 @@ interface Share {
                   {{ name(build.releaseId) }}
                 </th>
                 <td class="py-2 pr-4">{{ count(build.plays) }}</td>
-                <td class="py-2 pr-4">{{ seconds(build.medianSeconds) }}</td>
-                <td class="py-2 pr-4">{{ milliseconds(build.medianLoadMilliseconds) }}</td>
-                <td class="py-2">{{ count(build.playsWithErrors) }}</td>
+                @if (words().time) {
+                  <td class="py-2 pr-4">{{ seconds(build.medianSeconds) }}</td>
+                }
+                @if (kind() === 'game') {
+                  <td class="py-2 pr-4">{{ milliseconds(build.medianLoadMilliseconds) }}</td>
+                  <td class="py-2">{{ count(build.playsWithErrors) }}</td>
+                }
               </tr>
             }
           </tbody>
         </table>
       </div>
-      <p class="mt-2 text-xs text-fg-3">Times are medians: half of the plays were longer.</p>
+      @if (words().time) {
+        <p class="mt-2 text-xs text-fg-3">
+          Times are medians: half of the {{ words().many }} were longer.
+        </p>
+      }
     </div>
 
-    @if (stats().errors.length) {
+    @if (kind() === 'game' && stats().errors.length) {
       <div class="mt-5 border-t border-line pt-4" data-testid="plays-errors">
         <h3 class="text-sm font-medium text-fg">Script errors</h3>
         <ul class="mt-2 space-y-2">
@@ -120,18 +139,20 @@ interface Share {
 })
 export class StudioPlayDetails {
   readonly stats = input.required<GamePlayStats>();
+  readonly kind = input.required<PublicationKind>();
 
   protected readonly count = formatCount;
+  protected readonly words = computed(() => PLAY_WORDS[this.kind()]);
 
   protected readonly groups = computed(() => [
     {
       id: 'plays-sources',
-      title: 'Where players came from',
+      title: `Where ${this.words().people} came from`,
       shares: this.shares(this.stats().sources, SOURCES),
     },
     {
       id: 'plays-devices',
-      title: 'What they played on',
+      title: 'Their devices',
       shares: this.shares(this.stats().devices, DEVICES),
     },
   ]);

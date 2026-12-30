@@ -1,9 +1,12 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it } from 'vitest';
+import type { PublicationKind } from '@/api/types';
 import { formatCount, formatDuration, type GamePlayStats, type PlayDay } from './play-stats';
 import { StudioPlaysComponent } from './studio-plays';
+import { StudioSale, type Offer } from './studio-sale';
 
 const url = '/api/workspaces/ws_1/games/g-1/stats';
 
@@ -38,16 +41,25 @@ function stats(count: number, plays: (i: number) => number): GamePlayStats {
 }
 
 describe('StudioPlaysComponent', () => {
+  const sale = {
+    sellerPage: () => 'https://account.example.test/marketplace?view=sell',
+    offer: signal<Partial<Offer> | null>(null),
+  };
   afterEach(() => TestBed.inject(HttpTestingController).verify());
 
-  async function render() {
+  async function render(kind: PublicationKind = 'game', seller = false, price = 300) {
     TestBed.configureTestingModule({
       imports: [StudioPlaysComponent],
-      providers: [provideHttpClient(), provideHttpClientTesting()],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: StudioSale, useValue: sale },
+      ],
     });
     const fixture = TestBed.createComponent(StudioPlaysComponent);
     fixture.componentRef.setInput('workspaceId', 'ws_1');
-    fixture.componentRef.setInput('gameId', 'g-1');
+    fixture.componentRef.setInput('item', { id: 'g-1', kind, paid: price > 100, price });
+    fixture.componentRef.setInput('seller', seller);
     fixture.detectChanges();
     return {
       fixture,
@@ -173,6 +185,109 @@ describe('StudioPlaysComponent', () => {
     ]);
   });
 
+  it.each([
+    ['story', 'Reads', 'readers', true],
+    ['poem', 'Reads', 'readers', false],
+    ['image', 'Views', 'visitors', false],
+    ['track', 'Listens', 'listeners', false],
+  ] as const)(
+    'counts a %s as %s, without what only a game has',
+    async (kind, title, people, timed) => {
+      const { fixture, http, element } = await render(kind);
+      const version = {
+        releaseId: 'r-1',
+        version: null,
+        createdAt: '2026-12-08T09:00:00Z',
+        plays: 60,
+      };
+      await flush(
+        fixture,
+        http.expectOne((r) => r.url === url),
+        {
+          ...stats(30, () => 2),
+          sources: [{ name: 'explore', plays: 60 }],
+          releases: [
+            { ...version, medianSeconds: null, medianLoadMilliseconds: null, playsWithErrors: 0 },
+          ],
+        }
+      );
+      const text = element.textContent!.replace(/\s+/g, ' ');
+      const headers = [...element.querySelectorAll('[data-testid="plays-builds"] thead th')];
+      expect(element.querySelector('h2')?.textContent).toBe(title);
+      expect(headers.map((th) => th.textContent)).toEqual([
+        'Version',
+        title,
+        ...(timed ? ['Time read'] : []),
+      ]);
+      expect(text).toContain(`Signed-in ${people}`);
+      expect(text).toContain(`Where ${people} came from`);
+      expect(text.includes('Time read, median')).toBe(timed);
+      expect(text).not.toMatch(/Load time|errors|Plays|[Pp]layers/);
+    }
+  );
+
+  it('says what the title sold over the same days, to the owner who sells it', async () => {
+    const { fixture, http, element } = await render('story', true);
+    const plays = (days: number) =>
+      http.expectOne((r) => r.url === url && r.params.get('days') === `${days}`);
+    const sales = (days: number) =>
+      http.expectOne(
+        (r) => r.url === '/api/games/g-1/listing/sales' && r.params.get('days') === `${days}`
+      );
+    const section = () =>
+      element.querySelector('app-studio-sales')?.textContent?.replace(/\s+/g, ' ').trim();
+    await flush(
+      fixture,
+      plays(30),
+      stats(30, () => 2)
+    );
+    const sold = {
+      kind: 'sale',
+      currency: 'usd',
+      period: { count: 3, returned: 1, net: 900, share: 424 },
+      allTime: { count: 12, returned: 1, net: 3600, share: 2756 },
+    };
+    await flush(fixture, sales(30), { sales: [sold] });
+    expect(section()).toBe(
+      'SalesSold31 refundedYou earned $4.24 of $9.00 before tax Sold altogether 12Earned altogether $27.56 ' +
+        'What you earned is after our fee, the payment costs and refunds. See each sale and your payouts'
+    );
+    [...element.querySelectorAll('button')].find((b) => b.textContent?.includes('7 days'))!.click();
+    fixture.detectChanges();
+    await flush(
+      fixture,
+      plays(7),
+      stats(7, () => 2)
+    );
+    await flush(fixture, sales(7), { sales: [] });
+    expect(section()).toBe('Sales Nobody has bought it yet.');
+    sale.offer.set({ shared: true });
+    fixture.detectChanges();
+    expect(section()).toBe('Sales Another owner of this workspace sells it and sees its sales.');
+    sale.offer.set(null);
+  });
+
+  it('says nothing about sales of a free title, and says so when Accounts does not answer', async () => {
+    const { fixture, http, element } = await render('poem', true, 0);
+    await flush(
+      fixture,
+      http.expectOne((r) => r.url === url),
+      stats(30, () => 2)
+    );
+    const request = () => http.expectOne((r) => r.url === '/api/games/g-1/listing/sales');
+    await flush(fixture, request(), { sales: [] });
+    expect(element.querySelector('app-studio-sales')?.textContent?.trim()).toBe('');
+    [...element.querySelectorAll('button')].find((b) => b.textContent?.includes('7 days'))!.click();
+    fixture.detectChanges();
+    http.expectOne((r) => r.url === url).flush(stats(7, () => 2));
+    request().flush({ code: 'unavailable' }, { status: 503, statusText: 'Unavailable' });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(element.querySelector('app-studio-sales [role="alert"]')?.textContent).toBe(
+      'The sales could not be loaded.'
+    );
+  });
+
   it('switches to the last 7 days and says when nothing was played', async () => {
     const { fixture, http, element } = await render();
     await flush(
@@ -203,7 +318,7 @@ describe('StudioPlaysComponent', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     expect(element.querySelector('[role="alert"]')?.textContent).toContain(
-      'Plays could not be loaded.'
+      'The statistics could not be loaded.'
     );
   });
 });

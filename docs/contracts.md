@@ -256,6 +256,26 @@ routes are under `/api`, which game origins never reach. A retention pass runs h
 replica at a time, removes storage first and file and image rows after, is idempotent, and logs its
 counts. The titles of a [deleted workspace](workspaces.md#a-deleted-workspace) don't wait for a period.
 
+## Drafts
+
+What people write in Creator studio is kept in the workspace while they type, before a version has it. A story, a poem, graphics or a
+track has at most one draft, which its editors share. It isn't open to API keys or assistants: they save versions.
+
+| Route | Answer |
+|---|---|
+| `GET /api/workspaces/{id}/games/{gameId}/draft` | `{content, releaseId, revision, updatedAt}`, or 204 without a draft. `releaseId` is the version it started from |
+| `PUT .../draft` | Keeps `{content, releaseId, revision, files}` and answers `{revision, updatedAt}`. `content` is a JSON object of the editor's, up to 2 MiB. `revision` is the last one the editor read or saved, or null for the first: another one is 409 `draft-conflict` |
+| `DELETE .../draft?revision=` | A version has it now, or somebody gave it up |
+| `PUT .../draft/files/{sha256}` | A picture or sound of a story, up to 32 MiB, before its draft names it. It isn't checked: that happens when a version is made of it |
+| `GET .../draft/files/{sha256}` | The file for the title's editors, always as a download |
+
+- A story's draft names in `files` only what the version it started from doesn't have. While there is such a draft, that version can't be
+  deleted (409 `draft-needs-version`). A draft that names a file or a version that isn't here is refused with 409 `draft-files-missing`, and
+  the editor sends the files again.
+- Drafts and their files count toward `retained_bytes_mb`. A full workspace can still shorten a draft. A file that no draft names is
+  removed after an hour.
+- Editors keep their drafts when the publishing right ends or a moderator hides the title. Deleting the title deletes them.
+
 ## API families
 
 | Route | Contract |
@@ -679,7 +699,8 @@ unlocks stay separate from player unlocks.
 
 ## Plays
 
-Ayrport counts a play when the player redeems a launch ticket on the game's origin. Editor
+Ayrport counts a play when the player redeems a launch ticket on the game's origin. A poem, graphic or track has no launch:
+its page says once that it is open (`POST /api/works/{gameId}/opens`, below), and that counts as a play too. Editor
 previews do not count. If recording a play fails, Ayrport logs the error and lets the game
 continue. Per game and UTC day Ayrport keeps the plays, the signed-in plays and
 the distinct signed-in players, and for 31 days which players those were, as a SHA-256 of their
@@ -713,6 +734,9 @@ day's numbers remain. Anonymous plays count without a player.
   It counts while the play's session lasts, and only from the person who launched it (a guest's launch from anyone). The
   answer is 204 whether it counted or not. The launch id is the one in the launch's `contentOrigin` (`g-l<launch id>.`).
   Ayrport keeps a row for each play with these facts and without who played, and deletes it after 31 days.
+- `POST /api/works/{gameId}/opens` is what the page of a published poem or graphic says after three seconds, and that of a track
+  when its recording starts. Its body is `{source, device}`, as in a report, both optional. The answer is 204 whether it counted
+  or not. It doesn't count for a paid title that this person hasn't bought. It has no `loadTime`, `playTime` or `errors`.
 - `GET /api/me/recent-games` answers the signed-in player's last 12 games, newest first, as
   `[{game: {id, slug, title, description, media, ...}, lastPlayedAt}]` (the catalog's card), keeping
   only games `GET /api/games/{gameId}` would still show them. A game leaves the list 180 days

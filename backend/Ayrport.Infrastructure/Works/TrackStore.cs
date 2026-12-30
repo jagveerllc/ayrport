@@ -35,13 +35,29 @@ public sealed class TrackStore(AyrportDbContext db) : ITrackStore
                 g.Id == a.GameId && g.RetiredAt == null && g.HiddenAt == null && (!draftOnly || !g.IsPublished)))
             .ExecuteUpdateAsync(set => set.SetProperty(a => a.Status, "Pending"), ct) == 1;
 
+    public Task AddSampleAsync(Guid gameId, Guid audioId, TrackSample sample, long bytes, DateTimeOffset at,
+        CancellationToken ct = default)
+    {
+        db.AudioAssets.Add(new AudioAsset
+        {
+            Id = sample.ClipAudioId, GameId = gameId, SourceAudioId = audioId, Format = "mp3", Status = "Uploading",
+            ClipStartSeconds = sample.StartSeconds, ClipDurationSeconds = sample.DurationSeconds,
+            DurationSeconds = sample.DurationSeconds, Bytes = bytes, CreatedAt = at
+        });
+        return db.SaveChangesAsync(ct);
+    }
+
+    public Task FinishSampleAsync(Guid clipId, DateTimeOffset at, CancellationToken ct = default) =>
+        db.AudioAssets.Where(a => a.Id == clipId && a.Status == "Uploading").ExecuteUpdateAsync(set => set
+            .SetProperty(a => a.Status, "Ready").SetProperty(a => a.CompletedAt, at).SetProperty(a => a.CleanedAt, at), ct);
+
     public Task AbandonAsync(Guid trackId, DateTimeOffset at, CancellationToken ct = default) =>
         db.AudioAssets.Where(a => a.Id == trackId && a.Status == "Uploading").ExecuteUpdateAsync(set => set
             .SetProperty(a => a.Status, "Failed").SetProperty(a => a.ErrorCode, TrackErrors.Failed)
             .SetProperty(a => a.CompletedAt, at), ct);
 
     public Task<TrackStatus?> StatusAsync(string workspaceId, Guid gameId, Guid trackId, CancellationToken ct = default) =>
-        db.AudioAssets.AsNoTracking().Where(a => a.GameId == gameId && a.Id == trackId && db.Games.Any(g =>
+        db.AudioAssets.AsNoTracking().Where(a => a.GameId == gameId && a.Id == trackId && a.SourceAudioId == null && db.Games.Any(g =>
                 g.Id == gameId && g.WorkspaceId == workspaceId && g.RetiredAt == null &&
                 g.Kind == PublicationKinds.Track && g.HiddenAt == null))
             .Select(a => new TrackStatus(a.Id, a.Status, a.ErrorCode, a.DurationSeconds, a.Waveform, a.ClipAudioId,

@@ -23,6 +23,7 @@ import type { VisitKind } from '@/core/page-history';
 import { media } from '@/core/kinds';
 import type { PlayPage } from '@/features/games/player.page';
 import type { StoryReaderPage } from '@/features/stories/story-reader.page';
+import { draftGuard } from '@/features/studio/draft-guard';
 import { MainLayout } from './main-layout';
 
 const lists =
@@ -362,7 +363,7 @@ export const routes: Routes = [
           {
             path: 'games/:gameId',
             title: $localize`Studio`,
-            canDeactivate: [unsavedChangesGuard],
+            canDeactivate: [draftGuard],
             loadComponent: () =>
               import('./features/studio/studio-game.page').then((m) => m.StudioGamePage),
           },
@@ -370,7 +371,7 @@ export const routes: Routes = [
             path: 'games/:gameId/write',
             title: $localize`Story editor`,
             canMatch: [opens('story')],
-            canDeactivate: [unsavedChangesGuard],
+            canDeactivate: [draftGuard],
             loadComponent: () =>
               import('./features/story-editor/story-editor.page').then((m) => m.StoryEditorPage),
           },

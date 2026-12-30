@@ -15,6 +15,7 @@ public static class AyrportEndpoints
         app.MapStoryEndpoints();
         app.MapNoticeEndpoints();
         NativeEndpoints.Map(app);
+        DraftEndpoints.Map(app);
         AudioEndpoints.Map(app);
         app.MapGameletEndpoints();
         app.MapDiscussionEndpoints();

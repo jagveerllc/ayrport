@@ -479,6 +479,7 @@ The ones about access and publishing:
 | 409 | `game-create-conflict` | Another game was created at the same time; retry |
 | 404 | `release-not-found` | A release that isn't the game's, or isn't validated |
 | 409 | `active-release` | Deleting the game's active release |
+| 409 | `draft-needs-version` | Deleting a version whose files the story's [draft](contracts.md#drafts) uses |
 | 400 | `audience-required` | Publishing before choosing who can play |
 | 409 | `release-required` | Publishing without a validated active release |
 | 409 | `publication-conflict` | Another game of the workspace was published at the same time; retry |

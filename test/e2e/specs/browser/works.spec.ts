@@ -15,6 +15,7 @@ test('a journal offers text, optional credits and private bookmarks without game
   await signedIn(page);
   let saved = false;
   const kinds = ['poem'];
+  const opens: unknown[] = [];
   await page.route('**/api/**', async route => {
     const req = route.request();
     const path = new URL(req.url()).pathname;
@@ -23,6 +24,10 @@ test('a journal offers text, optional credits and private bookmarks without game
     if (path === '/api/bookmarks') return route.fulfill({json:saved ? [poem] : []});
     if (path === '/api/bookmarks/'+poem.id) {
       saved = req.method() === 'PUT';
+      return route.fulfill({status:204});
+    }
+    if (path === '/api/works/'+poem.id+'/opens') {
+      opens.push(req.postDataJSON());
       return route.fulfill({status:204});
     }
     if (path === '/api/works/'+poem.id) return route.fulfill({json:{
@@ -52,6 +57,8 @@ test('a journal offers text, optional credits and private bookmarks without game
   const before = await size();
   await page.getByRole('button',{name:'Larger text'}).tap();
   await expect.poll(size).toBeGreaterThan(before);
+  // Its creator's statistics count it once it was open for a moment.
+  await expect.poll(() => opens).toEqual([{source:'here',device:'phone'}]);
   await page.goto('/saved');
   await expect(page.getByRole('link',{name:/Low water/})).toBeVisible();
   await page.goto('/games');
@@ -178,8 +185,13 @@ test('Home has a row for poems beside the games and stories, and its search find
 test('music plays on from page to page until its player is closed', async ({page}) => {
   const track = {...poem, title:'Low tide', kind:'track', excerpt:undefined, audioUrl:'/api/works/'+poem.id+'/audio', images:[],
     ...made,edition:{waveform:[],durationSeconds:90}};
+  const opens: unknown[] = [];
   await page.route('**/api/**', route => {
     const path = new URL(route.request().url()).pathname;
+    if (path.endsWith('/opens')) {
+      opens.push(route.request().postDataJSON());
+      return route.fulfill({status:204});
+    }
     if (path === '/api/config') return route.fulfill({json:config({kinds:['track']})});
     if (path === '/api/works') return route.fulfill({json:{items:[track],nextCursor:null}});
     if (path === '/api/works/'+poem.id) return route.fulfill({json:track});
@@ -189,10 +201,13 @@ test('music plays on from page to page until its player is closed', async ({page
   });
   await page.goto('/music');
   await page.getByRole('link',{name:'Low tide'}).first().tap();
+  await expect(page.getByRole('button',{name:'Play',exact:true})).toBeVisible();
+  expect(opens).toEqual([]);
   await page.getByRole('button',{name:'Play',exact:true}).tap();
   const player = page.getByRole('complementary',{name:'Music player'});
   // Its own page has the controls, and every other one the player.
   await expect(page.getByRole('button',{name:'Pause',exact:true})).toBeVisible();
+  await expect.poll(() => opens).toEqual([{source:'here',device:'phone'}]);
   await expect(player).toHaveCount(0);
   await page.goBack();
   await expect(page).toHaveURL('/music');

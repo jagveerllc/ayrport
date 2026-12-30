@@ -42,6 +42,27 @@ async function studio(context: BrowserContext) {
   return { writes, game };
 }
 
+test('the statistics of a track count listens, and show its seller what it earned', async ({ context, page }) => {
+  const { game } = await studio(context);
+  Object.assign(game, { kind: 'track', creatorSales: true, audience: 'Public', paid: true, price: 450 });
+  const daily = Array.from({ length: 30 }, (_, i) => ({ date: new Date(Date.UTC(2026, 10, i + 1)).toISOString().slice(0, 10), plays: (i * 7) % 11 }));
+  await page.route('**/api/config', route => route.fulfill({ json: config({ kinds: ['game', 'track'] }) }));
+  await page.route('**' + api + '/stats?*', route => route.fulfill({ json: {
+    days: 30, plays: daily.reduce((sum, day) => sum + day.plays, 0), daily, allTimePlays: 412, signedInPlays: 60, players: 41, returningPlayers: 9,
+    releases: [{ id: 'build-1', plays: 149 }], sources: [{ name: 'explore', plays: 90 }, { name: 'example.org', plays: 59 }],
+    devices: [{ name: 'phone', plays: 100 }, { name: 'computer', plays: 49 }], errors: [], playTime: null, loadTime: null,
+  } }));
+  await page.route('**/api/games/g-1/listing/sales?*', route => route.fulfill({ json: { sales: [{
+    kind: 'sale', currency: 'usd', period: { count: 12, returned: 1, net: 4950, share: 4455 }, allTime: { count: 31, returned: 2, net: 13050, share: 11745 },
+  }] } }));
+  await page.goto(path);
+  await page.getByRole('tab', { name: 'Statistics' }).click();
+  await expect(page.getByRole('heading', { name: 'Listens' })).toBeVisible();
+  await expect(page.getByTestId('sale')).toContainText('$44.55');
+  await expect(page.getByTestId('sale')).toContainText('$117.45');
+  await expect(page.getByTestId('plays-sources')).toContainText('example.org');
+});
+
 test('an owner gives a draft a price and publishes it, and its sale waits for the review', async ({ context, page }) => {
   const { writes, game } = await studio(context);
   Object.assign(game, { creatorSales: true, audience: 'Private', isPublished: false });

@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.56.0 (2026-12-30)
+
+- **Drafts save themselves in the workspace.** What you write in Studio, for a poem, graphics, a track or a story, is kept while you work: in another
+  browser, and for the other editors too. **Save** still makes the version. When two people change the same draft, Studio says so and asks which to keep.
+- **Every kind of title has Statistics**: reads for stories and poems, views for graphics and listens for music, with where people came from, their
+  devices and how each version did. Until now only games and stories were counted. The page of a title tells Ayrport when it was opened, and never who
+  it was.
+- **A title with a price shows its seller what it earned**, beside its statistics: how many were sold or refunded and what is theirs of it, over the same
+  days and altogether.
+- **A track's free sample can be cut from the recording that is already there.** Listen to it in the editor, and start the sample where it plays. Until now
+  another sample needed the whole recording again. Files upload as soon as they are chosen.
+- For assistants: an owner's assistant can set the `price` of a draft that was never public with `ayrport_edit_title`. Publishing it stays the owner's
+  step in Studio. `ayrport_stats` answers for every kind, and `ayrport_save_track` takes another sample of a kept recording.
+- For the API: `GET`, `PUT` and `DELETE …/games/{id}/draft` with its [files](docs/contracts.md#drafts), `POST …/audio/{id}/clips`,
+  `GET …/audio/{id}/stream`, `POST /api/works/{id}/opens` and `GET /api/games/{id}/listing/sales`. An edition may name a file of the draft.
+- An installation with creator sales needs Accounts 0.41.0: update it first.
+
 ## 0.55.0 (2026-12-30)
 
 - **Studio has one page for every kind of title.** Poems, graphics and tracks have the same page as games and stories: the state and what is left

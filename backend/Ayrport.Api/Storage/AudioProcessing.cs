@@ -182,14 +182,15 @@ public sealed class AudioProcessing(IServiceScopeFactory scopes, AudioStorage st
             if (lease is not null) await FinishAsync(db, id, lease.Token);
         }
         await ProcessingLease.PruneAsync(db, ct);
-        // Wait a day for Studio to attach a new track, unless its title is gone. Any retained release, even an inactive
-        // one, keeps it.
+        // Wait a day for Studio to attach a new track or sample, unless its title is gone. A draft keeps it, and any retained
+        // release, even an inactive one.
         // The publication editor holds the same quota lock while resolving references.
         var orphans = await (from a in db.AudioAssets
                              join g in db.Games on a.GameId equals g.Id
                              where a.CleanedAt != null && (a.CompletedAt < now.AddDays(-1) || g.RetiredAt != null) &&
                                  !db.GameReleases.Any(r => r.GameId == a.GameId && r.IsValidated &&
-                                     r.NativeJson != null && r.NativeJson.Contains("\"audioId\":\"" + a.Id.ToString() + "\""))
+                                     r.NativeJson != null && r.NativeJson.Contains(a.Id.ToString())) &&
+                                 !db.WorkDrafts.Any(d => d.GameId == a.GameId && d.Content.Contains(a.Id.ToString()))
                              select new { a.Id, g.WorkspaceId, a.GameId, a.ClipAudioId }).Take(32).ToArrayAsync(ct);
         foreach (var row in orphans)
         {
@@ -199,7 +200,8 @@ public sealed class AudioProcessing(IServiceScopeFactory scopes, AudioStorage st
             {
                 await WorkspaceQuotaLock.AcquireAsync(db, row.WorkspaceId, ct);
                 if (await db.GameReleases.AnyAsync(r => r.GameId == row.GameId && r.IsValidated &&
-                    r.NativeJson != null && r.NativeJson.Contains("\"audioId\":\"" + row.Id.ToString() + "\""), ct)) continue;
+                    r.NativeJson != null && r.NativeJson.Contains(row.Id.ToString()), ct) ||
+                    await db.WorkDrafts.AnyAsync(d => d.GameId == row.GameId && d.Content.Contains(row.Id.ToString()), ct)) continue;
                 // No edition may attach it once marked. A crash leaves both keys for the next sweep.
                 if (await db.AudioAssets.Where(a => a.Id == row.Id && a.CleanedAt != null)
                         .ExecuteUpdateAsync(q => q.SetProperty(a => a.Status, "Deleting"), ct) != 1) continue;

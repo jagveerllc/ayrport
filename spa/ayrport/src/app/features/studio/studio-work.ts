@@ -11,21 +11,30 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { errorMessage, inlineErrors, problemCode } from '@jagveerllc/platform/http';
-import { ConfirmDialogComponent } from '@jagveerllc/platform/ui';
+import { ConfirmDialogComponent, LoadErrorComponent } from '@jagveerllc/platform/ui';
 import { firstValueFrom } from 'rxjs';
 import { MediaSrcDirective } from '@/features/games/game-media';
 import { poll } from '@/shared/utils/poll';
+import { DraftAutosave } from './draft-autosave';
+import { DraftNoteComponent } from './draft-note';
 import { type StudioGame, WORDS } from './studio-game';
 import {
   DEFAULT_MEDIA_LIMITS,
   type MediaLimits,
   type StudioMedia,
   type StudioMediaList,
+  inFlight,
   maxSvgKiB,
   processingErrorMessage,
 } from './studio-media';
 import type { StudioReleasesComponent } from './studio-releases';
+import { StudioSound } from './studio-sound';
 
+/** What somebody who can't see a picture reads, and what stands below it. */
+interface PictureText {
+  altText: string;
+  caption: string;
+}
 /** What a version of a poem, graphic or track holds. */
 interface Edition {
   text: string | null;
@@ -49,29 +58,52 @@ const EMPTY: Edition = {
   clipAudioId: null,
   lyrics: null,
 };
-/** A picture that was chosen and isn't uploaded yet. */
-interface Picture {
-  file: File;
-  alt: string;
-  caption: string;
+/** All of it that is in the editor. */
+interface Work {
+  edition: Edition;
+  /** By the picture's ID. */
+  pictures: Record<string, PictureText>;
 }
-interface Upload {
+/** A recording on its way. */
+interface Recording {
   id: string;
   status: string;
-  clipAudioId?: string;
   /** Why it failed. */
   errorCode?: string | null;
 }
 
 const isSvg = (file: File): boolean => file.type === 'image/svg+xml' || /[.]svg$/i.test(file.name);
 
+/** A version or a draft as the editor holds it, with each of its pictures described or not. */
+function work(edition: Partial<Edition>, pictures: Record<string, PictureText>): Work {
+  const kept = Object.fromEntries(
+    (Object.keys(EMPTY) as (keyof Edition)[]).map((key) => [key, edition[key] ?? EMPTY[key]])
+  ) as unknown as Edition;
+  return {
+    edition: kept,
+    pictures: Object.fromEntries(
+      kept.mediaIds.map((id) => [
+        id,
+        { altText: pictures[id]?.altText ?? '', caption: pictures[id]?.caption ?? '' },
+      ])
+    ),
+  };
+}
+
 /**
- * Where a poem is written and a graphic or track is put together. Saving makes a version of it and uploads what was chosen
- * first. The page has the button.
+ * Where a poem is written and a graphic or track is put together. A file is uploaded as soon as it is chosen, and what is
+ * written is kept as the title's draft. The page has the button that makes a version of it.
  */
 @Component({
   selector: 'app-studio-work',
-  imports: [ConfirmDialogComponent, FormsModule, MediaSrcDirective],
+  imports: [
+    ConfirmDialogComponent,
+    DraftNoteComponent,
+    FormsModule,
+    StudioSound,
+    LoadErrorComponent,
+    MediaSrcDirective,
+  ],
   templateUrl: './studio-work.html',
 })
 export class StudioWorkComponent implements OnDestroy {
@@ -80,20 +112,26 @@ export class StudioWorkComponent implements OnDestroy {
   readonly releases = input.required<StudioReleasesComponent>();
 
   private readonly http = inject(HttpClient);
-  protected readonly edition = signal<Edition>(EMPTY);
+  protected readonly work = signal<Work>(work({}, {}));
+  private readonly before = signal<Work>(work({}, {}));
+  protected readonly edition = computed(() => this.work().edition);
   /** The version that is in the editor. */
   readonly open = signal<string | null>(null);
-  /** What is happening, in words. */
+  /** What is happening, in words. Nothing can be changed until it is done. */
   readonly busy = signal('');
+  protected readonly loadError = signal('');
   protected readonly error = signal('');
   protected readonly notice = signal('');
   protected readonly media = signal<StudioMedia[]>([]);
   protected readonly limits = signal<MediaLimits>(DEFAULT_MEDIA_LIMITS);
-  protected readonly pending = signal<Picture[]>([]);
-  protected readonly recording = signal<File | null>(null);
-  protected readonly sample = signal(false);
+  /** Pictures that were chosen and are being uploaded, one after the other. */
+  protected readonly sending = signal<File[]>([]);
+  /** What happens to the recording, in words. */
+  protected readonly recording = signal('');
   protected readonly start = signal(0);
   protected readonly length = signal(15);
+  /** Where the recording plays, in seconds. */
+  protected readonly heard = signal(0);
   protected readonly confirmDelete = signal<StudioMedia | null>(null);
   protected readonly kind = computed(() => this.game().kind);
   protected readonly words = computed(() => WORDS[this.kind()]);
@@ -103,30 +141,40 @@ export class StudioWorkComponent implements OnDestroy {
       ({ id, status }) => status === 'Ready' && !this.edition().mediaIds.includes(id)
     )
   );
-  private readonly before = signal<Edition>(EMPTY);
-  /** The versions were read, so nothing takes the place of what is written from here on. */
+  /** The versions and the draft were read, so nothing takes the place of what is written from here on. */
   readonly ready = signal(false);
+  /** The draft started from a version that isn't the newest. */
+  protected readonly newer = signal(false);
+  protected readonly newest = computed(() => this.releases().releases()[0]?.id ?? null);
   private alive = true;
 
   /** It has something that no version has. */
-  readonly hasEdits = computed(
-    () =>
-      JSON.stringify(this.edition()) !== JSON.stringify(this.before()) ||
-      !!this.pending().length ||
-      !!this.recording()
+  readonly hasEdits = computed(() => JSON.stringify(this.work()) !== JSON.stringify(this.before()));
+  readonly draft = new DraftAutosave(
+    () => this.base(),
+    () => (this.hasEdits() ? { content: this.work(), releaseId: this.open() } : null),
+    () => this.open.set(null)
   );
-  protected readonly undescribed = computed(() => this.pending().some(({ alt }) => !alt.trim()));
+  private readonly uploading = computed(
+    () =>
+      !!this.sending().length ||
+      !!this.recording() ||
+      this.edition().mediaIds.some((id) => this.isChecked(id))
+  );
+  /** Something would be lost by leaving. */
+  readonly unsaved = computed(() => this.draft.unsaved() || !!this.sending().length);
   /** Why it can't be saved, or nothing. */
   readonly issue = computed(() => {
     const { text, audioId, mediaIds } = this.edition();
-    if (this.undescribed()) return 'Describe each picture you chose.';
+    if (this.uploading()) return 'Wait until your files are here.';
+    if (mediaIds.some((id) => !this.described(id).altText.trim())) return 'Describe each picture.';
     switch (this.kind()) {
       case 'poem':
         return text?.trim() ? '' : 'Write the poem first.';
       case 'track':
-        return audioId || this.recording() ? '' : 'Choose the recording first.';
+        return audioId ? '' : 'Choose the recording first.';
       default:
-        return mediaIds.length || this.pending().length ? '' : 'Add a graphic first.';
+        return mediaIds.length ? '' : 'Add a graphic first.';
     }
   });
   /** What the free part still misses before it can be sold. */
@@ -134,13 +182,13 @@ export class StudioWorkComponent implements OnDestroy {
     const { mediaIds, coverIndex, audioId, clipAudioId, excerpt, text } = this.edition();
     switch (this.kind()) {
       case 'image':
-        return mediaIds.length + this.pending().length > 1 && coverIndex === 0
+        return mediaIds.length > 1 && coverIndex === 0
           ? ''
           : 'The first graphic stays free as the cover. Put the cover first and add at least one more for buyers.';
       case 'track':
-        return (this.recording() ? this.sample() : !audioId || clipAudioId)
+        return !audioId || clipAudioId
           ? ''
-          : 'A short sample stays free. Choose the recording again and turn on “Cut a sample”.';
+          : 'A short sample stays free. Cut one from the recording.';
       default:
         return excerpt?.trim() && excerpt.trim() === text?.trim()
           ? 'The excerpt is the whole poem. Shorten it, or leave it empty.'
@@ -159,14 +207,15 @@ export class StudioWorkComponent implements OnDestroy {
   });
 
   constructor() {
+    let started = false;
     effect(() => {
-      if (this.releases().loading() || this.ready()) return;
-      const [newest] = this.releases().releases();
-      untracked(() => {
-        this.ready.set(true);
-        if (this.kind() !== 'poem') void this.run('', () => this.readMedia());
-        if (newest) void this.show(newest.id);
-      });
+      if (this.releases().loading() || started) return;
+      started = true;
+      untracked(() => void this.load());
+    });
+    effect(() => {
+      this.work();
+      if (this.ready()) untracked(() => this.draft.changed());
     });
   }
 
@@ -174,44 +223,93 @@ export class StudioWorkComponent implements OnDestroy {
     this.alive = false;
   }
 
+  /** Opens the draft, or the newest version when there is none. */
+  protected async load(): Promise<void> {
+    this.ready.set(false);
+    this.loadError.set('');
+    try {
+      if (this.kind() !== 'poem') await this.readMedia();
+      const [draft, newest] = [await this.draft.open(), this.newest()];
+      if (newest) await this.read(newest);
+      if (!this.alive) return;
+      if (draft) {
+        const { edition, pictures } = draft.content as Partial<Work>;
+        this.work.set(work(edition ?? {}, pictures ?? {}));
+        this.open.set(draft.releaseId);
+      }
+      this.newer.set(!!draft && draft.releaseId !== newest);
+      this.ready.set(true);
+      this.followUploads();
+    } catch (error) {
+      if (this.alive) this.loadError.set(errorMessage(error));
+    }
+  }
+
+  /** Reads the title again, after somebody else changed its draft or made a version of it. */
+  protected async openOther(): Promise<void> {
+    await this.releases().refreshAll();
+    await this.load();
+  }
+
+  /** Lets go of the draft, for the newest version or an empty page. */
+  protected async discard(): Promise<void> {
+    const newest = this.newest();
+    if (newest) await this.show(newest);
+    else {
+      this.work.set(work({}, {}));
+      this.open.set(null);
+    }
+    await this.draft.flush();
+  }
+
   protected patch(change: Partial<Edition>): void {
-    this.edition.update((edition) => ({ ...edition, ...change }));
+    this.work.update(({ edition, pictures }) => work({ ...edition, ...change }, pictures));
   }
 
   /** Puts a version in the editor, over what is there. */
   show(release: string): Promise<boolean> {
-    return this.run('Opening…', async () => {
-      const { edition } = await this.get<{ edition: Edition }>(
-        `/api/works/${encodeURIComponent(this.game().id)}?preview=true&releaseId=${encodeURIComponent(release)}`
-      );
-      if (!this.alive) return;
-      const kept = Object.fromEntries(
-        (Object.keys(EMPTY) as (keyof Edition)[]).map((key) => [key, edition[key] ?? EMPTY[key]])
-      ) as unknown as Edition;
-      this.edition.set(kept);
-      this.before.set(kept);
-      this.pending.set([]);
-      this.recording.set(null);
-      this.open.set(release);
-    });
+    return this.run('Opening…', () => this.read(release));
   }
 
-  /** Uploads what was chosen and saves everything as a new version. Null when it wasn't saved. */
+  private async read(release: string): Promise<void> {
+    const { edition, images } = await this.get<{
+      edition: Edition;
+      images?: (PictureText & { id: string })[];
+    }>(
+      `/api/works/${encodeURIComponent(this.game().id)}?preview=true&releaseId=${encodeURIComponent(release)}`
+    );
+    if (!this.alive) return;
+    const kept = work(
+      edition,
+      Object.fromEntries((images ?? []).map((picture) => [picture.id, picture]))
+    );
+    this.work.set(kept);
+    this.before.set(kept);
+    this.open.set(release);
+    this.newer.set(false);
+  }
+
+  /** Saves everything as a new version. Null when it wasn't saved. */
   async save(): Promise<string | null> {
     if (this.issue()) return null;
     let release: string | null = null;
     await this.run('Saving…', async () => {
-      if (this.recording()) await this.sendRecording();
-      if (this.pending().length) await this.sendPictures();
-      this.busy.set('Saving…');
-      const edition = this.edition();
+      const saved = this.work();
+      for (const id of saved.edition.mediaIds) await this.describeOnServer(id);
       const { releaseId } = await firstValueFrom(
-        this.http.post<{ releaseId: string }>(this.base() + '/editions', edition, inlineErrors())
+        this.http.post<{ releaseId: string }>(
+          this.base() + '/editions',
+          saved.edition,
+          inlineErrors()
+        )
       );
-      this.before.set(edition);
+      this.before.set(saved);
       this.open.set(releaseId);
+      this.newer.set(false);
       release = releaseId;
     });
+    // A version has it now.
+    if (release) await this.draft.flush();
     return release;
   }
 
@@ -224,18 +322,19 @@ export class StudioWorkComponent implements OnDestroy {
       await action();
       return true;
     } catch (error) {
-      if (this.alive)
-        this.error.set(
-          error instanceof HttpErrorResponse
-            ? errorMessage(error)
-            : error instanceof Error
-              ? error.message
-              : 'Something went wrong. Please try again.'
-        );
+      this.fail(error);
       return false;
     } finally {
       this.busy.set('');
     }
+  }
+  private fail(error: unknown, file = ''): void {
+    if (!this.alive) return;
+    const reason =
+      error instanceof Error && !(error instanceof HttpErrorResponse)
+        ? error.message
+        : errorMessage(error);
+    this.error.set((file && `${file}: `) + reason);
   }
   private get<T>(url: string): Promise<T> {
     return firstValueFrom(this.http.get<T>(url, inlineErrors()));
@@ -250,11 +349,51 @@ export class StudioWorkComponent implements OnDestroy {
   protected image(id: string): StudioMedia | undefined {
     return this.media().find((item) => item.id === id);
   }
-  protected add(id: string): void {
+  protected described(id: string): PictureText {
+    return this.work().pictures[id];
+  }
+  protected describe(id: string, change: Partial<PictureText>): void {
+    this.work.update(({ edition, pictures }) =>
+      work(edition, { ...pictures, [id]: { ...pictures[id], ...change } })
+    );
+  }
+  /** A version freezes what the pictures say, so the server has to know it first. */
+  private async describeOnServer(id: string): Promise<void> {
+    const [altText, caption] = [
+      this.described(id).altText.trim(),
+      this.described(id).caption.trim(),
+    ];
+    const asset = this.image(id);
+    if (asset?.altText === altText && (asset.caption ?? '') === caption) return;
+    this.keep(
+      await firstValueFrom(
+        this.http.patch<StudioMedia>(
+          `${this.base()}/media/${encodeURIComponent(id)}`,
+          { altText, caption: caption || null },
+          inlineErrors()
+        )
+      )
+    );
+  }
+  private keep(asset: StudioMedia): void {
+    this.media.update((media) =>
+      media.some(({ id }) => id === asset.id)
+        ? media.map((item) => (item.id === asset.id ? asset : item))
+        : [...media, asset]
+    );
+  }
+
+  protected add(asset: StudioMedia): void {
     const { mediaIds } = this.edition();
-    if (mediaIds.includes(id)) return;
-    if (this.kind() === 'track') this.patch({ mediaIds: [id] });
-    else if (this.room() > 0) this.patch({ mediaIds: [...mediaIds, id] });
+    if (mediaIds.includes(asset.id)) return;
+    const ids = this.kind() === 'track' ? [asset.id] : [...mediaIds, asset.id];
+    if (ids.length > this.limits().maxGalleryImages) return;
+    this.work.update(({ edition, pictures }) =>
+      work(
+        { ...edition, mediaIds: ids },
+        { ...pictures, [asset.id]: { altText: asset.altText, caption: asset.caption ?? '' } }
+      )
+    );
   }
   /** Moves a picture, or with no offset takes it out. The cover stays the same picture. */
   protected move(index: number, offset: number): void {
@@ -290,7 +429,7 @@ export class StudioWorkComponent implements OnDestroy {
     field.value = '';
     this.notice.set('');
     this.error.set('');
-    if (files.length > this.uploads() - this.pending().length) {
+    if (files.length > this.uploads() - this.sending().length) {
       this.error.set(
         this.uploads() === this.room()
           ? 'Choose fewer files, or take some out of this version first.'
@@ -299,12 +438,10 @@ export class StudioWorkComponent implements OnDestroy {
       return;
     }
     const wrong = files.map((file) => this.refusal(file)).find(Boolean);
-    if (wrong) this.error.set(wrong);
-    else
-      this.pending.update((pictures) => [
-        ...pictures,
-        ...files.map((file) => ({ file, alt: '', caption: '' })),
-      ]);
+    if (wrong) return this.error.set(wrong);
+    const idle = !this.sending().length;
+    this.sending.update((waiting) => [...waiting, ...files]);
+    if (idle) void this.sendPictures();
   }
   private refusal(file: File): string {
     if (isSvg(file) && this.kind() !== 'image') return 'Choose a PNG, JPEG or WebP cover.';
@@ -321,87 +458,131 @@ export class StudioWorkComponent implements OnDestroy {
       ? ''
       : `Check the size of ${file.name}. Choose a file with something in it, up to ${size}.`;
   }
-  protected describe(picture: Picture, change: Partial<Picture>): void {
-    this.pending.update((pictures) =>
-      pictures.map((other) => (other === picture ? { ...other, ...change } : other))
-    );
-  }
-  protected forget(picture: Picture): void {
-    this.pending.update((pictures) => pictures.filter((other) => other !== picture));
-  }
-
-  /** Uploads the pictures now, so that they can be put in order before the version is saved. */
-  protected uploadPictures(): void {
-    if (this.undescribed()) return;
-    void this.run('Uploading…', () => this.sendPictures());
-  }
   private async sendPictures(): Promise<void> {
-    const total = this.pending().length;
-    // A picture leaves the queue once it is in the version, so what worked is kept when a later one fails.
-    while (this.alive && this.pending().length) {
-      const [picture] = this.pending();
-      const step = total > 1 ? ` ${1 + total - this.pending().length} of ${total}` : '';
-      const form = new FormData();
-      form.set('file', picture.file);
-      form.set('kind', 'illustration');
-      form.set('altText', picture.alt.trim());
-      if (picture.caption.trim()) form.set('caption', picture.caption.trim());
-      const { id } = await this.send('/media', form, step, isSvg(picture.file));
-      await this.readMedia();
-      this.add(id);
-      this.pending.update(([, ...rest]) => rest);
+    while (this.alive && this.sending().length) {
+      const [file] = this.sending();
+      try {
+        const form = new FormData();
+        form.set('file', file);
+        form.set('kind', 'illustration');
+        const asset = await firstValueFrom(
+          this.http.post<StudioMedia>(this.base() + '/media', form, inlineErrors())
+        );
+        if (!this.alive) return;
+        this.keep(asset);
+        this.add(asset);
+        void this.followPicture(asset, file);
+      } catch (error) {
+        this.fail(error, file.name);
+      }
+      this.sending.update(([, ...rest]) => rest);
     }
   }
-
-  protected uploadRecording(): void {
-    void this.run('Uploading…', () => this.sendRecording());
+  /** The server is still looking at a picture of this version. */
+  protected isChecked(id: string): boolean {
+    const asset = this.image(id);
+    return !!asset && inFlight(asset);
   }
-  private async sendRecording(): Promise<void> {
-    const [file, start, length] = [this.recording()!, this.start(), this.length()];
-    if (
-      this.sample() &&
-      !(
-        Number.isInteger(start) &&
-        start >= 0 &&
-        Number.isInteger(length) &&
-        length >= 5 &&
-        length <= 30
-      )
-    )
-      throw new Error('A sample starts at a whole second and is 5 to 30 seconds long.');
-    const query = this.sample() ? `?clipStartSeconds=${start}&clipDurationSeconds=${length}` : '';
-    const { id, clipAudioId } = await this.send('/audio' + query, file);
-    this.patch({ audioId: id, clipAudioId: clipAudioId ?? null });
-    this.recording.set(null);
-    this.sample.set(false);
-  }
-
-  /** Uploads one file and waits until it is checked. */
-  private async send(path: string, body: File | FormData, step = '', svg = false): Promise<Upload> {
-    this.busy.set(`Uploading${step}…`);
-    const uploaded = await firstValueFrom(
-      this.http.post<Upload>(this.base() + path, body, {
-        ...inlineErrors(),
-        ...(body instanceof File && {
-          headers: { 'Content-Type': /[.]wav$/i.test(body.name) ? 'audio/wav' : 'audio/mpeg' },
-        }),
-      })
-    );
-    this.busy.set(`Checking${step}…`);
-    const checked = await poll(
-      () => this.get<Upload>(`${this.base()}${path.split('?')[0]}/${uploaded.id}`),
-      ({ status }) => status === 'Ready' || status === 'Failed',
-      { deadlineMs: 5 * 60 * 1000, active: () => this.alive }
-    );
-    if (!checked) throw new Error('The upload is still being checked. Try again later.');
-    if (checked.status === 'Failed') {
-      const code = checked.errorCode ?? null;
+  /** Waits until a picture is checked. One that isn't accepted leaves the version. */
+  private async followPicture(asset: StudioMedia, file?: File): Promise<void> {
+    try {
+      const checked = await this.follow<StudioMedia>('/media/' + asset.id);
+      if (!checked) return;
+      this.keep(checked);
+      if (checked.status !== 'Failed') return;
+      this.patchOut(asset.id);
       throw new Error(
-        svg && code?.includes('image')
+        file && isSvg(file) && checked.errorCode?.includes('image')
           ? 'Use a self-contained SVG with a viewBox or dimensions, without scripts, embedded files, stylesheets or external links.'
-          : processingErrorMessage(code, this.limits())
+          : processingErrorMessage(checked.errorCode, this.limits())
       );
+    } catch (error) {
+      this.fail(error, file?.name);
     }
-    return { ...checked, clipAudioId: uploaded.clipAudioId };
+  }
+  private patchOut(id: string): void {
+    const index = this.edition().mediaIds.indexOf(id);
+    if (index >= 0) this.move(index, 0);
+  }
+
+  protected chooseRecording(field: HTMLInputElement): void {
+    const file = field.files?.item(0);
+    field.value = '';
+    if (!file) return;
+    void this.record('Uploading the recording…', async () => {
+      const { id } = await firstValueFrom(
+        this.http.post<Recording>(this.base() + '/audio', file, {
+          ...inlineErrors(),
+          headers: { 'Content-Type': /[.]wav$/i.test(file.name) ? 'audio/wav' : 'audio/mpeg' },
+        })
+      );
+      if (this.alive) this.patch({ audioId: id, clipAudioId: null });
+      this.heard.set(0);
+      await this.followRecording();
+    });
+  }
+  /** The sample starts where the recording plays now. */
+  protected startHere(): void {
+    this.start.set(Math.floor(this.heard()));
+  }
+  protected cutSample(): void {
+    const [startSeconds, durationSeconds] = [this.start(), this.length()];
+    if (
+      !Number.isInteger(startSeconds) ||
+      startSeconds < 0 ||
+      !Number.isInteger(durationSeconds) ||
+      durationSeconds < 5 ||
+      durationSeconds > 30
+    )
+      return this.error.set('A sample starts at a whole second and is 5 to 30 seconds long.');
+    const { audioId } = this.edition();
+    void this.record('Cutting the sample…', async () => {
+      const { clipAudioId } = await firstValueFrom(
+        this.http.post<{ clipAudioId: string }>(
+          `${this.base()}/audio/${audioId}/clips`,
+          { startSeconds, durationSeconds },
+          inlineErrors()
+        )
+      );
+      if (this.alive) this.patch({ clipAudioId });
+    });
+  }
+  /** Waits until the recording is checked. One that isn't accepted leaves the version. */
+  private async followRecording(): Promise<void> {
+    const { audioId } = this.edition();
+    const checked = await this.follow<Recording>('/audio/' + audioId);
+    if (checked?.status !== 'Failed') return;
+    this.patch({ audioId: null, clipAudioId: null });
+    throw new Error(processingErrorMessage(checked.errorCode ?? null, this.limits()));
+  }
+  private async record(message: string, action: () => Promise<void>): Promise<void> {
+    this.error.set('');
+    this.recording.set(message);
+    try {
+      await action();
+    } catch (error) {
+      this.fail(error);
+    } finally {
+      this.recording.set('');
+    }
+  }
+
+  /** A draft can hold files that were still being checked when somebody left. */
+  private followUploads(): void {
+    const { mediaIds, audioId } = this.edition();
+    for (const id of mediaIds) if (this.isChecked(id)) void this.followPicture(this.image(id)!);
+    if (audioId && audioId !== this.before().edition.audioId)
+      void this.record('Checking the recording…', () => this.followRecording());
+  }
+  /** Asks until a file is checked. Null when the page was left in the meantime. */
+  private async follow<T extends { status: string }>(path: string): Promise<T | null> {
+    const checked = await poll(
+      () => this.get<T>(this.base() + path),
+      ({ status }) => status === 'Ready' || status === 'Failed',
+      { deadlineMs: 10 * 60 * 1000, active: () => this.alive }
+    );
+    if (!checked && this.alive)
+      throw new Error('The file is still being checked. Reload this page later.');
+    return checked;
   }
 }

@@ -22,8 +22,6 @@ public static class GameTakedown
         var erased = db.Games.Where(g => games.Contains(g.Id));
         await erased.Where(g => g.Kind != PublicationKinds.Game).ExecuteUpdateAsync(set => set
             .SetProperty(g => g.Work, new WorkMetadata()).SetProperty(g => g.LiveWork, new WorkMetadata()), ct);
-        // Until they are dropped, 0.54.0's columns still have who made a story.
-        await db.Database.ExecuteSqlAsync($"""UPDATE "Games" SET "Story" = NULL, "LiveStory" = NULL WHERE "Id" = ANY({games})""", ct);
         await erased.ExecuteUpdateAsync(set => set
             .SetProperty(g => g.IsPublished, false)
             .SetProperty(g => g.Audience, GameAudience.Private)
@@ -90,7 +88,7 @@ public static class GameTakedown
     }
 
     /// <summary>
-    /// Ends what is under way: uploads, works that wait for files, the conversation, jams, shares and invitations, gamelets,
+    /// Ends what is under way: drafts, uploads, works that wait for files, the conversation, jams, shares and invitations, gamelets,
     /// launches, socket tickets and rooms (their presence and messages go with them).
     /// </summary>
     private static async Task EndAsync(AyrportDbContext db, Guid[] games, DateTimeOffset now, CancellationToken ct)
@@ -105,6 +103,9 @@ public static class GameTakedown
         await db.GameUploads.Where(u => games.Contains(u.GameId) && u.Version != null)
             .ExecuteUpdateAsync(set => set.SetProperty(u => u.Version, (string?)null), ct);
         await db.PendingWorks.Where(w => games.Contains(w.GameId)).ExecuteDeleteAsync(ct);
+        await db.WorkDrafts.Where(d => games.Contains(d.GameId)).ExecuteDeleteAsync(ct);
+        await db.WorkDraftFiles.Where(f => games.Contains(f.GameId))
+            .ExecuteUpdateAsync(set => set.SetProperty(f => f.ExpiresAt, now), ct);
         await db.AudioAssets.Where(a => games.Contains(a.GameId) && a.CompletedAt == null)
             .ExecuteUpdateAsync(set => set.SetProperty(a => a.Status, "Failed")
                 .SetProperty(a => a.CompletedAt, now), ct);

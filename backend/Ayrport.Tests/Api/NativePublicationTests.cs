@@ -90,7 +90,21 @@ public sealed class NativePublicationTests
         await Body(await editor.PutAsJsonAsync(studio, new { draft.title, draft.description, audience = "Public", stateToken = await Token() }));
         var row = await db.Games.AsNoTracking().SingleAsync(g => g.Id == id);
         var publication = studio + "/publication";
+        // What isn't published isn't counted, and the page isn't told.
+        async Task Open(HttpClient reader, object? body = null, HttpStatusCode answer = HttpStatusCode.NoContent) =>
+            Assert.Equal(answer, (await reader.PostAsJsonAsync(read + "/opens", body ?? new { source = "example.com", device = "phone" })).StatusCode);
+        await Open(editor);
         await Body(await editor.PutAsJsonAsync(publication, PublicationBody.For(row)));
+        await Open(guest);
+        await Open(guest, new { });
+        await Open(editor, new { source = "here", device = "computer" });
+        await Open(guest, new { device = "fridge" }, HttpStatusCode.BadRequest);
+        var stats = await editor.GetFromJsonAsync<JsonElement>(studio + "/stats");
+        Assert.Equal((3, 1, 1), (stats.GetProperty("plays").GetInt32(), stats.GetProperty("signedInPlays").GetInt32(), stats.GetProperty("players").GetInt32()));
+        Assert.Equal(["example.com", "here", null], stats.GetProperty("sources").EnumerateArray().Select(s => s.GetProperty("name").GetString())
+            .OrderBy(name => name is null).ThenBy(name => name));
+        Assert.Equal((first, 3), (stats.GetProperty("releases")[0].GetProperty("releaseId").GetGuid(), stats.GetProperty("releases")[0].GetProperty("plays").GetInt32()));
+        Assert.False(await db.PlayerRecentGames.AnyAsync());
         var second = (await Body(await editor.PostAsJsonAsync(editions, poem with { text = "new" })))
             .GetProperty("releaseId").GetGuid();
         Assert.NotEqual(first, second);
@@ -172,7 +186,10 @@ public sealed class NativePublicationTests
         await Body(await Send(HttpMethod.Put, studio, new { draft.title, draft.description, audience = "Public", stateToken = Token(await api.GameAsync(id)) }));
         await Body(await Send(HttpMethod.Put, studio + "/publication", PublicationBody.For(await api.GameAsync(id))));
         var published = await api.GameAsync(id);
-        var unlisted = await api.ReadyImageAsync(id, "illustration");
+        var unlisted = await api.ReadyImageAsync(id, "illustration", altText: "");
+        // It can be described once it is here, and a version needs that.
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await Send(HttpMethod.Post, studio + "/editions", new { mediaIds = new[] { unlisted } })).StatusCode);
         Assert.Equal(published.MetadataRevision, (await api.GameAsync(id)).MetadataRevision);
         string Image(Guid image) => $"/api/works/{id}/images/{image}/full?releaseId={release}";
         Assert.Equal(HttpStatusCode.NotFound, (await api.GetAsync(Image(unlisted), null)).StatusCode);
@@ -221,6 +238,9 @@ public sealed class NativePublicationTests
             Assert.Equal(2, locked.GetProperty("fileCount").GetInt32());
             Assert.False(locked.GetProperty("edition").GetProperty("allowDownload").GetBoolean());
             Assert.Contains("resource=dawn", locked.GetProperty("purchase").GetProperty("url").GetString());
+            // Seeing the offer isn't seeing the graphic.
+            Assert.Equal(HttpStatusCode.NoContent, (await visitor.PostAsJsonAsync($"/api/works/{id}/opens", new { })).StatusCode);
+            Assert.Equal(0, (await Body(await api.GetAsync(studio + "/stats", GameMediaApi.Owner))).GetProperty("allTimePlays").GetInt32());
             foreach (var small in new[] { "/preview", "/thumb" })
                 Assert.Equal(HttpStatusCode.OK, (await visitor.GetAsync(Image(vector).Replace("/full", small))).StatusCode);
             foreach (var kept in new[] { Image(vector), Image(vector) + "&download=true", Image(portrait), Image(portrait).Replace("/full", "/preview") })

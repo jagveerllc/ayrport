@@ -35,6 +35,14 @@ public static class PlayEndpoints
             return Results.NoContent();
         }).LimitGameServices().WithMetadata(new RequestSizeLimitAttribute(32 * 1024));
 
+        // The page of a poem, graphic or track says once that somebody has it open: 204 whether or not it counted.
+        app.MapPost("/api/works/{gameId:guid}/opens", async (Guid gameId, OpenBody? body, HttpContext http,
+            IMediator mediator, CancellationToken ct) =>
+        {
+            await mediator.Send(new CountOpenCommand(http.User.Subject(), gameId, body?.Source, body?.Device), ct);
+            return Results.NoContent();
+        }).LimitLaunches().WithMetadata(new RequestSizeLimitAttribute(1024));
+
         app.MapGet("/api/me/recent-games", async (HttpContext http, IMediator mediator, CancellationToken ct) =>
         {
             var games = await mediator.Send(new ListRecentGamesQuery(http.User.Subject()), ct);
@@ -43,6 +51,9 @@ public static class PlayEndpoints
         }).RequireAuthorization().LimitCatalog();
     }
 }
+
+/// <summary><c>POST /api/works/{gameId}/opens</c>'s body.</summary>
+public sealed record OpenBody(string? Source, string? Device);
 
 /// <summary><c>POST /api/games/{gameId}/launches/{launchId}/report</c>'s body.</summary>
 public sealed record PlayReportBody(string? Source, string? Device, int? LoadMilliseconds, int? Seconds,

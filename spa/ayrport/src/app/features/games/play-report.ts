@@ -1,3 +1,5 @@
+import { deviceOf } from '@/core/arrival';
+
 /** Where a script of the game failed (`ScriptError` of the API). Never its text. */
 export interface ScriptError {
   type: string;
@@ -22,11 +24,6 @@ const MAX_ERRORS = 10;
 
 /** A long play is reported on the way, because its session can be over before the player leaves. */
 const EVERY = 10 * 60_000;
-
-function deviceOf(view: Window): PlayReportBody['device'] {
-  if (!view.matchMedia?.('(pointer: coarse)').matches) return 'computer';
-  return Math.min(view.screen.width, view.screen.height) < 600 ? 'phone' : 'tablet';
-}
 
 /**
  * What a creator's statistics get to know about one play: how the player came, what they play on, how long the game took

@@ -1,5 +1,6 @@
 // A creator's statistics (docs/contracts.md, "Plays"): a player opens a game from its card on another site, plays, and
-// leaves. Its studio says where they came from, how long they played, on what, and where a script failed.
+// leaves. Its studio says where they came from, how long they played, on what, and where a script failed. A poem is written in
+// two browsers, and counts who read it.
 import { expect, test } from '@playwright/test';
 import { Api } from '../../lib/api.ts';
 import { APP } from '../../lib/env.ts';
@@ -7,6 +8,7 @@ import { publishingWorkspace, publishPublic, readyGame } from '../../lib/games.t
 import { spend } from '../../lib/pace.ts';
 import { gameFrame } from '../../lib/player.ts';
 import { signIn, visitor } from '../../lib/session.ts';
+import { publishWork } from '../../lib/works.ts';
 
 interface Stats {
   plays: number;
@@ -52,4 +54,31 @@ test('a play from the card on another site reaches the studio, with its time and
   await expect(studio.page.getByTestId('plays-errors')).toContainText('TypeError in game.mjs:12:4');
   await expect(studio.page.locator('body')).not.toContainText('what the player typed');
   await studio.context.close();
+});
+
+test('a poem goes on in another browser as a draft, and its studio counts who reads it', async ({ browser }) => {
+  const workspaceId = await publishingWorkspace(publisher);
+  const poem = await publishWork(publisher, workspaceId, 'poem', async () => ({ text: 'The waves turn' }));
+  const path = `/w/${(await publisher.personal()).slug}/games/${poem.id}`;
+
+  const first = await signIn(browser, 'publisher', { path });
+  await first.page.getByRole('textbox', { name: 'Poem' }).fill('The waves turn\n\n  and turn');
+  await expect(first.page.getByTestId('draft-state')).toHaveText('Your draft is saved in the workspace.', { timeout: 15_000 });
+  await first.context.close();
+  const second = await signIn(browser, 'publisher', { path });
+  await expect(second.page.getByRole('textbox', { name: 'Poem' })).toHaveValue('The waves turn\n\n  and turn');
+
+  // Readers still get the version. Who only passes by doesn't count.
+  const { context, page } = await visitor(browser);
+  await page.goto(`${APP}/poetry/${poem.id}`, { referer: 'https://example.org/links' });
+  await expect(page.getByText('The waves turn')).toBeVisible();
+  await expect(page.getByText('and turn')).toHaveCount(0);
+  const stats = () => publisher.get<Stats>(`/workspaces/${workspaceId}/games/${poem.id}/stats`);
+  await expect.poll(async () => (await stats()).plays, { timeout: 15_000 }).toBe(1);
+  expect((await stats()).devices).toEqual([{ name: 'computer', plays: 1 }]);
+  await context.close();
+
+  await second.page.getByRole('tab', { name: 'Statistics' }).click();
+  await expect(second.page.getByTestId('plays-sources')).toBeVisible();
+  await second.context.close();
 });

@@ -1,5 +1,7 @@
 using Ayrport.Application.Access;
 using Ayrport.Domain.Access;
+using Ayrport.Application.Plays;
+using FluentValidation;
 using Jagveer.Platform.Contracts.Problems;
 using MediatR;
 using Microsoft.Extensions.Logging;
@@ -19,6 +21,26 @@ public sealed class GetListingHandler(IStudioGameStore games, TitleSales sales) 
         return game is { ActiveReleaseId: { } release, CreatorPrice: > 0 }
             ? listing with { SampleIssue = await sales.IssueAsync(game, request.Subject!, release, ct) } : listing;
     }
+}
+
+/// <summary>
+/// <c>GET /api/games/{gameId}/listing/sales[?days=n]</c>: what an owner sold of the title over the same days as its
+/// <see cref="GetGamePlayStatsQuery"/>, and altogether. Accounts keeps the sales, and answers only to who gets the money.
+/// </summary>
+public sealed record GetTitleSales(string? Subject, Guid GameId, int Days = 30) : IRequest<IReadOnlyList<TitleSalesView>?>;
+
+public sealed class GetTitleSalesValidator : AbstractValidator<GetTitleSales>
+{
+    public GetTitleSalesValidator() =>
+        RuleFor(x => x.Days).InclusiveBetween(1, PlayStats.PlayerDays - 1).WithMessage("Days must be between 1 and 30.");
+}
+
+public sealed class GetTitleSalesHandler(IStudioGameStore games, TitleSales sales)
+    : IRequestHandler<GetTitleSales, IReadOnlyList<TitleSalesView>?>
+{
+    public async Task<IReadOnlyList<TitleSalesView>?> Handle(GetTitleSales request, CancellationToken ct) =>
+        await games.FindAsync(request.GameId, false, ct) is { } game && sales.Available(game) &&
+        await sales.OwnsAsync(game, request.Subject, ct) ? await sales.SoldAsync(game, request.Subject!, request.Days, ct) : null;
 }
 
 /// <summary>
@@ -77,6 +99,9 @@ public sealed class TitleSales(CreatorMarket market, IWorkspaceMemberships membe
     public Task<CreatorListing> ReadAsync(IEditableGame game, string subject, CancellationToken ct) =>
         market.SendAsync(game, subject, null, null, ct);
 
+    public Task<IReadOnlyList<TitleSalesView>> SoldAsync(IEditableGame game, string subject, int days, CancellationToken ct) =>
+        market.SalesAsync(game, subject, days, ct);
+
     /// <summary>Why this release can't be sold, in words for its creator; null when it can.</summary>
     public async Task<string?> IssueAsync(IEditableGame game, string subject, Guid release, CancellationToken ct)
     {
@@ -116,9 +141,14 @@ public sealed class TitleSales(CreatorMarket market, IWorkspaceMemberships membe
             "attention" => "Your seller settings need your attention first.",
             _ => null
         } is { } step) throw new RuleException(409, step);
-        if (game.CreatorPrice < status.Policy.MinimumCents || game.CreatorPrice > status.Policy.MaximumCents)
+        CheckPrice(game.CreatorPrice, status.Policy);
+    }
+
+    public static void CheckPrice(long cents, CreatorPolicy policy)
+    {
+        if (cents < policy.MinimumCents || cents > policy.MaximumCents)
             throw new RuleException(400, FormattableString.Invariant(
-                $"Choose a price from ${status.Policy.MinimumCents / 100m:0.00} to ${status.Policy.MaximumCents / 100m:0.00}."));
+                $"Choose a price from ${policy.MinimumCents / 100m:0.00} to ${policy.MaximumCents / 100m:0.00}."));
     }
 
     /// <summary>

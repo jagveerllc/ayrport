@@ -36,8 +36,8 @@ public sealed class ConnectorApi
     /// <summary>What answers where a chatbot keeps the files of a chat.</summary>
     public Func<HttpRequestMessage, HttpResponseMessage> Chat { get; set; } = _ => new(HttpStatusCode.NotFound);
 
-    /// <summary>What Accounts says about the sale of a title, by its resource. Titles can be sold here once it is set.</summary>
-    public Func<string, object>? Sale { get; init; }
+    /// <summary>What Accounts says about the sale or the tips of a title, by its resource. Titles can be sold here once it is set.</summary>
+    public Func<string, string, object>? Sale { get; init; }
 
     public bool SaleAnswers { get; set; } = true;
 
@@ -48,7 +48,7 @@ public sealed class ConnectorApi
         {
             using var asked = JsonDocument.Parse(request.Content!.ReadAsStream());
             return !SaleAnswers ? new(HttpStatusCode.ServiceUnavailable)
-                : new(HttpStatusCode.OK) { Content = JsonContent.Create(Sale!(asked.RootElement.GetProperty("resource").GetString()!)) };
+                : new(HttpStatusCode.OK) { Content = JsonContent.Create(Sale!(asked.RootElement.GetProperty("resource").GetString()!, asked.RootElement.GetProperty("kind").GetString()!)) };
         }
         Assert.Equal("/v1/oauth/introspect", request.RequestUri!.AbsolutePath);
         return new(HttpStatusCode.OK)

@@ -88,6 +88,31 @@ public sealed class AudioPublicationTests
             await AudioProcessor.ProcessAsync("mp3", input, output, default);
             var encoded = await AudioArtifact.ReadAsync(output, default);
             Assert.Equal(255, encoded.Mp3[0]);
+
+            // A part of what is stored plays as a track of its own.
+            await File.WriteAllBytesAsync(input, Tone(20));
+            File.Delete(output);
+            await AudioProcessor.ProcessAsync("wav", input, output, default);
+            var song = (await AudioArtifact.ReadAsync(output, default)).Mp3;
+            byte[]? Part(int start, int duration)
+            {
+                var (offset, count) = AudioArtifact.CutRange(song.Length, start, duration);
+                return AudioArtifact.Cut(song.AsSpan((int)offset, count), duration);
+            }
+            Assert.Null(Part(16, 5));
+            foreach (var (start, duration) in new[] { (0, 5), (7, 10), (15, 5) })
+            {
+                var part = Part(start, duration)!;
+                Assert.InRange(part.Length, duration * 16000 - 418, duration * 16000 + 418);
+                Assert.InRange(song.AsSpan().IndexOf(part), start * 16000 - 1254, start * 16000 + 418);
+                await File.WriteAllBytesAsync(input, part);
+                File.Delete(output);
+                await AudioProcessor.ProcessAsync("mp3", input, output, default);
+                Assert.InRange((await AudioArtifact.ReadAsync(output, default)).DurationSeconds, duration, duration + 1);
+            }
+            File.Delete(output);
+            await File.WriteAllBytesAsync(input, encoded.Mp3);
+            await AudioProcessor.ProcessAsync("mp3", input, output, default);
             await File.WriteAllBytesAsync(output, (await File.ReadAllBytesAsync(output))[..^1]);
             await Assert.ThrowsAsync<InvalidDataException>(() => AudioArtifact.ReadAsync(output, default));
             File.Delete(output);
@@ -142,6 +167,39 @@ public sealed class AudioPublicationTests
             var editions = new EditionStore(db);
             Assert.Null(await editions.ClipAsync(id, audioId, Guid.NewGuid()));
             Assert.Equal((1, 5), await editions.ClipAsync(id, audioId, clipAudioId));
+
+            // Another part, from the recording that is there. An edition may take either.
+            using var beyond = await editor.PostAsJsonAsync($"{studio}/audio/{audioId}/clips", new { startSeconds = 3, durationSeconds = 5 });
+            Assert.Equal(HttpStatusCode.BadRequest, beyond.StatusCode);
+            using var foreign = await editor.PostAsJsonAsync($"{studio}/audio/{Guid.NewGuid()}/clips", new { startSeconds = 1, durationSeconds = 5 });
+            Assert.Equal(HttpStatusCode.NotFound, foreign.StatusCode);
+            async Task<Guid> CutAsync()
+            {
+                using var cut = await editor.PostAsJsonAsync($"{studio}/audio/{audioId}/clips", new { startSeconds = 0, durationSeconds = 6 });
+                Assert.True(cut.StatusCode == HttpStatusCode.Created, await cut.Content.ReadAsStringAsync());
+                return (await cut.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("clipAudioId").GetGuid();
+            }
+            var (other, unused) = (await CutAsync(), await CutAsync());
+            Assert.Equal((0, 6), await editions.ClipAsync(id, audioId, other));
+            Assert.Null(await editions.TrackAsync(id, other));
+            var parts = await db.AudioAssets.AsNoTracking().Where(a => a.SourceAudioId == audioId).SumAsync(a => a.Bytes);
+            Assert.InRange(parts, 2 * 95500, 2 * 96500);
+            Assert.Equal(audio.Bytes + audio.ClipBytes + parts, await RetainedStorage.UsedBytesAsync(db, workspace, default));
+            // Its editors hear both before a version has them.
+            Assert.Equal(parts / 2, (await editor.GetByteArrayAsync($"{studio}/audio/{other}/stream")).LongLength);
+            Assert.Equal(audio.Bytes, (await editor.GetByteArrayAsync($"{studio}/audio/{audioId}/stream")).LongLength);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await guest.GetAsync($"{studio}/audio/{audioId}/stream")).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await editor.GetAsync($"{studio}/audio/{Guid.NewGuid()}/stream")).StatusCode);
+            people.Accounts.Publish(workspace, limits: new() { ["retained_bytes_mb"] = 0 });
+            using var full = await editor.PostAsJsonAsync($"{studio}/audio/{audioId}/clips", new { startSeconds = 0, durationSeconds = 6 });
+            Assert.Equal(HttpStatusCode.PaymentRequired, full.StatusCode);
+            people.Accounts.Publish(workspace);
+            using var again = await editor.PostAsJsonAsync(studio + "/editions", new { audioId, clipAudioId = other });
+            Assert.True(again.IsSuccessStatusCode, await again.Content.ReadAsStringAsync());
+            var recut = (await again.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("releaseId").GetGuid();
+            Assert.Equal((await db.AudioAssets.AsNoTracking().SingleAsync(a => a.Id == other)).Bytes,
+                (await editor.GetByteArrayAsync($"/api/works/{id}/audio/{other}?releaseId={recut}&preview=true")).LongLength);
+
             async Task<string> Token() => (await editor.GetFromJsonAsync<JsonElement>(studio)).GetProperty("stateToken").GetString()!;
             using var edition = await editor.PostAsJsonAsync(studio + "/editions", new
                 { audioId, clipAudioId });
@@ -206,13 +264,14 @@ public sealed class AudioPublicationTests
             Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync(url)).StatusCode);
             Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync(clipUrl)).StatusCode);
             await processor.SweepAsync(db, DateTimeOffset.UtcNow.AddDays(2), default);
-            Assert.True(await db.AudioAssets.AnyAsync(a => a.Id == audioId));
+            Assert.Equal([audioId, other], (await db.AudioAssets.Select(a => a.Id).ToArrayAsync()).OrderBy(a => a == other));
+            await db.GameReleases.Where(r => r.Id == recut).ExecuteUpdateAsync(q => q.SetProperty(r => r.IsValidated, false));
             await db.GameReleases.Where(r => r.Id == release).ExecuteUpdateAsync(q => q.SetProperty(r => r.IsValidated, false));
             await processor.SweepAsync(db, DateTimeOffset.UtcNow.AddDays(2), default);
-            Assert.False(await db.AudioAssets.AnyAsync(a => a.Id == audioId));
+            Assert.False(await db.AudioAssets.AnyAsync());
             var storage = host.Services.GetRequiredService<AudioStorage>();
             Assert.False(File.Exists(storage.FilePath(audioId, "stream.mp3")));
-            Assert.False(File.Exists(storage.FilePath(clipAudioId, "stream.mp3")));
+            Assert.All([clipAudioId, other, unused], clip => Assert.False(File.Exists(storage.FilePath(clip, "stream.mp3"))));
         }
         finally { dir.Delete(recursive: true); }
     }

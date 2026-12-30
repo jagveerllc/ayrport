@@ -35,6 +35,7 @@ import { ShareRound } from '@/shared/titles/share-round';
 import { Shelf } from '@/shared/titles/shelf';
 import { TitleColor, colorBar } from '@/shared/titles/title-color';
 import { TitleName } from '@/shared/titles/title-name';
+import { Opens, SEEN_AFTER } from './opens';
 import { Player } from './player';
 import { WorkTile } from './work-tile';
 import {
@@ -82,6 +83,7 @@ export class WorkPage {
   private readonly instance = inject(Instance);
   readonly library = inject(Library);
   readonly player = inject(Player);
+  private readonly opens = inject(Opens);
   private readonly title = inject(PageTitle);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
@@ -212,6 +214,7 @@ export class WorkPage {
       this.index.set(0);
       this.resetMotion();
       this.zoom.set(false);
+      let seen: number | undefined;
       const sub = untracked(() =>
         this.http.get<Work>('/api/works/' + id, { params, ...inlineErrors() }).subscribe({
           next: (response) => {
@@ -219,6 +222,9 @@ export class WorkPage {
             if (work.kind === this.medium.kind) {
               this.work.set(work);
               this.title.set(work.title);
+              // A track counts when it plays.
+              if (work.kind !== 'track' && !work.purchase && !preview)
+                seen = window.setTimeout(() => this.opens.count(work.id), SEEN_AFTER);
               if (this.instance.lists(work.kind)) void this.loadAround(work);
               const { state } = window.history;
               const track = this.heard();
@@ -235,7 +241,10 @@ export class WorkPage {
           error: (error) => this.failure.set(error),
         })
       );
-      onCleanup(() => sub.unsubscribe());
+      onCleanup(() => {
+        sub.unsubscribe();
+        window.clearTimeout(seen);
+      });
     });
   }
   step(delta: number) {

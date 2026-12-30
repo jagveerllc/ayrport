@@ -143,7 +143,7 @@ public sealed partial class ConnectorTools
     [McpServerTool(Name = "ayrport_save_track", Title = "Save a music track", ReadOnly = false, Destructive = false, OpenWorld = false)]
     [McpMeta("securitySchemes", JsonValue = Write), McpMeta("ui", JsonValue = Ui), McpMeta("openai/outputTemplate", GamesResource.Uri)]
     [McpMeta("openai/fileParams", JsonValue = """["recording","cover"]""")]
-    [Description("Save a song or another recording of up to 15 minutes, as a new title or a new version. The recording is an MP3 or WAV file of up to 96 MB, and its cover a PNG, JPEG or WebP picture. With keepRecording a new version changes only the cover or the lyrics." + Afterwards + Missing)]
+    [Description("Save a song or another recording of up to 15 minutes, as a new title or a new version. The recording is an MP3 or WAV file of up to 96 MB, and its cover a PNG, JPEG or WebP picture. With keepRecording a new version changes only the sample, the cover or the lyrics." + Afterwards + Missing)]
     public Task<CallToolResult> SaveTrack([Description("The MP3 or WAV file from this chat")] ChatFile? recording = null,
         [Description("The cover picture from this chat")] ChatFile? cover = null,
         [Description("Describes the cover for people who can't see it. Leave it out for a track without a cover.")] string? coverAltText = null,
@@ -153,7 +153,7 @@ public sealed partial class ConnectorTools
         [Description(TitleHint)] string? title = null, [Description(DescriptionHint)] string? description = null,
         [Description(DetailsHint)] WorkDetails? details = null,
         [Description(TitleIdHint)] Guid? titleId = null, [Description(VersionHint)] string? version = null,
-        [Description("Keeps the recording and the sample of the title's newest version, and its cover unless you describe a new one in coverAltText")] bool keepRecording = false,
+        [Description("Keeps the recording of the title's newest version, its sample unless you choose another part, and its cover unless you describe a new one in coverAltText")] bool keepRecording = false,
         CancellationToken ct = default) => Execute(async grant =>
     {
         if (cover is not null && string.IsNullOrWhiteSpace(coverAltText)) throw new McpException("Describe the cover in coverAltText.");
@@ -164,12 +164,19 @@ public sealed partial class ConnectorTools
         if (keepRecording)
         {
             if (before?.AudioId is null) throw new McpException("There is no recording to keep. Send titleId of a track that has one.");
-            if (recording is not null || sampleStartSeconds is not null)
-                throw new McpException("Another recording or sample needs the file again: send it, without keepRecording.");
+            if (recording is not null) throw new McpException("Send another recording without keepRecording.");
         }
         var edition = new EditionInput { Lyrics = keepRecording ? lyrics ?? before!.Lyrics : lyrics };
+        var sample = before?.ClipAudioId;
+        if (keepRecording && sampleStartSeconds is { } from)
+        {
+            Count(grant);
+            var cut = await sender.Send(new CutSampleCommand(grant.Subject, grant.WorkspaceId, titleId!.Value,
+                before!.AudioId!.Value, from, sampleSeconds!.Value, !grant.CanPublish), ct);
+            sample = cut.Value?.ClipAudioId ?? throw ApiProblems.Of(AudioEndpoints.Problem(cut.Outcome));
+        }
         List<WorkFile> files = [keepRecording
-            ? new(WorkFileKinds.Recording, Id: before!.AudioId, ClipId: before.ClipAudioId)
+            ? new(WorkFileKinds.Recording, Id: before!.AudioId, ClipId: sample)
             : new(WorkFileKinds.Recording, ClipStartSeconds: sampleStartSeconds, ClipDurationSeconds: sampleSeconds)];
         if (!string.IsNullOrWhiteSpace(coverAltText)) files.Add(Picture(coverAltText, null));
         else if (keepRecording && before!.Images is [var picture, ..])

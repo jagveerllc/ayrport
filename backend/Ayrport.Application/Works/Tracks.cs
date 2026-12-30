@@ -49,6 +49,11 @@ public interface ITrackStore
     /// </summary>
     Task<bool> SubmitAsync(Guid trackId, bool draftOnly, CancellationToken ct = default);
 
+    /// <summary>Notes a sample that is about to be stored: <see cref="FinishSampleAsync"/> says when it is.</summary>
+    Task AddSampleAsync(Guid gameId, Guid audioId, TrackSample sample, long bytes, DateTimeOffset at, CancellationToken ct = default);
+
+    Task FinishSampleAsync(Guid clipId, DateTimeOffset at, CancellationToken ct = default);
+
     /// <summary>Gives up an upload that didn't finish, so the editor can try again at once.</summary>
     Task AbandonAsync(Guid trackId, DateTimeOffset at, CancellationToken ct = default);
 
@@ -57,6 +62,9 @@ public interface ITrackStore
     /// <summary>The bytes of a title's ready recording, or of the clip of one; 0 when there's none.</summary>
     Task<long> BytesAsync(Guid gameId, Guid audioId, CancellationToken ct = default);
 }
+
+/// <summary>A sample of a ready recording: which part it is.</summary>
+public sealed record TrackSample(Guid ClipAudioId, int StartSeconds, int DurationSeconds);
 
 public enum TrackSave { Saved, Empty, TooLarge }
 
@@ -73,11 +81,16 @@ public interface ITrackFiles
     Task<TrackSave> SaveUploadAsync(Guid trackId, Stream upload, long maxBytes, CancellationToken ct = default);
 
     Task DeleteTemporaryAsync(Guid trackId, CancellationToken ct = default);
+
+    /// <summary>A part of a stored recording as an MP3 of its own; null when the recording ends before it does.</summary>
+    Task<byte[]?> CutAsync(Guid trackId, long bytes, int startSeconds, int durationSeconds, CancellationToken ct = default);
+
+    Task SaveTrackAsync(Guid id, byte[] mp3, CancellationToken ct = default);
 }
 
 public enum TrackOutcome
 {
-    Ok, NotFound, PublisherOffline, PublishedGameEditForbidden, InvalidClip, UnknownFormat, Empty, TooLarge, Busy
+    Ok, NotFound, PublisherOffline, PublishedGameEditForbidden, InvalidClip, UnknownFormat, Empty, TooLarge, Busy, StorageFull
 }
 
 public sealed record UploadedTrack(Guid Id, Guid? ClipAudioId);
@@ -170,6 +183,63 @@ public sealed class UploadTrackCommandHandler(IStudioGameStore games, ITrackStor
         };
 }
 
+public sealed record SampleResult(TrackOutcome Outcome, TrackSample? Value = null)
+{
+    public static implicit operator SampleResult(TrackOutcome outcome) => new(outcome);
+}
+
+/// <summary>
+/// <c>POST /api/workspaces/{workspaceId}/games/{gameId}/audio/{audioId}/clips</c>: cuts the part that people may play for
+/// free from a recording that is ready. The stored stream is Ayrport's own, so its frames are copied as they are.
+/// </summary>
+public sealed record CutSampleCommand(string? Subject, string WorkspaceId, Guid GameId, Guid AudioId, int StartSeconds,
+    int DurationSeconds, bool DraftOnly = false) : IRequest<SampleResult>;
+
+public sealed class CutSampleCommandHandler(ITrackStore tracks, ITrackFiles files, IEditionStore editions,
+    IWorkspaceMemberships memberships, IWorkspaceEntitlements entitlements, CatalogOptions catalog, IUnitOfWork unitOfWork,
+    TimeProvider clock) : IRequestHandler<CutSampleCommand, SampleResult>
+{
+    public async Task<SampleResult> Handle(CutSampleCommand request, CancellationToken cancellationToken)
+    {
+        if (!catalog.Enabled(PublicationKinds.Track) || !files.Accepts) return TrackOutcome.NotFound;
+        switch (await StudioAccess.CanPublishAsync(memberships, entitlements, clock, request.WorkspaceId,
+            request.Subject, cancellationToken))
+        {
+            case AccessDecision.Allowed: break;
+            case AccessDecision.PublisherOffline: return TrackOutcome.PublisherOffline;
+            default: return TrackOutcome.NotFound;
+        }
+        var recording = await tracks.StatusAsync(request.WorkspaceId, request.GameId, request.AudioId, cancellationToken);
+        if (recording is null or { Status: "Failed" or "Deleting" }) return TrackOutcome.NotFound;
+        if (recording.Status != "Ready") return TrackOutcome.Busy;
+        if (!AudioArtifact.ValidClip(request.StartSeconds, request.DurationSeconds)) return TrackOutcome.InvalidClip;
+        var bytes = await tracks.BytesAsync(request.GameId, request.AudioId, cancellationToken);
+        if (await files.CutAsync(request.AudioId, bytes, request.StartSeconds, request.DurationSeconds, cancellationToken)
+            is not { } mp3) return TrackOutcome.InvalidClip;
+
+        var limits = await entitlements.GetAsync(request.WorkspaceId, cancellationToken);
+        var sample = new TrackSample(Guid.NewGuid(), request.StartSeconds, request.DurationSeconds);
+        await using (var transaction = await unitOfWork.BeginAsync(IsolationLevel.ReadCommitted, cancellationToken))
+        {
+            var game = await tracks.LockAsync(request.WorkspaceId, request.GameId, cancellationToken);
+            if (game is null || game.IsHidden) return TrackOutcome.NotFound;
+            if (game.IsPublished && request.DraftOnly) return TrackOutcome.PublishedGameEditForbidden;
+            if (!await editions.FitsAsync(request.WorkspaceId, mp3.Length, limits?.Limit("retained_bytes_mb"),
+                cancellationToken)) return TrackOutcome.StorageFull;
+            await tracks.AddSampleAsync(request.GameId, request.AudioId, sample, mp3.Length, clock.GetUtcNow(), cancellationToken);
+            await transaction.CommitAsync(SaveConflict.None, cancellationToken);
+        }
+        try { await files.SaveTrackAsync(sample.ClipAudioId, mp3, cancellationToken); }
+        catch
+        {
+            await tracks.AbandonAsync(sample.ClipAudioId, clock.GetUtcNow(), CancellationToken.None);
+            throw;
+        }
+        await tracks.FinishSampleAsync(sample.ClipAudioId, clock.GetUtcNow(), CancellationToken.None);
+        return new SampleResult(TrackOutcome.Ok, sample);
+    }
+}
+
 /// <summary><c>GET /api/workspaces/{workspaceId}/games/{gameId}/audio/{audioId}</c>, for the work's editors.</summary>
 public sealed record GetTrackStatusQuery(string? Subject, string WorkspaceId, Guid GameId, Guid TrackId)
     : IRequest<TrackStatus?>;
@@ -186,6 +256,30 @@ public sealed class GetTrackStatusQueryHandler(ITrackStore tracks, IWorkspaceMem
 }
 
 public sealed record OpenTrack(string WorkspaceId, long Bytes, int? DeliveryLimitMb);
+
+/// <summary>
+/// <c>GET /api/workspaces/{workspaceId}/games/{gameId}/audio/{audioId}/stream</c>: a recording or a sample as its editors
+/// hear it, also before a version has it. It counts as a download like any other.
+/// </summary>
+public sealed record OpenStudioTrackQuery(string? Subject, string WorkspaceId, Guid GameId, Guid AudioId)
+    : IRequest<OpenTrack?>;
+
+public sealed class OpenStudioTrackQueryHandler(IStudioGameStore games, ITrackStore tracks, ITrackFiles files,
+    IWorkspaceMemberships memberships, IWorkspaceEntitlements entitlements, CatalogOptions catalog, TimeProvider clock)
+    : IRequestHandler<OpenStudioTrackQuery, OpenTrack?>
+{
+    public async Task<OpenTrack?> Handle(OpenStudioTrackQuery request, CancellationToken cancellationToken)
+    {
+        if (!catalog.Enabled(PublicationKinds.Track) || !files.Enabled ||
+            await StudioAccess.CanPublishAsync(memberships, entitlements, clock, request.WorkspaceId, request.Subject,
+                cancellationToken) != AccessDecision.Allowed) return null;
+        var game = await games.FindAsync(request.GameId, edit: false, cancellationToken);
+        if (game is null or { IsHidden: true } || game.WorkspaceId != request.WorkspaceId) return null;
+        var bytes = await tracks.BytesAsync(request.GameId, request.AudioId, cancellationToken);
+        var limits = await entitlements.GetAsync(request.WorkspaceId, cancellationToken);
+        return bytes > 0 ? new OpenTrack(request.WorkspaceId, bytes, limits?.DeliveryLimitMb) : null;
+    }
+}
 
 /// <summary>
 /// <c>GET|HEAD /api/works/{gameId}/audio/{audioId}</c>: the edition's recording or its clip. The endpoint reserves the

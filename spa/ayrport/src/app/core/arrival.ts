@@ -2,8 +2,16 @@ import { DOCUMENT, Injectable, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
 import { APP_CONFIG } from './instance';
+import { media } from './kinds';
 
-const titleOf = (path: string | null) => /^\/(?:games|stories)\/([^/?#]+)/.exec(path ?? '')?.[1];
+const TITLE = new RegExp(`^/(?:${media.map(({ path }) => path).join('|')})/([^/?#]+)`);
+const titleOf = (path: string | null) => TITLE.exec(path ?? '')?.[1];
+
+/** What somebody is on, by its pointer and its screen. */
+export function deviceOf(view: Window): 'phone' | 'tablet' | 'computer' {
+  if (!view.matchMedia?.('(pointer: coarse)').matches) return 'computer';
+  return Math.min(view.screen.width, view.screen.height) < 600 ? 'phone' : 'tablet';
+}
 
 /**
  * How the visitor first came to each title in this visit, for its creator's statistics: from Explore, from another page

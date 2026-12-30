@@ -65,7 +65,9 @@ public sealed class ReleaseHandlersTests
         var (game, active) = PublicGame();
         var other = new EditableRelease(game.Id);
         releases.Releases.Add(other);
-        var handler = new DeleteReleaseCommandHandler(store, releases, memberships, unitOfWork, clock);
+        var handler = new DeleteReleaseCommandHandler(store, releases,
+            null!, // Only a story's draft holds a release: WorkDraftsPostgresTests.
+            memberships, unitOfWork, clock);
         DeleteReleaseCommand Delete(Guid releaseId, string subject = "editor") => new(subject, Workspace, game.Id, releaseId);
 
         Assert.Equal(StudioOutcome.NotFound, await handler.Handle(Delete(other.Id, "viewer"), CancellationToken.None));

@@ -18,6 +18,7 @@ import { Instance } from '@/core/instance';
 import { kindName } from '@/core/kinds';
 import { Icon } from '@/shared/components/icon';
 import { SeekBar } from '@/shared/titles/seek-bar';
+import { Opens } from './opens';
 import { ArtImage, duration, workPath, type Work } from './works';
 
 @Injectable({ providedIn: 'root' })
@@ -25,6 +26,7 @@ export class Player {
   private readonly http = inject(HttpClient);
   private readonly browserActions = inject(BrowserActions);
   private readonly auth = inject(AuthService);
+  private readonly opens = inject(Opens);
   private audio?: HTMLAudioElement;
   private objectUrl = '';
   private request?: Subscription;
@@ -102,7 +104,12 @@ export class Player {
     const audio = (this.audio = new Audio());
     audio.preload = 'none';
     audio.onplaying = () => {
-      if (this.audio === audio && work.kind === 'track') this.browserActions.count('music_played');
+      if (this.audio === audio && work.kind === 'track') {
+        this.browserActions.count('music_played');
+        // Its sample isn't the track, and an editor's preview isn't a listen.
+        if (work.audioUrl !== work.clipUrl && !/[?&]preview=true/.test(work.audioUrl!))
+          this.opens.count(work.id);
+      }
       audio.onplaying = null;
     };
     audio.onplay = () => {

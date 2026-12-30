@@ -285,7 +285,8 @@ public sealed class ConnectorStudioTests : ConnectorWorkshop
             title = "Harbour", recording = ChatFile("song"), cover = ChatFile("boats"), coverAltText = "Boats", lyrics = "La la", sampleStartSeconds = 1, sampleSeconds = 5
         }));
         var titleId = first.GetProperty("titleId").GetGuid();
-        Assert.Contains("without keepRecording", await RefusalAsync(mcp, "ayrport_save_track", new { titleId, keepRecording = true, sampleStartSeconds = 2, sampleSeconds = 5 }));
+        Assert.Contains("without keepRecording", await RefusalAsync(mcp, "ayrport_save_track", new { titleId, keepRecording = true, recording = ChatFile("song") }));
+        Assert.Contains("before the recording does", await RefusalAsync(mcp, "ayrport_save_track", new { titleId, keepRecording = true, sampleStartSeconds = 3, sampleSeconds = 5 }));
 
         await ReadyAsync(await Call("ayrport_save_track", new { titleId, keepRecording = true, lyrics = "La la la" }));
         var second = (await Call("ayrport_read_version", new { titleId })).GetProperty("edition");
@@ -295,6 +296,10 @@ public sealed class ConnectorStudioTests : ConnectorWorkshop
         var third = (await Call("ayrport_read_version", new { titleId })).GetProperty("edition");
         Assert.Equal(("La la la", "A quay"), (third.GetProperty("lyrics").GetString(), third.GetProperty("pictures")[0].GetProperty("altText").GetString()));
         Assert.Equal(1, await CountAsync(db => db.AudioAssets));
+        await ReadyAsync(await Call("ayrport_save_track", new { titleId, keepRecording = true, sampleStartSeconds = 2, sampleSeconds = 5 }));
+        var fourth = (await Call("ayrport_read_version", new { titleId })).GetProperty("edition");
+        Assert.Equal(("La la la", 2, 5), (fourth.GetProperty("lyrics").GetString(), fourth.GetProperty("sampleStartSeconds").GetInt32(),
+            fourth.GetProperty("sampleSeconds").GetInt32()));
     }
 
     [PostgresFact]

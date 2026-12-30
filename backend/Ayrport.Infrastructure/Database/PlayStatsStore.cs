@@ -18,12 +18,13 @@ public sealed class PlayStatsStore(AyrportDbContext db, ILogger<PlayStatsStore> 
     public async Task RecordAsync(StartedPlay play, CancellationToken ct = default)
     {
         var (launchId, gameId, releaseId, subject, at) = play;
+        var (source, device) = (play.Source, play.Device);
         var day = DateOnly.FromDateTime(at.UtcDateTime);
         try
         {
             await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO "GamePlays" ("LaunchId", "GameId", "ReleaseId", "Day", "Errors")
-                VALUES ({launchId}, {gameId}, {releaseId}, {day}, 0)
+                INSERT INTO "GamePlays" ("LaunchId", "GameId", "ReleaseId", "Day", "Source", "Device", "Errors")
+                VALUES ({launchId}, {gameId}, {releaseId}, {day}, {source}, {device}, 0)
                 """, ct);
             if (subject is null)
             {
@@ -50,6 +51,7 @@ public sealed class PlayStatsStore(AyrportDbContext db, ILogger<PlayStatsStore> 
                     "SignedInPlays" = "GamePlayDays"."SignedInPlays" + 1,
                     "Players" = "GamePlayDays"."Players" + EXCLUDED."Players"
                 """, ct);
+            if (!play.Recent) return;
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO "PlayerRecentGames" ("Subject", "GameId", "LastPlayedAt", "Plays")
                 VALUES ({subject}, {gameId}, {at}, 1)

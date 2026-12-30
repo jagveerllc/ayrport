@@ -1,3 +1,4 @@
+using Ayrport.Application.Media;
 using Ayrport.Application.Works;
 using Microsoft.Extensions.Options;
 
@@ -50,6 +51,15 @@ public sealed class AudioStorage(IServiceProvider services, IOptions<StorageOpti
             File.Delete(path);
             throw;
         }
+    }
+
+    public async Task<byte[]?> CutAsync(Guid id, long bytes, int startSeconds, int durationSeconds, CancellationToken ct)
+    {
+        var (offset, count) = AudioArtifact.CutRange(bytes, startSeconds, durationSeconds);
+        if (count <= 0) return null;
+        var part = new byte[count];
+        await ReadAsync(id, part, offset, count, ct);
+        return AudioArtifact.Cut(part, durationSeconds);
     }
 
     public Task<string> SignInputAsync(Guid id, CancellationToken ct) =>

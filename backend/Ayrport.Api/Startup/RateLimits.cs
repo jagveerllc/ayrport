@@ -55,6 +55,10 @@ public static class RateLimits
     public static TBuilder LimitMediaUploads<TBuilder>(this TBuilder endpoint) where TBuilder : IEndpointConventionBuilder =>
         endpoint.Limit("media-upload", 20);
 
+    /// <summary>A draft is saved about every two seconds while somebody types, and a story's files go with it one by one.</summary>
+    public static TBuilder LimitDrafts<TBuilder>(this TBuilder endpoint) where TBuilder : IEndpointConventionBuilder =>
+        endpoint.Limit("drafts", 120);
+
     /// <summary>A whole release as a ZIP.</summary>
     public static TBuilder LimitPackageDownloads<TBuilder>(this TBuilder endpoint) where TBuilder : IEndpointConventionBuilder =>
         endpoint.Limit("package-download", 10);
