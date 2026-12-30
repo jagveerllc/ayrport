@@ -1,4 +1,5 @@
 using System.Data;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Ayrport.Application.Common;
@@ -8,6 +9,7 @@ using Ayrport.Domain.Access;
 using FluentValidation;
 using Jagveer.Platform.Contracts;
 using Jagveer.Platform.Runtime;
+using Jagveer.Platform.Runtime.Accounts;
 using MediatR;
 
 namespace Ayrport.Application.Access;
@@ -17,6 +19,17 @@ public sealed record SelectionCandidate(GameSnapshot Game, string Title, string 
     string Suitability, bool Featured, string Revision);
 
 public sealed record SelectionReceipt(string Fingerprint, string Revision);
+
+public sealed record RetiredTitle(Guid Id, DateTimeOffset At)
+{
+    public string Cursor => string.Create(CultureInfo.InvariantCulture, $"{At.UtcTicks}.{Id:N}");
+
+    public static RetiredTitle? Parse(string? value) =>
+        value is { Length: <= 52 } && value.Split('.') is [var at, var id] &&
+        long.TryParse(at, NumberStyles.None, CultureInfo.InvariantCulture, out var ticks) &&
+        ticks <= DateTimeOffset.MaxValue.UtcTicks && Guid.TryParseExact(id, "N", out var title)
+            ? new(title, new DateTimeOffset(ticks, TimeSpan.Zero)) : null;
+}
 
 public interface IAdministrationReceipts
 {
@@ -28,6 +41,7 @@ public interface IAdministrationReceipts
 public interface ITitleSelections
 {
     Task<IReadOnlyList<SelectionCandidate>> ListAsync(Guid? after, string query, bool? featured, int take, CancellationToken ct);
+    Task<IReadOnlyList<RetiredTitle>> RetiredAsync(string product, Guid? title, RetiredTitle? after, int take, CancellationToken ct);
     Task<SelectionCandidate?> LockTitleAsync(Guid id, CancellationToken ct);
     Task<string> ApplyAsync(Guid id, bool featured, CancellationToken ct);
 }
@@ -78,12 +92,13 @@ public sealed class ListSelectionsQueryValidator : AbstractValidator<ListSelecti
     public ListSelectionsQueryValidator()
     {
         RuleFor(x => x.Query).MaximumLength(100).Must(q => q == null || !q.Any(char.IsControl));
-        RuleFor(x => x.Cursor).Must(c => c == null || c.Length == 32 && Guid.TryParseExact(c, "N", out _));
-        RuleFor(x => x.View).Must(v => v is null or "featured" or "available");
+        RuleFor(x => x.Cursor).Must((x, c) => c == null || (x.View == "retired"
+            ? RetiredTitle.Parse(c) != null : c.Length == 32 && Guid.TryParseExact(c, "N", out _)));
+        RuleFor(x => x.View).Must(v => v is null or "featured" or "available" or "retired");
     }
 }
 
-public sealed class ListSelectionsQueryHandler(AdministrationAccess administration, ITitleSelections store,
+public sealed class ListSelectionsQueryHandler(AdministrationAccess administration, ITitleSelections store, AppInstance app,
     SelectionEligibility eligibility) : IRequestHandler<ListSelectionsQuery, ListPage<SelectionItem>?>
 {
     private const int PageSize = 25;
@@ -92,6 +107,8 @@ public sealed class ListSelectionsQueryHandler(AdministrationAccess administrati
     {
         if (!await administration.AdmitsAsync(request.Subject, "titles.read", cancellationToken)) return null;
         var query = request.Query?.Trim() ?? "";
+        if (request.View == "retired")
+            return await RetiredAsync(query, RetiredTitle.Parse(request.Cursor), cancellationToken);
         Guid? after = request.Cursor is { } cursor ? Guid.ParseExact(cursor, "N") : null;
         bool? featured = request.View is { } view ? view == "featured" : null;
         var items = new List<SelectionItem>();
@@ -110,7 +127,7 @@ public sealed class ListSelectionsQueryHandler(AdministrationAccess administrati
                 {
                     ["title"] = available ? row.Title : "Unavailable title",
                     ["maker"] = maker ?? "",
-                    ["status"] = row.Featured ? "Featured" : "Available"
+                    ["status"] = row.Featured ? "Featured" : "Available", ["retiredAt"] = ""
                 }, [row.Featured ? "unfeature" : "feature"]));
                 if (items.Count == PageSize)
                     return new(items, row == candidates[^1] ? null : after.Value.ToString("N"));
@@ -118,6 +135,27 @@ public sealed class ListSelectionsQueryHandler(AdministrationAccess administrati
             if (candidates.Count <= PageSize) return new(items, null);
         }
         return new(items, after?.ToString("N"));
+    }
+
+    private async Task<ListPage<SelectionItem>> RetiredAsync(string query, RetiredTitle? after, CancellationToken ct)
+    {
+        Guid? title = null;
+        if (query.Length > 0)
+        {
+            if (query.StartsWith(app.Id + " ", StringComparison.Ordinal)) query = query[(app.Id.Length + 1)..];
+            if (query.StartsWith("title-", StringComparison.Ordinal)) query = query["title-".Length..];
+            if (!Guid.TryParseExact(query, "N", out var id) && !Guid.TryParseExact(query, "D", out id))
+                return new([], null);
+            title = id;
+        }
+
+        var rows = await store.RetiredAsync(app.Id, title, after, PageSize + 1, ct);
+        var items = rows.Take(PageSize).Select(row => new SelectionItem(row.Id, "retired", new Dictionary<string, string>
+        {
+            ["title"] = $"{app.Id} {TitleBinding.Resource(row.Id)}", ["maker"] = "", ["status"] = "",
+            ["retiredAt"] = row.At.UtcDateTime.ToString("O", CultureInfo.InvariantCulture)
+        }, [])).ToList();
+        return new(items, rows.Count > PageSize ? rows[PageSize - 1].Cursor : null);
     }
 }
 

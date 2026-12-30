@@ -22,6 +22,19 @@ public sealed class TitleSelections(AyrportDbContext db) : ITitleSelections
         return await Project(rows.OrderBy(g => g.Id).Take(take)).ToListAsync(ct);
     }
 
+    public async Task<IReadOnlyList<RetiredTitle>> RetiredAsync(string product, Guid? title, RetiredTitle? after,
+        int take, CancellationToken ct)
+    {
+        // A release withdrawal can be temporary. The product binding survives a price change to free or tips,
+        // so Accounts must check for prior purchases even if CreatorSale is now false.
+        var rows = db.Games.Where(g => g.CreatorProduct == product && g.FirstPublishedAt != null && g.RetiredAt != null);
+        if (title is { } id) rows = rows.Where(g => g.Id == id);
+        if (after != null) rows = rows.Where(g => g.RetiredAt < after.At ||
+            g.RetiredAt == after.At && g.Id.CompareTo(after.Id) < 0);
+        return await rows.OrderByDescending(g => g.RetiredAt).ThenByDescending(g => g.Id).Take(take)
+            .Select(g => new RetiredTitle(g.Id, g.RetiredAt!.Value)).ToListAsync(ct);
+    }
+
     public Task<SelectionCandidate?> LockTitleAsync(Guid id, CancellationToken ct)
     {
         var locked = db.Games.FromSqlInterpolated($"SELECT *, xmin FROM \"Games\" WHERE \"Id\" = {id} FOR NO KEY UPDATE");

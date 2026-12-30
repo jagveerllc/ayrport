@@ -144,6 +144,11 @@ a reviewer needs to look at a report, and run jams. To move jam management too, 
 grant only the necessary capabilities. Anyone with `jams.read` can see upcoming themes. Do not enable that grant on a public host.
 A mismatched digest blocks all delegated reads and changes. A change to the manifest needs a coordinated rollout.
 
+Both manifests include a read-only [retired creator titles](creator-marketplace.md#reviewing-retired-titles) tab
+for everyone with `titles.read`. Review those grants before updating the digest. The tab remains available after
+creator sales are disabled. Payment records require separate access in Accounts. When rolling back to an older
+provider release, restore its matching manifest digest too.
+
 The API refuses to start with delegation enabled and no subjects or an invalid key. An outage in Administration keeps
 the current selections and leaves local editing disabled. To roll back, set `Administration:Enabled` to `false` and
 restart every API replica. The controls return for the people in `Operator:Subjects`.
