@@ -79,13 +79,15 @@ import {
         ></textarea>
       </div>
       <div id="audience" tabindex="-1" class="grid scroll-mt-24 gap-5 focus:outline-none">
-        <app-studio-price
-          [item]="game()"
-          [disabled]="saving()"
-          [missing]="form.paid ? freePart() : ''"
-          [(paid)]="form.paid"
-          [(text)]="form.price"
-        />
+        @if (!game().remixCredit) {
+          <app-studio-price
+            [item]="game()"
+            [disabled]="saving()"
+            [missing]="form.paid ? freePart() : ''"
+            [(paid)]="form.paid"
+            [(text)]="form.price"
+          />
+        }
         @if (form.paid) {
           <p class="text-sm text-fg-2">
             Everyone can find it. Only people who buy it can open the full {{ label() }}.
@@ -175,9 +177,11 @@ import {
         <summary class="cursor-pointer py-2 font-medium text-fg">
           More details
           <span class="block text-sm font-normal text-fg-2">{{
-            isGame()
-              ? 'Tags, a link to your page, the color of its page and the shape of the player.'
-              : 'Tags, a link to your page, the color of its page, credits, license and accessibility.'
+            game().remixCredit
+              ? 'Tags, color and other details for your remix.'
+              : isGame()
+                ? 'Tags, a link to your page, the color of its page and the shape of the player.'
+                : 'Tags, a link to your page, the color of its page, credits, license and accessibility.'
           }}</span>
         </summary>
         <div class="mt-3 grid min-w-0 gap-5">
@@ -198,24 +202,28 @@ import {
               title or description. They appear on the {{ label() }}'s page.
             </p>
           </div>
-          <div>
-            <label for="support-url" class="block text-sm font-medium text-fg">Support link</label>
-            <input
-              id="support-url"
-              name="supportUrl"
-              type="url"
-              [disabled]="saving()"
-              maxlength="500"
-              [(ngModel)]="form.supportUrl"
-              placeholder="https://ko-fi.com/your-name"
-              class="mt-2 input"
-              aria-describedby="support-url-help"
-            />
-            <p id="support-url-help" class="mt-1 text-xs text-fg-3">
-              A shop or another page of yours. The {{ label() }}'s page links to it and names the
-              site.
-            </p>
-          </div>
+          @if (!game().remixCredit) {
+            <div>
+              <label for="support-url" class="block text-sm font-medium text-fg"
+                >Support link</label
+              >
+              <input
+                id="support-url"
+                name="supportUrl"
+                type="url"
+                [disabled]="saving()"
+                maxlength="500"
+                [(ngModel)]="form.supportUrl"
+                placeholder="https://ko-fi.com/your-name"
+                class="mt-2 input"
+                aria-describedby="support-url-help"
+              />
+              <p id="support-url-help" class="mt-1 text-xs text-fg-3">
+                A shop or another page of yours. The {{ label() }}'s page links to it and names the
+                site.
+              </p>
+            </div>
+          }
           <app-studio-color
             class="block"
             [base]="base()"
@@ -250,6 +258,7 @@ import {
             <app-studio-work-details
               [kind]="game().kind"
               [more]="true"
+              [restricted]="!!game().remixCredit"
               [(fields)]="work"
               [disabled]="saving() || !canWrite()"
             />

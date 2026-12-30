@@ -37,7 +37,12 @@
         ></textarea>
       </label>
       @if (ready()) {
-        <app-studio-inspector [field]="poemText" label="Poem" [editor]="writing" />
+        <app-studio-inspector
+          [field]="poemText"
+          label="Poem"
+          [editor]="writing"
+          [restricted]="!!game().remixCredit"
+        />
       }
       @if (edition().text && issue()) {
         <p class="text-sm text-danger-fg" role="alert">{{ issue() }}</p>

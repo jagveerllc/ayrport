@@ -11,6 +11,10 @@ export const isOpen = (audience: Audience): boolean =>
   audience === 'Public' || audience === 'Unlisted';
 
 export interface StudioGame {
+  /** The permanent credit of a community copy, independent of any edited byline. */
+  remixCredit?: string | null;
+  /** An owner may still withdraw an earlier offer, even if new copies have been paused. */
+  hasRemixGrant?: boolean;
   kind: PublicationKind;
   /** Who made it and how. A game has none. */
   work?: WorkMetadata | null;

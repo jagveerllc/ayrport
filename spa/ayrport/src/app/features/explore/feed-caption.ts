@@ -44,6 +44,11 @@ import { type ExploreCard, isWork } from './explore-card';
       <h2 class="heavy" dir="auto" [title]="card().title" [appTitleName]="card().title">
         {{ card().title }}
       </h2>
+      @if (card().remixCredit; as credit) {
+        <p class="mt-1 truncate text-sm text-fg-2" [title]="credit" i18n>
+          Original creator · <bdi>{{ credit }}</bdi>
+        </p>
+      }
       @if (card().objective; as text) {
         <p class="said" [title]="text" dir="auto">{{ text }}</p>
       }

@@ -64,6 +64,7 @@ export function pages({ catalog, storyExcerpts }: Settings): RoutePolicy {
     features: {
       ...Object.fromEntries(LISTS.map((path) => [path, 'discovery'])),
       'settings/explore': 'discovery',
+      'explore/remixes': 'discovery',
       'settings/api-keys': 'apiKeys',
       works: 'discovery',
       collections: 'discovery',
@@ -213,6 +214,13 @@ const catalogRoutes: Routes = [
     canDeactivate: [(reader: StoryReaderPage) => reader.canLeave()],
     loadComponent: () =>
       import('./features/stories/story-reader.page').then((m) => m.StoryReaderPage),
+  },
+  {
+    path: 'explore/remixes',
+    title: $localize`Make your own`,
+    data: visit('list'),
+    canMatch: [() => inject(Instance).showsStarters],
+    loadComponent: () => import('./features/remixes/remixes.page').then((m) => m.RemixesPage),
   },
   {
     path: 'explore',

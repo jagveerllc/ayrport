@@ -34,6 +34,7 @@ export interface Card {
   color?: string | null;
 }
 export interface Work {
+  remixCredit?: string | null;
   id: string;
   title: string;
   description: string;

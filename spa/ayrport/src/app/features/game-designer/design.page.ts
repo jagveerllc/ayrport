@@ -18,6 +18,7 @@ import { firstValueFrom } from 'rxjs';
 import { Instance } from '@/core/instance';
 import { sha256 } from '@/shared/utils/sha256';
 import { WorkspaceService } from '@/core/workspaces/workspace.service';
+import { RemixCredit } from '../remixes/remix-credit';
 import { DraftAutosave, type DraftSnapshot } from '../studio/draft-autosave';
 import { DraftNoteComponent } from '../studio/draft-note';
 import { StudioBuildUploadComponent, type GameUpload } from '../studio/studio-build-upload';
@@ -55,6 +56,7 @@ interface Replacement {
 @Component({
   selector: 'app-design',
   imports: [
+    RemixCredit,
     RouterLink,
     RegionDatePipe,
     ConfirmDialogComponent,
@@ -295,6 +297,7 @@ export class DesignPage implements OnInit {
   }
 
   protected async restore(id: string, rebuild = false) {
+    if (rebuild && this.game()?.remixCredit) return;
     this.error.set('');
     try {
       const { content: project, mode, outputSha256, attachments } = await this.source(id);
@@ -370,7 +373,13 @@ export class DesignPage implements OnInit {
 
   protected async download(playable = false) {
     const project = this.project();
-    if (!this.active() || !project || (playable && this.issues().length)) return;
+    if (
+      this.game()?.remixCredit ||
+      !this.active() ||
+      !project ||
+      (playable && this.issues().length)
+    )
+      return;
     try {
       const file = playable
         ? await this.zip(project)
