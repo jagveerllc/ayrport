@@ -19,6 +19,10 @@ To be paid you become a seller first, once for all your titles. Beside the price
 seller**, **Wait for the review** and **Set up your payouts**. Each opens your seller's page in Accounts, which lists the same steps. Nobody can buy
 a title or leave a tip before all three are done, even an approved one.
 
+Titles created under [community remix terms](native-studio.md#make-your-own) stay free and
+cannot receive tips, seller offers or external support links. The restriction follows the
+title across versions, including after the original offer is withdrawn.
+
 For a tip, leave **Free** selected and type an amount. Tips are reviewed and start in the same way, and the title is free all the time.
 
 A title with a price is locked from the moment you save the price, whatever happens after that. What people opened or downloaded while it

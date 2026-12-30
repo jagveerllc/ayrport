@@ -284,11 +284,20 @@ export class StudioPublicationComponent {
       ? `Everyone can find it. Only people who buy it can open the full ${this.words().name}.`
       : audienceText(audience, kind);
   });
-  private readonly firstStep = computed(() =>
-    this.game().kind === 'game' && this.instance.projectsEnabled
+  private readonly firstStep = computed(() => {
+    const game = this.game();
+    if (game.kind !== 'game') return MAKE[game.kind];
+    if (game.remixCredit)
+      return {
+        label: 'Build in the designer',
+        help: this.instance.projectsEnabled
+          ? 'Test and build this remix from your project.'
+          : 'Game design is paused on this installation.',
+      };
+    return this.instance.projectsEnabled
       ? { label: 'Build or upload your game', help: 'Design it here or upload your own web build.' }
-      : MAKE[this.game().kind]
-  );
+      : MAKE.game;
+  });
   protected readonly steps = computed((): Step[] => {
     const { kind, hasValidatedRelease, description } = this.game();
     const { people } = this.words();
@@ -302,7 +311,10 @@ export class StudioPublicationComponent {
           ? `Try it in the private preview before ${people.toLowerCase()} do.`
           : this.firstStep().help,
         section:
-          isNative(kind) || (kind === 'game' && this.instance.projectsEnabled) ? 'work' : 'upload',
+          isNative(kind) ||
+          (kind === 'game' && (this.instance.projectsEnabled || !!this.game().remixCredit))
+            ? 'work'
+            : 'upload',
       },
       {
         label: 'Describe it',
