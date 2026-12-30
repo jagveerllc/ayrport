@@ -1,16 +1,16 @@
-// Node 24. Compile the exact editor code in memory against the deployed assets.
+// Compile the exact editor code in memory against the deployed assets.
 import { strict as assert } from 'node:assert';
 import { createRequire } from 'node:module';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
-import './check-pins.mjs';
 
 const regenerate = process.argv[2] === '--write-fixtures';
 const outputPath = regenerate ? undefined : process.argv[2];
 if (process.argv.length > 3 || outputPath?.startsWith('-'))
   throw Error('Usage: node test/creation/kits/build.mjs [output.zip | --write-fixtures]');
+await import('./check-pins.mjs');
 if (outputPath) await mkdir(dirname(outputPath), { recursive: true });
 
 const spa = new URL('../../../spa/ayrport/', import.meta.url);

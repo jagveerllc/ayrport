@@ -2,6 +2,10 @@
 import {createHash} from 'node:crypto';
 import {readFileSync,writeFileSync} from 'node:fs';
 import {strict as assert} from 'node:assert';
+// An importing test runner must never turn a verification into a pin update.
+const update = import.meta.main && process.argv.length === 3 && process.argv[2] === '--write';
+if (import.meta.main && process.argv.length > 2 && !update)
+  throw Error('Usage: node test/creation/kits/check-pins.mjs [--write]');
 const spa = new URL('../../../spa/ayrport/',import.meta.url);
 const target = new URL('src/app/features/game-designer/kit-pins.ts',spa);
 const read = path => readFileSync(new URL(path,spa),'utf8').replace(/\r\n?/g,'\n');
@@ -25,7 +29,7 @@ const output = [
   '} as const;',
   ''
 ].join('\n');
-if(process.argv.includes('--write')) writeFileSync(target,output);
+if (update) writeFileSync(target,output);
 else assert.equal(readFileSync(target,'utf8').replace(/\r\n?/g,'\n'),output,'Unexpected kit change');
 
 // Rebuild free releases from the same pins on the server. Keep the SDK and runtimes out of the API image.
@@ -50,5 +54,5 @@ const server = [
   '}',
   ''
 ].join('\n');
-if(process.argv.includes('--write')) writeFileSync(serverTarget,server);
+if (update) writeFileSync(serverTarget,server);
 else assert.equal(readFileSync(serverTarget,'utf8').replace(/\r\n?/g,'\n'),server,'Server kit pins differ');

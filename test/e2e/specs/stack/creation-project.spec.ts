@@ -22,7 +22,7 @@ async function verifyProject(name: string, fixture: string) {
   const viewer = new Api('viewer');
   const content: unknown = JSON.parse(readFileSync(fixture + '.json', 'utf8'));
   const zip = readFileSync(fixture);
-  const { id } = await team('workshop', 'Studio games', owner.name, { viewer: 'Viewer' });
+  const { id } = await team(`workshop-${name.toLowerCase()}`, `${name} games`, owner.name, { viewer: 'Viewer' });
   const base = `/workspaces/${id}/games`;
   const game = await owner.post<{ id: string }>(base, { title: unique(name), kind: 'game' });
   const item = base + '/' + game.id;
