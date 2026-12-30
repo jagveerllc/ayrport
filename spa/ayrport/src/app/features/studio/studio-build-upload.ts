@@ -189,6 +189,8 @@ export class StudioBuildUploadComponent implements OnInit, OnDestroy {
   readonly available = input(true);
   /** An upload was validated: its release exists (and may be active). */
   readonly validated = output<GameUpload>();
+  /** Bind each generated ZIP to its own upload, including when another upload is resumed. */
+  readonly accepted = output<{ id: string; file: File }>();
 
   private readonly http = inject(HttpClient);
   private readonly uploads = inject(UPLOAD_HTTP);
@@ -286,6 +288,7 @@ export class StudioBuildUploadComponent implements OnInit, OnDestroy {
       if (this.destroyed) return;
       const upload = response.body;
       if (!upload) throw new Error('Empty upload response');
+      if (file) this.accepted.emit({ id: upload.id, file });
       this.uploadProgress.set(100);
       this.upload.set(upload);
       this.selectedFile.set(null);

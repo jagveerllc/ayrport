@@ -1,4 +1,5 @@
 import { Component, computed, input, output } from '@angular/core';
+import { StudioInspector } from '@/features/studio/studio-inspector';
 import {
   END,
   FOLLOWING,
@@ -33,6 +34,7 @@ const chosenFile = (event: Event): File | null => {
 /** The form of one scene: its text, picture and sound, and what comes after it. */
 @Component({
   selector: 'app-story-scene',
+  imports: [StudioInspector],
   template: `
     <label class="block text-sm font-medium text-fg" for="scene-title">Scene title</label>
     <input
@@ -46,6 +48,7 @@ const chosenFile = (event: Event): File | null => {
 
     <label class="mt-5 block text-sm font-medium text-fg" for="scene-text">Text</label>
     <textarea
+      #sceneText
       id="scene-text"
       class="textarea mt-2"
       rows="10"
@@ -56,6 +59,12 @@ const chosenFile = (event: Event): File | null => {
     <p id="scene-text-help" class="mt-1 text-xs text-fg-3">
       Leave an empty line between paragraphs.
     </p>
+
+    <app-studio-inspector
+      class="mt-3 block"
+      [field]="sceneText"
+      [label]="scene().title || 'Scene'"
+    />
 
     <fieldset class="mt-6 border-t border-line pt-4">
       <legend class="pr-3 text-sm font-semibold text-fg">Picture</legend>

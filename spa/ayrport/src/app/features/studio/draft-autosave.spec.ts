@@ -157,4 +157,103 @@ describe('DraftAutosave', () => {
     auth.user.set({ ...auth.user()!, sub: 'someone-else' });
     await wait(60_000);
   });
+
+  it('pins both revisions on save, snapshot, and deletion following our own release', async () => {
+    const opening = draft.open();
+    http.expectOne(url).flush(null, {
+      status: 204,
+      statusText: 'No Content',
+      headers: { 'X-Ayrport-Release-Revision': '9007199254740993' },
+    });
+    await opening;
+    write(text('mine', { releaseId: 'v1' }));
+    const saving = draft.flushAndSnapshot('scene-1');
+    await wait();
+    const put = http.expectOne({ method: 'PUT', url });
+    expect(put.request.headers.get('If-Ayrport-Release-Revision')).toBe('9007199254740993');
+    put.flush({ revision: 'one' });
+    const snapshot = (await saving)!;
+    expect(snapshot).toMatchObject({
+      revision: 'one',
+      releaseId: 'v1',
+      releaseRevision: '9007199254740993',
+      selection: 'scene-1',
+    });
+    expect(draft.isCurrent(snapshot, 'scene-1')).toBe(true);
+    expect(draft.isCurrent(snapshot, 'scene-2')).toBe(false);
+    now = text('changed without notifying autosave');
+    expect(draft.isCurrent(snapshot, 'scene-1')).toBe(false);
+    draft.acceptOwnRelease();
+    write(null);
+    await wait(2000);
+    const remove = http.expectOne({ method: 'DELETE', url: url + '?revision=one' });
+    expect(remove.request.headers.get('If-Ayrport-Release-Revision')).toBe('9007199254740994');
+    remove.flush(null);
+  });
+
+  it('cannot snapshot a failed save, changed text during a save, or a conflict', async () => {
+    const opening = draft.open();
+    http.expectOne(url).flush(null, { headers: { 'X-Ayrport-Release-Revision': '3' } });
+    await opening;
+    write(text('mine'));
+    let saving = draft.flushAndSnapshot();
+    await wait();
+    await answer({}, 503);
+    expect(await saving).toBeNull();
+    saving = draft.flushAndSnapshot();
+    await wait();
+    write(text('more'));
+    await answer({ revision: 'one' });
+    expect(await saving).toBeNull();
+    saving = draft.flushAndSnapshot();
+    await wait();
+    await answer({ code: 'draft-conflict' }, 409);
+    expect(await saving).toBeNull();
+    expect(draft.state()).toBe('conflict');
+  });
+
+  it('detects a newer version at reopen and keeps the comparison conditional on what was reviewed', async () => {
+    const opening = draft.open();
+    http
+      .expectOne(url)
+      .flush(
+        { ...text('old'), revision: 'one', releaseRevision: '3' },
+        { headers: { 'X-Ayrport-Release-Revision': '4' } }
+      );
+    await opening;
+    expect(draft.state()).toBe('conflict');
+    write(text('mine'));
+    const comparison = draft.compare();
+    http
+      .expectOne(url)
+      .flush(
+        { ...text('theirs'), revision: 'two' },
+        { headers: { 'X-Ayrport-Release-Revision': '5' } }
+      );
+    await wait();
+    http.expectOne('/api/games/g/releases').flush([{ id: 'v5' }]);
+    const result = await comparison;
+    expect(result).toMatchObject({
+      mine: { words: 'mine' },
+      other: { draft: { content: { words: 'theirs' } } },
+      newest: 'v5',
+    });
+    const save = draft.keepMine(result.other);
+    await wait();
+    const request = http.expectOne({ method: 'PUT', url });
+    expect(request.request.headers.get('If-Ayrport-Release-Revision')).toBe('5');
+    expect(request.request.body.revision).toBe('two');
+    request.flush({ code: 'draft-conflict' }, { status: 409, statusText: 'Conflict' });
+    await save;
+    expect(draft.state()).toBe('conflict');
+  });
+
+  it('does not commit an in-flight file transfer after an account change', async () => {
+    write(text('private', { files: new Map([['a', new Blob(['secret'])]]) }));
+    await wait(2000);
+    auth.user.set({ ...auth.user()!, sub: 'other' });
+    http.expectOne(url + '/files/a').flush(null);
+    await wait();
+    http.expectNone(url);
+  });
 });

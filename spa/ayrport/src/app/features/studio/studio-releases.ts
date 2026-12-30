@@ -116,6 +116,14 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
                   >
                     {{ downloadingId() === release.id ? 'Preparing download…' : 'Download' }}
                   </button>
+                  @if (isStory() && canWrite() && canPreview()) {
+                    <a
+                      class="text-xs font-medium text-accent-fg"
+                      [routerLink]="['/w', workspaceSlug(), 'games', game().id, 'write']"
+                      [queryParams]="{ release: release.id }"
+                      >Open in the editor</a
+                    >
+                  }
                 } @else if (canPublish() && canWrite() && editing() !== release.id) {
                   <button
                     type="button"

@@ -68,6 +68,12 @@ const hashes = async (files: ReadonlyMap<string, Blob>): Promise<Map<string, str
     )
   );
 
+interface StoryBuild {
+  story: EditedStory;
+  files: ReadonlyMap<string, Blob>;
+  generation: number;
+}
+
 /**
  * Writes a story in the page and saves versions of it: the package the Story tools make, uploaded and checked like any
  * other. Until then it is the title's draft, which is kept in the workspace. Any version can be opened here again.
@@ -92,6 +98,14 @@ const hashes = async (files: ReadonlyMap<string, Blob>): Promise<Map<string, str
         <p class="mt-8 text-fg-2" role="status">Opening the story…</p>
       } @else if (loadError()) {
         <app-load-error class="mt-8" [message]="loadError()" (retry)="load()" />
+      } @else if (replacement(); as choice) {
+        <app-confirm-dialog
+          title="Replace the shared draft?"
+          message="Opening this saved version will discard the workspace’s unfinished changes. The live version stays the same. Cancel to resume the shared draft."
+          confirmLabel="Replace shared draft"
+          (confirmed)="replace(choice)"
+          (cancelled)="load(null)"
+        />
       } @else if (!story()) {
         <div class="card mt-8 max-w-2xl" data-testid="story-start">
           @if (foreign()) {
@@ -133,12 +147,18 @@ const hashes = async (files: ReadonlyMap<string, Blob>): Promise<Map<string, str
       } @else if (story(); as current) {
         <app-draft-note
           class="mt-2 block"
-          same="This is what your newest version has."
+          [same]="
+            release() === latest()
+              ? 'This is what your newest version has.'
+              : 'You are editing an earlier saved version.'
+          "
+          [game]="game()"
+          [workspaceSlug]="workspace?.slug ?? ''"
           [draft]="draft"
           [written]="changed()"
           [saved]="!!latest()"
           [newer]="newer()"
-          (other)="load()"
+          (other)="load(null)"
           (kept)="newer.set(false)"
           (discarded)="discard()"
         />
@@ -284,9 +304,24 @@ const hashes = async (files: ReadonlyMap<string, Blob>): Promise<Map<string, str
             [resumeKey]="pendingUploadKey"
             [canPublish]="canBuild() && !todo().length"
             [available]="instance.publishes('story')"
+            (accepted)="accepted($event)"
             (validated)="built($event)"
           />
         </div>
+        @if (resumed(); as id) {
+          <p role="status" class="notice notice-info mt-6">
+            An earlier upload finished. Your edits are still here.
+            <a
+              class="link"
+              [routerLink]="studioPage()"
+              [queryParams]="{ release: id }"
+              fragment="releases"
+              target="_blank"
+              rel="noopener"
+              >Compare this version in a new tab</a
+            >
+          </p>
+        }
         @if (release(); as id) {
           @if (justBuilt()) {
             <div class="notice notice-success mt-6 flex-col items-start" role="status">
@@ -338,7 +373,12 @@ export class StoryEditorPage implements OnInit, OnDestroy {
   private readonly heading = viewChild<ElementRef<HTMLElement>>('sceneHeading');
 
   protected readonly workspace = this.workspaces.current();
-  protected readonly gameId = inject(ActivatedRoute).snapshot.paramMap.get('gameId') ?? '';
+  private readonly route = inject(ActivatedRoute).snapshot;
+  protected readonly gameId = this.route.paramMap.get('gameId') ?? '';
+  private requested = this.route.queryParamMap?.get('release') ?? null;
+  protected readonly replacement = signal<{ id: string; project: StoryProject } | null>(null);
+  private generation = 0;
+  private picking = new Map<string, symbol>();
   protected readonly base = `/api/workspaces/${encodeURIComponent(this.workspace?.id ?? '')}/games/${encodeURIComponent(this.gameId)}`;
   /** The Studio page follows an upload that this page left unfinished, and the other way around. */
   protected readonly pendingUploadKey = `ayrport.pendingUpload.${this.workspace?.id}.${this.gameId}`;
@@ -367,8 +407,10 @@ export class StoryEditorPage implements OnInit, OnDestroy {
   /** It has something that no version has. */
   protected readonly changed = signal(false);
   protected readonly justBuilt = signal(false);
+  protected readonly resumed = signal<string | null>(null);
   protected readonly deleting = signal(false);
-  private madeFrom: EditedStory | null = null;
+  private readonly builds = new WeakMap<File, StoryBuild>();
+  private pending: { id: string; build: StoryBuild } | null = null;
 
   protected readonly selected = signal('');
   protected readonly position = computed(
@@ -382,7 +424,8 @@ export class StoryEditorPage implements OnInit, OnDestroy {
     }))
   );
   protected readonly canBuild = computed(
-    () => this.workspaces.canPublish() && !this.game()?.isHidden
+    () =>
+      this.workspaces.canPublish() && !this.game()?.isHidden && this.draft.state() !== 'conflict'
   );
   protected readonly todo = computed(() => {
     const story = this.story();
@@ -408,7 +451,12 @@ export class StoryEditorPage implements OnInit, OnDestroy {
       };
     },
     async () => {
-      this.added = await hashes(this.files());
+      const generation = this.generation;
+      const files = this.files();
+      const all = await hashes(files);
+      if (generation !== this.generation || files !== this.files())
+        throw new StoryError('Files changed during recovery. Save again.');
+      this.added = all;
       this.release.set(null);
     }
   );
@@ -419,12 +467,21 @@ export class StoryEditorPage implements OnInit, OnDestroy {
       this.story();
       this.changed();
       this.release();
-      if (!this.loading()) untracked(() => this.draft.changed());
+      if (!this.loading() && !this.loadError() && !this.replacement())
+        untracked(() => this.draft.changed());
     });
     // Someone else who signs in on this page must not see the draft.
     effect(() => {
-      if ((this.auth.userId() ?? '') === this.author) return;
+      if (
+        (this.auth.userId() ?? '') === this.author &&
+        this.workspaces.current()?.id === this.workspace?.id
+      )
+        return;
+      this.generation++;
+      this.draft.close();
       this.show(null);
+      this.replacement.set(null);
+      this.loading.set(false);
       this.loadError.set('Your account changed. Reopen this story from your studio.');
     });
   }
@@ -439,33 +496,72 @@ export class StoryEditorPage implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.generation++;
     for (const address of this.addresses.values()) URL.revokeObjectURL(address);
   }
 
-  protected async load(): Promise<void> {
+  protected async load(requested = this.requested): Promise<void> {
+    this.requested = requested;
+    const generation = ++this.generation;
     this.loading.set(true);
     this.loadError.set('');
+    this.justBuilt.set(false);
+    this.replacement.set(null);
+    this.pending = null;
     try {
-      const [game, releases] = await Promise.all([
+      // Read the precondition before listing versions. Any subsequent save will detect a race.
+      const [game, draft] = await Promise.all([
         firstValueFrom(this.http.get<StudioGame>(this.base, inlineErrors())),
-        firstValueFrom(this.http.get<GameRelease[]>(`${this.base}/releases`, inlineErrors())),
+        this.draft.open(),
       ]);
       if (game.kind !== 'story') throw new StoryError('Only stories can be written here.');
+      if (generation !== this.generation) return;
       this.game.set(game);
       this.pageTitle.set(`${game.title} · Story editor`);
+      const releases = await firstValueFrom(
+        this.http.get<GameRelease[]>(`${this.base}/releases`, inlineErrors())
+      );
+      if (generation !== this.generation) return;
       const latest = releases[0]?.id ?? null;
       this.latest.set(latest);
       this.newer.set(false);
-      const [draft, newest] = await Promise.all([
-        this.draft.open(),
-        latest ? this.package(latest) : null,
-      ]);
-      if (!draft || !(await this.openDraft(draft, newest))) this.openNewest(newest);
+      if (requested !== null) {
+        if (!releases.some((r) => r.id === requested))
+          throw new StoryError(
+            'This saved version is no longer available. Return to Versions to choose another.'
+          );
+        const project = await this.package(requested);
+        if (generation !== this.generation) return;
+        if (!project)
+          throw new StoryError(
+            'This version uses a custom reader and can’t be opened here. Your draft is unchanged.'
+          );
+        if (draft) this.replacement.set({ id: requested, project });
+        else this.openVersion(project, requested);
+        return;
+      }
+      const newest = latest ? await this.package(latest) : null;
+      if (generation !== this.generation) return;
+      if (!draft || !(await this.openDraft(draft, newest, generation))) {
+        if (generation === this.generation) this.openVersion(newest, latest);
+      }
     } catch (error) {
-      this.loadError.set(this.explain(error));
+      if (generation === this.generation)
+        this.loadError.set(
+          requested && error instanceof HttpErrorResponse && error.status === 404
+            ? 'This version is no longer available. Return to Versions to choose another.'
+            : this.explain(error)
+        );
     } finally {
-      this.loading.set(false);
+      if (generation === this.generation) this.loading.set(false);
     }
+  }
+
+  protected replace({ id, project }: { id: string; project: StoryProject }): void {
+    this.requested = null;
+    this.replacement.set(null);
+    this.openVersion(project, id);
+    void this.draft.replaceWithVersion();
   }
 
   /** The story in a version. Null when it has none that can be edited here. */
@@ -480,13 +576,22 @@ export class StoryEditorPage implements OnInit, OnDestroy {
   }
 
   /** False when there is nothing in the draft that the newest version doesn't have. */
-  private async openDraft(draft: StoredDraft, newest: StoryProject | null): Promise<boolean> {
+  private async openDraft(
+    draft: StoredDraft,
+    newest: StoryProject | null,
+    generation: number
+  ): Promise<boolean> {
     const { story, files: added = {} } = draft.content as {
       story?: unknown;
       files?: Record<string, string>;
     };
-    if (!isEdited(story) || (newest && this.packed(story) === JSON.stringify(newest.story)))
-      return false;
+    if (!isEdited(story))
+      throw new StoryError('This shared draft can’t be opened here. It has been kept unchanged.');
+    const same =
+      newest &&
+      this.draft.state() !== 'conflict' &&
+      this.packed(story) === JSON.stringify(newest.story);
+    if (same && !storyFiles(story).size) return false;
     const first = draft.releaseId;
     // Its text stays when that version is gone, and the list of what is missing names the files.
     const base =
@@ -502,6 +607,23 @@ export class StoryEditorPage implements OnInit, OnDestroy {
       const file = await this.draft.file(hash);
       files.set(path, new Blob([file], { type: typeOf(path) }));
     }
+    if (same && newest) {
+      let equal = true;
+      for (const path of storyFiles(story)) {
+        const local = files.get(path);
+        const built = newest.files.get(path);
+        if (
+          !local ||
+          !built ||
+          (local !== built && (await sha256(local)) !== (await sha256(built)))
+        ) {
+          equal = false;
+          break;
+        }
+      }
+      if (equal) return false;
+    }
+    if (generation !== this.generation) return true;
     this.added = new Map(Object.entries(added));
     this.release.set(base ? first : null);
     this.changed.set(true);
@@ -510,19 +632,24 @@ export class StoryEditorPage implements OnInit, OnDestroy {
     return true;
   }
 
-  private openNewest(newest: StoryProject | null): void {
-    this.foreign.set(!!this.latest() && !newest);
+  private openVersion(project: StoryProject | null, id: string | null): void {
+    this.foreign.set(!!id && !project);
     this.added = new Map();
-    this.release.set(newest && this.latest());
+    this.release.set(project && id);
     this.changed.set(false);
-    this.show(newest && { story: edit(newest.story), files: newest.files });
+    this.show(project && { story: edit(project.story), files: project.files });
   }
 
   /** Lets go of the draft, for the newest version or a new start. */
   protected async discard(): Promise<void> {
     await this.attempt(async () => {
       const latest = this.latest();
-      this.openNewest(latest ? await this.package(latest) : null);
+      const current = this.story();
+      const project = latest ? await this.package(latest) : null;
+      if (current !== this.story())
+        throw new StoryError('Your draft changed. Review it before discarding.');
+      this.generation++;
+      this.openVersion(project, latest);
       this.newer.set(false);
       await this.draft.flush();
     });
@@ -565,6 +692,7 @@ export class StoryEditorPage implements OnInit, OnDestroy {
   }
 
   private show(project: { story: EditedStory; files: ReadonlyMap<string, Blob> } | null): void {
+    this.picking.clear();
     this.files.set(project?.files ?? new Map());
     this.story.set(project?.story ?? null);
     this.selected.set(project?.story.scenes[0].id ?? '');
@@ -631,6 +759,9 @@ export class StoryEditorPage implements OnInit, OnDestroy {
   }
 
   protected async addFile(scene: EditedScene, { part, file }: PickedFile): Promise<void> {
+    const key = [scene.id, part].join('/');
+    const pick = Symbol();
+    this.picking.set(key, pick);
     await this.attempt(async () => {
       const isSound = part === 'audio';
       if (isSound && !/^audio\/(mpeg|mp3)$/.test(file.type))
@@ -638,10 +769,25 @@ export class StoryEditorPage implements OnInit, OnDestroy {
       const content = isSound
         ? new Blob([file], { type: 'audio/mpeg' })
         : await preparePicture(file);
+      const hash = await sha256(content);
+      if (this.picking.get(key) !== pick) return;
+      let seconds = 0;
+      if (isSound) {
+        const url = URL.createObjectURL(content);
+        try {
+          seconds = await soundSeconds(url);
+        } finally {
+          URL.revokeObjectURL(url);
+        }
+      }
+      if (
+        this.picking.get(key) !== pick ||
+        !this.story()?.scenes.some((s) => s.id === scene.id && s[part] === scene[part])
+      )
+        return;
       const path = assetPath(file.name, content.type, new Set(this.files().keys()));
-      this.added.set(path, await sha256(content));
+      this.added.set(path, hash);
       this.files.update((files) => new Map(files).set(path, content));
-      const seconds = isSound ? await soundSeconds(this.addressOf(path)!) : 0;
       this.changeScene(scene.id, {
         [part]: path,
         ...(seconds ? { durationSeconds: seconds } : {}),
@@ -670,19 +816,46 @@ export class StoryEditorPage implements OnInit, OnDestroy {
   }
 
   protected readonly make = async (): Promise<File> => {
-    this.madeFrom = this.story()!;
-    const story = JSON.parse(this.packed(this.madeFrom)) as Story;
-    return makeBuild({ story, files: this.files() }, await this.tools());
+    const build = { story: this.story()!, files: this.files(), generation: this.generation };
+    const story = JSON.parse(this.packed(build.story)) as Story;
+    const file = await makeBuild({ story, files: build.files }, await this.tools());
+    if (build.generation !== this.generation)
+      throw new StoryError('Reopen this story before saving.');
+    this.builds.set(file, build);
+    return file;
   };
 
+  protected accepted({ id, file }: { id: string; file: File }): void {
+    const build = this.builds.get(file);
+    this.pending = build ? { id, build } : null;
+  }
+
   protected built(upload: GameUpload): void {
+    const pending = this.pending;
+    // An upload resumed from session storage might be from another editor or an earlier tab.
+    if (
+      !upload.releaseId ||
+      !pending ||
+      pending.id !== upload.id ||
+      pending.build.generation !== this.generation
+    ) {
+      this.resumed.set(upload.releaseId);
+      return;
+    }
+    this.resumed.set(null);
+    this.pending = null;
+    const { story, files } = pending.build;
+    this.draft.acceptOwnRelease();
     this.latest.set(upload.releaseId);
     this.newer.set(false);
     this.justBuilt.set(true);
-    // What was changed or added while it was checked is in no version yet.
-    if (this.madeFrom) for (const path of storyFiles(this.madeFrom)) this.added.delete(path);
+    let changed = this.story() !== story;
+    for (const path of storyFiles(story)) {
+      if (this.files().get(path) === files.get(path)) this.added.delete(path);
+      else changed = true;
+    }
     this.release.set(upload.releaseId);
-    this.changed.set(this.story() !== this.madeFrom);
+    this.changed.set(changed);
     void this.draft.flush();
   }
 
