@@ -416,6 +416,12 @@ export class StudioDetailsComponent implements OnChanges, OnDestroy {
     return this.sale.blocks() || this.freePart();
   }
 
+  /** The listing as this editor has it, including changes still waiting to be saved. */
+  review() {
+    const { title, description, suitability, contentNotes, paid } = this.form;
+    return { title, description, suitability, contentNotes, paid, credits: this.work.credits };
+  }
+
   /** What it costs and who can open it, as the form has it. */
   access(): string {
     const { paid, price, audience } = this.form;
