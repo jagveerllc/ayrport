@@ -5,6 +5,7 @@ using Ayrport.Api.Endpoints;
 using Ayrport.Api.Mcp;
 using Ayrport.Api.Middleware;
 using Ayrport.Api.Startup;
+using Ayrport.Api.Suggestions;
 using Ayrport.Api.Storage;
 using Ayrport.Api.Workspaces;
 using Ayrport.Application.Activity;
@@ -53,6 +54,7 @@ try
     var instance = InstanceConfigurationReader.ReadProduct(config, "ayrport", "apiKeys", "mcp", "connectors", "publishing",
         "discovery", "processing", "delivery", "publicAccess");
     var worker = ProcessingOptions.IsWorker(config);
+    if (!worker) SuggestionEndpoints.Register(services, config);
     services.AddSingleton(instance);
     services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
     services

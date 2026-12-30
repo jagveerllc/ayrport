@@ -286,6 +286,39 @@ track has at most one draft, which its editors share. It isn't open to API keys 
   removed after an hour.
 - Editors keep their drafts when the publishing right ends or a moderator hides the title. Deleting the title deletes them.
 
+### Private writing suggestions
+
+Only a signed-in workspace editor can ask for a suggestion. API keys and assistant connections cannot.
+Both routes are relative to `/api/workspaces/{id}/games/{gameId}`. Responses are private and uncached.
+Assistance is off by default. Manual saves, preview, export and publication use their usual routes and permissions.
+
+- `GET /draft/suggestions` returns `{enabled,provider,disclosure,actions}`. An editor outside the pilot receives
+  `false`, null provider and disclosure, and an empty list. A hidden or mature title is ineligible. Display the
+  disclosure and the exact words to be sent before requesting a proposal.
+- `POST /draft/suggestions` takes `{requestId,kind,action,brief,revision,releaseId,releaseRevision}` plus the target
+  below. Use a fresh UUID per deliberate request. Supply the draft UUID and its base release UUID, each explicitly
+  null if absent, and the decimal string from the current release counter. The brief permits 2,000 UTF-16 code units.
+  Only the brief and selected words from the saved draft are sent. The server never sends IDs, files or other scenes.
+
+| Kind | Action | Target and reply |
+|---|---|---|
+| `poem` | `draft` | Nonblank brief alone. Proposes a full poem |
+| `poem` | `rewrite`, `breaks`, `critique`, `excerpt` | `start` inclusive and `end` exclusive are UTF-16 offsets in the saved poem. Replies give replacement text, whitespace changes, private feedback or a verbatim excerpt up to 1,000 characters |
+| `story` | `outline` | Nonblank brief alone. Three connected scenes with two choices and two endings. The server assigns all IDs |
+| `story` | `scene` | `sceneId` selects one saved scene. Returns prose only |
+
+A passage can be up to 16 KiB UTF-8. A poem after replacement must fit 64 KiB.
+Success returns `{requestId,action,text,scenes,warnings}` with either text or story-format scenes. The response
+never saves a draft. Recheck the editor, snapshot and selection, show a comparison, then use conditional
+`PUT /draft` after acceptance. Critique has no edit. Undo is another conditional save.
+
+A stale snapshot returns 409 `draft-conflict`. A repeated attempt returns 409 `suggestion-duplicate`.
+At capacity expect 429 `suggestion-limit` and `Retry-After`. Other failures include 422 `suggestion-declined`,
+503 `suggestions-unavailable` and 504 `suggestion-timeout`. Never retry automatically. Cancellation is best effort.
+Ambiguous usage retains the full reservation for that UTC day. The 60-second lease controls concurrency only.
+The operator ledger retains an attempt hash, workspace and person hashes, timing and token counts for 30 days.
+Erasure clears the corresponding identity hash. It stores no prompt, reply or draft content.
+
 ## API families
 
 | Route | Contract |
