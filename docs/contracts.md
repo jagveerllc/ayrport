@@ -433,7 +433,7 @@ UUID in `request_id` and a lowercase hexadecimal digest in `body_sha256`.
 |---|---|
 | `GET /manifest` | Returns version 1 and the reviewed `titles` columns and actions. The compact bytes for instance ID `ayrport` are in `backend/Ayrport.Tests/Api/Fixtures/administration-manifest.json` |
 | `GET /resources/titles` | Returns up to 25 items with the current revision and permitted action. Search live titles with `q` (100 characters). `view` is `featured` or `available` for one of the two tabs. Continue with `cursor` until `nextCursor` is null. Without a search, a selection no longer visible appears without its name or creator so it can be withdrawn |
-| `POST /resources/titles/actions/feature` or `unfeature` | Send `itemId`, `revision`, `reason` (1–500 characters) and a UUID `requestId`. The token binds the ID and SHA-256 of the exact body. An identical retry returns the original receipt even after a later change |
+| `POST /resources/titles/actions/feature` or `unfeature` | Send `itemId`, `revision`, `reason` (up to 500 characters, may be empty) and a UUID `requestId`. The token binds the ID and SHA-256 of the exact body. An identical retry returns the original receipt even after a later change |
 
 A refused delegation returns 403 `administration-denied`. A changed title returns 409 `stale-revision`, and a reused
 request ID with different inputs returns 409 `request-conflict`. Refresh before choosing again. Ayrport stores the request

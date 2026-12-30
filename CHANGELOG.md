@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.55.0 (2026-12-30)
+
+- In [Administration](docs/configuration.md#delegating-featured-titles), featuring a title and planning a jam no longer ask for a reason. Deleting
+  still does. The manifest has changed: pin the new one.
+
 ## 0.54.0 (2026-12-30)
 
 - **A name is enough to start a title in Studio.** The form no longer asks for a slug, a description or a story's details. A story starts with the

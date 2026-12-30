@@ -183,8 +183,7 @@ public sealed partial class AdministrationEndpointsTests
             Select(row, requestId, capability: "titles.unfeature"), Select(row, requestId, subject: "legacy")
         })
             Assert.Equal(HttpStatusCode.Forbidden, (await client.SendAsync(bad)).StatusCode);
-        foreach (var reason in new[] { "", "  ", new string('a', 501) })
-            Assert.Equal(HttpStatusCode.BadRequest, (await client.SendAsync(Select(row, requestId, reason: reason))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.SendAsync(Select(row, requestId, reason: new string('a', 501)))).StatusCode);
         Assert.False(await db.Games.AnyAsync(g => g.IsFeatured));
         Assert.Equal(HttpStatusCode.NotFound,
             (await client.SendAsync(Select(row with { Id = team }, Guid.NewGuid()))).StatusCode);

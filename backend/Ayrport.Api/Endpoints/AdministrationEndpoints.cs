@@ -215,8 +215,8 @@ internal static class AdministrationEndpoints
                 },
                 Actions = new[]
                 {
-                    new { Id = "feature", Label = "Feature", Description = "Add this eligible title to the featured collection.", RequiresReason = true },
-                    new { Id = "unfeature", Label = "Unfeature", Description = "Remove this title from the featured collection.", RequiresReason = true }
+                    new { Id = "feature", Label = "Feature", Description = "Add this eligible title to the featured collection.", RequiresReason = false },
+                    new { Id = "unfeature", Label = "Unfeature", Description = "Remove this title from the featured collection.", RequiresReason = false }
                 },
                 Views = new[] { new { Id = "featured", Label = "Featured" }, new { Id = "available", Label = "Not featured" } }
             }
@@ -230,8 +230,8 @@ internal static class AdministrationEndpoints
                     .OrderBy(c => c.Key switch { "title" => 0, "phase" => 1, "description" => 3, _ => 2 }),
                 Actions = new object[]
                 {
-                    new { Id = "create", Label = "Create jam", Description = "Add a jam to the public calendar.", RequiresReason = true, Fields = JamFields, Kind = "create" },
-                    new { Id = "edit", Label = "Edit jam", Description = "Update the theme, dates or description.", RequiresReason = true, Fields = JamFields },
+                    new { Id = "create", Label = "Create jam", Description = "Add a jam to the public calendar.", RequiresReason = false, Fields = JamFields, Kind = "create" },
+                    new { Id = "edit", Label = "Edit jam", Description = "Update the theme, dates or description.", RequiresReason = false, Fields = JamFields },
                     new { Id = "delete", Label = "Delete jam", Description = "Delete the jam, its entries and votes. Games remain.", RequiresReason = true, Kind = "remove" }
                 }
             });

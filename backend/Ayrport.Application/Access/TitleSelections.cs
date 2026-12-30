@@ -135,8 +135,7 @@ public sealed class SelectTitleCommandValidator : AbstractValidator<SelectTitleC
         RuleFor(x => x.RequestId).NotEmpty();
         RuleFor(x => x.ItemId).NotEmpty();
         RuleFor(x => x.Revision).NotEmpty().Matches("^[a-zA-Z0-9_-]{1,128}\\z");
-        RuleFor(x => x.Reason).Must(x => PlainText.Fits(x, 500, required: true))
-            .WithMessage("Give a reason of up to 500 characters.");
+        RuleFor(x => x.Reason).Must(x => PlainText.Fits(x, 500)).WithMessage("Give a reason of up to 500 characters, or none.");
     }
 }
 

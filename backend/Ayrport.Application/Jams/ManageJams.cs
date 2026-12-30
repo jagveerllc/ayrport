@@ -110,7 +110,7 @@ public sealed class ManageJamValidator : AbstractValidator<ManageJam>
     {
         RuleFor(x => x.RequestId).NotEmpty();
         RuleFor(x => x.Revision).NotEmpty().Matches("^[a-zA-Z0-9_-]{1,128}\\z");
-        RuleFor(x => x.Reason).Must(x => PlainText.Fits(x, 500, true));
+        RuleFor(x => x.Reason).Must((r, x) => PlainText.Fits(x, 500, required: r.Action is "delete" or "remove"));
         RuleFor(x => x.ItemId).Must((r, id) => r.Action switch
         {
             "create" => id == ListManagedJamsHandler.New,

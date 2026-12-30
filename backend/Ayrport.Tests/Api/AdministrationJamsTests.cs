@@ -33,11 +33,13 @@ public sealed partial class AdministrationEndpointsTests
             return (await result.Content.ReadFromJsonAsync<ListPage<JamItem>>())!.Items;
         }
 
-        Task<HttpResponseMessage> Change(JamItem row, string action, Dictionary<string, string>? values = null, Guid? id = null)
+        Task<HttpResponseMessage> Change(JamItem row, string action, Dictionary<string, string>? values = null, Guid? id = null,
+            string? reason = null)
         {
             var requestId = id ?? Guid.NewGuid();
             var resource = action == "remove" ? "jam-entries" : "jams";
-            var command = new { itemId = row.Id, revision = row.Revision, reason = "Calendar checked", requestId, values };
+            var command = new { itemId = row.Id, revision = row.Revision, requestId, values,
+                reason = reason ?? (action is "delete" or "remove" ? "Calendar checked" : "") };
             return client.SendAsync(Request(prefix + resource + "/actions/" + action, resource + "." + action,
                 payload: JsonSerializer.SerializeToUtf8Bytes(command), requestId: requestId, manifestDigest: pin));
         }
@@ -92,6 +94,7 @@ public sealed partial class AdministrationEndpointsTests
         Assert.Equal(HttpStatusCode.OK, (await Change(current, "remove")).StatusCode);
         Assert.Empty(await Page("jam-entries"));
         var open = Assert.Single(await Page());
+        Assert.Equal(HttpStatusCode.BadRequest, (await Change(open, "delete", reason: " ")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await Change(open, "delete")).StatusCode);
         Assert.False(await db.Jams.AnyAsync());
         Assert.True(await db.Games.AnyAsync(g => g.Id == game));
