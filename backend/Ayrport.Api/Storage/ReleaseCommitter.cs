@@ -1,6 +1,7 @@
 using Ayrport.Api.Remixes;
 using Ayrport.Application.Access;
 using Ayrport.Application.Publishing;
+using Ayrport.Application.Works;
 using Ayrport.Domain.Access;
 using Ayrport.Infrastructure.Database;
 using Microsoft.EntityFrameworkCore;
@@ -67,6 +68,12 @@ public sealed class ReleaseCommitter(AyrportDbContext db, IWorkspaceEntitlements
             ?? throw new InvalidDataException("The upload's game is unavailable.");
         if (profile is not null && (game.HiddenAt is not null || game.Kind != PublicationKinds.Game))
             throw new InvalidDataException("This title cannot receive a multimedia release.");
+        if (profile is not null && await db.ProjectSources.AsNoTracking()
+                .SingleOrDefaultAsync(s => s.Id == upload.Id, ct) is { } pinned &&
+            (pinned.GameId != game.Id || pinned.OutputSha256 != package.ArchiveSha256 ||
+             !ArtifactOutput.Matches(pinned.Compiler, pinned.Content, package.Files)))
+            throw new PackageRejectedException(PackageRejections.InvalidManifest,
+                "The uploaded files differ from the private project.");
         if (await db.RemixCopies.AnyAsync(copy => copy.GameId == game.Id, ct))
         {
             var source = await db.ProjectSources.AsNoTracking()

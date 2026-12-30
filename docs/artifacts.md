@@ -23,3 +23,13 @@ Run `python3 -I tools/artifacts/artifact.py pack examples/artifacts/the-last-fer
 Send the ZIP as `application/zip` with the `Ayrport-Release-Schema: 3` header on the existing uploads endpoint. For multipart uploads, send this header on completion. An absent or mismatched schema for a version 3 release fails processing with `package-invalid-manifest`. Unknown header values fail before storage. Include any SDK scripts you need in the build itself. The processor adds no script to a version 3 package.
 
 A Ready result means the verified files are stored. The publisher must explicitly select the version, then publish the title for the intended audience. Replacing a version never silently changes that audience.
+
+## Editing and recovering a project
+
+A private project contains a recipe, text files and references to binary assets. The default static recipe publishes **every file in the project**. Keep private notes, credentials and material you do not have permission to publish outside it. A missing declaration gets exactly the CLI's minimal version 3 manifest. No other files may be added, omitted or changed between review and storage.
+
+Studio uses the workspace title's `/draft` resource. Save each binary at `/draft/files/{sha256}` first. Include exactly the distinct lowercase SHA-256 values referenced by the project in the draft's `files` array. Files are private to that title. Text and project metadata share a 2 MiB limit. Use at most 1,000 files and 32 MiB per binary. A project may be saved before its entry point works.
+
+To save, supply both the draft GUID and the current `If-Ayrport-Release-Revision` counter. A conflict means another edit or version changed what you reviewed. Read the latest draft before applying your edits. To submit a static version, send the same counter and `If-Ayrport-Draft-Revision` together with `Ayrport-Project-Mode: full` and the version 3 upload header. The server checks the frozen files again when the verified package returns.
+
+A workspace editor can reopen `/releases/{releaseId}/source` for a retained project version. Its files stay pinned even after a later draft drops them. Restoring the project makes a new draft and keeps the published version unchanged. The private source ZIP includes project.json, a README and a source directory. Keep the ZIP unchanged for reimport. To use an external editor, extract the source directory and edit a copy.

@@ -195,9 +195,13 @@ public sealed class SaveDraftCommandHandler(DraftAccess access, IDraftStore draf
             if (current.Revision != null && (await drafts.FindAsync(request.GameId, cancellationToken))?.Draft is { } previous)
             {
                 if (!GameProject.Valid(previous.Content)) return DraftOutcome.Conflict;
+                if (ArtifactProject.IsArtifact(previous.Content) != ArtifactProject.IsArtifact(request.Content))
+                    return DraftOutcome.Conflict;
                 // An older project editor may omit the field. Only an explicit empty list removes all attachments.
                 files ??= previous.Files;
             }
+            if (ArtifactProject.IsArtifact(request.Content) && !ArtifactProject.MatchesFiles(request.Content, files ?? []))
+                return DraftOutcome.Invalid;
         }
         // Library deletion takes this same workspace lock. Reject a missing or substituted source
         // before committing any of the draft's files, including on a retry after a competing deletion.

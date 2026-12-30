@@ -34,6 +34,9 @@ public sealed class ProjectSources(AyrportDbContext db, DraftAccess access, IDra
             var now = clock.GetUtcNow();
             if (!await access.LockForEditAsync(request.WorkspaceId, request.GameId, request.Subject, ct))
                 return StudioOutcome.NotFound;
+            if (request.ReleaseSchema is not null &&
+                !(await drafts.StateAsync(request.GameId, ct)).Matches(revision.Draft, revision.Releases))
+                return StudioOutcome.DraftConflict;
             if (await db.ProjectSources.Where(s => s.Id == id && s.ExpiresAt > now)
                 .ExecuteUpdateAsync(set => set.SetProperty(s => s.OutputSha256, body.Sha256)
                     .SetProperty(s => s.ExpiresAt, (DateTimeOffset?)null), ct) != 1) return StudioOutcome.DraftConflict;
@@ -81,6 +84,10 @@ public sealed class ProjectSources(AyrportDbContext db, DraftAccess access, IDra
         var draft = await db.WorkDrafts.AsNoTracking().SingleAsync(d => d.GameId == gameId, ct);
         var project = JsonSerializer.Deserialize<JsonElement>(draft.Content);
         var kit = GameProject.CompilerFor(project);
+        var artifact = ArtifactProject.IsArtifact(project);
+        if (artifact != (request.ReleaseSchema == GamePackageManifest.ArtifactSchemaVersion) ||
+            artifact && (revision.Mode != "full" || kit != "static-v1"))
+            return StudioOutcome.DraftConflict;
         if (draft.ReleaseRevision != revision.Releases || kit == null ||
             revision.Mode == "standalone" && project.GetProperty("levels").GetArrayLength() < 2)
             return StudioOutcome.DraftConflict;
@@ -92,6 +99,8 @@ public sealed class ProjectSources(AyrportDbContext db, DraftAccess access, IDra
         var held = await db.WorkDraftFiles.AsNoTracking().Where(f => f.GameId == gameId && f.Stored && f.ExpiresAt == null)
             .Select(f => new { f.Id, f.Sha256 }).ToArrayAsync(ct);
         var files = held.DistinctBy(f => f.Sha256).OrderBy(f => f.Sha256, StringComparer.Ordinal).ToArray();
+        if (artifact && !ArtifactProject.MatchesFiles(project, files.Select(f => f.Sha256).ToArray()))
+            return StudioOutcome.DraftConflict;
         var input = string.Join('\n', new[] { draft.Content }.Concat(files.Select(f => f.Sha256)));
         db.ProjectSources.Add(new ProjectSourceRecord
         {

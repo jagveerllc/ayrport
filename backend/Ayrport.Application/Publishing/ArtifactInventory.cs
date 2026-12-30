@@ -41,7 +41,7 @@ internal static partial class ArtifactInventory
         }
     }
 
-    private static bool UnsafeName(string name) =>
+    internal static bool UnsafeName(string name) =>
         name[0] is '.' or ' ' || name[^1] is '.' or ' ' ||
         name.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('_' or '-' or '.' or ' ')) ||
         PrivateName().IsMatch(name);
@@ -50,7 +50,7 @@ internal static partial class ArtifactInventory
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking)]
     private static partial Regex PrivateName();
 
-    private static bool IsCredential(string name) =>
+    internal static bool IsCredential(string name) =>
         (!name.Contains('.') || Path.GetExtension(name).ToLowerInvariant() is ".json" or ".txt" or ".yaml" or ".yml" or ".ini" or ".env") &&
         Credentials().IsMatch(name);
 

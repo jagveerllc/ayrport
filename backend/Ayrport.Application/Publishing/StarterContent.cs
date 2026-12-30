@@ -31,7 +31,8 @@ public static partial class StarterContent
     public static bool Valid(string kind, JsonElement initial)
     {
         if (initial.ValueKind != JsonValueKind.Object) return false;
-        if (kind == PublicationKinds.Game) return GameProject.Buildable(initial);
+        if (kind == PublicationKinds.Game) return GameProject.Buildable(initial) &&
+            (!ArtifactProject.IsArtifact(initial) || ArtifactProject.MatchesFiles(initial, []));
         try
         {
             if (kind == PublicationKinds.Poem)
