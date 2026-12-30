@@ -268,7 +268,8 @@ interface StoryBuild {
             [places]="places()"
             [paths]="paths()"
             [paid]="game()?.paid ?? false"
-            [scenes]="current.scenes"
+            [story]="current"
+            [files]="files()"
             (changed)="change({ excerpts: $event })"
           />
         }
@@ -414,7 +415,7 @@ export class StoryEditorPage implements OnInit, OnDestroy {
   protected readonly newer = signal(false);
 
   protected readonly story = signal<EditedStory | null>(null);
-  private readonly files = signal<ReadonlyMap<string, Blob>>(new Map());
+  protected readonly files = signal<ReadonlyMap<string, Blob>>(new Map());
   private readonly addresses = new Map<Blob, string>();
   /** The version that it started from, or that was made of it last. */
   protected readonly release = signal<string | null>(null);
@@ -452,7 +453,7 @@ export class StoryEditorPage implements OnInit, OnDestroy {
   });
   protected readonly todo = computed(() => {
     const story = this.story();
-    return story ? problems(story, new Set(this.files().keys()), this.game()?.paid) : [];
+    return story ? problems(story, this.files(), this.game()?.paid) : [];
   });
   protected readonly unfinished = computed(
     () => new Set(this.todo().map((problem) => problem.scene))

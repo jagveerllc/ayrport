@@ -55,6 +55,8 @@ export const END = '-';
 
 /** A scene as its form shows it. The last one in the list never has `FOLLOWING`. */
 export interface EditedScene extends Omit<Scene, 'text' | 'captions' | 'next' | 'choices'> {
+  /** Draft-only. Paragraph time and alternative text need the author's review. */
+  reviewParagraphs?: boolean;
   /** Paragraphs, with an empty line between them. */
   text: string;
   /** One sound per line. */
@@ -65,6 +67,7 @@ export interface EditedScene extends Omit<Scene, 'text' | 'captions' | 'next' | 
 }
 
 export interface EditedExcerpt extends Omit<Excerpt, 'scenes' | 'durationSeconds'> {
+  /** Obsolete path-only approvals in old drafts are ignored and stripped on export. */
   approved?: string[];
   first: string;
   last: string;
@@ -132,9 +135,29 @@ export function revisedScene(scene: EditedScene, text: string): EditedScene {
     if (at >= 0) used.add(at);
     return at;
   });
-  const rest = before.map((_, i) => i).filter((i) => !used.has(i));
-  const order = matches.map((at) => (at >= 0 ? at : (rest.shift() ?? -1)));
-  const paragraphIds = order.map((at) => ids[at] ?? newId('p'));
+  // A single edit in place keeps its bookmark. A split may retain its first
+  // fragment's ID, but a deleted paragraph's ID must not fill a different gap.
+  const oneEdit = before.length === after.length && before.length - used.size === 1;
+  const paragraphIds = matches.map((at, index) => {
+    if (at >= 0) return ids[at];
+    if (oneEdit && !used.has(index)) return ids[index];
+    const source = before.findIndex(
+      (old, i) =>
+        !used.has(i) &&
+        old.startsWith(after[index]) &&
+        after[index + 1] &&
+        old
+          .slice(after[index].length)
+          .trimStart()
+          .startsWith(after[index + 1])
+    );
+    if (source < 0) return newId('p');
+    used.add(source);
+    return ids[source];
+  });
+  const review =
+    (scene.paragraphCueSeconds || scene.variants) &&
+    JSON.stringify(before) !== JSON.stringify(after);
   const followsText =
     !scene.audio &&
     !scene.paragraphCueSeconds &&
@@ -143,6 +166,7 @@ export function revisedScene(scene: EditedScene, text: string): EditedScene {
     ...scene,
     text,
     paragraphIds,
+    ...(review ? { reviewParagraphs: true } : {}),
     ...(followsText ? { durationSeconds: readingSeconds(text) } : {}),
   };
 }
@@ -175,57 +199,111 @@ export function edit(story: Story): EditedStory {
     })),
     excerpts: excerpts.map(({ scenes: path, durationSeconds: _, ...excerpt }) => ({
       ...excerpt,
-      approved: publicParts(path, scenes),
       first: path[0],
       last: path[path.length - 1],
     })),
   };
 }
 
-export function publicParts(
+/** Approvals live only in this editing session. Never trust a flag in an imported
+ * package or a shared draft. A Blob is immutable, so an in-place path replacement
+ * also requires another review, even if the name and size remain identical. */
+interface Approval {
+  content: string;
+  media: Blob[];
+}
+
+const approvals = new WeakMap<EditedExcerpt, Approval>();
+
+function publicParts(
+  excerpt: EditedExcerpt,
   ids: string[],
-  scenes: Pick<Scene, 'id' | 'image' | 'audio'>[]
-): string[] {
-  const byId = new Map(scenes.map((scene) => [scene.id, scene]));
-  return ids.map((id) => JSON.stringify([id, byId.get(id)?.image, byId.get(id)?.audio]));
+  story: EditedStory,
+  files: ReadonlyMap<string, Blob> | ReadonlySet<string>
+): Approval | null {
+  if (!ids.length) return null;
+  const byId = new Map(story.scenes.map((scene) => [scene.id, scene]));
+  const media: Blob[] = [];
+  const scenes: EditedScene[] = [];
+  for (const id of ids) {
+    const scene = byId.get(id);
+    if (!scene) return null;
+    scenes.push(scene);
+    for (const path of [scene.image, scene.audio]) {
+      if (!path) continue;
+      const file = 'get' in files && files.get(path);
+      if (!file) return null;
+      media.push(file);
+    }
+  }
+  return {
+    content: JSON.stringify([
+      story.id,
+      story.title,
+      story.language,
+      story.direction,
+      excerpt,
+      scenes,
+    ]),
+    media,
+  };
+}
+
+export function approveExcerpt(
+  excerpt: EditedExcerpt,
+  ids: string[],
+  story: EditedStory,
+  files: ReadonlyMap<string, Blob>
+): EditedExcerpt {
+  const reviewed = { ...excerpt };
+  const parts = publicParts(reviewed, ids, story, files);
+  if (parts) approvals.set(reviewed, parts);
+  return reviewed;
 }
 
 export function approvedPath(
   excerpt: EditedExcerpt,
   ids: string[],
-  scenes: EditedScene[]
+  story: EditedStory,
+  files: ReadonlyMap<string, Blob> | ReadonlySet<string>
 ): boolean {
+  const prior = approvals.get(excerpt);
+  if (!prior) return false;
+  const current = publicParts(excerpt, ids, story, files);
   return (
-    !!ids.length &&
-    excerpt.approved?.length === ids.length &&
-    publicParts(ids, scenes).every((part, index) => excerpt.approved![index] === part)
+    !!current &&
+    current.content === prior.content &&
+    current.media.length === prior.media.length &&
+    current.media.every((file, i) => file === prior.media[i])
   );
 }
 
 /** The story as its `story.json` has it. Only one without `problems` can be read. */
 export function write(edited: EditedStory): Story {
   const { scenes: list, excerpts, migrations, ...kept } = edited;
-  const scenes = list.map(({ next, choices, captions, paragraphIds, ...scene }, i): Scene => {
-    const text = split(scene.text, /\n\s*\n/);
-    const sounds = split(captions, /\n/);
-    const following = next === FOLLOWING ? list[i + 1]?.id : next === END ? undefined : next;
-    return {
-      ...scene,
-      title: scene.title.trim(),
-      // Without a picture there is nothing to describe, but the format asks for it.
-      description: scene.description.trim() || (scene.image ? '' : scene.title.trim()),
-      text,
-      // With these the reader pages through a long text and returns to the right paragraph.
-      paragraphIds:
-        paragraphIds?.length === text.length ? paragraphIds : text.map((_, n) => `p-${n + 1}`),
-      ...(sounds.length ? { captions: sounds } : {}),
-      ...(choices.length
-        ? { choices: choices.map((choice) => ({ ...choice, label: choice.label.trim() })) }
-        : following
-          ? { next: following }
-          : {}),
-    };
-  });
+  const scenes = list.map(
+    ({ next, choices, captions, paragraphIds, reviewParagraphs: _, ...scene }, i): Scene => {
+      const text = split(scene.text, /\n\s*\n/);
+      const sounds = split(captions, /\n/);
+      const following = next === FOLLOWING ? list[i + 1]?.id : next === END ? undefined : next;
+      return {
+        ...scene,
+        title: scene.title.trim(),
+        // Without a picture there is nothing to describe, but the format asks for it.
+        description: scene.description.trim() || (scene.image ? '' : scene.title.trim()),
+        text,
+        // With these the reader pages through a long text and returns to the right paragraph.
+        paragraphIds:
+          paragraphIds?.length === text.length ? paragraphIds : text.map((_, n) => `p-${n + 1}`),
+        ...(sounds.length ? { captions: sounds } : {}),
+        ...(choices.length
+          ? { choices: choices.map((choice) => ({ ...choice, label: choice.label.trim() })) }
+          : following
+            ? { next: following }
+            : {}),
+      };
+    }
+  );
   const byId = new Map(scenes.map((scene) => [scene.id, scene]));
   const moved = Object.entries(migrations ?? {}).filter(
     ([old, target]) => !byId.has(old) && byId.has(target)
@@ -273,7 +351,11 @@ const leadsTo = (scene: Scene): string[] =>
  * What to change before the story can be read. The rules are `validate()` in `sdk/stories/story.py`;
  * `test/fixtures/story-package.json` has the cases both must agree on.
  */
-export function problems(edited: EditedStory, files: ReadonlySet<string>, paid = false): Problem[] {
+export function problems(
+  edited: EditedStory,
+  files: ReadonlySet<string> | ReadonlyMap<string, Blob>,
+  paid = false
+): Problem[] {
   if (!edited.scenes.length || edited.scenes.length > 1000)
     return [{ text: 'Use between one and 1,000 scenes.' }];
   const story = write(edited);
@@ -293,6 +375,14 @@ export function problems(edited: EditedStory, files: ReadonlySet<string>, paid =
   for (const asset of story.assets ?? [])
     if (!files.has(asset)) found.push({ text: `The file ${asset} is missing.` });
 
+  for (const scene of edited.scenes) {
+    if (scene.reviewParagraphs && (scene.variants || scene.paragraphCueSeconds))
+      found.push({
+        scene: scene.id,
+        text:
+          name(scene.id) + ' needs a review of paragraph times and alternative text after editing.',
+      });
+  }
   const choiceIds = new Set<string>();
   for (const scene of story.scenes) {
     const add = (text: string) =>
@@ -359,7 +449,7 @@ export function problems(edited: EditedStory, files: ReadonlySet<string>, paid =
   for (const [index, excerpt] of (story.excerpts ?? []).entries()) {
     const add = (text: string) =>
       found.push({ text: `Excerpt ${excerpt.title ? `“${excerpt.title}”` : ''}: ${text}` });
-    if (paid && !approvedPath(edited.excerpts[index], excerpt.scenes, edited.scenes))
+    if (paid && !approvedPath(edited.excerpts[index], excerpt.scenes, edited, files))
       add('review and approve its scenes for free readers.');
     if (!excerpt.title || excerpt.title.length > 80) add('give it a title of up to 80 characters.');
     if (!excerpt.scenes.length) add('its scenes have to follow each other without a choice.');

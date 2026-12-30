@@ -2,9 +2,9 @@ import { Component, computed, input, output } from '@angular/core';
 import {
   approvedPath,
   newId,
-  publicParts,
+  approveExcerpt,
   type EditedExcerpt,
-  type EditedScene,
+  type EditedStory,
   type Excerpt,
 } from './story';
 import type { ScenePlace } from './story-scene';
@@ -23,7 +23,8 @@ import type { ScenePlace } from './story-scene';
         <p class="mt-2 text-sm text-fg-2">
           A paid story needs at least one free excerpt. Review each scene and its complete files.
           Choices stop at the end of the sample. Keep at least one scene private. Publish the story
-          first, then an excerpt to start the sales review.
+          first, then an excerpt to start the sales review. Reopening the story or changing the
+          sample requires a fresh approval.
         </p>
       }
       @for (excerpt of excerpts(); track excerpt.slug; let i = $index) {
@@ -62,7 +63,20 @@ import type { ScenePlace } from './story-scene';
                 @for (id of path.scenes; track id) {
                   @if (byId().get(id); as scene) {
                     <li class="break-words">
-                      {{ scene.title || id }}
+                      <strong>{{ scene.title || id }}</strong>
+                      <p class="whitespace-pre-wrap" dir="auto">{{ scene.text }}</p>
+                      @if (scene.description) {
+                        <p dir="auto">{{ scene.description }}</p>
+                      }
+                      @if (scene.captions) {
+                        <p class="whitespace-pre-wrap" dir="auto">{{ scene.captions }}</p>
+                      }
+                      @if (scene.interaction; as interaction) {
+                        <p dir="auto">{{ interaction.label }} · {{ interaction.reveal }}</p>
+                      }
+                      @for (part of scene.hotspots; track $index) {
+                        <p dir="auto">{{ $any(part)?.label }} · {{ $any(part)?.text }}</p>
+                      }
                       @if (scene.image) {
                         · {{ scene.image }}
                       }
@@ -73,7 +87,7 @@ import type { ScenePlace } from './story-scene';
                   }
                 }
               </ol>
-              @if (approved(excerpt, path.scenes, scenes())) {
+              @if (approved(excerpt, path.scenes, story(), files())) {
                 <p class="mt-2 text-sm text-fg" role="status">Approved for this excerpt</p>
               } @else {
                 <button
@@ -103,17 +117,19 @@ export class StoryExcerptsForm {
   readonly excerpts = input.required<EditedExcerpt[]>();
   readonly places = input.required<ScenePlace[]>();
   readonly paths = input<Excerpt[]>([]);
-  readonly scenes = input<EditedScene[]>([]);
+  readonly story = input.required<EditedStory>();
+  readonly files = input.required<ReadonlyMap<string, Blob>>();
   readonly paid = input(false);
   readonly changed = output<EditedExcerpt[]>();
 
   protected readonly byId = computed(
-    () => new Map(this.scenes().map((scene) => [scene.id, scene]))
+    () => new Map(this.story().scenes.map((scene) => [scene.id, scene]))
   );
   protected readonly approved = approvedPath;
 
   protected approve(excerpt: EditedExcerpt, ids: string[]): void {
-    this.patch(excerpt, { approved: publicParts(ids, this.scenes()) });
+    const reviewed = approveExcerpt(excerpt, ids, this.story(), this.files());
+    this.changed.emit(this.excerpts().map((other) => (other === excerpt ? reviewed : other)));
   }
 
   protected readonly ends = [
