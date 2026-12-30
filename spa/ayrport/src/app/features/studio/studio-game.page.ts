@@ -44,7 +44,7 @@ import { StudioPlaysComponent } from './studio-plays';
 import { StudioBuildUploadComponent, type GameUpload } from './studio-build-upload';
 import { StudioSale, StudioSaleComponent } from './studio-sale';
 import { StudioDeleteGameComponent } from './studio-delete-game';
-import { WORDS, isNative, isOpen, studioStatus, type StudioGame } from './studio-game';
+import { WORDS, isNative, isOpen, sameListing, studioStatus, type StudioGame } from './studio-game';
 import { StudioPeopleComponent } from './studio-people';
 import { StudioRemix } from './studio-remix';
 import { StudioPublicationComponent } from './studio-publication';
@@ -817,21 +817,39 @@ export class StudioGamePage implements OnInit, OnDestroy {
 
   /** Saves the details and what is in the editor. Null when something wasn't saved. */
   protected readonly save = async (publishing = true): Promise<StudioGame | null> => {
-    const [details, editor] = [this.details()!, this.editor()];
+    const [details, editor, releases] = [this.details()!, this.editor(), this.releases()!];
+    let reviewed = this.game()!;
+    let selected = releases.selectedId();
     // A new draft has no audience yet. The form offers one.
-    const opens = publishing && this.game()?.audience === 'Private';
+    const opens = publishing && reviewed.audience === 'Private';
     // Saving a version never sends pending listing edits. Explicit publication still validates both.
-    if (
-      (publishing || !editor?.hasEdits()) &&
-      (details.hasEdits() || opens) &&
-      !(await details.save())
-    )
-      return null;
-    if (editor?.hasEdits()) {
-      const release = await editor.save();
-      if (!release || !(await this.releases()?.refreshAll(release))) return null;
+    if ((publishing || !editor?.hasEdits()) && (details.hasEdits() || opens)) {
+      const saved = await details.save();
+      if (!saved) return null;
+      reviewed = saved;
     }
-    return this.game();
+    if (editor?.hasEdits()) {
+      selected = await editor.save();
+      if (!selected || !(await releases.refreshAll(selected))) return null;
+      const current = this.game();
+      if (!current) return null;
+      // A new edition can become active on an offline title. It never switches a live one.
+      if (
+        publishing &&
+        (!sameListing(reviewed, current) ||
+          current.liveMetadataRevision !== reviewed.liveMetadataRevision ||
+          (current.activeReleaseId !== reviewed.activeReleaseId &&
+            (reviewed.isPublished || current.activeReleaseId !== selected)))
+      )
+        return releases.conflict();
+      reviewed = current;
+    }
+    if (
+      publishing &&
+      (releases.error() || releases.loading() || selected !== releases.target()?.id)
+    )
+      return releases.conflict();
+    return reviewed;
   };
 
   protected async saveAll(live = false): Promise<void> {
@@ -839,8 +857,9 @@ export class StudioGamePage implements OnInit, OnDestroy {
     this.saving.set(true);
     const version = this.editor()?.hasEdits();
     try {
-      if (!(await this.save(false))) return;
-      if (live) await this.releases()?.publishSelected();
+      const game = await this.save(live);
+      if (!game) return;
+      if (live) await this.releases()?.publishSelected(game);
       else
         this.toast.success(
           version && this.game()?.isPublished

@@ -483,36 +483,119 @@ describe('StudioGamePage', () => {
     expect(page.querySelector('#scores-tab')?.getAttribute('aria-selected')).toBe('true');
   });
 
-  it('publishes the version that it shows, also when somebody else chose another meanwhile', async () => {
-    const draft = { ...game, isPublished: false };
-    const { fixture, http } = await render(true, draft, [release('rel-1')], noRetention);
+  it.each(['game-conflict', 'publication-conflict'])(
+    'reviews the latest title before retrying publication after a %s',
+    async (code) => {
+      const draft = { ...game, isPublished: false };
+      const { fixture, http } = await render(true, draft, [release('rel-1')], noRetention);
+      const page = fixture.nativeElement as HTMLElement;
+      const publish = [...page.querySelectorAll('button')].find(
+        (b) => b.textContent.trim() === 'Publish game'
+      )!;
+      publish.click();
+      await fixture.whenStable();
+      (await publication(http)).flush({ code }, { status: 409, statusText: 'Conflict' });
+      await fixture.whenStable();
+      http.expectOne(base).flush({ ...draft, activeReleaseId: 'rel-2', stateToken: 'latest' });
+      (await releasesRead(http)).flush([release('rel-2'), release('rel-1')]);
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(page.textContent).toContain('It changed meanwhile.');
+      http.expectNone((r) => r.method === 'PUT');
+      await vi.waitFor(() => expect(publish.disabled).toBe(false));
+      publish.click();
+      await fixture.whenStable();
+      const choice = http.expectOne({ method: 'PUT', url: base + '/active-release' });
+      expect(choice.request.body).toEqual({ releaseId: 'rel-1', stateToken: 'latest' });
+      choice.flush(null);
+      await fixture.whenStable();
+      http.expectOne(base).flush({ ...draft, activeReleaseId: 'rel-1' });
+      (await releasesRead(http)).flush([release('rel-2'), release('rel-1')]);
+      await fixture.whenStable();
+      (await publication(http)).flush(game);
+    }
+  );
+
+  it('keeps the other editor’s live version when the reviewed version changed before activation', async () => {
+    const versions = [release('rel-3'), release('rel-2'), release('rel-1')];
+    const { fixture, http } = await render(true, game, versions);
     const page = fixture.nativeElement as HTMLElement;
+    const success = vi.spyOn(TestBed.inject(ToastService), 'success');
+    page.querySelector<HTMLButtonElement>('[data-testid="newer-version"] button')!.click();
+    const request = http.expectOne({ method: 'PUT', url: base + '/active-release' });
+    expect(request.request.body).toEqual({ releaseId: 'rel-3', stateToken: 'original' });
+    request.flush({ code: 'game-conflict' }, { status: 409, statusText: 'Conflict' });
+    await fixture.whenStable();
+    http.expectOne(base).flush({ ...game, activeReleaseId: 'rel-2', stateToken: 'latest' });
+    (await releasesRead(http)).flush(versions);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(page.querySelector('app-studio-publication [role="alert"]')?.textContent).toContain(
+      'It changed meanwhile.'
+    );
+    expect(
+      page.querySelector('#releases input[value="rel-2"]')?.closest('label')?.textContent
+    ).toContain('Live');
+    expect(success).not.toHaveBeenCalled();
+    http.expectNone((r) => r.method === 'PUT');
+  });
+
+  it('stops when another editor published the offline game before the selected version was activated', async () => {
+    const versions = [release('rel-2'), release('rel-1')];
+    const { fixture, http } = await render(true, { ...game, isPublished: false }, versions);
+    const page = fixture.nativeElement as HTMLElement;
+    page.querySelector<HTMLInputElement>('#releases input[value="rel-2"]')!.click();
+    fixture.detectChanges();
     const publish = [...page.querySelectorAll('button')].find(
-      (b) => b.textContent.trim() === 'Publish game'
+      (button) => button.textContent.trim() === 'Publish game'
     )!;
     publish.click();
     await fixture.whenStable();
-    (await publication(http)).flush(
-      { code: 'publication-conflict' },
-      { status: 409, statusText: 'Conflict' }
-    );
+    const request = http.expectOne({ method: 'PUT', url: base + '/active-release' });
+    expect(request.request.body).toEqual({ releaseId: 'rel-2', stateToken: 'original' });
+    request.flush({ code: 'game-conflict' }, { status: 409, statusText: 'Conflict' });
     await fixture.whenStable();
-    http.expectOne(base).flush({ ...draft, activeReleaseId: 'rel-2' });
-    (await releasesRead(http)).flush([release('rel-2'), release('rel-1')]);
+    http.expectOne(base).flush({ ...game, stateToken: 'live' });
+    (await releasesRead(http)).flush(versions);
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(page.textContent).toContain('It changed meanwhile.');
+    expect(page.querySelector('app-studio-publication [role="alert"]')?.textContent).toContain(
+      'It changed meanwhile.'
+    );
+    expect(page.textContent).toContain('This game is live');
     http.expectNone((r) => r.method === 'PUT');
-    publish.click();
+  });
+
+  it.each([
+    ['active version', { activeReleaseId: 'rel-1' }],
+    ['publication', { isPublished: true }],
+    ['audience', { audience: 'Team' }],
+    ['listing', { metadataRevision: 3, liveMetadataRevision: 3 }],
+  ] as const)('stops if the %s changed between activation and publication', async (_, change) => {
+    const draft = { ...game, isPublished: false };
+    const versions = [release('rel-2'), release('rel-1')];
+    const { fixture, http } = await render(true, draft, versions);
+    const page = fixture.nativeElement as HTMLElement;
+    page.querySelector<HTMLInputElement>('#releases input[value="rel-2"]')!.click();
+    fixture.detectChanges();
+    [...page.querySelectorAll('button')]
+      .find((button) => button.textContent.trim() === 'Publish game')!
+      .click();
     await fixture.whenStable();
-    const choice = http.expectOne({ method: 'PUT', url: base + '/active-release' });
-    expect(choice.request.body).toEqual({ releaseId: 'rel-1' });
-    choice.flush(null);
+    http.expectOne({ method: 'PUT', url: base + '/active-release' }).flush(null);
     await fixture.whenStable();
-    http.expectOne(base).flush({ ...draft, activeReleaseId: 'rel-1' });
-    (await releasesRead(http)).flush([release('rel-2'), release('rel-1')]);
+    http
+      .expectOne(base)
+      .flush({ ...draft, activeReleaseId: 'rel-2', stateToken: 'latest', ...change });
+    (await releasesRead(http)).flush(versions);
     await fixture.whenStable();
-    (await publication(http)).flush(game);
+    fixture.detectChanges();
+    await vi.waitFor(() =>
+      expect(page.querySelector('app-studio-publication [role="alert"]')?.textContent).toContain(
+        'It changed meanwhile.'
+      )
+    );
+    http.expectNone(base + '/publication');
   });
 
   it('requires a resolved release, and saves the details before it publishes', async () => {
@@ -624,7 +707,7 @@ describe('StudioGamePage', () => {
     expect(notice()!.textContent).toMatch(/is saved but not live\. Players still get/);
     notice()!.querySelector('button')!.click();
     const request = http.expectOne({ method: 'PUT', url: base + '/active-release' });
-    expect(request.request.body).toEqual({ releaseId: 'rel-2' });
+    expect(request.request.body).toEqual({ releaseId: 'rel-2', stateToken: 'original' });
     request.flush(null);
     await fixture.whenStable();
     http.expectOne(base).flush({ ...game, activeReleaseId: 'rel-2' });
@@ -654,7 +737,7 @@ describe('StudioGamePage', () => {
     expect(page.textContent).toContain('Players still get the live version.');
     activate.click();
     const request = http.expectOne({ method: 'PUT', url: base + '/active-release' });
-    expect(request.request.body).toEqual({ releaseId: 'rel-2' });
+    expect(request.request.body).toEqual({ releaseId: 'rel-2', stateToken: 'original' });
     request.flush(null);
     await fixture.whenStable();
     http.expectOne(base).flush({ ...game, activeReleaseId: 'rel-2' });

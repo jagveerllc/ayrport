@@ -12,11 +12,18 @@ import {
   viewChildren,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { errorMessage, inlineErrors } from '@jagveerllc/platform/http';
+import { errorMessage, inlineErrors, problemCode } from '@jagveerllc/platform/http';
 import { LoadErrorComponent, ToastService } from '@jagveerllc/platform/ui';
 import { firstValueFrom } from 'rxjs';
 import { ConfirmDialogComponent } from '@jagveerllc/platform/ui';
-import { type GameRetention, type StudioGame, WORDS, isNative, previewOf } from './studio-game';
+import {
+  type GameRetention,
+  type StudioGame,
+  WORDS,
+  isNative,
+  previewOf,
+  sameListing,
+} from './studio-game';
 import { StudioReleaseDetailsComponent, type GameRelease } from './studio-release-details';
 import { StudioSale } from './studio-sale';
 import { RegionDatePipe } from '@jagveerllc/platform/i18n';
@@ -266,6 +273,8 @@ export class StudioReleasesComponent implements OnInit, OnDestroy {
   readonly selectedId = signal<string | null>(null);
   protected readonly missing = signal(false);
   readonly busy = signal(false);
+  /** The publication card stays visible even when the Versions tab is closed. */
+  readonly publicationError = signal('');
   protected readonly actionError = signal('');
   protected readonly confirmDelete = signal<GameRelease | null>(null);
   protected readonly deletingId = signal<string | null>(null);
@@ -410,25 +419,55 @@ export class StudioReleasesComponent implements OnInit, OnDestroy {
     this.selectRelease(id);
     void this.publishSelected();
   }
-  async publishSelected(): Promise<void> {
-    if (await this.activate()) this.toast.success('This version is live.');
+  async publishSelected(game = this.game()): Promise<void> {
+    if (await this.activate(game)) this.toast.success('This version is live.');
+  }
+
+  conflict(): null {
+    this.publicationError.set(
+      'It changed meanwhile. Check the version and audience before you publish again.'
+    );
+    return null;
+  }
+
+  async publicationFailed(error: unknown): Promise<void> {
+    const code = problemCode(error);
+    if (code === 'game-conflict' || code === 'publication-conflict') {
+      this.conflict();
+      await this.refreshAll();
+    } else {
+      this.publicationError.set(errorMessage(error));
+    }
   }
 
   /** Makes the selected version the one that a published title shows. Null when that failed. */
-  async activate(): Promise<StudioGame | null> {
+  async activate(reviewed: StudioGame): Promise<StudioGame | null> {
     const releaseId = this.selectedId();
     if (!releaseId || !this.canWrite() || !this.canPublish() || this.busy()) return null;
+    const { stateToken } = reviewed;
+    if (!stateToken || releaseId !== this.target()?.id) return this.conflict();
     this.busy.set(true);
-    this.actionError.set('');
+    this.publicationError.set('');
     try {
       await firstValueFrom(
-        this.http.put(`${this.base()}/active-release`, { releaseId }, inlineErrors())
+        this.http.put(`${this.base()}/active-release`, { releaseId, stateToken }, inlineErrors())
       );
       const game = await this.refreshGame()();
-      if (game) await this.load(releaseId);
+      if (!game) return this.conflict();
+      await this.load();
+      // Activation copies the reviewed listing live. Never publish a different editor's changes.
+      if (
+        this.error() ||
+        this.loading() ||
+        this.target()?.id !== releaseId ||
+        game.activeReleaseId !== releaseId ||
+        game.liveMetadataRevision !== reviewed.metadataRevision ||
+        !sameListing(reviewed, game)
+      )
+        return this.conflict();
       return game;
     } catch (error) {
-      this.actionError.set(errorMessage(error));
+      await this.publicationFailed(error);
       return null;
     } finally {
       this.busy.set(false);
