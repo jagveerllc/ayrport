@@ -73,7 +73,13 @@
       </div>
     }
     @if (!playing()) {
-      <app-game-assist [base]="base" [draft]="draft" [project]="data" (changed)="change($event)" />
+      <app-game-assist
+        [detail]="lowDetail() ? 'low' : 'high'"
+        [base]="base"
+        [draft]="draft"
+        [project]="data"
+        (changed)="change($event)"
+      />
     }
     <section id="playtest" class="mt-6 scroll-mt-24">
       @if (playing(); as session) {

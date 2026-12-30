@@ -89,3 +89,40 @@ test('a phone creator can preview a starter before spending a slot, edit it and 
   expect(sent).toBe(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
+
+test('a phone creator can adjust a downhill checkpoint by keyboard and reopen the shared course', async ({ page, context }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signedIn(context);
+  const base = '/api/workspaces/team/games/g-1';
+  const instance = config();
+  const responses: Record<string, unknown> = {
+    '/api/config': { ...instance, settings: { ...instance.settings, projectsEnabled: true } },
+    '/api/workspaces': [{ id: 'team', name: 'Arcade', slug: 'arcade', role: 'Owner', kind: 'Team', canPublish: true }],
+    [base]: { id: 'g-1', workspaceId: 'team', kind: 'game', title: 'Sunset', activeReleaseId: null },
+    [base + '/draft/suggestions']: { enabled: false },
+  };
+  let draft: unknown = null;
+  await context.route('**/api/**', route => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    if (path === base + '/draft') {
+      if (request.method() === 'PUT') {
+        expect(request.postDataJSON().content.kit).toBe('ember-v1');
+        draft = { ...request.postDataJSON(), revision: 'saved', releaseId: null };
+      }
+      return route.fulfill({ json: draft, headers: { 'X-Ayrport-Release-Revision': '0' } });
+    }
+    expect(request.method()).toBe('GET');
+    return route.fulfill({ json: responses[path] ?? [] });
+  });
+  await page.goto('/w/arcade/games/g-1/design?kit=ember-v1');
+  const checkpoint = page.getByRole('button', { name: /flag-1/ });
+  await expect(checkpoint).toHaveAccessibleName(/110 m/);
+  const saved = page.waitForResponse(r => r.url().endsWith('/draft') && r.request().method() === 'PUT');
+  await checkpoint.press('Shift+ArrowDown');
+  await expect(checkpoint).toBeFocused();
+  await saved;
+  await page.reload();
+  await expect(checkpoint).toHaveAccessibleName(/115 m/);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
