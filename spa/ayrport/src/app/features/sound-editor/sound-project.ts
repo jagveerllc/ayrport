@@ -63,6 +63,7 @@ export interface Original {
   id: string;
   name: string;
   credit: string;
+  provenance: string;
   bytes: Uint8Array<ArrayBuffer>;
   audio: AudioBuffer;
 }
@@ -128,7 +129,10 @@ export function select(
     .slice(firstBar - 1, lastBar)
     .forEach((b, index) => {
       const bar = firstBar + index;
-      if (b.locked) lockedBars.push(bar);
+      if (b.locked) {
+        lockedBars.push(bar);
+        return;
+      }
       for (const n of b.notes) {
         if (n.instrument === instrument) {
           const { step, length, pitch, velocity } = n;
@@ -272,9 +276,10 @@ export function proposed(
   check(
     voices.includes(instrument) &&
       integer(selection.firstBar, 1, selection.lastBar) &&
-      integer(selection.lastBar, 1, bars(doc).length)
+      integer(selection.lastBar, 1, bars(doc).length) &&
+      selection.lastBar - selection.firstBar < 8
   );
-  check(Array.isArray(notes) && integer(notes.length, 1, 256) && label(credit, 500));
+  check(Array.isArray(notes) && integer(notes.length, 1, 24) && label(credit, 500));
   const sections = structuredClone(doc.sections);
   const timeline = bars({ ...doc, sections });
   for (const n of notes) {

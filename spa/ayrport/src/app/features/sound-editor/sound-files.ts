@@ -39,12 +39,24 @@ export async function decodeAudio(file: File) {
   return decode(new Uint8Array(await file.arrayBuffer()));
 }
 
-export async function readOriginal(file: File, credit: string): Promise<Original> {
+export async function readOriginal(
+  file: File,
+  credit: string,
+  provenance: string
+): Promise<Original> {
   check(file.size <= maxBytes, 'Choose a recording up to 96 MiB.');
+  check(label(provenance, 2048), 'Keep private source details within 2,048 characters.');
   check(label(credit, 500), 'Keep each credit within 500 characters.');
   const bytes = new Uint8Array(await file.arrayBuffer());
   const audio = await decode(bytes);
-  return { id: crypto.randomUUID(), name: file.name.slice(0, 100), credit, bytes, audio };
+  return {
+    id: crypto.randomUUID(),
+    name: file.name.slice(0, 100),
+    credit,
+    provenance,
+    bytes,
+    audio,
+  };
 }
 
 function base64(bytes: Uint8Array) {
@@ -64,10 +76,11 @@ export function projectFile(doc: SoundProject) {
     originals.reduce((sum, o) => sum + 4 * Math.ceil(o.bytes.length / 3), 0) <= maxProjectBytes,
     sizeIssue
   );
-  const sources = originals.map(({ id, name, credit, bytes, audio }) => ({
+  const sources = originals.map(({ id, name, credit, provenance, bytes, audio }) => ({
     id,
     name,
     credit,
+    provenance,
     length: audio.length,
     bytes: base64(bytes),
   }));
@@ -80,7 +93,14 @@ export function projectFile(doc: SoundProject) {
 
 interface Portable {
   score: Score;
-  sources: { id: string; name: string; credit: string; length: number; bytes: string }[];
+  sources: {
+    id: string;
+    name: string;
+    credit: string;
+    provenance: string;
+    length: number;
+    bytes: string;
+  }[];
 }
 
 export async function readProject(file: File): Promise<SoundProject> {
@@ -97,8 +117,14 @@ export async function readProject(file: File): Promise<SoundProject> {
   const ids = new Set<string>();
   let total = 0;
   for (const s of sources) {
-    fields(s, 'id name credit length bytes');
-    check(validId(s.id) && !ids.has(s.id) && label(s.name, 100) && label(s.credit, 500));
+    fields(s, 'id name credit provenance length bytes');
+    check(
+      validId(s.id) &&
+        !ids.has(s.id) &&
+        label(s.name, 100) &&
+        label(s.credit, 500) &&
+        label(s.provenance, 2048)
+    );
     ids.add(s.id);
     check(Number.isInteger(s.length) && s.length > 0);
     total += s.length;
@@ -111,7 +137,7 @@ export async function readProject(file: File): Promise<SoundProject> {
   }
   validate(score, sources);
   const originals: Original[] = [];
-  for (const { id, name, credit, bytes: encoded, length } of sources) {
+  for (const { id, name, credit, provenance, bytes: encoded, length } of sources) {
     const raw = atob(encoded);
     const bytes = new Uint8Array(raw.length);
     for (let i = 0; i < bytes.length; i++) bytes[i] = raw.charCodeAt(i);
@@ -120,7 +146,7 @@ export async function readProject(file: File): Promise<SoundProject> {
       audio.length === length,
       'The recording duration changed. Try reopening with the original browser.'
     );
-    originals.push({ id, name, credit, bytes, audio });
+    originals.push({ id, name, credit, provenance, bytes, audio });
   }
   const doc = { ...score, originals };
   validateProject(doc);
