@@ -34,7 +34,7 @@ internal sealed record Capability(bool Enabled, string? Provider, string? Disclo
 }
 
 internal sealed class SuggestionEndpoints(DraftAccess access, IDraftStore drafts, FoundingCatalogOptions founding,
-    SuggestionOptions options, IOptions<AiOptions> settings, IAiClient model, ProviderAdmission budget,
+    SuggestionOptions options, StudioMediaOptions media, IOptions<AiOptions> settings, IAiClient model, ProviderAdmission budget,
     AyrportDbContext db, ILogger<SuggestionEndpoints> logger)
 {
     public static void Register(IServiceCollection services, IConfiguration config)
@@ -71,7 +71,8 @@ internal sealed class SuggestionEndpoints(DraftAccess access, IDraftStore drafts
             !options.Person.Allows(SuggestionTask.Maximum) || game.IsHidden || game.Rating.Suitability != "general" ||
             !founding.Allows(actor, workspace) || !WebSettings.Read(http.RequestServices).Catalog.Publishable.Contains(game.Kind) ||
             await db.Set<Profile>().AnyAsync(p => p.Id == workspace && p.Hidden, ct)) return Capability.Off;
-        var allowed = SuggestionTask.Allowed(game.Kind).Intersect(options.Actions).ToArray();
+        var allowed = SuggestionTask.Allowed(game.Kind).Intersect(options.Actions)
+            .Where(action => action != "layout" || media.Enabled).ToArray();
         // An older tab (or replica) must never silently approve a different recipient.
         var notice = Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
         {

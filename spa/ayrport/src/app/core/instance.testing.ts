@@ -12,6 +12,7 @@ export type TestInstance = Omit<TestSettings, 'settings'> & {
   storyExcerpts?: boolean;
   gameLibraries?: string[];
   projectsEnabled?: boolean;
+  studioMediaEnabled?: boolean;
 };
 
 const values = (...names: string[]) =>
@@ -41,6 +42,7 @@ export function provideTestInstance(options: TestInstance = {}): Provider {
     catalog,
     labels = {},
     storyExcerpts = false,
+    studioMediaEnabled = false,
     projectsEnabled = false,
     gameLibraries = [],
     ...config
@@ -56,6 +58,7 @@ export function provideTestInstance(options: TestInstance = {}): Provider {
     },
     storyExcerpts,
     projectsEnabled,
+    studioMediaEnabled,
     gameLibraries,
   };
   return {

@@ -171,6 +171,21 @@ config:
   operator:
     subjects: []
 
+  # Private artwork and sound library. Generation is an independent API-only opt-in.
+  studioMedia:
+    enabled: false
+    jobs:
+      enabled: false
+      endpoint: ""
+      model: ""
+      disclosure: ""
+      workspaces: []
+      existingSecret: ""
+      maxCostMicros: 0
+      installation: { requests: 0, costMicros: 0, concurrent: 0 }
+      workspace: { requests: 0, costMicros: 0, concurrent: 0 }
+      person: { requests: 0, costMicros: 0, concurrent: 0 }
+
   # Native game designer and disposable testing on practice.<gameContent.rootDomain>.
   projects:
     enabled: false

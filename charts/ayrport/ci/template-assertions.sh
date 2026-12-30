@@ -32,6 +32,13 @@ expect_lacks "the processor does not run Support" "$(doc Deployment t-ayrport-pr
 expect_refused "no colon override" "set it in config.administration" --set 'config.extraAppSettings.Administration:Enabled=true'
 
 echo "# Game projects"
+expect_lacks "manual media defaults off" "$published" StudioMedia__
+manual=$(render "${publishing[@]}" --set config.studioMedia.enabled=true)
+expect_has "the API enables the private library" "$(doc Deployment t-ayrport-backend <<<"$manual")" 'name: StudioMedia__Enabled'
+expect_lacks "manual editing needs no gateway" "$manual" StudioMedia__Jobs
+expect_lacks "no editor secrets on the worker" "$(doc Deployment t-ayrport-processing-worker <<<"$manual")" StudioMedia__
+expect_refused "gateway requires configured budgets" "config.studioMedia.jobs" --set config.studioMedia.jobs.enabled=true
+expect_refused "gateway key cannot be in app settings" "config.studioMedia" --set 'config.extraAppSettings.StudioMedia:Jobs:ApiKey=invalid'
 expect_lacks "game projects default off" "$published" Projects__Enabled
 selection=$(render "${publishing[@]}" --set config.projects.enabled=true)
 expect_has "the API enables Studio" "$(doc Deployment t-ayrport-backend <<<"$selection")" 'name: Projects__Enabled'

@@ -292,6 +292,10 @@ public sealed class WorkspaceErasurePostgresTests
         ["WorkDrafts"] = "0",
         // The cleanup deletes the file, and then this row.
         ["WorkDraftFiles"] = "expired=True",
+        ["ProjectSources"] = "0",
+        ["ProjectSourceFiles"] = "0",
+        ["MediaJobs"] = "0",
+        ["MediaCharges"] = "0",
         ["WorkspaceAssets"] = "0",
         ["WorkspaceBlobs"] = "1",
         ["GameUploads"] = "Failed:game-retired, Failed:game-retired, Failed:invalid-zip, Ready:",
@@ -355,6 +359,11 @@ public sealed class WorkspaceErasurePostgresTests
         ["Bookmarks"] = (db, _, game) => Count(db.Set<BookmarkRecord>().Where(b => b.GameId == game)),
         ["Exhibitions"] = (db, _, game) => Count(db.Set<ExhibitionRecord>().Where(e => e.CoverId == game)),
         ["PendingWorks"] = (db, _, game) => Count(db.PendingWorks.Where(w => w.GameId == game)),
+        ["ProjectSources"] = (db, _, game) => Count(db.ProjectSources.Where(s => s.GameId == game)),
+        ["ProjectSourceFiles"] = (db, _, game) => Count(db.ProjectSourceFiles.Where(link =>
+            db.WorkDraftFiles.Any(f => f.Id == link.FileId && f.GameId == game))),
+        ["MediaJobs"] = (db, workspace, _) => Count(db.Set<MediaJob>().Where(j => j.WorkspaceId == workspace)),
+        ["MediaCharges"] = (db, workspace, _) => Count(db.Set<MediaCharge>().Where(c => c.Workspace == MediaCharge.Hash(workspace))),
         ["WorkspaceAssets"] = (db, workspace, _) => Count(db.WorkspaceAssets.Where(a => a.WorkspaceId == workspace)),
         ["WorkspaceBlobs"] = (db, workspace, _) => Count(db.WorkspaceBlobs.Where(b => b.WorkspaceId == workspace)),
         ["WorkDrafts"] = (db, _, game) => Count(db.WorkDrafts.Where(d => d.GameId == game)),
@@ -579,9 +588,26 @@ public sealed class WorkspaceErasurePostgresTests
                 Id = Guid.NewGuid(), WorkspaceId = workspaceId, Sha256 = new string('b', 64), Bytes = 2, Stored = true
             }
         });
+        var source = Guid.NewGuid();
+        var attachment = Guid.NewGuid();
+        db.ProjectSources.Add(new ProjectSourceRecord
+        {
+            Id = source, GameId = game, Revision = Guid.NewGuid(), Compiler = "ember-v1/free",
+            Content = "{}", Bytes = 2, InputSha256 = new string('a', 64)
+        });
+        db.ProjectSourceFiles.Add(new ProjectSourceFileRecord { SourceId = source, FileId = attachment });
+        db.Set<MediaJob>().Add(new MediaJob
+        {
+            Id = Guid.NewGuid(), GameId = game, WorkspaceId = workspaceId, Subject = Owner,
+            Operation = "image", Model = "test", Notice = "test", Prompt = words, CreatedAt = Start, ExpiresAt = Start.AddDays(1)
+        });
+        db.Set<MediaCharge>().Add(new MediaCharge
+        {
+            Id = Guid.NewGuid(), Workspace = MediaCharge.Hash(workspaceId), Request = MediaCharge.Hash(words), CreatedAt = Start
+        });
         db.WorkDraftFiles.Add(new WorkDraftFileRecord
         {
-            Id = Guid.NewGuid(), GameId = game, Sha256 = new string('d', 64), Bytes = 1, Stored = true
+            Id = attachment, GameId = game, Sha256 = new string('d', 64), Bytes = 1, Stored = true
         });
         foreach (var status in new[] { "Uploading", "Pending", "Processing", "Ready" })
             db.AudioAssets.Add(new AudioAsset

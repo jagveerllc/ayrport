@@ -13,7 +13,8 @@ namespace Ayrport.Api.Startup;
 /// <param name="StoryExcerpts">Whether a story's page shows how it starts.</param>
 /// <param name="GameLibraries">Addresses of public files that most games start with, such as their engine.</param>
 /// <param name="ProjectsEnabled">Whether editors may work with private game projects.</param>
-public sealed record WebSettings(CatalogKinds Catalog, bool StoryExcerpts, IReadOnlyList<string> GameLibraries, bool ProjectsEnabled)
+/// <param name="StudioMediaEnabled">Whether the workspace has private media tools.</param>
+public sealed record WebSettings(CatalogKinds Catalog, bool StoryExcerpts, IReadOnlyList<string> GameLibraries, bool ProjectsEnabled, bool StudioMediaEnabled)
 {
     /// <summary>The features as the web app shows them. Assistants work with games, so without games nobody is asked to connect one.</summary>
     public static InstanceConfiguration Shown(InstanceConfiguration instance, CatalogOptions catalog) =>
@@ -39,7 +40,8 @@ public sealed record WebSettings(CatalogKinds Catalog, bool StoryExcerpts, IRead
                 catalog.EnabledKinds.ToDictionary(kind => kind, catalog.Labels.Of)),
             readable.Contains("story") && stories.Excerpts,
             readable.Contains("game") ? services.GetRequiredService<GameDeliverySettings>().LibrariesAhead : [],
-            services.GetRequiredService<ProjectOptions>().Enabled);
+            services.GetRequiredService<ProjectOptions>().Enabled,
+            services.GetRequiredService<StudioMediaOptions>().Enabled);
 
         string[] Kinds(Func<string, bool> can) => [.. catalog.EnabledKinds.Where(can)];
     }

@@ -14,6 +14,17 @@
 {{- if and $c.administration.enabled (not $c.administration.existingSecret) }}
 {{- fail "config.administration.existingSecret must name a Secret with administration-signing-key" }}
 {{- end }}
+{{- $jobs := $c.studioMedia.jobs }}
+{{- if $jobs.enabled }}
+{{- if or (not $c.studioMedia.enabled) (not (hasPrefix "https://" $jobs.endpoint)) (not $jobs.existingSecret) (not $jobs.model) (not $jobs.disclosure) (not $jobs.workspaces) (lt (int $jobs.maxCostMicros) 1) }}
+{{- fail "config.studioMedia.jobs needs enabled studioMedia, an HTTPS endpoint, model, disclosure, workspaces, existingSecret and maxCostMicros" }}
+{{- end }}
+{{- range $limit := list $jobs.installation $jobs.workspace $jobs.person }}
+{{- if or (lt (int $limit.requests) 1) (lt (int $limit.costMicros) (int $jobs.maxCostMicros)) (lt (int $limit.concurrent) 1) }}
+{{- fail "config.studioMedia.jobs requires a positive request, concurrency and spending allowance in every scope" }}
+{{- end }}
+{{- end }}
+{{- end }}
 {{- $s := $c.suggestions }}
 {{- range $key, $_ := $s.ai }}
 {{- if not (has $key (list "provider" "model" "baseUrl" "location" "projectId" "thinkingLevel")) }}
@@ -40,8 +51,8 @@
 {{- range $component, $values := $v }}
 {{- if kindIs "map" $values }}
 {{- range $values.extraEnv }}
-{{- if regexMatch "^(ai|suggestions|projects)($|:|__)" (lower .name) }}
-{{- fail (printf "%s.extraEnv.%s: set it in config.suggestions or config.projects instead" $component .name) }}
+{{- if regexMatch "^(ai|suggestions|projects|studiomedia)($|:|__)" (lower .name) }}
+{{- fail (printf "%s.extraEnv.%s: set it in config.suggestions, config.projects or config.studioMedia instead" $component .name) }}
 {{- else if hasPrefix "foundingcatalog" (lower .name) }}
 {{- fail (printf "%s.extraEnv.%s: set it in config.foundingCatalog instead" $component .name) }}
 {{- else if regexMatch "^administration($|:|__)" (lower .name) }}
@@ -52,8 +63,8 @@
 {{- end }}
 {{- /* .NET merges lists from two places by index, so each has one. */}}
 {{- range $key, $_ := $c.extraAppSettings }}
-{{- if regexMatch "^(ai|suggestions|projects)($|:|__)" (lower $key) }}
-{{- fail (printf "config.extraAppSettings.%s: set it in config.suggestions or config.projects instead" $key) }}
+{{- if regexMatch "^(ai|suggestions|projects|studiomedia)($|:|__)" (lower $key) }}
+{{- fail (printf "config.extraAppSettings.%s: set it in config.suggestions, config.projects or config.studioMedia instead" $key) }}
 {{- else if hasPrefix "catalog" (lower $key) }}
 {{- fail (printf "config.extraAppSettings.%s: set it in config.catalog instead" $key) }}
 {{- else if hasPrefix "foundingcatalog" (lower $key) }}

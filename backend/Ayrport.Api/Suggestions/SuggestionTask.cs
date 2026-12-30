@@ -12,7 +12,7 @@ namespace Ayrport.Api.Suggestions;
 internal sealed record SuggestionRequest(Guid RequestId, string Kind, string Action, string Brief,
     [property: JsonRequired] Guid? Revision, [property: JsonRequired] Guid? ReleaseId, string ReleaseRevision,
     string? SceneId = null, int? Start = null, int? End = null, string? Notice = null,
-    string? LevelId = null, GameSetting[]? Settings = null);
+    string? LevelId = null, GameSetting[]? Settings = null, LayoutBox[]? Boxes = null);
 
 /// <summary>Shared admission ceiling and safety boundary. Tasks supply a closed output schema and validator.</summary>
 internal abstract record SuggestionTask(SuggestionRequest Input, AiRequest Question)
@@ -23,11 +23,20 @@ internal abstract record SuggestionTask(SuggestionRequest Input, AiRequest Quest
 
     public abstract object? Validate(JsonElement answer);
 
-    public static string[] Allowed(string kind) =>
-        kind == PublicationKinds.Game ? ["starter", "tune"] : WritingTask.Actions(kind);
+    public static string[] Allowed(string kind) => kind switch
+    {
+        PublicationKinds.Game => ["starter", "tune", "layout"],
+        PublicationKinds.Image or PublicationKinds.Track => ["layout"],
+        PublicationKinds.Story => [.. WritingTask.Actions(kind), "layout"],
+        _ => WritingTask.Actions(kind)
+    };
 
-    public static SuggestionTask? Create(SuggestionRequest request, JsonElement content) =>
-        request.Kind == PublicationKinds.Game ? GameTask.Prepare(request, content) : WritingTask.Prepare(request, content);
+    public static SuggestionTask? Create(SuggestionRequest request, JsonElement content)
+    {
+        if (request.Action == "layout") return LayoutTask.Prepare(request);
+        if (request.Boxes != null) return null;
+        return request.Kind == PublicationKinds.Game ? GameTask.Prepare(request, content) : WritingTask.Prepare(request, content);
+    }
 
     protected static bool Valid(SuggestionRequest request) =>
         request.RequestId != Guid.Empty && Allowed(request.Kind).Contains(request.Action) &&

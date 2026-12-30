@@ -122,6 +122,7 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped<DraftAccess>();
         services.AddSingleton(sp => new ProjectOptions(configuration.GetValue<bool>("Projects:Enabled") &&
             sp.GetRequiredService<CatalogOptions>().Enabled(PublicationKinds.Game)));
+        services.AddSingleton(new StudioMediaOptions(configuration.GetValue<bool>("StudioMedia:Enabled")));
         services.AddScoped<IProjectSources, ProjectSources>();
         services.AddScoped<WorkFiles>();
         services.AddScoped<WorkReader>();

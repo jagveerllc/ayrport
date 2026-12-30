@@ -395,6 +395,40 @@
             "automationIds": { "$ref": "#/properties/config/properties/operator/properties/subjects" }
           }
         },
+        "studioMedia": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "jobs": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": { "type": "boolean" },
+                "endpoint": { "type": "string" },
+                "model": { "type": "string" },
+                "disclosure": { "type": "string" },
+                "existingSecret": { "type": "string" },
+                "workspaces": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
+                "maxCostMicros": { "type": "integer", "minimum": 0 },
+                "installation": { "$ref": "#/properties/config/properties/studioMedia/definitions/budget" },
+                "workspace": { "$ref": "#/properties/config/properties/studioMedia/definitions/budget" },
+                "person": { "$ref": "#/properties/config/properties/studioMedia/definitions/budget" }
+              }
+            }
+          },
+          "definitions": {
+            "budget": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "requests": { "type": "integer", "minimum": 0 },
+                "costMicros": { "type": "integer", "minimum": 0 },
+                "concurrent": { "type": "integer", "minimum": 0 }
+              }
+            }
+          }
+        },
         "projects": {
           "type": "object",
           "additionalProperties": false,
@@ -433,7 +467,8 @@
                   "outline",
                   "scene",
                   "starter",
-                  "tune"
+                  "tune",
+                  "layout"
                 ]
               }
             },

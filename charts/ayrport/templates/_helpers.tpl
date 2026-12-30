@@ -10,6 +10,16 @@
 {{- $root := .root }}
 {{- $v := $root.Values }}
 {{- $worker := eq .role "worker" }}
+{{- if and (not $worker) $v.config.studioMedia.enabled }}
+- name: StudioMedia__Enabled
+  value: "true"
+{{- $jobs := $v.config.studioMedia.jobs }}
+{{- if $jobs.enabled }}
+{{- include "ayrport.setting" (dict "name" "StudioMedia__Jobs" "value" (omit $jobs "existingSecret")) }}
+- name: StudioMedia__Jobs__ApiKey
+  {{- include "ayrport.secretKeyRef" (dict "name" $jobs.existingSecret "key" "media-api-key" "optional" false) | nindent 2 }}
+{{- end }}
+{{- end }}
 {{- if and (not $worker) $v.config.projects.enabled }}
 - name: Projects__Enabled
   value: "true"

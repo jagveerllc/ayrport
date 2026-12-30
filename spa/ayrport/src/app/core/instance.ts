@@ -22,6 +22,7 @@ export interface Settings {
   gameLibraries: readonly string[];
   /** The operator accepts editable game projects alongside uploaded builds. */
   projectsEnabled?: boolean;
+  studioMediaEnabled?: boolean;
 }
 
 export const APP_CONFIG = platformConfigToken<Settings>();
@@ -39,6 +40,7 @@ export class Instance {
   /** The kinds that a new title or a new version can have. */
   readonly publishable = this.catalog.publishable;
   readonly storyExcerpts = this.config.settings.storyExcerpts;
+  readonly studioMediaEnabled = this.config.settings.studioMediaEnabled === true;
   readonly projectsEnabled = this.config.settings.projectsEnabled === true;
   readonly gameLibraries = this.config.settings.gameLibraries;
   private readonly sorted = new Map<PublicationKind, Labels>();
