@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using Ayrport.Api.Auth;
 using Ayrport.Api.Startup;
+using Ayrport.Api.Suggestions;
 using Ayrport.Application.Publishing;
 using Ayrport.Application.Works;
 using Jagveer.Platform.Runtime.SignIn;
@@ -22,6 +23,7 @@ public static class DraftEndpoints
     public static void Map(WebApplication app)
     {
         var draft = app.MapGroup("/api/workspaces/{workspaceId}/games/{gameId:guid}/draft").RequireAuthorization();
+        SuggestionEndpoints.Map(draft);
         draft.MapGet("", async (string workspaceId, Guid gameId, HttpContext http, IMediator mediator, CancellationToken ct) =>
         {
             var result = await mediator.Send(new GetDraftQuery(http.User.Subject(), workspaceId, gameId), ct);

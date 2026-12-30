@@ -21,6 +21,7 @@ public sealed class PlayerDataEraser(AyrportDbContext db) : IPlayerDataEraser
         try
         {
             var deleted = await ErasePlayerAsync(scope, await AddressesAsync(scope, ct), ct);
+            await ProviderAdmission.ForgetPersonAsync(db, scope.Subject, ct);
             await transaction.CommitAsync(ct);
             return deleted;
         }

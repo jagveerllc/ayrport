@@ -82,6 +82,7 @@ public static class GameTakedown
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var games = await db.Games.Where(g => g.WorkspaceId == workspaceId).Select(g => g.Id).ToArrayAsync(ct);
         await EraseAsync(db, games, now, ct);
+        await ProviderAdmission.ForgetWorkspaceAsync(db, workspaceId, ct);
         await db.Downloads.Where(u => u.WorkspaceId == workspaceId).ExecuteDeleteAsync(ct);
         await db.WorkspaceRetention.Where(w => w.WorkspaceId == workspaceId).ExecuteDeleteAsync(ct);
         await transaction.CommitAsync(ct);
