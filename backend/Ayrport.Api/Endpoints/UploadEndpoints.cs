@@ -84,7 +84,8 @@ public static class UploadEndpoints
     {
         if (!ReadSchema(http, out var schema)) return ApiProblems.Invalid("Unsupported release schema.");
         ProjectRevision? project = null;
-        if (http.Request.Headers.ContainsKey("Ayrport-Project-Mode") ||
+        var hasBuild = http.Request.Headers.TryGetValue("If-Ayrport-Build", out var build);
+        if (hasBuild || http.Request.Headers.ContainsKey("Ayrport-Project-Mode") ||
             http.Request.Headers.ContainsKey("If-Ayrport-Release-Revision") ||
             http.Request.Headers.ContainsKey("If-Ayrport-Draft-Revision"))
         {
@@ -94,7 +95,14 @@ public static class UploadEndpoints
                 return ApiProblems.Invalid("Send the current draft and release revisions together.");
             var mode = http.Request.Headers.TryGetValue("Ayrport-Project-Mode", out var values) ? values.ToString() : "full";
             if (mode is not ("full" or "free" or "standalone")) return ApiProblems.Invalid("Choose a project build mode.");
-            project = new ProjectRevision(draft, releases.Value, mode);
+            Guid? tested = null;
+            if (hasBuild)
+            {
+                if (schema != 3 || !Guid.TryParseExact(build, "D", out var id))
+                    return ApiProblems.Invalid("Send the build you tested.");
+                tested = id;
+            }
+            project = new ProjectRevision(draft, releases.Value, mode, tested);
         }
         var result = await mediator.Send(new UploadPackageCommand(http.User.Subject(), workspaceId, gameId,
             http.Request.ContentLength, http.Request.ContentType, http.Request.Body,

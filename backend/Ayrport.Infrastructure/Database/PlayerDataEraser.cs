@@ -81,6 +81,7 @@ public sealed class PlayerDataEraser(AyrportDbContext db) : IPlayerDataEraser
         await db.GameletCompletions.Where(c => c.Subject == subject).ExecuteDeleteAsync(ct);
         await db.SeenCards.Where(c => c.Subject == subject).ExecuteDeleteAsync(ct);
         await db.GameletLaunches.Where(l => l.Subject == subject).ExecuteDeleteAsync(ct);
+        await db.ArtifactTests.Where(t => t.Subject == subject).ExecuteDeleteAsync(ct);
         var launches = await db.GameLaunches.Where(l => l.Subject == subject).ExecuteDeleteAsync(ct);
         await db.GameSocketTickets.Where(t => t.Subject == subject).ExecuteDeleteAsync(ct);
         // What they asked an assistant to add, while files are missing or being checked.

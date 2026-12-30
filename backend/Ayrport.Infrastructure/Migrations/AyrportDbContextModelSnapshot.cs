@@ -24,6 +24,51 @@ namespace Ayrport.Infrastructure.Migrations
             NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "pg_trgm");
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Ayrport.Infrastructure.Database.ArtifactTestRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("GameId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("ReleaseRevision")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("Revision")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("SessionHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("TicketHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("WorkspaceId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExpiresAt");
+
+                    b.HasIndex("GameId");
+
+                    b.ToTable("ArtifactTests", (string)null);
+                });
+
             modelBuilder.Entity("Ayrport.Infrastructure.Database.AudioAsset", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2905,6 +2950,15 @@ namespace Ayrport.Infrastructure.Migrations
                     b.HasIndex("TargetId", "Kind");
 
                     b.ToTable("ProfileRelations", (string)null);
+                });
+
+            modelBuilder.Entity("Ayrport.Infrastructure.Database.ArtifactTestRecord", b =>
+                {
+                    b.HasOne("Ayrport.Infrastructure.Database.GameRecord", null)
+                        .WithMany()
+                        .HasForeignKey("GameId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Ayrport.Infrastructure.Database.AudioAsset", b =>

@@ -23,6 +23,7 @@ public sealed class AyrportDbContext(DbContextOptions<AyrportDbContext> options)
     public DbSet<GameSaveRecord> GameSaves => Set<GameSaveRecord>();
     public DbSet<GameSaveMutationRecord> GameSaveMutations => Set<GameSaveMutationRecord>();
     public DbSet<DownloadUsage> Downloads => Set<DownloadUsage>();
+    public DbSet<ArtifactTestRecord> ArtifactTests => Set<ArtifactTestRecord>();
     public DbSet<GameLaunchRecord> GameLaunches => Set<GameLaunchRecord>();
     public DbSet<DeletedAccount> DeletedAccounts => Set<DeletedAccount>();
     public DbSet<RetentionPolicyRecord> RetentionPolicies => Set<RetentionPolicyRecord>();

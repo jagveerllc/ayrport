@@ -133,6 +133,7 @@ public static class GameTakedown
         await slots.Where(t => t.RetiredAt == null).ExecuteUpdateAsync(set => set
             .SetProperty(t => t.ActiveRevisionId, (Guid?)null).SetProperty(t => t.RetiredAt, now), ct);
         await revisions.ExecuteDeleteAsync(ct);
+        await db.ArtifactTests.Where(t => games.Contains(t.GameId)).ExecuteDeleteAsync(ct);
         await db.GameLaunches.Where(l => games.Contains(l.GameId)).ExecuteDeleteAsync(ct);
         await db.GameSocketTickets.Where(t => games.Contains(t.GameId)).ExecuteDeleteAsync(ct);
         await db.GameRooms.Where(r => games.Contains(r.GameId)).ExecuteDeleteAsync(ct);

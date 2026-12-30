@@ -1,0 +1,67 @@
+using System.Text.Json;
+using Ayrport.Api.Delivery;
+using Ayrport.Application.Works;
+using Microsoft.AspNetCore.Http;
+
+namespace Ayrport.Tests.Api;
+
+public sealed class ArtifactTestFilesTests
+{
+    [Theory]
+    [InlineData("GET", "index.html", true)]
+    [InlineData("HEAD", "media/title.webm", true)]
+    [InlineData("POST", "index.html", false)]
+    [InlineData("GET", "api/settings", false)]
+    [InlineData("GET", "MCP/tools", false)]
+    [InlineData("HEAD", "__session", false)]
+    [InlineData("GET", "__launch", false)]
+    [InlineData("HEAD", "release-inventory.json", false)]
+    public void A_test_origin_has_only_ordinary_file_reads(string method, string path, bool allowed)
+    {
+        var request = new DefaultHttpContext().Request;
+        request.Method = method;
+        Assert.Equal(allowed, ArtifactTestFiles.MayRead(request, path));
+        request.Headers["Sec-Fetch-Dest"] = "serviceworker";
+        Assert.False(ArtifactTestFiles.MayRead(request, path));
+        request.Headers.Remove("Sec-Fetch-Dest");
+        request.Headers["Service-Worker"] = "script";
+        Assert.False(ArtifactTestFiles.MayRead(request, path));
+    }
+
+    [Fact]
+    public void Head_reports_the_object_metadata_without_sending_a_body()
+    {
+        var context = new DefaultHttpContext();
+        context.Request.Method = "HEAD";
+        context.Request.Headers.Range = "bytes=1-5";
+        using var body = new MemoryStream();
+        context.Response.Body = body;
+        Assert.True(ArtifactTestFiles.Head(context, "video/webm", 512));
+        Assert.Equal(200, context.Response.StatusCode);
+        Assert.Equal(512L, context.Response.ContentLength);
+        Assert.Equal("video/webm", context.Response.ContentType);
+        Assert.Equal("bytes", context.Response.Headers.AcceptRanges.ToString());
+        Assert.Equal(0L, body.Length);
+    }
+
+    [Fact]
+    public void The_test_ends_if_the_draft_release_or_asset_set_changes()
+    {
+        var revision = Guid.NewGuid();
+        var content = JsonSerializer.SerializeToElement(new
+        {
+            kit = "artifact-v1",
+            recipe = "static-v1",
+            files = new[] { new { path = "index.html", text = "<h1>Testing</h1>" } }
+        });
+        var draft = new WorkDraft(content, null, revision, DateTimeOffset.UtcNow, "4", []);
+        bool Current(WorkDraft? edited, long counter = 4) =>
+            ArtifactTestFiles.Current(new DraftSnapshot(edited, counter), revision, 4);
+        Assert.True(Current(draft));
+        Assert.False(Current(null));
+        Assert.False(Current(draft, 5));
+        Assert.False(Current(draft with { Revision = Guid.NewGuid() }));
+        Assert.False(Current(draft with { ReleaseRevision = "3" }));
+        Assert.False(Current(draft with { Files = [new string('a', 64)] }));
+    }
+}

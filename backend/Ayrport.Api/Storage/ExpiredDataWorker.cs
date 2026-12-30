@@ -20,6 +20,7 @@ public sealed class ExpiredDataWorker(IServiceScopeFactory scopes, TimeProvider 
 
     private static readonly (string Name, Step Run)[] Steps =
     [
+        ("artifact tests", (db, now, ct) => db.ArtifactTests.Where(t => t.ExpiresAt <= now).ExecuteDeleteAsync(ct)),
         ("game launches", (db, now, ct) => db.GameLaunches.Where(l =>
             l.SessionExpiresAt != null && l.SessionExpiresAt < now ||
             l.SessionExpiresAt == null && l.TicketExpiresAt < now).ExecuteDeleteAsync(ct)),

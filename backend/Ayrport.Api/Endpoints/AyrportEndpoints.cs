@@ -18,6 +18,7 @@ public static class AyrportEndpoints
         app.MapNoticeEndpoints();
         NativeEndpoints.Map(app);
         DraftEndpoints.Map(app);
+        Ayrport.Api.Delivery.ArtifactTests.Map(app);
         WorkspaceAssetEndpoints.Map(app);
         AudioEndpoints.Map(app);
         app.MapGameletEndpoints();

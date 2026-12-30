@@ -68,8 +68,9 @@ public sealed class ReleaseCommitter(AyrportDbContext db, IWorkspaceEntitlements
             ?? throw new InvalidDataException("The upload's game is unavailable.");
         if (profile is not null && (game.HiddenAt is not null || game.Kind != PublicationKinds.Game))
             throw new InvalidDataException("This title cannot receive a multimedia release.");
-        if (profile is not null && await db.ProjectSources.AsNoTracking()
-                .SingleOrDefaultAsync(s => s.Id == upload.Id, ct) is { } pinned &&
+        var pinned = profile is null ? null : await db.ProjectSources.AsNoTracking()
+            .SingleOrDefaultAsync(s => s.Id == upload.Id, ct);
+        if (pinned is not null &&
             (pinned.GameId != game.Id || pinned.OutputSha256 != package.ArchiveSha256 ||
              !ArtifactOutput.Matches(pinned.Compiler, pinned.Content, package.Files)))
             throw new PackageRejectedException(PackageRejections.InvalidManifest,
@@ -109,6 +110,16 @@ public sealed class ReleaseCommitter(AyrportDbContext db, IWorkspaceEntitlements
             game.UpdatedAt = now;
         }
         await db.SaveChangesAsync(ct);
+        // The release trigger increments the counter. Only advance the draft if the creator
+        // has not edited it or received a competing release while processing was in flight.
+        if (pinned is not null)
+        {
+            var next = pinned.ReleaseRevision + 1;
+            await db.WorkDrafts.Where(d => d.GameId == game.Id && d.Revision == pinned.Revision &&
+                    d.ReleaseRevision == pinned.ReleaseRevision && db.Set<ReleaseRevisionRecord>()
+                        .Any(r => r.GameId == d.GameId && r.Revision == next))
+                .ExecuteUpdateAsync(set => set.SetProperty(d => d.ReleaseRevision, next), ct);
+        }
     }
 
     /// <summary>

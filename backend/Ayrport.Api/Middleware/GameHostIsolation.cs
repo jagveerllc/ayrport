@@ -20,6 +20,11 @@ public static class GameHostIsolation
         app.Use(async (context, next) =>
         {
             var delivery = context.RequestServices.GetRequiredService<GameDeliverySettings>();
+            if (ArtifactTests.TryHost(delivery, context.Request.Host.Host, out var testId))
+            {
+                await ArtifactTests.ServeAsync(context, delivery, testId);
+                return;
+            }
             if (delivery.Enabled && string.Equals(context.Request.Host.Host.TrimEnd('.'), delivery.PracticeHost,
                 StringComparison.OrdinalIgnoreCase))
             {

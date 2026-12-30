@@ -8,6 +8,18 @@ internal static class DeliveryModel
 {
     public static void Configure(ModelBuilder model)
     {
+        model.Entity<ArtifactTestRecord>(b =>
+        {
+            b.ToTable("ArtifactTests");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Id).ValueGeneratedNever();
+            b.Property(x => x.WorkspaceId).HasMaxLength(64).IsRequired();
+            b.Property(x => x.Subject).HasMaxLength(256).IsRequired();
+            b.Property(x => x.TicketHash).HasMaxLength(64).IsRequired();
+            b.Property(x => x.SessionHash).HasMaxLength(64);
+            b.HasOne<GameRecord>().WithMany().HasForeignKey(x => x.GameId).OnDelete(DeleteBehavior.Cascade);
+            b.HasIndex(x => x.ExpiresAt);
+        });
         model.Entity<GameLaunchRecord>(b =>
         {
             b.Property(x => x.ApprovedNotice).HasMaxLength(64);

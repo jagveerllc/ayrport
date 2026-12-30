@@ -33,3 +33,11 @@ Studio uses the workspace title's `/draft` resource. Save each binary at `/draft
 To save, supply both the draft GUID and the current `If-Ayrport-Release-Revision` counter. A conflict means another edit or version changed what you reviewed. Read the latest draft before applying your edits. To submit a static version, send the same counter and `If-Ayrport-Draft-Revision` together with `Ayrport-Project-Mode: full` and the version 3 upload header. The server checks the frozen files again when the verified package returns.
 
 A workspace editor can reopen `/releases/{releaseId}/source` for a retained project version. Its files stay pinned even after a later draft drops them. Restoring the project makes a new draft and keeps the published version unchanged. The private source ZIP includes project.json, a README and a source directory. Keep the ZIP unchanged for reimport. To use an external editor, extract the source directory and edit a copy.
+
+## Testing a static draft
+
+Start a test with `POST /api/workspaces/{workspaceId}/games/{gameId}/builds`. Send the current draft revision and the release counter as strings in `revision` and `releaseRevision`. The server grants a 15-minute lease on that draft. A static project needs no build machine. The test borrows the current private files and never creates a release. Each test gets a new origin and a one-use ticket in the URL fragment. Keep that URL private.
+
+The test frame has no player bridge. Scores, purchases, saves and achievements are unavailable. Scripts can load the project's own files. Service workers and nested frames are blocked. Permissions and revisions are checked again on file requests. Use `DELETE` on the build's URL to end a test early. Test origins, like play origins, require wildcard DNS and TLS.
+
+After testing, choose **Save version**. Studio sends the tested archive with `If-Ayrport-Build` and both revisions. The server consumes the redeemed lease and verifies the file inventory against the pinned source. If the test expired or a collaborator changed the draft, review the latest project and run it again. Externally created packages use the regular upload endpoint and do not claim a Studio test.

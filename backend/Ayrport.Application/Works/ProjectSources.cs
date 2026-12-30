@@ -6,7 +6,7 @@ namespace Ayrport.Application.Works;
 
 public sealed record ProjectOptions(bool Enabled);
 
-public sealed record ProjectRevision(Guid Draft, long Releases, string Mode);
+public sealed record ProjectRevision(Guid Draft, long Releases, string Mode, Guid? BuildId = null);
 public sealed record ProjectSource(JsonElement Content, string[] Files, Guid Revision, Guid? BaseReleaseId,
     string Compiler, string Mode, string InputSha256, string OutputSha256, string? RemixCredit = null);
 

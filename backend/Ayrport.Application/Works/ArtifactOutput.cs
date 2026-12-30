@@ -9,7 +9,7 @@ namespace Ayrport.Application.Works;
 public static class ArtifactOutput
 {
     // Same bytes as tools/artifacts/artifact.py. No other file is inferred during a build.
-    private const string DefaultManifest = """{"schemaVersion":3,"runtime":"web","entrypoint":"index.html"}""" + "\n";
+    public const string DefaultManifest = """{"schemaVersion":3,"runtime":"web","entrypoint":"index.html"}""" + "\n";
 
     private static string Hash(string text) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
 
