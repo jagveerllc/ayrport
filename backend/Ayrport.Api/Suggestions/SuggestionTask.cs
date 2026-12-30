@@ -48,7 +48,7 @@ internal abstract record SuggestionTask(SuggestionRequest Input, AiRequest Quest
     protected static string? Read(JsonElement element, string name) =>
         Field(element, name) is { ValueKind: JsonValueKind.String } value ? value.GetString() : null;
 
-    protected static bool Safe(string text) =>
+    protected internal static bool Safe(string text) =>
         PlainText.Fits(text, Passage) && Encoding.UTF8.GetByteCount(text) <= Passage &&
         text.IndexOfAny(['<', '>', '\u202d', '\u202e']) < 0 &&
         !Regex.IsMatch(text, @"https?://|javascript:|data:|\]\(|```|\b(?:pornography|pornographic|explicit sex|gore|impersonate)\b",
