@@ -17,6 +17,13 @@ public sealed class MediaJob
     public required string Operation { get; init; }
     public required string Model { get; init; }
     public required string Notice { get; init; }
+    // The clip receipt survives disposal of the private bytes, for the job's metadata retention period.
+    public string? Voice { get; init; }
+    public string? Language { get; init; }
+    public double? Pace { get; init; }
+    public DateTimeOffset? RightsApprovedAt { get; init; }
+    public DateTimeOffset? AcceptedAt { get; set; }
+    public string? CandidateSha256 { get; set; }
     public string State { get; set; } = "reserved";
     public DateTimeOffset CreatedAt { get; init; }
     public DateTimeOffset ExpiresAt { get; set; }
@@ -47,6 +54,9 @@ public sealed class MediaJob
         {
             b.ToTable("MediaJobs");
             b.HasKey(x => x.Id);
+            b.Property(x => x.Voice).HasMaxLength(64);
+            b.Property(x => x.Language).HasMaxLength(35);
+            b.Property(x => x.CandidateSha256).HasMaxLength(64);
             b.HasIndex(x => new { x.Subject, x.GameId, x.CreatedAt });
             b.HasIndex(x => new { x.WorkspaceId, x.Bytes });
             b.HasIndex(x => new { x.State, x.CreatedAt });
