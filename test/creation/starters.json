@@ -41,6 +41,12 @@
       "revision": 1,
       "license": "Apache-2.0",
       "sha256": "d79c6ab8bd86edf38b7e20bef72c0f5e7c8257acfc117c424dcf13064736bf5a"
+    },
+    {
+      "path": "sdk/lantern",
+      "revision": 1,
+      "license": "Apache-2.0",
+      "sha256": "21c34368002918956e38655a3691336abd98e0357e9dd520cc0daa500f266b87"
     }
   ],
   "notices": [

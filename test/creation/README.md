@@ -8,7 +8,7 @@ physical-device columns open until someone actually performs the trials.
 ## Starting material
 
 Run `node --test test/creation/starters.test.mjs`. The [inventory](starters.json) pins all six original SDK story
-folders, including their SVG art, and the example web game's source. The [repository notice](../../NOTICE)
+folders, including their SVG art, the [Lantern starter and replay](../../sdk/lantern/) and the example web game's source. The [repository notice](../../NOTICE)
 covers those directories. Retain the Apache license, original SDK notice, attribution and a record of changes
 when redistributing them. Preserve both OFL texts beside any packaged reader fonts. Review a changed component
 before bumping its revision and digest. This inventory only covers the listed source directories. The test
