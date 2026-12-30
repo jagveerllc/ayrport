@@ -14,10 +14,10 @@
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.16" />
     <PackageReference Include="Microsoft.Extensions.Options" Version="10.0.16" />
     <!-- The rules for text, which the processor needs too. -->
-    <PackageReference Include="Jagveer.Platform.Contracts" Version="[0.1.8]" />
+    <PackageReference Include="Jagveer.Platform.Contracts" Version="[0.1.9]" />
     <!-- Private: the processor reads packages with this project's rules, on the plain .NET runtime. It needs neither
          ASP.NET Core nor the connection to Accounts. -->
-    <PackageReference Include="Jagveer.Platform.Runtime" Version="[0.1.8]" PrivateAssets="all" />
+    <PackageReference Include="Jagveer.Platform.Runtime" Version="[0.1.9]" PrivateAssets="all" />
   </ItemGroup>
 
   <PropertyGroup>

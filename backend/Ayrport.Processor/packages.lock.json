@@ -71,8 +71,8 @@
       },
       "Jagveer.Platform.Contracts": {
         "type": "Transitive",
-        "resolved": "0.1.8",
-        "contentHash": "XFZcO5n8ftVxmrrcb+OTTYd45yx3HJ7drEsn8Vji7/XZ3Jwpw3NySWHs0KMn9y3sLGrCKuPoUQWuTYRf/amq9Q=="
+        "resolved": "0.1.9",
+        "contentHash": "tMpxjzjQhPOfsBCC/rDaVkwa9Vt5OmZ+BjDEYpbk3jpXtpuaTNuvYNYlen0DU1Fwz5Bn1UPEmqLK0G3vLNRCpw=="
       },
       "MediatR": {
         "type": "Transitive",
@@ -173,7 +173,7 @@
         "dependencies": {
           "Ayrport.Domain": "[1.0.0, )",
           "FluentValidation": "[11.12.0, )",
-          "Jagveer.Platform.Contracts": "[0.1.8, 0.1.8]",
+          "Jagveer.Platform.Contracts": "[0.1.9, 0.1.9]",
           "MediatR": "[12.5.0, )",
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.16, )",
           "Microsoft.Extensions.Options": "[10.0.16, )"

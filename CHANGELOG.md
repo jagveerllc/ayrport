@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.57.1 (2026-12-30)
+
+- The account menu has one link to Accounts, **Account**. Billing and usage are in the menu of the page it opens.
+- What offers a larger plan leads to the page in Accounts where plans are compared. This needs Accounts 0.43.0: update it first.
+- The shared packages are 0.1.9.
+
 ## 0.57.0 (2026-12-30)
 
 - **What you bought is on the page Saved**, under **Purchased**, without saving it. The latest purchase comes first, with a link to your receipts
