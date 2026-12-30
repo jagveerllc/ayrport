@@ -15,6 +15,7 @@ import { ConfirmDialogComponent, LoadErrorComponent } from '@jagveerllc/platform
 import { firstValueFrom } from 'rxjs';
 import { MediaSrcDirective } from '@/features/games/game-media';
 import { poll } from '@/shared/utils/poll';
+import { StudioInspector } from './studio-inspector';
 import { DraftAutosave } from './draft-autosave';
 import { DraftNoteComponent } from './draft-note';
 import { type StudioGame, WORDS } from './studio-game';
@@ -99,6 +100,7 @@ function work(edition: Partial<Edition>, pictures: Record<string, PictureText>):
   imports: [
     ConfirmDialogComponent,
     DraftNoteComponent,
+    StudioInspector,
     FormsModule,
     StudioSound,
     LoadErrorComponent,
@@ -166,6 +168,8 @@ export class StudioWorkComponent implements OnDestroy {
   /** Why it can't be saved, or nothing. */
   readonly issue = computed(() => {
     const { text, audioId, mediaIds } = this.edition();
+    if (this.draft.state() === 'conflict')
+      return 'Resolve the draft conflict before saving a version.';
     if (this.uploading()) return 'Wait until your files are here.';
     if (mediaIds.some((id) => !this.described(id).altText.trim())) return 'Describe each picture.';
     switch (this.kind()) {
@@ -229,8 +233,24 @@ export class StudioWorkComponent implements OnDestroy {
     this.loadError.set('');
     try {
       if (this.kind() !== 'poem') await this.readMedia();
-      const [draft, newest] = [await this.draft.open(), this.newest()];
-      if (newest) await this.read(newest);
+      const draft = await this.draft.open();
+      if (!this.alive) return;
+      // The initial list can predate a commit seen by the draft revision check.
+      const versions = this.releases();
+      if (this.draft.tracksReleases) await versions.load();
+      if (!this.alive) return;
+      if (versions.error()) throw new Error(versions.error());
+      const newest = this.newest();
+      const linked = versions.linkedRelease();
+      const requested = linked && versions.releases().some((r) => r.id === linked) ? linked : null;
+      if (linked && !requested && !draft) {
+        this.loadError.set(
+          'That version is no longer available. Open another version from Studio.'
+        );
+        return;
+      }
+      const starting = draft ? newest : (requested ?? newest);
+      if (starting) await this.read(starting);
       if (!this.alive) return;
       if (draft) {
         const { edition, pictures } = draft.content as Partial<Work>;
@@ -309,7 +329,10 @@ export class StudioWorkComponent implements OnDestroy {
       release = releaseId;
     });
     // A version has it now.
-    if (release) await this.draft.flush();
+    if (release) {
+      this.draft.acceptOwnRelease();
+      await this.draft.flush();
+    }
     return release;
   }
 

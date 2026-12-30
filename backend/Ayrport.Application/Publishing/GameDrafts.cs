@@ -1,4 +1,7 @@
 using System.Globalization;
+using System.Security.Cryptography;
+using System.Text.Json;
+using Ayrport.Application.Works;
 using System.Text;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
@@ -39,10 +42,21 @@ public sealed record TitlePage(IReadOnlyList<GameDraft> Items, string? NextCurso
 
 public enum DraftCreationDecision
 {
-    Created, SignInRequired, NotFound, Forbidden, PublisherOffline, QuotaExceeded, SlugConflict, CreateConflict
+    Created, SignInRequired, NotFound, Forbidden, PublisherOffline, QuotaExceeded, SlugConflict, CreateConflict, StorageFull
 }
 
 public sealed record DraftCreationResult(DraftCreationDecision Decision, GameDraft? Game = null);
+
+public sealed record CreationReceipt(string Key, string Request, string? Content, int? StorageLimitMb)
+{
+    public static CreationReceipt? For(CreateGameCommand request, int? storageLimitMb)
+    {
+        if (request.RequestId is not { } id) return null;
+        static string Digest(object value) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value)));
+        var scope = Digest(new { request.WorkspaceId, request.Subject, id });
+        return new(scope, Digest(request), request.InitialDraft?.GetRawText(), storageLimitMb);
+    }
+}
 
 public interface IGameDraftStore
 {
@@ -51,7 +65,7 @@ public interface IGameDraftStore
     /// the workspace's quota lock. A slug another game has is <see cref="DraftCreationDecision.SlugConflict"/>; a
     /// serialization failure (a concurrent creation) is <see cref="DraftCreationDecision.CreateConflict"/>.
     /// </summary>
-    Task<DraftCreationDecision> CreateWithinLimitAsync(GameDraft draft, int? limit,
+    Task<DraftCreationResult> CreateWithinLimitAsync(GameDraft draft, int? limit, CreationReceipt? receipt,
         CancellationToken cancellationToken = default);
 
     /// <summary>The workspace's titles, most recently changed first.</summary>
@@ -73,7 +87,8 @@ public interface IGameDraftStore
 /// <param name="Slug">A name of its own for scripts to find it by. Without one it has a free one like its title.</param>
 public sealed record CreateGameCommand(string? Subject, string WorkspaceId, string? Slug, string Title,
     string Description, string Kind = PublicationKinds.Game, WorkMetadata? Work = null,
-    IReadOnlyList<string>? Labels = null, IReadOnlyList<string>? Tags = null, string? ContentNotes = null)
+    IReadOnlyList<string>? Labels = null, IReadOnlyList<string>? Tags = null, string? ContentNotes = null,
+    Guid? RequestId = null, JsonElement? InitialDraft = null)
     : IRequest<DraftCreationResult>;
 
 public sealed partial class CreateGameCommandValidator : AbstractValidator<CreateGameCommand>
@@ -83,6 +98,16 @@ public sealed partial class CreateGameCommandValidator : AbstractValidator<Creat
         ClassLevelCascadeMode = CascadeMode.Stop;
         RuleFor(x => x).Must(x => PublicationKinds.IsKind(x.Kind) && (x.Work is null || PublicationKinds.Valid(x.Kind, x.Work)))
             .WithMessage("Choose what kind of title it is. " + WorkMetadata.Invalid);
+        RuleFor(x => x).Must(x => x.InitialDraft is null ||
+            x.RequestId is not null && x.InitialDraft is { ValueKind: JsonValueKind.Object } initial &&
+            Encoding.UTF8.GetByteCount(initial.GetRawText()) <= WorkDrafts.MaxBytes &&
+            ((x.Kind == PublicationKinds.Poem && initial.TryGetProperty("edition", out var edition) &&
+              edition.ValueKind == JsonValueKind.Object && edition.TryGetProperty("text", out var text) &&
+              text.ValueKind == JsonValueKind.String && Encoding.UTF8.GetByteCount(text.GetString()!) <= 65536) ||
+             (x.Kind == PublicationKinds.Story && initial.TryGetProperty("story", out var story) &&
+              story.ValueKind == JsonValueKind.Object && initial.TryGetProperty("files", out var files) &&
+              files.ValueKind == JsonValueKind.Object && !files.EnumerateObject().Any())))
+            .WithMessage("Start with a text-only story or poem and a unique request ID.");
         RuleFor(x => x.WorkspaceId).Must(id => !string.IsNullOrWhiteSpace(id) && id.Length <= 64)
             .WithMessage(Invalid);
         RuleFor(x => x.Slug).Must(slug => slug is null || slug.Length <= 120 && SlugPattern().IsMatch(slug))
@@ -130,14 +155,14 @@ public sealed class CreateGameCommandHandler(
             await makers.BylineAsync(request.WorkspaceId, subject, cancellationToken) ??
             (await directory.FindAsync(subject, request.WorkspaceId, cancellationToken))?.Name ?? ""));
         var labels = catalog.Labels.Accept(request.Kind, request.Labels ?? []);
+        var receipt = CreationReceipt.For(request, entitlement?.Limit("retained_bytes_mb"));
         foreach (var slug in request.Slug is { } given ? [given] : TitleSlug.Choices(request.Title, request.Kind))
         {
             var draft = new GameDraft(Guid.NewGuid(), request.WorkspaceId, slug, request.Title.Trim(),
                 request.Description.Trim(), GameAudience.Private, clock.GetUtcNow(), Kind: request.Kind, Work: work,
                 Labels: labels, Tags: GameTags.Normalize(request.Tags ?? []), ContentNotes: request.ContentNotes?.Trim() ?? "");
-            var decision = await drafts.CreateWithinLimitAsync(draft, entitlement?.Limit("games"), cancellationToken);
-            if (decision != DraftCreationDecision.SlugConflict)
-                return decision == DraftCreationDecision.Created ? new(decision, draft) : new(decision);
+            var result = await drafts.CreateWithinLimitAsync(draft, entitlement?.Limit("games"), receipt, cancellationToken);
+            if (result.Decision != DraftCreationDecision.SlugConflict) return result;
         }
         return new(DraftCreationDecision.SlugConflict);
     }

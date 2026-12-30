@@ -370,11 +370,11 @@ public sealed class GameHandlersTests
         public int Lists { get; private set; }
         public List<(TitleFilter, string?, int?, int?)> Pages { get; } = [];
 
-        public Task<DraftCreationDecision> CreateWithinLimitAsync(GameDraft draft, int? limit,
+        public Task<DraftCreationResult> CreateWithinLimitAsync(GameDraft draft, int? limit, CreationReceipt? receipt,
             CancellationToken cancellationToken = default)
         {
             if (Answer == DraftCreationDecision.Created) Created.Add((draft, limit));
-            return Task.FromResult(Answer);
+            return Task.FromResult(new DraftCreationResult(Answer, Answer == DraftCreationDecision.Created ? draft : null));
         }
 
         public Task<IReadOnlyList<GameDraft>> ListAsync(string workspaceId,

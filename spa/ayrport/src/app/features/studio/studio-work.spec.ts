@@ -227,6 +227,24 @@ describe('A poem, graphic or track in the Studio', () => {
     expect(field('Poem').value).toBe('High and low');
   });
 
+  it('keeps an edited live listing separate from a private version save', async () => {
+    const { answer, button, field, http, opened, tick, write } = await render(live, [
+      release('r1'),
+    ]);
+    await opened('r1', { text: 'Low tide' });
+    await write(field('Title'), 'Pending title');
+    await write(field('Poem'), 'New verse');
+    button('Save version').click();
+    await tick();
+    http.expectNone((r) => r.method === 'PUT' && r.url === base);
+    await answer('POST', base + '/editions', { releaseId: 'r2' });
+    await answer('GET', base, { ...live, stateToken: 'v2' });
+    await answer('GET', base + '/releases', [release('r2', 2), release('r1')]);
+    expect(field('Title').value).toBe('Pending title');
+    expect(button('Update live listing')).toBeTruthy();
+    http.expectNone(base + '/publication');
+  });
+
   it('saves a new version of a live poem, and publishes it only when asked', async () => {
     const { answer, button, el, field, http, opened, save, tick, toast, write } = await render(
       live,

@@ -387,15 +387,33 @@ export class StudioPartDirective {
                 Save and publish
               </button>
             }
+            @if (splitSave()) {
+              <button
+                type="button"
+                class="btn btn-secondary min-h-11"
+                [disabled]="busy() || !canChange() || !!details.issue()"
+                (click)="saveListing()"
+              >
+                {{ item.isPublished ? 'Update live listing' : 'Save details' }}
+              </button>
+            }
             <!-- It belongs to the form of the details, so that Enter saves there too. -->
             <button
               type="submit"
               form="details-form"
               class="btn min-h-11"
               [class]="canGoLive() ? 'btn-secondary' : 'btn-primary'"
-              [disabled]="busy() || !!saveIssue() || !canChange()"
+              [disabled]="
+                busy() || !!(splitSave() ? editor()?.issue() : saveIssue()) || !canChange()
+              "
             >
-              Save
+              {{
+                editor()?.hasEdits()
+                  ? 'Save version'
+                  : item.isPublished && native()
+                    ? 'Update live listing'
+                    : 'Save'
+              }}
             </button>
           </div>
         }
@@ -674,9 +692,25 @@ export class StudioGamePage implements OnInit, OnDestroy {
     const unwritten = editor && (editor.hasEdits() || !this.game()?.hasValidatedRelease);
     return (unwritten && editor.issue()) || (this.details()?.publishIssue() ?? '');
   }
+  protected splitSave(): boolean {
+    return !!this.editor()?.hasEdits() && !!this.details()?.hasEdits();
+  }
+
+  protected async saveListing(): Promise<void> {
+    if (this.busy() || !this.details()?.hasEdits()) return;
+    this.saving.set(true);
+    try {
+      if (await this.details()?.save())
+        this.toast.success('Details saved. Your draft stays in the editor.');
+    } finally {
+      this.saving.set(false);
+    }
+  }
+
   /** The new version can go live with the same click. */
   protected canGoLive(): boolean {
     return (
+      !this.splitSave() &&
       !!this.game()?.isPublished &&
       !!this.editor()?.hasEdits() &&
       !this.releases()?.awaitsReview('new')
@@ -684,6 +718,10 @@ export class StudioGamePage implements OnInit, OnDestroy {
   }
   protected saveNote(): string {
     if (this.busy()) return this.editor()?.busy() || 'Saving…';
+    if (this.splitSave())
+      return this.game()?.isPublished
+        ? 'Saving a version leaves the listing alone. Updating the listing takes effect immediately.'
+        : 'Save your version and your listing details separately.';
     const { people } = this.words();
     return (
       this.saveIssue() ||
@@ -702,7 +740,13 @@ export class StudioGamePage implements OnInit, OnDestroy {
     const [details, editor] = [this.details()!, this.editor()];
     // A new draft has no audience yet. The form offers one.
     const opens = publishing && this.game()?.audience === 'Private';
-    if ((details.hasEdits() || opens) && !(await details.save())) return null;
+    // Saving a version never sends pending listing edits. Explicit publication still validates both.
+    if (
+      (publishing || !editor?.hasEdits()) &&
+      (details.hasEdits() || opens) &&
+      !(await details.save())
+    )
+      return null;
     if (editor?.hasEdits()) {
       const release = await editor.save();
       if (!release || !(await this.releases()?.refreshAll(release))) return null;

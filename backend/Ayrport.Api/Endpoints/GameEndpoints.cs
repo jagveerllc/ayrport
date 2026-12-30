@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using Jagveer.Platform.Contracts.Problems;
 using Jagveer.Platform.Runtime.SignIn;
@@ -13,7 +14,7 @@ namespace Ayrport.Api.Endpoints;
 
 public sealed record CreateGameBody(string? Slug, string? Title, string? Description,
     string? Kind = null, WorkMetadata? Work = null,
-    [property: JsonConverter(typeof(LabelsJson))] IReadOnlyList<string>? Labels = null);
+    [property: JsonConverter(typeof(LabelsJson))] IReadOnlyList<string>? Labels = null, JsonElement? InitialDraft = null);
 
 /// <summary>
 /// Games: the studio's drafts (create and list) and players' views (a game's card and the public catalog). The rules
@@ -27,9 +28,17 @@ public static class GameEndpoints
         studio.MapPost("", async (string workspaceId, CreateGameBody? body, HttpContext http, IMediator mediator,
             CancellationToken ct) =>
         {
+            Guid? requestId = null;
+            if (http.Request.Headers.TryGetValue("Idempotency-Key", out var key))
+            {
+                if (!Guid.TryParseExact(key, "D", out var id) || id == Guid.Empty)
+                    return ApiProblems.Invalid("Use a UUID for the creation request.");
+                requestId = id;
+            }
+            if (http.User.IsKey() && body?.InitialDraft is not null) return ApiProblems.NotFound();
             var result = await mediator.Send(new CreateGameCommand(http.User.Subject(), workspaceId,
                 body?.Slug, body?.Title ?? "", body?.Description ?? "", body?.Kind ?? PublicationKinds.Game, body?.Work,
-                body?.Labels), ct);
+                body?.Labels, RequestId: requestId, InitialDraft: body?.InitialDraft), ct);
             return result.Decision switch
             {
                 DraftCreationDecision.Created => Results.Created(
@@ -39,6 +48,8 @@ public static class GameEndpoints
                 DraftCreationDecision.PublisherOffline => StudioProblems.For(StudioOutcome.PublisherOffline),
                 DraftCreationDecision.QuotaExceeded => ApiProblems.Problem(402, "quota-exceeded",
                     "This workspace has as many titles as its plan allows.", links: AccountPages.Upgrade),
+                DraftCreationDecision.StorageFull => ApiProblems.Problem(402, "storage-quota-exceeded",
+                    "The workspace storage limit has been reached."),
                 DraftCreationDecision.SlugConflict => ApiProblems.Problem(409, "game-slug-conflict",
                     "That slug is already in use. Choose another."),
                 DraftCreationDecision.CreateConflict =>

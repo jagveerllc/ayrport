@@ -3,23 +3,36 @@ title: Publishing poems, graphics and music
 description: "Drafts, versions and exports for poems, graphics and tracks, in Studio and over the API."
 ---
 
+## Create and return
+
+The workspace shares drafts among editors. A starter becomes a private, editable draft when you confirm.
+A local brief is a prompt for you to work from. Keep a copy if you need the brief later.
+The inspector lets you check selected text without changing it. You can still upload a build or [connect an assistant](connect.md).
+
+Studio supplies a fresh UUID in `Idempotency-Key` when creating a title. Retrying the same request
+as the same person in that workspace returns the existing title without resetting the draft, even at
+the title limit. A different request with that key returns 409. A signed-in editor can include an
+`initialDraft` object with that key for a text-only story or poem. Storage and title limits are checked
+together. A failed creation leaves neither the title nor a working draft. A separate external assistant
+save creates a version and cannot replace the shared working draft.
+
 ## Publish a work
 
 You need an editor's role in a workspace that [may publish](workspaces.md#publishing-rights). If the kind you want is missing,
 your operator hasn't turned it on.
 
-1. In **Creator studio**, choose the kind under **New draft**, enter a title, and create the private draft.
+1. In **Creator studio**, choose an enabled kind. Start blank, describe your idea, or import your work. For a poem or story you can preview a starter before creating a title. Give it a name and create your private draft.
 2. Write the poem, add the graphics, or choose the recording. Files upload as soon as you choose them, and then ask for what they still need: a
    description for each graphic, and for a track with a price a free sample. Keep the source files for your own records.
 3. Under **Details**, check the byline and the language, and choose who can open it. Where titles can be sold, choose **Free**, or **Paid** with
    [a price](creator-marketplace.md).
-4. Choose **Publish**. It saves everything on the page and puts it online. Or choose **Save** first, and then **Open private preview**.
+4. Choose **Publish**. It saves everything on the page and puts it online. Or choose **Save version** first, and then **Open private preview**.
 
 The page is the same for every kind of title: its state and what is left to do on top, then a tab for the work, one for its details and one for its
-[statistics](publishing.md#7-publish). **Save** appears at the bottom while something on it isn't saved.
+[statistics](publishing.md#7-publish). The save bar at the bottom shows what remains to be saved.
 
 What you write saves itself in the workspace as a draft while you work, for a poem, graphics, a track and a story. You can go on in another browser, and so
-can the other editors. Only **Save** makes a version of it. **Discard the draft** goes back to the newest version.
+can the other editors. Choose **Save version** to make a version of it. This leaves pending listing edits alone. Choose **Update live listing** separately to change published details. **Discard the draft** goes back to the newest version.
 
 - **Details**, such as the title, the byline and the tags, belong to the title. On a published one they are live as soon as you save them.
 - **The work itself** is kept in versions. Saving makes a new one, and people keep the version you published until you choose **Publish this
