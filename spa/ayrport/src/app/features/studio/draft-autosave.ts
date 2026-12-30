@@ -315,10 +315,11 @@ export class DraftAutosave {
         this.kept = text;
       }
       this.problem.set('');
-      // A queued flush may have canceled the timer even though someone kept typing.
-      this.state.set(
-        this.timer || this.text(this.read()) !== text ? 'saving' : draft ? 'saved' : 'none'
-      );
+      // An editor effect may schedule a redundant save while this exact write is in flight.
+      // Conversely, a queued flush may cancel the timer even though someone kept typing.
+      const dirty = this.text(this.read()) !== text;
+      if (!dirty) this.stopTimer();
+      this.state.set(dirty ? 'saving' : draft ? 'saved' : 'none');
     } catch (error) {
       if (!this.active(generation)) return;
       // An in-flight write raced our own version. Retry with the same draft revision.

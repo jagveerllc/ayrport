@@ -193,6 +193,36 @@ describe('DraftAutosave', () => {
     remove.flush(null);
   });
 
+  it('snapshots identical delayed notifications and preserves typing during an acceptance', async () => {
+    const opening = draft.open();
+    http.expectOne(url).flush(null, { headers: { 'X-Ayrport-Release-Revision': '3' } });
+    await opening;
+    write(text('original'));
+    const saving = draft.flushAndSnapshot('selection');
+    await wait();
+    draft.changed();
+    await answer({ revision: 'one' });
+    const snapshot = (await saving)!;
+    expect(snapshot.revision).toBe('one');
+    const install = vi.fn();
+    const accepted = draft.accept(
+      snapshot,
+      () => 'selection',
+      () => text('proposal'),
+      install
+    );
+    await wait();
+    write(text('still typing'));
+    const request = await answer({ revision: 'two' });
+    expect(request.content).toEqual({ words: 'proposal' });
+    expect(await accepted).toBe(false);
+    expect(install).not.toHaveBeenCalled();
+    expect(now?.content).toEqual({ words: 'still typing' });
+    expect(draft.state()).toBe('conflict');
+    await wait(60_000);
+    http.expectNone(url);
+  });
+
   it('cannot snapshot a failed save, changed text during a save, or a conflict', async () => {
     const opening = draft.open();
     http.expectOne(url).flush(null, { headers: { 'X-Ayrport-Release-Revision': '3' } });

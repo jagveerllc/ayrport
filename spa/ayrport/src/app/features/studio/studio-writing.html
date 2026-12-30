@@ -252,16 +252,21 @@
             >
               {{ problem() ? 'Try again' : 'Send request' }}
             </button>
-            @if (undo()) {
-              <button type="button" class="btn btn-secondary min-h-11" (click)="revert()">
-                Undo suggestion
-              </button>
-            }
           </div>
         </fieldset>
       }
     } @else {
-      <p>Writing assistance is off here. You can keep editing by hand.</p>
+      <p>Writing assistance is unavailable for this selection. You can keep editing by hand.</p>
+    }
+    @if (undo() && !review()) {
+      <button
+        type="button"
+        class="btn btn-secondary min-h-11"
+        [disabled]="!!step()"
+        (click)="revert()"
+      >
+        Undo suggestion
+      </button>
     }
   } @else if (!step()) {
     <button type="button" class="btn btn-secondary min-h-11" (click)="load()">Check again</button>
