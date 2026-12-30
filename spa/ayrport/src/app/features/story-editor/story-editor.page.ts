@@ -74,6 +74,10 @@ const hashes = async (files: ReadonlyMap<string, Blob>): Promise<Map<string, str
     )
   );
 
+// Public versions contain the rendered picture and mix. Only a draft can preserve their sources.
+const hasPrivateSources = (story: EditedStory) =>
+  story.scenes.some((scene) => scene.narration || scene.artSources?.length);
+
 interface StoryBuild {
   story: EditedStory;
   files: ReadonlyMap<string, Blob>;
@@ -670,7 +674,7 @@ export class StoryEditorPage implements OnInit, OnDestroy {
     const same =
       this.publishing() &&
       newest &&
-      !story.scenes.some((scene) => scene.narration) &&
+      !hasPrivateSources(story) &&
       this.draft.state() !== 'conflict' &&
       this.packed(story) === JSON.stringify(newest.story);
     if (same && !storyFiles(story).size) return false;
@@ -975,9 +979,12 @@ export class StoryEditorPage implements OnInit, OnDestroy {
     this.latest.set(upload.releaseId);
     this.newer.set(false);
     this.justBuilt.set(false);
-    // A version contains the mix only. Preserve its editable sources in the workspace.
-    let changed = this.story() !== story || story.scenes.some((scene) => scene.narration);
+    const current = this.story();
+    // The draft file is the link between each placed picture and the library versions it pins.
+    const pinned = new Set(current?.scenes.filter((s) => s.artSources?.length).map((s) => s.image));
+    let changed = current !== story || hasPrivateSources(story);
     for (const path of storyFiles(story)) {
+      if (pinned.has(path)) continue;
       if (this.files().get(path) === files.get(path)) this.added.delete(path);
       else changed = true;
     }

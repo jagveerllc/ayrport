@@ -416,7 +416,8 @@ describe('StoryEditorPage', () => {
     expect(write(draft()).scenes[0]).not.toHaveProperty('artSources');
     const upload = find<HTMLInputElement>('#scene-image');
     vi.mocked(URL.createObjectURL).mockReturnValue('blob:replacement');
-    Object.defineProperty(upload, 'files', { value: [picture] });
+    const local = new File([picture], 'local.svg', { type: picture.type });
+    Object.defineProperty(upload, 'files', { value: [local] });
     upload.dispatchEvent(new Event('change'));
     await settle('[data-testid=scene-picture][src="blob:replacement"]');
     await saved();
@@ -428,6 +429,54 @@ describe('StoryEditorPage', () => {
     click('Remove the picture');
     await saved();
     expect(draft().scenes[0].artSources).toBeUndefined();
+  });
+
+  it('retains private picture sources when a version is saved and reopened', async () => {
+    const first = await render([{ id: 'base' }]);
+    await answer(first.http, base + '/releases/base/package', build({}));
+    await first.settle('#scene-title');
+    const source = crypto.randomUUID();
+    first.fixture.debugElement.query(By.css('app-art-button')).triggerEventHandler('placed', {
+      file: new File(['<svg/>'], 'rose.svg', { type: 'image/svg+xml' }),
+      alt: 'Pink rose',
+      sources: [source],
+    });
+    await first.settle('[data-testid=scene-picture]');
+    await first.saved();
+    const card = first.fixture.debugElement.query(By.directive(StudioBuildUploadComponent))
+      .componentInstance as StudioBuildUploadComponent;
+    const making = card.make()!();
+    await answer(first.http, '/sdk/ayrport-stories.zip', buffer(tools));
+    const file = await making;
+    const zip = await file.arrayBuffer();
+    const published = strFromU8(unzipSync(new Uint8Array(zip))['story.json']);
+    expect(published).toContain('art/rose.svg');
+    expect(published).not.toContain(source);
+    card.accepted.emit({ id: 'upload', file });
+    card.validated.emit({ id: 'upload', releaseId: 'new' } as GameUpload);
+    await first.saved();
+    const retained = {
+      releaseId: 'new',
+      content: {
+        files: { 'art/rose.svg': expect.any(String) },
+        story: {
+          scenes: expect.arrayContaining([expect.objectContaining({ artSources: [source] })]),
+        },
+      },
+    };
+    expect(stored).toMatchObject(retained);
+    first.fixture.destroy();
+    TestBed.resetTestingModule();
+    const next = await render([{ id: 'new' }, { id: 'base' }]);
+    await answer(next.http, base + '/releases/new/package', zip);
+    await vi.waitFor(() => {
+      serve(next.http);
+      next.fixture.detectChanges();
+      expect(next.find('[data-testid=scene-picture]')).not.toBeNull();
+    });
+    next.type('#scene-title', 'After opening');
+    await next.saved();
+    expect(stored).toMatchObject(retained);
   });
 
   it('asks before a scene is deleted', async () => {
