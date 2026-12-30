@@ -43,7 +43,7 @@ public sealed class WorkspaceAssetStore(AyrportDbContext db) : IWorkspaceAssetSt
                       join media in db.GameMedia on origin.MediaId equals media.Id
                       where media.GameId != null && media.Status != GameMediaStatus.Failed &&
                           (media.DeletedAt == null || media.IsLive)
-                      select new { origin.VersionId, origin.MediaId, GameId = media.GameId.Value, Audio = false, media.IsLive };
+                      select new { origin.VersionId, origin.MediaId, GameId = media.GameId!.Value, Audio = false, media.IsLive };
         var recordings = from origin in db.Set<AudioAssetOrigin>()
                          join audio in db.AudioAssets on origin.AudioId equals audio.Id
                          where audio.Status != "Failed" && audio.Status != "Deleting"
