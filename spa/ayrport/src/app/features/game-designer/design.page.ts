@@ -57,6 +57,11 @@ interface GameBuild {
   snapshot: DraftSnapshot;
   mode: Mode;
 }
+interface HistoryEntry {
+  project: GameProject;
+  /** Only crossing a starter replacement restores a different base. */
+  release?: string | null;
+}
 
 @Component({
   selector: 'app-design',
@@ -104,8 +109,8 @@ export class DesignPage implements OnInit {
   protected readonly lowDetail = signal(false);
   protected readonly review = signal<Review>('untested');
 
-  protected readonly back = signal<GameProject[]>([]);
-  protected readonly forward = signal<GameProject[]>([]);
+  protected readonly back = signal<HistoryEntry[]>([]);
+  protected readonly forward = signal<HistoryEntry[]>([]);
   protected readonly issues = computed(() => problems(this.project()));
   protected readonly free = computed(() => !this.game()?.paid && !this.game()?.standalonePreviews);
   protected readonly mode = computed<Mode>(() =>
@@ -140,7 +145,7 @@ export class DesignPage implements OnInit {
     trackUnsavedChanges(() => this.draft.unsaved());
     // Resolving a conflict can already account for a build that's still being polled.
     effect(() => {
-      if (this.draft.state() === 'conflict') this.generation++;
+      if (this.draft.state() === 'conflict') this.invalidateBuild();
     });
     effect(() => {
       if (!this.active()) {
@@ -167,9 +172,13 @@ export class DesignPage implements OnInit {
     );
   }
 
-  private clear() {
+  private invalidateBuild() {
     this.generation++;
     this.pending = null;
+  }
+
+  private clear() {
+    this.invalidateBuild();
     this.choosing.set(false);
     this.review.set('untested');
     this.playing.set(null);
@@ -265,28 +274,36 @@ export class DesignPage implements OnInit {
     }
   }
 
-  protected change(next: GameProject) {
+  protected change(next: GameProject, replaceWithStarter = false) {
     if (!this.active() || !this.project()) return;
     if (!isProject(next)) {
       this.error.set('Use whole numbers and single lines of text. This change wasn’t saved.');
       return;
     }
     this.error.set('');
-    this.back.update((list) => [...list.slice(-49), this.project()!]);
+    this.back.update((list) => [...list.slice(-49), this.historyEntry(replaceWithStarter)]);
     this.forward.set([]);
-    this.apply(next);
+    this.apply(next, replaceWithStarter ? null : undefined);
+  }
+
+  private historyEntry(replacing: boolean): HistoryEntry {
+    return { project: this.project()!, release: replacing ? this.release : undefined };
   }
 
   protected undo(redo = false) {
     const [from, to] = redo ? [this.forward, this.back] : [this.back, this.forward];
     const next = from().at(-1);
     if (!next || !this.project()) return;
-    to.update((list) => [...list, this.project()!]);
+    to.update((list) => [...list, this.historyEntry(next.release !== undefined)]);
     from.update((list) => list.slice(0, -1));
-    this.apply(next);
+    this.apply(next.project, next.release);
   }
 
-  private apply(project: GameProject) {
+  private apply(project: GameProject, release?: string | null) {
+    if (release !== undefined) {
+      this.invalidateBuild();
+      this.release = release;
+    }
     this.choosing.set(false);
     this.review.set('untested');
     this.playing.set(null);
