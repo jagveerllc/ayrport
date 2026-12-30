@@ -10,6 +10,19 @@ include the chart and Compose checks. CI also builds the images and runs kubecon
 [Compose smoke test](#compose-smoke-test). The [end-to-end suite](#end-to-end-tests) needs the full stack and runs
 with its own command. CI runs it too, without the scenario that needs Godot.
 
+## Creator Studio
+
+Run the [game kit checks](../test/creation/kits/README.md) against the actual editor build,
+including both paid gamelet packages. Run the backend tests below with PostgreSQL for
+draft conflicts, media recovery, provider limits, permission withdrawal and copy creation.
+The browser fixtures cover creation, editing, publication review and mobile remix consent.
+The [compatibility checks](../test/creation/compatibility.md) cover uploads and external
+assistants. Use synthetic work and a test workspace.
+
+Keep external providers off during these checks. The [pilot protocol](../test/creation/README.md)
+covers device performance and creator trials separately. Passing a replay on a simulated
+clock does not measure frame delivery on a phone.
+
 ## Backend
 
 Run the backend suite against a disposable PostgreSQL database for the access, launch, save, game services,
