@@ -15,6 +15,10 @@ public interface IEditableGame
 {
     string Kind { get; }
 
+    /// <summary>Credit required by the accepted grant, independent of editable credits and the current version.</summary>
+    string? RemixCredit { get; }
+    bool HasRemixGrant { get; }
+
     /// <summary>The instance that took a price for it (<see cref="CreatorMarket.Product"/>); null when it never had one.</summary>
     string? CreatorProduct { get; set; }
 
@@ -160,6 +164,9 @@ public sealed record StudioGameView(Guid Id, string WorkspaceId, string Slug, st
     WorkMetadata? Work = null, IReadOnlyList<string>? Tags = null,
     string Suitability = ContentRating.General, string ContentNotes = "", string SupportUrl = "", string Color = "")
 {
+    public string? RemixCredit { get; init; }
+    public bool HasRemixGrant { get; init; }
+
     /// <summary>It can have a price here.</summary>
     public bool CreatorSales { get; init; }
 
@@ -188,7 +195,9 @@ public sealed record StudioGameView(Guid Id, string WorkspaceId, string Slug, st
         {
             Paid = game.CreatorSale,
             Price = game.CreatorPrice,
-            CreatorSales = market?.Enabled(game.Id) == true,
+            RemixCredit = game.RemixCredit,
+            HasRemixGrant = game.HasRemixGrant,
+            CreatorSales = game.RemixCredit is null && market?.Enabled(game.Id) == true,
             StandalonePreviews = game.CreatorSale || market?.OperatorSale(game.Id) == true
         };
     }

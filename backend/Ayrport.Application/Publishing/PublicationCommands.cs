@@ -127,6 +127,9 @@ public sealed class UpdateGameCommandHandler(
         var color = request.Color is null ? game.Color : TitleColor.Read(request.Color)!;
         var paid = request.Paid ?? game.CreatorSale;
         var price = request.Price ?? game.CreatorPrice;
+        if (game.RemixCredit is not null && (paid || price != 0 || support.Length > 0 ||
+            (request.Work ?? game.Work)?.License is { Length: > 0 }))
+            throw new RuleException(403, "A community remix must stay free and keep its grant. Remove the price, tip, support link or separate license.");
         var repriced = paid != game.CreatorSale || price != game.CreatorPrice;
         if (repriced)
         {

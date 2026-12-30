@@ -85,7 +85,7 @@ public sealed record WorkImageView(Guid Id, string AltText, string? Caption, str
 public sealed record WorkView(Guid Id, string Slug, string Title, string Description, string Kind, ProfileSummary? Maker,
     [property: JsonConverter(typeof(LabelsJson))] IReadOnlyList<string> Labels, WorkMetadata Work, IReadOnlyList<string> Tags,
     string ContentNotes, Guid ReleaseId, NativeEdition Edition, IReadOnlyList<WorkImageView> Images, string? ClipUrl, string? AudioUrl,
-    string? SupportUrl, string? Color, int? FileCount, PartForSale? Purchase, PartForSale? Tip = null);
+    string? SupportUrl, string? Color, int? FileCount, PartForSale? Purchase, PartForSale? Tip = null, string? RemixCredit = null);
 
 /// <summary><c>GET /api/works/{gameId}</c>: the page as JSON, counted as a download of the workspace's.</summary>
 public sealed record GetWorkQuery(WorkRequest Work) : IRequest<WorkReadResult<byte[]>>;
@@ -108,7 +108,7 @@ public sealed class GetWorkQueryHandler(WorkReader reader, IDeliveryMeter meter)
             edition.ClipAudioId is { } clip ? $"{root}/audio/{clip}{query}" : null,
             edition.AudioId is { } audio ? $"{root}/audio/{audio}{query}" : null,
             game.SupportUrl is { Length: > 0 } support ? support : null, TitleColor.Shown(game.Color),
-            game.Kind == PublicationKinds.Image ? work.Files : null, game.Purchase, game.Tip), JsonSerializerOptions.Web);
+            game.Kind == PublicationKinds.Image ? work.Files : null, game.Purchase, game.Tip, game.RemixCredit), JsonSerializerOptions.Web);
         var room = await meter.CountAsync(game.Access.WorkspaceId, work.DeliveryLimitMb, request.Work.Subject, page.Length, cancellationToken);
         return room == DownloadRoom.Counted ? new WorkReadResult<byte[]>(WorkReadOutcome.Ok, page) : room.Refusal();
     }

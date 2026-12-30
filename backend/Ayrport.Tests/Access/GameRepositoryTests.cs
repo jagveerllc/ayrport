@@ -41,7 +41,7 @@ public sealed class GameRepositoryTests
         db.GameReleases.Add(release);
         await db.SaveChangesAsync();
 
-        var repository = new GameRepository(db, db.People(), ExampleLabels.Catalog);
+        var repository = new GameRepository(db, db.People(), ExampleLabels.Catalog, new(() => false));
         var live = await repository.GetAsync(gameId);
         Assert.NotNull(live);
         Assert.True(live.Access.HasValidatedRelease);

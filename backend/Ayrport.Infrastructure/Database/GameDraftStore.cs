@@ -9,7 +9,7 @@ using Npgsql;
 
 namespace Ayrport.Infrastructure.Database;
 
-public sealed class GameDraftStore(AyrportDbContext db, CatalogOptions catalog) : IGameDraftStore
+public sealed class GameDraftStore(AyrportDbContext db, CatalogOptions catalog, TitleReader reader) : IGameDraftStore
 {
     private static readonly ListOrder<StudioTitle> LastChanged =
         ListOrder<StudioTitle>.ByDescending(x => x.Game.UpdatedAt).ThenBy(x => x.Game.Id);
@@ -40,7 +40,7 @@ public sealed class GameDraftStore(AyrportDbContext db, CatalogOptions catalog) 
                 if (prior is not null)
                 {
                     if (receipt.Request != prior.Request) return new(DraftCreationDecision.CreateConflict);
-                    var existing = await StudioTitle.In(db, draft.WorkspaceId, catalog)
+                    var existing = await StudioTitle.In(db, draft.WorkspaceId, catalog, reader)
                         .Where(x => x.Game.Id == prior.GameId).Select(Draft).SingleOrDefaultAsync(cancellationToken);
                     return existing is null ? new(DraftCreationDecision.NotFound)
                         : new(DraftCreationDecision.Created, Offered(existing));
@@ -104,12 +104,12 @@ public sealed class GameDraftStore(AyrportDbContext db, CatalogOptions catalog) 
     private sealed record ReceiptRow(Guid GameId, string Request);
 
     public Task<IReadOnlyList<GameDraft>> ListAsync(string workspaceId, CancellationToken cancellationToken = default) =>
-        ReadAsync(StudioTitle.In(db, workspaceId, catalog), 0, int.MaxValue, cancellationToken);
+        ReadAsync(StudioTitle.In(db, workspaceId, catalog, reader), 0, int.MaxValue, cancellationToken);
 
     public async Task<TitlePage> PageAsync(string workspaceId, TitleFilter filter, string? cursor, int? page, int? limit,
         CancellationToken cancellationToken = default)
     {
-        var titles = StudioTitle.In(db, workspaceId, catalog);
+        var titles = StudioTitle.In(db, workspaceId, catalog, reader);
         if (filter.Kind is { } kind) titles = titles.Where(x => x.Game.Kind == kind);
         if (filter.Audience is { } audience) titles = titles.Where(x => x.Game.Audience == audience);
         if (filter.State is { } state) titles = titles.Where(StudioTitle.Is(state));
@@ -151,10 +151,10 @@ internal sealed class StudioTitle
     public bool CanReturn { get; init; }
 
     /// <summary>The workspace's titles of the kinds this instance has. Its limits count those of the other kinds too.</summary>
-    public static IQueryable<StudioTitle> In(AyrportDbContext db, string workspaceId, CatalogOptions catalog)
+    public static IQueryable<StudioTitle> In(AyrportDbContext db, string workspaceId, CatalogOptions catalog, TitleReader? reader = null)
     {
         var kinds = catalog.EnabledKinds;
-        return db.Games.AsNoTracking()
+        return (reader?.Titles(db) ?? db.Games).AsNoTracking()
             .Where(g => g.WorkspaceId == workspaceId && g.RetiredAt == null && kinds.Contains(g.Kind))
             .Select(g => new
             {

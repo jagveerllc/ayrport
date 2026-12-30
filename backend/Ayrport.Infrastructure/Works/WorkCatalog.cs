@@ -21,7 +21,7 @@ namespace Ayrport.Infrastructure.Works;
 /// <summary>The mixed catalog: public works, or a Team's own, with a current release that their publisher may still serve.</summary>
 public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog, StoryOptions stories,
     IWorkspaceEntitlements entitlements, ProfileDirectory people, IMakers makers, IWorkspaceDeliveryUsage usage, IGameMediaRepository media,
-    TimeProvider clock, InstanceConfiguration instance, Purchases? purchases = null, FoundingCatalogOptions? founding = null,
+    TimeProvider clock, InstanceConfiguration instance, TitleReader reader, Purchases? purchases = null, FoundingCatalogOptions? founding = null,
     CreatorMarket? market = null) : IWorkCatalog
 {
     private const int Size = 24;
@@ -267,18 +267,19 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog, Sto
 
     private IQueryable<GameRecord> Open() => Published().Where(g => g.Audience == GameAudience.Public || g.Audience == GameAudience.Unlisted);
 
-    private IQueryable<GameRecord> Published() => db.Games.AsNoTracking().Where(g =>
+    private IQueryable<GameRecord> Published() => reader.Titles(db).AsNoTracking().Where(g =>
         g.IsPublished && g.HiddenAt == null && g.RetiredAt == null &&
         db.GameReleases.Any(r => r.GameId == g.Id && r.Id == g.ActiveReleaseId && r.IsValidated));
 
     private sealed record Listing(Guid Id, string Kind, string Workspace, string Title, string Description,
         string[] Labels, WorkMetadata? Work, DateTimeOffset? Published, Guid? ReleaseId, string? NativeJson,
-        GameAudience Audience, ContentRating Rating, string Color, bool Paid);
+        GameAudience Audience, ContentRating Rating, string Color, bool Paid, string? RemixCredit);
 
     private Task<Listing[]> LoadAsync(IQueryable<GameRecord> games, CancellationToken ct) =>
         games.Select(g => new Listing(g.Id, g.Kind, g.WorkspaceId, g.LiveTitle, g.LiveDescription, g.LiveLabels, g.LiveWork, g.FirstPublishedAt, g.ActiveReleaseId,
             db.GameReleases.Where(r => r.GameId == g.Id && r.Id == g.ActiveReleaseId).Select(r => r.NativeJson).FirstOrDefault(),
-            g.Audience, new ContentRating(g.LiveSuitability, g.LiveContentNotes), g.LiveColor, g.CreatorSale)).ToArrayAsync(ct);
+            g.Audience, new ContentRating(g.LiveSuitability, g.LiveContentNotes), g.LiveColor, g.CreatorSale,
+            db.RemixCopies.Where(c => c.GameId == g.Id).Select(c => c.Credit).FirstOrDefault())).ToArrayAsync(ct);
 
     /// <param name="paused">Also the works whose workspace has no downloads left this month.</param>
     /// <param name="team">The Team whose own works these are.</param>
@@ -302,7 +303,11 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog, Sto
             // Paid editions contribute only public preview fields, even to unpriced
             // collection cards, link previews and structured metadata.
             var count = native?.Images.Length;
-            if (row.Paid || purchases.Sells(row.Id)) native = native?.Unbought(row.Paid);
+            if (row.Paid || purchases.Sells(row.Id))
+            {
+                if (row.RemixCredit is not null) continue;
+                native = native?.Unbought(row.Paid);
+            }
             var by = maker?.NextTo(row.Audience);
             if (row.Rating.IsMature)
             {
@@ -332,7 +337,7 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog, Sto
                 url, alt, native?.Excerpt, native?.DurationSeconds, row.Published,
                 row.Kind == PublicationKinds.Image ? count : null,
                 row.Kind == PublicationKinds.Image && native?.Images.Any(i => i.Animated) == true, TitleColor.Shown(row.Color),
-                ThumbUrl: thumb));
+                ThumbUrl: thumb, RemixCredit: row.RemixCredit));
         }
         return result;
     }

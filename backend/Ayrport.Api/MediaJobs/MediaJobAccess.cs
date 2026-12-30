@@ -27,7 +27,7 @@ internal sealed class MediaJobAccess(AyrportDbContext db, DraftAccess drafts, ID
         if (!studio.Enabled || await deleted.ContainsAsync(actor, ct) ||
             await drafts.OpenAsync(workspace, gameId, actor, ct) is not { } game) return null;
         if (!options.Configured || !options.Workspaces.Contains(workspace) || !founding.Allows(actor, workspace) ||
-            game.IsHidden || game.Rating.Suitability != "general" ||
+            game.RemixCredit is not null || game.IsHidden || game.Rating.Suitability != "general" ||
             // Text-only titles can still be publishable when media processing is disabled.
             !services.GetRequiredService<InstanceConfiguration>().Enabled("processing") ||
             !services.GetRequiredService<IOptions<ProcessingOptions>>().Value.PublishingAvailable ||

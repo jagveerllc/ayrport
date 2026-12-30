@@ -74,7 +74,7 @@ public sealed class CatalogPagingPostgresTests
             .ThenByDescending(g => g.FirstPublishedAt).ThenByDescending(g => g.Id).Select(g => g.Id).ToListAsync();
         Assert.Equal(eligible.Count, expected.Count);
 
-        var repository = new CountingGames(new GameRepository(db, db.People(), ExampleLabels.Catalog));
+        var repository = new CountingGames(new GameRepository(db, db.People(), ExampleLabels.Catalog, new(() => false)));
         var catalog = new GameCatalogService(repository, accounts, new Makers(db.People()), TimeProvider.System,
             new NoDownloads());
         async Task<List<Guid>> Walk(CatalogSearch? search = null)
@@ -186,7 +186,7 @@ public sealed class CatalogPagingPostgresTests
             new GameLikeRecord { GameId = c, Subject = "p2", CreatedAt = now },
             new GameLikeRecord { GameId = a, Subject = "p1", CreatedAt = now });
         await db.SaveChangesAsync();
-        var catalog = new GameCatalogService(new GameRepository(db, db.People(), ExampleLabels.Catalog), accounts,
+        var catalog = new GameCatalogService(new GameRepository(db, db.People(), ExampleLabels.Catalog, new(() => false)), accounts,
             new Makers(db.People()), new FixedClock(now));
 
         async Task<List<Guid>> List(string? sort, CatalogSearch? search = null, int count = 24) =>
@@ -241,7 +241,7 @@ public sealed class CatalogPagingPostgresTests
         Game("Latchline", ["genre:role-playing", "style:2d", "multiplayer:false"], [], ["keyboard"], "Beat the moonlight.");
         Game("Harbor Chess", ["genre:strategy", "multiplayer:true"], ["chess"], ["mouse"]);
         await db.SaveChangesAsync();
-        var catalog = new GameCatalogService(new GameRepository(db, db.People(), ExampleLabels.Catalog), accounts, new Makers(db.People()), new FixedClock(now));
+        var catalog = new GameCatalogService(new GameRepository(db, db.People(), ExampleLabels.Catalog, new(() => false)), accounts, new Makers(db.People()), new FixedClock(now));
 
         async Task<string> Found(CatalogSearch search) =>
             string.Join(", ", (await catalog.PageAsync(null, search: search)).Items.Select(g => g.Title).Order());

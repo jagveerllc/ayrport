@@ -41,7 +41,7 @@ public sealed class PostgresAccessTests
         db.GameReleases.Add(release);
         await db.SaveChangesAsync();
 
-        var service = new GameReadService(new GameRepository(db, db.People(), ExampleLabels.Catalog), new PlayGrantRepository(db),
+        var service = new GameReadService(new GameRepository(db, db.People(), ExampleLabels.Catalog, new(() => false)), new PlayGrantRepository(db),
             accounts, accounts, new Makers(db.People()), new FixedClock(now));
         Assert.Equal(AccessDecision.Allowed, (await service.ReadAsync(gameId, null)).Decision);
 

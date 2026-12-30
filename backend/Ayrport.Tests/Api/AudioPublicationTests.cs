@@ -164,7 +164,7 @@ public sealed class AudioPublicationTests
             Assert.Equal("Ready", audio.Status);
             Assert.InRange(audio.ClipBytes, 80000, 81500);
             Assert.Equal(audio.Bytes + audio.ClipBytes, await RetainedStorage.UsedBytesAsync(db, workspace, default));
-            var editions = new EditionStore(db);
+            var editions = new EditionStore(db, new(() => false));
             Assert.Null(await editions.ClipAsync(id, audioId, Guid.NewGuid()));
             Assert.Equal((1, 5), await editions.ClipAsync(id, audioId, clipAudioId));
 

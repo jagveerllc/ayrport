@@ -10,6 +10,8 @@ public sealed class EditableGame(string workspaceId, GameAudience audience = Gam
 {
     public string Kind { get; init; } = PublicationKinds.Game;
     public WorkMetadata? Work { get; set; }
+    public string? RemixCredit { get; init; }
+    public bool HasRemixGrant { get; init; }
     public ContentRating Rating { get; set; } = ContentRating.Everyone;
     public string SupportUrl { get; set; } = "";
     public string Color { get; set; } = "";
