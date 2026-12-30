@@ -1,12 +1,16 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Ayrport.Api;
 using Ayrport.Api.Storage;
+using Ayrport.Api.Suggestions;
 using Ayrport.Application.Discussion;
+using Ayrport.Application.Publishing;
 using Ayrport.Tests.TestSupport;
 using Jagveer.Platform.Contracts.Problems;
 using Jagveer.Platform.Runtime;
 using MediatR;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
@@ -99,6 +103,44 @@ public sealed class InstanceSwitchTests
         foreach (var route in new[] { "/api/games", "/api/stories", "/api/explore", "/api/explore/daily", "/api/jams", "/api/continue",
             "/api/me/recent-games" })
             Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(route)).StatusCode);
+    }
+
+    /// <summary>Studio takes what was made elsewhere: none of its tools is there, whatever their own settings say.</summary>
+    [Theory]
+    [InlineData("true")]
+    [InlineData("false")]
+    public async Task Authoring_decides_over_every_tool_and_ready_made_draft(string authoring)
+    {
+        var on = authoring == "true";
+        await using var app = new AyrportApiFactory(new()
+        {
+            ["Features:authoring"] = authoring,
+            ["Projects:Enabled"] = "true", ["StudioMedia:Enabled"] = "true", ["Remixes:Enabled"] = "true",
+            ["Processing:Mode"] = "local"
+        }, configure: builder => builder.UseTestSubject("creator"));
+        using var client = app.CreateClient();
+        using var config = JsonDocument.Parse(await client.GetStringAsync("/api/config"));
+        var settings = config.RootElement.GetProperty("settings");
+        foreach (var tool in new[] { "projectsEnabled", "studioMediaEnabled", "remixesEnabled" })
+            Assert.Equal(on, settings.GetProperty(tool).GetBoolean());
+
+        await using var scope = app.Services.CreateAsyncScope();
+        var sender = scope.ServiceProvider.GetRequiredService<ISender>();
+        using var draft = JsonDocument.Parse("""{"edition":{"text":"Low tide"}}""");
+        var blank = new CreateGameCommand("creator", "personal", null, "Tide", "", PublicationKinds.Story, RequestId: Guid.NewGuid());
+        // Past the switch, a request gets as far as its validation or the database.
+        async Task<bool> OfferedAsync(CreateGameCommand request) =>
+            await Record.ExceptionAsync(() => sender.Send(request)) is not RuleException { Status: StatusCodes.Status404NotFound };
+        Assert.True(await OfferedAsync(blank));
+        Assert.Equal(on, await OfferedAsync(blank with { InitialDraft = draft.RootElement }));
+    }
+
+    /// <summary>The model's settings can stay where they are: without the tools nobody is asked for them, and nothing is sent.</summary>
+    [Fact]
+    public async Task Authoring_off_also_turns_suggestions_off()
+    {
+        await using var app = new AyrportApiFactory(new() { ["Features:authoring"] = "false", ["Suggestions:Enabled"] = "true" });
+        Assert.False(app.Services.GetRequiredService<SuggestionOptions>().Enabled);
     }
 
     [Fact]

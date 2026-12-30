@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.59.0 (2026-12-30)
+
+- **An operator can turn the new Studio off** with one setting, `Features:authoring` ([what it turns off](docs/configuration.md#what-people-can-do-here); in Helm
+  `config.features.authoring: false`). Studio then asks for a kind and a title, and takes the text people write and the files they upload, as before 0.58.0. Starting
+  points, the writing tools, game projects, artwork and sound, remixes and suggestions are gone, whatever their own settings say. What protects people's work and
+  sales stays: drafts that two people edit are compared, and publishing checks the version, the audience and the free sample.
+- It is on by default, so nothing changes for an installation that doesn't set it. Drafts, titles and private files made with the tools stay where they are, and are
+  there again when the setting is.
+- The publishing guide names Studio's **Create** button.
+
 ## 0.58.0 (2026-12-30)
 
 Studio is where titles are made now, not only where they are uploaded ([Creating in Ayrport Studio](docs/native-studio.md)).

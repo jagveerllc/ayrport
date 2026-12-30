@@ -16,6 +16,9 @@ export type TestInstance = Omit<TestSettings, 'settings'> & {
   studioMediaEnabled?: boolean;
 };
 
+/** For `customization`: Studio takes what was made elsewhere, and has no tools to make it. */
+export const withoutAuthoring = { features: { authoring: false } };
+
 const values = (...names: string[]) =>
   names.map((name) => ({ key: name.toLowerCase().replaceAll(' ', '-'), name }));
 

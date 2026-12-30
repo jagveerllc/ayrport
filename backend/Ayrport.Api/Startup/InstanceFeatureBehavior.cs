@@ -61,7 +61,7 @@ internal sealed class InstanceFeatureBehavior<TRequest, TResponse>(InstanceConfi
                 or ChangeGamelet { Action: GameletChange.Publish, RevisionId: not null } => configuration.Enabled("publishing"),
             _ => true
         };
-        if (!allowed) throw Unavailable();
+        if (!allowed || request is CreateGameCommand { InitialDraft: not null } && !configuration.Enabled("authoring")) throw Unavailable();
         if (request is CreateGameCommand create && CatalogOptions.Known(create.Kind) &&
             (!catalog.Enabled(create.Kind) || create.Kind != "poem" && !configuration.Enabled("processing")))
             throw Unavailable();

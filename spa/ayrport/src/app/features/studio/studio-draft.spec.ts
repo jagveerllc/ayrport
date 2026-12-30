@@ -5,7 +5,7 @@ import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { AuthService } from '@jagveerllc/platform/auth';
 import { provideStubAuth, StubAuthProvider } from '@jagveerllc/platform/testing';
-import { provideTestInstance } from '@/core/instance.testing';
+import { type TestInstance, provideTestInstance, withoutAuthoring } from '@/core/instance.testing';
 import { testWorkspace } from '@/core/workspaces/workspace.testing';
 import { starter } from '../game-designer/project';
 import { problems } from '../story-editor/story';
@@ -14,14 +14,14 @@ import { StudioInspector } from './studio-inspector';
 import { StudioStart } from './studio-start';
 import { examples, starterDraft, STARTERS } from './studio-starters';
 
-function render(projectsEnabled = false) {
+function render(projectsEnabled = false, customization: TestInstance['customization'] = {}) {
   TestBed.configureTestingModule({
     providers: [
       provideHttpClient(),
       provideHttpClientTesting(),
       provideRouter([]),
       provideStubAuth(new StubAuthProvider().signIn()),
-      provideTestInstance({ projectsEnabled }),
+      provideTestInstance({ projectsEnabled, customization }),
     ],
   });
   const fixture = TestBed.createComponent(StudioDraftComponent);
@@ -80,6 +80,23 @@ describe('Studio starter catalog', () => {
 
 describe('Studio creation', () => {
   afterEach(() => TestBed.inject(HttpTestingController).verify());
+
+  it('asks only for a kind and a title when the authoring tools are off', async () => {
+    const { click, fill, element, request, settle, navigate } = render(false, withoutAuthoring);
+    for (const kind of ['story', 'poem', 'game']) {
+      await click(kind);
+      expect(element.querySelector('[aria-label="Starting point"]')).toBeNull();
+      expect(element.querySelector('a')).toBeNull();
+    }
+    await click('poem');
+    await fill('#game-title', 'Tide');
+    await click('Create draft');
+    const create = request();
+    expect(create.request.body).toEqual({ title: 'Tide', kind: 'poem' });
+    create.flush({ id: 'new', kind: 'poem' });
+    await settle();
+    expect(navigate).toHaveBeenCalledOnce();
+  });
 
   it('still creates blank games without projects enabled', async () => {
     const { click, fill, element, request, settle, navigate } = render();

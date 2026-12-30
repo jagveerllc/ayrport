@@ -13,6 +13,7 @@ import { FormsModule } from '@angular/forms';
 import { errorMessage, inlineErrors, problemCode } from '@jagveerllc/platform/http';
 import { ConfirmDialogComponent, LoadErrorComponent } from '@jagveerllc/platform/ui';
 import { firstValueFrom } from 'rxjs';
+import { Instance } from '@/core/instance';
 import { MediaSrcDirective } from '@/features/games/game-media';
 import { poll } from '@/shared/utils/poll';
 import { AuthService } from '@jagveerllc/platform/auth';
@@ -164,6 +165,7 @@ export class StudioWorkComponent implements OnDestroy {
   readonly checkSample = input(false);
   readonly canRelease = input(true);
   readonly canDeliver = input(true);
+  protected readonly authoring = inject(Instance).authoring;
   private readonly auth = inject(AuthService);
   private readonly author = this.auth.userId();
   readonly game = input.required<StudioGame>();

@@ -179,8 +179,10 @@ interface VersionChoice {
           <h2 class="section-title">Start the story</h2>
           <p class="mt-2 text-sm text-fg-2">
             Write scenes with text, pictures and sound, and let readers decide what happens. The
-            language comes from the story’s details. Start with an empty scene to use your idea in
-            Ask or draft a branch by hand.
+            language comes from the story’s details.
+            @if (instance.authoring) {
+              Start with an empty scene to use your idea in Ask or draft a branch by hand.
+            }
           </p>
           <button type="button" class="btn btn-primary mt-5 min-h-11" (click)="startEmpty()">
             Start with an empty scene

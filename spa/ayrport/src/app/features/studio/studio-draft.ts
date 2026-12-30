@@ -49,8 +49,10 @@ export class StudioDraftComponent implements OnDestroy {
   private readonly author = this.auth.userId();
   private readonly titleField = viewChild.required<ElementRef<HTMLInputElement>>('draftTitle');
   protected readonly name = studioKind;
-  protected readonly projects = inject(Instance).projectsEnabled;
-  protected readonly connectors = inject(Instance).has('connectors');
+  private readonly instance = inject(Instance);
+  protected readonly authoring = this.instance.authoring;
+  protected readonly projects = this.instance.projectsEnabled;
+  protected readonly connectors = this.instance.has('connectors');
   protected readonly saving = signal(false);
   protected readonly error = signal('');
   protected readonly reading = signal(false);

@@ -6,7 +6,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { StubAuthProvider, provideStubAuth, provideTestApi } from '@jagveerllc/platform/testing';
 import { ToastService, UnsavedChanges } from '@jagveerllc/platform/ui';
 import type { PublicationKind } from '@/api/types';
-import { provideTestInstance, testLabels } from '@/core/instance.testing';
+import {
+  type TestInstance,
+  provideTestInstance,
+  testLabels,
+  withoutAuthoring,
+} from '@/core/instance.testing';
 import { WorkspaceService } from '@/core/workspaces/workspace.service';
 import { provideTestWorkspaces } from '@/core/workspaces/workspace.testing';
 import { StudioGamePage } from './studio-game.page';
@@ -77,7 +82,8 @@ describe('A poem, graphic or track in the Studio', () => {
     title: object = draft,
     releases: object[] = [],
     media: object[] = [],
-    stored: object | null = null
+    stored: object | null = null,
+    customization: TestInstance['customization'] = {}
   ) {
     const auth = new StubAuthProvider().signIn();
     TestBed.configureTestingModule({
@@ -85,7 +91,11 @@ describe('A poem, graphic or track in the Studio', () => {
       providers: [
         provideRouter([]),
         provideTestApi({ workspaces: () => TestBed.inject(WorkspaceService) }),
-        provideTestInstance({ kinds: ['poem', 'image', 'track'], labels: testLabels }),
+        provideTestInstance({
+          kinds: ['poem', 'image', 'track'],
+          labels: testLabels,
+          customization,
+        }),
         provideTestWorkspaces(),
         provideStubAuth(auth),
         {
@@ -175,6 +185,23 @@ describe('A poem, graphic or track in the Studio', () => {
       ...{ toast, unsaved, write },
     };
   }
+
+  it.each([true, false])(
+    'has the writing tools beside a poem only with authoring: %s',
+    async (on) => {
+      const { button, el, field, write } = await render(
+        { ...draft, work: null },
+        [],
+        [],
+        null,
+        on ? {} : withoutAuthoring
+      );
+      await write(field('Poem'), 'Low tide');
+      expect(!!el.querySelector('app-studio-inspector')).toBe(on);
+      expect(!!button('Use selected lines as excerpt')).toBe(on);
+      expect(field('Excerpt')).toBeTruthy();
+    }
+  );
 
   it('publishes a new poem as it is on the page: the details, then the version, then live', async () => {
     const page = await render({ ...draft, work: null });

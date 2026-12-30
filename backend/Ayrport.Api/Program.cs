@@ -54,7 +54,11 @@ try
     if (await builder.MigrateOnlyAsync()) return 0;
 
     var instance = InstanceConfigurationReader.ReadProduct(config, "ayrport", "apiKeys", "mcp", "connectors", "publishing",
-        "discovery", "processing", "delivery", "publicAccess");
+        "discovery", "processing", "delivery", "publicAccess", "authoring");
+    // The tools that make a title in Studio go together: without them, none of their own settings counts.
+    if (!instance.Enabled("authoring"))
+        config.AddInMemoryCollection(new[] { "Projects", "StudioMedia", "Remixes", "Suggestions" }
+            .Select(tool => KeyValuePair.Create<string, string?>(tool + ":Enabled", "false")));
     var worker = ProcessingOptions.IsWorker(config);
     if (!worker) SuggestionEndpoints.Register(services, config);
     if (!worker)

@@ -36,7 +36,7 @@
           placeholder="Paste or write your poem"
         ></textarea>
       </label>
-      @if (ready()) {
+      @if (authoring && ready()) {
         <app-studio-inspector
           [field]="poemText"
           label="Poem"
@@ -63,13 +63,15 @@
           placeholder="Paste a passage exactly as it stands above"
         ></textarea>
       </label>
-      <button
-        type="button"
-        class="btn btn-secondary min-h-11 justify-self-start"
-        (click)="useExcerpt(poemText)"
-      >
-        Use selected lines as excerpt
-      </button>
+      @if (authoring) {
+        <button
+          type="button"
+          class="btn btn-secondary min-h-11 justify-self-start"
+          (click)="useExcerpt(poemText)"
+        >
+          Use selected lines as excerpt
+        </button>
+      }
       <p id="excerpt-help" class="-mt-4 text-xs text-fg-3">
         Explore shows it instead of the first lines.
       </p>

@@ -9,7 +9,7 @@ import { StubAuthProvider, provideStubAuth, provideTestApi } from '@jagveerllc/p
 import { UnsavedChanges } from '@jagveerllc/platform/ui';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { provideTestInstance } from '@/core/instance.testing';
+import { type TestInstance, provideTestInstance, withoutAuthoring } from '@/core/instance.testing';
 import { WorkspaceService } from '@/core/workspaces/workspace.service';
 import { provideTestWorkspaces, testWorkspace } from '@/core/workspaces/workspace.testing';
 import { StudioBuildUploadComponent, type GameUpload } from '@/features/studio/studio-build-upload';
@@ -87,7 +87,8 @@ describe('StoryEditorPage', () => {
     loaded: object = game,
     requested?: string,
     canPublish = true,
-    storyExcerpts = true
+    storyExcerpts = true,
+    customization: TestInstance['customization'] = {}
   ) {
     TestBed.configureTestingModule({
       imports: [StoryEditorPage],
@@ -95,7 +96,7 @@ describe('StoryEditorPage', () => {
         provideRouter([]),
         provideTestApi({ workspaces: () => TestBed.inject(WorkspaceService) }),
         { provide: UPLOAD_HTTP, useExisting: HttpClient },
-        provideTestInstance({ kinds: ['game', 'story'], storyExcerpts }),
+        provideTestInstance({ kinds: ['game', 'story'], storyExcerpts, customization }),
         provideStubAuth(new StubAuthProvider().signIn()),
         provideTestWorkspaces([
           testWorkspace({ id: 'ws_1', slug: 'mine', role: 'Owner', canPublish }),
@@ -443,6 +444,28 @@ describe('StoryEditorPage', () => {
     await settle('#scene-title');
     expect(find('app-story-excerpts')).toBeNull();
     expect(button('Save version').disabled).toBe(false);
+  });
+
+  it.each([true, false])('has the writing tools in a scene only with authoring: %s', async (on) => {
+    const { http, settle, page, find } = await render(
+      [{ id: 'r' }],
+      game,
+      undefined,
+      true,
+      true,
+      on ? {} : withoutAuthoring
+    );
+    const audio = 'audio/door.mp3';
+    const scenes = [{ ...writtenScenes[0], audio }, writtenScenes[1]];
+    await answer(
+      http,
+      `${base}/releases/r/package`,
+      build({ scenes }, { [audio]: new Uint8Array([1]) })
+    );
+    await settle('#scene-text');
+    expect(!!page.querySelector('app-studio-inspector')).toBe(on);
+    expect(page.textContent.includes('Transcript and paragraph cues')).toBe(on);
+    expect(find('#scene-captions')).toBeTruthy();
   });
 
   it('starts from an example', async () => {

@@ -21,7 +21,7 @@ public sealed class ConfigEndpointTests
         Assert.False(root.GetProperty("textOnlyBugReports").GetBoolean());
         Assert.Equal("Ayrport", root.GetProperty("app").GetProperty("name").GetString());
         Assert.Equal("ayrport", root.GetProperty("signIn").GetProperty("clientId").GetString());
-        Assert.Equal(["apiKeys", "mcp", "connectors", "publishing", "discovery", "processing", "delivery", "publicAccess"],
+        Assert.Equal(["apiKeys", "mcp", "connectors", "publishing", "discovery", "processing", "delivery", "publicAccess", "authoring"],
             Names(root.GetProperty("customization").GetProperty("features")));
         Assert.Equal(["catalog", "storyExcerpts", "gameLibraries", "projectsEnabled", "studioMediaEnabled", "remixesEnabled"], Names(root.GetProperty("settings")));
         Assert.False(root.GetProperty("settings").GetProperty("projectsEnabled").GetBoolean());

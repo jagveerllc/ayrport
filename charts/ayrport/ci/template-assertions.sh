@@ -116,6 +116,7 @@ for preset in visual-gallery radio poetry-journal private-community; do
   expect_has "examples/catalog/$preset.yaml renders" "$(setting Catalog__EnabledKinds__0 -f "$catalog/$preset.yaml")" "value:"
 done
 expect_has "a private community has no public pages" "$(setting Features__PublicAccess -f "$catalog/private-community.yaml")" 'value: "false"'
+expect_has "Studio's own tools can be off" "$(setting Features__Authoring --set config.features.authoring=false)" 'value: "false"'
 expect_has "the order of the kinds is kept" "$(setting Catalog__EnabledKinds__4 "${publishing[@]}" -f "$catalog/mixed.yaml")" 'value: "track"'
 for kinds in other poem,poem; do
   expect_refused "kinds can't be $kinds" "enabledKinds" --set "config.catalog.enabledKinds={$kinds}"

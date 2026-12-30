@@ -159,6 +159,7 @@ const capitalized = (text: string) => text[0].toUpperCase() + text.slice(1);
               Manage {{ name(title.kind) }}
             </a>
             @if (
+              instance.authoring &&
               !title.isPublished &&
               !title.isHidden &&
               (title.kind === 'story' || title.kind === 'poem')
@@ -214,7 +215,7 @@ export class StudioTitles {
 
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
-  private readonly instance = inject(Instance);
+  protected readonly instance = inject(Instance);
   private readonly location = inject(Location);
   private readonly injector = inject(Injector);
   private readonly announcer = inject(Announcer);

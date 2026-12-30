@@ -63,12 +63,14 @@ const chosenFile = (event: Event): File | null => {
       Leave an empty line between paragraphs.
     </p>
 
-    <app-studio-inspector
-      class="mt-3 block"
-      [field]="sceneText"
-      [editor]="writing()"
-      [label]="scene().title || 'Scene'"
-    />
+    @if (authoring) {
+      <app-studio-inspector
+        class="mt-3 block"
+        [field]="sceneText"
+        [editor]="writing()"
+        [label]="scene().title || 'Scene'"
+      />
+    }
 
     <fieldset class="mt-6 border-t border-line pt-4">
       <legend class="pr-3 text-sm font-semibold text-fg">Picture</legend>
@@ -187,7 +189,7 @@ const chosenFile = (event: Event): File | null => {
           />
         }
       }
-      @if (scene().audio || scene().paragraphCueSeconds) {
+      @if ((authoring && scene().audio) || scene().paragraphCueSeconds) {
         <details class="mt-3">
           <summary class="cursor-pointer py-2 text-sm font-semibold">
             Transcript and paragraph cues
@@ -358,6 +360,7 @@ const chosenFile = (event: Event): File | null => {
   `,
 })
 export class StorySceneForm {
+  protected readonly authoring = inject(Instance).authoring;
   protected readonly enabled = inject(Instance).studioMediaEnabled;
   readonly base = input('');
   readonly files = input<ReadonlyMap<string, Blob>>(new Map());

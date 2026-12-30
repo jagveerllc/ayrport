@@ -44,6 +44,8 @@ export class Instance {
   readonly studioMediaEnabled = this.config.settings.studioMediaEnabled === true;
   readonly projectsEnabled = this.config.settings.projectsEnabled === true;
   readonly remixesEnabled = this.config.settings.remixesEnabled === true;
+  /** Titles can be made in Studio. Without it, people write or upload what they made elsewhere. */
+  readonly authoring = this.has('authoring');
   readonly gameLibraries = this.config.settings.gameLibraries;
   private readonly sorted = new Map<PublicationKind, Labels>();
   /** The kinds it lists. */

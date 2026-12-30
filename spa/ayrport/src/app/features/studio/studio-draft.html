@@ -17,60 +17,62 @@
         </button>
       }
     </div>
-    <div
-      class="mt-4 flex flex-wrap gap-x-4 border-y border-line py-1"
-      role="group"
-      aria-label="Starting point"
-    >
-      @if (kind === 'game' && projects) {
-        <button
-          type="button"
-          class="min-h-11 text-sm font-medium aria-pressed:text-accent-fg"
-          [attr.aria-pressed]="mode === 'design'"
-          (click)="start('design')"
-        >
-          Build in Studio
-        </button>
-      }
-      @if (examples(kind).length) {
-        <button
-          type="button"
-          class="min-h-11 text-sm font-medium aria-pressed:text-accent-fg"
-          [attr.aria-pressed]="mode === 'example'"
-          (click)="start('example')"
-        >
-          Use an example
-        </button>
-      }
-      @if (writing) {
-        <button
-          type="button"
-          class="min-h-11 text-sm font-medium aria-pressed:text-accent-fg"
-          [attr.aria-pressed]="mode === 'idea'"
-          (click)="start('idea')"
-        >
-          Describe an idea
-        </button>
-      }
-      @if (archive || kind === 'poem') {
-        <button
-          type="button"
-          class="min-h-11 text-sm font-medium aria-pressed:text-accent-fg"
-          [attr.aria-pressed]="mode === 'import'"
-          (click)="mode !== 'import' && start('import')"
-        >
-          {{ archive ? 'Upload ZIP' : 'Import text' }}
-        </button>
-      }
-      <button
-        type="button"
-        class="min-h-11 text-sm font-medium aria-pressed:text-accent-fg"
-        [attr.aria-pressed]="mode === 'blank'"
-        (click)="start('blank')"
+    @if (authoring) {
+      <div
+        class="mt-4 flex flex-wrap gap-x-4 border-y border-line py-1"
+        role="group"
+        aria-label="Starting point"
       >
-        Blank {{ name(kind) }}
-      </button>
-    </div>
+        @if (kind === 'game' && projects) {
+          <button
+            type="button"
+            class="min-h-11 text-sm font-medium aria-pressed:text-accent-fg"
+            [attr.aria-pressed]="mode === 'design'"
+            (click)="start('design')"
+          >
+            Build in Studio
+          </button>
+        }
+        @if (examples(kind).length) {
+          <button
+            type="button"
+            class="min-h-11 text-sm font-medium aria-pressed:text-accent-fg"
+            [attr.aria-pressed]="mode === 'example'"
+            (click)="start('example')"
+          >
+            Use an example
+          </button>
+        }
+        @if (writing) {
+          <button
+            type="button"
+            class="min-h-11 text-sm font-medium aria-pressed:text-accent-fg"
+            [attr.aria-pressed]="mode === 'idea'"
+            (click)="start('idea')"
+          >
+            Describe an idea
+          </button>
+        }
+        @if (archive || kind === 'poem') {
+          <button
+            type="button"
+            class="min-h-11 text-sm font-medium aria-pressed:text-accent-fg"
+            [attr.aria-pressed]="mode === 'import'"
+            (click)="mode !== 'import' && start('import')"
+          >
+            {{ archive ? 'Upload ZIP' : 'Import text' }}
+          </button>
+        }
+        <button
+          type="button"
+          class="min-h-11 text-sm font-medium aria-pressed:text-accent-fg"
+          [attr.aria-pressed]="mode === 'blank'"
+          (click)="start('blank')"
+        >
+          Blank {{ name(kind) }}
+        </button>
+      </div>
+    }
 
     @switch (mode) {
       @case ('design') {
@@ -243,7 +245,7 @@
       <button type="submit" class="btn btn-primary min-h-11" [disabled]="!ready">
         {{ saving() ? 'Creating…' : mode === 'example' ? 'Use this example' : 'Create draft' }}
       </button>
-      @if (connectors) {
+      @if (authoring && connectors) {
         <a
           class="link inline-flex min-h-11 items-center text-sm"
           routerLink="/connect"

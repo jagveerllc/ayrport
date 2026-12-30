@@ -91,6 +91,7 @@ setting.
 | `delivery` | Nothing can be opened or played, nothing is listed, and comments are closed. People can still delete theirs |
 | `publishing` | No new titles, uploads, comments or shared collections, and no changes to what players see. Taking a title offline still works |
 | `processing` | No package, image or music uploads, so only poems can be made |
+| `authoring` | Studio takes what people made elsewhere, and has none of [its own tools to make it](native-studio.md): no starting points, writing tools, game projects, artwork and sound, remixes or suggestions, whatever their own settings say. People still write poems and stories, upload files, save drafts, publish and sell |
 
 `apiKeys`, `mcp` and `connectors` are in [Shared settings](shared-settings.md#features).
 

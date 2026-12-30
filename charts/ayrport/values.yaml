@@ -80,7 +80,7 @@ config:
   # landingPage, order, hidden, customLinks, showWorkspaceSwitcher, showPoweredBy
   navigation: {}
   # Parts of the app to turn off: apiKeys, mcp, connectors, publicAccess (browsing without signing in), publishing,
-  # discovery, processing, delivery.
+  # discovery, processing, delivery, authoring (Studio's own tools for making a title).
   features: {}
   forwardedHeaders:
     # Addresses or ranges of the ingress controller or load balancer, e.g. [10.0.0.0/8]. Empty trusts the pod only.

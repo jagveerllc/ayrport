@@ -142,6 +142,9 @@
             },
             "delivery": {
               "type": "boolean"
+            },
+            "authoring": {
+              "type": "boolean"
             }
           }
         },

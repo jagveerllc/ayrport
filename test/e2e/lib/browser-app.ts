@@ -13,7 +13,7 @@ const labels = Object.fromEntries(Object.entries(example.Catalog.Labels).map(([k
   [kind, types.map((type) => ({ boolean: false, values: [], ...type }))]));
 
 /** `GET /api/config` of an instance where these kinds of titles can be found, opened and published. */
-export function config({ kinds = ['game'], storyExcerpts = false, labeled = true, gameLibraries = [] as string[] } = {}) {
+export function config({ kinds = ['game'], storyExcerpts = false, labeled = true, gameLibraries = [] as string[], authoring = true } = {}) {
   return {
     app: { name: 'Ayrport', version: '0.0.0' },
     signIn,
@@ -26,6 +26,7 @@ export function config({ kinds = ['game'], storyExcerpts = false, labeled = true
       version: 1,
       instance: { id: 'ayrport', productId: 'ayrport' },
       links: { support: 'mailto:help@example.test' },
+      features: { authoring },
     },
     settings: {
       catalog: {

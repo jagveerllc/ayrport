@@ -1,5 +1,6 @@
+import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
-import { config, signedIn } from '../../lib/browser-app.ts';
+import { config, signedIn, workBy } from '../../lib/browser-app.ts';
 
 test('a phone creator can preview a starter before spending a slot, edit it and return to the draft', async ({ page, context }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -199,3 +200,65 @@ test('applying a timed scene rewrite saves the review requirement across reloads
   await expect(check).not.toContainText('needs a review');
   await expect.poll(() => content.story.scenes[0]).not.toHaveProperty('reviewParagraphs');
 });
+
+for (const width of [1280, 390]) {
+  test(`without the authoring tools a creator names a poem, writes it and keeps the draft, at ${width} px`, async ({ page, context }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await signedIn(context);
+    const titles = '/api/workspaces/team/games';
+    const api = titles + '/p-1';
+    const item = {
+      id: 'p-1', workspaceId: 'team', kind: 'poem', title: 'Tide', slug: 'tide', description: '', work: workBy('Arcade'),
+      audience: 'Private', isPublished: false, isHidden: false, hasValidatedRelease: false, activeReleaseId: null,
+      stateToken: 'first', metadataRevision: 1, liveMetadataRevision: 1, contentNotes: '', tags: [],
+    };
+    const passes = async () => {
+      const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa', 'best-practice']).analyze();
+      expect(violations.map(({ id, nodes }) => [id, nodes.map(({ html }) => html)])).toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    };
+    let made = false;
+    let draft: { content: unknown; revision: string; releaseId: null } | null = null;
+    const responses: Record<string, unknown> = {
+      '/api/config': config({ kinds: ['game', 'story', 'poem'], authoring: false }),
+      '/api/workspaces': [{ id: 'team', name: 'Arcade', slug: 'arcade', role: 'Owner', kind: 'Team', canPublish: true }],
+      '/api/workspaces/team/usage': { games: 0, publishedGames: 0, retainedBytes: 0, deliveredBytesThisMonth: 0, limits: {} },
+      [api]: item,
+      [api + '/retention']: { releases: [] },
+    };
+    await context.route('**/api/**', async route => {
+      const request = route.request();
+      const path = new URL(request.url()).pathname;
+      if (path === titles && request.method() === 'POST') {
+        expect(request.postDataJSON()).toEqual({ title: 'Tide', kind: 'poem' });
+        made = true;
+        return route.fulfill({ status: 201, json: item });
+      }
+      if (path === titles) return route.fulfill({ json: { items: made ? [item] : [], nextCursor: null, total: +made } });
+      if (path === api + '/draft') {
+        if (request.method() === 'PUT') draft = { content: request.postDataJSON().content, revision: 'edited', releaseId: null };
+        return route.fulfill({ status: draft ? 200 : 204, json: draft ?? undefined, headers: { 'X-Ayrport-Release-Revision': '0' } });
+      }
+      return route.fulfill({ json: responses[path] ?? [] });
+    });
+
+    await page.goto('/w/arcade');
+    await page.getByRole('button', { name: 'poem', exact: true }).click();
+    await expect(page.getByRole('group', { name: 'Starting point' })).toHaveCount(0);
+    await passes();
+    await page.getByLabel('Title', { exact: true }).fill('Tide');
+    await page.getByRole('button', { name: 'Create draft' }).click();
+    const text = page.getByPlaceholder('Paste or write your poem');
+    const saved = page.waitForResponse(r => r.url().endsWith('/draft') && r.request().method() === 'PUT');
+    await text.fill('Low tide');
+    await saved;
+    for (const tool of ['Ask', 'Preview', 'Use selected lines as excerpt'])
+      await expect(page.getByRole('button', { name: tool, exact: true })).toHaveCount(0);
+    await passes();
+    await page.reload();
+    await expect(text).toHaveValue('Low tide');
+    await page.goto('/w/arcade');
+    await expect(page.getByRole('link', { name: 'Manage poem' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Continue editing' })).toHaveCount(0);
+  });
+}

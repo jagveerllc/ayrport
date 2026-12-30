@@ -3,6 +3,9 @@ title: Creating in Ayrport Studio
 description: "Create games, stories, poems, graphics and tracks. Save drafts, build versions and publish from Studio or through the API."
 ---
 
+An operator can turn these tools off [with one setting](configuration.md#what-people-can-do-here), `Features:authoring`. Studio then
+asks for a kind and a title, and takes the text you write or the files you upload.
+
 ## Create and return
 
 The workspace shares drafts among editors. A starter becomes a private, editable draft when you confirm.
