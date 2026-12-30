@@ -59,8 +59,9 @@ import {
   makeBuild,
   EXAMPLES,
   openExample,
-  openStory,
+  importStory,
   typeOf,
+  type ImportedStory,
   type StoryProject,
 } from './story-package';
 import { ArtButton } from '../studio-media/art-button';
@@ -82,6 +83,12 @@ interface StoryBuild {
   story: EditedStory;
   files: ReadonlyMap<string, Blob>;
   generation: number;
+}
+
+interface VersionChoice {
+  id: string;
+  project: ImportedStory;
+  draft: 'replace' | 'discard' | null;
 }
 
 /**
@@ -110,13 +117,57 @@ interface StoryBuild {
       } @else if (loadError()) {
         <app-load-error class="mt-8" [message]="loadError()" (retry)="load()" />
       } @else if (replacement(); as choice) {
-        <app-confirm-dialog
-          title="Replace the shared draft?"
-          message="Opening this saved version will discard the workspace’s unfinished changes. The live version stays the same. Cancel to resume the shared draft."
-          confirmLabel="Replace shared draft"
-          (confirmed)="replace(choice)"
-          (cancelled)="load(null)"
-        />
+        @if (choice.project.changesReader) {
+          <section class="card mt-8 max-w-2xl" aria-labelledby="story-copy-title">
+            <h2 class="section-title" id="story-copy-title">
+              Open a copy with the standard reader?
+            </h2>
+            <p class="mt-2 text-fg-2">
+              Studio can edit the scenes, pictures and sounds. Saving a version here will replace
+              the reader and may leave out custom code or styling. The original version stays
+              unchanged.
+            </p>
+            <p class="mt-2 text-fg-2">
+              To keep the original reader, edit the project outside Studio and
+              <a class="link" [routerLink]="studioPage()" fragment="upload">upload the ZIP</a>.
+            </p>
+            @if (choice.draft) {
+              <p class="mt-4 text-warning-fg" role="alert">
+                Opening the copy will discard the workspace’s unfinished changes.
+              </p>
+            }
+            <div class="mt-5 flex flex-wrap gap-2">
+              <button type="button" class="btn btn-primary min-h-11" (click)="replace(choice)">
+                {{ choice.draft ? 'Replace shared draft with a copy' : 'Open a copy' }}
+              </button>
+              @if (choice.draft) {
+                <button
+                  type="button"
+                  class="btn btn-secondary min-h-11"
+                  (click)="keepDraft(choice)"
+                >
+                  Keep the draft
+                </button>
+              } @else {
+                <a
+                  class="btn btn-secondary min-h-11"
+                  [routerLink]="studioPage()"
+                  fragment="releases"
+                >
+                  Back to versions
+                </a>
+              }
+            </div>
+          </section>
+        } @else {
+          <app-confirm-dialog
+            title="Replace the shared draft?"
+            message="Opening this saved version will discard the workspace’s unfinished changes. The live version stays the same. Cancel to resume the shared draft."
+            confirmLabel="Replace shared draft"
+            (confirmed)="replace(choice)"
+            (cancelled)="keepDraft(choice)"
+          />
+        }
       } @else if (!story()) {
         <div class="card mt-8 max-w-2xl" data-testid="story-start">
           @if (foreign()) {
@@ -160,9 +211,11 @@ interface StoryBuild {
         <app-draft-note
           class="mt-2 block"
           [same]="
-            release() === latest()
-              ? 'This is what your newest version has.'
-              : 'You are editing an earlier saved version.'
+            reducedCopy()
+              ? 'The original version stays unchanged.'
+              : release() === latest()
+                ? 'This is what your newest version has.'
+                : 'You are editing an earlier saved version.'
           "
           [game]="publishing() ? game() : null"
           [workspaceSlug]="workspace?.slug ?? ''"
@@ -175,6 +228,14 @@ interface StoryBuild {
           (discarded)="discard()"
         />
 
+        @if (reducedCopy()) {
+          <p class="notice notice-info mt-3" role="status">
+            You are editing a copy with the standard reader. A new version may leave out custom code
+            and styling. To keep the original reader,
+            <a class="link" [routerLink]="studioPage()" fragment="upload">upload a ZIP</a>
+            built outside Studio.
+          </p>
+        }
         @if (unavailable()) {
           <p class="notice notice-info mt-3" role="status">
             A saved version couldn’t be loaded. You can edit the draft. Links to its pictures and
@@ -280,9 +341,10 @@ interface StoryBuild {
           }
         </div>
 
-        @if (instance.storyExcerpts) {
+        @if (instance.storyExcerpts || standalonePreviews()) {
           <app-story-excerpts
             class="mt-6 block"
+            [publishingEnabled]="instance.storyExcerpts"
             [excerpts]="current.excerpts"
             [places]="places()"
             [paths]="paths()"
@@ -291,6 +353,13 @@ interface StoryBuild {
             [files]="files()"
             (changed)="change({ excerpts: $event })"
           />
+          @if (standalonePreviews() && publishing() && instance.publishes('story')) {
+            <p class="mt-3 text-sm text-fg-2">
+              Packaging the story outside Studio?
+              <a class="link" [routerLink]="studioPage()" fragment="upload">Upload a ZIP</a>
+              with a separate reader and only the approved files in each excerpt’s folder.
+            </p>
+          }
         }
 
         @if (game()?.isHidden) {
@@ -412,7 +481,8 @@ export class StoryEditorPage implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute).snapshot;
   protected readonly gameId = this.route.paramMap.get('gameId') ?? '';
   private requested = this.route.queryParamMap?.get('release') ?? null;
-  protected readonly replacement = signal<{ id: string; project: StoryProject } | null>(null);
+  protected readonly replacement = signal<VersionChoice | null>(null);
+  protected readonly reducedCopy = signal(false);
   private generation = 0;
   private picking = new Map<string, symbol>();
   protected readonly base = `/api/workspaces/${encodeURIComponent(this.workspace?.id ?? '')}/games/${encodeURIComponent(this.gameId)}`;
@@ -563,7 +633,7 @@ export class StoryEditorPage implements OnInit, OnDestroy {
     for (const address of this.addresses.values()) URL.revokeObjectURL(address);
   }
 
-  protected async load(requested = this.requested): Promise<void> {
+  protected async load(requested = this.requested, keepDraft = false): Promise<void> {
     this.requested = requested;
     const generation = ++this.generation;
     this.loading.set(true);
@@ -604,8 +674,7 @@ export class StoryEditorPage implements OnInit, OnDestroy {
           throw new StoryError(
             'This version uses a custom reader and can’t be opened here. Your draft is unchanged.'
           );
-        if (draft) this.replacement.set({ id: requested, project });
-        else this.openVersion(project, requested);
+        this.offerVersion(project, requested, draft ? 'replace' : null);
         return;
       }
       const newest = latest
@@ -614,8 +683,8 @@ export class StoryEditorPage implements OnInit, OnDestroy {
           : await this.package(latest)
         : null;
       if (generation !== this.generation) return;
-      if (!draft || !(await this.openDraft(draft, newest, generation))) {
-        if (generation === this.generation) this.openVersion(newest, latest);
+      if (!draft || !(await this.openDraft(draft, newest, generation, keepDraft))) {
+        if (generation === this.generation) this.offerVersion(newest, latest, null);
       }
     } catch (error) {
       if (generation === this.generation)
@@ -629,26 +698,43 @@ export class StoryEditorPage implements OnInit, OnDestroy {
     }
   }
 
-  protected replace({ id, project }: { id: string; project: StoryProject }): void {
+  /** All routes into a saved version require consent before losing reader files. */
+  private offerVersion(
+    project: ImportedStory | null,
+    id: string | null,
+    draft: VersionChoice['draft']
+  ): void {
+    if (project && id && (project.changesReader || draft === 'replace')) {
+      this.replacement.set({ id, project, draft });
+      return;
+    }
+    this.openVersion(project, id, draft);
+  }
+
+  protected keepDraft(choice: VersionChoice): void {
+    if (choice.draft === 'discard') this.replacement.set(null);
+    else void this.load(null, true);
+  }
+
+  protected replace({ id, project, draft }: VersionChoice): void {
     this.requested = null;
     this.replacement.set(null);
-    this.openVersion(project, id);
-    void this.draft.replaceWithVersion();
+    this.openVersion(project, id, draft);
   }
 
   /** The story in a version. Null when it has none that can be edited here. */
-  private async package(release: string): Promise<StoryProject | null> {
+  private async package(release: string): Promise<ImportedStory | null> {
     const zip = await firstValueFrom(
       this.http.get(`${this.base}/releases/${encodeURIComponent(release)}/package`, {
         ...inlineErrors(),
         responseType: 'arraybuffer',
       })
     );
-    return openStory(new Uint8Array(zip));
+    return importStory(new Uint8Array(zip), () => this.tools());
   }
 
   /** Standalone draft text remains editable even if the original ZIP cannot be read. */
-  private async draftPackage(id: string): Promise<StoryProject | null> {
+  private async draftPackage(id: string): Promise<ImportedStory | null> {
     try {
       return await this.package(id);
     } catch (error) {
@@ -662,8 +748,9 @@ export class StoryEditorPage implements OnInit, OnDestroy {
   /** False when there is nothing in the draft that the newest version doesn't have. */
   private async openDraft(
     draft: StoredDraft,
-    newest: StoryProject | null,
-    generation: number
+    newest: ImportedStory | null,
+    generation: number,
+    keepDraft: boolean
   ): Promise<boolean> {
     const { story, files: added = {} } = draft.content as {
       story?: unknown;
@@ -672,15 +759,17 @@ export class StoryEditorPage implements OnInit, OnDestroy {
     if (!isEdited(story))
       throw new StoryError('This shared draft can’t be opened here. It has been kept unchanged.');
     const same =
+      !keepDraft &&
       this.publishing() &&
       newest &&
+      !newest.changesReader &&
       !hasPrivateSources(story) &&
       this.draft.state() !== 'conflict' &&
       this.packed(story) === JSON.stringify(newest.story);
     if (same && !storyFiles(story).size) return false;
     const first = draft.releaseId;
     // Its text stays when that version is gone, and the list of what is missing names the files.
-    const base = first === this.latest() ? newest : first && (await this.draftPackage(first));
+    const base = first === this.latest() ? newest : first ? await this.draftPackage(first) : null;
     const files = new Map(base ? base.files : []);
     for (const [path, hash] of Object.entries(added)) {
       const file = await this.draft.file(hash);
@@ -706,18 +795,27 @@ export class StoryEditorPage implements OnInit, OnDestroy {
     this.added = new Map(Object.entries(added));
     // A denied download does not mean that the version was removed.
     this.release.set(first);
+    this.reducedCopy.set(!!base?.changesReader);
     this.changed.set(true);
     this.show({ story, files });
     this.newer.set(first !== this.latest());
     return true;
   }
 
-  private openVersion(project: StoryProject | null, id: string | null): void {
+  private openVersion(
+    project: ImportedStory | null,
+    id: string | null,
+    draft: VersionChoice['draft']
+  ): void {
+    this.newer.set(false);
+    this.reducedCopy.set(!!project?.changesReader);
     this.foreign.set(!!id && !project);
     this.added = new Map();
     this.release.set(project && id);
     this.changed.set(false);
     this.show(project && { story: edit(project.story), files: project.files });
+    if (draft === 'replace') void this.draft.replaceWithVersion();
+    if (draft === 'discard') void this.draft.flush();
   }
 
   /** Lets go of the draft, for the newest version or a new start. */
@@ -729,9 +827,7 @@ export class StoryEditorPage implements OnInit, OnDestroy {
       if (current !== this.story())
         throw new StoryError('Your draft changed. Review it before discarding.');
       this.generation++;
-      this.openVersion(project, latest);
-      this.newer.set(false);
-      await this.draft.flush();
+      this.offerVersion(project, latest, 'discard');
     });
   }
 
@@ -1006,6 +1102,7 @@ export class StoryEditorPage implements OnInit, OnDestroy {
       return;
     }
     this.justBuilt.set(true);
+    this.reducedCopy.set(false);
   }
 
   private explain(error: unknown): string {
