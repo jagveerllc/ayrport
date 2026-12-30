@@ -1791,6 +1791,21 @@ namespace Ayrport.Infrastructure.Migrations
                     b.ToTable("JamVotes");
                 });
 
+            modelBuilder.Entity("Ayrport.Infrastructure.Database.MediaAssetOrigin", b =>
+                {
+                    b.Property<Guid>("MediaId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("VersionId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("MediaId", "VersionId");
+
+                    b.HasIndex("VersionId");
+
+                    b.ToTable("MediaAssetOrigins", (string)null);
+                });
+
             modelBuilder.Entity("Ayrport.Infrastructure.Database.MediaCharge", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3024,6 +3039,21 @@ namespace Ayrport.Infrastructure.Migrations
                     b.HasOne("Ayrport.Infrastructure.Database.JamEntryRecord", null)
                         .WithMany()
                         .HasForeignKey("JamId", "GameId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Ayrport.Infrastructure.Database.MediaAssetOrigin", b =>
+                {
+                    b.HasOne("Ayrport.Infrastructure.Database.GameMediaRecord", null)
+                        .WithMany()
+                        .HasForeignKey("MediaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Ayrport.Infrastructure.Database.WorkspaceAsset", null)
+                        .WithMany()
+                        .HasForeignKey("VersionId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

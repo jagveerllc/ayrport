@@ -292,6 +292,8 @@ public sealed class WorkspaceErasurePostgresTests
         ["WorkDrafts"] = "0",
         // The cleanup deletes the file, and then this row.
         ["WorkDraftFiles"] = "expired=True",
+        // A tombstoned title retains its monotonic version counter until the row is removed.
+        ["ReleaseRevisions"] = "1",
         ["ProjectSources"] = "0",
         ["ProjectSourceFiles"] = "0",
         ["MediaJobs"] = "0",
@@ -360,6 +362,7 @@ public sealed class WorkspaceErasurePostgresTests
         ["Bookmarks"] = (db, _, game) => Count(db.Set<BookmarkRecord>().Where(b => b.GameId == game)),
         ["Exhibitions"] = (db, _, game) => Count(db.Set<ExhibitionRecord>().Where(e => e.CoverId == game)),
         ["PendingWorks"] = (db, _, game) => Count(db.PendingWorks.Where(w => w.GameId == game)),
+        ["ReleaseRevisions"] = (db, _, game) => Count(db.ReleaseRevisions.Where(s => s.GameId == game)),
         ["ProjectSources"] = (db, _, game) => Count(db.ProjectSources.Where(s => s.GameId == game)),
         ["ProjectSourceFiles"] = (db, _, game) => Count(db.ProjectSourceFiles.Where(link =>
             db.WorkDraftFiles.Any(f => f.Id == link.FileId && f.GameId == game))),
