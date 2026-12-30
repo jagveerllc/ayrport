@@ -28,7 +28,7 @@ public static class ImageHeaderInspector
         ["<script"u8.ToArray(), "<html"u8.ToArray(), "<iframe"u8.ToArray(), "<svg"u8.ToArray(),
          "<!doctype"u8.ToArray(), "<body"u8.ToArray(), "<object"u8.ToArray(), "<embed"u8.ToArray()];
 
-    public static ImageHeader Inspect(ReadOnlySpan<byte> data, MediaProfile? profile)
+    public static ImageHeader Inspect(ReadOnlySpan<byte> data, MediaProfile? profile = null)
     {
         if (data.Length > GameMediaLimits.MaxBytes)
             throw new MediaRejectedException(MediaRejectedException.TooLarge,

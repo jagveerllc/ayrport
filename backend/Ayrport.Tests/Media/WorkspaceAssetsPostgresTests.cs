@@ -1,0 +1,161 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
+using Ayrport.Api.Storage;
+using Ayrport.Application.Works;
+using Ayrport.Domain.Access;
+using Ayrport.Infrastructure.Database;
+using Ayrport.Tests.TestSupport;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using static Ayrport.Tests.Media.GameMediaApi;
+
+namespace Ayrport.Tests.Media;
+
+public sealed class WorkspaceAssetsPostgresTests
+{
+    private static string PathFor(GameMediaApi api) => $"/api/workspaces/{api.WorkspaceId}/assets";
+
+    private static AssetUpload Project(byte[] data, Guid? previousId = null, params Guid[] pins) =>
+        new("Star chart", "By the team", "graphics", "application/json", data.Length,
+            Convert.ToHexStringLower(SHA256.HashData(data)), ["Space", "Sky"], pins, previousId);
+
+    private static async Task<T> Read<T>(HttpResponseMessage response)
+    {
+        using (response)
+        {
+            Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+            return (await response.Content.ReadFromJsonAsync<T>())!;
+        }
+    }
+
+    private static Task<HttpResponseMessage> Reserve(GameMediaApi api, AssetUpload upload, string? workspace = null) =>
+        api.SendAsync(HttpMethod.Post, $"/api/workspaces/{workspace ?? api.WorkspaceId}/assets",
+            Owner, JsonContent.Create(upload));
+
+    private static async Task<Guid> Begin(GameMediaApi api, AssetUpload upload) =>
+        (await Read<AssetReservation>(await Reserve(api, upload))).Id;
+
+    private static Task<HttpResponseMessage> Send(GameMediaApi api, Guid id, byte[] bytes, string subject = Owner) =>
+        api.SendAsync(HttpMethod.Put, $"{PathFor(api)}/{id}", subject, new ByteArrayContent(bytes));
+
+    private static async Task<AssetVersion> Save(GameMediaApi api, AssetUpload upload, byte[] bytes) =>
+        await Read<AssetVersion>(await Send(api, await Begin(api, upload), bytes));
+
+    private static Task<HttpResponseMessage> Delete(GameMediaApi api, AssetVersion asset) =>
+        api.SendAsync(HttpMethod.Delete, $"{PathFor(api)}/{asset.AssetId}?revision={asset.Id}", Owner);
+
+    private static Task<long> Usage(GameMediaApi api) =>
+        api.DbAsync(db => RetainedStorage.UsedBytesAsync(db, api.WorkspaceId, default));
+
+    private static Task<int> Sweep(GameMediaApi api) =>
+        api.Services.GetRequiredService<DraftFileCleanup>().SweepAsync(default);
+
+    [PostgresFact]
+    public async Task Private_versions_pin_their_inputs_and_only_one_competing_replacement_can_win()
+    {
+        await using var api = await StartAsync(studioMedia: true);
+        var picture = TestImages.Png(64, 64);
+        var original = await Save(api, Project(picture) with { Kind = "image", ContentType = "image/png" }, picture);
+        var one = "{\"title\":1}"u8.ToArray();
+        var first = await Save(api, Project(one, null, original.Id), one);
+        var two = "{\"title\":2}"u8.ToArray();
+        var replacement = Project(two, first.Id);
+        var ids = await Task.WhenAll(Begin(api, replacement), Begin(api, replacement));
+        Assert.Equal(picture.Length + one.Length + two.Length, await Usage(api));
+        var responses = await Task.WhenAll(ids.Select(id => Send(api, id, two)));
+        var second = await Read<AssetVersion>(Assert.Single(responses, r => r.IsSuccessStatusCode));
+        Assert.Equal(HttpStatusCode.Conflict, Assert.Single(responses, r => !r.IsSuccessStatusCode).StatusCode);
+        Assert.Equal((first.AssetId, 2), (second.AssetId, second.Version));
+        Assert.Equal(HttpStatusCode.Conflict, (await Reserve(api, replacement)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Delete(api, first)).StatusCode);
+
+        var list = await Read<AssetVersion[]>(await api.GetAsync(PathFor(api), Owner));
+        Assert.Equal(3, list.Length);
+        var source = list.Single(a => a.Id == original.Id);
+        Assert.Equal(first.Id, Assert.Single(source.UsedBy));
+        Assert.Equal("By the team", source.Rights);
+        Assert.Equal(["Space", "Sky"], source.Tags);
+        Assert.Empty(second.Dependencies);
+        Assert.Equal(HttpStatusCode.Conflict, (await Delete(api, original)).StatusCode);
+
+        using var read = await api.GetAsync($"{PathFor(api)}/{first.Id}", Owner);
+        Assert.Equal(one, await read.Content.ReadAsByteArrayAsync());
+        Assert.True(read.Headers.CacheControl!.NoStore);
+        Assert.Equal("attachment", read.Content.Headers.ContentDisposition?.DispositionType);
+        Assert.Equal("application/octet-stream", read.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(HttpStatusCode.NoContent, (await Delete(api, second)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Delete(api, original)).StatusCode);
+        Assert.Equal(picture.Length + one.Length + two.Length, await Usage(api));
+        Assert.Equal(3, await Sweep(api));
+        Assert.Equal(0, await Usage(api));
+    }
+
+    [PostgresFact]
+    public async Task Editors_cannot_reference_foreign_versions_and_revoked_members_cannot_finish_uploads()
+    {
+        await using var api = await StartAsync(studioMedia: true);
+        var data = "{}"u8.ToArray();
+        var source = await Save(api, Project(data), data);
+        var other = api.Accounts.Team("other", Owner);
+        Assert.Equal(HttpStatusCode.NotFound, (await Reserve(api, Project(data, source.Id), other)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Reserve(api, Project(data, null, source.Id), other)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await api.GetAsync($"/api/workspaces/{other}/assets/{source.Id}", Owner)).StatusCode);
+        foreach (var caller in new[] { Viewer, Stranger })
+        {
+            Assert.Equal(HttpStatusCode.NotFound, (await api.GetAsync(PathFor(api), caller)).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await api.GetAsync($"{PathFor(api)}/{source.Id}", caller)).StatusCode);
+        }
+        var pending = await Begin(api, Project(data));
+        api.Accounts.Join(api.WorkspaceId, Owner, WorkspaceRole.Viewer);
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(api, pending, data)).StatusCode);
+        await api.DbAsync(async db =>
+        {
+            Assert.Contains(api.WorkspaceId, await GameTakedown.WorkspacesAsync(db, null, 100, default));
+            await GameTakedown.EraseWorkspaceAsync(db, api.WorkspaceId, DateTimeOffset.UtcNow, default);
+            Assert.Empty(await db.WorkspaceAssets.ToListAsync());
+        });
+        Assert.Equal(1, await Sweep(api));
+        Assert.Equal(0, await Usage(api));
+    }
+
+    [PostgresFact]
+    public async Task Reservations_share_one_quota_charge_and_abandoned_or_invalid_uploads_are_pruned()
+    {
+        await using var api = await StartAsync(studioMedia: true);
+        api.Accounts.Publish(api.WorkspaceId, limits: new() { ["retained_bytes_mb"] = 1 });
+        var data = Encoding.UTF8.GetBytes("{}".PadRight(1024 * 1024));
+        var id = await Begin(api, Project(data));
+        var duplicate = await Begin(api, Project(data));
+        Assert.Equal(HttpStatusCode.PaymentRequired, (await Reserve(api, Project("{}"u8.ToArray()))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await api.GetAsync($"{PathFor(api)}/{id}", Owner)).StatusCode);
+        var a = await Read<AssetVersion>(await Send(api, id, data));
+        var b = await Read<AssetVersion>(await Send(api, duplicate, data));
+        Assert.Equal(data.Length, await Usage(api));
+        Assert.Equal(HttpStatusCode.NoContent, (await Delete(api, a)).StatusCode);
+        Assert.Equal(0, await Sweep(api));
+        Assert.Equal(HttpStatusCode.NoContent, (await Delete(api, b)).StatusCode);
+        Assert.Equal(1, await Sweep(api));
+
+        await Begin(api, Project(data));
+        await api.DbAsync(db => db.WorkspaceAssets.ExecuteUpdateAsync(set =>
+            set.SetProperty(v => v.ExpiresAt, DateTimeOffset.UtcNow.AddMinutes(-1))));
+        Assert.Equal(1, await Sweep(api));
+        foreach (var bytes in new[] { "[]"u8.ToArray(), "{x"u8.ToArray() })
+        {
+            var rejected = await Send(api, await Begin(api, Project(bytes)), bytes);
+            Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
+        }
+        Assert.Equal(2, await Sweep(api));
+        Assert.Equal(0, await Usage(api));
+    }
+
+    [PostgresFact]
+    public async Task Disabled_creation_refuses_new_reservations()
+    {
+        await using var api = await StartAsync();
+        Assert.Equal(HttpStatusCode.NotFound, (await Reserve(api, Project("{}"u8.ToArray()))).StatusCode);
+        Assert.Equal(0, await Usage(api));
+    }
+}

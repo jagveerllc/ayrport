@@ -40,7 +40,7 @@ public sealed class GameMediaApi : IAsyncDisposable
     public string WorkspaceId { get; }
     public HttpClient Client { get; }
 
-    private GameMediaApi(TemporaryDatabase database, string storageMode, bool native)
+    private GameMediaApi(TemporaryDatabase database, string storageMode, bool native, bool studioMedia)
     {
         this.database = database;
         WorkspaceId = Accounts.Team("media", Owner, (Viewer, WorkspaceRole.Viewer));
@@ -51,6 +51,7 @@ public sealed class GameMediaApi : IAsyncDisposable
             ["ConnectionStrings:Database"] = database.ConnectionString,
             ["Catalog:EnabledKinds:0"] = native ? "image" : "game",
             ["Catalog:EnabledKinds:1"] = "story",
+            ["StudioMedia:Enabled"] = studioMedia.ToString(),
             ["Storage:Mode"] = storageMode,
             ["Storage:Root"] = Root,
             ["Processing:Mode"] = storageMode == "local" ? "local" : "disabled",
@@ -69,14 +70,15 @@ public sealed class GameMediaApi : IAsyncDisposable
         Client = factory.CreateClient();
     }
 
-    public static async Task<GameMediaApi> StartAsync(string storageMode = "local", bool native = false)
+    public static async Task<GameMediaApi> StartAsync(string storageMode = "local", bool native = false,
+        bool studioMedia = false)
     {
         var connection = PostgresFactAttribute.ServerConnectionString;
         var database = await TemporaryDatabase.CreateAsync(connection);
         await using (var migration = new AyrportDbContext(
             new DbContextOptionsBuilder<AyrportDbContext>().UseNpgsql(database.ConnectionString).Options))
             await migration.Database.MigrateAsync();
-        var api = new GameMediaApi(database, storageMode, native);
+        var api = new GameMediaApi(database, storageMode, native, studioMedia);
         await api.DbAsync(db => db.KnowAsync(api.WorkspaceId));
         return api;
     }

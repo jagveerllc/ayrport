@@ -78,6 +78,34 @@ public sealed class DraftFileCleanup(IServiceScopeFactory scopes, IDraftFiles fi
                 logger.LogWarning(error, "Draft file {FileId} awaits cleanup retry", id);
             }
         }
+        return removed + await SweepAssetsAsync(db, now, ct);
+    }
+
+    private async Task<int> SweepAssetsAsync(AyrportDbContext db, DateTimeOffset now, CancellationToken ct)
+    {
+        await db.WorkspaceAssets.Where(a => a.ExpiresAt <= now).ExecuteDeleteAsync(ct);
+        var orphaned = db.WorkspaceBlobs.Where(b => !db.WorkspaceAssets.Any(a =>
+            a.WorkspaceId == b.WorkspaceId && a.BlobId == b.Id));
+        var removed = 0;
+        foreach (var blob in await orphaned.AsNoTracking().Take(100).ToListAsync(ct))
+        {
+            try
+            {
+                // A new reservation for the same digest can reuse this object right up to deletion.
+                await using var tx = await db.Database.BeginTransactionAsync(ct);
+                await WorkspaceQuotaLock.AcquireAsync(db, blob.WorkspaceId, ct);
+                var unused = orphaned.Where(b => b.WorkspaceId == blob.WorkspaceId && b.Id == blob.Id);
+                if (!await unused.AnyAsync(ct)) continue;
+                await files.DeleteAsync(blob.Id, ct);
+                var count = await unused.ExecuteDeleteAsync(ct);
+                await tx.CommitAsync(ct);
+                removed += count;
+            }
+            catch (Exception error) when (error is not OperationCanceledException)
+            {
+                logger.LogWarning(error, "Workspace blob {BlobId} awaits cleanup retry", blob.Id);
+            }
+        }
         return removed;
     }
 }

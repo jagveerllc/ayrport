@@ -4,8 +4,8 @@ namespace Ayrport.Infrastructure.Database;
 
 /// <summary>
 /// What a workspace's <c>retained_bytes_mb</c> limit counts, everywhere it is checked or shown: every byte Ayrport
-/// stores for the workspace's games, including release files, gamelet documents, native editions, tracks, clips, WebP renditions drafts with their files and private workspace assets. A
-/// release or image being deleted keeps counting until the cleanup workers have removed its files (and with them its
+/// stores for the workspace's games, including release files, gamelet documents, native editions, tracks, clips, WebP renditions,
+/// drafts with their files and private workspace assets. A release or image being deleted keeps counting until the cleanup workers have removed its files (and with them its
 /// file or rendition rows), so the count always matches what storage holds. Uploaded ZIPs and processor outputs are
 /// transient and don't count.
 /// </summary>
