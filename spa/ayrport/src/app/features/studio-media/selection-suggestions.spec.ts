@@ -28,10 +28,11 @@ function open(type: Type<LayoutSuggestions | NoteSuggestions>) {
   const layout = type === LayoutSuggestions;
   const selection = signal(layout ? [{ id: 'local', ...layer }] : score);
   const apply = vi.fn();
+  const at = signal(0);
   const ref = fixture.componentRef;
   ref.setInput('base', base);
   ref.setInput('revision', 1);
-  ref.setInput('editor', { selection, applyEdits: apply, acceptNotes: apply });
+  ref.setInput('editor', { selection, s: { at }, applyEdits: apply, acceptNotes: apply });
   if (layout) ref.setInput('kind', 'graphic');
   fixture.detectChanges();
   const availability = http.expectOne({ method: 'GET', url });
@@ -62,7 +63,7 @@ function open(type: Type<LayoutSuggestions | NoteSuggestions>) {
     });
   };
   const changeSelection = () => selection.set(layout ? [] : { ...score, lastBar: 3 });
-  return { fixture, http, availability, send, submit, reply, changeSelection, root, apply };
+  return { fixture, http, availability, send, submit, reply, changeSelection, root, apply, at };
 }
 
 describe.each([
@@ -169,4 +170,18 @@ describe.each([
     expect(root.textContent).toContain('changed');
     expect(root.querySelector('.btn-primary')).toBeNull();
   });
+});
+
+it('rejects a layout suggestion after seeking to a frame with unchanged layer geometry', async () => {
+  TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+  const { fixture, submit, http, reply, at, root, apply } = open(LayoutSuggestions);
+  const post = await submit();
+  expect(post.request.body).not.toHaveProperty('at');
+  reply(post);
+  await fixture.whenStable();
+  fixture.detectChanges();
+  at.set(500);
+  root.querySelector<HTMLButtonElement>('.btn-primary')!.click();
+  expect(apply).not.toHaveBeenCalled();
+  http.verify();
 });

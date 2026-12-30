@@ -86,6 +86,11 @@ export class LayoutSuggestions extends SelectionSuggestions<ArtEdit[], Review> {
   readonly kind = input.required<string>();
   readonly editor = input.required<ArtEditor>();
 
+  // Identical layer geometry at a different playhead position edits a different keyframe.
+  protected override selectionKey(items: ArtEdit[]) {
+    return JSON.stringify([this.editor().s.at(), items]);
+  }
+
   protected ask(service: Offer) {
     const items = this.editor().selection();
     if (!items.length || items.length > 16) return;

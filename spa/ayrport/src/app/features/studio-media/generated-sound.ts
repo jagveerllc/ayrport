@@ -54,7 +54,10 @@ export class GeneratedSound extends CandidateReview {
     super.ngOnChanges(changes);
     this.rights = false;
     if (changes['text']) this.dismiss();
-    if (changes['base'] || changes['mode']) this.request.set(null);
+    if (changes['base'] || changes['mode']) {
+      this.request.set(null);
+      this.prompt = '';
+    }
   }
   protected scope() {
     return this.mode();
@@ -87,7 +90,8 @@ export class GeneratedSound extends CandidateReview {
   }
   protected send(order: Transfer) {
     const service = this.service();
-    if (!this.rights || !this.current(order) || !service?.enabled) return;
+    if (this.request() !== order || !this.rights || !this.current(order) || !service?.enabled)
+      return;
     this.request.set(null);
     this.rights = false;
     void this.run(async () => {

@@ -50,6 +50,8 @@ export class SoundStudio extends ProjectSession implements OnInit {
   }
 
   protected hidePanel() {
+    // Import can finish before the panel refreshes its list and releases the busy state.
+    this.panelBusy.set(false);
     this.panel.set(null);
   }
   protected sourceIds() {

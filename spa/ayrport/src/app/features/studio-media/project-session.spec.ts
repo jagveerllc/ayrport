@@ -2,6 +2,8 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { type Type } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
+import { GeneratedSound } from './generated-sound';
 import { Blob as NodeBlob, File as NodeFile } from 'node:buffer';
 import { sha256 } from '@/shared/utils/sha256';
 import { ArtEditor } from '../art-editor/art-editor';
@@ -63,7 +65,7 @@ async function setup<T extends ArtStudio | SoundStudio>(type: Type<T>) {
     vi.mocked(library.read).mockResolvedValueOnce({ asset: project, file: saved });
     return downloadFile(library, studio.base(), project);
   };
-  return { studio, first, second, file, project, download };
+  return { studio, first, second, file, project, download, fixture };
 }
 
 describe('Private project references', () => {
@@ -84,6 +86,35 @@ describe('Private project references', () => {
       .overrideComponent(SoundEditor, { set: { template: '', imports: [] } });
   });
   afterEach(() => vi.unstubAllGlobals());
+
+  it('unlocks Sound studio when a clip lands before the job list refresh completes', async () => {
+    const { studio, fixture, file } = await setup(SoundStudio);
+    studio['panel'].set('Generate sound');
+    fixture.detectChanges();
+    const http = TestBed.inject(HttpTestingController);
+    const pending = http.expectOne((r) => r.url.includes('/media-jobs'));
+    const panel: GeneratedSound = fixture.debugElement.query(
+      By.directive(GeneratedSound)
+    ).componentInstance;
+    panel.busy.emit(true);
+    expect(studio['busy']()).toBe(true);
+    panel.accepted.emit({
+      file,
+      credit: 'Own recording',
+      evidence: {
+        id: 'result',
+        operation: 'audio',
+        state: 'accepted',
+        model: 'test',
+        createdAt: '',
+        expiresAt: '',
+      },
+    });
+    await vi.waitFor(() => expect(studio['panel']()).toBeNull());
+    fixture.detectChanges();
+    expect(studio['busy']()).toBe(false);
+    pending.flush({ jobs: [] });
+  });
 
   it('keeps later edits dirty when an earlier project save finishes', async () => {
     const { studio, project, file } = await setup(ArtStudio);

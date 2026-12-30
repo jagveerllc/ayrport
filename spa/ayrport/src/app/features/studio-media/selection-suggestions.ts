@@ -53,13 +53,17 @@ export abstract class SelectionSuggestions<Selection, Review> implements OnInit 
     }
   }
 
+  protected selectionKey(selection: Selection) {
+    return JSON.stringify(selection);
+  }
+
   protected current(source: SelectionSnapshot) {
     return (
       !this.destroy.destroyed &&
       source.base === this.base() &&
       source.revision === this.revision() &&
       source.brief === this.brief &&
-      source.selectionKey === JSON.stringify(this.editor().selection())
+      source.selectionKey === this.selectionKey(this.editor().selection())
     );
   }
 
@@ -83,7 +87,7 @@ export abstract class SelectionSuggestions<Selection, Review> implements OnInit 
     const source = {
       base: this.base(),
       revision: this.revision(),
-      selectionKey: JSON.stringify(selection),
+      selectionKey: this.selectionKey(selection),
       brief: this.brief,
     };
     const draft = source.base + '/draft';

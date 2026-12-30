@@ -1,4 +1,4 @@
-import { Component, input, signal } from '@angular/core';
+import { Component, input, signal, type SimpleChanges } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import type { ArtEditor } from '../art-editor/art-editor';
 import { base64, type MediaJob } from './job-client';
@@ -27,26 +27,39 @@ export class ImageRequests extends CandidateReview {
   protected prompt = '';
   protected masked = false;
 
+  override ngOnChanges(changes: SimpleChanges) {
+    super.ngOnChanges(changes);
+    if (changes['base'] || changes['editor']) {
+      this.request.set(null);
+      this.prompt = '';
+      this.masked = false;
+    }
+  }
+
   protected review() {
     const service = this.offer()?.capability;
     if (!service?.enabled || !this.prompt.trim()) return;
     void this.run(async () => {
+      const base = this.base();
+      const editor = this.editor();
       const request: Transfer = {
         notice: service.notice,
         revision: this.revision(),
         prompt: this.prompt,
       };
       if (this.masked) {
-        const [image, mask] = await this.editor().editInputs();
+        const [image, mask] = await editor.editInputs();
         request.image = await base64(image);
         request.mask = await base64(mask);
       }
-      this.request.set(request);
+      if (this.active && base === this.base() && editor === this.editor())
+        this.request.set(request);
     });
   }
   protected send(request: Transfer) {
     const service = this.offer()?.capability;
     if (
+      this.request() !== request ||
       !service?.enabled ||
       service.notice !== request.notice ||
       request.revision !== this.revision()
