@@ -28,6 +28,7 @@ public sealed class ExpiredDataWorker(IServiceScopeFactory scopes, TimeProvider 
         ("rooms", (db, now, ct) => db.GameRooms.Where(r => r.ExpiresAt < now).ExecuteDeleteAsync(ct)),
         ("socket tickets", (db, now, ct) => db.GameSocketTickets.Where(t => t.ExpiresAt < now).ExecuteDeleteAsync(ct)),
         ("pending works", (db, now, ct) => db.PendingWorks.Where(w => w.ExpiresAt < now).ExecuteDeleteAsync(ct)),
+        ("media jobs", MediaJob.SweepAsync),
         ("provider reservations", (db, now, ct) => db.Database.ExecuteSqlAsync($"""
             DELETE FROM "ProviderReservations" WHERE "Started" < clock_timestamp() - interval '30 days'
             """, ct)),

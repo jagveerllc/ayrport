@@ -31,7 +31,8 @@ public static class RetainedStorage
             .SumAsync(f => (long?)f.Bytes, ct) ?? 0;
         var sources = await db.ProjectSources.AsNoTracking().Where(s => games.Contains(s.GameId))
             .SumAsync(s => (long?)s.Bytes, ct) ?? 0;
-        return releases + native + media + audio + drafts + draftFiles + sources;
+        return releases + native + media + audio + drafts + draftFiles + sources +
+            await MediaJob.RetainedBytesAsync(db, workspaceId, ct);
     }
 
     /// <summary>

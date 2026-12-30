@@ -22,7 +22,13 @@ public sealed class PlayerDataEraser(AyrportDbContext db) : IPlayerDataEraser
         {
             var deleted = await ErasePlayerAsync(scope, await AddressesAsync(scope, ct), ct);
             // Clearing player data must not reset a creator's daily budget or concurrent requests.
-            if (scope.AccountDeleted) await ProviderAdmission.ForgetPersonAsync(db, scope.Subject, ct);
+            if (scope.AccountDeleted)
+            {
+                await db.Set<MediaJob>().Where(j => j.Subject == scope.Subject).ExecuteDeleteAsync(ct);
+                await db.Set<MediaCharge>().Where(c => c.Person == MediaCharge.Hash(scope.Subject))
+                    .ExecuteUpdateAsync(s => s.SetProperty(c => c.Person, (string?)null), ct);
+                await ProviderAdmission.ForgetPersonAsync(db, scope.Subject, ct);
+            }
             await transaction.CommitAsync(ct);
             return deleted;
         }
