@@ -3,7 +3,6 @@ using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using Ayrport.Application.Publishing;
 using Ayrport.Api.Storage;
 using Ayrport.Application.Works;
 using Ayrport.Domain.Access;
@@ -173,9 +172,11 @@ public sealed class WorkspaceAssetsPostgresTests
     public async Task Title_placements_are_private_pinned_and_detach_one_copy_at_a_time()
     {
         await using var api = await StartAsync(native: true, studioMedia: true);
-        var game = await api.CreateGameAsync(GameAudience.Team, published: false);
-        await api.DbAsync(db => db.Games.Where(g => g.Id == game)
-            .ExecuteUpdateAsync(set => set.SetProperty(g => g.Kind, PublicationKinds.Image)));
+        var games = $"/api/workspaces/{api.WorkspaceId}/games";
+        var title = new { title = "Stars", slug = "stars", kind = "image", description = "Night sky" };
+        var game = (await Read<JsonElement>(await api.SendAsync(HttpMethod.Post, games, Owner, JsonContent.Create(title))))
+            .GetProperty("id").GetGuid();
+        var studio = $"{games}/{game}";
         var path = api.StudioBase(game);
         var png = TestImages.Png(640, 360);
         var source = await Save(api, Project(png) with { Kind = "image", ContentType = "image/png" }, png);
@@ -204,27 +205,21 @@ public sealed class WorkspaceAssetsPostgresTests
         using var listing = await api.GetAsync(path, Owner);
         Assert.DoesNotContain(source.Id.ToString(), await listing.Content.ReadAsStringAsync());
 
-        var release = (await api.GameAsync(game)).ActiveReleaseId!.Value;
-        var edition = NativeEdition.Create(new EditionInput { MediaIds = [first] },
-            [new NativeImage(first, "A star", null)]).Serialize();
-        Assert.DoesNotContain(source.Id.ToString(), edition);
-        await api.DbAsync(async db =>
-        {
-            await db.GameReleases.Where(r => r.Id == release).ExecuteUpdateAsync(set =>
-                set.SetProperty(r => r.NativeJson, edition));
-            db.WorkDrafts.Add(new WorkDraftRecord
-            {
-                GameId = game, Revision = Guid.NewGuid(), UpdatedAt = DateTimeOffset.UtcNow,
-                Content = JsonSerializer.Serialize(new { edition = new { mediaIds = new[] { second } } })
-            });
-            await db.SaveChangesAsync();
-        });
+        var release = (await Read<JsonElement>(await api.SendAsync(HttpMethod.Post, $"{studio}/editions", Owner,
+            JsonContent.Create(new { mediaIds = new[] { first } })))).GetProperty("releaseId").GetGuid();
+        using var edition = await api.GetAsync($"{studio}/editions/{release}/export", Owner);
+        Assert.Equal(HttpStatusCode.OK, edition.StatusCode);
+        Assert.DoesNotContain(source.Id.ToString(), await edition.Content.ReadAsStringAsync());
+        var content = new { edition = new { mediaIds = new[] { second } } };
+        var revision = (await Read<JsonElement>(await api.SendAsync(HttpMethod.Put, $"{studio}/draft", Owner,
+            JsonContent.Create(new { content })))).GetProperty("revision").GetGuid();
         var uses = await Uses();
         Assert.Equal(release, Assert.Single(uses.Single(u => u.MediaId == first).ReleaseIds));
         Assert.True(uses.Single(u => u.MediaId == second).Draft);
         foreach (var id in new[] { first, second })
             Assert.Equal(HttpStatusCode.Conflict, (await api.SendAsync(HttpMethod.Delete, $"{path}/{id}", Owner)).StatusCode);
-        await api.DbAsync(db => db.WorkDrafts.Where(d => d.GameId == game).ExecuteDeleteAsync());
+        Assert.Equal(HttpStatusCode.NoContent,
+            (await api.SendAsync(HttpMethod.Delete, $"{studio}/draft?revision={revision}", Owner)).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await api.SendAsync(HttpMethod.Delete, $"{path}/{second}", Owner)).StatusCode);
         Assert.Equal(first, Assert.Single(await Uses()).MediaId);
         Assert.Equal(HttpStatusCode.Conflict, (await Delete(api, source)).StatusCode);

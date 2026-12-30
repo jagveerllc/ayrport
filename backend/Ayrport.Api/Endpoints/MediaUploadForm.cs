@@ -13,6 +13,7 @@ internal static class MediaUploadForm
 {
     /// <summary>Room for the multipart boundaries, part headers and the text fields.</summary>
     public const long FormOverheadBytes = 64 * 1024;
+    private const int MaxOriginLength = 256 * (36 + 1) - 1; // UUIDs separated by commas
 
     public sealed record Upload(string? Kind, string? AltText, string? Caption, byte[] Content, Guid[] AssetVersionIds);
 
@@ -63,7 +64,7 @@ internal static class MediaUploadForm
         var origins = new HashSet<Guid>();
         if (form.TryGetValue("assetVersionIds", out var field))
         {
-            if (field.Count != 1 || field[0] is not { Length: > 0 and <= 9472 } csv)
+            if (field.Count != 1 || field[0] is not { Length: > 0 and <= MaxOriginLength } csv)
                 throw new RuleException(400, "Send at most 256 asset version IDs in one field.");
             foreach (var part in csv.Split(','))
             {

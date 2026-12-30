@@ -191,6 +191,12 @@ public sealed class GameMediaRepository(AyrportDbContext db) : IGameMediaReposit
         CancellationToken ct = default)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        // Acquire locks in the same order as a draft save or edition commit. Nobody can save a
+        // reference between our usage check and detaching the copy.
+        var workspace = await db.Games.Where(g => g.Id == gameId && g.RetiredAt == null)
+            .Select(g => g.WorkspaceId).SingleOrDefaultAsync(ct);
+        if (workspace == null) return MediaChangeOutcome.NotFound;
+        await WorkspaceQuotaLock.AcquireAsync(db, workspace, ct);
         var game = await LockGameAsync(gameId, ct);
         if (game is null || game.RetiredAt != null)
             return MediaChangeOutcome.NotFound;
