@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>The Last Light · Story starter</title>
+  <link rel="stylesheet" href="story.css">
+  <script defer src="story.js"></script>
+</head>
+<body>
+  <header><strong>Creator studio</strong><span>Local prototype</span></header>
+  <main>
+    <div class="cover">
+      <svg viewBox="0 0 400 360" aria-hidden="true" preserveAspectRatio="xMidYMid slice">
+        <defs>
+          <linearGradient id="sky" x2="0" y2="1">
+            <stop stop-color="#151532"/><stop offset="1" stop-color="#a24b6b"/>
+          </linearGradient>
+          <linearGradient id="beam">
+            <stop stop-color="#ffdf9f" stop-opacity="0"/><stop offset="1" stop-color="#fff4cf"/>
+          </linearGradient>
+        </defs>
+        <path fill="url(#sky)" d="M0 0h400v360H0z"/>
+        <circle fill="#ffc29b" cx="95" cy="167" r="56"/>
+        <path fill="#2b2348" d="M0 219l74-39 41 12 45-20 110 72H0z"/>
+        <path fill="#3b3561" d="M0 215h400v145H0z"/>
+        <path stroke="#d88a90" stroke-width="3" d="M53 220h72m-97 8h80m-47 11h78m-91 12h40m-33 18h58"/>
+        <path fill="url(#beam)" d="M0 10l278 105v11L0 185z"/>
+        <path fill="#ffdbbd" d="M258 138h40l13 110h-66z"/>
+        <path fill="#ca5262" d="M253 177h50l4 35h-58z"/>
+        <path fill="#251b39" d="M278 138h20l13 110h-33z" opacity=".56"/>
+        <path fill="#17152f" d="M246 130h64v10h-64zm6-26 26-19 26 19zm7 0h38v26h-38zm-9 140 33-13 43 8 74-21v142H0l79-48 86-19z"/>
+        <path fill="#fff3c9" d="M264 105h13v24h-13zm18 0h10v24h-10zm-17 49h6v11h-6z"/>
+      </svg>
+      <h1>The Last Light</h1>
+    </div>
+    <div>
+      <section id="start">
+        <p>Story · Two endings</p>
+        <h2>Start with a story</h2>
+        <p id="excerpt"></p>
+        <p>Change the opening or either ending, then try both paths. Your edits stay in this browser tab. Nothing is published.</p>
+        <button class="primary" id="use">Use this story</button>
+      </section>
+      <section id="editor" hidden>
+        <h2>Edit story</h2>
+        <label for="scene">Scene</label>
+        <select id="scene">
+          <option>The lantern room</option>
+          <option>Signal the boat · Rescue</option>
+          <option>Wait for dawn · Morning</option>
+        </select>
+        <label for="words">Scene text</label>
+        <textarea id="words" rows="6" maxlength="2000"></textarea>
+        <p role="status" id="status"></p>
+        <div class="actions">
+          <button class="primary" id="preview">Preview story</button>
+          <button id="leave">Back to studio</button>
+        </div>
+      </section>
+      <section id="reader" hidden>
+        <p>Story preview</p>
+        <h2 id="heading" tabindex="-1"></h2>
+        <p id="passage"></p>
+        <div class="actions" id="choices">
+          <button id="signal">Signal the boat</button>
+          <button id="wait">Wait for dawn</button>
+        </div>
+        <button id="restart">Read again</button>
+        <button class="primary" id="edit">Return to editor</button>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
