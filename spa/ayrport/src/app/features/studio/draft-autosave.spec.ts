@@ -1,6 +1,8 @@
 import { HttpTestingController } from '@angular/common/http/testing';
 import { Injector, runInInjectionContext } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { DraftNoteComponent } from './draft-note';
 import {
   StubAuthProvider,
   provideStubAuth,
@@ -22,7 +24,7 @@ describe('DraftAutosave', () => {
     vi.useFakeTimers();
     auth = new StubAuthProvider().signIn();
     TestBed.configureTestingModule({
-      providers: [provideTestConfig(), provideTestApi(), provideStubAuth(auth)],
+      providers: [provideRouter([]), provideTestConfig(), provideTestApi(), provideStubAuth(auth)],
     });
     http = TestBed.inject(HttpTestingController);
     now = null;
@@ -236,7 +238,7 @@ describe('DraftAutosave', () => {
     expect(result).toMatchObject({
       mine: { words: 'mine' },
       other: { draft: { content: { words: 'theirs' } } },
-      newest: 'v5',
+      releases: [{ id: 'v5' }],
     });
     const save = draft.keepMine(result.other);
     await wait();
@@ -245,6 +247,42 @@ describe('DraftAutosave', () => {
     expect(request.request.body.revision).toBe('two');
     request.flush({ code: 'draft-conflict' }, { status: 409, statusText: 'Conflict' });
     await save;
+    expect(draft.state()).toBe('conflict');
+  });
+
+  it('offers both exact version previews when a build started first but finished last', async () => {
+    draft.state.set('conflict');
+    write(text('mine', { releaseId: 'B' }));
+    const fixture = TestBed.createComponent(DraftNoteComponent);
+    fixture.componentRef.setInput('draft', draft);
+    fixture.componentRef.setInput('written', true);
+    fixture.componentRef.setInput('saved', true);
+    fixture.componentRef.setInput('game', { id: 'g', kind: 'story' });
+    fixture.componentRef.setInput('workspaceSlug', 'arcade');
+    fixture.detectChanges();
+    const page: HTMLElement = fixture.nativeElement;
+    page.querySelector<HTMLButtonElement>('[data-testid=draft-conflict] button')!.click();
+    http.expectOne(url).flush({ ...text('theirs', { releaseId: 'A' }), revision: 'two' });
+    await wait();
+    http.expectOne('/api/games/g/releases').flush([
+      { id: 'B', version: '2', createdAt: '2026-05-02T01:00:00Z' },
+      { id: 'A', version: '1', createdAt: '2026-05-01T01:00:00Z' },
+    ]);
+    await wait();
+    fixture.detectChanges();
+    const entries = [...page.querySelectorAll('[data-testid=compare-versions] li')];
+    expect(entries).toHaveLength(2);
+    expect(entries[0].textContent).toContain('Local draft started here');
+    expect(entries[1].textContent).toContain('Shared draft started here');
+    for (const [index, id] of ['B', 'A'].entries()) {
+      const entry = entries[index];
+      const link = entry.querySelector('a')!;
+      expect(link.textContent).toContain('Preview version ' + id);
+      expect(link.getAttribute('href')).toBe(
+        '/stories/g/read?preview=true&release=' + id + '&workspace=arcade'
+      );
+      expect(entry.querySelector('time')?.textContent).toBeTruthy();
+    }
     expect(draft.state()).toBe('conflict');
   });
 

@@ -3,6 +3,7 @@ import { DOCUMENT, DestroyRef, computed, inject, signal } from '@angular/core';
 import { AuthService } from '@jagveerllc/platform/auth';
 import { errorMessage, inlineErrors, problemCode } from '@jagveerllc/platform/http';
 import { firstValueFrom } from 'rxjs';
+import type { GameRelease } from './studio-release-details';
 
 const SAVE_AFTER_MS = 2000;
 const TRY_AGAIN_AFTER_MS = 15_000;
@@ -217,14 +218,21 @@ export class DraftAutosave {
   }
 
   /** Read for comparison without advancing the revision behind the editor's back. */
-  async compare(): Promise<{ mine: unknown; other: WorkspaceDraft; newest: string | null }> {
+  async compare(): Promise<{
+    mine: unknown;
+    baseReleaseId: string | null;
+    other: WorkspaceDraft;
+    releases: GameRelease[];
+  }> {
     const generation = this.generation;
     const other = await this.fetch();
     const releases = await firstValueFrom(
-      this.http.get<{ id: string }[]>(this.base() + '/releases', inlineErrors())
+      this.http.get<GameRelease[]>(this.base() + '/releases', inlineErrors())
     );
     if (!this.active(generation)) throw new Error('Reopen this title.');
-    return { mine: this.read()?.content, other, newest: releases[0]?.id ?? null };
+    // A build can finish after one that was created later. Keep every version available.
+    const local = this.read();
+    return { mine: local?.content, baseReleaseId: local?.releaseId ?? null, other, releases };
   }
 
   /** Replacing only what was compared means a third edit will still trigger a conflict. */

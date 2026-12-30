@@ -1,6 +1,7 @@
 import { Component, computed, input, output, signal } from '@angular/core';
 import { ConfirmDialogComponent } from '@jagveerllc/platform/ui';
 import { RouterLink } from '@angular/router';
+import { RegionDatePipe } from '@jagveerllc/platform/i18n';
 import { errorMessage } from '@jagveerllc/platform/http';
 import { previewOf, type StudioGame } from './studio-game';
 import type { DraftAutosave } from './draft-autosave';
@@ -8,7 +9,7 @@ import type { DraftAutosave } from './draft-autosave';
 /** Says where the draft is, and offers what can be done about it. */
 @Component({
   selector: 'app-draft-note',
-  imports: [ConfirmDialogComponent, RouterLink],
+  imports: [ConfirmDialogComponent, RegionDatePipe, RouterLink],
   template: `
     @if (draft().state() === 'conflict') {
       <div
@@ -34,17 +35,17 @@ import type { DraftAutosave } from './draft-autosave';
         @if (comparison(); as result) {
           <div class="grid w-full gap-3 sm:grid-cols-2">
             <label
-              >On this page when compared
+              >Local draft when compared
               <textarea
                 class="textarea mt-1 w-full"
                 rows="8"
                 dir="auto"
                 readonly
-                [value]="describe(result.mine)"
+                [value]="result.mine ? describe(result.mine) : 'No local draft changes.'"
               ></textarea>
             </label>
             <label
-              >Saved in the workspace
+              >Shared draft when compared
               <textarea
                 class="textarea mt-1 w-full"
                 rows="8"
@@ -54,17 +55,50 @@ import type { DraftAutosave } from './draft-autosave';
               ></textarea>
             </label>
           </div>
-          @if (preview(); as link) {
-            <a
-              class="link"
-              [routerLink]="link.path"
-              [queryParams]="link.query"
-              target="_blank"
-              rel="noopener"
-            >
-              Compare the newest version in a new tab
-            </a>
-          }
+          <section class="w-full min-w-0" data-testid="compare-versions">
+            <h3 class="font-semibold">Saved versions</h3>
+            @if (versions().length) {
+              <p class="mt-1 text-sm">
+                Uploads can finish in a different order than they started. Each preview opens in a
+                new tab without changing either draft.
+              </p>
+              <ul class="mt-2 max-h-72 overflow-y-auto">
+                @for (entry of versions(); track entry.release.id) {
+                  @let release = entry.release;
+                  <li class="border-t border-line py-2 text-sm wrap-anywhere">
+                    @if (release.version) {
+                      <strong>{{ release.version }}</strong> ·
+                    }
+                    Created
+                    <time [attr.datetime]="release.createdAt">{{
+                      release.createdAt | regionDate: 'dateTime'
+                    }}</time>
+                    @if (release.id === result.baseReleaseId) {
+                      <span> · Local draft started here</span>
+                    }
+                    @if (release.id === result.other.draft?.releaseId) {
+                      <span> · Shared draft started here</span>
+                    }
+                    @if (entry.link; as link) {
+                      <a
+                        class="link flex min-h-11 items-center"
+                        [routerLink]="link.path"
+                        [queryParams]="link.query"
+                        target="_blank"
+                        rel="noopener"
+                        >Preview version {{ release.id
+                        }}<span class="sr-only"> in a new tab</span></a
+                      >
+                    } @else {
+                      <p>Version {{ release.id }}</p>
+                    }
+                  </li>
+                }
+              </ul>
+            } @else {
+              <p class="text-sm">No saved versions.</p>
+            }
+          </section>
           <div class="flex flex-wrap gap-2">
             <button type="button" class="btn btn-secondary min-h-11" (click)="other.emit()">
               Discard local changes and reopen
@@ -147,10 +181,12 @@ export class DraftNoteComponent {
   );
   protected readonly checking = signal(false);
   protected readonly warning = signal('');
-  protected readonly preview = computed(() => {
+  protected readonly versions = computed(() => {
     const game = this.game();
-    const release = this.comparison()?.newest;
-    return game && release ? previewOf(game, release, this.workspaceSlug()) : null;
+    return (this.comparison()?.releases ?? []).map((release) => ({
+      release,
+      link: game ? previewOf(game, release.id, this.workspaceSlug()) : null,
+    }));
   });
 
   protected describe(value: unknown): string {
