@@ -33,7 +33,8 @@ public static class RetainedStorage
             .SumAsync(s => (long?)s.Bytes, ct) ?? 0;
         var assets = await db.WorkspaceBlobs.Where(b => b.WorkspaceId == workspaceId)
             .SumAsync(b => (long?)b.Bytes, ct) ?? 0;
-        return releases + native + media + audio + drafts + draftFiles + sources + assets;
+        return releases + native + media + audio + drafts + draftFiles + sources + assets +
+            await MediaJob.RetainedBytesAsync(db, workspaceId, ct);
     }
 
     /// <summary>

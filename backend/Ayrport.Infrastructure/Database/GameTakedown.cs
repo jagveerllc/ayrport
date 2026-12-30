@@ -86,6 +86,8 @@ public static class GameTakedown
         await db.WorkspaceAssets.Where(a => a.WorkspaceId == workspaceId).ExecuteDeleteAsync(ct);
         var games = await db.Games.Where(g => g.WorkspaceId == workspaceId).Select(g => g.Id).ToArrayAsync(ct);
         await EraseAsync(db, games, now, ct);
+        await db.Set<MediaCharge>().Where(c => c.Workspace == MediaCharge.Hash(workspaceId))
+            .ExecuteUpdateAsync(s => s.SetProperty(c => c.Workspace, (string?)null), ct);
         await ProviderAdmission.ForgetWorkspaceAsync(db, workspaceId, ct);
         await db.Downloads.Where(u => u.WorkspaceId == workspaceId).ExecuteDeleteAsync(ct);
         await db.WorkspaceRetention.Where(w => w.WorkspaceId == workspaceId).ExecuteDeleteAsync(ct);
@@ -107,6 +109,7 @@ public static class GameTakedown
                 .SetProperty(u => u.FinishedAt, now), ct);
         await db.GameUploads.Where(u => games.Contains(u.GameId) && u.Version != null)
             .ExecuteUpdateAsync(set => set.SetProperty(u => u.Version, (string?)null), ct);
+        await db.Set<MediaJob>().Where(j => games.Contains(j.GameId)).ExecuteDeleteAsync(ct);
         await db.PendingWorks.Where(w => games.Contains(w.GameId)).ExecuteDeleteAsync(ct);
         await db.ProjectSources.Where(s => games.Contains(s.GameId)).ExecuteDeleteAsync(ct);
         await db.WorkDrafts.Where(d => games.Contains(d.GameId)).ExecuteDeleteAsync(ct);
