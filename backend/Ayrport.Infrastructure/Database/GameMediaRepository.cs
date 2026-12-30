@@ -47,12 +47,23 @@ public sealed class GameMediaRepository(AyrportDbContext db) : IGameMediaReposit
         CancellationToken ct = default)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+        Guid[] sources = [.. (media.AssetVersionIds ?? []).Distinct()];
+        if (sources.Length > 0)
+        {
+            // Same lock order as a source deletion or workspace erasure. A title-local copy cannot
+            // acquire a pin on another workspace, a pending upload, or an already deleted version.
+            if (media.WorkspaceId == null || sources.Length > 256) return (MediaAddOutcome.NotFound, null);
+            await WorkspaceQuotaLock.AcquireAsync(db, media.WorkspaceId, ct);
+            if (await db.WorkspaceAssets.CountAsync(a => a.WorkspaceId == media.WorkspaceId &&
+                    a.ExpiresAt == null && a.Blob.Stored && (a.Kind == "image" || a.Kind == "graphics") &&
+                    sources.Contains(a.Id), ct) != sources.Length) return (MediaAddOutcome.NotFound, null);
+        }
         // Serializes uploads to one game, so concurrent requests can't both take the last gallery place.
         var key = "ayrport:game-media:" + media.GameId.ToString("N");
         await db.Database.ExecuteSqlInterpolatedAsync(
             $"SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))", ct);
         var game = await LockGameAsync(media.GameId, ct);
-        if (game is null || game.RetiredAt != null)
+        if (game is null || game.RetiredAt != null || media.WorkspaceId != null && game.WorkspaceId != media.WorkspaceId)
             return (MediaAddOutcome.NotFound, null);
         if (draftOnly && game.IsPublished)
             return (MediaAddOutcome.PublishRequired, null);
@@ -83,6 +94,8 @@ public sealed class GameMediaRepository(AyrportDbContext db) : IGameMediaReposit
             CreatedBySubject = media.CreatedBySubject, CreatedAt = media.CreatedAt
         };
         db.GameMedia.Add(record);
+        foreach (var source in sources)
+            db.Set<MediaAssetOrigin>().Add(new MediaAssetOrigin { MediaId = record.Id, VersionId = source });
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return (MediaAddOutcome.Added, ToItem(record, []));
@@ -194,8 +207,11 @@ public sealed class GameMediaRepository(AyrportDbContext db) : IGameMediaReposit
             // References live in immutable editions. Removing an asset may not break a rollback.
             var referenced = await db.GameReleases.AsNoTracking().AnyAsync(r => r.GameId == gameId &&
                 r.IsValidated && r.NativeJson != null && r.NativeJson.Contains(mediaId.ToString()), ct);
-            if (referenced) return MediaChangeOutcome.Conflict;
+            if (referenced || (await MediaAssetOrigin.DraftsAsync(db, [gameId], ct)).Contains((gameId, mediaId)))
+                return MediaChangeOutcome.Conflict;
         }
+        // The media id can no longer be selected. Unlink only this copy, leaving sibling placements alone.
+        await db.Set<MediaAssetOrigin>().Where(o => o.MediaId == mediaId).ExecuteDeleteAsync(ct);
         record.DeletedAt = now;
         if (record.Status == GameMediaStatus.Ready)
             await ChangeVisibleMediaAsync(gameId, now, ct);

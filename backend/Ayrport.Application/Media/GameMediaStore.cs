@@ -13,7 +13,8 @@ public sealed record GameMediaItem(
 /// <summary>An accepted upload, stored and waiting for the processor.</summary>
 public sealed record NewGameMedia(
     Guid Id, Guid GameId, GameMediaKind Kind, string AltText, string? Caption, ImageHeader Header,
-    long Bytes, string Sha256, string CreatedBySubject, DateTimeOffset CreatedAt, Guid? PendingWorkId = null);
+    long Bytes, string Sha256, string CreatedBySubject, DateTimeOffset CreatedAt, Guid? PendingWorkId = null,
+    string? WorkspaceId = null, Guid[]? AssetVersionIds = null);
 
 public enum MediaAddOutcome { Added, LimitReached, UploadPending, PublishRequired, Hidden, NotFound }
 

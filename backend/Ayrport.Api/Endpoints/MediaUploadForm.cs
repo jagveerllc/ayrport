@@ -14,7 +14,7 @@ internal static class MediaUploadForm
     /// <summary>Room for the multipart boundaries, part headers and the text fields.</summary>
     public const long FormOverheadBytes = 64 * 1024;
 
-    public sealed record Upload(string? Kind, string? AltText, string? Caption, byte[] Content);
+    public sealed record Upload(string? Kind, string? AltText, string? Caption, byte[] Content, Guid[] AssetVersionIds);
 
     public sealed class TooLargeException : Exception;
 
@@ -33,7 +33,7 @@ internal static class MediaUploadForm
         {
             MultipartBodyLengthLimit = limit,
             ValueCountLimit = 8,
-            ValueLengthLimit = 4096
+            ValueLengthLimit = 12 * 1024
         }));
 
         IFormCollection form;
@@ -60,10 +60,22 @@ internal static class MediaUploadForm
             throw new RuleException(400, "The form needs exactly one file, in a part named 'file'.");
         if (file.Length > maxBytes)
             throw new TooLargeException();
+        var origins = new HashSet<Guid>();
+        if (form.TryGetValue("assetVersionIds", out var field))
+        {
+            if (field.Count != 1 || field[0] is not { Length: > 0 and <= 9472 } csv)
+                throw new RuleException(400, "Send at most 256 asset version IDs in one field.");
+            foreach (var part in csv.Split(','))
+            {
+                if (!Guid.TryParseExact(part, "D", out var id) || id == Guid.Empty)
+                    throw new RuleException(400, "Send asset version IDs separated by commas.");
+                origins.Add(id);
+            }
+        }
         var content = new byte[file.Length];
         await using (var stream = file.OpenReadStream())
             await stream.ReadExactlyAsync(content, ct);
-        return new Upload(Field(form, "kind"), Field(form, "altText"), Field(form, "caption"), content);
+        return new Upload(Field(form, "kind"), Field(form, "altText"), Field(form, "caption"), content, [.. origins]);
     }
 
     private static string? Field(IFormCollection form, string name) =>

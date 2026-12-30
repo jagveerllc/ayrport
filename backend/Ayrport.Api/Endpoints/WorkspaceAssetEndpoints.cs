@@ -86,7 +86,7 @@ internal static class WorkspaceAssetEndpoints
         AssetOutcome.Conflict => ApiProblems.Problem(409, "asset-conflict",
             "The asset changed. Compare the latest version before trying again."),
         AssetOutcome.InUse => ApiProblems.Problem(409, "asset-in-use",
-            "Another saved version still uses this asset. Check where it is used before deleting it."),
+            "A title or saved version still uses this asset. Check where it is used before deleting it."),
         _ => ApiProblems.NotFound()
     };
 }
