@@ -257,7 +257,34 @@ const chosenFile = (event: Event): File | null => {
 
     @if (toolParts(); as parts) {
       <div class="notice notice-info mt-6 flex-col items-start" data-testid="tool-parts">
-        <p>This scene also has {{ parts }}, made with the Story tools. They stay as they are.</p>
+        @if (scene().reviewParagraphs && (scene().variants || scene().paragraphCueSeconds)) {
+          <p role="alert">
+            The paragraphs changed. Check the times and alternative text against each paragraph, or
+            remove these parts before saving a version.
+          </p>
+          <ol class="list-decimal ps-5">
+            @for (line of paragraphs(); track $index; let i = $index) {
+              <li>
+                @if (scene().paragraphCueSeconds; as cues) {
+                  <strong>{{ cues[i] ?? 'Missing' }} s</strong>
+                }
+                <p dir="auto">{{ line }}</p>
+                @for (variant of scene().variants; track $index) {
+                  <p dir="auto">{{ variant.whenChoiceId }} · {{ variant.text[i] || 'Missing' }}</p>
+                }
+              </li>
+            }
+          </ol>
+          <button
+            type="button"
+            class="btn btn-secondary min-h-11"
+            (click)="patch({ reviewParagraphs: undefined })"
+          >
+            I checked the paragraph matches
+          </button>
+        } @else {
+          <p>This scene also has {{ parts }}, made with the Story tools. They stay as they are.</p>
+        }
         <button type="button" class="btn btn-ghost min-h-11" (click)="removeToolParts()">
           Remove them
         </button>
@@ -297,6 +324,12 @@ export class StorySceneForm {
   );
   protected readonly next = computed(() =>
     this.scene().choices.length ? CHOICES : this.scene().next
+  );
+  protected readonly paragraphs = computed(() =>
+    this.scene()
+      .text.split(/\n\s*\n/)
+      .map((line) => line.trim())
+      .filter(Boolean)
   );
   protected readonly toolParts = computed(() => {
     const parts = Object.entries(TOOL_PARTS)
@@ -350,7 +383,10 @@ export class StorySceneForm {
   }
 
   protected removeToolParts(): void {
-    this.patch(Object.fromEntries(Object.keys(TOOL_PARTS).map((part) => [part, undefined])));
+    this.patch({
+      reviewParagraphs: undefined,
+      ...Object.fromEntries(Object.keys(TOOL_PARTS).map((part) => [part, undefined])),
+    });
   }
 
   private blankChoice(): Choice {

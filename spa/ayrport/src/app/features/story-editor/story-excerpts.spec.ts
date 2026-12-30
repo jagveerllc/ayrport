@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
-import { edit, problems, write } from './story';
+import { approveExcerpt, edit, problems, write } from './story';
 import { StoryExcerptsForm } from './story-excerpts';
 import { openExample, STORY_TOOLS } from './story-package';
 import { readFileSync } from 'node:fs';
@@ -10,8 +10,7 @@ describe('free excerpts of a paid story', () => {
     const tools = new Uint8Array(readFileSync(`public/${STORY_TOOLS}`));
     const example = openExample(tools, 'illustrated-story')!;
     const draft = edit(example.story);
-    const files = new Set(example.files.keys());
-    draft.excerpts[0].approved = undefined;
+    const files = example.files;
     const fixture = TestBed.createComponent(StoryExcerptsForm);
     const { componentRef } = fixture;
     componentRef.setInput(
@@ -22,7 +21,8 @@ describe('free excerpts of a paid story', () => {
     fixture.componentInstance.changed.subscribe((excerpts) => (draft.excerpts = excerpts));
     const render = () => {
       componentRef.setInput('excerpts', draft.excerpts);
-      componentRef.setInput('scenes', draft.scenes);
+      componentRef.setInput('story', { ...draft });
+      componentRef.setInput('files', files);
       componentRef.setInput('paths', write(draft).excerpts);
       fixture.detectChanges();
     };
@@ -45,5 +45,39 @@ describe('free excerpts of a paid story', () => {
     expect(root.querySelector('ol')?.textContent).toContain('art/letter.svg');
     expect(root.querySelector('[role=status]')).toBeNull();
     expect(problems(draft, files, true)).toHaveLength(1);
+  });
+
+  it('requires fresh approval on import, draft reload, edited public copy and same-path media replacement', () => {
+    const tools = new Uint8Array(readFileSync(`public/${STORY_TOOLS}`));
+    const example = openExample(tools, 'illustrated-story')!;
+    const draft = edit(example.story);
+    const files = new Map(example.files);
+    const ids = example.story.excerpts![0].scenes;
+    const needsApproval = () =>
+      problems(draft, files, true).some((issue) => issue.text.includes('approve'));
+    expect(needsApproval()).toBe(true);
+    draft.excerpts[0] = approveExcerpt(draft.excerpts[0], ids, draft, files);
+    expect(needsApproval()).toBe(false);
+    expect(problems(edit(write(draft)), files, true)).toHaveLength(1);
+    expect(problems(JSON.parse(JSON.stringify(draft)), files, true)).toHaveLength(1);
+    const scene = draft.scenes.find((scene) => scene.id === ids[0])!;
+    const original = { ...scene };
+    for (const change of [
+      { text: 'A new ending' },
+      { captions: 'A new sound' },
+      { description: 'A new detail' },
+      { interaction: { label: 'Open', reveal: 'Secret', atSeconds: 0 } },
+      { hotspots: [{ id: 'spot', label: 'Key', text: 'Behind the door' }] },
+    ]) {
+      draft.scenes[draft.scenes.findIndex((item) => item.id === scene.id)] = {
+        ...original,
+        ...change,
+      };
+      expect(needsApproval()).toBe(true);
+    }
+    draft.scenes[draft.scenes.findIndex((item) => item.id === scene.id)] = original;
+    expect(needsApproval()).toBe(false);
+    files.set(original.image!, new Blob(['different file']));
+    expect(needsApproval()).toBe(true);
   });
 });

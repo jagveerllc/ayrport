@@ -63,8 +63,9 @@ choice. Readers see the scene and stop there. Keep at least one scene outside al
 
 Review the listed scenes, pictures and recordings, then choose **Approve free scenes and files**.
 Each sample includes the complete files shown, including any media also used later in the story. Use
-separate clips if only part of a recording should be public. Changing the selection, its order or a media
-path requires a fresh approval. Check the text again after editing a selected scene.
+separate clips if only part of a recording should be public. Approvals last for this editing session.
+Review the sample again after reopening a story, changing a selected scene or replacing one of its files,
+even when the replacement has the same name.
 
 Saving a version makes a separate reader for each excerpt. The sample includes the selected paragraphs,
 captions and interactions. The full story keeps the choices, conditional passages and continuation route.
