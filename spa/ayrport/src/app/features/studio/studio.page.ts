@@ -25,7 +25,7 @@ import { StudioTitles } from './studio-titles';
             aria-controls="new-game"
             (click)="draft()?.focus()"
           >
-            <span aria-hidden="true">+</span> New draft
+            <span aria-hidden="true">+</span> Create
           </button>
         }
       </div>
@@ -63,12 +63,17 @@ import { StudioTitles } from './studio-titles';
               [canCreate]="canCreate()"
               [searchable]="usageError() || !!usage()?.games"
             />
-            <div class="grid h-fit gap-6">
+            <div class="grid h-fit min-w-0 gap-6">
               @if (canCreate()) {
                 <!-- A new workspace starts an empty form. -->
                 @for (workspace of [current]; track workspace.id) {
                   <app-studio-draft [workspace]="workspace" [kinds]="kinds" />
                 }
+              }
+              @if (workspaces.canPublish() && !kinds.length) {
+                <p class="card text-sm text-fg-2">
+                  New titles are paused on this Ayrport. You can still open your existing titles.
+                </p>
               }
               <app-creator-tools />
             </div>
