@@ -55,6 +55,22 @@ last 7 or 30 days and altogether. The link there leads to each sale and your pay
 Free previews from public titles can appear in Explore. The daily challenge can include a free gamelet from a paid
 game. The same publishing rights, visibility, moderation, audience notices and delivery limits apply as on the title page.
 
+### Make a free excerpt in the story editor
+
+Save the title’s **Paid** setting first. In **Excerpts for Explore**, choose the first and last scenes of
+each sample. Use consecutive scenes that take up to 120 whole seconds together. An excerpt can end at a
+choice. Readers see the scene and stop there. Keep at least one scene outside all the excerpts.
+
+Review the listed scenes, pictures and recordings, then choose **Approve free scenes and files**.
+Each sample includes the complete files shown, including any media also used later in the story. Use
+separate clips if only part of a recording should be public. Changing the selection, its order or a media
+path requires a fresh approval. Check the text again after editing a selected scene.
+
+Saving a version makes a separate reader for each excerpt. The sample includes the selected paragraphs,
+captions and interactions. The full story keeps the choices, conditional passages and continuation route.
+Open the private preview to check the full story. Publish the title first, then publish an excerpt from
+its **Excerpts** tab to start the sales review. Saving a version alone publishes nothing.
+
 ### Package a gamelet or story excerpt
 
 Keep the main build at the root of the ZIP. Use the usual [gamelet declaration](gamelets.md) or story declaration
