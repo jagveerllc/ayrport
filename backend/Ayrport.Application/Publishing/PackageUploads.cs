@@ -84,12 +84,12 @@ public sealed class UploadPackageCommandHandler(
     IRequestHandler<StoreUploadPartCommand, StudioResult<UploadPartView>>
 {
     private async Task<StudioResult<long>> LimitAsync(string? subject, string workspaceId, Guid gameId,
-        CancellationToken ct)
+        CancellationToken ct, bool project = false)
     {
         if (!storage.CanUpload)
             return StudioOutcome.UploadsUnavailable;
         var game = await store.FindAsync(gameId, edit: false, ct);
-        if (game is null || game.WorkspaceId != workspaceId ||
+        if (game is null || game.WorkspaceId != workspaceId || game.RemixCredit is not null && !project ||
             PublicationKinds.IsNative(game.Kind) || game.Kind == PublicationKinds.Story && stories?.Uploads != true)
             return StudioOutcome.NotFound;
         var membership = await memberships.GetAsync(workspaceId, subject!, ct);
@@ -122,7 +122,7 @@ public sealed class UploadPackageCommandHandler(
     public async Task<StudioResult<UploadView>> Handle(UploadPackageCommand request,
         CancellationToken cancellationToken)
     {
-        var access = await LimitAsync(request.Subject, request.WorkspaceId, request.GameId, cancellationToken);
+        var access = await LimitAsync(request.Subject, request.WorkspaceId, request.GameId, cancellationToken, request.Project is not null);
         if (access.Outcome != StudioOutcome.Ok) return access.Outcome;
         var max = access.Value;
         if (request.ContentLength is > 0 && request.ContentLength > max)

@@ -29,7 +29,7 @@ public sealed record ExploreCard(Guid GameId, Guid? GameletId, Guid RevisionId, 
     string Objective, int DurationSeconds, string GameTitle, string GameSlug, MediaImageView? Cover,
     Engagement Counts, bool? Liked, string? AchievementId, bool DiscussionEnabled, bool Completed, string? Entry,
     bool WarmupAllowed = true, string? Author = null, string? Color = null, bool ForEveryone = false,
-    bool RequiresAcknowledgement = false, string? ContentNotes = null, PartForSale? Purchase = null);
+    bool RequiresAcknowledgement = false, string? ContentNotes = null, PartForSale? Purchase = null, string? RemixCredit = null);
 
 /// <summary>
 /// The feed's orders (<c>?sort=</c>). In each the kinds take turns, every start is a new shuffle, and one card in five is drawn as in
@@ -87,7 +87,7 @@ public sealed record ExploreCandidate(Guid GameId, string WorkspaceId, string Ki
     Guid? GameletId, Guid RevisionId, string Slug, string Title, string Objective, int DurationSeconds,
     string? AchievementId, string? NativeJson, long Turn, long Lane, string Color = "",
     string Suitability = ContentRating.General, string ContentNotes = "", bool Paid = false, bool Standalone = false,
-    string? Author = null);
+    string? Author = null, string? RemixCredit = null);
 
 /// <summary>
 /// Where a feed continues: after <see cref="Turn"/> and <see cref="Lane"/> of the shuffle that <see cref="Seed"/> makes of what was
@@ -213,7 +213,7 @@ public sealed class ExploreHandler(IExploreSelector selector, IExploreViewerStor
                 if (grants.GetValueOrDefault(row.WorkspaceId) is { } grant && grant.WorkspaceId == row.WorkspaceId &&
                     grant.IsActiveAt(now) && seen.ContainsKey(row.WorkspaceId) && grant.HasDeliveryLeft(spent) &&
                     (edition is not null || !PublicationKinds.IsNative(row.Kind)) &&
-                    (!paid || HasPreview(row, edition)))
+                    (!paid || row.RemixCredit is null && HasPreview(row, edition)))
                 {
                     if (picks.Count == query.Limit) return (picks, after);
                     picks.Add(new(row, edition, DeliveryBudget.AllowWarmup(spent, grant.DeliveryLimitMb, stories.DisableWarmup),
@@ -272,7 +272,7 @@ public sealed class ExploreHandler(IExploreSelector selector, IExploreViewerStor
                 price is null && edition is null && (discussion?.Enabled ?? true),
                 row.Kind == PublicationKinds.Game && viewer.Completed?.Contains(row.GameletId!.Value) == true,
                 row.Kind switch { PublicationKinds.Game => "project", PublicationKinds.Story => "excerpt", _ => null }, warmup,
-                edition is null ? null : row.Author, TitleColor.Shown(row.Color), isPublic, Purchase: price);
+                edition is null ? null : row.Author, TitleColor.Shown(row.Color), isPublic, Purchase: price, RemixCredit: row.RemixCredit);
         }).ToArray();
     }
 

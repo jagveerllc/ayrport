@@ -37,7 +37,9 @@ public sealed class RetentionStore(AyrportDbContext db) : IRetentionStore
     public async Task<ReleasePackageFiles?> GetPackageAsync(Guid gameId, Guid releaseId,
         CancellationToken ct = default)
     {
+        // The community grant allows restoration in Studio, not exporting the game for redistribution.
         var slug = await db.Games.AsNoTracking().Where(g => g.Id == gameId && g.RetiredAt == null &&
+                !db.RemixCopies.Any(c => c.GameId == g.Id) &&
                 db.GameReleases.Any(r => r.Id == releaseId && r.GameId == g.Id && r.IsValidated))
             .Select(g => g.Slug).SingleOrDefaultAsync(ct);
         if (slug is null)

@@ -48,7 +48,7 @@ internal static class TitleCard
         headers.CacheControl = "public, max-age=300";
         var status = work is null ? StatusCodes.Status404NotFound : StatusCodes.Status200OK;
         return Results.Text(work is null ? Page(app, "", "This isn’t available any more", "", site.PublicUrl, $"Open {app}")
-            : Page(app, Picture(work), work.Title, work.Description is { Length: > 0 } text ? text : work.Excerpt ?? "",
+            : Page(app, Picture(work), work.Title, work.RemixCredit ?? (work.Description is { Length: > 0 } text ? text : work.Excerpt ?? ""),
                 PageAddresses.Title(site, work.Kind, work.Id), $"{Verb(work.Kind)} on {app}"), "text/html", Encoding.UTF8, status);
     }
 

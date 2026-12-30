@@ -28,7 +28,8 @@ public sealed record GameCardView(Guid Id, string Slug, string Title, string Des
     GameReleaseNotes? Release = null, string Kind = PublicationKinds.Game, WorkMetadata? Work = null,
     bool RequiresAcknowledgement = false, IReadOnlyList<string>? Tags = null,
     DateTimeOffset? PlayReturnsAt = null, string Suitability = ContentRating.General, string ContentNotes = "",
-    string? SupportUrl = null, bool? Featured = null, string? Color = null, PartForSale? Purchase = null, PartForSale? Tip = null)
+    string? SupportUrl = null, bool? Featured = null, string? Color = null, PartForSale? Purchase = null, PartForSale? Tip = null,
+    string? RemixCredit = null)
 {
     /// <summary>What a title with mature themes shows until someone chooses to see it: its name and its notes.</summary>
     public static GameCardView Notice(GameDetails game) =>
@@ -53,7 +54,7 @@ public sealed record GameCardView(Guid Id, string Slug, string Title, string Des
             Tags: page ? game.Tags : null,
             Suitability: game.Rating.Suitability, ContentNotes: game.Rating.Notes,
             SupportUrl: page && game.SupportUrl is { Length: > 0 } support ? support : null,
-            Color: TitleColor.Shown(game.Color), Purchase: game.Purchase, Tip: game.Tip);
+            Color: TitleColor.Shown(game.Color), Purchase: game.Purchase, Tip: game.Tip, RemixCredit: game.RemixCredit);
 }
 
 /// <summary>The caller's view of one game: its card when they may play (or preview) it, otherwise why not.</summary>

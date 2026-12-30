@@ -21,7 +21,7 @@ public sealed record WorkCard(Guid Id, string Kind, string Title, string Descrip
     string? Language, [property: JsonConverter(typeof(LabelsJson))] IReadOnlyList<string> Labels, string? ContentNotes, string? CoverUrl, string? Alt,
     string? Excerpt, int? DurationSeconds, DateTimeOffset? PublishedAt,
     int? FileCount = null, bool Animated = false, string? Color = null, PartForSale? Purchase = null,
-    [property: JsonIgnore] string? ThumbUrl = null);
+    [property: JsonIgnore] string? ThumbUrl = null, string? RemixCredit = null);
 
 public static class WorkSorts
 {

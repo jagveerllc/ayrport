@@ -37,6 +37,7 @@ public static class PublicTitleHtml
         if (work.Language is { Length: > 0 } language) schema["inLanguage"] = language;
         if (work.Author is { Length: > 0 } author) schema["author"] = new Dictionary<string, string>
             { ["@type"] = "Person", ["name"] = author };
+        if (work.RemixCredit is { } credit) schema["creditText"] = credit;
         if (work.PublishedAt is { } published) schema["datePublished"] = published;
         if (work.CoverUrl is { } path) schema["image"] = site.PublicUrl + path;
         // Default JSON encoding escapes angle brackets, including a literal closing script tag.
@@ -59,6 +60,8 @@ public static class PublicTitleHtml
         html.Append("<h1 dir=\"auto\">").Append(Html(work.Title)).Append("</h1>");
         if (work.Author is { Length: > 0 } author)
             html.Append("<p dir=\"auto\">").Append(Html(author)).Append("</p>");
+        if (work.RemixCredit is { } credit)
+            html.Append("<p dir=\"auto\">").Append(Html(credit)).Append("</p>");
         html.Append("<p dir=\"auto\">").Append(Html(Summary(work))).Append("</p>");
         if (work.CoverUrl is { } cover) Picture(cover, work.Alt ?? "");
         if (!string.IsNullOrWhiteSpace(preview.Controls))

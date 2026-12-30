@@ -21,7 +21,8 @@ public sealed record StoredEdition(Guid ReleaseId, string Json);
 
 /// <summary>An edition's document with the title's details, for its editors to take along: no credentials, URLs or storage paths.</summary>
 public sealed record EditionExport(string Kind, string Slug, string Title, string Description, Guid ReleaseId,
-    DateTimeOffset CreatedAt, WorkMetadata Work, IReadOnlyList<string> Tags, string ContentNotes, NativeEdition Edition);
+    DateTimeOffset CreatedAt, WorkMetadata Work, IReadOnlyList<string> Tags, string ContentNotes, NativeEdition Edition,
+    string? RemixCredit = null);
 
 /// <summary>The editions of poems, graphics and tracks, and the media an edition refers to.</summary>
 public interface IEditionStore

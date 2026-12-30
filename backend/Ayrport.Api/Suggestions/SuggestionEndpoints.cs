@@ -68,7 +68,7 @@ internal sealed class SuggestionEndpoints(DraftAccess access, IDraftStore drafts
         if (!options.Enabled || !ai.Enabled || !Enum.IsDefined(ai.Provider) || string.IsNullOrWhiteSpace(ai.Model) ||
             string.IsNullOrWhiteSpace(options.Disclosure) || !options.Workspaces.Contains(workspace) ||
             !options.Installation.Allows(SuggestionTask.Maximum) || !options.Workspace.Allows(SuggestionTask.Maximum) ||
-            !options.Person.Allows(SuggestionTask.Maximum) || game.IsHidden || game.Rating.Suitability != "general" ||
+            !options.Person.Allows(SuggestionTask.Maximum) || game.RemixCredit is not null || game.IsHidden || game.Rating.Suitability != "general" ||
             !founding.Allows(actor, workspace) || !WebSettings.Read(http.RequestServices).Catalog.Publishable.Contains(game.Kind) ||
             await db.Set<Profile>().AnyAsync(p => p.Id == workspace && p.Hidden, ct)) return Capability.Off;
         var allowed = SuggestionTask.Allowed(game.Kind).Intersect(options.Actions)
