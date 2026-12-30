@@ -150,15 +150,13 @@ describe('Reviewing writing', () => {
     fixture.componentRef.setInput('field', field);
     fixture.detectChanges();
     const ask = path + '/suggestions';
-    http
-      .expectOne(ask)
-      .flush({
-        enabled: true,
-        provider: 'Local',
-        notice: 'pilot',
-        disclosure: 'Private',
-        actions: ['rewrite'],
-      });
+    http.expectOne(ask).flush({
+      enabled: true,
+      provider: 'Local',
+      notice: 'pilot',
+      disclosure: 'Private',
+      actions: ['rewrite'],
+    });
     const button = (name: string) => {
       fixture.detectChanges();
       const el: HTMLElement = fixture.nativeElement;
