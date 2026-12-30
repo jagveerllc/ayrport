@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.57.0 (2026-12-30)
+
+- **What you bought is on the page Saved**, under **Purchased**, without saving it. The latest purchase comes first, with a link to your receipts
+  and refunds. When you save one of them as well, it also appears among your saved titles.
+- **Saved has everything you kept, and Collections only collections.** The Collections page no longer has a button for what you saved. Saved
+  is in your menu, and visitors who haven't signed in have a bookmark at the top.
+- Unlisted titles and titles with mature themes can be saved. Until now their save button always failed.
+- On a small phone the bar at the top no longer gets wider than the screen in Spanish and French.
+- For the API: `GET /api/purchases` lists the titles that the signed-in person bought and can open.
+- An installation with sales needs Accounts 0.42.0 for **Purchased**: update it first. With an older one the section is missing.
+
 ## 0.56.0 (2026-12-30)
 
 - **Drafts save themselves in the workspace.** What you write in Studio, for a poem, graphics, a track or a story, is kept while you work: in another

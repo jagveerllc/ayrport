@@ -4,6 +4,8 @@ import { provideTestApp, StubAuthProvider } from '@jagveerllc/platform/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Instance } from '@/core/instance';
 import { provideTestInstance } from '@/core/instance.testing';
+import { provideTestWorkspaces } from '@/core/workspaces/workspace.testing';
+import type { Card } from '../works/works';
 import { testCard, testWork } from './collections.testing';
 import { SavedCollections } from './collections';
 import { SavedPage } from './saved.page';
@@ -17,9 +19,13 @@ describe('SavedPage', () => {
     TestBed.inject(HttpTestingController).verify();
   });
 
-  function setUp(auth: StubAuthProvider, inBrowser: string[] = []) {
+  function setUp(auth: StubAuthProvider, inBrowser: string[] = [], bought: Card[] | null = []) {
     TestBed.configureTestingModule({
-      providers: [provideTestApp({ auth }), provideTestInstance({ kinds: ['poem'] })],
+      providers: [
+        provideTestApp({ auth }),
+        provideTestInstance({ kinds: ['poem'] }),
+        provideTestWorkspaces(auth.isAuthenticated() ? undefined : []),
+      ],
     });
     const key = `ayrport.${TestBed.inject(Instance).id}.guest-collections`;
     localStorage.setItem(key, JSON.stringify(inBrowser));
@@ -32,6 +38,8 @@ describe('SavedPage', () => {
     };
     const element = fixture.nativeElement as HTMLElement;
     const http = TestBed.inject(HttpTestingController);
+    // What they bought is asked for once, whatever happens to what they saved.
+    if (auth.isAuthenticated() && bought) http.expectOne('/api/purchases').flush(bought);
     return { element, http, settle, stored: () => JSON.parse(localStorage.getItem(key)!) };
   }
 
@@ -59,6 +67,7 @@ describe('SavedPage', () => {
     await settle();
     expect(element.querySelectorAll('app-collection-card')).toHaveLength(1);
     expect(element.querySelectorAll('app-work-card')).toHaveLength(1);
+    expect(element.textContent).not.toContain('Purchased');
     const button = [...element.querySelectorAll('button')].find((b) =>
       b.textContent.includes('Import')
     )!;
@@ -74,6 +83,50 @@ describe('SavedPage', () => {
     expect(stored()).toEqual([]);
     expect(element.querySelectorAll('app-collection-card')).toHaveLength(2);
     expect(element.textContent).not.toContain('Import saves');
+  });
+
+  const sections = (element: HTMLElement) =>
+    [...element.querySelectorAll('h2')].map((h) => h.textContent.trim());
+  const titles = (element: Element) =>
+    [...element.querySelectorAll('app-work-card h3')].map((h) => h.textContent.trim());
+
+  it('has what the person bought without saving it, and again among the titles once they save it', async () => {
+    const bought = [testWork('new'), testWork('old')];
+    const { element, http, settle } = setUp(new StubAuthProvider().signIn(), [], bought);
+    http.expectOne('/api/bookmarks').flush([testWork('w')]);
+    http.expectOne('/api/bookmarks/collections').flush([]);
+    await settle();
+    expect(sections(element)).toEqual(['Purchased', 'Saved collections', 'Saved titles']);
+    const purchased = element.querySelector('section[aria-labelledby="purchased"]')!;
+    expect(titles(purchased)).toEqual(['Title new', 'Title old']);
+    expect(titles(element)).toEqual(['Title new', 'Title old', 'Title w']);
+    const receipts = [...purchased.querySelectorAll('a')].find((a) =>
+      a.textContent.includes('Receipts')
+    )!;
+    const link = new URL(receipts.href);
+    expect(link.pathname).toBe('/marketplace');
+    expect([...link.searchParams.keys()].sort()).toEqual(['app', 'return', 'workspace']);
+
+    purchased.querySelector<HTMLButtonElement>('app-save-round button')!.click();
+    await settle();
+    http.expectOne('/api/bookmarks/new').flush(null);
+    await settle();
+    expect(titles(purchased)).toEqual(['Title new', 'Title old']);
+    expect(titles(element).slice(2)).toEqual(['Title new', 'Title w']);
+  });
+
+  it('says when it can’t tell what the person bought, and shows what they saved', async () => {
+    const { element, http, settle } = setUp(new StubAuthProvider().signIn(), [], null);
+    http.expectOne('/api/bookmarks').flush([testWork('w')]);
+    http.expectOne('/api/bookmarks/collections').flush([]);
+    expect(element.querySelector('[role="status"]')!.textContent).toContain('Loading');
+    http.expectOne('/api/purchases').flush(null, { status: 403, statusText: 'Forbidden' });
+    await settle();
+    expect(element.querySelector('[role="alert"]')!.textContent).toBe(
+      'Purchased titles could not be loaded.'
+    );
+    expect(sections(element)).toEqual(['Saved collections', 'Saved titles']);
+    expect(titles(element)).toEqual(['Title w']);
   });
 
   it('leaves out what is gone when it brings along the rest', async () => {

@@ -88,6 +88,17 @@ const EXPLORE = /^\/explore(?:[?#]|$)/;
               <span class="sr-only" i18n>({{ count }} new)</span>
             }
           </a>
+        } @else if (kept()) {
+          <a
+            class="btn btn-ghost btn-icon"
+            routerLink="/saved"
+            routerLinkActive
+            ariaCurrentWhenActive="page"
+            data-testid="to-saved"
+          >
+            <app-icon name="save" [size]="26" />
+            <span class="sr-only" i18n>Saved</span>
+          </a>
         }
       </div>
       @if (!reading()) {
@@ -136,6 +147,15 @@ export class MainLayout {
     () =>
       this.auth.isAuthenticated() &&
       shownPages(this.config, [{ label: '', link: '/notifications' }]).length > 0
+  );
+
+  /** The way to what a visitor saved in this browser. Whoever signed in has it in their menu. */
+  protected readonly kept = computed(
+    () =>
+      !this.auth.loading() &&
+      !this.auth.isAuthenticated() &&
+      this.instance.publicAccess &&
+      shownPages(this.config, [{ label: '', link: '/saved' }]).length > 0
   );
 
   protected readonly nav = computed<NavItem[]>(() => {

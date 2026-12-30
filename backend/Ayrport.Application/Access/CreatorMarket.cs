@@ -17,7 +17,13 @@ namespace Ayrport.Application.Access;
 public sealed record TitleBinding(Guid Id, Guid? Version, string? Product, bool Sale, bool Tips, string Kind,
     bool Pending = false, string? WorkspaceId = null)
 {
-    public static string Resource(Guid id) => $"title-{id:N}";
+    private const string Prefix = "title-";
+
+    public static string Resource(Guid id) => $"{Prefix}{id:N}";
+
+    /// <summary>The title that a creator sells as this resource; null for a resource of the operator's.</summary>
+    public static Guid? Title(string resource) => resource.StartsWith(Prefix, StringComparison.Ordinal) &&
+        Guid.TryParseExact(resource.AsSpan(Prefix.Length), "N", out var id) ? id : null;
 }
 
 public sealed record ListingWithdrawal(Guid Id, Guid Title, Guid Release);

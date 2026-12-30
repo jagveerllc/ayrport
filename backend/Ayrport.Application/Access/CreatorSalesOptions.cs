@@ -2,7 +2,7 @@ using Microsoft.Extensions.Options;
 
 namespace Ayrport.Application.Access;
 
-/// <summary>Listings and tips of creators (docs/creator-marketplace.md). The titles an operator sells are Commerce:Resources, the shared packages' setting.</summary>
+/// <summary>What is sold here: listings and tips of creators (docs/creator-marketplace.md), and the titles of the operator.</summary>
 public sealed class CreatorSalesOptions
 {
     public const string SectionName = "Commerce";
@@ -11,6 +11,12 @@ public sealed class CreatorSalesOptions
 
     /// <summary>What Accounts sends in X-Delivery-Key to ask, before it takes a payment, whether the title can be delivered.</summary>
     public string DeliveryCheckKey { get; set; } = "";
+
+    /// <summary>
+    /// The marketplace's resource for each title that the operator sells. The shared packages check it at startup
+    /// (<c>AddPurchases</c>) and decide who may open one. This is to find the titles of a resource.
+    /// </summary>
+    public Dictionary<string, string> Resources { get; init; } = [];
 }
 
 public sealed class CreatorSalesOptionsValidator : IValidateOptions<CreatorSalesOptions>

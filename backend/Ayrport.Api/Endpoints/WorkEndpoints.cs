@@ -8,7 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Ayrport.Api.Endpoints;
 
-/// <summary>The mixed catalog of public works, and the works and collections a person saved.</summary>
+/// <summary>The mixed catalog of public works, the works and collections a person saved, and the works they bought.</summary>
 public static class WorkEndpoints
 {
     public static void Map(WebApplication app)
@@ -30,6 +30,9 @@ public static class WorkEndpoints
         }).RequireAuthorization().LimitCatalog().AllowKeys(AgentScopes.Read);
         works.MapPost("/resolve", async (Guid[] ids, HttpContext http, IMediator mediator, CancellationToken ct) =>
             Results.Ok(await mediator.Send(new ResolveWorksQuery(http.User.Subject(), ids), ct))).WithMetadata(new RequestSizeLimitAttribute(8192));
+
+        app.MapGet("/api/purchases", async (HttpContext http, IMediator mediator, CancellationToken ct) =>
+            Results.Ok(await mediator.Send(new ListPurchasedQuery(http.User.Subject()), ct))).RequireAuthorization().LimitPlayerData();
 
         var saved = app.MapGroup("/api/bookmarks").RequireAuthorization().LimitPlayerData();
         saved.MapGet("", async (HttpContext http, IMediator mediator, CancellationToken ct) =>

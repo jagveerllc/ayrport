@@ -88,6 +88,27 @@ test('a long word in the name of a title stays whole on a phone', async ({page})
   await expect.poll(lines).toBe(1);
 });
 
+test('the bar of a visitor has the way to what they saved, and fits a small phone in every language', async ({browser}) => {
+  for (const locale of ['en-US','de-DE','es-ES','fr-FR']) {
+    const context = await browser.newContext({locale,viewport:{width:320,height:600}});
+    const page = await context.newPage();
+    await page.route('**/api/**', route => route.fulfill({
+      json: new URL(route.request().url()).pathname === '/api/config' ? config({kinds:['poem']}) : []
+    }));
+    await page.goto('/collections');
+    const bar = page.getByRole('banner');
+    const brand = bar.getByRole('link',{name:'Ayrport'});
+    await expect(brand).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), locale).toBe(320);
+    await bar.getByTestId('to-saved').click();
+    await expect(page).toHaveURL('/saved');
+    // The name is there once it fits.
+    await page.setViewportSize({width:430,height:600});
+    expect((await brand.boundingBox())!.width, locale).toBeGreaterThan(110);
+    await context.close();
+  }
+});
+
 test('mobile discovery keeps filters while sorting and choosing a surprise', async ({page}) => {
   await signedIn(page);
   const kinds = ['poem'];

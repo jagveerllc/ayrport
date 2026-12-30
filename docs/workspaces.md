@@ -278,6 +278,7 @@ installation's `Instance:Id`):
 | `GET v1/entitlements/events?after=<cursor>&limit=100` | | `{events: [{id, workspaceId, product, kind, effectiveAt}], nextCursor}` | the serving-loss feed |
 | `GET v1/account-deletions?after=<cursor>&limit=100` | | `{events: [{id, sub, kind, deletedAt}], nextCursor}` | the account-deletion feed |
 | `POST v1/commerce/access` | `{product, accountSub, resource}` | `{granted: boolean}` | the buyer check for [paid titles](#paid-titles) only |
+| `POST v1/commerce/purchases` | `{product, accountSub}` | `{resources: [resource]}`, the latest purchase first, or 404 without a marketplace | the list of what the signed-in person bought (`GET /api/purchases`). It opens nothing: each title is checked again |
 | `GET v1/commerce/offers?product=<product>` | | `{offers: [{resource, label, kind, amount, currency}]}` | the prices of [paid titles](#paid-titles): what people can buy now |
 | `POST v1/oauth/introspect` | `{product, resource, token}` | active grant, scopes, subject, expiry and selected workspace | [assistant connections](agents.md) only, on every delegated request |
 | `POST v1/profiles` | `{ids}` | how these people and Teams are now | a copy of [their profiles](#handles-and-profiles) |

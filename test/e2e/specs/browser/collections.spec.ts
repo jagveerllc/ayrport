@@ -84,7 +84,9 @@ test('collections are a grid to search, sort by color, shuffle and save from', a
   await expect.poll(() => asked.filter((query) => query.includes('sort=shuffle')).length).toBe(2);
 
   await page.getByRole('button', { name: 'Save Shelf 5', exact: true }).click();
-  await page.getByRole('link', { name: 'Saved' }).click();
+  // What is saved has a page of its own, which a visitor reaches from the bar.
+  await expect(page.getByRole('main').getByRole('link', { name: 'Saved' })).toHaveCount(0);
+  await page.getByRole('banner').getByRole('link', { name: 'Saved' }).click();
   await expect(page).toHaveURL(/\/saved$/);
   await expect(page.getByRole('heading', { name: 'Shelf 5', exact: true })).toBeVisible();
   await page.reload();
