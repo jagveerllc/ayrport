@@ -4,7 +4,7 @@ import { Icon } from '@/shared/components/icon';
 import { CourseMap, type Move, type Selection } from './course-map';
 import { CourseNumber } from './course-number';
 import type { EmberProject, Fork, Kind, Level, Marker, Point } from './ember';
-import { arrange, nextId, type Arrangement, type TestStart } from './project';
+import { arrange, newId, type Arrangement, type TestStart } from './project';
 
 const byDistance = (a: Marker, b: Marker) => a.z - b.z;
 
@@ -111,7 +111,7 @@ export class EmberEditor {
     }
     const x = fork && z >= fork.start && z <= fork.end ? 20 : 0;
     const marker: Marker = {
-      id: nextId(markers, kind),
+      id: newId(kind),
       kind,
       z,
       x,
@@ -131,7 +131,7 @@ export class EmberEditor {
       b = points[i + 1];
     const middle = (axis: 'x' | 'y' | 'z') => Math.round((a[axis] + b[axis]) / 2);
     const point: Point = {
-      id: nextId(points, 'bend'),
+      id: newId('bend'),
       x: middle('x'),
       y: middle('y'),
       z: middle('z'),

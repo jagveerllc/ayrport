@@ -11,7 +11,10 @@ import { WorkspaceService } from '@/core/workspaces/workspace.service';
 import { provideTestWorkspaces, testWorkspace } from '@/core/workspaces/workspace.testing';
 import { DesignPage } from './design.page';
 import { starter as downhill } from './ember';
+import { EmberEditor } from './ember-editor';
+import { GameletEditor } from './gamelet-editor';
 import { KitPlay } from './kit-play';
+import { LanternEditor } from './lantern-editor';
 import { starter, type LanternProject } from './lantern';
 import type { GameProject } from './project';
 
@@ -119,6 +122,68 @@ describe('Game design', () => {
       expect.objectContaining({ id: 'flag-1', z: 115 })
     );
   });
+
+  it.each([
+    { kit: 'Ember', make: downhill, remove: 'Delete course' },
+    { kit: 'Lantern', make: starter, remove: 'Delete level' },
+  ])('keeps old $kit saves from resolving to a replacement level', async ({ make, remove }) => {
+    const { click, fixture } = await render(make());
+    const editor = fixture.debugElement
+      .query(By.directive(GameletEditor))
+      .injector.get(GameletEditor);
+    click('Duplicate');
+    const removed = editor.project().levels[1].id;
+    click(remove);
+    click('Duplicate');
+    const after = editor.project();
+    expect(after.levels).toHaveLength(make().levels.length + 1);
+    expect(after.levels.map((l) => l.id)).not.toContain(removed);
+    expect(after.levels[0].id).toBe(after.challenge.level);
+  });
+
+  it('distinguishes a recreated Ember checkpoint from a restored checkpoint', async () => {
+    const { click, fixture } = await render(downhill());
+    const editor = fixture.debugElement.query(By.directive(EmberEditor)).injector.get(EmberEditor);
+    const flags = () =>
+      editor
+        .project()
+        .levels[0].markers.filter((m) => m.kind === 'checkpoint')
+        .map((m) => m.id);
+    const original = flags();
+    click('Add checkpoint');
+    const added = flags().find((id) => !original.includes(id));
+    expect(added).toBeDefined();
+    click('Remove object');
+    expect(flags()).toEqual(original);
+    click('Undo');
+    expect(flags()).toContain(added);
+    click('Redo');
+    click('Add checkpoint');
+    expect(flags()).toHaveLength(original.length + 1);
+    expect(flags()).not.toContain(added);
+  });
+
+  it.each(['Checkpoint', 'Lantern', 'Door', 'Plate'])(
+    'does not reattach old progress or rules to a new %s',
+    async (tool) => {
+      const { click, paint, fixture } = await render(starter());
+      const editor = fixture.debugElement
+        .query(By.directive(LanternEditor))
+        .injector.get(LanternEditor);
+      const placed = () => editor.project().levels[0].entities.find((e) => e.x === 5 && e.y === 5);
+      click(tool);
+      paint(5, 5);
+      const old = placed();
+      expect(old?.kind).toBe(tool.toLowerCase());
+      click('Erase');
+      paint(5, 5);
+      expect(placed()).toBeUndefined();
+      click(tool);
+      paint(5, 5);
+      expect(placed()?.kind).toBe(tool.toLowerCase());
+      expect(placed()?.id).not.toBe(old?.id);
+    }
+  );
 
   it('marks an unreachable gate and tests from the corrected position in low detail', async () => {
     const project = downhill();
