@@ -16,10 +16,10 @@ internal sealed record MediaRequest(Guid RequestId, string Notice, bool Approved
     byte[]? Image = null, byte[]? Mask = null);
 
 internal sealed record JobStatus(Guid Id, string Operation, string State, string Model,
-    DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt)
+    DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, bool ChargePending)
 {
-    public static JobStatus From(MediaJob job) =>
-        new(job.Id, job.Operation, job.State, job.Model, job.CreatedAt, job.ExpiresAt);
+    public static JobStatus From(MediaJob job, bool chargePending = false) =>
+        new(job.Id, job.Operation, job.State, job.Model, job.CreatedAt, job.ExpiresAt, chargePending);
 }
 
 internal sealed class MediaJobEndpoints(AyrportDbContext db, MediaJobAccess access, MediaBudget budget,
@@ -95,7 +95,9 @@ internal sealed class MediaJobEndpoints(AyrportDbContext db, MediaJobAccess acce
         if (id != null) owned = owned.Where(j => j.Id == id);
         var statuses = owned.OrderByDescending(j => j.CreatedAt).Select(j => new JobStatus(j.Id, j.Operation,
             j.ExpiresAt > DateTimeOffset.UtcNow || j.Bytes == 0 ? j.State :
-            j.State == "running" && j.Dispatched ? "uncertain" : "expired", j.Model, j.CreatedAt, j.ExpiresAt));
+            j.State == "running" && j.Dispatched ? "uncertain" : "expired", j.Model, j.CreatedAt, j.ExpiresAt,
+            db.Set<MediaCharge>().Any(c => c.Id == j.Id && c.Unconfirmed &&
+                (j.State != "running" || c.Until <= DateTimeOffset.UtcNow))));
         if (id == null) return Results.Ok(new { capability, jobs = await statuses.Take(50).ToArrayAsync(ct) });
         var status = await statuses.SingleOrDefaultAsync(ct);
         return status == null ? ApiProblems.NotFound() : Results.Ok(status);
@@ -127,6 +129,9 @@ internal sealed class MediaJobEndpoints(AyrportDbContext db, MediaJobAccess acce
             CostMicros = options.MaxCostMicros, CreatedAt = now, Until = now.AddMinutes(5)
         };
         if (await db.Set<MediaCharge>().AnyAsync(c => c.Request == charge.Request, ct)) return Conflict();
+        if (await budget.PendingAsync(charge.Person, now, ct) is { } pending)
+            return ApiProblems.Problem(429, "media-job-charge-pending",
+                $"A media charge is pending. Ask the operator to check reference {pending:D} before retrying.");
         if (!await budget.FitsAsync(charge, now, ct))
             return ApiProblems.Problem(429, "media-job-limit", "The provider allowance is unavailable. Check pending jobs.");
         var job = new MediaJob
@@ -166,9 +171,10 @@ internal sealed class MediaJobEndpoints(AyrportDbContext db, MediaJobAccess acce
             if (!job.Dispatched) await budget.ReleaseAsync(job.Id, ct);
             job.Discard(job.State == "ready" ? "rejected" : "canceled");
         }
+        var pending = job.Dispatched && await db.Set<MediaCharge>().AnyAsync(c => c.Id == job.Id && c.Unconfirmed, ct);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
-        return Results.Ok(JobStatus.From(job));
+        return Results.Ok(JobStatus.From(job, pending));
     }
 
     private static IResult Conflict() =>
