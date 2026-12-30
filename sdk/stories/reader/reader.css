@@ -447,6 +447,10 @@ input[role=switch]:checked::after { inset-inline: 25px 3px; background: var(--in
   box-shadow: inset 2px 0 var(--gold);
   padding-inline-start: 10px;
 }
+#captions [aria-current] {
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
 #captions {
   margin-block-start: .9em;
   font: italic 400 .88em/1.45 'Source Serif', Georgia, serif;
