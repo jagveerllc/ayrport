@@ -2,7 +2,7 @@ import { Component, computed, inject, output, signal, type OnDestroy } from '@an
 import { mp3 } from '../studio-media/mp3';
 import { SoundClip } from './sound-clip';
 import { SoundNumber } from './sound-controls';
-import { projectFile } from './sound-files';
+import { fitsProject, projectFile, sizeIssue } from './sound-files';
 import {
   type SoundNote,
   type SoundSelection,
@@ -46,6 +46,7 @@ export class SoundEditor implements OnDestroy {
   readonly sourceName = computed(() => this.s.doc().name);
   readonly clipIds = computed(() => this.s.doc().originals.map((o) => o.id));
   readonly busy = signal(false);
+  readonly sizeWarning = computed(() => (fitsProject(this.s.doc()) ? '' : sizeIssue));
   readonly length = computed(() => duration(this.s.doc()));
   readonly lastPossible = computed(() => Math.min(this.s.first() + 7, this.s.timeline().length));
   readonly large = computed(() => this.length() * 4 + 44 > maxBytes);

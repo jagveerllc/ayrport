@@ -29,9 +29,12 @@ export class SoundNumber {
 
   submit(input: HTMLInputElement) {
     const value = input.valueAsNumber;
+    const valid = input.reportValidity();
     // A refused edit must not leave an invalid value on screen.
     input.value = String(this.display());
-    if (Number.isFinite(value)) this.edit.emit(this.time() ? frames(value) : value);
+    if (Number.isFinite(value) && valid) {
+      this.edit.emit(this.time() ? frames(value) : value);
+    }
   }
 }
 

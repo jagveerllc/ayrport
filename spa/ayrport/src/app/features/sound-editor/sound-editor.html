@@ -19,7 +19,9 @@
       (change)="choose(project, true)"
     />
     <button type="button" [disabled]="busy()" (click)="project.click()">Open project</button>
-    <button type="button" [disabled]="busy()" (click)="save()">Save project</button>
+    <button type="button" [disabled]="busy() || !!sizeWarning()" (click)="save()">
+      Save project
+    </button>
     <input
       #recording
       type="file"
@@ -31,6 +33,9 @@
       Import audio
     </button>
   </div>
+  @if (sizeWarning()) {
+    <p role="alert" class="text-danger-fg">{{ sizeWarning() }}</p>
+  }
   <div class="transport stack">
     <div class="row">
       <app-sound-number
