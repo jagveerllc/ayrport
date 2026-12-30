@@ -28,7 +28,7 @@ public static class ImageHeaderInspector
         ["<script"u8.ToArray(), "<html"u8.ToArray(), "<iframe"u8.ToArray(), "<svg"u8.ToArray(),
          "<!doctype"u8.ToArray(), "<body"u8.ToArray(), "<object"u8.ToArray(), "<embed"u8.ToArray()];
 
-    public static ImageHeader Inspect(ReadOnlySpan<byte> data, MediaProfile profile)
+    public static ImageHeader Inspect(ReadOnlySpan<byte> data, MediaProfile? profile)
     {
         if (data.Length > GameMediaLimits.MaxBytes)
             throw new MediaRejectedException(MediaRejectedException.TooLarge,
@@ -44,7 +44,7 @@ public static class ImageHeaderInspector
     }
 
     /// <summary>The dimension rules: sides, total pixels and the profile's minimum.</summary>
-    public static void CheckDimensions(int width, int height, MediaProfile profile)
+    public static void CheckDimensions(int width, int height, MediaProfile? profile)
     {
         if (width < 1 || height < 1 || width > GameMediaLimits.MaxSide || height > GameMediaLimits.MaxSide ||
             (long)width * height > GameMediaLimits.MaxPixels)
