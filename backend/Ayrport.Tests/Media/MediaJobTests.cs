@@ -1,0 +1,246 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Ayrport.Api.MediaJobs;
+using Ayrport.Api.Storage;
+using Ayrport.Domain.Access;
+using Ayrport.Infrastructure.Database;
+using Ayrport.Tests.TestSupport;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using static Ayrport.Tests.Media.GameMediaApi;
+
+namespace Ayrport.Tests.Media;
+
+public sealed class MediaJobTests
+{
+    [Fact]
+    public void Private_pixels_only_cross_the_gateway_as_bounded_canvas_pngs()
+    {
+        var png = TestImages.Png(320, 180);
+        Assert.Equal((320, 180), JobImage.Size(png));
+        Assert.Null(JobImage.Size(TestImages.Jpeg(320, 180)));
+        Assert.Null(JobImage.Size(TestImages.PngText(png, "author", "private")));
+        Assert.Null(JobImage.Size(TestImages.PngBomb(400, 300)));
+        Assert.Null(JobImage.Size([.. png, 0]));
+        png[^1] ^= 1;
+        Assert.Null(JobImage.Size(png));
+    }
+
+    [Fact]
+    public async Task Gateway_sends_only_the_approved_fields_and_refuses_a_result_url()
+    {
+        var order = new ImageOrder(Guid.NewGuid(), "image", "licensed", 100, "A shore", null, null);
+        var handler = new Handler();
+        using var client = new HttpClient(handler);
+        var gateway = new ImageGateway(client, new() { Endpoint = "https://gateway.example.test/render", ApiKey = "private" });
+        await Assert.ThrowsAsync<JsonException>(() => gateway.SendAsync(order, default));
+        Assert.Equal("Bearer private", handler.Authorization);
+        Assert.Equal(JsonSerializer.Serialize(order, JsonSerializerOptions.Web), handler.Json);
+    }
+
+    private sealed class Handler : HttpMessageHandler
+    {
+        public string? Json;
+        public string? Authorization;
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Authorization = request.Headers.Authorization?.ToString();
+            Json = await request.Content!.ReadAsStringAsync(ct);
+            return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { url = "https://example.test/result.png" }) };
+        }
+    }
+
+    [PostgresFact]
+    public async Task Masked_edits_need_approval_and_current_access_and_cannot_publish()
+    {
+        await using var api = await StartAsync();
+        await using var test = await Scenario.OpenAsync(api);
+        var png = TestImages.Png(320, 180);
+        var input = test.Next() with { Image = png, Mask = png };
+        Assert.Equal(HttpStatusCode.Conflict, (await test.SendAsync(input with { Notice = "old" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await test.SendAsync(input with { Approved = false })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await test.SendAsync(input with { Mask = null })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await test.SendAsync(input with { Mask = TestImages.Png(321, 180) })).StatusCode);
+        api.Accounts.Publish(api.WorkspaceId, limits: new() { ["retained_bytes_mb"] = 1 });
+        Assert.Equal(HttpStatusCode.PaymentRequired, (await test.SendAsync(input)).StatusCode);
+        api.Accounts.Publish(api.WorkspaceId);
+        var id = await test.QueueAsync(input);
+        Assert.Equal(HttpStatusCode.Conflict, (await test.SendAsync(input)).StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await test.SendAsync(test.Next())).StatusCode);
+        Assert.Equal(JobImage.Maximum, await test.BytesAsync());
+        await test.RunAsync();
+        var order = Assert.Single(test.Orders);
+        Assert.Equal(png, order.Image);
+        Assert.Equal(png, order.Mask);
+        Assert.Equal("edit", order.Operation);
+        Assert.Equal(100, order.MaxCostMicros);
+        Assert.Equal("ready", await test.StateAsync(id));
+        Assert.Equal(png.LongLength, await test.BytesAsync());
+        Assert.Equal(png, await test.Client.GetByteArrayAsync($"{test.Url}/{id}/result"));
+
+        api.Accounts.Join(api.WorkspaceId, Stranger, WorkspaceRole.Admin);
+        await using var other = test.Server.WithWebHostBuilder(b => b.UseTestSubject(Stranger));
+        using var editor = other.CreateClient();
+        Assert.Equal(HttpStatusCode.NotFound, (await editor.GetAsync($"{test.Url}/{id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await editor.GetAsync($"{test.Url}/{id}/result")).StatusCode);
+        api.Accounts.Leave(api.WorkspaceId, Owner);
+        Assert.Equal(HttpStatusCode.NotFound, (await test.Client.PostAsync($"{test.Url}/{id}/accept", null)).StatusCode);
+        api.Accounts.Join(api.WorkspaceId, Owner, WorkspaceRole.Owner);
+        (await test.Client.PostAsync($"{test.Url}/{id}/accept", null)).EnsureSuccessStatusCode();
+        Assert.Equal("accepted", await test.StateAsync(id));
+        Assert.False((await api.GameAsync(test.Game)).IsPublished);
+        Assert.False(await api.DbAsync(db => db.GameMedia.AnyAsync()));
+        await api.DbAsync(db => MediaJob.SweepAsync(db, DateTimeOffset.UtcNow.AddHours(25), default));
+        Assert.Equal(0, await test.BytesAsync());
+        Assert.Equal(HttpStatusCode.NotFound, (await test.Client.GetAsync($"{test.Url}/{id}/result")).StatusCode);
+    }
+
+    [PostgresFact]
+    public async Task Reclaim_before_dispatch_but_never_after_a_possible_charge()
+    {
+        await using var api = await StartAsync();
+        await using var test = await Scenario.OpenAsync(api);
+        var id = await test.QueueAsync(test.Next());
+        await using var scope = test.Host.Services.CreateAsyncScope();
+        var runner = scope.ServiceProvider.GetRequiredService<MediaJobRunner>();
+        var stale = await runner.ClaimAsync(default);
+        Assert.NotNull(stale);
+        await test.ExpireLeaseAsync(id);
+        var fresh = await runner.ClaimAsync(default);
+        Assert.NotEqual(stale.LeaseId, fresh!.LeaseId);
+        Assert.Null(await runner.DispatchAsync(stale, default));
+        Assert.NotNull(await runner.DispatchAsync(fresh, default));
+        await test.ExpireLeaseAsync(id);
+        await test.RunAsync();
+        Assert.Equal("uncertain", await test.StateAsync(id));
+        Assert.Equal(0, await test.BytesAsync());
+        Assert.Empty(test.Orders);
+        var receipt = await api.DbAsync(db => db.Set<MediaCharge>().SingleAsync());
+        Assert.True(receipt.Unconfirmed);
+        Assert.Equal(100, receipt.CostMicros);
+        await api.DbAsync(db => new AccountEraser(new PlayerDataEraser(db)).EraseAsync(Owner, default));
+        Assert.False(await api.DbAsync(db => db.Set<MediaJob>().AnyAsync()));
+        Assert.Null(await api.DbAsync(db => db.Set<MediaCharge>().Select(c => c.Person).SingleAsync()));
+    }
+
+    [PostgresFact]
+    public async Task Late_results_cannot_override_cancellation_or_lost_access_and_unsafe_bytes_never_preview()
+    {
+        await using var api = await StartAsync();
+        await using var test = await Scenario.OpenAsync(api);
+        var first = await test.QueueAsync(test.Next());
+        test.Answer = async order =>
+        {
+            (await test.Client.PostAsync($"{test.Url}/{first}/cancel", null)).EnsureSuccessStatusCode();
+            return Scenario.Ok(order);
+        };
+        await test.RunAsync();
+        Assert.Equal("canceled", await test.StateAsync(first));
+        var second = await test.QueueAsync(test.Next());
+        test.Answer = order =>
+        {
+            api.Accounts.Leave(api.WorkspaceId, Owner);
+            return Task.FromResult(Scenario.Ok(order));
+        };
+        await test.RunAsync();
+        api.Accounts.Join(api.WorkspaceId, Owner, WorkspaceRole.Owner);
+        Assert.Equal("failed", await test.StateAsync(second));
+        foreach (var safe in new[] { false, true })
+        {
+            var id = await test.QueueAsync(test.Next());
+            test.Answer = order => Task.FromResult(safe
+                ? Scenario.Ok(order) with { Image = "<svg/>"u8.ToArray() } : Scenario.Ok(order) with { Safe = false });
+            await test.RunAsync();
+            Assert.Equal("failed", await test.StateAsync(id));
+            Assert.Equal(HttpStatusCode.NotFound, (await test.Client.GetAsync($"{test.Url}/{id}/result")).StatusCode);
+        }
+        Assert.Equal(0, await test.BytesAsync());
+        var timeout = await test.QueueAsync(test.Next());
+        test.Answer = _ => throw new TimeoutException("private");
+        await test.RunAsync();
+        Assert.Equal("uncertain", await test.StateAsync(timeout));
+        Assert.Equal(0, await test.BytesAsync());
+        Assert.False(await api.DbAsync(db => db.Set<MediaJob>().AnyAsync(j =>
+            j.Prompt != null || j.Source != null || j.Mask != null || j.Candidate != null)));
+    }
+
+    private sealed class Scenario(GameMediaApi api, Guid game) : IImageGateway, IAsyncDisposable
+    {
+        public Guid Game => game;
+        public string Url => $"/api/workspaces/{api.WorkspaceId}/games/{game}/media-jobs";
+        public AyrportApiFactory Server { get; private set; } = null!;
+        public WebApplicationFactory<Program> Host { get; private set; } = null!;
+        public HttpClient Client { get; private set; } = null!;
+        private string notice = "";
+        public List<ImageOrder> Orders { get; } = [];
+        public Func<ImageOrder, Task<ImageReceipt>> Answer = order => Task.FromResult(Ok(order));
+        public static ImageReceipt Ok(ImageOrder order) => new(order.Id, order.Model, true, 25, TestImages.Png(320, 180));
+
+        public static async Task<Scenario> OpenAsync(GameMediaApi api)
+        {
+            var test = new Scenario(api, await api.CreateGameAsync(GameAudience.Team, published: false, story: true));
+            const string prefix = "StudioMedia:Jobs:";
+            var config = new Dictionary<string, string?>
+            {
+                ["StudioMedia:Enabled"] = "true", [prefix + "Enabled"] = "true",
+                [prefix + "Workspaces:0"] = api.WorkspaceId, [prefix + "ApiKey"] = "not-used",
+                [prefix + "Model"] = "licensed", [prefix + "Disclosure"] = "For testing",
+                [prefix + "Endpoint"] = "https://gateway.example.test/render", [prefix + "MaxCostMicros"] = "100"
+            };
+            foreach (var scope in new[] { "Installation", "Workspace", "Person" })
+            {
+                config[$"{prefix}{scope}:Concurrent"] = "1";
+                config[$"{prefix}{scope}:Requests"] = "10";
+                config[$"{prefix}{scope}:CostMicros"] = "1000";
+            }
+            test.Server = api.KeyServer(settings: config);
+            test.Host = test.Server.WithWebHostBuilder(b => b.UseTestSubject(Owner)
+                .ConfigureTestServices(services => services.AddSingleton<IImageGateway>(test)));
+            test.Client = test.Host.CreateClient();
+            var page = await test.Client.GetFromJsonAsync<JsonElement>(test.Url);
+            test.notice = page.GetProperty("capability").GetProperty("notice").GetString()!;
+            Assert.NotEmpty(test.notice);
+            return test;
+        }
+
+        public MediaRequest Next() => new(Guid.NewGuid(), notice, true, "A shore");
+        public Task<HttpResponseMessage> SendAsync(MediaRequest request) => Client.PostAsJsonAsync(Url, request);
+
+        public async Task<Guid> QueueAsync(MediaRequest request)
+        {
+            using var response = await SendAsync(request);
+            Assert.True(response.StatusCode == HttpStatusCode.Accepted, await response.Content.ReadAsStringAsync());
+            return (await response.Content.ReadFromJsonAsync<JobStatus>())!.Id;
+        }
+
+        public async Task<string> StateAsync(Guid id) =>
+            (await Client.GetFromJsonAsync<JobStatus>($"{Url}/{id}"))!.State;
+        public Task<long> BytesAsync() => api.DbAsync(db => RetainedStorage.UsedBytesAsync(db, api.WorkspaceId, default));
+        public Task ExpireLeaseAsync(Guid id) => api.DbAsync(db => db.Set<MediaJob>().Where(j => j.Id == id)
+            .ExecuteUpdateAsync(s => s.SetProperty(j => j.LeaseUntil, DateTimeOffset.UtcNow.AddMinutes(-1))));
+
+        public async Task RunAsync()
+        {
+            await using var scope = Host.Services.CreateAsyncScope();
+            Assert.True(await scope.ServiceProvider.GetRequiredService<MediaJobRunner>().ProcessNextAsync(default));
+        }
+
+        public Task<ImageReceipt> SendAsync(ImageOrder order, CancellationToken ct)
+        {
+            Orders.Add(order);
+            return Answer(order);
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            Client.Dispose();
+            await Host.DisposeAsync();
+            await Server.DisposeAsync();
+        }
+    }
+}
