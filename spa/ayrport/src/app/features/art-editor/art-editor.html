@@ -11,11 +11,7 @@
       [value]="doc.name"
       (change)="s.set({ name: name.value })"
     />
-    <select
-      #start
-      aria-label="Start a new project"
-      (change)="s.template(start.value); replaced.emit(); start.value = ''"
-    >
+    <select #start aria-label="Start a new project" (change)="newProject(start)">
       <option value="" selected disabled>New…</option>
       <option value="blank">Blank canvas</option>
       <option value="tide">Afterglow · landscape</option>
@@ -35,6 +31,16 @@
       <button type="button" [disabled]="!s.canRedo()" (click)="s.undo(true)">Redo</button>
     </div>
   </div>
+  @if (pendingProject(); as project) {
+    <div class="panel row">
+      <p role="alert" class="grow break-words">
+        Opening <strong>{{ project.name }}</strong> will discard unsaved edits to
+        <strong>{{ doc.name || 'this project' }}</strong> and clear its undo history.
+      </p>
+      <button type="button" (click)="pendingProject.set(null)">Cancel</button>
+      <button type="button" class="primary" (click)="confirmReplacement()">Replace project</button>
+    </div>
+  }
   @if (s.error(); as error) {
     <div role="alert" class="row text-danger-fg">
       {{ error }}<button type="button" (click)="s.error.set('')">Dismiss</button>

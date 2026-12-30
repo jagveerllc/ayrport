@@ -126,7 +126,12 @@
   }
   <div class="flex flex-col-reverse lg:flex-row gap-5" [hidden]="!!preview()">
     <div class="flex-1 min-w-0" [attr.inert]="busy() ? '' : null">
-      <app-art-editor (replaced)="replaced()" (review)="review($event)" (changed)="changed()" />
+      <app-art-editor
+        [dirty]="dirty()"
+        (replaced)="replaced()"
+        (review)="review($event)"
+        (changed)="changed()"
+      />
     </div>
     @if (panel()) {
       <aside class="lg:w-80 lg:max-h-[75dvh] overflow-auto min-w-0 px-1">
