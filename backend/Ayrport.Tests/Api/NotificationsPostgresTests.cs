@@ -78,8 +78,8 @@ public sealed class NotificationsPostgresTests
 
         var uploads = await ListAsync(owner);
         Assert.Equal([refused.Id, ready.Id], uploads.Select(n => n.Id));
-        Assert.Equal(("The new build of Space Race can't be used", PackageRejections.Explain(PackageRejections.MissingIndex)), (uploads[0].Text, uploads[0].Quote));
-        Assert.Equal(("The new build of Space Race is ready", $"/w/works/games/{game}"), (uploads[1].Text, uploads[1].Url));
+        Assert.Equal(("The new version of Space Race can't be used", PackageRejections.Explain(PackageRejections.MissingIndex)), (uploads[0].Text, uploads[0].Quote));
+        Assert.Equal(("The new version of Space Race is ready", $"/w/works/games/{game}"), (uploads[1].Text, uploads[1].Url));
         Assert.Empty(await ListAsync(member));
 
         var comment = await CommentAsync(player, game, "Rude words");

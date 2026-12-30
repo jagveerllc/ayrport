@@ -42,7 +42,7 @@ public sealed class ChangeListingHandler(IStudioGameStore games, IGameReleaseSto
         {
             if (!game.CreatorSale || other == game.ActiveReleaseId ||
                 await releases.FindReleaseAsync(game.Id, other, validatedOnly: true, edit: false, ct) is null)
-                throw new RuleException(409, "Choose another release of this paid title.");
+                throw new RuleException(409, "Choose another version of this paid title.");
         }
         else if (!game.IsPublished) throw new RuleException(409, "Publish the title first.");
         await sales.CheckAsync(game, subject, ct, request.Release);
@@ -98,7 +98,7 @@ public sealed class TitleSales(CreatorMarket market, IWorkspaceMemberships membe
     /// <summary>Refuses what Accounts wouldn't take, before a change that would lock the title or show it.</summary>
     public async Task CheckAsync(IEditableGame game, string subject, CancellationToken ct, Guid? release = null)
     {
-        if ((release ?? game.ActiveReleaseId) is not { } offered) throw new RuleException(409, "Choose the active release first.");
+        if ((release ?? game.ActiveReleaseId) is not { } offered) throw new RuleException(409, "Choose a version first.");
         if (await IssueAsync(game, subject, offered, ct) is { } issue) throw new RuleException(400, issue);
         var status = await ReadAsync(game, subject, ct);
         if (status.State == "suspended")

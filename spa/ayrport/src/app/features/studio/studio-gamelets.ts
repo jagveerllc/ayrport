@@ -184,7 +184,7 @@ export class StudioGameletsComponent implements OnInit {
         message:
           'Players will lose access to “' +
           this.active()?.title +
-          '”. To publish again, choose a project revision matching the active build.',
+          '”. To publish again, choose a project revision that matches the current version of the game.',
       },
       delete: {
         title: 'Delete this gamelet?',

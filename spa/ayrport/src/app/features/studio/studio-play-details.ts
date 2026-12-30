@@ -55,7 +55,7 @@ interface Share {
     </div>
 
     <div class="mt-5 border-t border-line pt-4" data-testid="plays-builds">
-      <h3 id="plays-builds-title" class="text-sm font-medium text-fg">Builds</h3>
+      <h3 id="plays-builds-title" class="text-sm font-medium text-fg">Versions</h3>
       <div
         class="mt-2 overflow-x-auto"
         role="region"
@@ -65,7 +65,7 @@ interface Share {
         <table class="w-full text-left text-sm">
           <thead class="text-xs text-fg-3">
             <tr>
-              <th scope="col" class="py-1 pr-4 font-normal">Build</th>
+              <th scope="col" class="py-1 pr-4 font-normal">Version</th>
               <th scope="col" class="py-1 pr-4 font-normal">Plays</th>
               <th scope="col" class="py-1 pr-4 font-normal">Time played</th>
               <th scope="col" class="py-1 pr-4 font-normal">Load time</th>
@@ -142,13 +142,13 @@ export class StudioPlayDetails {
         this.stats().releases.map((build) => [
           build.releaseId,
           build.version ??
-            (build.createdAt ? `Build of ${formatDate(build.createdAt, 'monthDay')}` : ''),
+            (build.createdAt ? `Version of ${formatDate(build.createdAt, 'monthDay')}` : ''),
         ])
       )
   );
 
   protected name(releaseId: string): string {
-    return this.names().get(releaseId) || 'A deleted build';
+    return this.names().get(releaseId) || 'A deleted version';
   }
 
   protected seconds(value: number | null): string {

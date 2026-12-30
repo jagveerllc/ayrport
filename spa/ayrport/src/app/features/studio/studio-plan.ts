@@ -44,11 +44,12 @@ export interface WorkspaceUsage {
         </h2>
         <p class="mt-3 text-fg-2">
           @if (waiting()) {
-            This workspace’s plan no longer includes publishing. Your titles, builds and players’
-            progress are kept, and you can put everything back in one step when it does again.
+            This workspace’s plan no longer includes publishing. Your titles, their versions and
+            players’ progress are kept, and you can put everything back in one step when it does
+            again.
           } @else {
             This workspace’s plan doesn't include publishing. A plan that does also sets how many
-            titles you can have, how large a build can be and how much people can download each
+            titles you can have, how large a version can be and how much people can download each
             month.
           }
         </p>
@@ -136,7 +137,7 @@ export interface WorkspaceUsage {
           @if (over()) {
             <p class="mt-4 text-sm text-warning-fg" role="status" data-testid="over-plan">
               This workspace holds more than its plan has room for. Everything stays, but you can’t
-              add titles or builds until it fits. Remove old releases or delete titles you no longer
+              add titles or versions until it fits. Delete old versions or titles you no longer
               need{{ workspaces.accountUrl('upgrade') ? ', or change the plan' : '' }}.
             </p>
           }

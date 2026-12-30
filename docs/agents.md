@@ -87,12 +87,12 @@ checks them and makes the version, or puts the pictures on the page, by itself. 
 | Permission | Tools | Access |
 |---|---|---|
 | `ayrport.read` | `ayrport_context`, `ayrport_catalog`, `ayrport_play` | Connected workspace, public games, controls and play links |
-| `ayrport.read` for workspace editors | `ayrport_titles`, `ayrport_title`, `ayrport_stats`, `ayrport_upload_status` | Studio listings, private previews, releases, workspace limits and aggregate activity |
+| `ayrport.read` for workspace editors | `ayrport_titles`, `ayrport_title`, `ayrport_stats`, `ayrport_upload_status` | Studio listings with their price and how their sale stands, private previews, versions, workspace limits and aggregate activity |
 | `ayrport.write` | `ayrport_save_game`, `ayrport_save_story`, `ayrport_save_poem`, `ayrport_save_graphic`, `ayrport_save_track`, `ayrport_save_artwork`, `ayrport_edit_artwork`, `ayrport_edit_scoring`, `ayrport_edit_title`, `ayrport_edit_release`, `ayrport_read_version` | New titles and versions as private drafts, what the workspace's own versions contain, the page's texts and pictures, scoreboards and achievements, version numbers and notes |
-| `ayrport.publish` | `ayrport_publish`, `ayrport_unpublish` | Publish for an audience, put another release in place, take a title offline |
+| `ayrport.publish` | `ayrport_publish`, `ayrport_unpublish` | Publish for an audience, change who can open a published title, publish another version, take a title offline |
 
 Every connection requires read access. Writing or publishing requires current editor access and a
-workspace with publishing rights. Editing a live listing, or the version and notes of a published release, requires
+workspace with publishing rights. Editing a live listing, or the number and notes of the live version, requires
 **both** permissions. Workspace limits and moderators' decisions apply. Player records, saves,
 moderation, keys and administrative actions are outside the connector. What an assistant reads, the files of your
 drafts included, goes to its provider.
@@ -127,7 +127,7 @@ Use a key for a script, or for a client that takes one instead of signing you in
 1. Open **Settings** in the account menu, then **API keys** (`/settings/api-keys`).
    Check the workspace name, then choose **New API key**.
 2. Name the client and choose [permissions](#tool-permissions). Read is included. Add Write to save drafts and
-   upload builds, and Publish to activate or publish a release. Keys expire after 90 days by default.
+   upload builds, and Publish to publish a title or another version of it. Keys expire after 90 days by default.
 3. Copy the secret once into your client's secret store. Configure Streamable HTTP at your app's
    `/mcp` URL with the key as a bearer token. For a script, use the HTTP example on the page.
    See the [supported API routes](contracts.md#api-keys).

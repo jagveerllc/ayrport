@@ -202,13 +202,8 @@ describe('Poetry journal Studio', () => {
     const dialog = el.querySelector('app-confirm-dialog')!;
     expect(dialog.textContent).toContain('as soon as you save. Free. Anyone can read.');
     dialog.querySelector<HTMLButtonElement>('[data-testid="confirm"]')!.click();
-    // The server takes it offline before more people may open it. Studio puts it back.
-    const opened = { ...live, audience: 'Public', isPublished: false, stateToken: 'v2' };
+    const opened = { ...live, audience: 'Public', stateToken: 'v2' };
     http.expectOne({ method: 'PUT', url: base + '/p-1' }).flush(opened);
-    await settle();
-    http.expectOne(base + '/p-1/releases').flush([]);
-    await settle();
-    http.expectOne(base + '/p-1/publication').flush({ ...opened, isPublished: true });
     await settle();
     http.expectOne(base + '/p-1/releases').flush([]);
     await settle();

@@ -176,7 +176,7 @@ describe('StudioExcerptsComponent', () => {
     stale.activeRevisionId = 'draft-signal';
     stale.revisions[0].available = false;
     const { root, button } = await render({ ...list, items: [stale] });
-    expect(button('Review new build')).toBeTruthy();
+    expect(button('Review new version')).toBeTruthy();
     expect(button('Publish excerpt')).toBeUndefined();
     expect(root.querySelector('dl')?.textContent).toMatch(/Live\s*0/);
   });

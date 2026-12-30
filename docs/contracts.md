@@ -264,7 +264,7 @@ counts. The titles of a [deleted workspace](workspaces.md#a-deleted-workspace) d
 | `GET /api/api-keys/current` | The [personal API key](#api-keys)'s workspace ID |
 | `GET /api/workspaces` | The caller's workspaces (`id`, `externalId`, `slug`, `name`, `kind`, `role`, `canPublish`, `paidThrough`, `entitlements`), from Accounts. `externalId` repeats `id`, and `entitlements` is always `included` with no features or limits: the pages every app shares read both |
 | `GET /api/workspaces/{id}/games[?q=&kind=&state=&audience=&page=&cursor=&limit=]` | The workspace's titles for its editors, last changed first: `{items, nextCursor, total}`, 50 to a page or up to 100 with `limit`. `total` counts those on all pages. `page` is the number of a page, from 1, and its answer has no `nextCursor`. To read all titles, follow `cursor` instead: a title that is added meanwhile moves no other to another page. `q` finds words in the title and the slug. `kind` is `game`, `story`, `poem`, `image` or `track`, `state` is `Draft`, `Published`, `Offline` (it [went offline with the plan](workspaces.md#publishing-rights) and can return) or `Hidden` (by a moderator), and `audience` is `Private`, `People`, `Team`, `Unlisted` or `Public` |
-| `POST /api/workspaces/{id}/games` | A new draft; paid entitlement required |
+| `POST /api/workspaces/{id}/games` | A new draft from its `title`, with a `kind` other than `game` and a `description` if you like; paid entitlement required. Without a `slug` it gets one made from the title. A `story` without its details gets the workspace's name as its author, English and five minutes |
 | `GET /api/workspaces/{id}/usage` | Editor-only counts for games, published games, `offlineGames` that went offline with the plan and can return, retained bytes, delivered bytes this UTC month, current limits, paid-through, and `hidden` while a moderator has hidden everything the workspace makes public |
 | `GET\|PUT /api/workspaces/{id}/games/{gameId}` | Studio metadata, audience, [labels](labels.md#label-a-title), the game page's details and its display setting ([below](#game-page-details)) |
 | `POST .../uploads[?version=]`, `GET .../uploads/{uploadId}` | Bounded ZIP upload, with an optional version label for its release, and processing status |
@@ -544,8 +544,8 @@ trying again. An editor can always send `{"published":false}` to take the game o
 ### Live details
 
 Editors can publish a game directly after choosing an audience and activating a validated
-release. Switching a game to Private, or opening it to more people with Unlisted or Public, takes it
-offline until an editor explicitly publishes it with a playable audience. Choosing Team in a Personal workspace returns
+release. A published game stays published when its audience changes, and the change applies at once. Only Private takes it
+offline. Unlisted and Public need a workspace with a handle, as publishing for them does. Choosing Team in a Personal workspace returns
 400 `team-required`. Activating a different validated release on a published game switches
 the build for new launches.
 

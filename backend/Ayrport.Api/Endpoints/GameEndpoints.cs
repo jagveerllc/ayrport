@@ -28,7 +28,7 @@ public static class GameEndpoints
             CancellationToken ct) =>
         {
             var result = await mediator.Send(new CreateGameCommand(http.User.Subject(), workspaceId,
-                body?.Slug ?? "", body?.Title ?? "", body?.Description ?? "", body?.Kind ?? PublicationKinds.Game, body?.Story,
+                body?.Slug, body?.Title ?? "", body?.Description ?? "", body?.Kind ?? PublicationKinds.Game, body?.Story,
                 body?.Labels), ct);
             return result.Decision switch
             {

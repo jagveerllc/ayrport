@@ -109,36 +109,6 @@ describe('StudioPage', () => {
     expect(title.value).toBe('A work in progress');
   });
 
-  it('uses the slug limits and shape on the actual creation form', async () => {
-    const { http, settle, element } = await render();
-    titles(http).flush(page([]));
-    http.expectOne('/api/workspaces/ws_1/usage').flush(usage);
-    await settle();
-    element.querySelector<HTMLButtonElement>('[aria-controls="new-game"]')!.click();
-    await settle();
-    const slug = element.querySelector<HTMLInputElement>('#game-slug')!;
-    expect(slug.maxLength).toBe(80);
-    for (const [value, valid] of [
-      ['a'.repeat(80), true],
-      ['a'.repeat(81), false],
-      ['a--b', false],
-      ['a-b', true],
-      ['遊戲', false],
-    ] as const) {
-      slug.value = value;
-      slug.dispatchEvent(new Event('input'));
-      await settle();
-      expect(slug.classList.contains('ng-valid')).toBe(valid);
-      slug.dispatchEvent(new Event('blur'));
-      await settle();
-      expect(slug.getAttribute('aria-invalid')).toBe(valid ? null : 'true');
-      if (value === 'a--b') {
-        expect(slug.getAttribute('aria-describedby')).toContain('slug-error');
-        expect(element.querySelector('#slug-error')?.textContent).toContain('a single hyphen');
-      } else if (valid) expect(element.querySelector('#slug-error')).toBeNull();
-    }
-  });
-
   it("explains a workspace that can't publish, with the configured upgrade link", async () => {
     const { http, settle, element } = await render({ canPublish: false });
     titles(http).flush(page([]));
@@ -189,7 +159,7 @@ describe('StudioPage', () => {
         '#new-game input, #new-game textarea'
       ),
     ];
-    const values = ['Test flight', 'test-flight', 'Fly past the moon.'];
+    const values = ['Test flight'];
     expect(fields).toHaveLength(values.length);
     fields.forEach((field, index) => {
       field.value = values[index];
@@ -204,14 +174,14 @@ describe('StudioPage', () => {
     expect(fields.every((field) => field.disabled)).toBe(true);
     expect(submit.disabled).toBe(true);
     request.flush(
-      { code: 'game-slug-conflict', detail: 'That slug is already in use.' },
+      { code: 'games-limit', detail: 'Your plan has room for 2 titles.' },
       { status: 409, statusText: 'Conflict' }
     );
     await settle();
     expect(fields.every((field) => !field.disabled)).toBe(true);
     expect(fields.map((field) => field.value)).toEqual(values);
     expect(submit.disabled).toBe(false);
-    expect(element.textContent).toContain('That slug is already in use.');
+    expect(element.textContent).toContain('Your plan has room for 2 titles.');
   });
 
   it('opens the draft it created', async () => {
@@ -230,11 +200,7 @@ describe('StudioPage', () => {
     await settle();
 
     const request = http.expectOne({ method: 'POST', url: '/api/workspaces/ws_1/games' });
-    expect(request.request.body).toEqual({
-      slug: 'space-rocks',
-      title: 'Space Rocks',
-      description: '',
-    });
+    expect(request.request.body).toEqual({ kind: 'game', title: 'Space Rocks' });
     request.flush(game);
     await settle();
 
@@ -303,11 +269,11 @@ describe('StudioPage', () => {
     expect(notice.querySelector('button')).toBeNull();
     expect(notice.querySelector('a')!.getAttribute('href')).toBe('/?state=Offline');
     expect(element.querySelector('[data-testid="over-plan"]')!.textContent).toMatch(
-      /Everything stays.*Remove old releases.*or change the plan\./s
+      /Everything stays.*Delete old versions.*or change the plan\./s
     );
   });
 
-  it('offers stories only when enabled, and creates one from its details', async () => {
+  it('offers stories only when enabled, and creates one from its name', async () => {
     const { http, element, settle } = await render({}, { kinds: ['game', 'story'] });
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     titles(http).flush(page([]));
@@ -316,39 +282,14 @@ describe('StudioPage', () => {
     const buttons = [...element.querySelectorAll<HTMLButtonElement>('#new-game button')];
     buttons.find((button) => button.textContent.trim() === 'story')!.click();
     await settle();
-    const change = async (id: string, value: string) => {
-      const field = element.querySelector<HTMLInputElement>('#' + id)!;
-      field.value = value;
-      field.dispatchEvent(new Event(field.tagName === 'SELECT' ? 'change' : 'input'));
-      await settle();
-    };
-    await change('game-title', 'The Ice Garden');
-    const submit = element.querySelector<HTMLButtonElement>('#new-game button[type=submit]')!;
-    expect(submit.disabled).toBe(true);
-    await change('story-author', 'K. Lawson');
-    const tools = element.querySelector('#new-game a[download]')!;
-    expect(tools.getAttribute('href')).toBe('/sdk/ayrport-stories.zip');
-    expect(tools.parentElement!.textContent).toContain('story.py init my-story');
-    await change('story-access', 'Large text\nLarge text');
-    expect(submit.disabled).toBe(true);
-    await change('story-access', 'Large text\nReduced motion');
-    expect(submit.disabled).toBe(false);
-    submit.click();
+    const title = element.querySelector<HTMLInputElement>('#game-title')!;
+    title.value = 'The Ice Garden';
+    title.dispatchEvent(new Event('input'));
+    await settle();
+    expect(element.querySelectorAll('#new-game input, #new-game textarea')).toHaveLength(1);
+    element.querySelector<HTMLButtonElement>('#new-game button[type=submit]')!.click();
     const request = http.expectOne({ method: 'POST', url: '/api/workspaces/ws_1/games' });
-    expect(request.request.body).toEqual({
-      kind: 'story',
-      title: 'The Ice Garden',
-      slug: 'the-ice-garden',
-      description: '',
-      story: {
-        author: 'K. Lawson',
-        language: 'en',
-        minutes: 5,
-        narrated: false,
-        credits: '',
-        accessibility: ['Large text', 'Reduced motion'],
-      },
-    });
+    expect(request.request.body).toEqual({ kind: 'story', title: 'The Ice Garden' });
     request.flush({ ...game, ...request.request.body });
     await settle();
     expect(navigate).toHaveBeenCalledWith(['/w', 'arcade', 'games', 'g-1']);

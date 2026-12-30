@@ -81,7 +81,7 @@ describe('StudioGameletsComponent', () => {
 
   it('only offers unused release declarations, never uploads code or accepts custom metadata', async () => {
     const { page, button, http, sync } = await render();
-    expect(page.textContent).toContain('2 gamelets in this build');
+    expect(page.textContent).toContain('2 gamelets in it');
     button('New gamelet').click();
     await sync();
     expect(page.querySelector('#gamelet-entry')?.textContent).toContain('Second Flight');
@@ -112,7 +112,7 @@ describe('StudioGameletsComponent', () => {
       expect(button(name).disabled).toBe(true);
   });
 
-  it('adds a revision to a full game’s slot whose entry no longer matches the build, and keeps the old one', async () => {
+  it('adds a revision to a full game’s slot whose entry no longer matches the current version, and keeps the old one', async () => {
     const full = Array.from({ length: 20 }, (_, i) => ({
       ...item,
       id: 'gamelet-' + i,
@@ -123,7 +123,7 @@ describe('StudioGameletsComponent', () => {
     expect(button('New gamelet').disabled).toBe(true);
     change('selection', 'gamelet-18');
     await sync();
-    expect(page.textContent).toContain('no longer matches the active build');
+    expect(page.textContent).toContain('no longer matches the current version of the game');
     expect(button('Preview').disabled).toBe(true);
     button('New revision').click();
     await sync();

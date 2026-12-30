@@ -16,7 +16,6 @@ const publisher = new Api('publisher');
 const player = new Api('player');
 const anonymous = new Api();
 const title = `Rocket Run ${RUN}`;
-const slug = unique('rocket-run');
 let workspaceId = '';
 let workspaceSlug = '';
 let gameId = '';
@@ -31,18 +30,17 @@ test('the publisher creates a game, uploads the sample until it is Ready and pre
   const { context, page } = await signIn(browser, 'publisher', { path: '/studio' });
   await expect(page).toHaveURL(new RegExp(`/w/${workspaceSlug}$`));
   await page.locator('#game-title').fill(title);
-  await page.locator('#game-slug').fill(slug);
-  await page.locator('#game-description').fill('Catch the rocket ten times.');
   await page.getByRole('button', { name: 'Create draft' }).click();
   // A new draft opens at once, with what is left to do and the upload in front.
   await expect(page.getByRole('heading', { name: title, level: 1 })).toBeVisible();
   await expect(page.getByTestId('publish-steps').getByRole('listitem')).toHaveCount(4);
   gameId = page.url().split('/games/')[1]!;
+  await expect(page.getByTestId('title-status')).toHaveText('Draft');
 
   await page.locator('#game-zip').setInputFiles(sampleZipPath());
   await spend('upload');
-  await page.getByRole('button', { name: 'Upload build' }).click();
-  await expect(page.getByRole('status').filter({ hasText: /Package \w+/ })).toHaveText(/Package ready\./, { timeout: 90_000 });
+  await page.getByRole('button', { name: 'Upload version' }).click();
+  await expect(page.getByText('Your version is ready.')).toBeVisible( { timeout: 90_000 });
   firstRelease = (await publisher.game(workspaceId, gameId)).activeReleaseId!;
   expect(firstRelease, 'the first validated release of an unpublished game becomes active').toBeTruthy();
 
@@ -53,7 +51,7 @@ test('the publisher creates a game, uploads the sample until it is Ready and pre
   expect((await player.call('GET', `/workspaces/${workspaceId}/games/${gameId}`)).status).toBe(404);
 
   // The page shows the release the worker activated as soon as the upload is ready, without a refresh.
-  await expect(page.getByText('· Active')).toBeVisible();
+  await expect(page.getByText('· Goes live when you publish')).toBeVisible();
   await spend('launch', 2);
   await page.getByRole('link', { name: 'Open private preview' }).click();
   // The active release needs no release in the link, so the player shows no "release players may not have" note.
@@ -72,7 +70,7 @@ test('the creator publishes a validated build directly for everyone', async ({ b
   await expect(page.getByRole('button', { name: 'Publish game' })).toBeEnabled();
   expect((await anonymous.details(gameId)).status).toBe(404);
   await page.getByRole('button', { name: 'Publish game' }).click();
-  await expect(page.getByText(`Slug ${slug} · Published`)).toBeVisible();
+  await expect(page.getByTestId('title-status')).toHaveText('Published');
   await expect(page.getByRole('button', { name: 'Take game offline' })).toBeVisible();
   await context.close();
 });
@@ -173,12 +171,12 @@ test.describe('the studio after a first upload', () => {
     const { context, page } = await signIn(browser, 'publisher', { path: `/w/${workspaceSlug}/games/${game.id}` });
     await page.locator('#game-zip').setInputFiles(sampleZipPath());
     await spend('upload');
-    await page.getByRole('button', { name: 'Upload build' }).click();
-    await expect(page.getByRole('status').filter({ hasText: /Package \w+/ })).toHaveText(/Package ready\./, { timeout: 90_000 });
+    await page.getByRole('button', { name: 'Upload version' }).click();
+    await expect(page.getByText('Your version is ready.')).toBeVisible( { timeout: 90_000 });
     expect((await publisher.game(workspaceId, game.id)).activeReleaseId).toBeTruthy();
     try {
       await expect(page.getByRole('link', { name: 'Open private preview' })).toBeVisible({ timeout: 5_000 });
-      await expect(page.getByText('· Active')).toBeVisible({ timeout: 1_000 });
+      await expect(page.getByText('· Goes live when you publish')).toBeVisible({ timeout: 1_000 });
     } finally {
       await context.close();
     }

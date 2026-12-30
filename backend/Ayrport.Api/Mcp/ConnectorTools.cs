@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Globalization;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -122,10 +123,26 @@ public sealed partial class ConnectorTools(ISender sender, IHttpContextAccessor 
         return stateToken == title.StateToken ? title : throw new McpException(Changed);
     }
 
+    private static string Dollars(long cents) => string.Create(CultureInfo.InvariantCulture, $"${cents / 100m:0.00}");
+
+    private static string Cost(bool paid, long price) => paid ? Dollars(price) : price > 0 ? $"Free, with a tip of {Dollars(price)}" : "Free";
+
+    /// <summary>Where the sale or the tips of a title stand. Only an owner of its workspace knows.</summary>
+    private async Task<object?> SaleAsync(AgentGrant grant, StudioGameView title, CancellationToken ct)
+    {
+        if (title.Price == 0) return null;
+        try
+        {
+            return await sender.Send(new GetListing(grant.Subject, title.Id), ct) is not { } sale ? null
+                : new { sale.State, sale.Reason, missing = sale.SampleIssue, sale.Seller };
+        }
+        catch (ProblemException) { return new { state = "unknown", reason = "The sale can't be read right now." }; }
+    }
+
     private object Title(AgentGrant grant, StudioGameView title) => new
     {
         title.Id, kind = KindName(title.Kind), title.Title, title.Description, labels = LabelsJson.Write(title.Labels),
-        tags = title.Tags is { Count: > 0 } ? title.Tags : null, title.Audience, title.IsPublished, title.IsHidden, title.StateToken, title.ActiveReleaseId,
+        tags = title.Tags is { Count: > 0 } ? title.Tags : null, title.Audience, price = Cost(title.Paid, title.Price), title.IsPublished, title.IsHidden, title.StateToken, title.ActiveReleaseId,
         title.Suitability, title.ContentNotes, title.SupportUrl, title.Color, title.Story,
         play = title.Kind != PublicationKinds.Game ? null
             : new { title.Controls, title.InputDevices, title.MobileFriendly, title.DisplayMode },
@@ -167,16 +184,13 @@ public sealed partial class ConnectorTools(ISender sender, IHttpContextAccessor 
         });
     });
 
-    private static string? Name(ProfileSummary? maker) =>
-        maker?.Name ?? (maker?.Handle is { } handle ? "@" + handle : null);
-
     private IEnumerable<string> LabelNames(IReadOnlyList<string> labels) => catalog.Labels.Of("game").SelectMany(type =>
         type.Values.Where(value => labels.Contains($"{type.Key}:{value.Key}")).Select(value => value.Name));
 
     private object Card(GameCardView card, bool detailed = false) => new
     {
         card.Id, card.Title, description = detailed ? card.Description : Summary(card.Description),
-        labels = LabelsJson.Write(card.Labels), card.InputDevices, card.Tags, card.MobileFriendly, card.DisplayMode, maker = Name(card.Maker), card.Plays, card.Likes,
+        labels = LabelsJson.Write(card.Labels), card.InputDevices, card.Tags, card.MobileFriendly, card.DisplayMode, maker = card.Maker.Byline(), card.Plays, card.Likes,
         card.Controls, card.Release, subtitle = string.Join(" · ", LabelNames(card.Labels).Concat(card.InputDevices)),
         // A game for sale opens on its page, which has the price and the way to buy it.
         needsPurchase = card.Purchase is not null, url = $"{app.PublicUrl}/games/{card.Id}{(card.Purchase is null ? "/play" : "")}"
@@ -226,7 +240,7 @@ public sealed partial class ConnectorTools(ISender sender, IHttpContextAccessor 
             title = "Your titles", titles.Total, items = titles.Items.Skip(offset % size).Select(title => new
             {
                 title.Id, kind = KindName(title.Kind), title.Title, description = Summary(title.Description), title.Audience,
-                title.IsPublished, title.HasValidatedRelease,
+                price = Cost(title.Paid, title.Price), title.IsPublished, title.HasValidatedRelease,
                 subtitle = $"{KindName(title.Kind)} · {title.Audience} · {(title.IsHidden ? "Hidden" : title.IsPublished ? "Published" : title.CanReturn ? "Offline" : "Draft")}",
                 url = StudioUrl(grant, title.Id, title.Kind)
             }),
@@ -236,7 +250,7 @@ public sealed partial class ConnectorTools(ISender sender, IHttpContextAccessor 
 
     [McpServerTool(Name = "ayrport_title", Title = "Read a title and its releases", ReadOnly = true, Destructive = false, OpenWorld = false)]
     [McpMeta("securitySchemes", JsonValue = Read)]
-    [Description("Read a title's listing, the stateToken that changes need, whether it is published, its pictures, a game's scoreboards and achievements, its releases and their private previews. Use nextOffset for older releases.")]
+    [Description("Read a title's listing, the stateToken that changes need, whether it is published, what it costs and where its sale stands, its pictures, a game's scoreboards and achievements, its releases and their private previews. Use nextOffset for older releases.")]
     public Task<CallToolResult> Inspect(Guid titleId, int offset = 0, CancellationToken ct = default) => Execute(async grant =>
     {
         if (offset < 0) throw new McpException("Use a non-negative offset.");
@@ -244,7 +258,7 @@ public sealed partial class ConnectorTools(ISender sender, IHttpContextAccessor 
         var releases = Value(await sender.Send(new ListReleasesQuery(grant.Subject, grant.WorkspaceId, titleId, offset, 9), ct));
         return Result(new
         {
-            title = Title(grant, title),
+            title = Title(grant, title), sale = await SaleAsync(grant, title, ct),
             artwork = PublicationKinds.IsNative(title.Kind) ? null : Artwork((await ArtworkAsync(grant, titleId, ct)).Items),
             scoring = title.Kind == PublicationKinds.Game ? await ScoringAsync(grant, titleId, ct) : null,
             releases = releases.Take(8).Select(release => Release(title, release)),

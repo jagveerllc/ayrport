@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.54.0 (2026-12-30)
+
+- **A name is enough to start a title in Studio.** The form no longer asks for a slug, a description or a story's details. A story starts with the
+  workspace's name as its author, and the rest is on the title's own page. The tools for developers are in one closed card beside the list.
+- **Studio says version, Publish and Delete everywhere**, where it also said release, build, edition, activate and remove. A game's tab **Builds** is
+  now **Versions**.
+- **A live title says when a newer version waits**: its page in Studio names it, says that people still get the one before, and has the button to publish it.
+- **Opening a live title to more people keeps it live**, in Studio, for assistants and over the API. Until now `PUT …/games/{id}` took it offline.
+- The list of titles says who can open each one and what it costs. Deleting a title asks for its name.
+- For assistants: `ayrport_title` and `ayrport_titles` show the price, and `ayrport_title` shows an owner how the sale stands. `ayrport_publish`
+  can change who can open a published title. It refuses to put a title with a price on sale, which its owner does in Studio.
+- For the API: `slug` is optional when creating a title, and so are a story's details.
+
 ## 0.53.0 (2026-12-29)
 
 - **A title is Free or Paid from its first draft** ([guide](docs/creator-marketplace.md)). Its owner picks one and types the price beside the title and the

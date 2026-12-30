@@ -96,6 +96,27 @@ public sealed class StoryPublicationTests
     }
 
     [PostgresFact]
+    public async Task A_name_is_enough_to_start_a_story()
+    {
+        await using var people = await TeamPeople.CreateAsync();
+        using var editor = people.As("owner");
+        var workspace = people.Accounts.Team("story-starter", "owner");
+        people.Accounts.Publish(workspace);
+        var path = $"/api/workspaces/{workspace}/games";
+        // A second one of the same name is another title.
+        foreach (var slug in new[] { "the-tide", "the-tide-2" })
+        {
+            var started = await (await editor.PostAsJsonAsync(path, new { title = "The tide!", kind = "story" })).Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal(slug, started.GetProperty("slug").GetString());
+            var story = started.GetProperty("story");
+            Assert.Equal(("en", 5), (story.GetProperty("language").GetString(), story.GetProperty("minutes").GetInt32()));
+            Assert.NotEqual("", story.GetProperty("author").GetString());
+        }
+        await TeamPeople.AssertProblemAsync(await editor.PostAsJsonAsync(path, new { title = "The tide", slug = "the-tide", kind = "story" }),
+            HttpStatusCode.Conflict, "game-slug-conflict");
+    }
+
+    [PostgresFact]
     public async Task Creation_and_publication_share_eligibility_limits_and_concurrency_but_catalogs_stay_separate()
     {
         await using var people = await TeamPeople.CreateAsync();

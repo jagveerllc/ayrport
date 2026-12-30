@@ -78,7 +78,7 @@ public sealed partial class ConnectorTools
 
     [McpServerTool(Name = "ayrport_publish", Title = "Publish a title or a release", ReadOnly = false, Destructive = true, OpenWorld = true)]
     [McpMeta("securitySchemes", JsonValue = Publish)]
-    [Description("Publish a title, or put another release of a published title in place, an earlier one included. Public puts it on Ayrport for everyone, Unlisted is for anyone with the link, and Team for the members of a Team workspace. It is live at once. Only when the person asked for it, saw the preview and chose who can open it.")]
+    [Description("Publish a title, put another release of a published title in place, an earlier one included, or change who can open a published title. Public puts it on Ayrport for everyone, Unlisted is for anyone with the link, and Team for the members of a Team workspace. It is live at once. Only when the person asked for it, saw the preview and chose who can open it.")]
     public Task<CallToolResult> PublishTitle(Guid titleId, [Description(TokenHint)] string stateToken,
         [Description("The release to publish. The active one, unless given.")] Guid? releaseId = null,
         [Description("Public, Unlisted or Team. Needed for a private title.")] string? audience = null,
@@ -95,8 +95,8 @@ public sealed partial class ConnectorTools
         };
         if (chosen == GameAudience.Private)
             throw new McpException("The title is private. Ask the person who should open it, and send that audience.");
-        if (title.IsPublished && chosen != title.Audience)
-            throw new McpException("A published title keeps its audience. Ask the person before you take it offline to change it.");
+        if (title.Paid && (!title.IsPublished || chosen != title.Audience))
+            throw new McpException("This title has a price. Its owner puts it on sale in Studio, where everyone can find it.");
         if (chosen != title.Audience)
             title = Value(await sender.Send(new UpdateGameCommand(grant.Subject, grant.WorkspaceId, titleId, title.Title,
                 title.Description, chosen, stateToken, Story: title.Story), ct));

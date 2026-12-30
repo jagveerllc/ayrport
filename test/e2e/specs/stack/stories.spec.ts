@@ -2,7 +2,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { Api } from '../../lib/api.ts';
 import { APP, RUN } from '../../lib/env.ts';
-import { unique } from '../../lib/games.ts';
 import { spend } from '../../lib/pace.ts';
 import { signIn } from '../../lib/session.ts';
 
@@ -14,7 +13,7 @@ const PICTURE = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAE0l
 let editor = '';
 let storyPage = '';
 
-/** Reads the private preview of the build the editor has just made. */
+/** Reads the private preview of the version the editor has just saved. */
 async function preview(page: Page) {
   await spend('launch', 2);
   await page.getByRole('link', { name: 'Read the private preview' }).click();
@@ -23,10 +22,10 @@ async function preview(page: Page) {
   return reader;
 }
 
-async function makeBuild(page: Page) {
+async function saveVersion(page: Page) {
   await spend('upload');
-  await page.getByRole('button', { name: 'Make a build' }).click();
-  await expect(page.getByText('The build is ready.')).toBeVisible({ timeout: 90_000 });
+  await page.getByRole('button', { name: 'Save version' }).click();
+  await expect(page.getByText('Your version is saved.')).toBeVisible({ timeout: 90_000 });
 }
 
 test('an editor writes a story with a picture and a choice, and reads it in the preview', async ({ browser }) => {
@@ -34,8 +33,6 @@ test('an editor writes a story with a picture and a choice, and reads it in the 
   const { context, page } = await signIn(browser, 'publisher', { path: `/w/${slug}` });
   await page.getByRole('button', { name: 'story', exact: true }).click();
   await page.locator('#game-title').fill(title);
-  await page.locator('#game-slug').fill(unique('the-bell'));
-  await page.locator('#story-author').fill('A. Writer');
   await page.getByRole('button', { name: 'Create draft' }).click();
   await expect(page.getByRole('heading', { name: title, level: 1 })).toBeVisible();
   storyPage = page.url();
@@ -69,7 +66,7 @@ test('an editor writes a story with a picture and a choice, and reads it in the 
   await expect(page.getByTestId('scenes').getByRole('listitem')).toHaveCount(3);
   await expect(page.getByTestId('scene-picture')).toBeVisible();
 
-  await makeBuild(page);
+  await saveVersion(page);
   const reader = await preview(page);
   await expect(reader.locator('#heading')).toHaveText(title);
   await expect(reader.locator('#passage p')).toHaveText(['It is raining.', 'A bell hangs by the gate.']);
@@ -79,7 +76,7 @@ test('an editor writes a story with a picture and a choice, and reads it in the 
   await context.close();
 });
 
-test('another editor’s browser opens the latest build, and its change is the next one', async ({ browser }) => {
+test('another editor’s browser opens the newest version, and its change is the next one', async ({ browser }) => {
   const { context, page } = await signIn(browser, 'publisher', { path: new URL(editor).pathname });
   await expect(page.getByTestId('scenes').getByRole('listitem')).toHaveCount(3);
   await expect(page.getByLabel('Text', { exact: true })).toHaveValue('It is raining.\n\nA bell hangs by the gate.');
@@ -90,15 +87,15 @@ test('another editor’s browser opens the latest build, and its change is the n
   await expect(page.getByLabel('Scene title')).toBeFocused();
   await page.getByLabel('Scene title').fill('Morning');
   await page.getByLabel('Text', { exact: true }).fill('Light.');
-  await makeBuild(page);
+  await saveVersion(page);
   const reader = await preview(page);
   await reader.getByRole('button', { name: 'Go home' }).click();
   await reader.getByRole('button', { name: 'Next' }).click();
   await expect(reader.locator('#passage')).toHaveText('Light.');
 
-  // It is a release like any other: the Studio offers to put it in front of readers.
+  // It is a version like any other: the Studio offers to put it in front of readers.
   await page.goto(`${APP}${new URL(storyPage).pathname}#releases`);
   await expect(page.getByTestId('release-preview')).toHaveCount(1);
-  await expect(page.getByText('· Active')).toBeVisible();
+  await expect(page.getByText('· Goes live when you publish')).toBeVisible();
   await context.close();
 });

@@ -105,7 +105,7 @@ public static class PackageRejections
         InvalidManifest => "ayrport-game.json, or a gamelet or excerpt it declares, isn't valid. Correct it, or delete the file if you declare neither.",
         ReservedName => "The ZIP has a file or folder at a path Ayrport keeps for itself, such as api, mcp or health at its top. Rename or move it.",
         ProcessingFailed => "Ayrport couldn't finish checking the package. This is usually temporary: upload it again in a few minutes.",
-        RetainedQuotaExceeded => "The workspace's storage is full. Remove releases you no longer need, then upload again.",
+        RetainedQuotaExceeded => "The workspace's storage is full. Delete versions you no longer need, then upload again.",
         UploadExpired => "The upload waited too long to be checked. Upload it again.",
         GameRetired => "This title was deleted. Create a new one to upload this build.",
         _ => "The package didn't pass Ayrport's checks. Check that it is a web export with index.html at the top, and upload it again."

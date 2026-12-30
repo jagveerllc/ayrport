@@ -55,11 +55,11 @@ when a workspace can't publish yet.
 
 In short, publishing is:
 
-1. Create a game in the studio (a title, a game slug and a description).
+1. Create a game in the studio. A name is enough.
 2. Upload a ZIP of your built web game, with its `index.html` at the top or inside the ZIP's one folder.
 3. Open its private preview and play it.
 4. Choose specific people, your team or everyone.
-5. Select **Publish game**. Future uploads will stay private until you activate a new release.
+5. Select **Publish game**. A new version stays private until you publish it too.
 
 [Publish your first game](publishing.md) walks through each step, with a sample game to try it on.
 

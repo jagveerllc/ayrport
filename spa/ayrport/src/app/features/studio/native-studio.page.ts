@@ -487,10 +487,7 @@ export class NativeStudioPage implements OnInit, OnDestroy {
     }
     this.confirmAccess.set(false);
     void this.run('Saving…', async () => {
-      const live = this.work()!.isPublished;
       await this.storeDetails();
-      // Opening a live work to more people takes it offline until it is published again.
-      if (live && !this.work()!.isPublished) await this.goLive();
       this.notice.set('Saved.');
     });
   }

@@ -16,13 +16,17 @@ namespace Ayrport.Tests.TestSupport;
 public abstract class ConnectorWorkshop : IAsyncLifetime
 {
     protected const string Drawing = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800"><rect width="1200" height="800" fill="#123"/></svg>""";
-    protected readonly ConnectorApi api = new();
+    protected readonly ConnectorApi api;
     protected readonly DirectoryInfo storage = Directory.CreateTempSubdirectory("ayrport-saves-");
     private TemporaryDatabase database = null!;
     private AyrportApiFactory app = null!;
     private HttpClient http = null!;
     protected HttpClient visitor = null!;
     protected McpClient mcp = null!;
+
+    protected ConnectorWorkshop() => api = Connect();
+
+    protected virtual ConnectorApi Connect() => new();
 
     public async Task InitializeAsync()
     {

@@ -117,8 +117,7 @@ export class StudioPartDirective {
       } @else if (game(); as item) {
         <p class="eyebrow">{{ workspace()?.name }}{{ isStory() ? ' · Story' : '' }}</p>
         <h1 class="page-title page-title-small mt-1">{{ item.title }}</h1>
-        <p class="mt-2 text-sm text-fg-3">
-          Slug {{ item.slug }} ·
+        <p class="mt-2 text-sm text-fg-3" data-testid="title-status">
           {{ status() }}
         </p>
         @if (item.isHidden) {
@@ -129,18 +128,18 @@ export class StudioPartDirective {
         }
         @if (releases()?.retention()?.builds; as removal) {
           <div class="card mt-8 border-warning" role="status" data-testid="retention-notice">
-            <h2 class="section-title text-warning-fg">Builds will be removed</h2>
+            <h2 class="section-title text-warning-fg">Its versions will be removed</h2>
             <p class="mt-2 text-fg-2">
               @if (removal.reason === 'hidden') {
                 A moderator has hidden this {{ label() }}.
               } @else {
                 This workspace’s publishing access has ended.
               }
-              Under this Ayrport’s retention policy, every release of this {{ label() }} will be
+              Under this Ayrport’s retention policy, every version of this {{ label() }} will be
               removed on
               <strong class="text-fg" data-testid="retention-date">{{
                 removal.removeAt | regionDate: 'longDate'
-              }}</strong>. Download any release you want to keep before then. The {{ label() }}’s
+              }}</strong>. Download any version you want to keep before then. The {{ label() }}’s
               details and images stay.
             </p>
           </div>
@@ -208,7 +207,7 @@ export class StudioPartDirective {
                 <h2 class="section-title">Write it here</h2>
                 <p class="mt-2 text-sm text-fg-2">
                   Scenes with text, pictures, sound and choices, in your browser. It opens your
-                  latest build, or starts a new story.
+                  newest version, or starts a new story.
                 </p>
               </div>
               <a
@@ -291,7 +290,8 @@ export class StudioPartDirective {
               class="mt-10 block"
               [base]="base"
               [slug]="item.slug"
-              [story]="isStory()"
+              [title]="item.title"
+              [kind]="item.kind"
               [sold]="item.paid ?? false"
               (deleted)="gameDeleted(item)"
             />
@@ -436,7 +436,7 @@ export class StudioGamePage implements OnInit, OnDestroy {
     if (!game) return [];
     const open = game.isPublished && isOpen(game.audience) && !game.isHidden;
     return [
-      { id: 'builds', label: 'Builds' },
+      { id: 'builds', label: 'Versions' },
       { id: 'details', label: 'Details' },
       ...(this.isStory()
         ? this.instance.storyExcerpts
@@ -597,8 +597,8 @@ export class StudioGamePage implements OnInit, OnDestroy {
     if (!(await releases?.refreshAll(upload.releaseId))) return;
     this.toast.success(
       upload.releaseId && this.game()?.activeReleaseId === upload.releaseId
-        ? 'Build validated and active. Open the private preview to try it.'
-        : 'Build validated. Select the new release below to activate it.'
+        ? 'Version saved. Open the private preview to try it.'
+        : 'Version saved. The live one stays until you publish this one.'
     );
   }
 

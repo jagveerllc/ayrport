@@ -80,7 +80,7 @@ test('once a moderator hides the game nobody plays it, open sessions included, a
   const studio = await signIn(browser, 'publisher', { path: `/w/${workspaceSlug}/games/${game.id}` });
   await expect(studio.page.getByTestId('hidden-notice')).toContainText('Hidden by a moderator.');
   await expect(studio.page.getByRole('link', { name: 'See the decision or appeal' })).toHaveAttribute('href', new RegExp(`^${ACCOUNTS}/`));
-  await expect(studio.page.getByText(`Slug ${game.slug} · Hidden`)).toBeVisible();
+  await expect(studio.page.getByTestId('title-status')).toHaveText('Hidden');
   await studio.context.close();
 
   const operator = await signIn(browser, 'demo');

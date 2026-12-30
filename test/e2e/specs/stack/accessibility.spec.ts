@@ -243,8 +243,8 @@ test('stories, poems, graphics, music and collections pass axe, for players and 
   await page.goto(`${APP}${studio}/games/${id}/write`);
   await page.getByRole('button', { name: 'Open the example' }).click();
   await spend('upload');
-  await page.getByRole('button', { name: 'Make a build' }).click();
-  await expect(page.getByText('The build is ready.')).toBeVisible({ timeout: 90_000 });
+  await page.getByRole('button', { name: 'Save version' }).click();
+  await expect(page.getByText('Your version is saved.')).toBeVisible({ timeout: 90_000 });
   const story = await demo.game(personal.id, id);
   await demo.put(`/workspaces/${personal.id}/games/${id}`, {
     stateToken: story.stateToken, title: story.title, description: story.description, audience: 'Public', kind: 'story', story: details,

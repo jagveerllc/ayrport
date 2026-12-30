@@ -80,15 +80,6 @@ export function storyEdits(
           (ngModelChange)="patch({ author: $event })"
         />
       </div>
-      @if (creating()) {
-        <p class="text-xs text-fg-3">
-          Once the draft exists you can write the story here. Or build it on your computer with the
-          <a class="link" href="/sdk/ayrport-stories.zip" download>Story tools</a>:
-          <code class="wrap-anywhere"
-            >python3 sdk/stories/story.py init my-story --format illustrated-story</code
-          >. Your own HTML, JavaScript and SVG build works too.
-        </p>
-      }
       <div class="grid grid-cols-2 gap-3 text-sm">
         <label
           >Language code
@@ -166,7 +157,6 @@ export function storyEdits(
 export class StudioStoryDetailsComponent {
   readonly fields = model.required<StoryForm>();
   readonly disabled = input(false);
-  readonly creating = input(false);
   protected readonly error = computed(() => storyError(this.fields()));
   protected patch(change: Partial<StoryForm>): void {
     this.fields.update((fields) => ({ ...fields, ...change }));

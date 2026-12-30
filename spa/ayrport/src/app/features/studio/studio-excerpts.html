@@ -11,8 +11,8 @@
     </button>
   </div>
   <p class="mt-2 text-sm text-fg-2">
-    Review spoiler-safe samples for this build. Each shares the story’s discussion and leaves
-    bookmarks untouched.
+    Review spoiler-safe samples of the current version. Each shares the story’s discussion and
+    leaves bookmarks untouched.
   </p>
   @if (error()) {
     <p role="alert" class="mt-3 text-sm text-danger-fg">{{ error() }}</p>
@@ -49,13 +49,12 @@
     </p>
     @if (!data.declarations.length) {
       <p class="mt-3 text-sm text-fg-2">
-        To add excerpts, activate a release with a story manifest that lists the sample slugs and
-        destinations.
+        To add excerpts, save a version that declares them. The story editor does it for you.
       </p>
     } @else if (pending()) {
       <p class="mt-3 text-sm text-warning-fg" role="status">
         {{ pending() }} declared {{ pending() === 1 ? 'excerpt needs' : 'excerpts need' }} a draft
-        for this release.
+        for this version.
       </p>
     }
     @if (!isPublic() && data.declarations.length) {
@@ -119,7 +118,7 @@
                 (click)="ask('draft', [row])"
                 [disabled]="busy() || (!row.slot && data.items.length >= data.limit)"
               >
-                {{ row.slot ? 'Review new build' : 'Create draft' }}
+                {{ row.slot ? 'Review new version' : 'Create draft' }}
               </button>
             }
             @if (publishable(row)) {

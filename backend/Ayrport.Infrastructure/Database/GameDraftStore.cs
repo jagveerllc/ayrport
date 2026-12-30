@@ -15,7 +15,7 @@ public sealed class GameDraftStore(AyrportDbContext db, CatalogOptions catalog) 
 
     private static readonly Expression<Func<StudioTitle, GameDraft>> Draft = x => new GameDraft(x.Game.Id, x.Game.WorkspaceId,
         x.Game.Slug, x.Game.Title, x.Game.Description, x.Game.Audience, x.Game.CreatedAt, x.Game.IsPublished, x.Ready,
-        x.Game.Kind, x.Game.Story, x.Game.HiddenAt != null, x.CanReturn, x.Game.Labels);
+        x.Game.Kind, x.Game.Story, x.Game.HiddenAt != null, x.CanReturn, x.Game.Labels, x.Game.CreatorSale, x.Game.CreatorPrice);
 
     public async Task<DraftCreationDecision> CreateWithinLimitAsync(GameDraft draft, int? limit,
         CancellationToken cancellationToken = default)

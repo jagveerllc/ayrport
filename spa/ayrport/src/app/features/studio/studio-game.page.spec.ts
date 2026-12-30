@@ -209,7 +209,7 @@ describe('StudioGamePage', () => {
     title.dispatchEvent(new Event('input'));
     const button = (name: string) =>
       [...page.querySelectorAll('button')].find((b) => b.textContent.trim() === name)!;
-    button('Refresh status').click();
+    button('Refresh').click();
     http
       .expectOne(base)
       .flush({ ...game, audience: 'Team', stateToken: 'latest', title: 'Their title' });
@@ -421,7 +421,7 @@ describe('StudioGamePage', () => {
     const steps = [...page.querySelectorAll('[data-testid="publish-steps"] button')];
     const shown = () => page.querySelector('[role="tabpanel"]:not([hidden])')?.id;
     expect(steps.map((step) => step.textContent?.trim())).toEqual([
-      'Upload a build',
+      'Upload your game',
       'Describe it',
       'Add artwork',
       'Set the price and who can open it , done',
@@ -477,7 +477,7 @@ describe('StudioGamePage', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     expect(publish.disabled).toBe(true);
-    expect(page.textContent).toContain('Check the refreshed listing');
+    expect(page.textContent).toContain('It changed meanwhile.');
     http.expectNone((r) => r.method === 'PUT');
   });
 
@@ -583,6 +583,30 @@ describe('StudioGamePage', () => {
     http.match(`${base}/releases`).forEach((request) => request.flush([release('rel-1')]));
   });
 
+  it('says that a newer version waits, and publishes it in one step', async () => {
+    const { fixture, http } = await render(
+      true,
+      game,
+      [release('rel-2'), release('rel-1')],
+      noRetention
+    );
+    const page = fixture.nativeElement as HTMLElement;
+    const notice = () => page.querySelector('[data-testid="newer-version"]');
+    expect(notice()!.textContent).toMatch(/is saved but not live\. Players still get/);
+    notice()!.querySelector('button')!.click();
+    const request = http.expectOne({ method: 'PUT', url: base + '/active-release' });
+    expect(request.request.body).toEqual({ releaseId: 'rel-2' });
+    request.flush(null);
+    await fixture.whenStable();
+    http.expectOne(base).flush({ ...game, activeReleaseId: 'rel-2' });
+    await fixture.whenStable();
+    (await releasesRead(http)).flush([release('rel-2'), release('rel-1')]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(notice()).toBeNull();
+    expect(page.querySelector('#releases')!.textContent).toMatch(/·\s+Live/);
+  });
+
   it('activates a replacement without taking the published game offline', async () => {
     const { fixture, http } = await render(
       true,
@@ -595,10 +619,10 @@ describe('StudioGamePage', () => {
     );
     const page = fixture.nativeElement as HTMLElement;
     const activate = [...page.querySelectorAll('button')].find(
-      (button) => button.textContent.trim() === 'Activate selected release'
+      (button) => button.textContent.trim() === 'Publish this version'
     )!;
     expect(activate.disabled).toBe(false);
-    expect(page.textContent).toContain('live for new players');
+    expect(page.textContent).toContain('Players still get the live version.');
     activate.click();
     const request = http.expectOne({ method: 'PUT', url: base + '/active-release' });
     expect(request.request.body).toEqual({ releaseId: 'rel-2' });
@@ -629,7 +653,7 @@ describe('StudioGamePage', () => {
     expect(page.querySelector('app-studio-publication')).toBeNull();
     expect(
       [...page.querySelectorAll('button')].find(
-        (b) => b.textContent.trim() === 'Activate selected release'
+        (b) => b.textContent.trim() === 'Publish this version'
       )?.disabled
     ).toBe(true);
     expect(page.querySelector('app-studio-build-upload')).toBeNull();
@@ -660,10 +684,10 @@ describe('StudioGamePage', () => {
     });
     const page = fixture.nativeElement as HTMLElement;
     expect(page.querySelector('#releases input[type="radio"]:checked')).toBeNull();
-    expect(page.textContent).toContain("The linked release isn't available");
+    expect(page.textContent).toContain('The version that this link names isn’t there');
     page.querySelector<HTMLInputElement>('#releases input[type="radio"]')!.click();
     fixture.detectChanges();
-    expect(page.textContent).not.toContain("The linked release isn't available");
+    expect(page.textContent).not.toContain('The version that this link names isn’t there');
   });
 
   it('focuses the upload panel once the game loads', async () => {
@@ -767,7 +791,7 @@ describe('StudioGamePage', () => {
     expect(links.map((link) => link.getAttribute('href'))).toEqual([
       '/games/g-1/play?preview=true&release=rel-2',
     ]);
-    expect(links[0].textContent?.trim()).toBe('Preview this release');
+    expect(links[0].textContent?.trim()).toBe('Private preview');
   });
 
   it('keeps optional retention failures silent and reports a failed download once', async () => {
@@ -782,7 +806,7 @@ describe('StudioGamePage', () => {
     http.expectOne(`${base}/releases/rel-1/package`).error(new ProgressEvent('error'));
     await fixture.whenStable();
     expect(error).toHaveBeenCalledExactlyOnceWith(
-      'The package could not be downloaded. Please try again.'
+      'This version couldn’t be downloaded. Try again.'
     );
   });
 
@@ -831,9 +855,9 @@ describe('StudioGamePage', () => {
     await fixture.whenStable();
     fixture.detectChanges();
 
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain(
-      'Slug space-rocks · Draft'
-    );
+    const page = fixture.nativeElement as HTMLElement;
+    expect(page.querySelector('[data-testid="title-status"]')!.textContent?.trim()).toBe('Draft');
+    expect(page.textContent).not.toContain('space-rocks');
   });
 
   it('offers no uploads when this Ayrport cannot process them', async () => {
@@ -875,7 +899,7 @@ describe('StudioGamePage', () => {
     await fixture.whenStable();
     fixture.detectChanges();
 
-    expect(element.textContent).toContain('· Active');
+    expect(element.textContent).toMatch(/·\s+Goes live when you publish/);
     const preview = Array.from(element.querySelectorAll('a')).find((a) =>
       a.textContent?.includes('Open private preview')
     );
@@ -891,9 +915,9 @@ describe('StudioGamePage', () => {
     const navigate = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
     const success = vi.spyOn(TestBed.inject(ToastService), 'success');
     const card = element.querySelector('[data-testid="delete-game"]')!;
-    expect(card.textContent).toContain('space-rocks');
+    expect(card.textContent).toContain(game.title);
     const input = card.querySelector<HTMLInputElement>('#delete-confirm')!;
-    input.value = 'space-rocks';
+    input.value = 'space rocks';
     input.dispatchEvent(new Event('input'));
     fixture.detectChanges();
     card.querySelector<HTMLButtonElement>('button')!.click();

@@ -35,8 +35,7 @@ public sealed class GetStudioGameQueryHandler(
 
 /// <summary>
 /// <c>PUT /api/workspaces/{workspaceId}/games/{gameId}</c>: an editor of a workspace that may publish changes the
-/// game's details. Changes to a live listing take effect immediately. Widening access to Public
-/// requires a separate publication action.
+/// game's details. Changes to a live listing take effect immediately, also who can open it. Private takes it offline.
 /// </summary>
 public sealed record UpdateGameCommand(string? Subject, string WorkspaceId, Guid GameId, string? Title,
     string? Description, GameAudience? Audience, string? StateToken, IReadOnlyList<string>? Labels = null,
@@ -83,7 +82,7 @@ public sealed class UpdateGameCommandValidator : AbstractValidator<UpdateGameCom
 
 public sealed class UpdateGameCommandHandler(
     IStudioGameStore store, IGameRepository games, IWorkspaceMemberships memberships,
-    IWorkspaceEntitlements entitlements, IWorkspaceDirectory directory, IGameLiveDetails live,
+    IWorkspaceEntitlements entitlements, IWorkspaceDirectory directory, IMakers makers, IGameLiveDetails live,
     IUnitOfWork unitOfWork, TimeProvider clock, CatalogOptions catalog, StoryOptions? stories = null, CreatorMarket? market = null,
     TitleSales? sales = null)
     : IRequestHandler<UpdateGameCommand, StudioResult<StudioGameView>>
@@ -145,7 +144,10 @@ public sealed class UpdateGameCommandHandler(
             !game.Tags.SequenceEqual(tags) || game.MobileFriendly != mobile ||
             game.Rating != rating || game.SupportUrl != support || game.Color != color || repriced ||
             request.Story?.Matches(game.Story) == false;
-        var offline = audience == GameAudience.Private || audience.IsOpen() && audience > game.Audience;
+        var offline = audience == GameAudience.Private;
+        // Whoever opens it to everyone is seen by everyone.
+        var widened = game.IsPublished && audience.IsOpen() && audience > game.Audience;
+        if (widened) await makers.RequirePublicAsync(game.WorkspaceId, cancellationToken);
         var refreshListing = listingChanged || game.LiveMetadataRevision != game.MetadataRevision;
         if (!refreshListing && game.DisplayMode == displayMode && !(offline && game.IsPublished))
             return StudioResult<StudioGameView>.Ok(await StudioGameView.OfAsync(game, games, catalog.Labels, cancellationToken, market));
@@ -177,8 +179,6 @@ public sealed class UpdateGameCommandHandler(
             game.CreatorTips = !paid && price > 0;
             game.CreatorPrice = price;
         }
-        // Returning to Private takes a game offline. Opening it to more people than those it names, or listing it,
-        // requires a separate Publish action.
         if (offline)
         {
             game.IsPublished = false;
@@ -187,6 +187,11 @@ public sealed class UpdateGameCommandHandler(
         // A paid title closes with this save, so what a sale needs comes first.
         if (repriced && price > 0 && game.IsPublished) await sales!.CheckAsync(game, request.Subject!, cancellationToken);
         game.UpdatedAt = clock.GetUtcNow();
+        if (widened)
+        {
+            game.PublishedAt = game.UpdatedAt;
+            if (audience == GameAudience.Public) game.FirstPublishedAt ??= game.UpdatedAt;
+        }
         if (refreshListing)
             await live.GoLiveAsync(game.Id, cancellationToken);
         if (!(await unitOfWork.SaveAsync(SaveConflict.Concurrency, cancellationToken)).IsSaved)

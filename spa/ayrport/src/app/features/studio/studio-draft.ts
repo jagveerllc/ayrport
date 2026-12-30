@@ -5,20 +5,12 @@ import { Router } from '@angular/router';
 import { errorMessage, inlineErrors } from '@jagveerllc/platform/http';
 import { firstValueFrom } from 'rxjs';
 import type { PublicationKind, Workspace } from '@/api/types';
-import { MAX_SLUG_LENGTH, SLUG_PATTERN, slugify } from '@jagveerllc/platform/ui';
 import { studioKind, studioPath, type StudioTitle } from './studio-game';
-import {
-  StudioStoryDetailsComponent,
-  metadata,
-  storyEdits,
-  storyError,
-  storyForm,
-} from './studio-story-details';
 
-/** Starts a title: its kind, title and slug. The new draft opens in the Studio. */
+/** Starts a title: its kind and its name. The rest is on the page of the new draft, which opens in the Studio. */
 @Component({
   selector: 'app-studio-draft',
-  imports: [FormsModule, StudioStoryDetailsComponent],
+  imports: [FormsModule],
   template: `
     <form
       id="new-game"
@@ -45,8 +37,7 @@ import {
         </fieldset>
       }
       <p class="mt-3 text-sm text-fg-2">
-        Only editors of this workspace see a draft.
-        {{ kinds().length > 1 ? 'The type and slug are permanent.' : 'The slug is permanent.' }}
+        A name is enough to start. Only editors of this workspace see a draft.
       </p>
       <label class="mt-6 block text-sm font-medium text-fg" for="game-title">Title</label>
       <input
@@ -58,72 +49,15 @@ import {
         required
         maxlength="200"
         [(ngModel)]="title"
-        (ngModelChange)="titleChanged()"
         [placeholder]="'Your ' + name(kind) + ' title'"
       />
-      <label class="mt-5 block text-sm font-medium text-fg" for="game-slug">Slug</label>
-      <input
-        id="game-slug"
-        name="slug"
-        [disabled]="saving()"
-        #slugField="ngModel"
-        [attr.aria-invalid]="slugField.touched && slugField.invalid ? 'true' : null"
-        [attr.aria-describedby]="
-          slugField.touched && slugField.invalid ? 'slug-help slug-error' : 'slug-help'
-        "
-        class="mt-2 input"
-        required
-        [maxlength]="maxSlugLength"
-        [pattern]="slugPattern"
-        [(ngModel)]="slug"
-        (ngModelChange)="slugEdited = true"
-        [placeholder]="'your-' + name(kind)"
-      />
-      <p id="slug-help" class="mt-1 text-xs text-fg-3">
-        Use lowercase letters and numbers with single hyphens between words, like space-race.
-      </p>
-      @if (slugField.touched && slugField.invalid) {
-        <p id="slug-error" class="mt-1 text-sm text-danger-fg" role="alert">
-          @if (!slug) {
-            Enter a slug for your {{ name(kind) }}.
-          } @else if (slug.includes('--')) {
-            Replace consecutive hyphens with a single hyphen.
-          } @else if (slug.startsWith('-') || slug.endsWith('-')) {
-            Begin and end with a letter or number.
-          } @else {
-            Remove spaces and symbols and use lowercase letters.
-          }
-        </p>
-      }
-      <label class="mt-5 block text-sm font-medium text-fg" for="game-description"
-        >Description <span class="font-normal text-fg-3">(optional)</span></label
-      >
-      <textarea
-        id="game-description"
-        name="description"
-        [disabled]="saving()"
-        rows="4"
-        maxlength="2000"
-        class="mt-2 textarea"
-        [(ngModel)]="description"
-        [placeholder]="
-          kind === 'story'
-            ? 'Introduce the story without spoilers.'
-            : kind === 'game'
-              ? 'What do players do in this game?'
-              : 'Introduce the work.'
-        "
-      ></textarea>
-      @if (kind === 'story') {
-        <app-studio-story-details [(fields)]="story" [disabled]="saving()" [creating]="true" />
-      }
       @if (error()) {
         <p class="mt-4 text-sm text-danger-fg" role="alert">{{ error() }}</p>
       }
       <button
         type="submit"
         class="btn btn-primary mt-6"
-        [disabled]="gameForm.invalid || saving() || invalidStory() || !title.trim()"
+        [disabled]="gameForm.invalid || saving() || !title.trim()"
       >
         {{ saving() ? 'Creating…' : 'Create draft' }}
       </button>
@@ -140,8 +74,6 @@ export class StudioDraftComponent implements OnDestroy {
   protected readonly name = studioKind;
   protected readonly saving = signal(false);
   protected readonly error = signal('');
-  protected readonly maxSlugLength = MAX_SLUG_LENGTH;
-  protected readonly slugPattern = SLUG_PATTERN.source;
   private chosen?: PublicationKind;
   protected get kind(): PublicationKind {
     return this.chosen ?? this.kinds()[0];
@@ -150,10 +82,6 @@ export class StudioDraftComponent implements OnDestroy {
     this.chosen = kind;
   }
   protected title = '';
-  protected slug = '';
-  protected slugEdited = false;
-  protected description = '';
-  protected story = storyForm();
   private created = false;
   private destroyed = false;
 
@@ -162,31 +90,15 @@ export class StudioDraftComponent implements OnDestroy {
   }
 
   hasEdits(): boolean {
-    return (
-      !this.created &&
-      !!(
-        this.title ||
-        this.slug ||
-        this.description ||
-        Object.keys(storyEdits(this.story, null)).length
-      )
-    );
+    return !this.created && !!this.title;
   }
 
   focus(): void {
     this.titleField().nativeElement.focus();
   }
 
-  protected invalidStory(): boolean {
-    return this.kind === 'story' && !!storyError(this.story);
-  }
-
-  protected titleChanged(): void {
-    if (!this.slugEdited) this.slug = slugify(this.title);
-  }
-
   protected async create(): Promise<void> {
-    if (this.saving() || this.invalidStory() || !this.title.trim()) return;
+    if (this.saving() || !this.title.trim()) return;
     const workspace = this.workspace();
     this.saving.set(true);
     this.error.set('');
@@ -194,13 +106,7 @@ export class StudioDraftComponent implements OnDestroy {
       const title = await firstValueFrom(
         this.http.post<StudioTitle>(
           `/api/workspaces/${encodeURIComponent(workspace.id)}/games`,
-          {
-            slug: this.slug.trim(),
-            title: this.title.trim(),
-            description: this.description.trim(),
-            ...(this.kind === 'game' ? {} : { kind: this.kind }),
-            ...(this.kind === 'story' ? { story: metadata(this.story) } : {}),
-          },
+          { title: this.title.trim(), kind: this.kind },
           inlineErrors()
         )
       );

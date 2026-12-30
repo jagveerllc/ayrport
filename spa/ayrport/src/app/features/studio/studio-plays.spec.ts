@@ -114,7 +114,7 @@ describe('StudioPlaysComponent', () => {
     );
   });
 
-  it('shows how players came, what they played on, and how each build did', async () => {
+  it('shows how players came, what they played on, and how each version did', async () => {
     const { fixture, http, element } = await render();
     const build = { releaseId: 'r-2', version: '1.4.0', createdAt: '2026-12-08T09:00:00Z' };
     await flush(
@@ -165,11 +165,11 @@ describe('StudioPlaysComponent', () => {
     expect(cells('plays-devices', 'li')).toEqual(['Phones 60 (100%)']);
     expect(cells('plays-builds', 'tbody tr > *')).toEqual([
       ...['1.4.0', '40', '1 min 35 s', '810 ms', '3'],
-      ...['A deleted build', '20', '–', '–', '0'],
+      ...['A deleted version', '20', '–', '–', '0'],
     ]);
     expect(cells('plays-errors', 'li')).toEqual([
       'TypeError in game.js:12:4 1.4.0 · 3 plays',
-      'Error in index.wasm A deleted build · 1 play',
+      'Error in index.wasm A deleted version · 1 play',
     ]);
   });
 

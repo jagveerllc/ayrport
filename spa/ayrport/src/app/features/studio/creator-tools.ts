@@ -54,11 +54,11 @@ const UPLOADERS: Tool[] = [
   selector: 'app-creator-tools',
   template: `
     @if (tools.length) {
-      <section class="card" aria-labelledby="creator-tools-title" data-testid="creator-tools">
-        <h2 id="creator-tools-title" class="card-title">Tools for building</h2>
-        <p class="mt-1 text-sm text-fg-2">
-          A build that runs in a browser needs none of these. They are free to use and include,
-          under the Apache License 2.0.
+      <details class="card" data-testid="creator-tools">
+        <summary class="cursor-pointer card-title">Tools for developers</summary>
+        <p class="mt-3 text-sm text-fg-2">
+          For games and stories that you build on your computer. None is needed: anything that runs
+          in a browser works. They are free to use and include, under the Apache License 2.0.
         </p>
         <ul class="mt-3 space-y-3 text-sm">
           @for (tool of tools; track tool.file) {
@@ -68,7 +68,7 @@ const UPLOADERS: Tool[] = [
             </li>
           }
         </ul>
-      </section>
+      </details>
     }
   `,
 })

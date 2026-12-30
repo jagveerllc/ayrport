@@ -58,8 +58,8 @@ import { StorySceneForm, type PickedFile, type ScenePlace } from './story-scene'
 const SAVE_AFTER_MS = 500;
 
 /**
- * Writes a story in the page and makes a build of it: the package the Story tools make, uploaded and checked like any
- * other. The draft stays in this browser until then. Any later build can be opened here again.
+ * Writes a story in the page and saves versions of it: the package the Story tools make, uploaded and checked like any
+ * other. The draft stays in this browser until then. Any version can be opened here again.
  */
 @Component({
   selector: 'app-story-editor',
@@ -84,8 +84,8 @@ const SAVE_AFTER_MS = 500;
         <div class="card mt-8 max-w-2xl" data-testid="story-start">
           @if (foreign()) {
             <p class="notice notice-info mb-4" role="status">
-              The latest build has a reader of its own, so it can’t be opened here. A build made
-              here is a new one. The others stay.
+              The newest version has a reader of its own, so it can’t be opened here. What you write
+              here becomes a new version. The others stay.
             </p>
           }
           <h2 class="section-title">Start the story</h2>
@@ -122,19 +122,19 @@ const SAVE_AFTER_MS = 500;
         <p class="mt-2 text-sm text-fg-2" role="status" data-testid="draft-state">
           @if (saveFailed()) {
             <span class="text-warning-fg"
-              >This browser can’t keep the draft. Make a build before you leave this page.</span
+              >This browser can’t keep the draft. Save a version before you leave this page.</span
             >
           } @else if (!saved()) {
             Saving in this browser…
           } @else if (changed()) {
-            Your draft is saved in this browser only. Make a build to keep it in your workspace.
+            Your draft is saved in this browser only. Save a version to keep it in your workspace.
           } @else {
-            This is what the build has.
+            This is what your newest version has.
           }
         </p>
         @if (newer()) {
-          <div class="notice notice-info mt-4 flex-col items-start" data-testid="newer-build">
-            <p>There is a newer build than the one this draft started from.</p>
+          <div class="notice notice-info mt-4 flex-col items-start" data-testid="newer-version">
+            <p>There is a newer version than the one this draft started from.</p>
             <div class="flex flex-wrap gap-2">
               <button
                 type="button"
@@ -251,17 +251,17 @@ const SAVE_AFTER_MS = 500;
 
         @if (game()?.isHidden) {
           <app-hidden-notice class="mt-6">
-            You can go on writing, but the story takes no new build while it is hidden.
+            You can go on writing, but the story takes no new version while it is hidden.
           </app-hidden-notice>
         } @else if (!workspaces.canPublish()) {
           <p class="notice notice-info mt-6" role="status">
-            This workspace cannot publish right now. You can go on writing, and make a build once
+            This workspace cannot publish right now. You can go on writing, and save a version once
             publishing access returns.
           </p>
         }
         <div class="mt-6 grid items-start gap-6 lg:grid-cols-2">
           <section class="card" aria-labelledby="story-check-title" data-testid="story-check">
-            <h2 id="story-check-title" class="section-title">Before you make a build</h2>
+            <h2 id="story-check-title" class="section-title">Before you save a version</h2>
             @if (todo().length) {
               <ul class="mt-3 space-y-2 text-sm">
                 @for (problem of todo(); track $index) {
@@ -280,7 +280,7 @@ const SAVE_AFTER_MS = 500;
               <p class="mt-2 text-sm text-fg-2">
                 Nothing is missing.
                 @if (canBuild()) {
-                  Make a build, then read it in the private preview.
+                  Save a version, then read it in the private preview.
                 }
               </p>
             }
@@ -298,7 +298,7 @@ const SAVE_AFTER_MS = 500;
         @if (release(); as id) {
           @if (justBuilt()) {
             <div class="notice notice-success mt-6 flex-col items-start" role="status">
-              <p>The build is ready.</p>
+              <p>Your version is saved.</p>
               <div class="flex flex-wrap gap-2">
                 @if (instance.opens('story')) {
                   <a
@@ -325,7 +325,7 @@ const SAVE_AFTER_MS = 500;
             [message]="
               'The text of ' +
               places()[position()].name +
-              ' is gone for good, unless a build has it.'
+              ' is gone for good, unless a saved version has it.'
             "
             confirmLabel="Delete the scene"
             (confirmed)="deleteScene()"
@@ -359,7 +359,7 @@ export class StoryEditorPage implements OnInit, OnDestroy {
   protected readonly actionError = signal('');
   protected readonly opening = signal(false);
   protected readonly game = signal<StudioGame | null>(null);
-  /** The latest build isn't one the Story tools or this page made. */
+  /** The newest version isn't one the Story tools or this page made. */
   protected readonly foreign = signal(false);
   protected readonly newer = signal<string | null>(null);
 
@@ -446,7 +446,7 @@ export class StoryEditorPage implements OnInit, OnDestroy {
     }
   }
 
-  /** False when the build has no story that can be edited here. */
+  /** False when the version has no story that can be edited here. */
   private async openBuild(release: string): Promise<boolean> {
     const zip = await firstValueFrom(
       this.http.get(`${this.base}/releases/${encodeURIComponent(release)}/package`, {
@@ -481,7 +481,7 @@ export class StoryEditorPage implements OnInit, OnDestroy {
   protected async openNewer(): Promise<void> {
     await this.attempt(async () => {
       if (!(await this.openBuild(this.newer()!)))
-        throw new StoryError('That build has a reader of its own, so it can’t be opened here.');
+        throw new StoryError('That version has a reader of its own, so it can’t be opened here.');
       this.newer.set(null);
     });
   }
@@ -656,7 +656,7 @@ export class StoryEditorPage implements OnInit, OnDestroy {
     this.release.set(upload.releaseId);
     this.newer.set(null);
     this.justBuilt.set(true);
-    // Changes made while it was checked are in no build yet.
+    // Changes made while it was checked are in no version yet.
     this.changed.set(this.story() !== this.madeFrom);
     void this.save();
   }

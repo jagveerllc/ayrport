@@ -87,8 +87,8 @@ A game has one **audience**:
 
 Player launches also need a validated active release, a workspace with publishing rights
 and no moderator hiding it. An editor can publish directly. Changing the audience
-to Private takes a live game offline, and so does changing it to Unlisted or Public from
-one that fewer people have. Selecting a playable audience again does not republish it. The Team audience requires a Team workspace (400 `team-required`).
+of a live game applies at once and keeps it live. Private takes it offline, and
+selecting a playable audience again does not republish it. The Team audience requires a Team workspace (400 `team-required`).
 [Listing changes](contracts.md#live-details) apply at once. Uploading a new build
 doesn't switch out an existing active release. Requests for inaccessible games
 return 404.

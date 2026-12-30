@@ -48,7 +48,7 @@ public sealed class GameletStudioStore(AyrportDbContext db) : IGameletStudio
                 (!excerpt || r.ReleaseId == release);
             return new RevisionView(r.Id, r.Title, r.Objective, r.DurationSeconds, r.AchievementId, r.Sha256,
                 r.CreatedAt, excerpt ? "excerpt" : "project", available, !excerpt ? null : !available
-                    ? "Review the declaration on the active release." : Blocked(game, declaration));
+                    ? "Review the declaration in the current version." : Blocked(game, declaration));
         }).ToArray());
 
     private static string? Blocked(GameRecord game, ReleaseGameletRecord? declaration)

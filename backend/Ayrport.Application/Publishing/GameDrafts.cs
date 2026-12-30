@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Ayrport.Application.Access;
@@ -16,7 +18,7 @@ public sealed record GameDraft(Guid Id, string WorkspaceId, string Slug, string 
     GameAudience Audience, DateTimeOffset CreatedAt, bool IsPublished = false,
     bool HasValidatedRelease = false, string Kind = PublicationKinds.Game, StoryMetadata? Story = null,
     bool IsHidden = false, bool CanReturn = false,
-    [property: JsonConverter(typeof(LabelsJson))] IReadOnlyList<string>? Labels = null);
+    [property: JsonConverter(typeof(LabelsJson))] IReadOnlyList<string>? Labels = null, bool Paid = false, long Price = 0);
 
 /// <summary>
 /// What the studio says a title is. <see cref="Offline"/>: it <see cref="GameDraft.CanReturn"/>. <see cref="Hidden"/>: a
@@ -63,9 +65,11 @@ public interface IGameDraftStore
 
 /// <summary>
 /// <c>POST /api/workspaces/{workspaceId}/games</c>: a private, unpublished draft, after current owning-workspace
-/// checks (an editor of a workspace that may publish, within its <c>games</c> limit). Missing details are empty.
+/// checks (an editor of a workspace that may publish, within its <c>games</c> limit). Missing details are empty, and
+/// those of a story have the workspace's name as its author.
 /// </summary>
-public sealed record CreateGameCommand(string? Subject, string WorkspaceId, string Slug, string Title,
+/// <param name="Slug">A name of its own for scripts to find it by. Without one it has a free one like its title.</param>
+public sealed record CreateGameCommand(string? Subject, string WorkspaceId, string? Slug, string Title,
     string Description, string Kind = PublicationKinds.Game, StoryMetadata? Story = null,
     IReadOnlyList<string>? Labels = null) : IRequest<DraftCreationResult>;
 
@@ -74,12 +78,11 @@ public sealed partial class CreateGameCommandValidator : AbstractValidator<Creat
     public CreateGameCommandValidator()
     {
         ClassLevelCascadeMode = CascadeMode.Stop;
-        RuleFor(x => x).Must(x => PublicationKinds.Valid(x.Kind, x.Story))
-            .WithMessage("Select a game or provide complete story details.");
+        RuleFor(x => x).Must(x => PublicationKinds.Valid(x.Kind, x.Story) || x is { Kind: PublicationKinds.Story, Story: null })
+            .WithMessage("Choose what kind of title it is. Only a story has story details, and those have to be complete.");
         RuleFor(x => x.WorkspaceId).Must(id => !string.IsNullOrWhiteSpace(id) && id.Length <= 64)
             .WithMessage(Invalid);
-        RuleFor(x => x.Slug).Must(slug => !string.IsNullOrWhiteSpace(slug) && slug.Length <= 120 &&
-                SlugPattern().IsMatch(slug))
+        RuleFor(x => x.Slug).Must(slug => slug is null || slug.Length <= 120 && SlugPattern().IsMatch(slug))
             .WithMessage(Invalid);
         RuleFor(x => x.Title).Must(title => !string.IsNullOrWhiteSpace(title) && title.Trim().Length <= 200)
             .WithMessage(Invalid);
@@ -95,7 +98,8 @@ public sealed partial class CreateGameCommandValidator : AbstractValidator<Creat
 
 public sealed class CreateGameCommandHandler(
     IGameDraftStore drafts, IWorkspaceEntitlements entitlements, IWorkspaceMemberships memberships,
-    TimeProvider clock, CatalogOptions catalog, StoryOptions? stories = null) : IRequestHandler<CreateGameCommand, DraftCreationResult>
+    IMakers makers, IWorkspaceDirectory directory, TimeProvider clock, CatalogOptions catalog, StoryOptions? stories = null)
+    : IRequestHandler<CreateGameCommand, DraftCreationResult>
 {
     public async Task<DraftCreationResult> Handle(CreateGameCommand request, CancellationToken cancellationToken)
     {
@@ -116,11 +120,45 @@ public sealed class CreateGameCommandHandler(
                 _ => DraftCreationDecision.PublisherOffline
             });
 
-        var draft = new GameDraft(Guid.NewGuid(), request.WorkspaceId, request.Slug, request.Title.Trim(),
-            request.Description.Trim(), GameAudience.Private, clock.GetUtcNow(), Kind: request.Kind, Story: request.Story,
-            Labels: catalog.Labels.Accept(request.Kind, request.Labels ?? []));
-        var decision = await drafts.CreateWithinLimitAsync(draft, entitlement?.Limit("games"), cancellationToken);
-        return decision == DraftCreationDecision.Created ? new(decision, draft) : new(decision);
+        var story = request.Story ?? (request.Kind != PublicationKinds.Story ? null : new StoryMetadata
+        {
+            Author = await makers.BylineAsync(request.WorkspaceId, subject, cancellationToken) ??
+                (await directory.FindAsync(subject, request.WorkspaceId, cancellationToken))?.Name ?? "",
+            Language = "en", Minutes = 5
+        });
+        var labels = catalog.Labels.Accept(request.Kind, request.Labels ?? []);
+        foreach (var slug in request.Slug is { } given ? [given] : TitleSlug.Choices(request.Title, request.Kind))
+        {
+            var draft = new GameDraft(Guid.NewGuid(), request.WorkspaceId, slug, request.Title.Trim(),
+                request.Description.Trim(), GameAudience.Private, clock.GetUtcNow(), Kind: request.Kind, Story: story,
+                Labels: labels);
+            var decision = await drafts.CreateWithinLimitAsync(draft, entitlement?.Limit("games"), cancellationToken);
+            if (decision != DraftCreationDecision.SlugConflict)
+                return decision == DraftCreationDecision.Created ? new(decision, draft) : new(decision);
+        }
+        return new(DraftCreationDecision.SlugConflict);
+    }
+}
+
+/// <summary>The slug of a title that was made without one. All titles here share one set of slugs, so a common name may be taken.</summary>
+public static class TitleSlug
+{
+    public static IReadOnlyList<string> Choices(string title, string kind)
+    {
+        var slug = Of(title, kind);
+        return [slug, slug + "-2", slug + "-3", $"{slug}-{Guid.NewGuid().ToString("N")[..8]}"];
+    }
+
+    /// <summary>"Où est la mer ?" is ou-est-la-mer. A name without Latin letters or digits has the kind's.</summary>
+    public static string Of(string title, string kind)
+    {
+        var slug = new StringBuilder();
+        foreach (var c in title.Normalize(NormalizationForm.FormD).ToLowerInvariant())
+            if (char.IsAsciiLetterOrDigit(c)) slug.Append(c);
+            else if (c != '\'' && c != '’' && CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark &&
+                slug.Length > 0 && slug[^1] != '-') slug.Append('-');
+        var text = slug.ToString()[..Math.Min(slug.Length, 80)].Trim('-');
+        return text.Length > 0 ? text : kind == PublicationKinds.Image ? "graphic" : kind;
     }
 }
 

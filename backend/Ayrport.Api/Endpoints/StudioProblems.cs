@@ -29,7 +29,7 @@ internal static class StudioProblems
             "A moderator has hidden this title, so it can't change.", links: AccountPages.Decisions),
         StudioOutcome.Conflict => ApiProblems.Problem(409, "game-conflict",
             "This title changed in another session. Reload the page and try again."),
-        StudioOutcome.InvalidStory => ApiProblems.Invalid("A title keeps its kind, and a story needs its details. Other works have their content notes in their edition."),
+        StudioOutcome.InvalidStory => ApiProblems.Invalid("A title keeps its kind, and a story needs its details. Other works have their content notes in their version."),
         StudioOutcome.TeamRequired =>
             ApiProblems.Problem(400, "team-required", "Only a Team's titles can be shared with a team."),
         StudioOutcome.AudienceRequired =>
@@ -41,10 +41,10 @@ internal static class StudioProblems
             ApiProblems.Problem(409, "publication-conflict",
                 "Another title was published at the same moment. Try again."),
         StudioOutcome.ReleaseRequired =>
-            ApiProblems.Problem(409, "release-required", "Upload and activate a validated release first."),
-        StudioOutcome.ReleaseNotFound => ApiProblems.Problem(404, "release-not-found", "This release was removed."),
+            ApiProblems.Problem(409, "release-required", "Save or upload a version first."),
+        StudioOutcome.ReleaseNotFound => ApiProblems.Problem(404, "release-not-found", "This version was deleted."),
         StudioOutcome.ActiveRelease => ApiProblems.Problem(409, "active-release",
-            "Activate another release before removing this one."),
+            "This is the version in use. Choose another one before you delete it."),
         StudioOutcome.BoardLimit => ApiProblems.Problem(409, "board-limit",
             $"This game has reached its {GameScores.MaxBoards}-board limit."),
         StudioOutcome.UploadsUnavailable =>

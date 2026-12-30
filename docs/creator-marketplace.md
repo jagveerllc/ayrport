@@ -41,7 +41,7 @@ not its price, and they can't publish it.
 | Title | What visitors can open |
 | --- | --- |
 | Game | Any published gamelet. Each declared challenge needs its own standalone files. Games without gamelets can also be sold. |
-| Story | A published standalone excerpt, which every story with a price needs. Declare at least one in the release. Publish the title, then the excerpt: that sends the story for its review. |
+| Story | A published standalone excerpt, which every story with a price needs. Declare at least one in the version. Publish the title, then the excerpt: that sends the story for its review. |
 | Music | A separate audio clip, which every track with a price needs. Select its start and length when you upload the recording. It must be shorter than the recording. The complete recording, waveform and lyrics stay behind the purchase check. |
 | Graphics | The first graphic. Use at least two images and select the first as the cover. If downloads are allowed, people can also download the free cover. |
 | Poem | An optional excerpt shorter than the full text. Leave it empty to keep the whole poem for buyers. |
@@ -86,14 +86,14 @@ their samples can join Explore.
 
 People who bought a title get only versions that a review approved.
 
-1. Upload a new build or save a new version, and preview it. What is live stays live.
+1. Save or upload a new version, and preview it. What is live stays live.
 2. Choose **Send for review** beside it. Nobody else can buy the title during that review, and people who bought it keep the version they have.
 3. Once it is approved, choose **Publish the new version**. People who bought the title get it without paying again.
 
 A title that nobody could buy yet, because no version of it was ever approved, takes new versions like any other, and the review looks at
 the newest one. For a story, publish the excerpt of the new version again.
 
-If retention removed all builds, upload a new one and send it for review. Buyers keep their purchase all the time.
+If retention removed all versions, upload a new one and send it for review. Buyers keep their purchase all the time.
 
 ## Operator setup
 

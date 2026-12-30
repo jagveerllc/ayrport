@@ -1,8 +1,7 @@
 using System.ComponentModel;
-using System.Globalization;
-using System.Text;
 using Ayrport.Api.Auth;
 using Ayrport.Api.Endpoints;
+using Ayrport.Application.Access;
 using Ayrport.Application.Media;
 using Ayrport.Application.Publishing;
 using Ayrport.Application.Works;
@@ -194,7 +193,7 @@ public sealed partial class ConnectorTools
         : new WorkFile(WorkFileKinds.Picture, altText!.Trim(), MediaText.Caption(caption));
 
     private async Task<string> AuthorAsync(AgentGrant grant, CancellationToken ct) =>
-        Name((await makers.FindAsync([grant.WorkspaceId], grant.Subject, ct)).GetValueOrDefault(grant.WorkspaceId)?.Profile) ?? grant.Name;
+        await makers.BylineAsync(grant.WorkspaceId, grant.Subject, ct) ?? grant.Name;
 
     /// <summary>What a poem, graphic or track says in its newest version; null without one.</summary>
     private async Task<NativeEdition?> NewestEditionAsync(AgentGrant grant, Guid titleId, CancellationToken ct) =>
@@ -301,33 +300,15 @@ public sealed partial class ConnectorTools
                 : throw new McpException($"This title is a {KindName(existing.Kind)}. Save it with ayrport_save_{KindName(existing.Kind)}.");
         }
         if (string.IsNullOrWhiteSpace(title)) throw new McpException("Give the new title a name, or titleId to add a version to one.");
-        var slug = Slug(title, kind);
-        foreach (var name in new[] { slug, slug + "-2", slug + "-3", $"{slug}-{Guid.NewGuid().ToString("N")[..8]}" })
+        var made = await sender.Send(new CreateGameCommand(grant.Subject, grant.WorkspaceId, null, title, description ?? "", kind, story), ct);
+        if (made.Game is { } game) return await FindAsync(grant, game.Id, ct);
+        throw new McpException(made.Decision switch
         {
-            var made = await sender.Send(new CreateGameCommand(grant.Subject, grant.WorkspaceId, name, title, description ?? "", kind, story), ct);
-            if (made.Game is { } game) return await FindAsync(grant, game.Id, ct);
-            if (made.Decision != DraftCreationDecision.SlugConflict)
-                throw new McpException(made.Decision switch
-                {
-                    DraftCreationDecision.QuotaExceeded => "The workspace has as many titles as its plan allows.",
-                    DraftCreationDecision.PublisherOffline => StudioProblems.Detail(StudioOutcome.PublisherOffline),
-                    DraftCreationDecision.CreateConflict => "Another change came at the same moment. Look in ayrport_titles before you try again.",
-                    _ => "This workspace can't take new titles from you."
-                });
-        }
-        throw new McpException("Choose another name for the title.");
-    }
-
-    /// <summary>"Où est la mer ?" is ou-est-la-mer. A name without Latin letters or digits has the kind's.</summary>
-    internal static string Slug(string title, string kind)
-    {
-        var slug = new StringBuilder();
-        foreach (var c in title.Normalize(NormalizationForm.FormD).ToLowerInvariant())
-            if (char.IsAsciiLetterOrDigit(c)) slug.Append(c);
-            else if (c != '\'' && c != '’' && CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark &&
-                slug.Length > 0 && slug[^1] != '-') slug.Append('-');
-        var text = slug.ToString()[..Math.Min(slug.Length, 80)].Trim('-');
-        return text.Length > 0 ? text : KindName(kind);
+            DraftCreationDecision.QuotaExceeded => "The workspace has as many titles as its plan allows.",
+            DraftCreationDecision.PublisherOffline => StudioProblems.Detail(StudioOutcome.PublisherOffline),
+            DraftCreationDecision.CreateConflict => "Another change came at the same moment. Look in ayrport_titles before you try again.",
+            _ => "This workspace can't take new titles from you."
+        });
     }
 
     private async Task<object> SavedAsync(AgentGrant grant, StudioGameView title, Guid uploadId, CancellationToken ct,

@@ -25,7 +25,7 @@ public sealed class ActivateReleaseCommandValidator : AbstractValidator<Activate
 {
     public ActivateReleaseCommandValidator() =>
         RuleFor(x => x.ReleaseId).Must(id => id is { } value && value != Guid.Empty)
-            .WithMessage("Select a release.");
+            .WithMessage("Choose a version.");
 }
 
 public sealed class ActivateReleaseCommandHandler(
@@ -67,14 +67,14 @@ public sealed class ActivateReleaseCommandHandler(
         {
             if (sales is null || market is null) return StudioOutcome.NotFound;
             await sales.RequireOwnerAsync(game, request.Subject,
-                "Only an owner of the workspace can change the active release of a paid title.", cancellationToken);
+                "Only an owner of the workspace can publish another version of a paid title.", cancellationToken);
             if (await market.Bindings.SampleIssueAsync(game.Id, release.Id, game.Kind,
                 live: false, cancellationToken) is { } issue)
                 throw new RuleException(400, issue);
             if ((await sales.ReadAsync(game, request.Subject, cancellationToken)).Approved is { } approved &&
                 approved != release.Id.ToString())
                 throw new RuleException(409,
-                    "People may have bought this title, so a new release needs a review first. Send it for review, and make it active once it is approved.");
+                    "People may have bought this title, so a new version needs a review first. Send it for review, and publish it once it is approved.");
         }
         // One transaction, the release claimed first: a retention pass removing inactive releases either removed it
         // already (it is gone, as for any removed release) or waits and then passes it by, so the game never gets an

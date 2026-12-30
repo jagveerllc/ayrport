@@ -60,7 +60,7 @@ public sealed class TitleBindings(AyrportDbContext db, StoryOptions stories, IGa
         {
             var json = await db.GameReleases.AsNoTracking().Where(r => r.Id == release && r.GameId == id && r.IsValidated)
                 .Select(r => r.NativeJson).SingleOrDefaultAsync(ct);
-            return NativeEdition.Read(json) is { } edition ? edition.SaleIssue(kind) : "Choose a validated edition.";
+            return NativeEdition.Read(json) is { } edition ? edition.SaleIssue(kind) : "Save a version first.";
         }
         var story = kind == PublicationKinds.Story;
         var slugs = await db.Set<ReleaseGameletRecord>().AsNoTracking().Where(r => r.ReleaseId == release)
@@ -76,7 +76,7 @@ public sealed class TitleBindings(AyrportDbContext db, StoryOptions stories, IGa
                 return $"Include {index} and all the files for this free sample in its own folder.";
         }
         if (story && live && !await HasExcerptAsync(db, id, release, ct))
-            return "Publish a free excerpt of this release first.";
+            return "Publish a free excerpt of this version first.";
         return null;
     }
 

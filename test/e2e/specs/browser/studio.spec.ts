@@ -190,7 +190,6 @@ test('a long list of titles has pages, and is where it was after opening one', a
 
   // The way back leads to the page, and on it to the title that was open.
   await page.locator('#game-title').fill('');
-  await page.locator('#game-slug').fill('');
   await above.getByRole('link', { name: 'Page 2' }).click();
   await expect(count).toHaveText('21–40 of 55 titles');
   const opened = cards.nth(13);

@@ -20,7 +20,7 @@ import { StudioReleaseDetailsComponent, type GameRelease } from './studio-releas
 import { StudioSale } from './studio-sale';
 import { RegionDatePipe } from '@jagveerllc/platform/i18n';
 
-/** A title's builds: which one is active, trying, downloading and removing the others. */
+/** A title's versions: which one is live or goes live, and trying, downloading and deleting the others. */
 @Component({
   selector: 'app-studio-releases',
   imports: [
@@ -33,27 +33,29 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
   template: `
     <div class="card">
       <div class="flex items-center justify-between gap-3">
-        <h2 class="section-title">Releases</h2>
+        <h2 class="section-title">Versions</h2>
         <button
           type="button"
           class="text-sm font-medium text-accent-fg"
           (click)="refreshAll()"
           [disabled]="loading()"
         >
-          Refresh status
+          Refresh
         </button>
       </div>
       @if (missing() && !selectedId()) {
         <p class="notice notice-info mt-4" role="status">
-          The linked release isn't available for this {{ label() }}.
+          The version that this link names isn’t there any more.
         </p>
       }
       @if (loading()) {
-        <p class="mt-4 text-sm text-fg-2">Loading releases…</p>
+        <p class="mt-4 text-sm text-fg-2">Loading versions…</p>
       } @else if (error()) {
         <app-load-error class="mt-4" compact [message]="error()" (retry)="load()" />
       } @else if (releases().length === 0) {
-        <p class="mt-4 text-sm text-fg-2">Upload your first validated build to create a release.</p>
+        <p class="mt-4 text-sm text-fg-2">
+          Nothing here yet. Each version you save is kept here, with a private preview.
+        </p>
       } @else {
         <div class="mt-5 space-y-3">
           @for (release of releases(); track release.id) {
@@ -77,7 +79,9 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
                       <strong>{{ release.createdAt | regionDate }}</strong>
                     }
                     @if (game().activeReleaseId === release.id) {
-                      <span class="text-success-fg"> · Active</span>
+                      <span class="text-success-fg">
+                        · {{ game().isPublished ? 'Live' : 'Goes live when you publish' }}</span
+                      >
                     }
                   </span>
                 </span>
@@ -91,7 +95,8 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
               />
               @if (releaseRemoval(release.id); as removeAt) {
                 <p class="mt-2 text-xs text-warning-fg" data-testid="release-removal">
-                  Not in use: removed on {{ removeAt | regionDate }} unless you activate it.
+                  Not in use. It is removed on {{ removeAt | regionDate }} unless you
+                  {{ game().isPublished ? 'publish' : 'choose' }} it.
                 </p>
               }
               <div class="mt-3 flex flex-wrap gap-4">
@@ -102,11 +107,11 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
                   (click)="downloadRelease(release)"
                   [disabled]="downloadingId() !== null"
                 >
-                  {{ downloadingId() === release.id ? 'Preparing download…' : 'Download package' }}
+                  {{ downloadingId() === release.id ? 'Preparing download…' : 'Download' }}
                 </button>
                 @if (game().activeReleaseId !== release.id) {
                   @if (canPreview()) {
-                    <!-- Try a release privately before activating it; players keep the active one. -->
+                    <!-- Try a version privately. Players keep the live one. -->
                     <a
                       class="text-xs font-medium text-accent-fg"
                       data-testid="release-preview"
@@ -116,7 +121,7 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
                         release: release.id,
                         workspace: isStory() ? workspaceSlug() : null,
                       }"
-                      >Preview this release</a
+                      >Private preview</a
                     >
                     <span class="text-xs text-fg-2">{{
                       isStory()
@@ -130,7 +135,7 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
                     (click)="confirmDelete.set(release)"
                     [disabled]="deletingId() !== null || busy()"
                   >
-                    Remove release
+                    Delete version
                   </button>
                 }
               </div>
@@ -139,16 +144,16 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
         </div>
         @if (needsReview()) {
           <p class="mt-4 text-sm text-fg-2">
-            A new release is reviewed before people who bought this {{ label() }} get it. Nobody
+            A new version is reviewed before people who bought this {{ label() }} get it. Nobody
             else can buy it during that review.
           </p>
         }
         @if (game().isPublished && selectedId() && game().activeReleaseId !== selectedId()) {
           <p class="mt-4 text-sm text-fg-2">
-            Activating this release makes it live for new
-            {{ isStory() ? 'readers' : 'players' }} immediately.
+            {{ isStory() ? 'Readers' : 'Players' }} still get the live version. Once you publish
+            this one, everyone who opens the {{ label() }} gets it.
             @if (isStory()) {
-              Review and publish the excerpts again for this release.
+              Then review and publish its excerpts again.
             }
           </p>
         }
@@ -176,7 +181,9 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
             !canPublish()
           "
         >
-          {{ busy() ? 'Working…' : 'Activate selected release' }}
+          {{
+            busy() ? 'Working…' : game().isPublished ? 'Publish this version' : 'Use this version'
+          }}
         </button>
       }
       @if (actionError()) {
@@ -186,16 +193,16 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
 
     @if (confirmDelete(); as release) {
       <app-confirm-dialog
-        title="Remove this release?"
+        title="Delete this version?"
         [message]="
           (release.version
-            ? 'Release ' + release.version
-            : 'The release from ' + (release.createdAt | regionDate)) +
-          ' and its stored files will be removed. ' +
+            ? 'Version ' + release.version
+            : 'The version from ' + (release.createdAt | regionDate)) +
+          ' and its files will be deleted. ' +
           (isStory() ? 'Readers' : 'Players') +
           ' can’t get it back.'
         "
-        confirmLabel="Remove release"
+        confirmLabel="Delete version"
         [busy]="deletingId() === release.id"
         (confirmed)="deleteRelease(release)"
         (cancelled)="confirmDelete.set(null)"
@@ -222,16 +229,8 @@ export class StudioReleasesComponent implements OnInit, OnDestroy {
   private readonly editors = viewChildren(StudioReleaseDetailsComponent);
 
   protected readonly sale = inject(StudioSale);
-  /** Buyers get only releases that a review approved. */
-  protected readonly needsReview = computed(() => {
-    const [approved, selected] = [this.sale.offer()?.approved, this.selectedId()];
-    return (
-      !!this.game().paid &&
-      !!approved &&
-      !!selected &&
-      ![approved, this.game().activeReleaseId].includes(selected)
-    );
-  });
+  /** Buyers get only versions that a review approved. */
+  protected readonly needsReview = computed(() => this.awaitsReview(this.selectedId()));
   protected readonly inReview = computed(() => {
     const offer = this.sale.offer();
     return offer?.state === 'pending' && offer.version === this.selectedId();
@@ -290,13 +289,20 @@ export class StudioReleasesComponent implements OnInit, OnDestroy {
     this.releases.update((list) =>
       list.map((release) => (release.id === saved.id ? saved : release))
     );
-    this.toast.success('Release details saved.');
+    this.toast.success('Version details saved.');
     // Editing the notes also advances the game's state token.
     try {
       await this.refreshGame()();
     } catch {
-      this.error.set('Release details saved. Refresh the status before editing the listing.');
+      this.error.set('Version details saved. Refresh before you change anything else.');
     }
+  }
+
+  /** This version can't go live before a review approves it. */
+  awaitsReview(id: string | null): boolean {
+    const { paid, activeReleaseId } = this.game();
+    const approved = this.sale.offer()?.approved;
+    return !!paid && !!approved && !!id && ![approved, activeReleaseId].includes(id);
   }
 
   protected selectRelease(id: string): void {
@@ -373,7 +379,7 @@ export class StudioReleasesComponent implements OnInit, OnDestroy {
       link.remove();
       view.setTimeout(() => view.URL.revokeObjectURL(url), 1000);
     } catch {
-      this.toast.error('The package could not be downloaded. Please try again.');
+      this.toast.error('This version couldn’t be downloaded. Try again.');
     } finally {
       this.downloadingId.set(null);
     }
@@ -399,10 +405,8 @@ export class StudioReleasesComponent implements OnInit, OnDestroy {
       await this.load(releaseId);
       this.toast.success(
         game.isPublished
-          ? 'The selected release is now live.'
-          : this.isStory()
-            ? 'Release activated. Publish the story when you are ready for readers.'
-            : 'Release activated. Publish the game when you are ready for players.'
+          ? 'This version is live.'
+          : `This version goes live when you publish the ${this.label()}.`
       );
     } catch (error) {
       this.actionError.set(errorMessage(error));
@@ -431,7 +435,7 @@ export class StudioReleasesComponent implements OnInit, OnDestroy {
       if (this.selectedId() === release.id)
         this.selectedId.set(this.game().activeReleaseId ?? this.releases()[0]?.id ?? null);
       this.confirmDelete.set(null);
-      this.toast.success('Release removal queued. Stored usage will update after cleanup.');
+      this.toast.success('Version deleted. Your storage updates in a few minutes.');
     } catch (error) {
       this.confirmDelete.set(null);
       this.actionError.set(errorMessage(error));

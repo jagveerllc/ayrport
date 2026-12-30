@@ -27,6 +27,14 @@ public static class ProfileLinks
         audience == GameAudience.Public || profile.Handle is null
             ? profile
             : profile with { Handle = null, Name = profile.Name ?? "@" + profile.Handle };
+
+    /// <summary>What a byline says. Null without a name and a handle.</summary>
+    public static string? Byline(this ProfileSummary? profile) =>
+        profile?.Name ?? (profile?.Handle is { } handle ? "@" + handle : null);
+
+    /// <summary>The byline of a new title: the workspace's public name.</summary>
+    public static async Task<string?> BylineAsync(this IMakers makers, string workspaceId, string subject, CancellationToken ct) =>
+        (await makers.FindAsync([workspaceId], subject, ct)).GetValueOrDefault(workspaceId)?.Profile.Byline();
 }
 
 /// <summary>

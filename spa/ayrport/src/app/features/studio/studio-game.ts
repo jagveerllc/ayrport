@@ -105,6 +105,8 @@ export type StudioTitle = Pick<
   | 'isPublished'
   | 'isHidden'
   | 'hasValidatedRelease'
+  | 'paid'
+  | 'price'
 > & {
   /** It went offline when the workspace's right to publish ended, and can go straight back. */
   canReturn: boolean;

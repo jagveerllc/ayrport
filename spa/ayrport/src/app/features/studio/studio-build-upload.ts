@@ -44,11 +44,11 @@ const MAX_ARCHIVE_BYTES = 256 * 1024 * 1024;
   selector: 'app-studio-build-upload',
   template: `
     <div class="card" data-testid="build-upload">
-      <h2 class="section-title">{{ make() ? 'Make a build' : 'Browser build' }}</h2>
+      <h2 class="section-title">{{ make() ? 'Save a version' : 'Upload a version' }}</h2>
       @if (make()) {
         <p class="mt-2 text-sm text-fg-2">
-          The story, its pictures and its sounds are packed here, uploaded and checked. Nobody but
-          this workspace’s editors sees a build until you publish it.
+          This keeps the story in your workspace, with its pictures and sounds. Only editors see a
+          version until you publish it.
         </p>
       } @else {
         <p class="mt-2 text-sm text-fg-2">
@@ -64,7 +64,7 @@ const MAX_ARCHIVE_BYTES = 256 * 1024 * 1024;
         </p>
         <p class="mt-2 text-xs text-fg-3">
           Use a self-contained, single-threaded web build with uncompressed asset files. External
-          services are unavailable. Preview each release before publishing.
+          services are unavailable. Preview each version before you publish it.
           @if (guideUrl(); as guide) {
             <a
               class="font-medium text-accent-fg underline"
@@ -77,7 +77,7 @@ const MAX_ARCHIVE_BYTES = 256 * 1024 * 1024;
         </p>
       }
       @if (!available()) {
-        <p class="mt-5 text-sm text-fg-2">Build uploads are unavailable on this Ayrport.</p>
+        <p class="mt-5 text-sm text-fg-2">This Ayrport takes no uploads right now.</p>
       } @else {
         @if (!make()) {
           <label for="game-zip" class="mt-6 block text-sm font-medium text-fg"
@@ -95,7 +95,7 @@ const MAX_ARCHIVE_BYTES = 256 * 1024 * 1024;
           }
         }
         <label for="build-version" class="mt-4 block text-sm font-medium text-fg"
-          >Version <span class="font-normal text-fg-3">(optional)</span></label
+          >Version number <span class="font-normal text-fg-3">(optional)</span></label
         >
         <input
           id="build-version"
@@ -121,7 +121,7 @@ const MAX_ARCHIVE_BYTES = 256 * 1024 * 1024;
         @if (upload(); as current) {
           @if (current.status !== 'Failed') {
             <p class="mt-4 text-sm text-fg-2" role="status">
-              Package {{ current.status.toLowerCase() }}.
+              {{ current.status === 'Ready' ? 'Your version is ready.' : 'Checking your version…' }}
             </p>
           }
           @if ((current.status === 'Pending' || current.status === 'Processing') && !processing()) {
@@ -130,13 +130,13 @@ const MAX_ARCHIVE_BYTES = 256 * 1024 * 1024;
               class="mt-2 text-sm font-medium text-accent-fg"
               (click)="resume()"
             >
-              Check package status
+              Check again
             </button>
           }
         }
         @if (refused(); as failed) {
           <div class="notice notice-danger mt-5" role="alert" data-testid="upload-problem">
-            <p class="font-medium">The build wasn’t accepted.</p>
+            <p class="font-medium">This version wasn’t accepted.</p>
             <p class="mt-1 text-sm">{{ failed.detail }}</p>
             @if (failed.guide; as guide) {
               <a
@@ -162,10 +162,10 @@ const MAX_ARCHIVE_BYTES = 256 * 1024 * 1024;
             uploading()
               ? 'Uploading…'
               : processing()
-                ? 'Checking package…'
+                ? 'Checking…'
                 : make()
-                  ? 'Make a build'
-                  : 'Upload build'
+                  ? 'Save version'
+                  : 'Upload version'
           }}
         </button>
       }

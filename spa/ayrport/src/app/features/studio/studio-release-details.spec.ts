@@ -62,7 +62,7 @@ describe('StudioReleaseDetailsComponent', () => {
   it('saves a version and notes and announces the saved release', async () => {
     const { fixture, element, http, saved } = render(release({ version: '1.0' }));
     const edit = element.querySelector<HTMLButtonElement>('[data-testid="edit-release-details"]')!;
-    expect(edit.textContent?.trim()).toBe('Edit version and notes');
+    expect(edit.textContent?.trim()).toBe('Edit number and notes');
     edit.click();
     fixture.detectChanges();
     const version = element.querySelector<HTMLInputElement>('#release-version-rel-1')!;

@@ -3,6 +3,7 @@ using Ayrport.Application.Common;
 using Ayrport.Application.Publishing;
 using Ayrport.Domain.Access;
 using Ayrport.Tests.TestSupport;
+using Jagveer.Platform.Contracts.Problems;
 
 namespace Ayrport.Tests.Application;
 
@@ -45,7 +46,7 @@ public sealed class PublicationHandlersTests
     private static string Version(EditableGame game) => GameExpectation.From(game).Token(game.Id);
 
     private UpdateGameCommandHandler Update() =>
-        new(store, games, memberships, entitlements, directory, live, unitOfWork, clock, ExampleLabels.Catalog);
+        new(store, games, memberships, entitlements, directory, makers, live, unitOfWork, clock, ExampleLabels.Catalog);
     private SetPublicationCommandHandler Publication() =>
         new(store, games, memberships, entitlements, makers, unitOfWork, clock, ExampleLabels.Catalog);
     private ActivateReleaseCommandHandler Activation() =>
@@ -154,7 +155,7 @@ public sealed class PublicationHandlersTests
     }
 
     [Fact]
-    public async Task Switching_to_public_requires_explicit_publication()
+    public async Task A_live_title_stays_live_when_it_opens_to_everyone()
     {
         directory.With(Workspace, "Moonlit", "Team");
         var team = Game(GameAudience.Team, published: true);
@@ -164,23 +165,31 @@ public sealed class PublicationHandlersTests
 
         var result = await Update().Handle(new UpdateGameCommand("editor", Workspace, team.Id, "Renamed",
             "About a game.", GameAudience.Public, Version(team)), CancellationToken.None);
-        Assert.Equal((3, 3, false), (team.MetadataRevision, team.LiveMetadataRevision, team.IsPublished));
-        Assert.False(result.Value!.IsPublished);
+        Assert.Equal((3, 3, true), (team.MetadataRevision, team.LiveMetadataRevision, team.IsPublished));
+        Assert.Equal((GameAudience.Public, true), (result.Value!.Audience, result.Value.IsPublished));
+        Assert.Equal((clock.GetUtcNow(), clock.GetUtcNow()), (team.PublishedAt, team.FirstPublishedAt));
         Assert.Equal([team.Id, team.Id], live.WentLive);
     }
 
     [Theory]
-    [InlineData(GameAudience.People, GameAudience.Unlisted, false)]
-    [InlineData(GameAudience.Unlisted, GameAudience.Public, false)]
-    [InlineData(GameAudience.Public, GameAudience.Unlisted, true)]
-    [InlineData(GameAudience.Unlisted, GameAudience.People, true)]
-    public async Task Only_opening_a_game_to_more_people_needs_another_publication(
-        GameAudience from, GameAudience to, bool staysPublished)
+    [InlineData(GameAudience.People, GameAudience.Unlisted, true)]
+    [InlineData(GameAudience.Unlisted, GameAudience.Public, true)]
+    [InlineData(GameAudience.Public, GameAudience.Unlisted, false)]
+    [InlineData(GameAudience.Unlisted, GameAudience.People, false)]
+    public async Task Opening_a_live_title_to_more_people_needs_a_handle_and_closing_it_does_not(
+        GameAudience from, GameAudience to, bool needsHandle)
     {
         var game = Game(from, published: true);
-        var result = await Update().Handle(new UpdateGameCommand("editor", Workspace, game.Id, game.Title,
-            game.Description, to, Version(game)), CancellationToken.None);
-        Assert.Equal((to, staysPublished), (result.Value!.Audience, result.Value.IsPublished));
+        makers.Refusal = new RuleException(409, "Choose a handle.");
+        var change = new UpdateGameCommand("editor", Workspace, game.Id, game.Title, game.Description, to, Version(game));
+        if (needsHandle)
+        {
+            await Assert.ThrowsAsync<RuleException>(() => Update().Handle(change, CancellationToken.None));
+            Assert.Equal((from, true), (game.Audience, game.IsPublished));
+            makers.Refusal = null;
+        }
+        var result = await Update().Handle(change, CancellationToken.None);
+        Assert.Equal((to, true), (result.Value!.Audience, result.Value.IsPublished));
     }
 
     [Fact]

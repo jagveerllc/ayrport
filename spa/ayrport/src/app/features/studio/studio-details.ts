@@ -18,7 +18,7 @@ import { DISPLAY_MODES, INPUT_DEVICES, chosenOf } from '@/features/games/game-ca
 import { listingBody, listingEdits, listingForm } from './listing-form';
 import { StudioColorComponent } from './studio-color';
 import { StudioContentLabelComponent } from './studio-content-label';
-import { publishing, type StudioGame } from './studio-game';
+import { type StudioGame } from './studio-game';
 import { StudioLabelsComponent } from './studio-labels';
 import { StudioPriceComponent, accessText, priceIssue } from './studio-price';
 import { StudioSale } from './studio-sale';
@@ -427,7 +427,7 @@ export class StudioDetailsComponent implements OnChanges, OnDestroy {
     this.saving.set(true);
     this.error.set('');
     try {
-      let game = await firstValueFrom(
+      const game = await firstValueFrom(
         this.http.put<StudioGame>(
           this.base(),
           {
@@ -441,15 +441,6 @@ export class StudioDetailsComponent implements OnChanges, OnDestroy {
       if (this.destroyed) return null;
       this.accept(game);
       this.saved.emit(game);
-      // Opening a live title to more people takes it offline until it is published again.
-      if (base.isPublished && !game.isPublished) {
-        game = await firstValueFrom(
-          this.http.put<StudioGame>(`${this.base()}/publication`, publishing(game), inlineErrors())
-        );
-        if (this.destroyed) return null;
-        this.accept(game);
-        this.saved.emit(game);
-      }
       this.toast.success(this.isStory() ? 'Story details saved.' : 'Game details saved.');
       return game;
     } catch (error) {

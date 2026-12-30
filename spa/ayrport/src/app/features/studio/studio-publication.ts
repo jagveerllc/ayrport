@@ -27,6 +27,38 @@ interface Step {
       @if (game().isPublished) {
         <h2 class="section-title" id="publication-title">This {{ label() }} is live</h2>
         <p class="mt-1 text-sm text-fg-2" data-testid="live-for">{{ audience() }}</p>
+        @if (waiting(); as newer) {
+          <div class="notice notice-info mt-4 flex-col items-start" data-testid="newer-version">
+            <p>
+              <strong>{{
+                newer.version
+                  ? 'Version ' + newer.version
+                  : 'The version from ' + (newer.createdAt | regionDate: 'dateTime')
+              }}</strong>
+              is saved but not live. {{ isStory() ? 'Readers' : 'Players' }} still get the one you
+              published.
+            </p>
+            <div class="flex flex-wrap gap-2">
+              @if (!releases().awaitsReview(newer.id)) {
+                <button
+                  type="button"
+                  class="btn btn-primary min-h-11"
+                  [disabled]="!allowed() || releases().busy()"
+                  (click)="releases().activate(newer.id)"
+                >
+                  Publish this version
+                </button>
+              }
+              <button
+                type="button"
+                class="btn btn-secondary min-h-11"
+                (click)="show.emit('releases')"
+              >
+                See your versions
+              </button>
+            </div>
+          </div>
+        }
       } @else {
         <h2 class="section-title" id="publication-title">Publish this {{ label() }}</h2>
         <ol class="mt-4 grid gap-x-8 gap-y-4 sm:grid-cols-2" data-testid="publish-steps">
@@ -60,23 +92,23 @@ interface Step {
         </ol>
         <p class="mt-5 text-sm text-fg-2">
           @if (!game().activeReleaseId) {
-            Upload a build first.
+            {{ isStory() ? 'Write or upload' : 'Upload' }} it first.
           } @else if (issue()) {
             {{ issue() }}
           } @else if (releases().loading()) {
-            Checking builds…
+            Loading its versions…
           } @else if (target(); as release) {
             Ready to go live with
             {{
               release.version
-                ? 'build ' + release.version
-                : 'the build from ' + (release.createdAt | regionDate)
+                ? 'version ' + release.version
+                : 'the version from ' + (release.createdAt | regionDate)
             }}. {{ access() }}
             @if (detailsChanged()) {
               Your unsaved details are saved too.
             }
           } @else {
-            Select the active build, or activate the one you want to publish.
+            Choose the version you want to publish.
           }
         </p>
       }
@@ -207,8 +239,15 @@ export class StudioPublicationComponent {
   private readonly document = inject(DOCUMENT);
   private readonly toast = inject(ToastService);
 
-  /** The build that goes live: the active one, once it is the release selected. */
+  /** The version that goes live: the active one, once it is the one selected. */
   protected readonly target = computed(() => this.releases().publishTarget());
+  /** The newest version, while an earlier one is live. */
+  protected readonly waiting = computed(() => {
+    const [newest] = this.releases().releases();
+    return newest && this.game().isPublished && newest.id !== this.game().activeReleaseId
+      ? newest
+      : null;
+  });
   protected readonly isStory = computed(() => this.game().kind === 'story');
   protected readonly label = computed(() => (this.isStory() ? 'story' : 'game'));
   protected readonly audience = computed(() => {
@@ -222,7 +261,7 @@ export class StudioPublicationComponent {
     const people = this.isStory() ? 'readers' : 'players';
     return [
       {
-        label: 'Upload a build',
+        label: this.isStory() ? 'Write or upload it' : 'Upload your game',
         done: game.hasValidatedRelease,
         help: game.hasValidatedRelease
           ? `Try it in the private preview before ${people} do.`
@@ -234,7 +273,9 @@ export class StudioPublicationComponent {
       {
         label: 'Describe it',
         done: !!game.description.trim(),
-        help: `${people[0].toUpperCase() + people.slice(1)} read this before they start, and search looks through it.`,
+        help: this.isStory()
+          ? 'Readers see this before they start. Check the author, the language and the minutes too.'
+          : 'Players read this before they start, and search looks through it.',
         section: 'description',
       },
       {
@@ -333,7 +374,7 @@ export class StudioPublicationComponent {
       );
     } catch (error) {
       if (problemCode(error) === 'publication-conflict' && !game.isPublished) {
-        this.error.set('Check the refreshed listing and build before publishing again.');
+        this.error.set('It changed meanwhile. Check it before you publish again.');
         void this.releases().refreshAll();
       } else {
         this.error.set(errorMessage(error));

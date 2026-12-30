@@ -140,7 +140,7 @@ describe('StoryEditorPage', () => {
     click('Start with an empty scene');
     await settle('#scene-title');
     expect(find<HTMLInputElement>('#story-title').value).toBe('The door');
-    expect(button('Make a build').disabled).toBe(true);
+    expect(button('Save version').disabled).toBe(true);
 
     type('#scene-title', 'Outside');
     type('#scene-text', 'A bell.\n\nA light.');
@@ -162,7 +162,7 @@ describe('StoryEditorPage', () => {
     }
     expect(scenes()).toEqual(['1 Outside', '2 Inside', '3 The road']);
 
-    click('Make a build');
+    click('Save version');
     await answer(http, '/sdk/ayrport-stories.zip', buffer(tools));
     const upload = await vi.waitFor(() => http.expectOne(`${base}/uploads`));
     const files = unzipSync(new Uint8Array(await (upload.request.body as File).arrayBuffer()));
@@ -191,7 +191,9 @@ describe('StoryEditorPage', () => {
       '/w/mine/games/g-1?release=r-1#releases',
     ]);
     await saved();
-    expect(find('[data-testid=draft-state]').textContent).toContain('This is what the build has.');
+    expect(find('[data-testid=draft-state]').textContent).toContain(
+      'This is what your newest version has.'
+    );
   });
 
   it('opens the latest build, and afterwards the draft with its changes', async () => {
@@ -212,7 +214,7 @@ describe('StoryEditorPage', () => {
     const again = await render([{ id: 'r-3' }, { id: 'r-2' }]);
     await again.settle('#scene-title');
     expect(again.scenes()).toEqual(['1 The gate', '2 hall']);
-    expect(again.find('[data-testid=newer-build]')).not.toBeNull();
+    expect(again.find('[data-testid=newer-version]')).not.toBeNull();
     again.click('Open it instead');
     await answer(again.http, `${base}/releases/r-3/package`, build({ title: 'Theirs' }));
     await vi.waitFor(() => {
@@ -222,20 +224,20 @@ describe('StoryEditorPage', () => {
     await again.saved();
     await vi.waitFor(() => {
       again.fixture.detectChanges();
-      expect(again.find('[data-testid=newer-build]')).toBeNull();
+      expect(again.find('[data-testid=newer-version]')).toBeNull();
     });
   });
 
-  it('says that a hidden story takes no new build', async () => {
+  it('says that a hidden story takes no new version', async () => {
     const { settle, http, button, find } = await render([{ id: 'r-1' }], {
       ...game,
       isHidden: true,
     });
     await answer(http, `${base}/releases/r-1/package`, build({}));
     await settle('#scene-title');
-    expect(find('[data-testid=hidden-notice]').textContent).toContain('no new build');
-    expect(find('[data-testid=story-check]').textContent).not.toContain('Make a build');
-    expect(button('Make a build').disabled).toBe(true);
+    expect(find('[data-testid=hidden-notice]').textContent).toContain('no new version');
+    expect(find('[data-testid=story-check]').textContent).not.toContain('Save a version');
+    expect(button('Save version').disabled).toBe(true);
   });
 
   it('says why a build with a reader of its own can’t be opened', async () => {
@@ -246,7 +248,7 @@ describe('StoryEditorPage', () => {
       buffer(zipSync({ 'index.html': strToU8('<p>Mine</p>') }))
     );
     await settle('[data-testid=story-start]');
-    expect(page.textContent).toContain('The latest build has a reader of its own');
+    expect(page.textContent).toContain('The newest version has a reader of its own');
   });
 
   it('starts from an example', async () => {

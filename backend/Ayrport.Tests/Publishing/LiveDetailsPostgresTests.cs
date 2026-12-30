@@ -124,11 +124,18 @@ public sealed class LiveDetailsPostgresTests
         Assert.Equal("Team title", (await DetailsAsync(api, gameId, Viewer)).GetProperty("title").GetString());
         Assert.True((await api.GameAsync(gameId)).IsPublished);
 
-        // Moving from a team to a public audience takes an explicit publish.
+        // Opening it to everyone keeps it live too, and is its first time in the catalog.
         using (var again = await Edit("Public title", "Public"))
             Assert.Equal(HttpStatusCode.OK, again.StatusCode);
         var game = await api.GameAsync(gameId);
-        Assert.Equal((false, 3, 3), (game.IsPublished, game.MetadataRevision, game.LiveMetadataRevision));
+        Assert.Equal((true, 3, 3), (game.IsPublished, game.MetadataRevision, game.LiveMetadataRevision));
+        Assert.Equal("Public title", (await DetailsAsync(api, gameId, null)).GetProperty("title").GetString());
+        var first = game.FirstPublishedAt;
+        Assert.NotNull(first);
+
+        using (var unpublish = await api.SendAsync(HttpMethod.Put, $"{studio}/publication", Owner,
+                   JsonContent.Create(new { published = false })))
+            Assert.Equal(HttpStatusCode.OK, unpublish.StatusCode);
         using (var hidden = await api.GetAsync($"/api/games/{gameId}", null))
             Assert.Equal(HttpStatusCode.NotFound, hidden.StatusCode);
         using (var stale = await api.SendAsync(HttpMethod.Put, $"{studio}/publication", Owner,
@@ -144,16 +151,7 @@ public sealed class LiveDetailsPostgresTests
         using (var publish = await api.SendAsync(HttpMethod.Put, $"{studio}/publication", Owner,
                    JsonContent.Create(PublicationBody.For(game))))
             Assert.Equal(HttpStatusCode.OK, publish.StatusCode);
-        Assert.Equal("Public title", (await DetailsAsync(api, gameId, null)).GetProperty("title").GetString());
-        // First published when it was first listed publicly, which republishing doesn't move.
-        var first = (await api.GameAsync(gameId)).FirstPublishedAt;
-        Assert.NotNull(first);
-        using (var unpublish = await api.SendAsync(HttpMethod.Put, $"{studio}/publication", Owner,
-                   JsonContent.Create(new { published = false })))
-            Assert.Equal(HttpStatusCode.OK, unpublish.StatusCode);
-        using (var publish = await api.SendAsync(HttpMethod.Put, $"{studio}/publication", Owner,
-                   JsonContent.Create(PublicationBody.For(game))))
-            Assert.Equal(HttpStatusCode.OK, publish.StatusCode);
+        // Publishing it again doesn't move when it was first listed.
         Assert.Equal(first, (await api.GameAsync(gameId)).FirstPublishedAt);
     }
 

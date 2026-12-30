@@ -42,14 +42,14 @@ export const MAX_RELEASE_NOTES = 2000;
           >
             {{
               release().version || release().notes
-                ? 'Edit version and notes'
-                : 'Add version and notes'
+                ? 'Edit number and notes'
+                : 'Add a number and notes'
             }}
           </button>
         }
       } @else {
         <label [for]="'release-version-' + release().id" class="block text-xs font-medium text-fg"
-          >Version</label
+          >Version number</label
         >
         <input
           [id]="'release-version-' + release().id"
@@ -64,7 +64,7 @@ export const MAX_RELEASE_NOTES = 2000;
         <label
           [for]="'release-notes-' + release().id"
           class="mt-3 block text-xs font-medium text-fg"
-          >Release notes</label
+          >What’s new</label
         >
         <textarea
           [id]="'release-notes-' + release().id"
@@ -76,8 +76,8 @@ export const MAX_RELEASE_NOTES = 2000;
           (input)="notes.set($any($event.target).value)"
         ></textarea>
         <p class="mt-1 text-xs text-fg-3">
-          {{ story() ? 'Readers' : 'Players' }} see the active release’s version and notes as plain
-          text.
+          {{ story() ? 'Readers' : 'Players' }} see both on the {{ story() ? 'story' : 'game' }}’s
+          page while this version is live.
         </p>
         @if (error()) {
           <p class="mt-2 text-sm text-danger-fg" role="alert">{{ error() }}</p>

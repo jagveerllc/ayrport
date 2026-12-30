@@ -68,7 +68,7 @@ describe('StudioBuildUploadComponent', () => {
   }
 
   const uploadButton = (element: HTMLElement) =>
-    [...element.querySelectorAll('button')].find((b) => b.textContent?.includes('Upload build'))!;
+    [...element.querySelectorAll('button')].find((b) => b.textContent?.includes('Upload version'))!;
 
   it('says the manifest is optional and links the packaging guide', () => {
     const { element } = render();

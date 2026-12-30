@@ -246,10 +246,7 @@ const chosenFile = (event: Event): File | null => {
 
     @if (toolParts(); as parts) {
       <div class="notice notice-info mt-6 flex-col items-start" data-testid="tool-parts">
-        <p>
-          This scene also has {{ parts }}, made with the Story tools. A build keeps them as they
-          are.
-        </p>
+        <p>This scene also has {{ parts }}, made with the Story tools. They stay as they are.</p>
         <button type="button" class="btn btn-ghost min-h-11" (click)="removeToolParts()">
           Remove them
         </button>

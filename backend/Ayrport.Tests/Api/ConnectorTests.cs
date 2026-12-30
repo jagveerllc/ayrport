@@ -44,11 +44,11 @@ public sealed class ConnectorTests
     [InlineData("星の海", "image", "graphic")]
     [InlineData("…", "track", "track")]
     public void An_address_comes_from_the_title(string title, string kind, string slug) =>
-        Assert.Equal(slug, ConnectorTools.Slug(title, kind));
+        Assert.Equal(slug, TitleSlug.Of(title, kind));
 
     [Fact]
     public void An_address_stops_at_80_characters() =>
-        Assert.Equal(string.Join('-', Enumerable.Repeat("long", 16)), ConnectorTools.Slug(string.Join(' ', Enumerable.Repeat("long", 40)), "game"));
+        Assert.Equal(string.Join('-', Enumerable.Repeat("long", 16)), TitleSlug.Of(string.Join(' ', Enumerable.Repeat("long", 40)), "game"));
 
     [Fact]
     public async Task An_assistant_reaches_its_tools_and_nothing_else_of_the_api()
@@ -361,7 +361,12 @@ public sealed class ConnectorTests
             // The answer to a request that was made before it is stale, whatever it asks for.
             Assert.Contains("changed meanwhile", await RefusalAsync(mcp, "ayrport_publish", new { titleId, stateToken, releaseId = second }));
             await RefusalAsync(mcp, "ayrport_unpublish", new { titleId, stateToken });
-            await RefusalAsync(mcp, "ayrport_publish", new { titleId, stateToken = await Version(), audience = "Unlisted" });
+            // Who can open a live title changes in place, for fewer people and for more.
+            foreach (var audience in new[] { "Unlisted", "Public" })
+            {
+                var changed = await CallAsync(mcp, "ayrport_publish", new { titleId, stateToken = await Version(), audience });
+                Assert.Equal((audience, true), (changed.GetProperty("audience").GetString(), changed.GetProperty("isPublished").GetBoolean()));
+            }
             var play = await CallAsync(mcp, "ayrport_play", new { gameId = titleId });
             Assert.Equal($"{Origin}/games/{titleId}/play", play.GetProperty("items")[0].GetProperty("url").GetString());
             var found = await CallAsync(mcp, "ayrport_catalog", new { labels = new[] { "genre:arcade", "multiplayer:false" } });

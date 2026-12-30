@@ -16,6 +16,8 @@ describe('StudioDeleteGameComponent', () => {
     });
     const fixture = TestBed.createComponent(StudioDeleteGameComponent);
     fixture.componentRef.setInput('base', base);
+    fixture.componentRef.setInput('title', 'Mara’s Space Rocks');
+    fixture.componentRef.setInput('kind', 'game');
     fixture.componentRef.setInput('slug', 'space-rocks');
     let deleted = 0;
     fixture.componentInstance.deleted.subscribe(() => deleted++);
@@ -39,12 +41,12 @@ describe('StudioDeleteGameComponent', () => {
     };
   }
 
-  it('deletes only once the slug is typed, and announces it', async () => {
+  it('deletes only once the title is typed, and announces it', async () => {
     const { fixture, type, button, http, deleted } = render();
     expect(button().disabled).toBe(true);
-    type('space-rock');
+    type('space-rocks');
     expect(button().disabled).toBe(true);
-    type(' space-rocks ');
+    type(" mara's space  Rocks ");
     expect(button().disabled).toBe(false);
 
     button().click();
@@ -66,7 +68,7 @@ describe('StudioDeleteGameComponent', () => {
 
   it('explains a refusal and keeps the game', async () => {
     const { fixture, element, type, button, http, deleted } = render();
-    type('space-rocks');
+    type('Mara’s Space Rocks');
     button().click();
     http
       .expectOne(`${base}/delete`)

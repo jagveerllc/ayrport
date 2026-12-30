@@ -7,8 +7,8 @@
   <form class="flex min-h-0 flex-col" (ngSubmit)="submit()">
     <div class="dialog-body min-h-0 space-y-4 overscroll-contain">
       <p class="text-sm text-fg-2">
-        Choose a challenge declared in the active game build. To edit its details, update
-        <code>ayrport-game.json</code> and activate a new build.
+        Choose a challenge that the current version of your game declares. To edit its details,
+        change <code>ayrport-game.json</code> and publish a new version.
       </p>
       @if (entry(); as gamelet) {
         @if (slug()) {
@@ -17,7 +17,7 @@
             current publication unchanged.
           </p>
         } @else {
-          <label class="label" for="gamelet-entry">Gamelet in this release</label>
+          <label class="label" for="gamelet-entry">Gamelet in this version</label>
           <select
             id="gamelet-entry"
             name="entry"

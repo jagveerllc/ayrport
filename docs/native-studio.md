@@ -8,7 +8,7 @@ description: "Drafts, versions and exports for poems, graphics and tracks, in St
 You need an editor's role in a workspace that [may publish](workspaces.md#publishing-rights). If the kind you want is missing,
 your operator hasn't turned it on.
 
-1. In **Creator studio**, choose the kind under **New draft**, enter a title and a slug, and create the private draft.
+1. In **Creator studio**, choose the kind under **New draft**, enter a title, and create the private draft.
 2. Prepare it: a byline and a language, alternative text for each graphic, and playback for music. Keep the source files for
    your own records.
 3. Choose **Free**, or **Paid** with [a price](creator-marketplace.md) if titles can be sold here, and who can open it.

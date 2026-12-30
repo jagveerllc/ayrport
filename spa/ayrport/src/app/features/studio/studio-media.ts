@@ -78,7 +78,7 @@ export function processingErrorMessage(
       );
     case 'retained-quota-exceeded':
       return (
-        'This workspace’s storage allowance is used up. Remove an old release or image, ' +
+        'This workspace’s storage allowance is used up. Delete an old version or picture, ' +
         'then upload it again.'
       );
   }

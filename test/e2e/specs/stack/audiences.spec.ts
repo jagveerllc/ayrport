@@ -5,7 +5,7 @@
 import { expect, test } from '@playwright/test';
 import { emailOf, subjectOf, team } from '../../lib/accounts.ts';
 import { Api, type StudioGame } from '../../lib/api.ts';
-import { publishPublic, readyGame, shareWith } from '../../lib/games.ts';
+import { readyGame, shareWith } from '../../lib/games.ts';
 import { screenshot } from '../../lib/images.ts';
 import { spend } from '../../lib/pace.ts';
 import { expectUnplayable, gameFrame, play } from '../../lib/player.ts';
@@ -154,11 +154,9 @@ test('Unlisted: anyone with the link, signed in or not, and it is in no list', a
   game = await owner.game(teamId, game.id);
 });
 
-test('Public access for signed-in and anonymous players only after the creator publishes', async ({ browser }) => {
+test('Public access for everyone at once, and the game stays live', async ({ browser }) => {
   game = await owner.updateGame(teamId, game.id, { audience: 'Public' });
-  expect(game.isPublished, 'choosing Public takes the game offline until the creator publishes').toBe(false);
-  await expectAccess([]);
-  game = await publishPublic(owner, game);
+  expect(game.isPublished, 'opening a live game to more people keeps it live').toBe(true);
   await expectAccess(['owner', 'member', 'viewer', 'named', 'stranger', 'anonymous'], { publicMedia: true });
   expect((await actors.anonymous.catalog()).map((g) => g.id)).toContain(game.id);
   const guest = await visitor(browser);

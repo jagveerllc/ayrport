@@ -22,7 +22,14 @@ import type { Workspace } from '@/api/types';
 import { Instance } from '@/core/instance';
 import { Icon } from '@/shared/components/icon';
 import { typedSearch, typingPause } from '@/shared/utils/typed-search';
-import { type StudioTitle, isNative, studioKind, studioPath, studioStatus } from './studio-game';
+import {
+  type Audience,
+  type StudioTitle,
+  studioKind,
+  studioPath,
+  studioStatus,
+} from './studio-game';
+import { dollars } from './studio-sale';
 import { StudioPager } from './studio-pager';
 
 /** What the list can be narrowed to, by its name in the address and in the API. */
@@ -46,6 +53,15 @@ interface Listing {
 /** How many titles a page of the list has. */
 const PAGE = 20;
 
+/** Who can open a title, in a few words. */
+const ACCESS: Record<Audience, string> = {
+  Private: 'Only editors',
+  People: 'People you invite',
+  Team: 'Your team',
+  Unlisted: 'Anyone with the link',
+  Public: 'Everyone',
+};
+
 const same = (...values: string[]) => values.map((value) => ({ value, label: value }));
 
 const capitalized = (text: string) => text[0].toUpperCase() + text.slice(1);
@@ -66,7 +82,7 @@ const capitalized = (text: string) => text[0].toUpperCase() + text.slice(1);
             type="search"
             class="input"
             maxlength="100"
-            placeholder="Title or slug"
+            placeholder="Title"
             [value]="typed()"
             (input)="type(query.value)"
           />
@@ -132,10 +148,7 @@ const capitalized = (text: string) => text[0].toUpperCase() + text.slice(1);
               {{ title.description || 'No description yet.' }}
             </p>
             <p class="mt-3 text-sm text-fg-3">
-              {{ title.audience }} access ·
-              {{ title.hasValidatedRelease ? '' : 'No ' }}
-              {{ native(title.kind) ? 'edition' : 'build' }}
-              {{ title.hasValidatedRelease ? 'ready' : 'yet' }}
+              {{ factsOf(title) }}
             </p>
             <a
               class="btn btn-secondary mt-4"
@@ -190,9 +203,28 @@ export class StudioTitles {
   private readonly announcer = inject(Announcer);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   protected readonly name = studioKind;
-  protected readonly native = isNative;
   protected readonly path = studioPath;
   protected readonly statusOf = studioStatus;
+
+  /** The kind, and for whom it is and what it costs, or how far a draft is. */
+  protected factsOf({
+    kind,
+    isPublished,
+    audience,
+    hasValidatedRelease,
+    paid,
+    price,
+  }: StudioTitle) {
+    return [
+      capitalized(studioKind(kind)),
+      isPublished
+        ? ACCESS[audience]
+        : hasValidatedRelease
+          ? 'Ready to publish'
+          : 'Nothing to publish yet',
+      ...(paid && price ? [dollars(price)] : []),
+    ].join(' · ');
+  }
 
   /** A kind is a choice where there are several. */
   protected readonly filters: readonly Filter[] = [
@@ -215,7 +247,10 @@ export class StudioTitles {
       key: 'audience',
       name: 'Access',
       all: 'Any access',
-      options: same('Private', 'People', 'Team', 'Unlisted', 'Public'),
+      options: (Object.keys(ACCESS) as Audience[]).map((value) => ({
+        value,
+        label: ACCESS[value],
+      })),
     },
   ];
 

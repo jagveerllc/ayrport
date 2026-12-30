@@ -45,17 +45,18 @@ quota.
 ### Describe the story
 
 1. In **Creator studio**, choose **Story** under **New draft**. If that option is missing, the workspace can't publish or story
-   uploads are off. Choose the type and slug carefully, because you cannot change them later.
-2. Enter a title, synopsis, author or creative team, language and estimated minutes. Include credits and accessibility
-   features you tested. The story's page then has its [labels](labels.md) and its [content label](#content-label).
+   uploads are off. The kind can't change later.
+2. Give it a title and create the private draft. Its author is your workspace's name until you change it.
+3. Under **Details**, write the description, and check the author, the language and how many minutes it takes. Add credits, and
+   the accessibility features you tested. The story's page then has its [labels](labels.md) and its [content label](#content-label).
 
 ### Write it
 
-Create the private draft and select **Open the story editor**. Start with an empty scene or one of the examples. A scene
+Select **Open the story editor** on the draft's page. Start with an empty scene or one of the examples. A scene
 has text, a picture, a sound and what comes next: another scene, a choice of two to eight, or the end. The editor lists what is
-still missing. **Make a build** packs the story, uploads it and checks it like any other build.
+still missing. **Save version** keeps the story in your workspace, after the same checks as an uploaded ZIP.
 
-The draft stays in your browser, for your account. A build keeps it in the workspace: the editor opens the latest one on any
+Until then the draft is in this browser only, for your account. The editor opens the newest version on any
 computer, and also those the Story tools made. Pictures can be PNG, JPEG, WebP or SVG, and sounds MP3. Photos are drawn again at
 up to 2,400 pixels, which also removes where they were taken.
 
@@ -78,16 +79,16 @@ bridge.
 
 ### Upload and inspect
 
-1. Choose a ZIP you built yourself in **Browser build**. The story editor's builds are already there.
+1. Open **Versions**. What you saved in the story editor is already there. Choose a ZIP you built yourself under **Upload a version**.
 2. Put a portrait illustration first in the gallery for the cover. Add a landscape illustration and representative scene stills
    with alternative text. PNG, JPEG, WebP and [simple SVG drawings](media.md#svg-graphics) work.
-3. Check each release using **Open private preview** or **Preview this release**. Reading progress in previews is temporary.
+3. Check each version with **Open private preview** or its own **Private preview**. Reading progress in previews is temporary.
 
 ### Publish the story and its excerpts
 
-1. Activate the intended release. In **Explore excerpts**, check the declaration, duration, advisory and destination. Create a
+1. Under **Versions**, choose the one that goes live. In **Explore excerpts**, check the declaration, duration, advisory and destination. Create a
    draft, then use **Preview excerpt** and **Continue reading** to test the actual handoff. This opens the matching private
-   edition and leaves your regular bookmark alone.
+   version and leaves your regular bookmark alone.
 2. Choose who can open it and publish the story. Only excerpts of a public story can appear in Explore. If an
    excerpt has mature themes, give the story [that label](#content-label) too. An excerpt shares likes and discussion with its parent.
 3. Mark **Reviewed for publication** on each sample you checked. Use **Publish excerpt** and confirm its destination. To publish
@@ -96,7 +97,7 @@ bridge.
 
 Withdrawing an excerpt keeps its revisions. Retiring an unused slot permanently removes its revisions and reserves its slug.
 
-**Declared** counts entries in the current build. **Draft** counts current revisions awaiting publication and **Live** counts available published excerpts. **Blocked** explains constraints such as a private parent, a changed release or an advisory. A blocked draft still uses one of the 20 slots. Declare a new build with stable slugs and scene IDs when updating. Activating another release requires reviewing and publishing its excerpt revisions again.
+**Declared** counts entries in the current version. **Draft** counts current revisions awaiting publication and **Live** counts available published excerpts. **Blocked** explains constraints such as a private parent, a changed version or an advisory. A blocked draft still uses one of the 20 slots. Keep the slugs and scene IDs when you update. After publishing another version, review and publish its excerpts again.
 
 For scoped API publishing and operator controls, see [Story publications](story-publications.md).
 
@@ -104,9 +105,7 @@ For scoped API publishing and operator controls, see [Story publications](story-
 
 Open **Creator studio** and fill in **New game draft**. On a phone, tap **New draft** to jump to the form.
 
-- **Title**: the name players see, up to 200 characters.
-- **Game slug**: a short identifier such as `space-race`. Use lowercase letters and numbers, with single hyphens between words.
-- **Description**: what players will find, up to 2,000 characters.
+Its **Title**, the name players see, is enough: everything else comes later, on the game's own page.
 
 A new game is a private draft: nobody but your workspace's editors can see it. Its page opens with **Publish this
 game**, a list of what is left to do; each step opens the tab where you do it.
@@ -158,16 +157,15 @@ To keep players' progress, scores or multiplayer rooms, use the optional
 
 ## 3. Upload it
 
-On the game's page in the studio, open **Builds** and choose your ZIP under **Browser build**. You may give the build a **Version**, a label
-such as `1.4.0` or a build number of up to 40 characters, shown in the studio and on the active game page. Then
-select **Upload build**. The upload shows its progress, then Ayrport checks the package in an isolated processor.
+On the game's page in the studio, open **Versions** and choose your ZIP under **Upload a version**. You may give it a **Version number**
+such as `1.4.0`, up to 40 characters, shown in the studio and on the game's page. Then
+select **Upload version**. The upload shows its progress, then Ayrport checks the package in an isolated processor.
 This takes a few seconds for a small game and up to a minute or two for a large Godot export. You can leave the page:
-**Notifications** says when the build is ready, or why it was refused.
+**Notifications** says when the version is ready, or why it was refused.
 
-A package that passes becomes a **release**. While the game is unpublished, each validated upload becomes
-the active release automatically, replacing any previous one, provided no moderator hides the game and the
-uploader still has publishing rights. The game stays unpublished. A [published game](#ship-an-update) keeps
-its current release until you activate the update. If the check fails, see [If the upload fails](#if-the-upload-fails).
+A ZIP that passes becomes a **version** of the game. While the game is unpublished, the newest version is the one that will go
+live, provided no moderator hides the game and the uploader still has publishing rights. A [published game](#ship-an-update) keeps
+the version you published until you publish another one. If the check fails, see [If the upload fails](#if-the-upload-fails).
 
 ### Upload a ZIP in parts
 
@@ -186,16 +184,16 @@ All paths below are relative to `/api/workspaces/{workspaceId}/games/{gameId}`.
 3. HTTP 202 includes the upload record. Poll `GET uploads/{id}` until it is ready or failed.
    If the response was lost, repeat the identical completion request to retrieve the original
    upload. Retry a 409 `upload-in-progress` or a 503 `uploads-busy` after a short delay. If it
-   persists, check the game's releases before sending a new set of parts.
+   persists, check the game's versions before sending a new set of parts.
 
 A missing or expired part, wrong order or mismatched digest is refused.
 Successful completion removes the temporary parts. Cleanup workers remove abandoned parts
-independently of release retention. As with a single ZIP, the upload never publishes the game.
+independently of what happens to old versions. As with a single ZIP, the upload never publishes the game.
 
 ### Upload from a build pipeline
 
 Make a [personal API key](agents.md#api-keys) with Read and Write for the workspace that owns the game,
-and add Publish if the pipeline should switch live games to the new build. Store it as the CI secret
+and add Publish if the pipeline should switch live games to the new version. Store it as the CI secret
 `AYRPORT_API_KEY`, and set `AYRPORT_GAME` to the game ID at the end of its studio URL. Download the
 **Pipeline uploader** from Creator studio (`/sdk/ayrport-upload.mjs` on your Ayrport) and run it with
 Node.js 20 or later, replacing the app address and build details.
@@ -206,18 +204,18 @@ node ayrport-upload.mjs \
   --version 1.4.0 --notes-file release-notes.md dist/game.zip
 ```
 
-The script waits for validation. Preview the update before switching releases in the studio.
-Adding `--activate` switches new launches of a live game immediately. It does not publish an offline game.
+The script waits for validation. Preview the new version before you publish it in the studio.
+Adding `--activate` publishes the new version of a live game at once. It does not publish an offline game.
 The key acts as you: it stops working when you leave the workspace, when it expires or when you revoke it.
 
 ## 4. Try the private preview
 
-Select **Open private preview** to play the active release as players will, on its own origin. To test another
-build, choose **Preview this release** under that release. **Copy preview link**
-copies a link to that particular build for other workspace editors.
+Select **Open private preview** to play the game as players will, on its own origin. To test another
+version, choose **Private preview** under it. **Copy preview link**
+copies a link to that particular version for other workspace editors.
 
 Try the game in each browser you support. Previews have separate scores, achievements and rooms and don't count
-as plays. **Saves and preferences are shared** across previews and published releases for the same game and
+as plays. **Saves and preferences are shared** between previews and the published game, for the same
 signed-in player. Use a separate editor account or a dedicated test slot to avoid overwriting real progress.
 
 ## 5. Describe the game
@@ -289,18 +287,18 @@ page. You get a notification, and **Renew** beside their address makes the same 
 Ayrport deletes an address 30 days after its invitation or its access ended.
 Removing a player ends that direct grant. Workspace editors retain access through their role.
 
-On a live game a change of the price, or of who can open it, takes effect as soon as you save it, and Studio asks first. To make it private
-again, take it offline.
+On a live game a change of the price, or of who can open it, takes effect as soon as you save it, and Studio asks first. The game stays
+live. To make it private again, take it offline.
 
-Check the active release and its listing before publishing. Changes to a live game's
+Check the version and the details before publishing. Changes to a live game's
 [details](contracts.md#live-details) take effect as you save them, including descriptions, controls,
-images and achievements. Uploading another build does not delay those edits.
+images and achievements. They don't wait for a new version.
 
 ## 7. Publish
 
-**Publish this game** names the build it will go live with, what it costs and who can open it, or
-says what is missing. Select **Publish game**: it saves your unsaved details too. If another editor or upload changed the target, check the refreshed
-listing and preview the new build before publishing. The game goes live immediately and public games appear in the
+**Publish this game** names the version it will go live with, what it costs and who can open it, or
+says what is missing. Select **Publish game**: it saves your unsaved details too. If another editor or upload changed the game meanwhile, check it again
+and preview the new version before publishing. The game goes live immediately and public games appear in the
 catalog. The top of the game's page then has **View live game**, **Copy player link** and what you
 can set up next. Players still need access. A link to a public game shows its title, description and first picture
 wherever you post it, and search engines can find its page.
@@ -319,7 +317,7 @@ and requests for a new invitation that you haven't seen after ten minutes also c
 email the next one comes a day later, or an hour later when you looked since. Your account's email settings turn them off.
 
 The **Statistics** tab of the game's studio page has the last 7 or 30 days: plays, players and how many came back, how long they played, where
-they came from, what they played on, load times, how each build did, and where its scripts failed. It counts plays, and never
+they came from, what they played on, load times, how each version did, and where its scripts failed. It counts plays, and never
 says who played.
 
 **Game jams** are at `/jams`, and the one that is on is also at the top of **Games**. Make a new game for its theme, publish it for
@@ -334,27 +332,26 @@ publishing right, restore that right and publish again. Players keep their cloud
 
 ## Ship an update
 
-Upload a new ZIP the same way. A published game keeps playing its current release while you work: the new release waits
-under **Releases** until you activate it.
+Upload a new ZIP the same way. A published game keeps the version that is live. The top of its page in the studio says that a newer
+version is saved but not live.
 
-1. Try it: **Preview this release**, under the new release, plays it privately for your workspace's editors while
-   players keep the active release.
-2. Select the release and **Activate selected release** to switch new launches to it. Existing sessions keep
-   using their original release until the session expires or that release is removed. Keep the old release
+1. Try it: **Private preview**, under the new version in **Versions**, plays it for your workspace's editors only.
+2. Select **Publish this version**. Everyone who opens the game from then on gets it. Somebody who is playing keeps
+   the version they started until their session expires or you delete that version. Keep the old one
    available while those players finish.
 
-**Open private preview**, at the top of the page, plays the active release; **Preview this release** plays any other.
+To go back, choose an older version and publish it the same way.
 
-**Remove release** frees space by deleting an inactive release. Your operator may also set a retention period
-for inactive releases. Check the date in the studio. **Download package** rebuilds a ZIP from the accepted
+**Delete version** frees space. The version that is live can't be deleted. Your operator may also set how long
+unused versions are kept: check the date in the studio. **Download** makes a ZIP of the accepted
 game files, so the archive can differ from your upload.
 
-To update the SDK, replace the bundled script or Godot add-on, rebuild your game and upload a new release. A build without the
-script gets Ayrport's current one. Existing releases keep the code they shipped with.
+To update the SDK, replace the bundled script or Godot add-on, rebuild your game and upload a new version. A build without the
+script gets Ayrport's current one. Existing versions keep the code they came with.
 
-Each release can carry a version label and **release notes**: plain text of up to 2,000 characters on what changed. Set
-the version when you upload, and change either under **Releases** with **Edit version and notes**.
-Players see them under "What's new" on the game's page. Editing the active release updates this page immediately.
+Each version can have a number and a text on **what's new**, plain text of up to 2,000 characters. Set
+the number when you upload, and change either under **Versions** with **Edit number and notes**.
+Players see them under "What's new" on the game's page. A change to the live version shows there immediately.
 
 **Statistics** shows how many plays and players the game had each day.
 
@@ -369,15 +366,15 @@ Likes and comments belong to the full game and appear across all its gamelets.
 2. In the game package, declare each challenge in the `gamelets` array in `ayrport-game.json`.
    Each declaration supplies a permanent slug, title, objective and duration. An optional
    `achievementId` can award an existing game achievement on a signed-in player's first win.
-3. Upload, validate and activate the build. In **Creator studio**, open the game's **Gamelets** tab
+3. Upload the version and publish it, or keep the game a draft while you try. In **Creator studio**, open the game's **Gamelets** tab
    and check the declared entries.
 4. Select **New gamelet**, choose an unused entry and **Save draft**. For an existing slot,
-   select that gamelet and choose **New revision**. Studio reads the details from the build.
+   select that gamelet and choose **New revision**. Studio reads the details from the version.
 5. Choose **Preview** to play privately. Preview never awards progress or achievements.
    When the game has **Public** access, select **Publish revision** and confirm.
    **Open in Explore** opens the challenge.
 
-When changing a challenge, keep its slug and activate the updated game build. Preview it again
+When changing a challenge, keep its slug and publish the updated version of the game. Preview it again
 before publishing a new revision. Removing an entry or changing its details can take an
 incompatible revision offline.
 
@@ -386,10 +383,9 @@ removes its revisions and frees the slot. Its slug stays reserved.
 
 ## Delete a game
 
-An Owner or Admin can delete a game at the bottom of its **Details** in the studio: type the game's slug to confirm, then
-select **Delete game**. The game goes offline for everyone at once; its releases and images are removed,
-and its shares and invitations end. Players keep their cloud saves. The slug stays
-reserved, so old links never lead to another game, and a deleted game no longer counts against your workspace's
+An Owner or Admin can delete a game at the bottom of its **Details** in the studio: type its title to confirm, then
+select **Delete game**. The game goes offline for everyone at once; its versions and images are removed,
+and its shares and invitations end. Players keep their cloud saves. A deleted game no longer counts against your workspace's
 limit on games. A game that a moderator hides can't be deleted until they show it again. Deleting can't be undone.
 
 ## If the upload fails
@@ -402,10 +398,10 @@ Some uploads are refused before Ayrport checks them, and the studio says why at 
 | `zip-required`, `empty-upload` | Choose the ZIP file itself, not an empty one or another kind of archive |
 | `invalid-request` | The version is one line of at most 40 characters, without control characters |
 | `publishing-plan-required` | Your workspace can't publish right now ([publishing rights](workspaces.md#publishing-rights)) |
-| `title-hidden` | A moderator hides the game; it takes no new builds until they show it again |
+| `title-hidden` | A moderator hides the game; it takes no new versions until they show it again |
 | `uploads-unavailable` | Your Ayrport has no storage or package processing configured: tell its operator |
 
-Every other problem is found by the check. The studio then explains it under **Browser build**, with what to change
+Every other problem is found by the check. The studio then explains it under **Upload a version**, with what to change
 and a link to its section below; the [upload script](#upload-from-a-build-pipeline) prints the same
 explanation and the code. Fix the package and upload it again.
 

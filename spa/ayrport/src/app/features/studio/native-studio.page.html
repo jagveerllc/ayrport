@@ -613,7 +613,8 @@
             <app-studio-delete-game
               [base]="base"
               [slug]="item.slug"
-              [native]="true"
+              [title]="item.title"
+              [kind]="item.kind"
               [sold]="item.paid ?? false"
               (deleted)="leave()"
             />

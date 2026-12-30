@@ -144,11 +144,11 @@ export class StudioExcerptsComponent {
       const title = declaration?.title ?? slot?.revisions[0]?.title ?? slug;
       const retired = data.retiredSlugs?.includes(slug) === true;
       let reason = '';
-      if (retired) reason = 'This slug was retired. Use a new slug in your next build.';
+      if (retired) reason = 'This slug was retired. Use a new slug in your next version.';
       else if (!declaration)
-        reason = 'Missing from this release. Restore its declaration or retire the slot.';
+        reason = 'Missing from this version. Restore its declaration or retire the slot.';
       else if (slot && !current)
-        reason = 'This build needs a new draft. Review the destination and advisory.';
+        reason = 'This version needs a new draft. Review the destination and advisory.';
       else if (!slot && data.items.length >= data.limit)
         reason = 'All slots are in use. Retire an unused slot to create a draft.';
       else if (!this.mature() && declaration.suitability === 'mature')
@@ -206,7 +206,7 @@ export class StudioExcerptsComponent {
       if (request !== this.generation) return;
       if (data.releaseId !== this.release()) {
         this.error.set(
-          'The active release changed. Refresh release status before reviewing excerpts.'
+          'The story has another version now. Refresh before you review its excerpts.'
         );
         return;
       }
@@ -273,7 +273,7 @@ export class StudioExcerptsComponent {
         label: rows.length === 1 ? 'Publish excerpt' : 'Publish selected',
         message:
           names +
-          ' will appear in Explore. Confirm you reviewed each sample, advisory and destination for this build.',
+          ' will appear in Explore. Confirm you reviewed each sample, advisory and destination.',
       },
       delete: {
         title: 'Permanently retire this slot?',
@@ -294,7 +294,7 @@ export class StudioExcerptsComponent {
         label: 'Save draft',
         message:
           names +
-          ' will use the active build. Continue opens “' +
+          ' will use the current version. Continue opens “' +
           row.declaration?.routeId +
           '”. Preview before publishing.',
       },

@@ -78,17 +78,17 @@ phone, rotation, keyboard input and reduced motion.
 
 ## Publish
 
-1. Upload your game ZIP, preview the full game and activate the validated release. In
-   Studio, open Gamelets and choose a declaration from the active release.
+1. Upload your game ZIP and preview the full game. If the game is live, publish the new version. In
+   Studio, open Gamelets and choose one that this version declares.
 2. Stage and preview its revision. Test touch, keyboard, pause and replay. A preview
    never earns progress. The parent game can still be a draft.
 3. Set the parent audience to Public and publish it before enabling a reviewed revision.
    Each game can have 20 slots including drafts and disabled challenges.
 4. For updates, keep the same slug and revise the existing slot. Changing or removing
    a declaration immediately takes its incompatible revision offline. Stage the changed
-   declaration, preview it and enable the matching revision. A release with an identical
+   declaration, preview it and enable the matching revision. A version with an identical
    declaration can reuse the enabled revision. Disable it first if you want to keep it
-   offline across releases or rollbacks.
+   offline across versions.
 5. Retire a gamelet only when permanently removing it. Retirement frees its slot and
    deletes revisions. The slug stays reserved. Disabling keeps revisions and allows
    future publication. Both preserve the player's recorded progress.
