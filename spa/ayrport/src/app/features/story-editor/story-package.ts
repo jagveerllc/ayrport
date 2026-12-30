@@ -7,6 +7,11 @@ export interface StoryProject {
   files: ReadonlyMap<string, Blob>;
 }
 
+export interface ImportedStory extends StoryProject {
+  /** A Studio build would replace or omit code from the saved reader. */
+  changesReader: boolean;
+}
+
 /** The Story tools as the Studio offers them for download: the reader and the examples. */
 export const STORY_TOOLS = 'sdk/ayrport-stories.zip';
 
@@ -62,6 +67,44 @@ export function openStory(zip: Uint8Array, folder = ''): StoryProject | null {
 export const openExample = (tools: Uint8Array, example: string): StoryProject | null =>
   openStory(tools, `sdk/stories/templates/${example}/`);
 
+/** Inspect uploaded code as bytes only. Declared art and sound hooks round-trip as assets. */
+export async function importStory(
+  zip: Uint8Array,
+  tools: () => Promise<Uint8Array>
+): Promise<ImportedStory | null> {
+  const project = openStory(zip);
+  if (!project) return null;
+  const { story } = project;
+  const used = storyFiles(story);
+  const code = unzipSync(zip, {
+    filter: ({ name }) =>
+      /\.(?:html?|[cm]?js|css|wasm)$/i.test(name) && !(used.has(name) && ASSET.test(name)),
+  });
+  const paths = Object.keys(code);
+  if (!paths.length) return { ...project, changesReader: false };
+  // A different layout already tells us the reader won't round-trip.
+  if (!code['index.html'] || !code['reader/reader.js']) return { ...project, changesReader: true };
+  try {
+    const kit = unzipSync(await tools());
+    const expected = readerFiles(story, kit);
+    if (paths.some((path) => path.startsWith('excerpts/'))) {
+      for (const [slug, sample] of standaloneExcerpts(story)) {
+        for (const [path, content] of Object.entries(readerFiles(sample, kit)))
+          expected[`excerpts/${slug}/${path}`] = content;
+      }
+    }
+    const changesReader = paths.some((path) => {
+      const original = code[path];
+      const rebuilt = expected[path];
+      return original.length !== rebuilt?.length || original.some((byte, i) => byte !== rebuilt[i]);
+    });
+    return { ...project, changesReader };
+  } catch {
+    // A missing SDK or unsupported excerpt must never imply that a rebuild is lossless.
+    return { ...project, changesReader: true };
+  }
+}
+
 /**
  * The build of a story, ready to upload. It holds what `load()` in `sdk/stories/story.py` puts in one:
  * `test/fixtures/story-package.json` has a story and the files both must make of it.
@@ -108,9 +151,16 @@ function reader(
   assets: ReadonlyMap<string, Uint8Array>,
   kit: Record<string, Uint8Array>
 ) {
-  const build: Record<string, Uint8Array> = { 'story.json': encode(JSON.stringify(story)) };
+  const build = readerFiles(story, kit);
+  build['story.json'] = encode(JSON.stringify(story));
+  for (const path of storyFiles(story)) build[path] = assets.get(path)!;
+  return build;
+}
+
+/** The files Studio generates from trusted tools, shared by import checks and builds. */
+function readerFiles(story: Story, kit: Record<string, Uint8Array>) {
+  const build: Record<string, Uint8Array> = {};
   const used = storyFiles(story);
-  for (const path of used) build[path] = assets.get(path)!;
   const narrated = story.scenes.some((scene) => scene.audio) && !used.has('audio/audio.js');
   for (const [name, content] of Object.entries(kit)) {
     const path = name.replace(/^sdk\/(stories\/|javascript\/)?/, '');
@@ -126,7 +176,7 @@ function reader(
     page(
       story,
       new TextDecoder().decode(kit['sdk/stories/index.html']),
-      new Set(Object.keys(build))
+      new Set([...used, ...Object.keys(build)])
     )
   );
   return build;

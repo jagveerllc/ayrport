@@ -14,18 +14,30 @@ import type { ScenePlace } from './story-scene';
   selector: 'app-story-excerpts',
   template: `
     <section class="card" aria-labelledby="story-excerpts-title">
-      <h2 id="story-excerpts-title" class="section-title">Excerpts for Explore</h2>
+      <h2 id="story-excerpts-title" class="section-title">
+        {{ publishingEnabled() ? 'Excerpts for Explore' : 'Free excerpts' }}
+      </h2>
       <p class="mt-2 text-sm text-fg-2">
-        A sample of up to two minutes that people meet in Explore. It shows scenes that follow each
-        other without a choice. You publish each one yourself, on the story’s Excerpts tab.
+        Choose up to two minutes of scenes that follow each other without a choice.
+        @if (publishingEnabled()) {
+          Publish each sample in Explore from the story’s Excerpts tab.
+        }
       </p>
       @if (paid()) {
         <p class="mt-2 text-sm text-fg-2">
-          A paid story needs at least one free excerpt. Review each scene and its complete files.
-          Choices stop at the end of the sample. Keep at least one scene private. Publish the story
-          first, then an excerpt to start the sales review. Reopening the story or changing the
-          sample requires a fresh approval.
+          To save a paid version, add at least one free excerpt and approve its scenes and complete
+          files. Choices stop at the end of the sample. Keep at least one scene private. Reopening
+          the story or changing the sample requires a fresh approval.
+          @if (publishingEnabled()) {
+            Publish the story first, then an excerpt to start the sales review.
+          }
         </p>
+        @if (!publishingEnabled()) {
+          <p class="notice notice-info mt-3" role="status">
+            Excerpt publishing is turned off on this Ayrport. You can prepare and approve the
+            samples for your version here. Sales require a published excerpt.
+          </p>
+        }
       }
       @for (excerpt of excerpts(); track excerpt.slug; let i = $index) {
         <div class="mt-4 box p-3" role="group" [attr.aria-label]="'Excerpt ' + (i + 1)">
@@ -120,6 +132,7 @@ export class StoryExcerptsForm {
   readonly story = input.required<EditedStory>();
   readonly files = input.required<ReadonlyMap<string, Blob>>();
   readonly paid = input(false);
+  readonly publishingEnabled = input(true);
   readonly changed = output<EditedExcerpt[]>();
 
   protected readonly byId = computed(

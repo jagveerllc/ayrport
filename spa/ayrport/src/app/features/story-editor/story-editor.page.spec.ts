@@ -13,8 +13,9 @@ import { provideTestInstance } from '@/core/instance.testing';
 import { WorkspaceService } from '@/core/workspaces/workspace.service';
 import { provideTestWorkspaces, testWorkspace } from '@/core/workspaces/workspace.testing';
 import { StudioBuildUploadComponent, type GameUpload } from '@/features/studio/studio-build-upload';
-import { write, type EditedStory, type Story } from './story';
+import { edit, write, type EditedStory, type Story } from './story';
 import { sha256 } from './story-files';
+import { openStory } from './story-package';
 import { StoryEditorPage } from './story-editor.page';
 
 const base = '/api/workspaces/ws_1/games/g-1';
@@ -85,7 +86,8 @@ describe('StoryEditorPage', () => {
     releases: { id: string }[] = [],
     loaded: object = game,
     requested?: string,
-    canPublish = true
+    canPublish = true,
+    storyExcerpts = true
   ) {
     TestBed.configureTestingModule({
       imports: [StoryEditorPage],
@@ -93,7 +95,7 @@ describe('StoryEditorPage', () => {
         provideRouter([]),
         provideTestApi({ workspaces: () => TestBed.inject(WorkspaceService) }),
         { provide: UPLOAD_HTTP, useExisting: HttpClient },
-        provideTestInstance({ kinds: ['game', 'story'], storyExcerpts: true }),
+        provideTestInstance({ kinds: ['game', 'story'], storyExcerpts }),
         provideStubAuth(new StubAuthProvider().signIn()),
         provideTestWorkspaces([
           testWorkspace({ id: 'ws_1', slug: 'mine', role: 'Owner', canPublish }),
@@ -330,6 +332,119 @@ describe('StoryEditorPage', () => {
     expect(page.textContent).toContain('The newest version has a reader of its own');
   });
 
+  it('asks before opening a reduced copy and remembers its reader warning across draft reloads', async () => {
+    const custom = build({}, { 'custom.js': strToU8('throw new Error("untrusted reader")') });
+    const first = await render([{ id: 'custom' }]);
+    await answer(first.http, base + '/releases/custom/package', custom);
+    await first.settle('#story-copy-title');
+    expect(first.find('#scene-title')).toBeNull();
+    expect(first.page.textContent).toContain('The original version stays unchanged');
+    expect(first.find('a[href$="#upload"]')).not.toBeNull();
+    expect(first.find('a[href$="#releases"]')).not.toBeNull();
+    await first.saved();
+    expect(stored).toBeNull();
+    first.click('Open a copy');
+    await first.settle('#scene-title');
+    expect(first.page.textContent).toContain('editing a copy with the standard reader');
+    first.type('#story-title', 'Edited copy');
+    await first.saved();
+    expect(stored).toMatchObject({
+      releaseId: 'custom',
+      content: { story: { title: 'Edited copy' } },
+    });
+    first.fixture.destroy();
+    TestBed.resetTestingModule();
+
+    const next = await render([{ id: 'custom' }]);
+    await answer(next.http, base + '/releases/custom/package', custom);
+    await next.settle('#scene-title');
+    expect(next.page.textContent).toContain('editing a copy with the standard reader');
+    expect(next.find<HTMLInputElement>('#story-title').value).toBe('Edited copy');
+    next.click('Discard the draft');
+    next.click('Discard it');
+    await answer(next.http, base + '/releases/custom/package', custom);
+    await next.settle('#story-copy-title');
+    next.click('Keep the draft');
+    await next.settle('#scene-title');
+    expect(next.find<HTMLInputElement>('#story-title').value).toBe('Edited copy');
+    next.http.expectNone((request) => request.method !== 'GET');
+  });
+
+  it('keeps even a matching shared draft when a custom version is declined', async () => {
+    const story = edit(openStory(new Uint8Array(build({ scenes: writtenScenes })))!.story);
+    stored = { content: { story, files: {} }, releaseId: 'new', revision: 'keep' };
+    const releases = [{ id: 'new' }, { id: 'custom' }];
+    const { http, click, settle, page, saved } = await render(releases, game, 'custom');
+    await answer(
+      http,
+      base + '/releases/custom/package',
+      build({}, { 'index.html': strToU8('<p>Mine</p>') })
+    );
+    await settle('#story-copy-title');
+    expect(page.textContent).toContain('discard the workspace’s unfinished changes');
+    click('Keep the draft');
+    http.expectOne(base).flush(game);
+    http
+      .expectOne(base + '/draft')
+      .flush(stored, { headers: { 'X-Ayrport-Release-Revision': '1' } });
+    (await vi.waitFor(() => http.expectOne(base + '/releases'))).flush(releases);
+    await answer(http, base + '/releases/new/package', build(write(story)));
+    await settle('#scene-title');
+    await saved();
+    expect(stored?.revision).toBe('keep');
+  });
+
+  it.each([{ paid: true }, { standalonePreviews: true }])(
+    'lets a paid story approve standalone files while excerpt publishing is off (%o)',
+    async (sale) => {
+      const { http, settle, click, button, page, saved, fixture } = await render(
+        [{ id: 'base' }],
+        { ...game, ...sale },
+        undefined,
+        true,
+        false
+      );
+      const excerpt = {
+        slug: 'opening',
+        title: 'Opening',
+        scenes: ['door'],
+        durationSeconds: 5,
+        routeId: 'hall',
+      };
+      await answer(http, base + '/releases/base/package', build({ excerpts: [excerpt] }));
+      await settle('#scene-title');
+      expect(page.textContent).toContain('Excerpt publishing is turned off');
+      expect(page.textContent).toContain('Sales require a published excerpt');
+      expect(page.textContent).not.toContain('Excerpts tab');
+      expect(page.querySelector('a[href$="#upload"]')).not.toBeNull();
+      expect(button('Save version').disabled).toBe(true);
+      click('Approve free scenes and files');
+      expect(button('Save version').disabled).toBe(false);
+      await saved();
+      const card = fixture.debugElement.query(By.directive(StudioBuildUploadComponent))
+        .componentInstance as StudioBuildUploadComponent;
+      const making = card.make()!();
+      await answer(http, '/sdk/ayrport-stories.zip', buffer(tools));
+      const version = unzipSync(new Uint8Array(await (await making).arrayBuffer()));
+      expect(version['excerpts/opening/index.html']).toBeDefined();
+      expect(strFromU8(version['excerpts/opening/story.json'])).not.toContain('hall');
+    }
+  );
+
+  it('keeps the optional Explore form hidden for free stories when excerpts are off', async () => {
+    const { http, settle, find, button } = await render(
+      [{ id: 'base' }],
+      game,
+      undefined,
+      true,
+      false
+    );
+    await answer(http, base + '/releases/base/package', build({}));
+    await settle('#scene-title');
+    expect(find('app-story-excerpts')).toBeNull();
+    expect(button('Save version').disabled).toBe(false);
+  });
+
   it('starts from an example', async () => {
     const { settle, click, http, find, page, saved } = await render();
     await settle('[data-testid=story-start]');
@@ -469,6 +584,7 @@ describe('StoryEditorPage', () => {
     TestBed.resetTestingModule();
     const next = await render([{ id: 'new' }, { id: 'base' }]);
     await answer(next.http, base + '/releases/new/package', zip);
+    await answer(next.http, '/sdk/ayrport-stories.zip', buffer(tools));
     await vi.waitFor(() => {
       serve(next.http);
       next.fixture.detectChanges();
