@@ -1,5 +1,6 @@
 using Jagveer.Platform.Contracts.Problems;
 using Microsoft.AspNetCore.Http.Features;
+using Microsoft.Extensions.Primitives;
 
 namespace Ayrport.Api.Endpoints;
 
@@ -61,22 +62,26 @@ internal static class MediaUploadForm
             throw new RuleException(400, "The form needs exactly one file, in a part named 'file'.");
         if (file.Length > maxBytes)
             throw new TooLargeException();
-        var origins = new HashSet<Guid>();
-        if (form.TryGetValue("assetVersionIds", out var field))
-        {
-            if (field.Count != 1 || field[0] is not { Length: > 0 and <= MaxOriginLength } csv)
-                throw new RuleException(400, "Send at most 256 asset version IDs in one field.");
-            foreach (var part in csv.Split(','))
-            {
-                if (!Guid.TryParseExact(part, "D", out var id) || id == Guid.Empty)
-                    throw new RuleException(400, "Send asset version IDs separated by commas.");
-                origins.Add(id);
-            }
-        }
+        var origins = form.TryGetValue("assetVersionIds", out var field) ? ReadOrigins(field) : [];
         var content = new byte[file.Length];
         await using (var stream = file.OpenReadStream())
             await stream.ReadExactlyAsync(content, ct);
-        return new Upload(Field(form, "kind"), Field(form, "altText"), Field(form, "caption"), content, [.. origins]);
+        return new Upload(Field(form, "kind"), Field(form, "altText"), Field(form, "caption"), content, origins);
+    }
+
+    // Artwork uses a multipart field. Raw recording uploads use the same CSV format in a header.
+    public static Guid[] ReadOrigins(StringValues field)
+    {
+        if (field.Count != 1 || field[0] is not { Length: > 0 and <= MaxOriginLength } csv)
+            throw new RuleException(400, "Send at most 256 asset version IDs in one field.");
+        var origins = new HashSet<Guid>();
+        foreach (var part in csv.Split(','))
+        {
+            if (!Guid.TryParseExact(part, "D", out var id) || id == Guid.Empty)
+                throw new RuleException(400, "Send asset version IDs separated by commas.");
+            origins.Add(id);
+        }
+        return [.. origins];
     }
 
     private static string? Field(IFormCollection form, string name) =>

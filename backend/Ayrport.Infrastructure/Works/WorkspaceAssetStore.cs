@@ -23,34 +23,57 @@ public sealed class WorkspaceAssetStore(AyrportDbContext db) : IWorkspaceAssetSt
         return versions.Select(v => View(v, [.. uses[v.Id]], [.. titles[v.Id]])).ToArray();
     }
 
-    private IQueryable<MediaAssetOrigin> RetainedOrigins(string workspaceId) =>
-        from origin in db.Set<MediaAssetOrigin>()
-        join media in db.GameMedia on origin.MediaId equals media.Id
-        join game in db.Games on media.GameId equals game.Id
-        where game.WorkspaceId == workspaceId && game.RetiredAt == null &&
-            media.Status != GameMediaStatus.Failed && (media.DeletedAt == null || media.IsLive)
-        select origin;
+    private sealed class Placement
+    {
+        public Guid VersionId { get; init; }
+        public Guid MediaId { get; init; }
+        public Guid GameId { get; init; }
+        public bool Audio { get; init; }
+        public bool IsLive { get; init; }
+        public required string Title { get; init; }
+        public bool IsPublished { get; init; }
+        public Guid? ActiveReleaseId { get; init; }
+    }
+
+    // Both deletion and the private usage list follow the same retained copies. Uploads pin their
+    // sources immediately. Failed uploads and masters marked for cleanup cannot become an edition.
+    private IQueryable<Placement> RetainedOrigins(string workspaceId)
+    {
+        var artwork = from origin in db.Set<MediaAssetOrigin>()
+                      join media in db.GameMedia on origin.MediaId equals media.Id
+                      where media.GameId != null && media.Status != GameMediaStatus.Failed &&
+                          (media.DeletedAt == null || media.IsLive)
+                      select new { origin.VersionId, origin.MediaId, GameId = media.GameId.Value, Audio = false, media.IsLive };
+        var recordings = from origin in db.Set<AudioAssetOrigin>()
+                         join audio in db.AudioAssets on origin.AudioId equals audio.Id
+                         where audio.Status != "Failed" && audio.Status != "Deleting"
+                         select new { origin.VersionId, MediaId = audio.Id, audio.GameId, Audio = true, IsLive = false };
+        return from copy in artwork.Concat(recordings)
+               join game in db.Games on copy.GameId equals game.Id
+               where game.WorkspaceId == workspaceId && game.RetiredAt == null
+               select new Placement
+               {
+                   VersionId = copy.VersionId, MediaId = copy.MediaId, GameId = copy.GameId,
+                   Audio = copy.Audio, IsLive = copy.IsLive, Title = game.Title,
+                   IsPublished = game.IsPublished, ActiveReleaseId = game.ActiveReleaseId
+               };
+    }
 
     private async Task<ILookup<Guid, AssetTitleUse>> TitleUsesAsync(string workspaceId, CancellationToken ct)
     {
-        var origins = await RetainedOrigins(workspaceId).AsNoTracking().ToListAsync(ct);
-        var ids = origins.Select(o => o.MediaId).Distinct().ToArray();
-        var copies = await (from media in db.GameMedia
-                            join game in db.Games on media.GameId equals game.Id
-                            where game.WorkspaceId == workspaceId && ids.Contains(media.Id)
-                            select new
-                            {
-                                MediaId = media.Id, GameId = game.Id, game.Title, game.IsPublished,
-                                game.ActiveReleaseId, media.IsLive,
-                                Releases = db.GameReleases.Where(r => r.GameId == game.Id && r.IsValidated &&
-                                    r.NativeJson != null && r.NativeJson.Contains(media.Id.ToString()))
-                                    .OrderByDescending(r => r.CreatedAt).Select(r => r.Id).ToArray()
-                            }).ToListAsync(ct);
-        var drafts = await MediaAssetOrigin.DraftsAsync(db, copies.Select(c => c.GameId).Distinct().ToArray(), ct);
-        return origins.Join(copies, o => o.MediaId, c => c.MediaId, (o, c) => (o.VersionId, Use: new AssetTitleUse(
-            c.GameId, c.Title, c.MediaId, drafts.Contains((c.GameId, c.MediaId)), c.Releases,
-            c.IsPublished && (c.IsLive || c.ActiveReleaseId is { } id && c.Releases.Contains(id)))))
-            .ToLookup(entry => entry.VersionId, entry => entry.Use);
+        var origins = await RetainedOrigins(workspaceId).ToListAsync(ct);
+        var games = origins.Select(o => o.GameId).Distinct().ToArray();
+        var links = await (from source in RetainedOrigins(workspaceId).Select(o => new { o.GameId, o.MediaId }).Distinct()
+                           join release in db.GameReleases on source.GameId equals release.GameId
+                           where release.IsValidated && release.NativeJson != null &&
+                               release.NativeJson.Contains(source.MediaId.ToString())
+                           orderby release.CreatedAt descending
+                           select new { source.MediaId, release.Id }).ToListAsync(ct);
+        var releases = links.ToLookup(r => r.MediaId, r => r.Id);
+        var drafts = await MediaAssetOrigin.DraftsAsync(db, games, ct);
+        return origins.ToLookup(o => o.VersionId, o => new AssetTitleUse(
+            o.GameId, o.Title, o.MediaId, drafts.Contains((o.GameId, o.MediaId, o.Audio)), [.. releases[o.MediaId]],
+            o.IsPublished && (o.IsLive || o.ActiveReleaseId is { } id && releases[o.MediaId].Contains(id))));
     }
 
     private static AssetVersion View(WorkspaceAsset asset, Guid[] uses, AssetTitleUse[] titles) =>

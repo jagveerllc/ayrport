@@ -52,11 +52,10 @@ public sealed class GameMediaRepository(AyrportDbContext db) : IGameMediaReposit
         {
             // Same lock order as a source deletion or workspace erasure. A title-local copy cannot
             // acquire a pin on another workspace, a pending upload, or an already deleted version.
-            if (media.WorkspaceId == null || sources.Length > 256) return (MediaAddOutcome.NotFound, null);
+            if (media.WorkspaceId == null) return (MediaAddOutcome.NotFound, null);
             await WorkspaceQuotaLock.AcquireAsync(db, media.WorkspaceId, ct);
-            if (await db.WorkspaceAssets.CountAsync(a => a.WorkspaceId == media.WorkspaceId &&
-                    a.ExpiresAt == null && a.Blob.Stored && (a.Kind == "image" || a.Kind == "graphics") &&
-                    sources.Contains(a.Id), ct) != sources.Length) return (MediaAddOutcome.NotFound, null);
+            if (!await WorkspaceAsset.SourcesAvailableAsync(db, media.WorkspaceId, sources, "image", "graphics", ct))
+                return (MediaAddOutcome.NotFound, null);
         }
         // Serializes uploads to one game, so concurrent requests can't both take the last gallery place.
         var key = "ayrport:game-media:" + media.GameId.ToString("N");
@@ -213,7 +212,7 @@ public sealed class GameMediaRepository(AyrportDbContext db) : IGameMediaReposit
             // References live in immutable editions. Removing an asset may not break a rollback.
             var referenced = await db.GameReleases.AsNoTracking().AnyAsync(r => r.GameId == gameId &&
                 r.IsValidated && r.NativeJson != null && r.NativeJson.Contains(mediaId.ToString()), ct);
-            if (referenced || (await MediaAssetOrigin.DraftsAsync(db, [gameId], ct)).Contains((gameId, mediaId)))
+            if (referenced || (await MediaAssetOrigin.DraftsAsync(db, [gameId], ct)).Contains((gameId, mediaId, false)))
                 return MediaChangeOutcome.Conflict;
         }
         // The media id can no longer be selected. Unlink only this copy, leaving sibling placements alone.

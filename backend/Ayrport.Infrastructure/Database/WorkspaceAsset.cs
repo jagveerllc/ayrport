@@ -19,26 +19,28 @@ public sealed class MediaAssetOrigin
     public Guid MediaId { get; set; }
     public Guid VersionId { get; set; }
 
-    private sealed record DraftSelection(Guid GameId, string? Ids);
+    private sealed record DraftSelection(Guid GameId, string? Ids, string? Audio);
 
     // Only the selected media ids count. A caption or unrelated field can also contain an id as plain text.
-    internal static async Task<HashSet<(Guid Game, Guid Media)>> DraftsAsync(AyrportDbContext db, Guid[] games,
+    internal static async Task<HashSet<(Guid Game, Guid Media, bool Audio)>> DraftsAsync(AyrportDbContext db, Guid[] games,
         CancellationToken ct)
     {
-        HashSet<(Guid, Guid)> selected = [];
+        HashSet<(Guid, Guid, bool)> selected = [];
         if (games.Length == 0) return selected;
         var drafts = await db.Database.SqlQuery<DraftSelection>($"""
-            SELECT "GameId", ("Content"::json -> 'edition' -> 'mediaIds')::text AS "Ids"
+            SELECT "GameId", ("Content"::json -> 'edition' -> 'mediaIds')::text AS "Ids",
+                "Content"::json -> 'edition' ->> 'audioId' AS "Audio"
             FROM "WorkDrafts" WHERE "GameId" = ANY({games})
             """).ToListAsync(ct);
         foreach (var draft in drafts)
         {
+            if (Guid.TryParseExact(draft.Audio, "D", out var master)) selected.Add((draft.GameId, master, true));
             if (draft.Ids == null) continue;
             using var document = JsonDocument.Parse(draft.Ids);
             if (document.RootElement.ValueKind != JsonValueKind.Array) continue;
             foreach (var item in document.RootElement.EnumerateArray())
                 if (item.ValueKind == JsonValueKind.String && item.TryGetGuid(out var id))
-                    selected.Add((draft.GameId, id));
+                    selected.Add((draft.GameId, id, false));
         }
         return selected;
     }
@@ -68,6 +70,13 @@ public sealed class WorkspaceAsset
     public DateTimeOffset? ExpiresAt { get; set; }
     public Guid BlobId { get; set; }
     public WorkspaceBlob Blob { get; set; } = null!;
+
+    // Check exact immutable versions under the same quota lock used to delete a library history.
+    internal static async Task<bool> SourcesAvailableAsync(AyrportDbContext db, string workspace, Guid[] sources,
+        string originalKind, string projectKind, CancellationToken ct) =>
+        sources.Length == 0 || sources.Length <= 256 &&
+            await db.WorkspaceAssets.CountAsync(a => a.WorkspaceId == workspace && a.ExpiresAt == null && a.Blob.Stored &&
+                (a.Kind == originalKind || a.Kind == projectKind) && sources.Contains(a.Id), ct) == sources.Length;
 
     internal static void Configure(ModelBuilder model)
     {

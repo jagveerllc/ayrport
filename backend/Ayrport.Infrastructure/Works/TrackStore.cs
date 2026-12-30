@@ -19,15 +19,21 @@ public sealed class TrackStore(AyrportDbContext db) : ITrackStore
     public Task<bool> IsBusyAsync(Guid gameId, CancellationToken ct = default) =>
         db.AudioAssets.AnyAsync(a => a.GameId == gameId && a.CompletedAt == null, ct);
 
-    public Task AddAsync(NewTrack track, CancellationToken ct = default)
+    public async Task<bool> TryAddAsync(NewTrack track, CancellationToken ct = default)
     {
+        Guid[] sources = [.. (track.AssetVersionIds ?? []).Distinct()];
+        if (!await WorkspaceAsset.SourcesAvailableAsync(db, track.WorkspaceId, sources, "audio", "sound", ct))
+            return false;
         db.AudioAssets.Add(new AudioAsset
         {
             Id = track.Id, GameId = track.GameId, Format = track.Format, Status = "Uploading",
             ClipAudioId = track.ClipId, ClipStartSeconds = track.ClipStartSeconds,
             ClipDurationSeconds = track.ClipDurationSeconds, CreatedAt = track.CreatedAt
         });
-        return db.SaveChangesAsync(ct);
+        foreach (var source in sources)
+            db.Set<AudioAssetOrigin>().Add(new AudioAssetOrigin { AudioId = track.Id, VersionId = source });
+        await db.SaveChangesAsync(ct);
+        return true;
     }
 
     public async Task<bool> SubmitAsync(Guid trackId, bool draftOnly, CancellationToken ct = default) =>

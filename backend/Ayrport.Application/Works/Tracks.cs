@@ -9,7 +9,7 @@ using MediatR;
 namespace Ayrport.Application.Works;
 
 public sealed record NewTrack(Guid Id, Guid GameId, string Format, Guid? ClipId, int? ClipStartSeconds,
-    int? ClipDurationSeconds, DateTimeOffset CreatedAt);
+    int? ClipDurationSeconds, DateTimeOffset CreatedAt, string WorkspaceId, Guid[]? AssetVersionIds);
 
 /// <summary>A recording as its editors follow it: <c>Uploading</c>, <c>Pending</c>, <c>Processing</c>, <c>Ready</c> or
 /// <c>Failed</c>, with a <see cref="TrackErrors"/> code.</summary>
@@ -41,7 +41,8 @@ public interface ITrackStore
     /// <summary>A recording of the work is still being uploaded or processed.</summary>
     Task<bool> IsBusyAsync(Guid gameId, CancellationToken ct = default);
 
-    Task AddAsync(NewTrack track, CancellationToken ct = default);
+    /// <summary>Pin the selected source versions under the workspace lock, or refuse an unavailable source.</summary>
+    Task<bool> TryAddAsync(NewTrack track, CancellationToken ct = default);
 
     /// <summary>
     /// The uploaded recording may be processed; false when its work may no longer be edited (or the upload was given
@@ -105,7 +106,8 @@ public sealed record TrackResult(TrackOutcome Outcome, UploadedTrack? Value = nu
 /// that Explore may play. The processor re-encodes it; players never get the upload itself.
 /// </summary>
 public sealed record UploadTrackCommand(string? Subject, string WorkspaceId, Guid GameId, string? ContentType,
-    long? ContentLength, Stream Upload, int? ClipStartSeconds, int? ClipDurationSeconds, bool DraftOnly = false)
+    long? ContentLength, Stream Upload, int? ClipStartSeconds, int? ClipDurationSeconds, bool DraftOnly = false,
+    Guid[]? AssetVersionIds = null)
     : IRequest<TrackResult>;
 
 public sealed class UploadTrackCommandHandler(IStudioGameStore games, ITrackStore tracks, ITrackFiles files,
@@ -136,13 +138,13 @@ public sealed class UploadTrackCommandHandler(IStudioGameStore games, ITrackStor
         // The row comes first, so a second upload is refused while this one is on its way. No lock is held while the
         // client sends.
         var track = new NewTrack(Guid.NewGuid(), request.GameId, format, start.HasValue ? Guid.NewGuid() : null,
-            start, duration, clock.GetUtcNow());
+            start, duration, clock.GetUtcNow(), request.WorkspaceId, request.AssetVersionIds);
         await using (var transaction = await unitOfWork.BeginAsync(IsolationLevel.ReadCommitted, cancellationToken))
         {
             var current = await tracks.LockAsync(request.WorkspaceId, request.GameId, cancellationToken);
             if (Refusal(current, request) is { } changed) return changed;
             if (await tracks.IsBusyAsync(request.GameId, cancellationToken)) return TrackOutcome.Busy;
-            await tracks.AddAsync(track, cancellationToken);
+            if (!await tracks.TryAddAsync(track, cancellationToken)) return TrackOutcome.NotFound;
             await transaction.CommitAsync(SaveConflict.None, cancellationToken);
         }
         TrackSave saved;
@@ -157,7 +159,10 @@ public sealed class UploadTrackCommandHandler(IStudioGameStore games, ITrackStor
             throw;
         }
         // Sending can take minutes: a work that was published, hidden or deleted meanwhile is refused.
-        if (saved == TrackSave.Saved && await tracks.SubmitAsync(track.Id, request.DraftOnly, CancellationToken.None))
+        if (saved == TrackSave.Saved && (request.AssetVersionIds is not { Length: > 0 } ||
+                await StudioAccess.CanPublishAsync(memberships, entitlements, clock, request.WorkspaceId, request.Subject,
+                    CancellationToken.None) == AccessDecision.Allowed) &&
+            await tracks.SubmitAsync(track.Id, request.DraftOnly, CancellationToken.None))
             return new TrackResult(TrackOutcome.Ok, new UploadedTrack(track.Id, track.ClipId));
         await tracks.AbandonAsync(track.Id, clock.GetUtcNow(), CancellationToken.None);
         await files.DeleteTemporaryAsync(track.Id, CancellationToken.None);
