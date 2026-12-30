@@ -288,7 +288,10 @@ export class StudioWorkComponent implements OnDestroy {
 
   /** Puts a version in the editor, over what is there. */
   show(release: string): Promise<boolean> {
-    return this.run('Opening…', () => this.read(release));
+    return this.run('Opening…', async () => {
+      await this.read(release);
+      if (this.alive && this.draft.state() === 'conflict') await this.draft.replaceWithVersion();
+    });
   }
 
   private async read(release: string): Promise<void> {

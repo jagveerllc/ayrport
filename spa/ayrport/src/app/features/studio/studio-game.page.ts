@@ -578,6 +578,7 @@ export class StudioGamePage implements OnInit, OnDestroy {
           (this.workspace()?.id !== this.workspaceId || !this.workspaces.canEdit()))
       ) {
         this.destroyed = true;
+        untracked(() => this.work()?.draft.close());
         this.game.set(null);
         this.pageError.set('Your access changed. Reopen this title from your studio.');
       }
@@ -775,7 +776,8 @@ export class StudioGamePage implements OnInit, OnDestroy {
   /** Puts a version in the editor. */
   protected openVersion(release: string, sure = false): void {
     const editor = this.editor();
-    if (editor?.hasEdits() && !sure) return this.replacing.set(release);
+    if ((editor?.hasEdits() || editor?.draft.state() === 'conflict') && !sure)
+      return this.replacing.set(release);
     this.replacing.set(null);
     void editor?.show(release);
   }

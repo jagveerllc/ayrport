@@ -69,7 +69,7 @@ public sealed class GameDraftStore(AyrportDbContext db, CatalogOptions catalog) 
                 db.WorkDrafts.Add(new WorkDraftRecord
                 {
                     GameId = draft.Id, Content = content, Bytes = Encoding.UTF8.GetByteCount(content),
-                    Revision = Guid.NewGuid(), UpdatedAt = draft.CreatedAt
+                    Revision = Guid.NewGuid(), UpdatedAt = draft.CreatedAt, ReleaseRevision = 0
                 });
             await db.SaveChangesAsync(cancellationToken);
             if (receipt is not null)
