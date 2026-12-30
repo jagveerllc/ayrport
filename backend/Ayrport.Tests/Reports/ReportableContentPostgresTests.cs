@@ -17,7 +17,7 @@ using static Ayrport.Tests.Retention.RetentionApi;
 
 namespace Ayrport.Tests.Reports;
 
-/// <summary>What Ayrport adds to the report queue in Accounts: a copy of the reported item, and the mark that hides it.</summary>
+/// <summary>What Ayrport gives Support when an item is reported, and how moderation changes its visibility.</summary>
 public sealed class ReportableContentPostgresTests
 {
     private const string Author = "sub-author";
