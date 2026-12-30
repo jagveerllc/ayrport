@@ -19,7 +19,7 @@ export function config({ kinds = ['game'], storyExcerpts = false, labeled = true
     signIn,
     account: {
       account: `${accounts}/?product=ayrport`,
-      upgrade: `${accounts}/billing?product=ayrport`,
+      upgrade: `${accounts}/plans?product=ayrport`,
       decisions: `${accounts}/decisions?product=ayrport`,
     },
     customization: {
