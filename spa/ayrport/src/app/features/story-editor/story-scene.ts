@@ -1,4 +1,6 @@
-import { Component, computed, input, output } from '@angular/core';
+import { Component, computed, inject, input, output } from '@angular/core';
+import { Instance } from '@/core/instance';
+import { NarrationEditor, type NarrationFile } from './narration-editor';
 import type { WritingEditor } from '@/features/studio/writing';
 import { StudioInspector } from '@/features/studio/studio-inspector';
 import {
@@ -35,7 +37,7 @@ const chosenFile = (event: Event): File | null => {
 /** The form of one scene: its text, picture and sound, and what comes after it. */
 @Component({
   selector: 'app-story-scene',
-  imports: [StudioInspector],
+  imports: [StudioInspector, NarrationEditor],
   template: `
     <label class="block text-sm font-medium text-fg" for="scene-title">Scene title</label>
     <input
@@ -140,7 +142,14 @@ const chosenFile = (event: Event): File | null => {
           <button
             type="button"
             class="btn btn-ghost min-h-11"
-            (click)="patch({ audio: undefined, captions: '' })"
+            (click)="
+              patch({
+                audio: undefined,
+                captions: '',
+                narration: undefined,
+                paragraphCueSeconds: undefined,
+              })
+            "
           >
             Remove the sound
           </button>
@@ -156,6 +165,48 @@ const chosenFile = (event: Event): File | null => {
         class="mt-2 block w-full text-sm text-fg-2 file:mr-4 file:rounded-full file:border-0 file:bg-surface-2 file:px-4 file:py-2 file:text-fg"
         (change)="pick('audio', $event)"
       />
+      @if (enabled) {
+        @for (id of [scene().id]; track id) {
+          <app-narration-editor
+            [scene]="scene()"
+            [base]="base()"
+            [files]="files()"
+            (changed)="patch($event)"
+            (attached)="narrated.emit($event)"
+          />
+        }
+      }
+      @if (scene().audio || scene().paragraphCueSeconds) {
+        <details class="mt-3">
+          <summary class="cursor-pointer py-2 text-sm font-semibold">
+            Transcript and paragraph cues
+          </summary>
+          <p class="text-sm text-fg-2">
+            The scene text is the transcript. Start at zero, then increase each time before the
+            recording ends.
+          </p>
+          @for (line of paragraphs(); track $index; let i = $index) {
+            <label class="block mt-2 text-sm">
+              <span dir="auto">{{ line }}</span>
+              <span class="flex items-center gap-2">
+                Paragraph {{ i + 1 }} · seconds
+                <input
+                  type="number"
+                  min="0"
+                  step="any"
+                  class="input max-w-32"
+                  [value]="scene().paragraphCueSeconds?.[i] ?? (i === 0 ? 0 : '')"
+                  [readonly]="i === 0"
+                  (change)="cue(i, $any($event.target).valueAsNumber)"
+                />
+              </span>
+            </label>
+          }
+          <button type="button" class="btn btn-secondary mt-3" (click)="spreadCues()">
+            Space cues evenly
+          </button>
+        </details>
+      }
       @if (scene().audio) {
         <label class="mt-4 block text-sm font-medium text-fg" for="scene-captions"
           >Sounds beside the text <span class="font-normal text-fg-3">(optional)</span></label
@@ -169,7 +220,8 @@ const chosenFile = (event: Event): File | null => {
           (input)="patch({ captions: value($event) })"
         ></textarea>
         <p id="scene-captions-help" class="mt-1 text-xs text-fg-3">
-          One on a line, like “Rain on the roof”, for readers who can’t hear them.
+          One per line, like “Rain on the roof”. Use “[2–4 s] Bell rings” to highlight a sound
+          during playback.
         </p>
       }
     </fieldset>
@@ -255,12 +307,12 @@ const chosenFile = (event: Event): File | null => {
       </p>
     </fieldset>
 
-    @if (toolParts(); as parts) {
+    @if (toolParts() || scene().reviewParagraphs) {
       <div class="notice notice-info mt-6 flex-col items-start" data-testid="tool-parts">
-        @if (scene().reviewParagraphs && (scene().variants || scene().paragraphCueSeconds)) {
+        @if (scene().reviewParagraphs) {
           <p role="alert">
-            The paragraphs changed. Check the times and alternative text against each paragraph, or
-            remove these parts before saving a version.
+            Check the sound, times and any alternative text against each paragraph before saving a
+            version.
           </p>
           <ol class="list-decimal ps-5">
             @for (line of paragraphs(); track $index; let i = $index) {
@@ -283,16 +335,22 @@ const chosenFile = (event: Event): File | null => {
             I checked the paragraph matches
           </button>
         } @else {
-          <p>This scene also has {{ parts }}, made with the Story tools. They stay as they are.</p>
+          <p>This scene also has {{ toolParts() }}.</p>
         }
-        <button type="button" class="btn btn-ghost min-h-11" (click)="removeToolParts()">
-          Remove them
-        </button>
+        @if (toolParts()) {
+          <button type="button" class="btn btn-ghost min-h-11" (click)="removeToolParts()">
+            Remove them
+          </button>
+        }
       </div>
     }
   `,
 })
 export class StorySceneForm {
+  protected readonly enabled = inject(Instance).studioMediaEnabled;
+  readonly base = input('');
+  readonly files = input<ReadonlyMap<string, Blob>>(new Map());
+  readonly narrated = output<NarrationFile>();
   readonly writing = input<WritingEditor>();
   readonly scene = input.required<EditedScene>();
   /** Every scene in the list's order, by the name the page shows. */
@@ -344,6 +402,23 @@ export class StorySceneForm {
 
   protected patch(change: Partial<EditedScene>): void {
     this.changed.emit(change);
+  }
+
+  protected cue(index: number, value: number) {
+    const cues = this.paragraphs().map((_, i) =>
+      i === 0 ? 0 : (this.scene().paragraphCueSeconds?.[i] ?? -1)
+    );
+    cues[index] = Number.isFinite(value) ? value : -1;
+    this.patch({ paragraphCueSeconds: cues });
+  }
+
+  protected spreadCues() {
+    const seconds = this.scene().narration?.mixedSeconds ?? this.scene().durationSeconds;
+    this.patch({
+      paragraphCueSeconds: this.paragraphs().map((_, i, lines) =>
+        Number(((seconds * i) / lines.length).toFixed(5))
+      ),
+    });
   }
 
   protected writeText(text: string): void {

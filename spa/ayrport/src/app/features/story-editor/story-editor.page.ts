@@ -35,6 +35,7 @@ import type { GameRelease } from '@/features/studio/studio-release-details';
 import {
   END,
   StoryError,
+  draftFiles,
   edit,
   insertAfter,
   isEdited,
@@ -49,6 +50,8 @@ import {
   type EditedStory,
   type Story,
 } from './story';
+import { verifyNarration } from './narration';
+import type { NarrationFile } from './narration-editor';
 import { StoryExcerptsForm } from './story-excerpts';
 import { assetPath, preparePicture, sha256, soundSeconds } from './story-files';
 import {
@@ -261,6 +264,9 @@ interface StoryBuild {
                 [places]="places()"
                 [picture]="addressOf(open.image)"
                 [sound]="addressOf(open.audio)"
+                [base]="base"
+                [files]="files()"
+                (narrated)="attachNarration(open, $event)"
                 (changed)="changeScene(open.id, $event)"
                 (picked)="addFile(open, $event)"
                 (sceneWanted)="addForChoice(open, $event)"
@@ -478,7 +484,7 @@ export class StoryEditorPage implements OnInit, OnDestroy {
     () => {
       const story = this.story();
       if (!story || !this.changed()) return null;
-      const used = storyFiles(story);
+      const used = draftFiles(story);
       const added = [...this.added].filter(([path]) => used.has(path));
       return {
         content: { story, files: Object.fromEntries(added) },
@@ -663,6 +669,7 @@ export class StoryEditorPage implements OnInit, OnDestroy {
     const same =
       this.publishing() &&
       newest &&
+      !story.scenes.some((scene) => scene.narration) &&
       this.draft.state() !== 'conflict' &&
       this.packed(story) === JSON.stringify(newest.story);
     if (same && !storyFiles(story).size) return false;
@@ -836,6 +843,17 @@ export class StoryEditorPage implements OnInit, OnDestroy {
     this.go(this.story()!.scenes[Math.max(0, at - 1)].id);
   }
 
+  protected attachNarration(
+    scene: EditedScene,
+    { path, file, hash, change, source }: NarrationFile
+  ) {
+    if (source !== scene || this.scene() !== source) return;
+    this.picking.delete(scene.id + '/audio');
+    this.added.set(path, hash);
+    this.files.update((files) => new Map(files).set(path, file));
+    this.changeScene(scene.id, change);
+  }
+
   protected async addFile(
     scene: EditedScene,
     { part, file }: PickedFile,
@@ -873,6 +891,12 @@ export class StoryEditorPage implements OnInit, OnDestroy {
       this.changeScene(scene.id, {
         [part]: path,
         ...(description ? { description } : {}),
+        ...(isSound
+          ? {
+              narration: undefined,
+              reviewParagraphs: !!scene.paragraphCueSeconds || !!scene.variants,
+            }
+          : {}),
         ...(seconds ? { durationSeconds: seconds } : {}),
       });
     });
@@ -909,6 +933,7 @@ export class StoryEditorPage implements OnInit, OnDestroy {
         throw new StoryError('Save or reconcile the draft before saving a version.');
     }
     const story = JSON.parse(this.packed(build.story)) as Story;
+    if (story.scenes.some((scene) => scene.audio)) await verifyNarration(story, build.files);
     const file = await makeBuild(
       { story, files: build.files },
       await this.tools(),
@@ -949,7 +974,8 @@ export class StoryEditorPage implements OnInit, OnDestroy {
     this.latest.set(upload.releaseId);
     this.newer.set(false);
     this.justBuilt.set(false);
-    let changed = this.story() !== story;
+    // A version contains the mix only. Preserve its editable sources in the workspace.
+    let changed = this.story() !== story || story.scenes.some((scene) => scene.narration);
     for (const path of storyFiles(story)) {
       if (this.files().get(path) === files.get(path)) this.added.delete(path);
       else changed = true;

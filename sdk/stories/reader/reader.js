@@ -276,7 +276,19 @@
     function updateCaptions() {
       const target = get('captions');
       target.hidden = !current?.captions || !get('caption-switch').checked;
-      target.textContent = current?.captions?.join(' · ') || '';
+      target.replaceChildren();
+      for (const label of current?.captions || []) {
+        if (target.childNodes.length) target.append(' · ');
+        const span = document.createElement('span');
+        span.textContent = label;
+        // Keep the whole transcript readable, including in self-paced mode.
+        const timing = /^\[(\d+(?:\.\d+)?)–(\d+(?:\.\d+)?) s\] /.exec(label);
+        if (timing) {
+          span.dataset.from = timing[1];
+          span.dataset.until = timing[2];
+        }
+        target.append(span);
+      }
     }
 
     function renderChoices() {
@@ -593,6 +605,11 @@
       const timed = get('autoplay').checked;
       const pos = preview && voicePlaying ? voiceTime() : voicePlaying || timed ? elapsed : 0;
       followParagraph(pos);
+      for (const sound of get('captions').children) {
+        if (pos >= Number(sound.dataset.from) && pos < Number(sound.dataset.until))
+          sound.setAttribute('aria-current', 'time');
+        else sound.removeAttribute('aria-current');
+      }
       if (current.interaction && !revealed && pos >= current.interaction.atSeconds) reveal();
       if (voicePlaying && !preview && now - lastSave >= 5000) save();
       if (timed && (preview || !voicePlaying) && elapsed >= current.durationSeconds) advance(false);

@@ -1,3 +1,5 @@
+import type { Narration } from './narration';
+
 /** The Story tools' authoring format, version 1. `sdk/stories/story.schema.json` says what each part means. */
 export interface Choice {
   id: string;
@@ -55,6 +57,8 @@ export const END = '-';
 
 /** A scene as its form shows it. The last one in the list never has `FOLLOWING`. */
 export interface EditedScene extends Omit<Scene, 'text' | 'captions' | 'next' | 'choices'> {
+  /** Draft-only. Recordings, personal consent details and provider evidence never ship. */
+  narration?: Narration;
   /** Draft-only. Paragraph time and alternative text need the author's review. */
   reviewParagraphs?: boolean;
   /** Paragraphs, with an empty line between them. */
@@ -156,7 +160,7 @@ export function revisedScene(scene: EditedScene, text: string): EditedScene {
     return ids[source];
   });
   const review =
-    (scene.paragraphCueSeconds || scene.variants) &&
+    (scene.paragraphCueSeconds || scene.variants || scene.audio || scene.narration) &&
     JSON.stringify(before) !== JSON.stringify(after);
   const followsText =
     !scene.audio &&
@@ -282,7 +286,10 @@ export function approvedPath(
 export function write(edited: EditedStory): Story {
   const { scenes: list, excerpts, migrations, ...kept } = edited;
   const scenes = list.map(
-    ({ next, choices, captions, paragraphIds, reviewParagraphs: _, ...scene }, i): Scene => {
+    (
+      { next, choices, captions, paragraphIds, reviewParagraphs: _, narration: _private, ...scene },
+      i
+    ): Scene => {
       const text = split(scene.text, /\n\s*\n/);
       const sounds = split(captions, /\n/);
       const following = next === FOLLOWING ? list[i + 1]?.id : next === END ? undefined : next;
@@ -376,7 +383,28 @@ export function problems(
     if (!files.has(asset)) found.push({ text: `The file ${asset} is missing.` });
 
   for (const scene of edited.scenes) {
-    if (scene.reviewParagraphs && (scene.variants || scene.paragraphCueSeconds))
+    const record = scene.narration;
+    if (
+      record &&
+      (!record.mixedSeconds || !scene.audio || record.takes.some((t) => !files.has(t.path)))
+    )
+      found.push({
+        scene: scene.id,
+        text: name(scene.id) + ' needs a reviewed mix of its narration takes.',
+      });
+    if (
+      record?.mixedSeconds &&
+      (record.mixedSeconds > scene.durationSeconds ||
+        scene.paragraphCueSeconds?.some((cue) => cue >= record.mixedSeconds!))
+    )
+      found.push({
+        scene: scene.id,
+        text: name(scene.id) + ' needs cues and a screen time that fit the recorded sound.',
+      });
+    if (
+      scene.reviewParagraphs &&
+      (scene.variants || scene.paragraphCueSeconds || scene.audio || scene.narration)
+    )
       found.push({
         scene: scene.id,
         text:
@@ -543,6 +571,7 @@ export function isStory(value: unknown): value is Story {
     story.scenes.every(
       (scene) =>
         texts(scene, 'id', 'title', 'description') &&
+        !('narration' in scene) &&
         Array.isArray(scene.text) &&
         (scene.choices === undefined ||
           (Array.isArray(scene.choices) &&
@@ -572,7 +601,17 @@ export function isEdited(value: unknown): value is EditedStory {
     story.scenes.every(
       (scene) =>
         texts(scene, 'id', 'title', 'description', 'text', 'captions', 'next') &&
-        Array.isArray(scene.choices)
+        Array.isArray(scene.choices) &&
+        (scene.narration === undefined ||
+          (Array.isArray(scene.narration?.takes) &&
+            scene.narration.takes.length <= 100 &&
+            scene.narration.takes.every(
+              (t) =>
+                t &&
+                texts(t, 'path', 'name', 'credit', 'consentAt', 'transcript') &&
+                /^takes\/[0-9a-f-]+\.bin$/.test(t.path) &&
+                (!t.effect || texts(t.effect, 'caption'))
+            )))
     )
   );
 }
@@ -586,6 +625,14 @@ export const storyFiles = (story: {
     ...(story.assets ?? []),
     ...story.scenes.flatMap(({ image, audio }) => [image, audio].filter((path) => !!path)),
   ] as string[]);
+
+/** The private draft also retains source recordings between versions. */
+export function draftFiles(story: EditedStory): Set<string> {
+  const files = storyFiles(story);
+  for (const scene of story.scenes)
+    for (const take of scene.narration?.takes ?? []) files.add(take.path);
+  return files;
+}
 
 /** Puts a scene after another one, in the way the reader already takes from it. */
 export function insertAfter(
