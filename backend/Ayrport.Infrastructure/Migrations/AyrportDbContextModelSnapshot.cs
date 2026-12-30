@@ -812,6 +812,11 @@ namespace Ayrport.Infrastructure.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<long>("CreatorPrice")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(0L);
+
                     b.Property<string>("CreatorProduct")
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)");

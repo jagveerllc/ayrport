@@ -42,31 +42,39 @@ async function studio(context: BrowserContext) {
   return { writes, game };
 }
 
-test('a Studio owner submits a license against the active release and inspects the independent tip', async ({ context, page }) => {
-  const { game } = await studio(context);
-  Object.assign(game, { creatorSales: true, audience: 'Public' });
+test('an owner gives a draft a price and publishes it, and its sale waits for the review', async ({ context, page }) => {
+  const { writes, game } = await studio(context);
+  Object.assign(game, { creatorSales: true, audience: 'Private', isPublished: false });
   const policy = { minimumCents: 99, maximumCents: 19999, basisPoints: 1000, payoutCents: 2500, holdDays: 14 };
-  const listing = '/api/games/g-1/listing';
-  await page.route('**' + listing + '/status', route => route.fulfill({ json: {
-    ...route.request().postDataJSON(), state: 'new', revision: 0, version: game.activeReleaseId,
-    label: game.title, amount: 0, policy,
+  let seller = 'apply';
+  await page.route('**/api/games/g-1/listing', route => route.fulfill({ json: {
+    state: game.isPublished ? 'pending' : 'new', version: 'build-1', policy, seller,
   } }));
-  await page.route('**' + listing, route => route.fulfill({ json: {
-    ...route.request().postDataJSON(), state: 'pending', label: game.title, revision: 1, policy,
-  } }));
+  await page.route('**' + api + '/publication', route => {
+    game.isPublished = route.request().postDataJSON().published;
+    return route.fulfill({ json: game });
+  });
   await page.goto(path);
-  await page.getByRole('tab', { name: 'Sales and tips' }).click();
-  await expect(page.getByText(/Gamelets are always free/)).toBeVisible();
-  await expect(page.getByRole('link', { name: /Open seller settings/ })).toHaveAttribute('href', /marketplace\?view=sell/);
-  const amount = page.getByLabel('License price (USD)');
+  await page.getByRole('button', { name: /Set the price and who can open it/ }).click();
+  await expect(page.locator('#who')).toHaveValue('Public');
+  await page.getByRole('radio', { name: 'Paid' }).check();
+  await expect(page.locator('#who')).toHaveCount(0);
+  const amount = page.getByLabel('Price in US dollars');
+  await amount.fill('0.50');
+  await expect(page.getByText('Enter an amount from $0.99 to $199.99, such as 3.00.')).toBeVisible();
   await amount.fill('5.05');
-  await expect(page.getByText('$4.54', { exact: true })).toBeVisible();
-  const request = page.waitForRequest('**' + listing);
-  await page.getByRole('button', { name: 'Submit for review' }).click();
-  expect((await request).postDataJSON()).toEqual({ kind: 'sale', amount: 505, action: 'submit', revision: 0, version: 'build-1' });
+  await expect(page.getByText('You get $4.54 of each sale')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Apply as a seller' })).toHaveAttribute('href', /marketplace\?view=sell/);
+  const publish = page.getByRole('button', { name: 'Publish game' });
+  await expect(publish).toBeDisabled();
+  await page.getByRole('button', { name: 'Save details' }).click();
+  await expect.poll(() => writes[0]).toMatchObject({ audience: 'Public', paid: true, price: 505 });
+  seller = 'ready';
+  await page.reload();
+  await expect(publish).toBeEnabled();
+  await publish.click();
   await expect(page.getByRole('heading', { name: 'In review' })).toBeVisible();
-  await page.getByRole('button', { name: 'Optional tip' }).click();
-  await expect(page.getByLabel('Tip amount (USD)')).toHaveValue('');
+  await expect(page.getByText('The sale starts by itself once it is approved')).toBeVisible();
 });
 
 test('a title edit in a stale tab preserves the newly restricted audience', async ({ context, page }) => {
@@ -75,22 +83,22 @@ test('a title edit in a stale tab preserves the newly restricted audience', asyn
   await Promise.all([page.goto(path), other.goto(path)]);
   await page.locator('#title').fill('New title');
   await other.locator('#description').fill('New description');
-  await other.locator('#audience').selectOption('People');
+  await other.locator('#who').selectOption('People');
   await other.getByRole('button', { name: 'Save details' }).click();
-  await expect(other.getByRole('alertdialog')).toContainText('Only invited players');
+  await expect(other.getByRole('alertdialog')).toContainText('Only the people you invite');
   expect(writes).toHaveLength(0);
-  await other.getByRole('button', { name: 'Save and change access' }).click();
+  await other.getByRole('button', { name: 'Save and change it' }).click();
   await expect(other.getByTestId('people')).toBeVisible();
 
   const save = page.getByRole('button', { name: 'Save details' });
   await save.click();
-  await expect(page.locator('form').getByRole('alert')).toContainText('Published · People');
+  await expect(page.locator('form').getByRole('alert')).toContainText('This game changed.');
   await expect(save).toBeDisabled();
   await expect(page.locator('#title')).toHaveValue('New title');
   expect(writes[1].stateToken).toBe('first');
   await page.getByRole('button', { name: 'Keep my edits' }).click();
   await expect(page.locator('#description')).toHaveValue('New description');
-  await expect(page.locator('#audience')).toHaveValue('People');
+  await expect(page.locator('#who')).toHaveValue('People');
   await save.click();
   await expect(page.getByRole('heading', { name: 'New title' })).toBeVisible();
   expect(game).toMatchObject({ audience: 'People', description: 'New description', title: 'New title' });
@@ -112,7 +120,7 @@ test('a slow, refused save retains the draft and Stay preserves the original his
   await title.fill('Draft title');
   await page.getByRole('button', { name: 'Save details' }).click();
   await expect(title).toBeDisabled();
-  await expect(page.locator('#audience')).toBeDisabled();
+  await expect(page.locator('#who')).toBeDisabled();
   release();
   await expect(page.locator('form').getByRole('alert')).toContainText('no longer have access');
   await expect(title).toBeEnabled();

@@ -92,7 +92,7 @@ test('People: the named people and the workspace’s editors, nobody else', asyn
   // The publisher shares with player by email in the studio, which makes an invitation link that player accepts, and
   // with friend the same way through the API.
   const studio = await signIn(browser, 'publisher', { path: `/w/${teamSlug}/games/${game.id}` });
-  await studio.page.locator('#audience').selectOption('People');
+  await studio.page.locator('#who').selectOption('People');
   await studio.page.getByRole('button', { name: 'Save details' }).click();
   await studio.page.locator('#person').fill(emailOf(player));
   await studio.page.getByRole('button', { name: 'Invite', exact: true }).click();
@@ -139,11 +139,10 @@ test('Team: every member of the workspace, Viewers included, and nobody else', a
 
 test('Unlisted: anyone with the link, signed in or not, and it is in no list', async ({ browser }) => {
   const studio = await signIn(browser, 'publisher', { path: `/w/${teamSlug}/games/${game.id}` });
-  await studio.page.locator('#audience').selectOption('Unlisted');
+  await studio.page.locator('#who').selectOption('Unlisted');
   await studio.page.getByRole('button', { name: 'Save details' }).click();
-  await expect(studio.page.getByRole('alertdialog')).toContainText('Publish again to let anyone with the link play.');
-  await studio.page.getByRole('button', { name: 'Save and change access' }).click();
-  await studio.page.getByRole('button', { name: 'Publish game' }).click();
+  await expect(studio.page.getByRole('alertdialog')).toContainText('Anyone with the link can play.');
+  await studio.page.getByRole('button', { name: 'Save and change it' }).click();
   await expect(studio.page.getByRole('button', { name: 'Take game offline' })).toBeVisible();
   await studio.context.close();
 

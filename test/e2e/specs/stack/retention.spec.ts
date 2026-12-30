@@ -72,7 +72,7 @@ test('a release that stops being active shows when it will be removed', async ({
   const { context, page } = await signIn(browser, 'publisher', { path: `/w/${team.slug}/games/${game.id}` });
   await page.getByRole('tab', { name: 'Builds' }).click();
   await expect(page.getByTestId('release-removal')).toHaveCount(1);
-  await expect(page.getByTestId('release-removal')).toContainText('unless it becomes the active release again');
+  await expect(page.getByTestId('release-removal')).toContainText('unless you activate it');
   await expect(page.getByTestId('retention-notice')).toHaveCount(0);
   await context.close();
 });

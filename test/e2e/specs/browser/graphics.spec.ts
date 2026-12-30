@@ -152,7 +152,7 @@ test('a publisher uploads a batch with separate descriptions, then chooses the c
     await fields.getByLabel('Caption').fill(files[i].caption);
   }
   await upload.click();
-  await expect(page.getByText('Artwork ready.', { exact: false })).toBeVisible({ timeout: 25_000 });
+  await expect(page.getByText('Your artwork is ready.', { exact: false })).toBeVisible({ timeout: 25_000 });
   expect(uploads).toHaveLength(2);
   expect(uploads[0]).toContain('An orange circle in motion');
   expect(uploads[1]).toContain('At rest.');
@@ -161,7 +161,7 @@ test('a publisher uploads a batch with separate descriptions, then chooses the c
   await blue.getByRole('button', { name: 'Set as cover' }).click();
   await blue.getByRole('button', { name: 'Earlier' }).click();
   await page.getByLabel('Public byline').fill('Jo');
-  await page.getByRole('button', { name: 'Save new edition' }).click();
+  await page.getByRole('button', { name: 'Save draft' }).click();
   await expect(page.getByRole('link', { name: /Private preview/ }))
     .toHaveAttribute('href', '/graphics/' + id + '?preview=true&releaseId=r1');
   expect(editions).toMatchObject([{ mediaIds: ['still', 'motion'], coverIndex: 0, author: 'Jo' }]);

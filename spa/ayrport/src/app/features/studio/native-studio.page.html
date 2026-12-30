@@ -11,7 +11,7 @@
       </div>
       @if (current.isPublished) {
         <a class="btn btn-secondary" [routerLink]="[previewPath[current.kind], current.id]"
-          >Open published work</a
+          >View it live</a
         >
       }
     </header>
@@ -34,11 +34,7 @@
         <div class="grid min-w-0 gap-6">
           @if (canWrite()) {
             <fieldset class="card grid min-w-0 gap-5" [disabled]="!!busy()">
-              <h2 class="section-title">Prepare an edition</h2>
-              <p class="text-sm text-fg-2">
-                Save a private edition, check it on your device, then choose which edition to
-                publish.
-              </p>
+              <h2 class="section-title">Your {{ name(item.kind) }}</h2>
               @if (item.kind === 'poem') {
                 <label class="block"
                   >Poem
@@ -63,7 +59,7 @@
                   </select>
                 </label>
                 <label
-                  >Excerpt for discovery (optional)
+                  >Excerpt for Explore (optional)
                   <textarea
                     class="textarea mt-2"
                     rows="3"
@@ -140,9 +136,7 @@
                   @if (edition.audioId) {
                     <p class="mt-2 text-sm text-success-fg">Recording ready</p>
                     @if (edition.clipAudioId) {
-                      <p class="text-sm">
-                        Excerpt included. Check it in the private preview before publication.
-                      </p>
+                      <p class="text-sm">Excerpt included. Listen to it in the private preview.</p>
                       <button class="link" type="button" (click)="edition.clipAudioId = null">
                         Remove excerpt
                       </button>
@@ -182,13 +176,13 @@
                     @if (item.kind === 'image') {
                       <p>
                         {{ edition.mediaIds.length }} of {{ limits.maxGalleryImages }} files in this
-                        edition. Mix stills and animated SVGs. Select several at once, then choose a
+                        version. Mix stills and animated SVGs. Select several at once, then choose a
                         cover and arrange the order.
                       </p>
                       @if (uploadSlots < slots) {
                         <p>
                           Up to {{ 2 * limits.maxGalleryImages }} files per post, including earlier
-                          editions. You can add {{ uploadSlots }} more to this edition or reuse
+                          versions. You can add {{ uploadSlots }} more to this version or reuse
                           existing artwork below.
                         </p>
                       }
@@ -286,7 +280,7 @@
                             </button>
                           }
                           <button type="button" class="btn btn-ghost" (click)="move(index, 0)">
-                            Remove from edition
+                            Remove from this version
                           </button>
                         </div>
                       </article>
@@ -354,7 +348,7 @@
                   placeholder="Any advisories for your audience?"
                 />
                 <span class="mt-1 block text-xs text-fg-3"
-                  >This edition must be suitable for a general audience.</span
+                  >It must be suitable for a general audience.</span
                 >
               </label>
               <details>
@@ -393,37 +387,31 @@
                   </p>
                 </div>
               </details>
-              <button
-                type="button"
-                class="btn btn-primary"
-                [disabled]="
-                  !edition.author.trim() ||
-                  !edition.language.trim() ||
-                  (item.kind === 'poem' && !edition.text?.trim()) ||
-                  (item.kind === 'track' && !edition.audioId) ||
-                  (item.kind === 'image' && !edition.mediaIds.length) ||
-                  !!pending.length ||
-                  !!audioFile
-                "
-                (click)="saveEdition()"
-              >
-                Save new edition
-              </button>
+              @if (item.isPublished) {
+                <button
+                  type="button"
+                  class="btn btn-secondary"
+                  [disabled]="!editionChanged() || !!versionIssue()"
+                  (click)="saveVersion()"
+                >
+                  Save new version
+                </button>
+              }
             </fieldset>
           }
           <div class="card grid gap-4">
-            <h2 class="section-title">Editions</h2>
-            @if (item.saleBound) {
+            <h2 class="section-title">Versions</h2>
+            @if (item.paid && sale.offer()?.approved) {
               <p class="text-sm text-fg-2">
-                Only the owner can activate a paid replacement. Submit the new edition in Sales and
-                tips and wait for approval first.
+                A new version is reviewed before people who bought it get it. Nobody else can buy it
+                during that review.
               </p>
             }
             @for (version of releases(); track version.id) {
               <article class="border-t border-line pt-3">
                 <p>
                   {{ version.createdAt | regionDate: 'dateTime' }}
-                  {{ version.id === item.activeReleaseId ? ' · Active' : '' }}
+                  {{ version.id === item.activeReleaseId && item.isPublished ? ' · Live' : '' }}
                   {{ version.id === selectedRelease ? ' · In editor' : '' }}
                 </p>
                 <div class="mt-3 flex flex-wrap gap-2">
@@ -445,14 +433,27 @@
                       Open in editor
                     </button>
                     @if (version.id !== item.activeReleaseId) {
-                      <button
-                        type="button"
-                        class="btn btn-secondary"
-                        [disabled]="!!busy() || hasEdits()"
-                        (click)="activate(version.id)"
-                      >
-                        {{ item.isPublished ? 'Switch live edition' : 'Make active' }}
-                      </button>
+                      @if (needsReview(version)) {
+                        @let waits =
+                          sale.offer()?.state === 'pending' && sale.offer()?.version === version.id;
+                        <button
+                          type="button"
+                          class="btn btn-secondary"
+                          [disabled]="!!busy() || hasEdits() || sale.busy() || waits"
+                          (click)="sale.send('offer', version.id)"
+                        >
+                          {{ waits ? 'In review' : 'Send for review' }}
+                        </button>
+                      } @else if (item.isPublished) {
+                        <button
+                          type="button"
+                          class="btn btn-secondary"
+                          [disabled]="!!busy() || hasEdits()"
+                          (click)="activate(version.id)"
+                        >
+                          Publish this version
+                        </button>
+                      }
                       @if (item.kind === 'image' && version.id !== selectedRelease) {
                         <button
                           type="button"
@@ -460,7 +461,7 @@
                           [disabled]="!!busy() || hasEdits()"
                           (click)="confirmEditionRemoval.set(version)"
                         >
-                          Delete inactive edition
+                          Delete version
                         </button>
                       }
                     }
@@ -468,135 +469,140 @@
                 </div>
               </article>
             } @empty {
-              <p class="text-sm text-fg-3">Save an edition to create a private preview.</p>
+              <p class="text-sm text-fg-3">
+                Each draft you save is kept here, with a private preview.
+              </p>
             }
           </div>
         </div>
         <aside class="grid min-w-0 gap-6">
-          <fieldset class="card grid min-w-0 gap-4" [disabled]="!!busy() || !canWrite()">
-            <h2 class="section-title">Listing and audience</h2>
-            <label>Title<input class="input mt-2" maxlength="200" [(ngModel)]="title" /></label>
-            <label
-              >Description<textarea
-                class="textarea mt-2"
-                rows="4"
-                maxlength="2000"
-                [(ngModel)]="description"
-              ></textarea>
-            </label>
-            <label
-              >Support link (optional)<input
-                class="input mt-2"
-                type="url"
-                maxlength="500"
-                placeholder="https://ko-fi.com/your-name"
-                aria-describedby="support-url-help"
-                [(ngModel)]="supportUrl"
-              />
-            </label>
-            <p id="support-url-help" class="text-sm text-fg-3">
-              Your own page for tips or a shop. The work's page links to it and names the site.
-            </p>
-            <app-studio-color [base]="base" [title]="title" [(color)]="color" />
-            <app-studio-labels [kind]="item.kind" [(labels)]="labels" />
-            <label
-              >Who can open this work?
-              <select class="input mt-2" [(ngModel)]="audience">
-                <option value="Private">Private draft</option>
-                <option value="People">Invited people</option>
-                @if (workspace?.kind === 'Team') {
-                  <option value="Team">Team</option>
-                }
-                <option value="Unlisted">Anyone with the link, not listed</option>
-                <option value="Public">Everyone</option>
-              </select>
-            </label>
-            @if (item.isPublished) {
-              <p class="text-sm text-fg-2">
-                Saving can change the live listing and access immediately. Returning to private, or
-                opening it to more people, takes the work offline.
-              </p>
-            }
-            @if (conflict()) {
-              <div class="notice notice-info flex-col" role="alert">
-                <p><strong>This work changed.</strong> Your edits are still here.</p>
-                <p>
-                  {{ item.title }} · {{ item.isPublished ? 'Published' : 'Draft' }} ·
-                  {{ item.audience }}
-                </p>
-                <p>
-                  Keep your edited fields or discard them. Both options use the latest audience.
-                  Check who can open the work before saving.
-                </p>
-                <div class="flex flex-wrap gap-2">
-                  <button type="button" class="btn btn-secondary" (click)="keepEdits()">
-                    Keep my edits
-                  </button>
-                  <button type="button" class="btn btn-ghost" (click)="discardEdits()">
-                    Discard my edits
-                  </button>
-                </div>
-              </div>
-            }
-            <button
-              type="button"
-              class="btn btn-secondary"
-              [disabled]="!title.trim() || !listingChanged() || !!conflict()"
-              (click)="saveListing()"
-            >
-              Save listing
-            </button>
-          </fieldset>
-          @if (item.creatorSales && workspaces.isOwner()) {
-            <app-studio-selling [item]="item" [releases]="releases()" (bound)="protect()" />
+          @if (item.isPublished && item.price && canSell(item)) {
+            <app-studio-sale [item]="item" (activate)="activate($event)" />
           }
-          <div class="card grid gap-4">
-            <h2 class="section-title">Publication</h2>
-            @if (item.saleBound) {
-              <p class="text-sm text-fg-2">Only people with a license can open the full work.</p>
-            } @else if (item.creatorSales && !item.isPublished && item.audience === 'Public') {
-              <p class="text-sm text-fg-2">
-                Publishing now will make the full work free. To sell it, submit a license offer
-                first.
-              </p>
-            }
+          <div class="card grid min-w-0 gap-4">
+            <fieldset class="grid min-w-0 gap-4" [disabled]="!!busy() || !canWrite()">
+              <h2 class="section-title">Details, price and audience</h2>
+              <label>Title<input class="input mt-2" maxlength="200" [(ngModel)]="title" /></label>
+              <label
+                >Description<textarea
+                  class="textarea mt-2"
+                  rows="4"
+                  maxlength="2000"
+                  [(ngModel)]="description"
+                ></textarea>
+              </label>
+              <app-studio-price
+                [item]="item"
+                [missing]="freePartIssue()"
+                [(paid)]="paid"
+                [(text)]="price"
+              />
+              @if (paid) {
+                <p class="text-sm text-fg-2">
+                  Everyone can find it. Only people who buy it can open the full
+                  {{ name(item.kind) }}.
+                </p>
+              } @else {
+                <label
+                  >Who can open it
+                  <select class="input mt-2" [(ngModel)]="audience">
+                    <option value="Public">Everyone</option>
+                    <option value="Unlisted">Anyone with the link, not listed</option>
+                    @if (workspace?.kind === 'Team') {
+                      <option value="Team">Your team</option>
+                    }
+                    <option value="People">Only people you invite</option>
+                  </select>
+                </label>
+              }
+              <app-studio-color
+                [base]="base"
+                [title]="title"
+                [kind]="item.kind"
+                [(color)]="color"
+              />
+              <app-studio-labels [kind]="item.kind" [(labels)]="labels" />
+              <details [open]="!!supportUrl">
+                <summary class="cursor-pointer font-medium">Link to your own page</summary>
+                <label class="mt-4 block"
+                  >Support link (optional)<input
+                    class="input mt-2"
+                    type="url"
+                    maxlength="500"
+                    placeholder="https://ko-fi.com/your-name"
+                    aria-describedby="support-url-help"
+                    [(ngModel)]="supportUrl"
+                  />
+                </label>
+                <p id="support-url-help" class="mt-2 text-sm text-fg-3">
+                  A shop or another page of yours. The {{ name(item.kind) }}’s page links to it and
+                  names the site.
+                </p>
+              </details>
+              @if (conflict()) {
+                <div class="notice notice-info flex-col" role="alert">
+                  <p><strong>This work changed.</strong> Your edits are still here.</p>
+                  <p>{{ item.title }} · {{ item.isPublished ? 'Published' : 'Draft' }}</p>
+                  <p>
+                    Keep your edited fields or discard them. Both options use the latest audience.
+                    Check who can open it before saving.
+                  </p>
+                  <div class="flex flex-wrap gap-2">
+                    <button type="button" class="btn btn-secondary" (click)="keepEdits()">
+                      Keep my edits
+                    </button>
+                    <button type="button" class="btn btn-ghost" (click)="discardEdits()">
+                      Discard my edits
+                    </button>
+                  </div>
+                </div>
+              }
+              @if (item.isPublished) {
+                @if (listingChanged() && detailsIssue(); as issue) {
+                  <p class="text-sm text-fg-2" data-testid="publish-issue">{{ issue }}</p>
+                }
+                <button
+                  type="button"
+                  class="btn btn-primary"
+                  [disabled]="!listingChanged() || !!conflict() || !!detailsIssue()"
+                  (click)="saveDetails()"
+                >
+                  Save changes
+                </button>
+              } @else {
+                @if (publishIssue(); as issue) {
+                  <p class="text-sm text-fg-2" data-testid="publish-issue">{{ issue }}</p>
+                }
+                <button
+                  type="button"
+                  class="btn btn-primary"
+                  [disabled]="!!conflict() || !!publishIssue()"
+                  (click)="publish()"
+                >
+                  Publish
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-secondary"
+                  [disabled]="
+                    !!conflict() ||
+                    (!listingChanged() && !editionChanged()) ||
+                    (listingChanged() && !!detailsIssue())
+                  "
+                  (click)="saveDraft()"
+                >
+                  Save draft
+                </button>
+              }
+            </fieldset>
             @if (item.isPublished) {
               <button
-                class="btn btn-secondary"
+                class="btn btn-ghost"
                 type="button"
-                (click)="publish(false)"
+                (click)="takeOffline()"
                 [disabled]="!!busy()"
               >
-                Withdraw work
-              </button>
-            } @else {
-              @if (item.audience === 'Private') {
-                <p class="text-sm text-fg-2">
-                  Choose an audience and save your listing before publishing.
-                </p>
-              }
-              @if (
-                item.activeReleaseId && selectedRelease && selectedRelease !== item.activeReleaseId
-              ) {
-                <p class="text-sm text-fg-2">
-                  Your open edition differs from the active one. Choose an edition before
-                  publishing.
-                </p>
-              }
-              <button
-                class="btn btn-primary"
-                type="button"
-                (click)="publish(true)"
-                [disabled]="
-                  !!busy() ||
-                  hasEdits() ||
-                  !canWrite() ||
-                  item.audience === 'Private' ||
-                  !item.activeReleaseId ||
-                  selectedRelease !== item.activeReleaseId
-                "
-              >
-                Publish active edition
+                Take offline
               </button>
             }
           </div>
@@ -608,7 +614,7 @@
               [base]="base"
               [slug]="item.slug"
               [native]="true"
-              [sold]="item.saleBound ?? false"
+              [sold]="item.paid ?? false"
               (deleted)="leave()"
             />
           }
@@ -623,7 +629,7 @@
     [message]="
       'This permanently deletes “' +
       asset.altText +
-      '”. Files used by a saved edition are protected.'
+      '”. Files that a saved version uses are protected.'
     "
     confirmLabel="Delete file"
     [busy]="!!busy()"
@@ -632,15 +638,25 @@
   />
 }
 
+@if (confirmAccess()) {
+  <app-confirm-dialog
+    title="Change who can open it?"
+    [message]="accessChange()"
+    confirmLabel="Save and change it"
+    [destructive]="false"
+    (confirmed)="saveDetails(true)"
+    (cancelled)="confirmAccess.set(false)"
+  />
+}
 @if (confirmEditionRemoval(); as version) {
   <app-confirm-dialog
-    title="Delete inactive edition?"
+    title="Delete this version?"
     [message]="
-      'Permanently remove the edition saved on ' +
+      'Permanently delete the version saved on ' +
       (version.createdAt | regionDate: 'dateTime') +
-      '? This leaves the active edition and all files in place.'
+      '? The one you publish and all files stay.'
     "
-    confirmLabel="Delete edition"
+    confirmLabel="Delete version"
     [busy]="!!busy()"
     (confirmed)="removeInactiveEdition(version)"
     (cancelled)="confirmEditionRemoval.set(null)"

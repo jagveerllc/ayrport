@@ -79,7 +79,7 @@ A list filtered by a yes or no counts a title that says neither as no.
 
 ## Label a title
 
-In the Studio, choose the labels under a title's details and select **Save details**, or **Save listing** for a poem, graphics or music.
+In the Studio, choose the labels under a title's details and save them.
 A change to a published title's labels is live at once.
 
 In the API, `labels` is an object with one value for each type, and `true` or `false` for a yes or no. `GET /api/config` lists

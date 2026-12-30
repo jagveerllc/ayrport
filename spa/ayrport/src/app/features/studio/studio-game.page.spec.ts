@@ -131,8 +131,8 @@ describe('StudioGamePage', () => {
   it('keeps sales controls private to the owner even when an editor can publish', async () => {
     const enabled = { ...game, creatorSales: true };
     const { fixture, http } = await render(true, enabled, [], undefined, 'Admin');
-    expect(fixture.nativeElement.querySelector('#sales-tab')).toBeNull();
-    http.expectNone('/api/games/g-1/listing/status');
+    http.expectNone('/api/games/g-1/listing');
+    expect(fixture.nativeElement.querySelector('app-studio-sale, [name="price-kind"]')).toBeNull();
   });
 
   it('offers saved achievements in gamelets and guards unsaved edits', async () => {
@@ -223,7 +223,7 @@ describe('StudioGamePage', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     expect(title.value).toBe('Their title');
-    expect(page.querySelector<HTMLSelectElement>('#audience')?.value).toBe('Team');
+    expect(page.querySelector<HTMLSelectElement>('#who')?.value).toBe('Team');
     expect(unsaved()).toBe(false);
     http.expectNone((request) => request.method === 'PUT');
   });
@@ -424,7 +424,7 @@ describe('StudioGamePage', () => {
       'Upload a build',
       'Describe it',
       'Add artwork',
-      'Choose who can play',
+      'Set the price and who can open it , done',
     ]);
     expect(shown()).toBe('builds');
     for (const [step, part] of [
@@ -468,7 +468,9 @@ describe('StudioGamePage', () => {
       (b) => b.textContent.trim() === 'Publish game'
     )!;
     publish.click();
-    http.expectOne(base + '/publication').flush({}, { status: 409, statusText: 'Conflict' });
+    http
+      .expectOne(base + '/publication')
+      .flush({ code: 'publication-conflict' }, { status: 409, statusText: 'Conflict' });
     await fixture.whenStable();
     http.expectOne(base).flush({ ...draft, activeReleaseId: 'rel-2' });
     (await releasesRead(http)).flush([release('rel-2'), release('rel-1')]);
@@ -479,7 +481,7 @@ describe('StudioGamePage', () => {
     http.expectNone((r) => r.method === 'PUT');
   });
 
-  it('requires a resolved release and saved details before publishing', async () => {
+  it('requires a resolved release, and saves the details before it publishes', async () => {
     const { fixture, http } = await render(
       true,
       { ...game, isPublished: false },
@@ -503,11 +505,82 @@ describe('StudioGamePage', () => {
     fixture.detectChanges();
     expect(publish.disabled).toBe(false);
     const title = page.querySelector<HTMLInputElement>('#title')!;
-    title.value = 'Unsaved';
+    title.value = '';
     title.dispatchEvent(new Event('input'));
     fixture.detectChanges();
     expect(publish.disabled).toBe(true);
+    expect(page.textContent).toContain('Complete the details first.');
+    title.value = 'Unsaved';
+    title.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(publish.disabled).toBe(false);
     http.expectNone((r) => r.method === 'PUT');
+    publish.click();
+    const details = http.expectOne({ method: 'PUT', url: base });
+    expect(details.request.body).toMatchObject({ title: 'Unsaved', audience: 'Public' });
+    http.expectNone(base + '/publication');
+    const saved = { ...game, isPublished: false, title: 'Unsaved', metadataRevision: 3 };
+    details.flush(saved);
+    await fixture.whenStable();
+    const publication = http.expectOne({ method: 'PUT', url: base + '/publication' });
+    expect(publication.request.body).toEqual({
+      published: true,
+      expected: { revision: 3, liveRevision: 2, audience: 'Public', activeReleaseId: 'rel-1' },
+    });
+    publication.flush({ ...saved, isPublished: true });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(page.textContent).toContain('This game is live');
+    http.match(`${base}/releases`).forEach((request) => request.flush([release('rel-1')]));
+  });
+
+  it('asks an owner for the price of a draft, and sends it for its review when it is published', async () => {
+    const draft = { ...game, isPublished: false, audience: 'Private', creatorSales: true };
+    const { fixture, http } = await render(true, draft, [release('rel-1')], noRetention);
+    const page = fixture.nativeElement as HTMLElement;
+    const listing = http.expectOne({ method: 'GET', url: '/api/games/g-1/listing' });
+    const policy = {
+      basisPoints: 1000,
+      minimumCents: 100,
+      maximumCents: 5000,
+      payoutCents: 2500,
+      holdDays: 14,
+    };
+    listing.flush({ policy, state: 'new', version: 'rel-1', seller: 'ready' });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const publish = [...page.querySelectorAll('button')].find(
+      (b) => b.textContent.trim() === 'Publish game'
+    )!;
+    expect(page.querySelector<HTMLSelectElement>('#who')!.value).toBe('Public');
+    expect(publish.disabled).toBe(false);
+    page.querySelectorAll<HTMLInputElement>('[name="price-kind"]')[1].click();
+    fixture.detectChanges();
+    expect(page.querySelector('#who')).toBeNull();
+    expect(publish.disabled).toBe(true);
+    const price = page.querySelector<HTMLInputElement>('[data-testid="price"]')!;
+    price.value = '4.50';
+    price.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(page.textContent).toContain('$4.50. Only people who buy it can open the full game.');
+    expect(publish.disabled).toBe(false);
+    publish.click();
+    const details = http.expectOne({ method: 'PUT', url: base });
+    expect(details.request.body).toMatchObject({ audience: 'Public', paid: true, price: 450 });
+    const saved = { ...draft, audience: 'Public', paid: true, price: 450 };
+    details.flush(saved);
+    await fixture.whenStable();
+    http
+      .expectOne({ method: 'PUT', url: base + '/publication' })
+      .flush({ ...saved, isPublished: true });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    for (const request of http.match('/api/games/g-1/listing').filter((r) => !r.cancelled))
+      request.flush({ policy, state: 'pending', version: 'rel-1', seller: 'ready' });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(page.querySelector('app-studio-sale')?.textContent).toContain('In review');
+    http.match(`${base}/releases`).forEach((request) => request.flush([release('rel-1')]));
   });
 
   it('activates a replacement without taking the published game offline', async () => {
@@ -759,7 +832,7 @@ describe('StudioGamePage', () => {
     fixture.detectChanges();
 
     expect((fixture.nativeElement as HTMLElement).textContent).toContain(
-      'Slug space-rocks · Offline'
+      'Slug space-rocks · Draft'
     );
   });
 
@@ -1218,13 +1291,13 @@ describe('StudioGamePage', () => {
   });
 
   it.each([
-    ['Team', 'Unlisted', 'offline. Publish again to let anyone with the link play.'],
-    ['Unlisted', 'Public', 'offline. Publish again to let anyone play.'],
-    ['Public', 'Unlisted', 'Saving changes access immediately. Anyone with the link can play.'],
+    ['Team', 'Unlisted', 'as soon as you save. Free. Anyone with the link can play.'],
+    ['Unlisted', 'Public', 'as soon as you save. Free. Anyone can play.'],
+    ['Public', 'Unlisted', 'as soon as you save. Free. Anyone with the link can play.'],
   ])('says what going from %s to %s does to a live game', async (from, to, text) => {
     const { fixture } = await render(true, { ...game, audience: from, isPublished: true });
     const root = fixture.nativeElement as HTMLElement;
-    const audience = root.querySelector<HTMLSelectElement>('#audience')!;
+    const audience = root.querySelector<HTMLSelectElement>('#who')!;
     audience.value = to;
     audience.dispatchEvent(new Event('change'));
     await fixture.whenStable();

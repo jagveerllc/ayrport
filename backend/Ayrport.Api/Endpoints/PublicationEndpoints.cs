@@ -1,3 +1,4 @@
+using Jagveer.Platform.Contracts.Problems;
 using Jagveer.Platform.Runtime.Measurement;
 using System.Text.Json.Serialization;
 using Jagveer.Platform.Runtime.SignIn;
@@ -13,7 +14,8 @@ namespace Ayrport.Api.Endpoints;
 public sealed record UpdateGameBody(string? Title, string? Description, GameAudience? Audience,
     [property: JsonConverter(typeof(LabelsJson))] IReadOnlyList<string>? Labels, string? Controls = null, string[]? InputDevices = null, bool? MobileFriendly = null, string? DisplayMode = null,
     string? StateToken = null, StoryMetadata? Story = null, string? Kind = null,
-    string[]? Tags = null, string? Suitability = null, string? ContentNotes = null, string? SupportUrl = null, string? Color = null)
+    string[]? Tags = null, string? Suitability = null, string? ContentNotes = null, string? SupportUrl = null, string? Color = null,
+    bool? Paid = null, long? Price = null)
 {
     /// <summary>Null leaves the title's rating as it is.</summary>
     public ContentRating? Rating => Suitability is null && ContentNotes is null
@@ -30,20 +32,19 @@ public sealed record DeleteGameBody(string? Confirm);
 public static class PublicationEndpoints
 {
     [System.Text.Json.Serialization.JsonUnmappedMemberHandling(System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow)]
-    public sealed record ListingBody(string Kind, string Action, long Revision,
-        [property: JsonRequired] Guid? Version, long? Amount = null, Guid? Replacement = null, int? PolicyRevision = null);
-    public sealed record ListingStatus(string Kind, Guid? Replacement = null);
+    public sealed record ListingBody(string Action, Guid? Release = null);
 
     public static void MapPublicationEndpoints(this WebApplication app)
     {
         var listing = app.MapGroup("/api/games/{gameId:guid}/listing").RequireAuthorization()
             .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(1024));
-        listing.MapPost("/status", async (HttpContext http, Guid gameId, ListingStatus body, ISender sender, CancellationToken ct) =>
-            await sender.Send(new ManageListing(http.User.Subject(), gameId, body.Kind, Replacement: body.Replacement), ct) is { } result
+        listing.MapGet("", async (HttpContext http, Guid gameId, ISender sender, CancellationToken ct) =>
+            await sender.Send(new GetListing(http.User.Subject(), gameId), ct) is { } result
                 ? Results.Ok(result) : ApiProblems.NotFound()).LimitCatalog();
         listing.MapPost("", async (HttpContext http, Guid gameId, ListingBody body, ISender sender, CancellationToken ct) =>
-            await sender.Send(new ManageListing(http.User.Subject(), gameId, body.Kind, body.Action, body.Amount,
-                body.Revision, body.Version, body.Replacement, body.PolicyRevision), ct) is { } result ? Results.Ok(result) : ApiProblems.NotFound()).LimitTitleChanges();
+            body.Action is not ("offer" or "pause") ? throw new RuleException(400, "Choose offer or pause.")
+            : await sender.Send(new ChangeListing(http.User.Subject(), gameId, body.Action == "offer", body.Release), ct) is { } result
+                ? Results.Ok(result) : ApiProblems.NotFound()).LimitTitleChanges();
 
         var studio = app.MapGroup("/api/workspaces/{workspaceId}/games").RequireAuthorization();
 
@@ -53,11 +54,13 @@ public static class PublicationEndpoints
 
         studio.MapPut("/{gameId:guid}", async (string workspaceId, Guid gameId, UpdateGameBody? body,
             HttpContext http, IMediator mediator, CancellationToken ct) =>
-            StudioProblems.Answer(await mediator.Send(new UpdateGameCommand(http.User.Subject(), workspaceId, gameId, body?.Title,
+            http.User.IsKey() && (body?.Paid is not null || body?.Price is not null)
+                ? throw new RuleException(403, "An API key can’t change what a title costs. Its owner does that in Studio.")
+            : StudioProblems.Answer(await mediator.Send(new UpdateGameCommand(http.User.Subject(), workspaceId, gameId, body?.Title,
                 body?.Description, body?.Audience, body?.StateToken, body?.Labels, body?.Controls,
                 body?.InputDevices, body?.MobileFriendly, body?.DisplayMode, DraftOnly: http.DraftOnly(),
                 Story: body?.Story, Kind: body?.Kind, Tags: body?.Tags, Rating: body?.Rating,
-                SupportUrl: body?.SupportUrl, Color: body?.Color), ct)))
+                SupportUrl: body?.SupportUrl, Color: body?.Color, Paid: body?.Paid, Price: body?.Price), ct)))
             .AllowKeys(AgentScopes.Write).LimitTitleChanges();
 
         studio.MapPut("/{gameId:guid}/publication", async (string workspaceId, Guid gameId,

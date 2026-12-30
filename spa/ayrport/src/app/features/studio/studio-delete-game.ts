@@ -23,8 +23,7 @@ import { firstValueFrom } from 'rxjs';
       </p>
       @if (sold()) {
         <p class="mt-2 text-sm font-semibold text-fg">
-          People who bought it lose access too. To stop selling and let them keep it, pause sales
-          instead.
+          People who bought it lose access too. To let them keep it, only stop selling it.
         </p>
       }
       <label for="delete-confirm" class="mt-5 block text-sm font-medium text-fg">

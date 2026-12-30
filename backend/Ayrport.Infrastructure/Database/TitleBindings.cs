@@ -54,27 +54,6 @@ public sealed class TitleBindings(AyrportDbContext db, StoryOptions stories, IGa
             FROM "Games" g WHERE g."Id"=ANY({ids}) AND (g."CreatorSale" OR g."CreatorTips")
             """).ToDictionaryAsync(g => g.Id, ct);
 
-    public async Task<bool> BindAsync(IEditableGame title, string product, bool sale, CancellationToken ct)
-    {
-        // The update takes the same row lock as GameletStudioStore. A concurrent final excerpt
-        // removal either commits first and fails this check, or sees the binding and queues withdrawal.
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
-        var count = await db.Games.Where(g => g.Id == title.Id && g.WorkspaceId == title.WorkspaceId &&
-                g.ActiveReleaseId == title.ActiveReleaseId && g.MetadataRevision == title.MetadataRevision &&
-                g.Title == title.Title && (!g.IsPublished || g.LiveTitle == title.Title) && g.HiddenAt == null && g.RetiredAt == null &&
-                g.Audience == GameAudience.Public && g.IsPublished == title.IsPublished &&
-                (g.CreatorProduct == null || g.CreatorProduct == product))
-            .ExecuteUpdateAsync(set => set.SetProperty(g => g.CreatorProduct, product)
-                .SetProperty(g => g.CreatorSale, g => sale || g.CreatorSale)
-                .SetProperty(g => g.CreatorTips, g => !sale || g.CreatorTips), ct);
-        if (count != 1) return false;
-        if (sale && title.Kind == PublicationKinds.Story && title.IsPublished &&
-            (!OffersExcerpts || title.ActiveReleaseId is not { } release || !await HasExcerptAsync(db, title.Id, release, ct)))
-            return false;
-        await tx.CommitAsync(ct);
-        return true;
-    }
-
     public async Task<string?> SampleIssueAsync(Guid id, Guid release, string kind, bool live, CancellationToken ct)
     {
         if (PublicationKinds.IsNative(kind))

@@ -14,9 +14,18 @@ namespace Ayrport.Application.Publishing;
 public interface IEditableGame
 {
     string Kind { get; }
-    string? CreatorProduct => null;
-    bool CreatorSale => false;
-    bool CreatorTips => false;
+
+    /// <summary>The instance that took a price for it (<see cref="CreatorMarket.Product"/>); null when it never had one.</summary>
+    string? CreatorProduct { get; set; }
+
+    /// <summary>Only people who bought it can open it. What they pay is <see cref="CreatorPrice"/>.</summary>
+    bool CreatorSale { get; set; }
+
+    /// <summary>It is free, and its page offers a tip of <see cref="CreatorPrice"/>.</summary>
+    bool CreatorTips { get; set; }
+
+    /// <summary>In US cents; 0 for a free title without tips.</summary>
+    long CreatorPrice { get; set; }
     StoryMetadata? Story { get; set; }
     ContentRating Rating { get; set; }
     Guid Id { get; }
@@ -151,8 +160,14 @@ public sealed record StudioGameView(Guid Id, string WorkspaceId, string Slug, st
     StoryMetadata? Story = null, IReadOnlyList<string>? Tags = null,
     string Suitability = ContentRating.General, string ContentNotes = "", string SupportUrl = "", string Color = "")
 {
+    /// <summary>It can have a price here.</summary>
     public bool CreatorSales { get; init; }
-    public bool SaleBound { get; init; }
+
+    /// <summary>Only people who bought it can open it.</summary>
+    public bool Paid { get; init; }
+
+    /// <summary>In US cents: what a paid title costs, or the tip that a free one offers. 0 for none.</summary>
+    public long Price { get; init; }
 
     /// <summary>Opaque, game-specific version. Return this unchanged when saving the listing.</summary>
     public string StateToken => GameExpectation.From(this).Token(Id);
@@ -166,7 +181,7 @@ public sealed record StudioGameView(Guid Id, string WorkspaceId, string Slug, st
             game.IsHidden, game.MetadataRevision, game.ActiveReleaseId, labels.Keep(game.Kind, game.Labels), game.Controls,
             game.InputDevices, game.MobileFriendly, game.DisplayMode, game.LiveMetadataRevision,
             game.UpdatedAt, game.Kind, game.Story, game.Tags, game.Rating.Suitability, game.Rating.Notes,
-            game.SupportUrl, game.Color) { SaleBound = game.CreatorSale, CreatorSales = market?.Enabled(game.Id) == true };
+            game.SupportUrl, game.Color) { Paid = game.CreatorSale, Price = game.CreatorPrice, CreatorSales = market?.Enabled(game.Id) == true };
     }
 }
 

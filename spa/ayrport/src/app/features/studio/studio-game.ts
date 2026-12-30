@@ -20,8 +20,12 @@ export interface StudioGame {
   description: string;
   audience: Audience;
   isPublished: boolean;
+  /** It can have a price here. */
   creatorSales?: boolean;
-  saleBound?: boolean;
+  /** Only people who bought it can open it. */
+  paid?: boolean;
+  /** In US cents: what a paid title costs, or the tip that a free one asks for. */
+  price?: number;
   hasValidatedRelease: boolean;
   /** A moderator hid it: nobody sees it and it can't change. */
   isHidden: boolean;
@@ -46,15 +50,48 @@ export interface StudioGame {
   displayMode?: DisplayMode;
 }
 
+/** A draft is private until it is published, so the audience it offers first is everyone. */
+export const audienceOf = ({
+  audience,
+  isPublished,
+}: Pick<StudioGame, 'audience' | 'isPublished'>): Audience =>
+  audience === 'Private' && !isPublished ? 'Public' : audience;
+
+/** What publishing a title sends: exactly what the page shows. */
+export const publishing = (
+  game: Pick<
+    StudioGame,
+    'metadataRevision' | 'liveMetadataRevision' | 'audience' | 'activeReleaseId'
+  >
+) => ({
+  published: true,
+  expected: {
+    revision: game.metadataRevision,
+    liveRevision: game.liveMetadataRevision,
+    audience: game.audience,
+    activeReleaseId: game.activeReleaseId,
+  },
+});
+
+const VERBS: Record<PublicationKind, string> = {
+  game: 'play',
+  story: 'read',
+  poem: 'read',
+  image: 'see it',
+  track: 'listen',
+};
+
 /** Who can open a title once it is published for this audience. */
-export const audienceText = (audience: Audience, story: boolean): string =>
-  ({
+export const audienceText = (audience: Audience, kind: PublicationKind): string => {
+  const verb = VERBS[kind];
+  return {
     Private: 'Only workspace editors can preview.',
-    People: `Only invited ${story ? 'readers' : 'players'} and workspace editors can ${story ? 'read' : 'play'}.`,
-    Team: `Only team members can ${story ? 'read' : 'play'}.`,
-    Unlisted: `Anyone with the link can ${story ? 'read' : 'play'}. It is in no list and no search.`,
-    Public: `Anyone can ${story ? 'read' : 'play'}.`,
-  })[audience];
+    People: `Only the people you invite and workspace editors can ${verb}.`,
+    Team: `Only team members can ${verb}.`,
+    Unlisted: `Anyone with the link can ${verb}. It is in no list and no search.`,
+    Public: `Anyone can ${verb}.`,
+  }[audience];
+};
 
 /** A title as the Studio lists it. */
 export type StudioTitle = Pick<

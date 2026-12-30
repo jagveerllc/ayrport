@@ -46,10 +46,9 @@ public sealed partial class CreatorMarketPostgresTests
         await SeedEntryPointAsync(db, release);
         using var owner = people.As("owner");
         using var buyer = people.As("buyer");
-        state = "approved";
+        reviewed = true;
         var game = $"/api/games/{id}";
-        await Read(await owner.PostAsJsonAsync(game + "/listing",
-            new { policyRevision = 1, action = "publish", kind = "sale", version = release, revision = 1 }));
+        await Read(await PriceAsync(owner, workspace, id));
 
         async Task<string?> Link() =>
             (await Read(await buyer.GetAsync(game))).GetProperty("purchase").GetProperty("url").GetString();
@@ -93,10 +92,9 @@ public sealed partial class CreatorMarketPostgresTests
         await SeedEntryPointAsync(db, release);
         using var owner = people.As("owner");
         using var buyer = people.As("buyer");
-        state = "approved";
+        reviewed = true;
         var game = $"/api/games/{id}";
-        await Read(await owner.PostAsJsonAsync(game + "/listing",
-            new { policyRevision = 1, action = "publish", kind = "sale", version = release, revision = 1 }));
+        await Read(await PriceAsync(owner, workspace, id));
         int Quotes() => calls.Count(call => call.Path == "/v1/commerce/quote");
 
         for (var visit = 0; visit < 2; visit++)

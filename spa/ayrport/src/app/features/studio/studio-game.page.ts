@@ -16,6 +16,7 @@ import {
   inject,
   input,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -39,17 +40,16 @@ import { StudioGameletsComponent } from './studio-gamelets';
 import { StudioBoardsComponent } from './studio-boards';
 import { StudioPlaysComponent } from './studio-plays';
 import { StudioBuildUploadComponent, type GameUpload } from './studio-build-upload';
-import { StudioSelling } from './studio-selling';
+import { StudioSale, StudioSaleComponent } from './studio-sale';
 import { StudioDeleteGameComponent } from './studio-delete-game';
-import { isNative, isOpen, type StudioGame } from './studio-game';
+import { isNative, isOpen, studioStatus, type StudioGame } from './studio-game';
 import { StudioPeopleComponent } from './studio-people';
 import { StudioPublicationComponent } from './studio-publication';
 import { StudioReleasesComponent } from './studio-releases';
 import { StoryDrafts } from '../story-editor/story-drafts';
 import { RegionDatePipe } from '@jagveerllc/platform/i18n';
 
-type Part =
-  'builds' | 'details' | 'scores' | 'gamelets' | 'excerpts' | 'statistics' | 'comments' | 'sales';
+type Part = 'builds' | 'details' | 'scores' | 'gamelets' | 'excerpts' | 'statistics' | 'comments';
 
 /** Where links to a smaller part of the page lead, by its id. */
 const SECTIONS: Record<string, Part> = {
@@ -79,6 +79,7 @@ export class StudioPartDirective {
 
 @Component({
   selector: 'app-studio-game',
+  providers: [StudioSale],
   imports: [
     RegionDatePipe,
     BackLink,
@@ -96,7 +97,7 @@ export class StudioPartDirective {
     StudioDetailsComponent,
     StudioExcerptsComponent,
     StudioBuildUploadComponent,
-    StudioSelling,
+    StudioSaleComponent,
     StudioDeleteGameComponent,
     StudioPeopleComponent,
     StudioPublicationComponent,
@@ -118,7 +119,7 @@ export class StudioPartDirective {
         <h1 class="page-title page-title-small mt-1">{{ item.title }}</h1>
         <p class="mt-2 text-sm text-fg-3">
           Slug {{ item.slug }} ·
-          {{ item.isHidden ? 'Hidden' : item.isPublished ? 'Published' : 'Offline' }}
+          {{ status() }}
         </p>
         @if (item.isHidden) {
           <app-hidden-notice class="mt-6">
@@ -168,6 +169,9 @@ export class StudioPartDirective {
             [allowed]="canChange() && canWrite()"
             [saving]="details.saving()"
             [detailsChanged]="details.hasEdits()"
+            [issue]="details.publishIssue()"
+            [access]="details.access()"
+            [saveDetails]="saveDetails"
             [releases]="releaseList"
             [media]="mediaEditor"
             [canPreview]="canPreview()"
@@ -175,9 +179,11 @@ export class StudioPartDirective {
             [workspaceSlug]="workspace()?.slug ?? ''"
             [excerpts]="instance.storyExcerpts"
             (updated)="display($event)"
-            (discarded)="details.accept(item)"
             (show)="show($event)"
           />
+          @if (item.isPublished && item.price && canSell()) {
+            <app-studio-sale class="mt-6" [item]="item" (activate)="releaseList.activate($event)" />
+          }
         }
 
         <div appTabList class="tabs mt-10" [attr.aria-label]="isStory() ? 'Story' : 'Game'">
@@ -286,7 +292,7 @@ export class StudioPartDirective {
               [base]="base"
               [slug]="item.slug"
               [story]="isStory()"
-              [sold]="item.saleBound ?? false"
+              [sold]="item.paid ?? false"
               (deleted)="gameDeleted(item)"
             />
           }
@@ -335,17 +341,6 @@ export class StudioPartDirective {
             />
           }
         </div>
-        @if (canSell()) {
-          <div appStudioPart="sales" [open]="tab()">
-            @if (opened().has('sales')) {
-              <app-studio-selling
-                [item]="item"
-                [releases]="releaseList.releases()"
-                (bound)="protect()"
-              />
-            }
-          </div>
-        }
         <div appStudioPart="statistics" [open]="tab()">
           @if (opened().has('statistics')) {
             <app-studio-plays [workspaceId]="workspaceId" [gameId]="item.id" />
@@ -431,9 +426,11 @@ export class StudioGamePage implements OnInit, OnDestroy {
   protected readonly canSell = computed(
     () => !!this.game()?.creatorSales && !this.game()?.isHidden && this.workspaces.isOwner()
   );
-  protected protect(): void {
-    this.game.update((game) => (game ? { ...game, saleBound: true } : game));
-  }
+  protected readonly status = computed(
+    () => studioStatus({ ...this.game()!, canReturn: false }).name
+  );
+  private readonly sale = inject(StudioSale);
+  protected readonly saveDetails = () => this.details()!.save(true);
   protected readonly tabs = computed((): { id: Part; label: string }[] => {
     const game = this.game();
     if (!game) return [];
@@ -441,7 +438,6 @@ export class StudioGamePage implements OnInit, OnDestroy {
     return [
       { id: 'builds', label: 'Builds' },
       { id: 'details', label: 'Details' },
-      ...(this.canSell() ? [{ id: 'sales' as const, label: 'Sales and tips' }] : []),
       ...(this.isStory()
         ? this.instance.storyExcerpts
           ? [{ id: 'excerpts' as const, label: 'Excerpts' }]
@@ -481,6 +477,10 @@ export class StudioGamePage implements OnInit, OnDestroy {
         this.game.set(null);
         this.pageError.set('Your access changed. Reopen this title from your studio.');
       }
+    });
+    effect(() => {
+      const game = this.game();
+      if (game && this.canSell()) untracked(() => this.sale.load(game.id));
     });
   }
 

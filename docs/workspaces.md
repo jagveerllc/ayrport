@@ -311,7 +311,7 @@ installation's `Instance:Id`):
 
 ### Paid titles
 
-Owners can submit titles and tips through [Creator listings](creator-marketplace.md) on enabled instances.
+Where it is turned on, owners can [sell a title or take tips](creator-marketplace.md) in Studio.
 The person who runs an Ayrport can also put a title of any kind up for sale. [Paid titles and
 passes](customize.md#paid-titles-and-passes) has the steps, passes for several titles, and what people see before they buy. This
 section has how it is checked.

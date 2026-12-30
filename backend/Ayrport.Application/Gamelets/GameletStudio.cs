@@ -36,7 +36,7 @@ public interface IGameletStudio
 
 public sealed class GameletStudioHandler(IGameletStudio store, IStudioGameStore games,
     IWorkspaceMemberships memberships, IWorkspaceEntitlements entitlements, TimeProvider clock, StoryOptions stories,
-    CreatorMarket? market = null)
+    CreatorMarket? market = null, TitleSales? sales = null)
     : IRequestHandler<StudioGamelets, GameletList?>, IRequestHandler<ChangeGamelet, GameletAnswer>
 {
     public const int MaxGamelets = GameletDeclaration.MaxCount;
@@ -79,6 +79,9 @@ public sealed class GameletStudioHandler(IGameletStudio store, IStudioGameStore 
         if (result.Result == GameletResult.Ok && change.Story && parent.CreatorSale && market is not null &&
             (change.Action == GameletChange.Retire || change.Action == GameletChange.Publish && change.RevisionId is null))
             await market.FlushAsync(parent.Id, ct);
+        // A paid story waits for its free excerpt before it can be sold.
+        else if (result.Result == GameletResult.Ok && change is { Story: true, Action: GameletChange.Publish } && sales is not null)
+            await sales.FollowAsync(parent, change.Subject, priceOnly: false, ct);
         return result;
     }
 }

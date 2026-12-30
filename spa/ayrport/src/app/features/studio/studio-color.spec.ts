@@ -45,6 +45,15 @@ describe('StudioColorComponent', () => {
     image: testImage(id),
   });
 
+  it('takes no color from the cover of a poem, which has none', () => {
+    const { fixture, button } = render();
+    expect(button('Suggest from the cover')).toBeTruthy();
+    fixture.componentRef.setInput('kind', 'poem');
+    fixture.detectChanges();
+    expect(button('Suggest from the cover')).toBeUndefined();
+    expect(button('Play')).toBeUndefined();
+  });
+
   it('suggests the colors of the first picture, and takes the first until another is picked', async () => {
     const { fixture, element, button, settle, http } = render();
     show([

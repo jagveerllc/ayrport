@@ -18,8 +18,10 @@ import { DISPLAY_MODES, INPUT_DEVICES, chosenOf } from '@/features/games/game-ca
 import { listingBody, listingEdits, listingForm } from './listing-form';
 import { StudioColorComponent } from './studio-color';
 import { StudioContentLabelComponent } from './studio-content-label';
-import { audienceText, isOpen, type StudioGame } from './studio-game';
+import { publishing, type StudioGame } from './studio-game';
 import { StudioLabelsComponent } from './studio-labels';
+import { StudioPriceComponent, accessText, priceIssue } from './studio-price';
+import { StudioSale } from './studio-sale';
 import {
   StudioStoryDetailsComponent,
   metadata,
@@ -40,16 +42,15 @@ import {
     StudioColorComponent,
     StudioContentLabelComponent,
     StudioLabelsComponent,
+    StudioPriceComponent,
     StudioStoryDetailsComponent,
   ],
   template: `
     <form class="card" (ngSubmit)="save()" #detailsForm="ngForm">
-      <h2 class="section-title">{{ isStory() ? 'Story' : 'Game' }} details and access</h2>
-      <p class="mt-2 text-sm text-fg-2">
-        Edits to a live listing appear immediately. Switching to Private takes the
-        {{ label() }}
-        offline. Switching to Public also requires you to publish again.
-      </p>
+      <h2 class="section-title">Details, price and audience</h2>
+      @if (game().isPublished) {
+        <p class="mt-2 text-sm text-fg-2">What you save here is live at once.</p>
+      }
       <label for="title" class="mt-6 block text-sm font-medium text-fg">Title</label>
       <input
         id="title"
@@ -70,6 +71,38 @@ import {
         [(ngModel)]="form.description"
         class="mt-2 textarea"
       ></textarea>
+      <div id="audience" tabindex="-1" class="mt-5 grid scroll-mt-24 gap-5 focus:outline-none">
+        <app-studio-price
+          [item]="game()"
+          [disabled]="saving()"
+          [missing]="(form.paid && sale.offer()?.sampleIssue) || ''"
+          [(paid)]="form.paid"
+          [(text)]="form.price"
+        />
+        @if (form.paid) {
+          <p class="text-sm text-fg-2">
+            Everyone can find it. Only people who buy it can open the full {{ label() }}.
+          </p>
+        } @else {
+          <div>
+            <label for="who" class="block text-sm font-medium text-fg">Who can open it</label>
+            <select
+              id="who"
+              name="audience"
+              [disabled]="saving()"
+              [(ngModel)]="form.audience"
+              class="mt-2 select"
+            >
+              <option value="Public">Everyone</option>
+              <option value="Unlisted">Anyone with the link, not listed</option>
+              @if (team()) {
+                <option value="Team">Your team</option>
+              }
+              <option value="People">Only people you invite</option>
+            </select>
+          </div>
+        }
+      </div>
       <label for="tags" class="mt-5 block text-sm font-medium text-fg">Tags</label>
       <input
         id="tags"
@@ -100,36 +133,16 @@ import {
         aria-describedby="support-url-help"
       />
       <p id="support-url-help" class="mt-1 text-xs text-fg-3">
-        Your own page for tips or a shop. The {{ label() }}'s page links to it and names the site.
+        A shop or another page of yours. The {{ label() }}'s page links to it and names the site.
       </p>
       <app-studio-color
         class="mt-5 block"
         [base]="base()"
         [title]="form.title"
+        [kind]="label()"
         [disabled]="saving() || !canWrite()"
         [(color)]="form.color"
       />
-      <label for="audience" class="mt-5 block text-sm font-medium text-fg"
-        >Who can {{ isStory() ? 'read' : 'play' }}</label
-      >
-      <select
-        id="audience"
-        name="audience"
-        [disabled]="saving()"
-        [(ngModel)]="form.audience"
-        class="mt-2 select"
-      >
-        <option value="Private">Private draft — publishers only</option>
-        <option value="People">
-          Specific people — invited {{ isStory() ? 'readers' : 'players' }}
-        </option>
-        <option value="Team" [disabled]="!team()">Team — workspace members</option>
-        <option value="Unlisted">Unlisted — anyone with the link</option>
-        <option value="Public">Public — everyone</option>
-      </select>
-      @if (form.audience === 'Team' && !team()) {
-        <p class="mt-2 text-sm text-danger-fg">Team access requires a Team workspace.</p>
-      }
       <app-studio-content-label
         class="mt-5"
         [story]="isStory()"
@@ -210,13 +223,10 @@ import {
           <p>
             <strong>This {{ label() }} changed.</strong> Your edits are still here.
           </p>
-          <p>
-            {{ game().title }} · {{ game().isPublished ? 'Published' : 'Offline' }} ·
-            {{ game().audience }}
-          </p>
+          <p>{{ game().title }} · {{ game().isPublished ? 'Published' : 'Draft' }}</p>
           <p>
             Keep your edited fields or discard them. Both options use the latest audience. Check who
-            can {{ isStory() ? 'read' : 'play' }} before saving.
+            can open it before saving.
           </p>
           <div class="flex flex-wrap gap-2">
             <button
@@ -237,8 +247,11 @@ import {
             </button>
           </div>
         </div>
-      } @else if (form.audience !== game().audience) {
-        <p role="status" class="mt-4 text-sm text-fg-2">{{ accessChange(game()) }}</p>
+      } @else if (changesAccess(game())) {
+        <p role="status" class="mt-4 text-sm text-fg-2">{{ accessChange() }}</p>
+      }
+      @if (issue(); as text) {
+        <p class="mt-4 text-sm text-fg-2" data-testid="details-issue">{{ text }}</p>
       }
       @if (error()) {
         <p class="mt-4 text-sm text-danger-fg" role="alert">{{ error() }}</p>
@@ -253,8 +266,7 @@ import {
           publishing() ||
           conflict() ||
           !game().stateToken ||
-          !canChange() ||
-          (form.audience === 'Team' && !team())
+          !canChange()
         "
       >
         {{ saving() ? 'Saving…' : 'Save details' }}
@@ -262,9 +274,9 @@ import {
     </form>
     @if (confirmAccess()) {
       <app-confirm-dialog
-        [title]="isStory() ? 'Change who can read?' : 'Change who can play?'"
-        [message]="accessChange(game())"
-        confirmLabel="Save and change access"
+        title="Change who can open it?"
+        [message]="accessChange()"
+        confirmLabel="Save and change it"
         [destructive]="false"
         (confirmed)="save(true)"
         (cancelled)="confirmAccess.set(false)"
@@ -295,6 +307,7 @@ export class StudioDetailsComponent implements OnChanges, OnDestroy {
     () => !!this.formBase() && this.formBase()!.stateToken !== this.game().stateToken
   );
   readonly saving = signal(false);
+  protected readonly sale = inject(StudioSale);
   protected readonly confirmAccess = signal(false);
   protected readonly error = signal('');
   protected readonly inputDevices = INPUT_DEVICES;
@@ -348,23 +361,43 @@ export class StudioDetailsComponent implements OnChanges, OnDestroy {
     return (
       !title.trim() ||
       (suitability === 'mature' && !contentNotes.trim()) ||
-      (this.isStory() && (!this.canWrite() || !!storyError(this.story)))
+      (this.isStory() && (!this.canWrite() || !!storyError(this.story))) ||
+      !!this.issue()
     );
   }
 
-  protected accessChange(game: StudioGame): string {
-    if (this.form.audience === 'Private')
-      return game.isPublished
-        ? 'Saving takes this ' + this.label() + ' offline. Only workspace editors can preview.'
-        : 'This ' + this.label() + ' stays offline. Only workspace editors can preview.';
-    if (game.saleBound) return 'Only people with a license can open the full title.';
-    if (!game.isPublished)
-      return 'After publication, ' + audienceText(this.form.audience, this.isStory()).toLowerCase();
-    if (this.form.audience === 'Public' || (isOpen(this.form.audience) && !isOpen(game.audience))) {
-      const who = this.form.audience === 'Public' ? 'anyone' : 'anyone with the link';
-      return `Saving takes this ${this.label()} offline. Publish again to let ${who} ${this.isStory() ? 'read' : 'play'}.`;
-    }
-    return 'Saving changes access immediately. ' + audienceText(this.form.audience, this.isStory());
+  /** Why the price can't be saved. */
+  protected issue(): string {
+    const { paid, price } = this.form;
+    const issue = priceIssue(paid, price, this.sale);
+    // What is live closes for everyone as soon as it has a price, so the sale has to be possible.
+    return issue || !paid || this.game().paid || !this.game().isPublished
+      ? issue
+      : this.sale.step()?.blocks || this.sale.offer()?.sampleIssue || '';
+  }
+
+  /** Why it can't be published as the form has it. */
+  publishIssue(): string {
+    if (this.conflict()) return 'Somebody else changed it. Look at the details first.';
+    if (this.issue()) return this.issue();
+    if (this.incomplete()) return 'Complete the details first.';
+    return (this.form.paid && (this.sale.step()?.blocks || this.sale.offer()?.sampleIssue)) || '';
+  }
+
+  /** What it costs and who can open it, as the form has it. */
+  access(): string {
+    const { paid, price, audience } = this.form;
+    return accessText(this.game(), paid, price, audience);
+  }
+
+  protected changesAccess(game: StudioGame): boolean {
+    return (
+      game.isPublished &&
+      (this.form.paid !== !!game.paid || (!this.form.paid && this.form.audience !== game.audience))
+    );
+  }
+  protected accessChange(): string {
+    return `This changes as soon as you save. ${this.access()}`;
   }
 
   protected choose(device: string, checked: boolean): void {
@@ -374,7 +407,8 @@ export class StudioDetailsComponent implements OnChanges, OnDestroy {
     );
   }
 
-  protected async save(confirmed = false): Promise<void> {
+  /** Saves the form. Null when it wasn't saved. */
+  async save(confirmed = false): Promise<StudioGame | null> {
     const base = this.formBase();
     this.confirmAccess.set(false);
     if (
@@ -385,29 +419,39 @@ export class StudioDetailsComponent implements OnChanges, OnDestroy {
       this.conflict() ||
       !base?.stateToken
     )
-      return;
-    if (base.isPublished && this.form.audience !== base.audience && !confirmed) {
+      return null;
+    if (this.changesAccess(base) && !confirmed) {
       this.confirmAccess.set(true);
-      return;
+      return null;
     }
     this.saving.set(true);
     this.error.set('');
     try {
-      const game = await firstValueFrom(
+      let game = await firstValueFrom(
         this.http.put<StudioGame>(
           this.base(),
           {
             stateToken: base.stateToken,
             ...(this.isStory() ? { kind: 'story', story: metadata(this.story) } : {}),
-            ...listingBody(this.form),
+            ...listingBody(this.form, base),
           },
           inlineErrors()
         )
       );
-      if (this.destroyed) return;
+      if (this.destroyed) return null;
       this.accept(game);
-      this.toast.success(this.isStory() ? 'Story details saved.' : 'Game details saved.');
       this.saved.emit(game);
+      // Opening a live title to more people takes it offline until it is published again.
+      if (base.isPublished && !game.isPublished) {
+        game = await firstValueFrom(
+          this.http.put<StudioGame>(`${this.base()}/publication`, publishing(game), inlineErrors())
+        );
+        if (this.destroyed) return null;
+        this.accept(game);
+        this.saved.emit(game);
+      }
+      this.toast.success(this.isStory() ? 'Story details saved.' : 'Game details saved.');
+      return game;
     } catch (error) {
       if (
         error instanceof HttpErrorResponse &&
@@ -433,6 +477,7 @@ export class StudioDetailsComponent implements OnChanges, OnDestroy {
     } finally {
       this.saving.set(false);
     }
+    return null;
   }
 
   private changedFrom(game: StudioGame): boolean {

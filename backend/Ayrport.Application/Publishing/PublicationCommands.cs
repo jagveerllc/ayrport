@@ -4,6 +4,7 @@ using Ayrport.Application.Common;
 using Ayrport.Application.Workspaces;
 using Ayrport.Domain.Access;
 using FluentValidation;
+using Jagveer.Platform.Contracts.Problems;
 using MediatR;
 
 namespace Ayrport.Application.Publishing;
@@ -42,7 +43,7 @@ public sealed record UpdateGameCommand(string? Subject, string WorkspaceId, Guid
     string? Controls = null, IReadOnlyList<string>? InputDevices = null, bool? MobileFriendly = null,
     string? DisplayMode = null, bool DraftOnly = false, StoryMetadata? Story = null, string? Kind = null,
     IReadOnlyList<string>? Tags = null, ContentRating? Rating = null,
-    string? SupportUrl = null, string? Color = null)
+    string? SupportUrl = null, string? Color = null, bool? Paid = null, long? Price = null)
     : IRequest<StudioResult<StudioGameView>>;
 
 public sealed class UpdateGameCommandValidator : AbstractValidator<UpdateGameCommand>
@@ -70,6 +71,9 @@ public sealed class UpdateGameCommandValidator : AbstractValidator<UpdateGameCom
             $"A support link is a full https address of up to {SupportLink.MaxLength} characters.");
         RuleFor(x => x.Color).Must(color => color is null || TitleColor.Read(color) is not null)
             .WithMessage("A color is six digits after #, such as #ffb224.");
+        // A paid title has a price. A free one can name a tip.
+        RuleFor(x => x).Must(x => (x.Paid is null) == (x.Price is null) && x.Price is null or >= 0 and <= 999_999 &&
+            !(x.Paid == true && x.Price == 0)).WithMessage("Enter a price.");
         RuleFor(x => x.DisplayMode).Must(mode => mode is null || GameDisplayModes.IsMode(mode))
             .WithMessage(Invalid);
     }
@@ -80,7 +84,8 @@ public sealed class UpdateGameCommandValidator : AbstractValidator<UpdateGameCom
 public sealed class UpdateGameCommandHandler(
     IStudioGameStore store, IGameRepository games, IWorkspaceMemberships memberships,
     IWorkspaceEntitlements entitlements, IWorkspaceDirectory directory, IGameLiveDetails live,
-    IUnitOfWork unitOfWork, TimeProvider clock, CatalogOptions catalog, StoryOptions? stories = null, CreatorMarket? market = null)
+    IUnitOfWork unitOfWork, TimeProvider clock, CatalogOptions catalog, StoryOptions? stories = null, CreatorMarket? market = null,
+    TitleSales? sales = null)
     : IRequestHandler<UpdateGameCommand, StudioResult<StudioGameView>>
 {
     public async Task<StudioResult<StudioGameView>> Handle(UpdateGameCommand request,
@@ -121,6 +126,15 @@ public sealed class UpdateGameCommandHandler(
         var rating = request.Rating ?? game.Rating;
         var support = request.SupportUrl is null ? game.SupportUrl : SupportLink.Read(request.SupportUrl)!;
         var color = request.Color is null ? game.Color : TitleColor.Read(request.Color)!;
+        var paid = request.Paid ?? game.CreatorSale;
+        var price = request.Price ?? game.CreatorPrice;
+        var repriced = paid != game.CreatorSale || price != game.CreatorPrice;
+        if (repriced)
+        {
+            if (sales is null) return StudioOutcome.NotFound;
+            await sales.RequireOwnerAsync(game, request.Subject, "Only an owner of the workspace can change what a title costs.",
+                cancellationToken);
+        }
         if (audience == GameAudience.Team && game.Audience != GameAudience.Team &&
             await directory.FindAsync(request.Subject!, game.WorkspaceId, cancellationToken) is not { Kind: "Team" })
             return StudioOutcome.TeamRequired;
@@ -129,7 +143,7 @@ public sealed class UpdateGameCommandHandler(
             !game.Labels.SequenceEqual(labels) || game.Controls != controls ||
             !game.InputDevices.SequenceEqual(devices) ||
             !game.Tags.SequenceEqual(tags) || game.MobileFriendly != mobile ||
-            game.Rating != rating || game.SupportUrl != support || game.Color != color ||
+            game.Rating != rating || game.SupportUrl != support || game.Color != color || repriced ||
             request.Story?.Matches(game.Story) == false;
         var offline = audience == GameAudience.Private || audience.IsOpen() && audience > game.Audience;
         var refreshListing = listingChanged || game.LiveMetadataRevision != game.MetadataRevision;
@@ -137,7 +151,7 @@ public sealed class UpdateGameCommandHandler(
             return StudioResult<StudioGameView>.Ok(await StudioGameView.OfAsync(game, games, catalog.Labels, cancellationToken, market));
 
         var withdraw = game.IsPublished && (offline || game.Title != title || game.Audience != audience ||
-            game.Rating.Suitability != rating.Suitability);
+            game.Rating.Suitability != rating.Suitability || repriced && (paid != game.CreatorSale || price == 0));
         game.DisplayMode = displayMode;
         if (listingChanged)
         {
@@ -155,6 +169,14 @@ public sealed class UpdateGameCommandHandler(
             game.MobileFriendly = mobile;
             game.MetadataRevision++;
         }
+        var priceOnly = repriced && !withdraw && game.CreatorPrice > 0;
+        if (repriced)
+        {
+            game.CreatorProduct ??= sales!.Product;
+            game.CreatorSale = paid;
+            game.CreatorTips = !paid && price > 0;
+            game.CreatorPrice = price;
+        }
         // Returning to Private takes a game offline. Opening it to more people than those it names, or listing it,
         // requires a separate Publish action.
         if (offline)
@@ -162,6 +184,8 @@ public sealed class UpdateGameCommandHandler(
             game.IsPublished = false;
             game.PublishedAt = null;
         }
+        // A paid title closes with this save, so what a sale needs comes first.
+        if (repriced && price > 0 && game.IsPublished) await sales!.CheckAsync(game, request.Subject!, cancellationToken);
         game.UpdatedAt = clock.GetUtcNow();
         if (refreshListing)
             await live.GoLiveAsync(game.Id, cancellationToken);
@@ -169,6 +193,8 @@ public sealed class UpdateGameCommandHandler(
             return StudioOutcome.Conflict;
         if (withdraw && game.CreatorProduct is not null && market is not null)
             await market.FlushAsync(game.Id, cancellationToken);
+        if ((repriced || withdraw) && sales is not null)
+            await sales.FollowAsync(game, request.Subject, priceOnly, cancellationToken);
         return StudioResult<StudioGameView>.Ok(await StudioGameView.OfAsync(game, games, catalog.Labels, cancellationToken, market));
     }
 }
@@ -188,8 +214,9 @@ public sealed record PublicationTarget(int? Revision, int? LiveRevision, GameAud
 /// is counted under the workspace's quota lock. Unpublishing needs only the editor. <see cref="Published"/> is null
 /// when the request had no body.
 /// </summary>
+/// <param name="Assisted">An assistant asks. Like an API key (<paramref name="RequireTarget"/>), it can't put a paid title on sale.</param>
 public sealed record SetPublicationCommand(string? Subject, string WorkspaceId, Guid GameId, bool? Published,
-    GameExpectation? Expected = null, PublicationTarget? Target = null, bool RequireTarget = false)
+    GameExpectation? Expected = null, PublicationTarget? Target = null, bool RequireTarget = false, bool Assisted = false)
     : IRequest<StudioResult<StudioGameView>>;
 
 public sealed class SetPublicationCommandValidator : AbstractValidator<SetPublicationCommand>
@@ -202,7 +229,7 @@ public sealed class SetPublicationCommandValidator : AbstractValidator<SetPublic
 public sealed class SetPublicationCommandHandler(
     IStudioGameStore store, IGameRepository games, IWorkspaceMemberships memberships,
     IWorkspaceEntitlements entitlements, IMakers makers, IUnitOfWork unitOfWork, TimeProvider clock, CatalogOptions catalog,
-    StoryOptions? stories = null, CreatorMarket? market = null)
+    StoryOptions? stories = null, CreatorMarket? market = null, TitleSales? sales = null)
     : IRequestHandler<SetPublicationCommand, StudioResult<StudioGameView>>
 {
     private const SaveConflict Handled = SaveConflict.Concurrency | SaveConflict.SerializationFailure;
@@ -247,6 +274,14 @@ public sealed class SetPublicationCommandHandler(
             // name the target it displayed. Concurrent changes after the read fail on save.
             if (request.Expected is null && request.Target?.Matches(game) != true)
                 return StudioOutcome.Conflict;
+            if (game.CreatorSale)
+            {
+                if (request.Assisted || request.RequireTarget)
+                    throw new RuleException(403, "Publishing a paid title puts it on sale, so its owner does that in Studio.");
+                if (sales is null) return StudioOutcome.NotFound;
+                await sales.RequireOwnerAsync(game, subject, "Only an owner of the workspace can publish a paid title.", cancellationToken);
+                await sales.CheckAsync(game, subject, cancellationToken);
+            }
         }
         await using var quotaTransaction = published && !game.IsPublished &&
             entitlement?.Limit("published_games") is not null
@@ -270,6 +305,8 @@ public sealed class SetPublicationCommandHandler(
                 : StudioOutcome.PublicationConflict;
         if (!published && game.CreatorProduct is not null && market is not null)
             await market.FlushAsync(game.Id, cancellationToken);
+        if (published && !request.Assisted && !request.RequireTarget && sales is not null)
+            await sales.FollowAsync(game, subject, priceOnly: false, cancellationToken);
         return StudioResult<StudioGameView>.Ok(await StudioGameView.OfAsync(game, games, catalog.Labels, cancellationToken, market));
     }
 }
@@ -299,8 +336,14 @@ public sealed class RestorePublicationsCommandHandler(ISender sender, IStudioGam
         foreach (var title in waiting)
         {
             if (await store.FindAsync(title.Id, edit: false, cancellationToken) is not { } game) continue;
-            var outcome = (await sender.Send(new SetPublicationCommand(request.Subject, request.WorkspaceId, title.Id, true,
-                GameExpectation.From(game)), cancellationToken)).Outcome;
+            StudioOutcome outcome;
+            try
+            {
+                outcome = (await sender.Send(new SetPublicationCommand(request.Subject, request.WorkspaceId, title.Id, true,
+                    GameExpectation.From(game)), cancellationToken)).Outcome;
+            }
+            // A paid title that can't be sold right now stays offline, for its owner to see why.
+            catch (RuleException) when (game.CreatorSale) { continue; }
             if (outcome == StudioOutcome.Ok) restored++;
             else if (restored == 0) return outcome;
             else break;

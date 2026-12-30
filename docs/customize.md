@@ -230,7 +230,7 @@ step ([publishing rights](workspaces.md#publishing-rights)).
 ### Paid titles and passes
 
 A title of any kind can need a purchase before anyone opens it. For owner-managed prices and tips in Studio, see
-[Creator listings](creator-marketplace.md). Operators can also configure individual offers and passes as follows.
+[Sell a title or take tips](creator-marketplace.md). Operators can also configure individual offers and passes as follows.
 
 1. In Accounts, set up the marketplace. It takes the payments, keeps your fee and pays the creators through Stripe Connect. It
    is off at first and needs `billing: stripe`. Read its guide on payouts, refunds and taxes, and try everything in Stripe's test

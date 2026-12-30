@@ -1,10 +1,28 @@
 # Changelog
 
-## 0.53.0 (2026-12-29)
+## 0.54.0 (2026-12-29)
 
 - In [Administration](docs/configuration.md#delegating-featured-titles), featured titles and the others are under a tab each, **Create jam** is a
   button above the list, and what deletes something is apart from the other actions. This needs Administration 0.2.0: update it first, then pin
   the new manifest.
+- The footer's links end with Terms, Privacy, Support, Preferences and the source code. Preferences was called Analytics preferences. The shared
+  packages are 0.1.8.
+
+## 0.53.0 (2026-12-29)
+
+- **A title is Free or Paid from its first draft** ([guide](docs/creator-marketplace.md)). Its owner picks one and types the price beside the title and the
+  description. Publishing sends it for its review, and the sale starts by itself once it is approved. "Sales and tips", with its separate
+  offer to submit and publish, is gone. A card on the title's page in Studio says where the sale stands and has the one button that matters.
+- Studio says beside the price what is still missing for a sale: the application as a seller, payouts or the free part of the title.
+- **Publish saves everything on the page and puts it live**, also who can open it. A draft offers everyone first. Poems, graphics and music have one
+  button for a draft and one to publish it, and Studio says **version** for what it called an edition.
+- A new version of a paid title is only reviewed when people may have bought an earlier one. A title that was never on sale takes new
+  versions at once.
+- Poems have no **Suggest from the cover**, because they have no cover. The preview of the color shows the button of its kind, where it always said Play.
+- A title that was never published says **Draft** everywhere.
+- An assistant can save a title whose name is taken, and says that poems, graphics and tracks have no play counts instead of answering zero.
+- For the API: `PUT …/games/{id}` takes `paid` and `price`, `GET` and `POST /api/games/{id}/listing` replace the former actions and
+  `listing/status`, and a title answers `paid` and `price` in place of `saleBound`. It needs Accounts 0.37.0.
 
 ## 0.52.1 (2026-12-29)
 

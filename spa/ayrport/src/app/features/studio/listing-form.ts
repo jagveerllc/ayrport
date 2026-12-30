@@ -1,8 +1,9 @@
 import { type Labels, labelKeys, titleLabels } from '@/core/labels';
 import { INPUT_DEVICES, DISPLAY_MODES, chosenOf } from '@/features/games/game-card';
-import type { StudioGame } from './studio-game';
+import { audienceOf, type StudioGame } from './studio-game';
+import { priceCents, priceText } from './studio-sale';
 
-/** The listing details a publisher edits, besides a story's own. Tags are the text of the box, labels as an address has them. */
+/** The listing details a publisher edits, besides a story's own. Tags and the price are the text of their box, labels as an address has them. */
 export type ListingForm = Required<
   Pick<
     StudioGame,
@@ -17,15 +18,18 @@ export type ListingForm = Required<
     | 'contentNotes'
     | 'supportUrl'
     | 'color'
+    | 'paid'
   >
-> & { tags: string; labels: readonly string[] };
+> & { tags: string; labels: readonly string[]; price: string };
 
 /** `labels` are those that this instance has for the kind of title. */
 export function listingForm(game: StudioGame | null, labels: Labels): ListingForm {
   return {
     title: game?.title ?? '',
     description: game?.description ?? '',
-    audience: game?.audience ?? 'Private',
+    audience: game ? audienceOf(game) : 'Public',
+    paid: game?.paid ?? false,
+    price: priceText(game?.price),
     labels: labels.chosen(labelKeys(game?.labels)),
     controls: game?.controls ?? '',
     inputDevices: chosenOf(INPUT_DEVICES, game?.inputDevices).map((option) => option.key),
@@ -53,10 +57,16 @@ export function listingEdits(
   );
 }
 
-/** What saving the form sends. */
-export function listingBody(form: ListingForm) {
+/** What saving the form sends. The price is only there when it changed: just an owner can change it. */
+export function listingBody({ paid, price, ...form }: ListingForm, base: StudioGame) {
   return {
     ...form,
+    ...((paid !== !!base.paid || price.trim() !== priceText(base.price)) && {
+      paid,
+      price: priceCents(price) ?? 0,
+    }),
+    // Everyone can find a paid title. Only buyers open all of it.
+    audience: paid ? ('Public' as const) : form.audience,
     title: form.title.trim(),
     description: form.description.trim(),
     controls: form.controls.trim(),
