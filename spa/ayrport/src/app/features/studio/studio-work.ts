@@ -1,4 +1,4 @@
-import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, httpResource } from '@angular/common/http';
 import {
   Component,
   OnDestroy,
@@ -53,6 +53,35 @@ interface Edition {
   clipAudioId: string | null;
   lyrics: string | null;
 }
+/** Describe and check the same free preview, whether saved or still in the editor. */
+function sample(kind: StudioGame['kind'], edition: Edition) {
+  const { mediaIds, coverIndex, audioId, clipAudioId, excerpt, text } = edition;
+  switch (kind) {
+    case 'image':
+      return {
+        preview: edition.allowDownload ? 'Cover download enabled.' : 'Cover download disabled.',
+        issue:
+          mediaIds.length > 1 && coverIndex === 0
+            ? ''
+            : 'The first graphic stays free as the cover. Put the cover first and add at least one more for buyers.',
+      };
+    case 'track':
+      return {
+        preview: clipAudioId ? 'Sample attached.' : 'No sample attached.',
+        issue:
+          !audioId || clipAudioId ? '' : 'A short sample stays free. Cut one from the recording.',
+      };
+    default:
+      return {
+        preview: excerpt?.trim() || 'No excerpt selected.',
+        issue:
+          excerpt?.trim() && excerpt.trim() === text?.trim()
+            ? 'The excerpt is the whole poem. Shorten it, or leave it empty.'
+            : '',
+      };
+  }
+}
+
 const EMPTY: Edition = {
   text: null,
   excerpt: null,
@@ -132,6 +161,7 @@ function work(
 })
 export class StudioWorkComponent implements OnDestroy {
   readonly base = input.required<string>();
+  readonly checkSample = input(false);
   readonly canRelease = input(true);
   readonly canDeliver = input(true);
   private readonly auth = inject(AuthService);
@@ -141,7 +171,7 @@ export class StudioWorkComponent implements OnDestroy {
 
   private readonly http = inject(HttpClient);
   protected readonly work = signal<Work>(work({}, {}));
-  private readonly before = signal<Work>(work({}, {}));
+  private readonly before = signal({ release: null as string | null, work: work({}, {}) });
   protected readonly edition = computed(() => this.work().edition);
   /** The version that is in the editor. */
   readonly open = signal<string | null>(null);
@@ -177,20 +207,37 @@ export class StudioWorkComponent implements OnDestroy {
   private alive = true;
 
   /** It has something that no version has. */
-  readonly publicPreview = computed(() => {
-    const edition = this.edition();
-    switch (this.kind()) {
-      case 'poem':
-        return edition.excerpt?.trim() || 'No excerpt selected.';
-      case 'track':
-        return edition.clipAudioId ? 'Sample attached.' : 'No sample attached.';
-      case 'image':
-        return edition.allowDownload ? 'Cover download enabled.' : 'Cover download disabled.';
-      default:
-        return '';
-    }
+  readonly hasEdits = computed(
+    () => JSON.stringify(this.work()) !== JSON.stringify(this.before().work)
+  );
+  /** First publication saves edits. Switching a live title uses the saved version as it stands. */
+  readonly publishesDraft = computed(() => !this.game().isPublished && this.hasEdits());
+  readonly draftSample = computed(() => sample(this.kind(), this.edition()));
+  /** Reading a different selection must never replace what is in the editor. */
+  private readonly selectedUrl = computed(() => {
+    if (!this.checkSample() || !this.ready() || this.publishesDraft()) return;
+    const id = this.releases().target()?.id;
+    return id && id !== this.before().release ? this.editionUrl(id) : undefined;
   });
-  readonly hasEdits = computed(() => JSON.stringify(this.work()) !== JSON.stringify(this.before()));
+  private readonly selected = httpResource<{ edition: Edition }>(() => {
+    const url = this.selectedUrl();
+    return url ? { url, ...inlineErrors() } : undefined;
+  });
+  readonly publicationSample = computed(() => {
+    if (!this.ready())
+      return { preview: '', issue: this.loadError() || 'Checking the free preview…' };
+    if (this.publishesDraft()) return this.draftSample();
+    const id = this.releases().target()?.id;
+    if (!id) return { preview: '', issue: '' };
+    if (id === this.before().release) return sample(this.kind(), this.before().work.edition);
+    if (this.selected.hasValue()) return sample(this.kind(), this.selected.value().edition);
+    return {
+      preview: '',
+      issue: this.selected.error()
+        ? 'Couldn’t check the free preview. Reload this page to try again.'
+        : 'Checking the free preview…',
+    };
+  });
   private writingDraft = false;
   readonly draft = new DraftAutosave(
     () => this.base(),
@@ -248,24 +295,6 @@ export class StudioWorkComponent implements OnDestroy {
         return audioId ? '' : 'Choose the recording first.';
       default:
         return mediaIds.length ? '' : 'Add a graphic first.';
-    }
-  });
-  /** What the free part still misses before it can be sold. */
-  readonly freePart = computed(() => {
-    const { mediaIds, coverIndex, audioId, clipAudioId, excerpt, text } = this.edition();
-    switch (this.kind()) {
-      case 'image':
-        return mediaIds.length > 1 && coverIndex === 0
-          ? ''
-          : 'The first graphic stays free as the cover. Put the cover first and add at least one more for buyers.';
-      case 'track':
-        return !audioId || clipAudioId
-          ? ''
-          : 'A short sample stays free. Cut one from the recording.';
-      default:
-        return excerpt?.trim() && excerpt.trim() === text?.trim()
-          ? 'The excerpt is the whole poem. Shorten it, or leave it empty.'
-          : '';
     }
   });
   /** How many more pictures this version takes. */
@@ -368,15 +397,17 @@ export class StudioWorkComponent implements OnDestroy {
     });
   }
 
+  private editionUrl(release: string): string {
+    return this.canDeliver()
+      ? `/api/works/${encodeURIComponent(this.game().id)}?preview=true&releaseId=${encodeURIComponent(release)}`
+      : this.base() + '/editions/' + encodeURIComponent(release) + '/export';
+  }
+
   private async read(release: string): Promise<void> {
     const { edition, images } = await this.get<{
       edition: Edition;
       images?: (PictureText & { id: string })[];
-    }>(
-      this.canDeliver()
-        ? `/api/works/${encodeURIComponent(this.game().id)}?preview=true&releaseId=${encodeURIComponent(release)}`
-        : this.base() + '/editions/' + encodeURIComponent(release) + '/export'
-    );
+    }>(this.editionUrl(release));
     if (!this.alive) return;
     const kept = work(
       edition,
@@ -384,7 +415,7 @@ export class StudioWorkComponent implements OnDestroy {
     );
     this.writingDraft = false;
     this.work.set(kept);
-    this.before.set(kept);
+    this.before.set({ release, work: kept });
     this.open.set(release);
     this.newer.set(false);
   }
@@ -419,7 +450,7 @@ export class StudioWorkComponent implements OnDestroy {
       );
       if (!active()) return;
       this.writingDraft = false;
-      this.before.set(saved);
+      this.before.set({ release: releaseId, work: saved });
       this.open.set(releaseId);
       this.newer.set(false);
       release = releaseId;
@@ -787,7 +818,7 @@ export class StudioWorkComponent implements OnDestroy {
     const { mediaIds, audioId } = this.edition();
     for (const id of mediaIds) if (this.isChecked(id)) void this.followPicture(this.image(id)!);
     if (this.work().pending) this.retryMaster();
-    else if (audioId && audioId !== this.before().edition.audioId)
+    else if (audioId && audioId !== this.before().work.edition.audioId)
       void this.record('Checking the recording…', () => this.followRecording());
   }
   /** Asks until a file is checked. Null when the page was left in the meantime. */

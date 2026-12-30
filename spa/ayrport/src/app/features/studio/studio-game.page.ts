@@ -267,6 +267,7 @@ export class StudioPartDirective {
           >
             @if (native() && canWrite()) {
               <app-studio-work
+                [checkSample]="!!item.paid || details.review().paid"
                 [canRelease]="canChange()"
                 [canDeliver]="canChange() && canPreview()"
                 class="block min-w-0"
@@ -300,6 +301,7 @@ export class StudioPartDirective {
               [workspaceSlug]="workspace()?.slug ?? ''"
               [linkedRelease]="linkedRelease"
               [editing]="editor()?.open() ?? null"
+              [sampleIssue]="versionIssue()"
               [refreshGame]="reread"
               (edit)="openVersion($event)"
             />
@@ -443,7 +445,7 @@ export class StudioPartDirective {
               <button
                 type="button"
                 class="btn btn-primary min-h-11"
-                [disabled]="busy() || !!saveIssue()"
+                [disabled]="busy() || !!saveIssue() || !!draftIssue()"
                 (click)="saveAll(true)"
               >
                 Save and publish
@@ -598,7 +600,14 @@ export class StudioGamePage implements OnInit, OnDestroy {
   protected readonly replacing = signal<string | null>(null);
   /** What the free part of it misses before it can be sold: in the editor, or in its version. */
   protected readonly freePart = computed(
-    () => this.editor()?.freePart() ?? this.sale.offer()?.sampleIssue ?? ''
+    () => this.work()?.publicationSample().issue ?? this.sale.offer()?.sampleIssue ?? ''
+  );
+  /** Switching versions leaves unsaved edits in place. Save and publish uses those edits. */
+  protected readonly versionIssue = computed(() =>
+    this.game()?.paid && this.native() ? this.freePart() : ''
+  );
+  protected readonly draftIssue = computed(() =>
+    this.game()?.paid ? (this.editor()?.draftSample().issue ?? '') : ''
   );
   protected readonly tabs = computed((): { id: Part; label: string }[] => {
     const game = this.game();
@@ -755,6 +764,7 @@ export class StudioGamePage implements OnInit, OnDestroy {
   }
   /** Why it can't be published as the page has it. */
   protected publishIssue(): string {
+    if (this.game()?.isPublished) return this.versionIssue();
     const editor = this.editor();
     const unwritten = editor && (editor.hasEdits() || !this.game()?.hasValidatedRelease);
     return (unwritten && editor.issue()) || (this.details()?.publishIssue() ?? '');
@@ -794,6 +804,7 @@ export class StudioGamePage implements OnInit, OnDestroy {
     const { people } = this.words();
     return (
       this.saveIssue() ||
+      (this.canGoLive() && this.draftIssue()) ||
       (!this.game()?.isPublished
         ? this.details()?.hasEdits()
           ? 'You have changes that aren’t saved.'

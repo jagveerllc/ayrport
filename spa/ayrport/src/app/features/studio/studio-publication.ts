@@ -67,8 +67,8 @@ const MAKE: Record<PublicationKind, { label: string; help: string }> = {
                 <button
                   type="button"
                   class="btn btn-primary min-h-11"
-                  [disabled]="!allowed() || releases().busy()"
-                  (click)="releases().publish(newer.id)"
+                  [disabled]="!allowed() || releases().busy() || !!blocked()"
+                  (click)="releases().publishSelected()"
                 >
                   Publish this version
                 </button>
@@ -140,7 +140,7 @@ const MAKE: Record<PublicationKind, { label: string; help: string }> = {
         [edited]="unsavedVersion()"
         [release]="releases().target()"
         [issue]="releases().error() || blocked()"
-        [editor]="editor()"
+        [preview]="editor()?.publicationSample()?.preview"
         [access]="access()"
       />
       <div class="mt-5 flex flex-wrap gap-2">
@@ -274,7 +274,10 @@ export class StudioPublicationComponent {
   /** The newest version, while an earlier one is live. */
   protected readonly waiting = computed(() => {
     const [newest] = this.releases().releases();
-    return newest && this.game().isPublished && newest.id !== this.game().activeReleaseId
+    return newest &&
+      newest.id === this.releases().selectedId() &&
+      this.game().isPublished &&
+      newest.id !== this.game().activeReleaseId
       ? newest
       : null;
   });
@@ -362,7 +365,7 @@ export class StudioPublicationComponent {
     ];
   });
   /** What is in the editor becomes the version that goes live. */
-  protected readonly unsavedVersion = computed(() => !!this.editor()?.hasEdits());
+  protected readonly unsavedVersion = computed(() => !!this.editor()?.publishesDraft());
   /** Why it can't be published right now. */
   protected readonly blocked = computed((): string => {
     const releases = this.releases();

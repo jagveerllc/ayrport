@@ -168,7 +168,7 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
             type="button"
             class="btn btn-primary mt-3"
             (click)="sale.send('offer', selectedId()!)"
-            [disabled]="busy() || sale.busy() || inReview() || !canPublish()"
+            [disabled]="busy() || sale.busy() || inReview() || !canPublish() || !!sampleIssue()"
           >
             {{ inReview() ? 'In review' : 'Send for review' }}
           </button>
@@ -185,7 +185,7 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
             type="button"
             class="btn btn-primary mt-3"
             (click)="publishSelected()"
-            [disabled]="busy() || !canWrite() || !canPublish()"
+            [disabled]="busy() || !canWrite() || !canPublish() || !!sampleIssue()"
           >
             {{ busy() ? 'Working…' : 'Publish this version' }}
           </button>
@@ -218,6 +218,7 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
 export class StudioReleasesComponent implements OnInit, OnDestroy {
   readonly base = input.required<string>();
   readonly game = input.required<StudioGame>();
+  readonly sampleIssue = input('');
   readonly canPublish = input.required<boolean>();
   readonly canWrite = input.required<boolean>();
   readonly canPreview = input.required<boolean>();
@@ -346,10 +347,10 @@ export class StudioReleasesComponent implements OnInit, OnDestroy {
       // Never substitute another build for a missing deep link before a publish action.
       this.missing.set(!!this.linked && !match);
       if (match) this.linked = null;
+      // The shortcut on a live title offers its newest version until another is chosen.
+      const preferred = this.game().isPublished ? releases[0]?.id : this.game().activeReleaseId;
       this.selectedId.set(
-        this.missing()
-          ? null
-          : (match?.id ?? this.game().activeReleaseId ?? releases[0]?.id ?? null)
+        this.missing() ? null : (match?.id ?? preferred ?? releases[0]?.id ?? null)
       );
     } catch (error) {
       if (request === this.read) this.error.set(errorMessage(error));
