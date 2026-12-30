@@ -67,6 +67,8 @@ if [[ ",${E2E_BROWSERS:-}," == *",firefox,"* ]]; then browsers+=(firefox); fi
     (cd "$ROOT/spa/ayrport" && npm ci --no-audit --no-fund) || exit 1
 (cd "$E2E" && { [[ -d node_modules ]] || npm ci --no-audit --no-fund; } && npx playwright install "${browsers[@]}") || exit 1
 python3 "$ROOT/examples/web-game/package.py" >/dev/null || exit 1
+# The native project test needs the editor's own ZIP and the draft it was built from.
+node "$ROOT/test/creation/kits/build.mjs" "$E2E/.build/kit.zip" || exit 1
 # The Godot scenarios (specs/stack/publish-godot.spec.ts) play a fresh Web export of examples/cloud-save-demo. With Godot
 # installed they must pass; without it they skip, unless E2E_GODOT=require. E2E_GODOT=skip leaves them out.
 export E2E_GODOT="${E2E_GODOT:-auto}"

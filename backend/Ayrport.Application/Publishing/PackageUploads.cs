@@ -1,5 +1,6 @@
 using Ayrport.Application.Access;
 using Ayrport.Application.Common;
+using Ayrport.Application.Works;
 using Ayrport.Domain.Access;
 using FluentValidation;
 using MediatR;
@@ -62,7 +63,7 @@ public interface IGameUploadStore
 /// <see cref="Version"/> (the <c>version</c> query parameter) becomes the release's version label.
 /// </summary>
 public sealed record UploadPackageCommand(string? Subject, string WorkspaceId, Guid GameId, long? ContentLength,
-    string? ContentType, Stream Body, string? Version = null, UploadParts? Parts = null)
+    string? ContentType, Stream Body, string? Version = null, UploadParts? Parts = null, ProjectRevision? Project = null)
     : IRequest<StudioResult<UploadView>>;
 
 public sealed class UploadPackageCommandValidator : AbstractValidator<UploadPackageCommand>
@@ -79,16 +80,16 @@ public sealed class UploadPackageCommandValidator : AbstractValidator<UploadPack
 public sealed class UploadPackageCommandHandler(
     IPackageUploadStorage storage, IStudioGameStore store, IGameUploadStore uploads,
     IWorkspaceMemberships memberships, IWorkspaceEntitlements entitlements, IUnitOfWork unitOfWork,
-    TimeProvider clock, StoryOptions? stories = null) : IRequestHandler<UploadPackageCommand, StudioResult<UploadView>>,
+    TimeProvider clock, StoryOptions? stories = null, IProjectSources? sources = null) : IRequestHandler<UploadPackageCommand, StudioResult<UploadView>>,
     IRequestHandler<StoreUploadPartCommand, StudioResult<UploadPartView>>
 {
     private async Task<StudioResult<long>> LimitAsync(string? subject, string workspaceId, Guid gameId,
-        CancellationToken ct)
+        CancellationToken ct, bool project = false)
     {
         if (!storage.CanUpload)
             return StudioOutcome.UploadsUnavailable;
         var game = await store.FindAsync(gameId, edit: false, ct);
-        if (game is null || game.WorkspaceId != workspaceId ||
+        if (game is null || game.WorkspaceId != workspaceId || game.RemixCredit is not null && !project ||
             PublicationKinds.IsNative(game.Kind) || game.Kind == PublicationKinds.Story && stories?.Uploads != true)
             return StudioOutcome.NotFound;
         var membership = await memberships.GetAsync(workspaceId, subject!, ct);
@@ -121,13 +122,17 @@ public sealed class UploadPackageCommandHandler(
     public async Task<StudioResult<UploadView>> Handle(UploadPackageCommand request,
         CancellationToken cancellationToken)
     {
-        var access = await LimitAsync(request.Subject, request.WorkspaceId, request.GameId, cancellationToken);
+        var access = await LimitAsync(request.Subject, request.WorkspaceId, request.GameId, cancellationToken, request.Project is not null);
         if (access.Outcome != StudioOutcome.Ok) return access.Outcome;
         var max = access.Value;
         if (request.ContentLength is > 0 && request.ContentLength > max)
             return StudioOutcome.PackageTooLarge;
         if (!string.Equals(request.ContentType, "application/zip", StringComparison.OrdinalIgnoreCase))
             return StudioOutcome.ZipRequired;
+
+        if (request.Project is { } project)
+            return sources is null || request.Parts is not null ? StudioOutcome.NotFound :
+                await sources.UploadAsync(request, project, max, cancellationToken);
 
         Guid id;
         StoredPackage stored;

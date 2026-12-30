@@ -57,7 +57,8 @@ public sealed class CreatorMarket(ITitleBindings bindings, AppInstance app, Acco
     InstanceConfiguration instance, CreatorSalesOptions settings, Purchases legacy, CommerceClient commerce, ILogger<CreatorMarket> logger, IGameDeliveryConfig delivery,
     ILaunchStore launches, IEditionStore editions, IDeliveryMeter meter, IWorkspaceEntitlements entitlements, IMemoryCache cache, TimeProvider clock)
 {
-    public bool Enabled(Guid id) => settings.CreatorSales && !legacy.Sells(id);
+    public bool OperatorSale(Guid id) => legacy.Sells(id);
+    public bool Enabled(Guid id) => settings.CreatorSales && !OperatorSale(id);
     public bool CanDeliver(string kind) => kind switch
     {
         PublicationKinds.Poem => true,

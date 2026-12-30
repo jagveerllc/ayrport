@@ -16,6 +16,8 @@ export interface Card {
   description: string;
   /** Whom the work itself names. */
   author?: string | null;
+  /** The original creator's required credit, independent of optional bylines. */
+  remixCredit?: string | null;
   /** The person or Team that publishes it. */
   maker?: ProfileSummary | null;
   language?: string;
@@ -34,6 +36,7 @@ export interface Card {
   color?: string | null;
 }
 export interface Work {
+  remixCredit?: string | null;
   id: string;
   title: string;
   description: string;

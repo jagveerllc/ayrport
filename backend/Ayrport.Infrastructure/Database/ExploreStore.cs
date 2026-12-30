@@ -110,9 +110,10 @@ public sealed class ShuffledExploreSelector(AyrportDbContext db, ProfileDirector
                        AND f."Path" = (CASE WHEN g."Kind" = 'story' THEN 'excerpts/' ELSE 'gamelets/' END)
                            || t."Slug" || '/index.html') AS "Standalone",
                    g."LiveColor" AS "Color", g."LiveSuitability" AS "Suitability", g."LiveContentNotes" AS "ContentNotes",
-                   g."LiveWork"->>'Author' AS "Author"
+                   g."LiveWork"->>'Author' AS "Author", remix."Credit" AS "RemixCredit"
             FROM shuffled s
             JOIN "Games" g ON g."Id" = s."GameId"
+            LEFT JOIN "RemixCopies" remix ON remix."GameId" = g."Id"
             LEFT JOIN "Gamelets" t ON t."Id" = s."GameletId"
             LEFT JOIN "GameletRevisions" r ON r."Id" = s."RevisionId" AND r."GameletId" = s."GameletId"
             LEFT JOIN "GameReleases" b ON b."Id" = s."RevisionId" AND s."GameletId" IS NULL

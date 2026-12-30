@@ -1,0 +1,93 @@
+<div class="panel stack">
+  <div class="row">
+    <strong class="space"
+      >{{ s.instrument() === 'kit' ? 'Beat grid' : 'Piano roll' }} · Bar {{ s.first() }}</strong
+    >
+    @for (voice of voices; track voice) {
+      <button type="button" [attr.aria-pressed]="s.instrument() === voice" (click)="select(voice)">
+        {{ names[voice] }}
+      </button>
+    }
+  </div>
+  <div class="row">
+    @if (s.instrument() !== 'kit') {
+      <label
+        >Octave
+        <select #oct [value]="octave()" (change)="octave.set(+oct.value)">
+          @for (n of octaves; track n) {
+            <option [value]="n" [selected]="octave() === n">{{ n }}</option>
+          }
+        </select>
+      </label>
+    }
+    <app-sound-number
+      label="Length · 1/16"
+      [min]="1"
+      [max]="16"
+      [value]="length()"
+      (edit)="length.set($event)"
+    />
+    <app-sound-number
+      label="Velocity"
+      [min]="1"
+      [max]="127"
+      [value]="velocity()"
+      (edit)="velocity.set($event)"
+    />
+    <button type="button" [disabled]="s.bar().locked" (click)="s.clear()">
+      Clear instrument in bar
+    </button>
+  </div>
+  <div class="grid-scroll">
+    <div
+      class="roll"
+      #grid
+      (keydown)="move($event, grid)"
+      role="group"
+      [attr.aria-label]="names[s.instrument()] + ' steps'"
+    >
+      <span></span>
+      @for (step of steps; track step) {
+        <span class="number" [class.current]="currentStep() === step">{{ step + 1 }}</span>
+      }
+      @for (row of rows(); track row.pitch; let index = $index) {
+        <span class="key">{{ row.key }}</span>
+        @for (note of row.cells; track $index; let step = $index) {
+          @let cell = index * 16 + step;
+          <button
+            type="button"
+            class="note"
+            [disabled]="s.bar().locked"
+            [attr.aria-label]="
+              row.key +
+              ', step ' +
+              (step + 1) +
+              (note ? ', length ' + note.length + ', velocity ' + note.velocity : '')
+            "
+            [attr.aria-pressed]="!!note"
+            [class.black]="row.key.includes('♯')"
+            [class.tail]="note && note.step !== step"
+            [class.beat]="step % 4 === 0"
+            [class.current]="currentStep() === step"
+            [tabIndex]="focus() === cell ? 0 : -1"
+            (focus)="focus.set(cell)"
+            (click)="toggle(row.pitch, step)"
+          ></button>
+        }
+      }
+    </div>
+  </div>
+  <p class="hint">
+    @if (s.bar().locked) {
+      Unlock this bar to edit notes.
+    } @else {
+      Each step is a sixteenth note. Select an empty step to add a note or a filled one to remove
+      it. Use the arrow keys and Space.
+    }
+  </p>
+  <app-sound-mix
+    [value]="s.track()"
+    (adjust)="s.setTrack({ ...s.track(), ...$event })"
+    (stem)="stem.emit(s.instrument())"
+  />
+</div>

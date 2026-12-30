@@ -3,7 +3,7 @@
 // This allows bookmark/reload checks without a running server or network.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -179,7 +179,7 @@ test('long manual passages step through the text and resume by stable paragraph'
 
 test('silent autoplay follows cues and pauses the illustration when hidden by a dialog', async t => {
   const page = await open(t, 'cinematic-short', data => {
-    Object.assign(data.scenes[0], { text:['First sentence.','Second sentence.'], paragraphIds:['p1','p2'], paragraphCueSeconds:[0,2] });
+    Object.assign(data.scenes[0], { text:['First sentence.','Second sentence.'], paragraphIds:['p1','p2'], paragraphCueSeconds:[0,2], captions:['Rain','[2–3 s] Bell'] });
   }, 'no-preference');
   await page.clock.install();
   await page.click('#settings');
@@ -187,9 +187,49 @@ test('silent autoplay follows cues and pauses the illustration when hidden by a 
   await page.keyboard.press('Escape');
   await expect(page.locator('#reader')).toHaveAttribute('data-paused','false');
   await page.clock.fastForward(2200);
+  await expect(page.locator('#captions [aria-current=time]')).toContainText('Bell');
   await expect(page.locator('[data-anchor=p2]')).toHaveAttribute('aria-current','true');
   await page.click('#settings');
   await expect(page.locator('#figure')).toHaveCSS('animation-play-state','paused');
   await page.clock.fastForward(9000);
   await expect(page.locator('#reader')).toHaveAttribute('data-scene','square');
+});
+
+
+test('both branches play their own packaged narration offline', async t => {
+  const folder = join(temp, 'branches');
+  cpSync(join(sdk, 'templates/interactive-fiction'), folder, { recursive:true });
+  const data = JSON.parse(readFileSync(join(folder, 'story.json'), 'utf8'));
+  const example = join(sdk, '../../examples/web-story');
+  const readings = JSON.parse(readFileSync(join(example, 'story.json'), 'utf8')).scenes;
+  mkdirSync(join(folder, 'audio'));
+  const paths = data.scenes[0].choices;
+  paths.forEach(({ next }, i) => {
+    const { audio, text, durationSeconds } = readings[i];
+    cpSync(join(example, audio), join(folder, audio));
+    Object.assign(data.scenes.find(s => s.id === next), { audio, text, durationSeconds, paragraphCueSeconds:[0] });
+  });
+  writeFileSync(join(folder, 'story.json'), JSON.stringify(data));
+  const html = join(temp, 'branches.html');
+  execFileSync('python3', ['-B', join(sdk, 'story.py'), 'standalone', folder, '--out', html]);
+  for (const { label, next } of paths) {
+    const page = await browser.newPage();
+    t.after(() => page.close());
+    await page.context().setOffline(true);
+    await page.evaluate(() => {
+      window.Audio = class extends Audio {
+        constructor() {
+          super();
+          this.addEventListener('playing', () => window.heard = this);
+        }
+      };
+    });
+    await page.setContent(readFileSync(html, 'utf8'));
+    await page.getByRole('button', { name:label }).click();
+    await expect(page.locator('#reader')).toHaveAttribute('data-scene', next);
+    await page.locator('#listen').click();
+    await page.waitForFunction(() => window.heard?.currentTime > 0, undefined, { timeout:6000 });
+    const file = data.scenes.find(scene => scene.id === next).audio;
+    assert.ok(await page.evaluate(bytes => window.heard.src.endsWith(bytes), readFileSync(join(folder, file)).toString('base64')));
+  }
 });

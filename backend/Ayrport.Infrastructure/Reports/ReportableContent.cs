@@ -65,8 +65,15 @@ public sealed class ReportableContent(AyrportDbContext db, ProfileDirectory peop
     private async Task<ReportedItem?> CopyTitleAsync(Guid id, string reporter, CancellationToken ct)
     {
         if ((await reads.ReadNoticeAsync(id, reporter, ct)).Game is not { } title) return null;
-        var row = await db.Games.AsNoTracking().Where(g => g.Id == id)
-            .Select(g => new { g.ActiveReleaseId, g.LiveMetadataRevision }).SingleAsync(ct);
+        // Retirement removes the acceptance. Keep only the source references alongside the public credit in the case.
+        var row = await db.Games.AsNoTracking().Where(g => g.Id == id && g.RetiredAt == null)
+            .Select(g => new
+            {
+                g.ActiveReleaseId, g.LiveMetadataRevision,
+                Source = db.RemixCopies.Where(c => c.GameId == g.Id)
+                    .Select(c => new { c.SourceGameId, c.ReleaseId }).SingleOrDefault()
+            }).SingleOrDefaultAsync(ct);
+        if (row is null) return null;
         var release = await db.GameReleases.AsNoTracking().Where(r => r.Id == row.ActiveReleaseId)
             .Select(r => new { r.Version, r.Notes, r.NativeJson }).SingleOrDefaultAsync(ct);
         var gamelets = await (from gamelet in db.Gamelets.AsNoTracking()
@@ -84,6 +91,9 @@ public sealed class ReportableContent(AyrportDbContext db, ProfileDirectory peop
         {
             Author = new ReportedAuthor(WorkspaceId: title.Access.WorkspaceId),
             Title = title.Title,
+            Context = row.Source is { } source
+                ? $"Remix of title {source.SourceGameId}, release {source.ReleaseId}.\nOriginal creator · {title.RemixCredit}"
+                : null,
             Text = Lines([
                 title.Description, title.Controls, string.Join(", ", title.Tags ?? []),
                 title.Work?.Author, title.Rating.Notes, title.SupportUrl,

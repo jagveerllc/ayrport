@@ -81,7 +81,7 @@ public sealed class TitleSales(CreatorMarket market, IWorkspaceMemberships membe
     GameReadService access, TimeProvider clock, FoundingCatalogOptions founding, StoryOptions stories, CatalogOptions catalog,
     ILogger<TitleSales> logger)
 {
-    public bool Available(IEditableGame game) => market.Enabled(game.Id) &&
+    public bool Available(IEditableGame game) => game.RemixCredit is null && market.Enabled(game.Id) &&
         (game.CreatorProduct is null || game.CreatorProduct == market.Product);
 
     public string Product => market.Product;

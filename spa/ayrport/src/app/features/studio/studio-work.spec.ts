@@ -213,6 +213,70 @@ describe('A poem, graphic or track in the Studio', () => {
     http.expectNone(base + '/active-release');
   });
 
+  it.each(['saved version', 'edited draft'])(
+    'keeps edits made during the listing save out of publication of a %s',
+    async (source) => {
+      const title = { ...live, isPublished: false, audience: 'Private' };
+      const { button, drafts, el, field, http, opened, tick, write } = await render(title, [
+        release('r1'),
+      ]);
+      await opened('r1', { text: 'Low tide' });
+      if (source === 'edited draft') await write(field('Poem'), 'High tide');
+      button('Publish poem').click();
+      const details = http.expectOne({ method: 'PUT', url: base });
+      await write(field('Poem'), 'Private correction');
+      details.flush({ ...title, audience: 'Public', stateToken: 'v2' });
+      await tick(2000);
+      http.expectNone(base + '/editions');
+      http.expectNone(base + '/publication');
+      expect(el.querySelector('app-studio-publication [role="alert"]')?.textContent).toContain(
+        'It changed meanwhile.'
+      );
+      expect(field('Poem').value).toBe('Private correction');
+      expect(drafts.at(-1)?.body).toMatchObject({
+        releaseId: 'r1',
+        content: { edition: { text: 'Private correction' } },
+      });
+    }
+  );
+
+  it('keeps a shared draft that finishes opening during the listing save private', async () => {
+    const title = { ...live, isPublished: false, audience: 'Private' };
+    const { button, field, http, opened, tick } = await render(title, [release('r1')], [], {
+      revision: 'd1',
+      releaseId: 'r1',
+      content: { edition: { text: 'Shared draft' } },
+    });
+    button('Publish poem').click();
+    const details = http.expectOne({ method: 'PUT', url: base });
+    await opened('r1', { text: 'Low tide' });
+    details.flush({ ...title, audience: 'Public', stateToken: 'v2' });
+    await tick();
+    expect(field('Poem').value).toBe('Shared draft');
+    http.expectNone(base + '/editions');
+    http.expectNone(base + '/publication');
+  });
+
+  it('preserves a late edit while an edition is saving and stops before publication', async () => {
+    const { button, drafts, field, http, tick, write } = await render({
+      ...draft,
+      audience: 'Public',
+    });
+    await write(field('Poem'), 'High tide');
+    button('Publish poem').click();
+    const saving = http.expectOne({ method: 'POST', url: base + '/editions' });
+    expect(saving.request.body.text).toBe('High tide');
+    await write(field('Poem'), 'Private correction');
+    saving.flush({ releaseId: 'r1' });
+    await tick();
+    http.expectNone(base + '/publication');
+    expect(field('Poem').value).toBe('Private correction');
+    expect(drafts.at(-1)?.body).toMatchObject({
+      releaseId: null,
+      content: { edition: { text: 'Private correction' } },
+    });
+  });
+
   it('publishes nothing when the version could not be saved, and keeps what was written', async () => {
     const { answer, button, el, field, http, write } = await render({
       ...draft,
@@ -225,6 +289,114 @@ describe('A poem, graphic or track in the Studio', () => {
     expect(el.textContent).toContain('This Ayrport is full.');
     expect(el.textContent).toContain('Something couldn’t be saved, so nothing was published.');
     expect(field('Poem').value).toBe('High and low');
+  });
+
+  it('opens the shared poem even when moderation has disabled delivery', async () => {
+    const { field, http, save, write } = await render(
+      { ...live, isHidden: true },
+      [release('r1')],
+      [],
+      {
+        revision: 'd1',
+        content: { edition: { text: 'Private' }, pictures: {} },
+        releaseId: 'r1',
+      }
+    );
+    expect(field('Poem').value).toBe('Private');
+    await write(field('Poem'), 'Private correction');
+    expect(save().disabled).toBe(true);
+    http.expectNone((r) => r.url.startsWith('/api/works/'));
+  });
+
+  const paidPoem = { ...live, activeReleaseId: 'r2', paid: true, price: 500 };
+  const versions = [
+    { ...release('r2', 2), version: 'Second version' },
+    { ...release('r1'), version: 'First version' },
+  ];
+
+  it('checks the selected paid excerpt without opening that version in the editor', async () => {
+    const { button, el, field, opened, state, tick } = await render(
+      { ...paidPoem, isPublished: false },
+      versions
+    );
+    const review = () => el.querySelector('app-publication-review')!.textContent;
+    await opened('r2', { text: 'High tide\nAt dawn', excerpt: 'High tide' });
+    expect(review()).toContain('High tide');
+    expect(button('Publish poem').disabled).toBe(false);
+
+    field('First version').click();
+    await tick();
+    expect(button('Publish poem').disabled).toBe(true);
+    expect(review()).not.toContain('High tide');
+    await opened('r1', { text: 'Low tide', excerpt: 'Low tide' });
+    expect(field('Poem').value).toBe('High tide\nAt dawn');
+    expect(review()).toContain('First version');
+    expect(review()).toContain('Low tide');
+    expect(state()).toContain('The excerpt is the whole poem');
+    expect(button('Publish poem').disabled).toBe(true);
+
+    field('Second version').click();
+    await tick();
+    expect(review()).toContain('High tide');
+    expect(review()).not.toContain('Low tide');
+    expect(button('Publish poem').disabled).toBe(false);
+  });
+
+  it('checks the newest saved version separately from Save and publish on a live graphic', async () => {
+    const items = ['a', 'b'].map((id) => ({ id, altText: `Graphic ${id}`, status: 'Ready' }));
+    const { button, el, opened, tick } = await render(
+      { ...paidPoem, kind: 'image', activeReleaseId: 'r1' },
+      versions,
+      items
+    );
+    await opened('r2', { mediaIds: ['a', 'b'] }, items);
+    button('Take it out of this version').click();
+    await tick();
+    const review = el.querySelector('app-publication-review')!.textContent;
+    expect(review).toContain('Second version');
+    expect(review).not.toContain('add at least one more for buyers');
+    expect(button('Publish this version').disabled).toBe(false);
+    expect(button('Save and publish').disabled).toBe(true);
+    expect(button('Save version').disabled).toBe(false);
+  });
+
+  it('reviews and publishes the selected saved version of a live poem while keeping edits private', async () => {
+    const { answer, button, el, field, http, opened, write } = await render(paidPoem, versions);
+    await opened('r2', { text: 'High tide\nAt dawn', excerpt: 'High tide' });
+    await write(field('Excerpt'), 'At dawn');
+    field('First version').click();
+    await opened('r1', { text: 'Low tide\nAt dusk', excerpt: 'Low tide' });
+    const review = el.querySelector('app-publication-review')!.textContent;
+    expect(review).toContain('First version');
+    expect(review).toContain('Low tide');
+    expect(review).not.toContain('At dawn');
+    expect(review).not.toContain('New version from the current draft');
+
+    button('Publish this version').click();
+    const activated = await answer('PUT', base + '/active-release', null);
+    expect(activated.body).toEqual({ releaseId: 'r1', stateToken: 'v1' });
+    await answer('GET', base, { ...paidPoem, activeReleaseId: 'r1', stateToken: 'v2' });
+    await answer('GET', base + '/releases', versions);
+    http.expectNone(base + '/editions');
+    expect(field('Excerpt').value).toBe('At dawn');
+  });
+
+  it('keeps an edited live listing separate from a private version save', async () => {
+    const { answer, button, field, http, opened, tick, write } = await render(live, [
+      release('r1'),
+    ]);
+    await opened('r1', { text: 'Low tide' });
+    await write(field('Title'), 'Pending title');
+    await write(field('Poem'), 'New verse');
+    button('Save version').click();
+    await tick();
+    http.expectNone((r) => r.method === 'PUT' && r.url === base);
+    await answer('POST', base + '/editions', { releaseId: 'r2' });
+    await answer('GET', base, { ...live, stateToken: 'v2' });
+    await answer('GET', base + '/releases', [release('r2', 2), release('r1')]);
+    expect(field('Title').value).toBe('Pending title');
+    expect(button('Update live listing')).toBeTruthy();
+    http.expectNone(base + '/publication');
   });
 
   it('saves a new version of a live poem, and publishes it only when asked', async () => {
@@ -258,10 +430,24 @@ describe('A poem, graphic or track in the Studio', () => {
       ...live,
       activeReleaseId: 'r3',
     });
-    expect(activated.body).toMatchObject({ releaseId: 'r3' });
+    expect(activated.body).toEqual({ releaseId: 'r3', stateToken: 'v3' });
     await answer('GET', base, { ...live, activeReleaseId: 'r3', stateToken: 'v4' });
     await answer('GET', base + '/releases', all);
     expect(el.querySelector('[data-testid="newer-version"]')).toBeNull();
+  });
+
+  it('keeps a newly saved poem private when another editor switched the live version during save', async () => {
+    const { answer, button, el, field, http, opened, write } = await render(live, [release('r1')]);
+    await opened('r1', { text: 'Low tide' });
+    await write(field('Poem'), 'Spring tide');
+    button('Save and publish').click();
+    await answer('POST', base + '/editions', { releaseId: 'r3' });
+    await answer('GET', base, { ...live, activeReleaseId: 'r2', stateToken: 'changed' });
+    await answer('GET', base + '/releases', [release('r3', 3), release('r2', 2), release('r1')]);
+    http.expectNone(base + '/active-release');
+    expect(el.querySelector('app-studio-publication [role="alert"]')?.textContent).toContain(
+      'It changed meanwhile.'
+    );
   });
 
   it('asks before an older version takes the place of what isn’t saved', async () => {
@@ -439,6 +625,27 @@ describe('A poem, graphic or track in the Studio', () => {
     await answer('GET', base + '/media', { items: items.slice(1) });
     expect(field('Add graphics').disabled).toBe(false);
     expect(button('Use Graphic 0')).toBeUndefined();
+  });
+
+  it('recovers a pending recording and keeps the prior recording and credit when processing fails', async () => {
+    const { answer, button, tick, el, http } = await render({ ...draft, kind: 'track' }, [], [], {
+      revision: 'd0',
+      releaseId: null,
+      content: {
+        edition: { ...edition, audioId: 'first', clipAudioId: 'preview' },
+        pictures: {},
+        master: { id: 'first', credit: 'Old credit' },
+        pending: { id: 'replacement', credit: 'New credit' },
+      },
+    });
+    await tick(2000);
+    await answer('GET', base + '/audio/replacement', { id: 'replacement', status: 'Failed' });
+    expect(el.querySelector<HTMLTextAreaElement>('textarea[readonly]')?.value).toBe('Old credit');
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:song');
+    vi.spyOn(URL, 'revokeObjectURL').mockReturnValue();
+    button('Listen to the recording').click();
+    await answer('GET', base + '/audio/first/stream', new Blob(['song']));
+    http.expectNone(base + '/audio/replacement/stream');
   });
 
   it('uploads a recording at once, and cuts a sample from it afterwards', async () => {

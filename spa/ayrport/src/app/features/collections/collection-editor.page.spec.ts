@@ -71,6 +71,16 @@ describe('CollectionEditorPage', () => {
   const names = (element: HTMLElement) =>
     [...element.querySelectorAll('.rows h3')].map((h) => h.textContent.trim());
 
+  it('credits the original creator beside the excerpt of a newly added poem', async () => {
+    const work = testWork('p', { excerpt: 'A quiet sea', remixCredit: 'Harbor Press' });
+    const { element, settle, press } = await open('/collections/new', [work]);
+    await settle();
+    await press(work.title);
+    const entry = element.querySelector('.rows li')!;
+    expect(entry.textContent).toContain('A quiet sea');
+    expect(entry.textContent).toContain('Original creator · Harbor Press');
+  });
+
   it('says that a collection is full instead of leaving out the title', async () => {
     const { element, http, settle, press } = await open('/collections/c-1/edit?add=new');
     http.expectOne('/api/collections/c-1').flush(testCollection({ items: testItems(100) }));

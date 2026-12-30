@@ -31,6 +31,63 @@ expect_has "Support is its own section" "$(doc Deployment t-ayrport-backend <<<"
 expect_lacks "the processor does not run Support" "$(doc Deployment t-ayrport-processing-worker <<<"$support")" AdministrationSupport__
 expect_refused "no colon override" "set it in config.administration" --set 'config.extraAppSettings.Administration:Enabled=true'
 
+echo "# Community remix pilot"
+expect_lacks "community offers default off" "$published" Remixes__
+remixes=$(render "${publishing[@]}" --set config.remixes.enabled=true)
+expect_has "community offers on the API" "$(doc Deployment t-ayrport-backend <<<"$remixes")" 'name: Remixes__Enabled'
+expect_lacks "no authoring options on the processor" "$(doc Deployment t-ayrport-processing-worker <<<"$remixes")" Remixes__
+expect_refused "no unreviewed remix flag override" "config.remixes" --set 'config.extraAppSettings.Remixes:Enabled=true'
+
+echo "# Game projects"
+expect_lacks "manual media defaults off" "$published" StudioMedia__
+manual=$(render "${publishing[@]}" --set config.studioMedia.enabled=true)
+expect_has "the API enables the private library" "$(doc Deployment t-ayrport-backend <<<"$manual")" 'name: StudioMedia__Enabled'
+expect_lacks "manual editing needs no gateway" "$manual" StudioMedia__Jobs
+expect_lacks "no editor secrets on the worker" "$(doc Deployment t-ayrport-processing-worker <<<"$manual")" StudioMedia__
+expect_refused "gateway requires configured budgets" "config.studioMedia.jobs" --set config.studioMedia.jobs.enabled=true
+expect_refused "gateway key cannot be in app settings" "config.studioMedia" --set 'config.extraAppSettings.StudioMedia:Jobs:ApiKey=invalid'
+media=(--set config.studioMedia.enabled=true --set config.studioMedia.jobs.enabled=true --set config.studioMedia.jobs.model=example
+  --set 'config.studioMedia.jobs.workspaces[0]=demo' --set config.studioMedia.jobs.existingSecret=media
+  --set config.studioMedia.jobs.disclosure=test --set config.studioMedia.jobs.endpoint=https://studio.example.test
+  --set config.studioMedia.jobs.maxCostMicros=10000)
+for scope in installation workspace person; do
+  media+=(--set "config.studioMedia.jobs.$scope.requests=2,config.studioMedia.jobs.$scope.costMicros=20000,config.studioMedia.jobs.$scope.concurrent=1")
+done
+selection=$(render "${publishing[@]}" "${media[@]}")
+expect_has "generation requires distinct credentials" "$(doc Deployment t-ayrport-backend <<<"$selection")" \
+  'name: StudioMedia__Jobs__ApiKey' 'key: media-api-key' 'name: StudioMedia__Jobs__Workspaces__0' 'name: StudioMedia__Jobs__Installation__CostMicros'
+voice=(--set config.studioMedia.jobs.voice.enabled=true --set config.studioMedia.jobs.voice.model=example
+  --set config.studioMedia.jobs.voice.disclosure=test --set config.studioMedia.jobs.voice.maxCostMicros=8500)
+expect_refused "a voice needs an approved list" "approved voices and languages" "${media[@]}" "${voice[@]}"
+voice+=(--set 'config.studioMedia.jobs.voice.voices[0]=studio-1' --set 'config.studioMedia.jobs.voice.languages[0]=en-US')
+expect_has "audio-only deployment" "$(render "${publishing[@]}" "${media[@]}" "${voice[@]}" --set-string config.studioMedia.jobs.model=)" \
+  'name: StudioMedia__Jobs__Voice__Voices__0' 'name: StudioMedia__Jobs__Voice__Languages__0'
+expect_refused "the most expensive provider must fit" "spending allowance" "${media[@]}" "${voice[@]}" --set config.studioMedia.jobs.voice.maxCostMicros=30000
+expect_lacks "no gateway on the worker" "$(doc Deployment t-ayrport-processing-worker <<<"$selection")" StudioMedia__ media-api-key
+expect_lacks "game projects default off" "$published" Projects__Enabled
+selection=$(render "${publishing[@]}" --set config.projects.enabled=true)
+expect_has "the API enables Studio" "$(doc Deployment t-ayrport-backend <<<"$selection")" 'name: Projects__Enabled'
+expect_lacks "the processing worker never serves practice" "$(doc Deployment t-ayrport-processing-worker <<<"$selection")" Projects__
+expect_refused "cannot shadow projects" "config.projects" --set 'config.extraAppSettings.Projects:Enabled=true'
+
+echo "# Operator-funded writing pilot"
+expect_lacks "pilot defaults off" "$published" Suggestions__ Ai__Provider Ai__ApiKey
+pilot=(--set config.suggestions.enabled=true --set 'config.suggestions.workspaces[0]=demo' \
+  --set config.suggestions.disclosure=demo --set config.suggestions.ai.provider=gemini --set config.suggestions.ai.model=demo)
+expect_refused "closed without budget" "needs positive requests" "${pilot[@]}"
+for scope in installation workspace person; do
+  pilot+=(--set "config.suggestions.$scope.requests=2,config.suggestions.$scope.tokens=65536,config.suggestions.$scope.concurrent=1")
+done
+expect_refused "requires separate key" "must name a Secret with ai-api-key" "${pilot[@]}"
+selection=$(render "${publishing[@]}" "${pilot[@]}" --set config.suggestions.existingSecret=model)
+expect_has "only API receives the pilot" "$(doc Deployment t-ayrport-backend <<<"$selection")" \
+  'name: Suggestions__Workspaces__0' 'name: Suggestions__Actions__0' 'name: Suggestions__Person__Tokens' \
+  'name: Ai__Model' 'name: Ai__ApiKey' 'key: ai-api-key'
+expect_lacks "worker cannot infer" "$(doc Deployment t-ayrport-processing-worker <<<"$selection")" Suggestions__ Ai__ ai-api-key
+expect_refused "reject inline provider secrets" "unsupported config.suggestions.ai setting" --set config.suggestions.ai.apiKey=demo
+expect_refused "cannot shadow budget" "set it in config.suggestions" --set 'config.extraAppSettings.Suggestions:Person:Tokens=9000000'
+expect_refused "cannot forward key to worker" "set it in config" --set 'processingWorker.extraEnv[0].name=Ai__ApiKey' --set 'processingWorker.extraEnv[0].value=test'
+
 echo "# Founding catalog"
 
 curated=$(rendered "${publishing[@]}" --set config.foundingCatalog.enabled=true \

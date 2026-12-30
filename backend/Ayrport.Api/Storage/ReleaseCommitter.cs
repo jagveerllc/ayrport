@@ -1,3 +1,4 @@
+using Ayrport.Api.Remixes;
 using Ayrport.Application.Access;
 using Ayrport.Application.Publishing;
 using Ayrport.Domain.Access;
@@ -58,6 +59,14 @@ public sealed class ReleaseCommitter(AyrportDbContext db, IWorkspaceEntitlements
         var game = await db.Games.SingleOrDefaultAsync(g => g.Id == upload.GameId &&
                 g.WorkspaceId == upload.WorkspaceId && g.RetiredAt == null, ct)
             ?? throw new InvalidDataException("The upload's game is unavailable.");
+        if (await db.RemixCopies.AnyAsync(copy => copy.GameId == game.Id, ct))
+        {
+            var source = await db.ProjectSources.AsNoTracking()
+                .SingleOrDefaultAsync(s => s.Id == upload.Id && s.GameId == game.Id, ct);
+            if (source is null || source.OutputSha256 != package.ArchiveSha256 ||
+                !FreeKitOutput.Matches(source, package.Files))
+                throw new InvalidDataException("Rebuild this adaptation in the game designer.");
+        }
         // A published release stays active until the publisher activates the new one, and a title that a moderator hid never gets
         // one that no moderator has seen.
         // People may have bought a paid title that was published once: they get only what a review approved.

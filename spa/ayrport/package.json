@@ -46,6 +46,7 @@
     "@angular/localize": "22.3.4",
     "@angular/platform-browser": "22.3.4",
     "@angular/router": "22.3.4",
+    "@breezystack/lamejs": "1.2.7",
     "@fontsource-variable/golos-text": "5.3.1",
     "@fontsource-variable/jetbrains-mono": "5.3.1",
     "@jagveerllc/design": "0.1.10",

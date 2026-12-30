@@ -1,0 +1,230 @@
+@let doc = s.doc();
+@let section = s.section();
+<div class="stack" [attr.aria-busy]="busy()">
+  <div class="row">
+    <label class="grow"
+      >Track name<input
+        type="text"
+        [value]="doc.name"
+        maxlength="100"
+        (change)="s.set({ name: $event.target.value })"
+    /></label>
+    <button type="button" [disabled]="!s.canUndo()" (click)="s.undo()">Undo</button>
+    <button type="button" [disabled]="!s.canRedo()" (click)="s.undo(true)">Redo</button>
+    <input
+      #project
+      type="file"
+      hidden
+      accept=".json,application/json"
+      (change)="choose(project, true)"
+    />
+    <button type="button" [disabled]="busy()" (click)="project.click()">Open project</button>
+    <button type="button" [disabled]="busy() || !!sizeWarning()" (click)="save()">
+      Save project
+    </button>
+    <input
+      #recording
+      type="file"
+      hidden
+      accept="audio/*,.webm,.m4a"
+      (change)="choose(recording, false)"
+    />
+    <button type="button" class="strong" [disabled]="busy()" (click)="recording.click()">
+      Import audio
+    </button>
+  </div>
+  @if (pendingProject(); as file) {
+    <div class="panel row">
+      <p role="alert" class="space break-words">
+        Opening <strong>{{ file.name }}</strong> will discard unsaved edits and recordings in
+        <strong>{{ doc.name || 'this project' }}</strong>.
+      </p>
+      <button type="button" (click)="pendingProject.set(null)">Cancel</button>
+      <button type="button" class="primary" [disabled]="busy()" (click)="confirmReplacement()">
+        Replace project
+      </button>
+    </div>
+  }
+  @if (sizeWarning()) {
+    <p role="alert" class="text-danger-fg">{{ sizeWarning() }}</p>
+  }
+  <div class="transport stack">
+    <div class="row">
+      <app-sound-number
+        label="Tempo · BPM"
+        [value]="doc.bpm"
+        [min]="40"
+        [max]="240"
+        (edit)="s.set({ bpm: $event })"
+      />
+      <button
+        type="button"
+        class="primary"
+        [disabled]="!length() || busy()"
+        (click)="s.play(false)"
+      >
+        Play mix
+      </button>
+      <button type="button" [disabled]="!length() || busy()" (click)="s.play(true)">
+        Loop selection
+      </button>
+      <button type="button" [disabled]="s.position() === null" (click)="s.stop()">Stop</button>
+      <span class="clock space"
+        >{{ seconds(s.position() ?? 0).toFixed(2) }} / {{ seconds(length()).toFixed(2) }} s</span
+      >
+      <app-sound-number
+        label="From bar"
+        [min]="1"
+        [max]="s.timeline().length"
+        [value]="s.first()"
+        (edit)="s.choose($event)"
+      />
+      <app-sound-number
+        label="Through bar"
+        [min]="s.first()"
+        [max]="lastPossible()"
+        [value]="s.last()"
+        (edit)="s.choose(s.first(), $event)"
+      />
+    </div>
+    @if (busy()) {
+      <p role="status">Preparing audio locally…</p>
+    }
+    @if (s.error()) {
+      <p role="alert" class="text-danger-fg">{{ s.error() }}</p>
+    }
+  </div>
+  <div class="stack">
+    <div class="timeline">
+      @for (part of sections(); track $index) {
+        <div>
+          <span class="hint">{{ part.name }}</span>
+          <div class="bars">
+            @for (bar of part.bars; track $index) {
+              @let number = part.first + $index;
+              <button
+                type="button"
+                [class.range]="number > s.first() && number <= s.last()"
+                [attr.aria-pressed]="s.first() === number"
+                [attr.aria-label]="
+                  'Bar ' +
+                  number +
+                  (bar.locked ? ', locked' : '') +
+                  ', ' +
+                  bar.notes.length +
+                  ' notes'
+                "
+                (click)="s.choose(number)"
+              >
+                {{ number }}{{ bar.locked ? ' · L' : '' }}
+                <span [style.width.%]="bar.notes.length ? 10 + bar.notes.length * 4 : 0"></span>
+              </button>
+            }
+          </div>
+        </div>
+      }
+    </div>
+    <div class="row">
+      <button type="button" [attr.aria-pressed]="s.bar().locked" (click)="s.lock()">
+        {{ s.bar().locked ? 'Unlock' : 'Lock' }} bar {{ s.first() }}
+      </button>
+      <p class="hint">
+        Edit the first bar. Loop or request notes for up to eight bars. Locked bars stay unchanged.
+      </p>
+    </div>
+    <details>
+      <summary>Arrange sections · {{ section.name }}</summary>
+      <div class="row arrange">
+        <label
+          >Section name<input
+            type="text"
+            maxlength="50"
+            [value]="section.name"
+            (change)="s.rename($event.target.value)"
+        /></label>
+        <button type="button" (click)="s.arrange('extend')">Add bar</button>
+        <button type="button" [disabled]="section.bars.length === 1" (click)="s.arrange('shorten')">
+          Remove last bar
+        </button>
+        <button type="button" (click)="s.arrange('append')">New section</button>
+        <button type="button" (click)="s.arrange('copy')">Duplicate section</button>
+        <button type="button" [disabled]="section === doc.sections[0]" (click)="s.arrange('left')">
+          Earlier
+        </button>
+        <button
+          type="button"
+          [disabled]="section === doc.sections.at(-1)"
+          (click)="s.arrange('right')"
+        >
+          Later
+        </button>
+        <button type="button" [disabled]="doc.sections.length === 1" (click)="s.arrange('delete')">
+          Remove section
+        </button>
+      </div>
+      <p class="hint">
+        Sections move notes together. Recordings keep their start times in seconds.
+      </p>
+    </details>
+  </div>
+  @if (doc.clips.length) {
+    <strong>Recordings</strong>
+    <p class="hint">
+      Start places each clip in the mix. Set trim and split points from the original recording.
+      Select the waveform to move the split point.
+    </p>
+    @for (clip of doc.clips; track clip.id) {
+      <app-sound-clip [clip]="clip" (stem)="prepare(false, false, $event)" />
+    }
+  }
+  <app-sound-roll (stem)="prepare(false, false, $event)" />
+  <section class="panel stack">
+    <strong>Master mix</strong>
+    <p class="hint">
+      Ayrport Synth v1 · 4/4 · 44.1 kHz stereo. Stems keep gain, pan and timing, ignoring mute and
+      solo.
+    </p>
+    <label
+      >Creation credit<input
+        type="text"
+        [value]="doc.credit"
+        maxlength="500"
+        (change)="s.set({ credit: $event.target.value })"
+    /></label>
+    @for (credit of accepted(); track credit) {
+      <p class="hint">Accepted note credit · {{ credit }}</p>
+    }
+    <div class="row">
+      <button type="button" [disabled]="!length() || busy()" (click)="prepare(false)">
+        Download WAV
+      </button>
+      <button type="button" [disabled]="!length() || busy()" (click)="prepare(false, true)">
+        Download MP3
+      </button>
+      <button
+        type="button"
+        [disabled]="!length() || busy() || large()"
+        (click)="prepare(true)"
+        class="primary"
+      >
+        Review mix
+      </button>
+      <button
+        type="button"
+        [disabled]="!length() || busy()"
+        (click)="prepare(true, true)"
+        [class.primary]="large()"
+      >
+        Review MP3
+      </button>
+    </div>
+    @if (large()) {
+      <p class="hint">This WAV exceeds 96 MiB. Use MP3 for review.</p>
+    }
+    <p class="hint">
+      Save the editable project separately to keep instruments, private source details and full
+      recordings. Local projects can use up to 130 MiB. Library projects can use up to 32 MiB and
+      link to saved recordings.
+    </p>
+  </section>
+</div>

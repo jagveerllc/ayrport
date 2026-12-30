@@ -46,6 +46,7 @@ public sealed record GameDetails(GameSnapshot Access, string Slug, string Title,
     public PartForSale? Purchase { get; init; }
     public PartForSale? Tip { get; init; }
     public TitleBinding? Binding { get; init; }
+    public string? RemixCredit { get; init; }
 }
 
 /// <summary>
@@ -326,6 +327,9 @@ public sealed class GameReadService(
 
         // A preview shows the current details, players the live ones.
         var game = await games.GetAsync(gameId, cancellationToken, current: preview);
+        // If commerce configuration conflicts with an accepted grant, neither launch nor checkout is safe.
+        if (!preview && game is { RemixCredit: not null } && (game.Binding is not null || purchases.Sells(gameId)))
+            return new(null, AccessDecision.NotFound);
         if (game is null || founding?.Serves(game.Access.WorkspaceId) == false || catalog?.Enabled(game.Kind) == false || game.Kind == PublicationKinds.Story &&
             stories?.Reading != true || !PublicationKinds.Valid(game.Kind, game.Work) ||
             !preview && !noticeOnly && game.Rating.NoticeVersion() is { } required &&

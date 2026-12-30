@@ -12,6 +12,11 @@ public sealed record AudioArtifact(int DurationSeconds, int[] Waveform, byte[] M
     public const int MaxClipSeconds = 30;
     public const int MaxOutputBytes = (MaxSeconds + MaxClipSeconds + 2) * 16000 + Peaks + 8;
 
+    /// <summary>RIFF with WAVE, an ID3 tag, or the first frame of an MP3; null for anything else.</summary>
+    public static string? RecordingType(ReadOnlySpan<byte> start) =>
+        start.Length >= 12 && start[..4].SequenceEqual("RIFF"u8) && start[8..12].SequenceEqual("WAVE"u8) ? "audio/wav"
+        : start.StartsWith("ID3"u8) || start.Length >= 2 && start[0] == 0xFF && (start[1] & 0xE6) == 0xE2 ? "audio/mpeg" : null;
+
     public static bool ValidClip(int start, int duration) =>
         duration is >= 5 and <= MaxClipSeconds && start >= 0 && start <= MaxSeconds - duration;
 

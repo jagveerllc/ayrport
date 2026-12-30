@@ -1,0 +1,139 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  color: #fff7e2;
+  background: #261531;
+  font:
+    bold 17px system-ui,
+    sans-serif;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+canvas {
+  position: fixed;
+  inset: 0;
+  height: 100%;
+  width: 100%;
+}
+header {
+  display: flex;
+  position: fixed;
+  top: max(14px, env(safe-area-inset-top));
+  left: 5%;
+  right: 5%;
+  align-items: center;
+  justify-content: space-between;
+  text-shadow: 0 1px 4px #291429;
+}
+b,
+#score {
+  color: #ffe588;
+}
+small {
+  font-size: 13px;
+  display: block;
+  font-weight: 500;
+  margin-top: 5px;
+}
+progress {
+  position: fixed;
+  width: 90%;
+  left: 5%;
+  height: 5px;
+  top: calc(max(14px, env(safe-area-inset-top)) + 55px);
+  appearance: none;
+  border: none;
+  background: #fff3;
+  color: #ffe588;
+}
+progress::-webkit-progress-bar {
+  background: #fff3;
+}
+progress::-webkit-progress-value {
+  background: #ffe588;
+}
+#notice {
+  position: fixed;
+  top: 20%;
+  width: 100%;
+  text-align: center;
+  text-shadow: 0 2px 5px #291429;
+}
+section {
+  position: fixed;
+  text-align: center;
+  width: 100%;
+  bottom: 0;
+  background: linear-gradient(transparent, #201126dc 24%, #201126 90%);
+  padding: 5vh 14px max(3vh, env(safe-area-inset-bottom));
+  max-height: 100%;
+  overflow: auto;
+  touch-action: pan-y;
+}
+h1 {
+  font-size: clamp(24px, 4.3vh, 44px);
+  margin: 0;
+  font-style: italic;
+  text-transform: uppercase;
+  letter-spacing: -1px;
+}
+p {
+  font-size: 15px;
+  font-weight: 500;
+  margin: 6px auto 12px;
+  max-width: 460px;
+}
+button {
+  font: inherit;
+  background: #ffe588;
+  color: #241632;
+  padding: 12px 23px;
+  border: 0;
+  border-radius: 30px;
+  cursor: pointer;
+  min-height: 48px;
+}
+button:active {
+  transform: scale(0.94);
+}
+#reset,
+#pause {
+  background: #3b204d;
+  color: white;
+}
+#pause {
+  padding: 10px 16px;
+}
+#steer {
+  position: fixed;
+  bottom: max(12%, env(safe-area-inset-bottom));
+  left: 16%;
+  width: 68%;
+  height: 4px;
+  background: #fff7e28c;
+  pointer-events: none;
+}
+i {
+  display: block;
+  position: absolute;
+  background: #ffe588;
+  width: 30px;
+  height: 12px;
+  top: -4px;
+  transform: translateX(-50%);
+  border-radius: 8px;
+}
+@media (max-height: 500px) {
+  section {
+    padding: 20px 10px 6px;
+  }
+  p {
+    margin: 3px auto;
+  }
+  h1 {
+    font-size: 22px;
+  }
+}

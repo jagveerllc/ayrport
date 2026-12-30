@@ -172,6 +172,11 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
             </p>
           }
           <app-made-by class="made-by" [maker]="item.maker" />
+          @if (item.remixCredit; as credit) {
+            <p class="mt-3 text-fg-2" i18n>
+              Original creator · <bdi>{{ credit }}</bdi>
+            </p>
+          }
           <app-content-notes [card]="item" />
           <app-game-gallery
             class="mt-8"

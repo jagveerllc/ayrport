@@ -31,3 +31,4 @@ Each directory has its own LICENSE file with the license text:
   spa/ayrport/public/ayrport-desktop-upload.py  the desktop upload helper
   spa/ayrport/public/sdk/                        copies of files from sdk/
                                                   and examples/ to download
+  spa/ayrport/public/studio-kit/                 the companion game kits

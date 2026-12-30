@@ -43,6 +43,7 @@ export function chosenOf<T extends { key: string }>(
  * (`GET /api/games/{id}`).
  */
 export interface GameCard {
+  remixCredit?: string | null;
   kind: PublicationKind;
   work?: WorkMetadata | null;
   suitability?: Suitability;

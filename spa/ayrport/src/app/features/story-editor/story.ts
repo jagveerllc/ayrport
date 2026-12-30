@@ -1,3 +1,5 @@
+import type { Narration, Take } from './narration';
+
 /** The Story tools' authoring format, version 1. `sdk/stories/story.schema.json` says what each part means. */
 export interface Choice {
   id: string;
@@ -55,6 +57,12 @@ export const END = '-';
 
 /** A scene as its form shows it. The last one in the list never has `FOLLOWING`. */
 export interface EditedScene extends Omit<Scene, 'text' | 'captions' | 'next' | 'choices'> {
+  /** Draft-only. Recordings, personal consent details and provider evidence never ship. */
+  narration?: Narration;
+  /** Private library versions behind the rendered scene picture. */
+  artSources?: string[];
+  /** Draft-only. Paragraph time and alternative text need the author's review. */
+  reviewParagraphs?: boolean;
   /** Paragraphs, with an empty line between them. */
   text: string;
   /** One sound per line. */
@@ -65,6 +73,8 @@ export interface EditedScene extends Omit<Scene, 'text' | 'captions' | 'next' | 
 }
 
 export interface EditedExcerpt extends Omit<Excerpt, 'scenes' | 'durationSeconds'> {
+  /** Obsolete path-only approvals in old drafts are ignored and stripped on export. */
+  approved?: string[];
   first: string;
   last: string;
 }
@@ -76,6 +86,8 @@ export interface EditedStory extends Omit<Story, 'start' | 'scenes' | 'excerpts'
 
 export interface Problem {
   text: string;
+  /** This check can only be completed once the rewritten scene is in the editor. */
+  requiresParagraphReview?: true;
   /** The scene to change. */
   scene?: string;
 }
@@ -119,6 +131,90 @@ const split = (text: string, by: RegExp): string[] =>
     .map((part) => part.trim())
     .filter(Boolean);
 
+/** Editing a take retires the previously rendered audio, including after the final removal. */
+export function editTakes(scene: EditedScene, takes: Take[]): Partial<EditedScene> {
+  return {
+    narration: takes.length ? { takes } : undefined,
+    ...(scene.narration?.mixedSeconds
+      ? { audio: undefined, paragraphCueSeconds: undefined, captions: '' }
+      : {}),
+  };
+}
+
+export function transcript(scene: EditedScene) {
+  return split(scene.text, /\n\s*\n/).map((text, i) => ({
+    text,
+    id: scene.paragraphIds?.[i] ?? 'p-' + (i + 1),
+  }));
+}
+
+/** A bookmark can survive a rewrite. A generated reading is approved only for its exact text. */
+export function voiceProblem(scene: EditedScene, lines = transcript(scene)): string | undefined {
+  const stale = scene.narration?.takes.find(
+    (take) =>
+      take.evidence?.operation === 'voice' &&
+      !lines.some((line) => line.id === take.paragraph && line.text === take.transcript)
+  );
+  if (stale) return 'Replace or remove the generated reading that no longer matches its paragraph.';
+  return undefined;
+}
+
+/** Exact matches carry their bookmark across a move. For a split, keep the old ID on
+ * the first fragment. Never assign an unrelated paragraph a former bookmark by position. */
+export function revisedScene(scene: EditedScene, text: string): EditedScene {
+  const before = split(scene.text, /\n\s*\n/);
+  const after = split(text, /\n\s*\n/);
+  const ids = before.map((_, i) => scene.paragraphIds?.[i] ?? 'p-' + (i + 1));
+  const used = new Set<number>();
+  const matches = after.map((line) => {
+    const at = before.findIndex((old, i) => old === line && !used.has(i));
+    if (at >= 0) used.add(at);
+    return at;
+  });
+  // A single edit in place keeps its bookmark. A split may retain its first
+  // fragment's ID, but a deleted paragraph's ID must not fill a different gap.
+  const oneEdit = before.length === after.length && before.length - used.size === 1;
+  const paragraphIds = matches.map((at, index) => {
+    if (at >= 0) return ids[at];
+    if (oneEdit && !used.has(index)) return ids[index];
+    const source = before.findIndex(
+      (old, i) =>
+        !used.has(i) &&
+        old.startsWith(after[index]) &&
+        after[index + 1] &&
+        old
+          .slice(after[index].length)
+          .trimStart()
+          .startsWith(after[index + 1])
+    );
+    if (source < 0) return newId('p');
+    used.add(source);
+    return ids[source];
+  });
+  const review =
+    (scene.paragraphCueSeconds || scene.variants || scene.audio || scene.narration) &&
+    JSON.stringify(before) !== JSON.stringify(after);
+  // A mix has a fixed playback order. Keep the individual takes for a new mix.
+  const mixChange =
+    review &&
+    scene.narration?.mixedSeconds &&
+    scene.narration.takes.some((take) => take.evidence?.operation === 'voice')
+      ? editTakes(scene, scene.narration.takes)
+      : {};
+  const followsText =
+    !scene.audio &&
+    !scene.paragraphCueSeconds &&
+    scene.durationSeconds === readingSeconds(scene.text);
+  return {
+    ...scene,
+    text,
+    paragraphIds,
+    ...(review ? { reviewParagraphs: true } : {}),
+    ...mixChange,
+    ...(followsText ? { durationSeconds: readingSeconds(text) } : {}),
+  };
+}
+
 /** How long autoplay shows a scene with this text: three words a second, and time for the picture. */
 export function readingSeconds(text: string): number {
   let words = 0;
@@ -128,15 +224,22 @@ export function readingSeconds(text: string): number {
 }
 
 export function edit(story: Story): EditedStory {
-  const { start: _, scenes, excerpts = [], ...kept } = story;
+  const { start, scenes, excerpts = [], ...kept } = story;
+  if (!scenes.some((scene) => scene.id === start))
+    throw new StoryError('The starting scene is missing.');
+  // Move the starting scene to the front, keeping all explicit links intact.
+  const ordered = [
+    ...scenes.filter((scene) => scene.id === start),
+    ...scenes.filter((scene) => scene.id !== start),
+  ];
   return {
     ...kept,
-    scenes: scenes.map(({ next, choices = [], captions = [], ...scene }, i) => ({
+    scenes: ordered.map(({ next, choices = [], captions = [], ...scene }, i) => ({
       ...scene,
       text: scene.text.join('\n\n'),
       captions: captions.join('\n'),
       choices,
-      next: !next ? END : next === scenes[i + 1]?.id ? FOLLOWING : next,
+      next: !next ? END : next === ordered[i + 1]?.id ? FOLLOWING : next,
     })),
     excerpts: excerpts.map(({ scenes: path, durationSeconds: _, ...excerpt }) => ({
       ...excerpt,
@@ -146,30 +249,117 @@ export function edit(story: Story): EditedStory {
   };
 }
 
+/** Approvals live only in this editing session. Never trust a flag in an imported
+ * package or a shared draft. A Blob is immutable, so an in-place path replacement
+ * also requires another review, even if the name and size remain identical. */
+interface Approval {
+  content: string;
+  media: Blob[];
+}
+
+const approvals = new WeakMap<EditedExcerpt, Approval>();
+
+function publicParts(
+  excerpt: EditedExcerpt,
+  ids: string[],
+  story: EditedStory,
+  files: ReadonlyMap<string, Blob> | ReadonlySet<string>
+): Approval | null {
+  if (!ids.length) return null;
+  const byId = new Map(story.scenes.map((scene) => [scene.id, scene]));
+  const media: Blob[] = [];
+  const scenes: EditedScene[] = [];
+  for (const id of ids) {
+    const scene = byId.get(id);
+    if (!scene) return null;
+    scenes.push(scene);
+    for (const path of [scene.image, scene.audio]) {
+      if (!path) continue;
+      const file = 'get' in files && files.get(path);
+      if (!file) return null;
+      media.push(file);
+    }
+  }
+  return {
+    content: JSON.stringify([
+      story.id,
+      story.title,
+      story.language,
+      story.direction,
+      excerpt,
+      scenes,
+    ]),
+    media,
+  };
+}
+
+export function approveExcerpt(
+  excerpt: EditedExcerpt,
+  ids: string[],
+  story: EditedStory,
+  files: ReadonlyMap<string, Blob>
+): EditedExcerpt {
+  const reviewed = { ...excerpt };
+  const parts = publicParts(reviewed, ids, story, files);
+  if (parts) approvals.set(reviewed, parts);
+  return reviewed;
+}
+
+export function approvedPath(
+  excerpt: EditedExcerpt,
+  ids: string[],
+  story: EditedStory,
+  files: ReadonlyMap<string, Blob> | ReadonlySet<string>
+): boolean {
+  const prior = approvals.get(excerpt);
+  if (!prior) return false;
+  const current = publicParts(excerpt, ids, story, files);
+  return (
+    !!current &&
+    current.content === prior.content &&
+    current.media.length === prior.media.length &&
+    current.media.every((file, i) => file === prior.media[i])
+  );
+}
+
 /** The story as its `story.json` has it. Only one without `problems` can be read. */
 export function write(edited: EditedStory): Story {
   const { scenes: list, excerpts, migrations, ...kept } = edited;
-  const scenes = list.map(({ next, choices, captions, paragraphIds, ...scene }, i): Scene => {
-    const text = split(scene.text, /\n\s*\n/);
-    const sounds = split(captions, /\n/);
-    const following = next === FOLLOWING ? list[i + 1]?.id : next === END ? undefined : next;
-    return {
-      ...scene,
-      title: scene.title.trim(),
-      // Without a picture there is nothing to describe, but the format asks for it.
-      description: scene.description.trim() || (scene.image ? '' : scene.title.trim()),
-      text,
-      // With these the reader pages through a long text and returns to the right paragraph.
-      paragraphIds:
-        paragraphIds?.length === text.length ? paragraphIds : text.map((_, n) => `p-${n + 1}`),
-      ...(sounds.length ? { captions: sounds } : {}),
-      ...(choices.length
-        ? { choices: choices.map((choice) => ({ ...choice, label: choice.label.trim() })) }
-        : following
-          ? { next: following }
-          : {}),
-    };
-  });
+  const scenes = list.map(
+    (
+      {
+        next,
+        choices,
+        captions,
+        paragraphIds,
+        reviewParagraphs: _,
+        narration: _private,
+        artSources: _sources,
+        ...scene
+      },
+      i
+    ): Scene => {
+      const text = split(scene.text, /\n\s*\n/);
+      const sounds = split(captions, /\n/);
+      const following = next === FOLLOWING ? list[i + 1]?.id : next === END ? undefined : next;
+      return {
+        ...scene,
+        title: scene.title.trim(),
+        // Without a picture there is nothing to describe, but the format asks for it.
+        description: scene.description.trim() || (scene.image ? '' : scene.title.trim()),
+        text,
+        // With these the reader pages through a long text and returns to the right paragraph.
+        paragraphIds:
+          paragraphIds?.length === text.length ? paragraphIds : text.map((_, n) => `p-${n + 1}`),
+        ...(sounds.length ? { captions: sounds } : {}),
+        ...(choices.length
+          ? { choices: choices.map((choice) => ({ ...choice, label: choice.label.trim() })) }
+          : following
+            ? { next: following }
+            : {}),
+      };
+    }
+  );
   const byId = new Map(scenes.map((scene) => [scene.id, scene]));
   const moved = Object.entries(migrations ?? {}).filter(
     ([old, target]) => !byId.has(old) && byId.has(target)
@@ -182,7 +372,7 @@ export function write(edited: EditedStory): Story {
     scenes,
     ...(excerpts.length
       ? {
-          excerpts: excerpts.map(({ first, last, ...excerpt }) => {
+          excerpts: excerpts.map(({ first, last, approved: _, ...excerpt }) => {
             const path = direct(byId, first, last);
             const end = byId.get(last);
             return {
@@ -217,9 +407,17 @@ const leadsTo = (scene: Scene): string[] =>
  * What to change before the story can be read. The rules are `validate()` in `sdk/stories/story.py`;
  * `test/fixtures/story-package.json` has the cases both must agree on.
  */
-export function problems(edited: EditedStory, files: ReadonlySet<string>): Problem[] {
+export function problems(
+  edited: EditedStory,
+  files: ReadonlySet<string> | ReadonlyMap<string, Blob>,
+  paid = false
+): Problem[] {
+  if (!edited.scenes.length || edited.scenes.length > 1000)
+    return [{ text: 'Use between one and 1,000 scenes.' }];
   const story = write(edited);
   const scenes = new Map(story.scenes.map((scene) => [scene.id, scene]));
+  if (scenes.size !== story.scenes.length || !scenes.has(story.start))
+    return [{ text: 'Check the starting scene and duplicate scene IDs.' }];
   const name = (id: string): string => {
     const at = story.scenes.findIndex((scene) => scene.id === id);
     return story.scenes[at]?.title ? `“${story.scenes[at].title}”` : `Scene ${at + 1}`;
@@ -233,10 +431,63 @@ export function problems(edited: EditedStory, files: ReadonlySet<string>): Probl
   for (const asset of story.assets ?? [])
     if (!files.has(asset)) found.push({ text: `The file ${asset} is missing.` });
 
+  for (const scene of edited.scenes) {
+    const record = scene.narration;
+    const mismatch = record && voiceProblem(scene);
+    if (mismatch)
+      found.push({
+        scene: scene.id,
+        text: name(scene.id) + ' — ' + mismatch,
+        requiresParagraphReview: true,
+      });
+    const missingTake = record?.takes.some((t) => !files.has(t.path));
+    if (record && (!record.mixedSeconds || !scene.audio || missingTake))
+      found.push({
+        scene: scene.id,
+        text: name(scene.id) + ' needs a reviewed mix of its narration takes.',
+        // A rewrite can be applied to the draft before remixing, but never lose source files.
+        requiresParagraphReview:
+          scene.reviewParagraphs &&
+          !missingTake &&
+          record.takes.some((take) => take.evidence?.operation === 'voice')
+            ? true
+            : undefined,
+      });
+    if (
+      record?.mixedSeconds &&
+      (record.mixedSeconds > scene.durationSeconds ||
+        scene.paragraphCueSeconds?.some((cue) => cue >= record.mixedSeconds!))
+    )
+      found.push({
+        scene: scene.id,
+        text: name(scene.id) + ' needs cues and a screen time that fit the recorded sound.',
+      });
+    if (
+      scene.reviewParagraphs &&
+      (scene.variants || scene.paragraphCueSeconds || scene.audio || scene.narration)
+    )
+      found.push({
+        scene: scene.id,
+        requiresParagraphReview: true,
+        text:
+          name(scene.id) + ' needs a review of paragraph times and alternative text after editing.',
+      });
+  }
+  const choiceIds = new Set<string>();
   for (const scene of story.scenes) {
     const add = (text: string) =>
       found.push({ scene: scene.id, text: `${name(scene.id)}: ${text}` });
     if (!scene.title) add('give it a title.');
+    else if (scene.title.length > 100 || /[\n\r]/.test(scene.title))
+      add('use a title of up to 100 characters on one line.');
+    if (
+      scene.description.length > MAX_PARAGRAPH ||
+      (scene.captions?.length ?? 0) > 50 ||
+      scene.captions?.some((line) => line.length > MAX_PARAGRAPH)
+    )
+      add('check the picture description and sound captions.');
+    if (scene.paragraphIds && new Set(scene.paragraphIds).size !== scene.text.length)
+      add('give each paragraph a unique ID.');
     if (!scene.text.length) add('write its text.');
     else if (scene.text.length > 50 || scene.text.some((line) => line.length > MAX_PARAGRAPH))
       add('use up to 50 paragraphs of up to 4,000 characters.');
@@ -249,6 +500,10 @@ export function problems(edited: EditedStory, files: ReadonlySet<string>): Probl
     if (scene.choices && (scene.choices.length < 2 || scene.choices.length > 8))
       add('offer between two and eight choices.');
     for (const choice of scene.choices ?? []) {
+      if (choiceIds.has(choice.id)) add('give each choice a unique ID.');
+      choiceIds.add(choice.id);
+      if (choice.label.length > 100 || /[\r\n]/.test(choice.label))
+        add('keep choices to one line of up to 100 characters.');
       if (!choice.label) add('say what each choice is.');
       if (!scenes.has(choice.next))
         add(`choose where ${choice.label ? `“${choice.label}”` : 'each choice'} leads.`);
@@ -261,7 +516,9 @@ export function problems(edited: EditedStory, files: ReadonlySet<string>): Probl
       );
   }
 
-  const reached = new Set(story.scenes.flatMap(leadsTo));
+  const reached = new Set([story.start]);
+  for (const id of reached)
+    for (const target of leadsTo(scenes.get(id)!)) if (scenes.has(target)) reached.add(target);
   for (const scene of story.scenes.slice(1))
     if (!reached.has(scene.id))
       found.push({
@@ -275,9 +532,15 @@ export function problems(edited: EditedStory, files: ReadonlySet<string>): Probl
       text: `${circle.map(name).join(' → ')} → ${name(circle[0])}: a story only moves forward. Let one of these lead somewhere else.`,
     });
 
-  for (const excerpt of story.excerpts ?? []) {
+  if (paid && !story.excerpts?.length)
+    found.push({ text: 'Add and approve a free excerpt before saving a paid story.' });
+  if (paid && new Set(story.excerpts?.flatMap((part) => part.scenes)).size >= story.scenes.length)
+    found.push({ text: 'Leave at least one scene outside your free excerpts for buyers.' });
+  for (const [index, excerpt] of (story.excerpts ?? []).entries()) {
     const add = (text: string) =>
       found.push({ text: `Excerpt ${excerpt.title ? `“${excerpt.title}”` : ''}: ${text}` });
+    if (paid && !approvedPath(edited.excerpts[index], excerpt.scenes, edited, files))
+      add('review and approve its scenes for free readers.');
     if (!excerpt.title || excerpt.title.length > 80) add('give it a title of up to 80 characters.');
     if (!excerpt.scenes.length) add('its scenes have to follow each other without a choice.');
     else if (
@@ -364,17 +627,20 @@ export function isStory(value: unknown): value is Story {
     !!item && keys.every((key) => typeof (item as Record<string, unknown>)[key] === 'string');
   return (
     story?.formatVersion === 1 &&
-    texts(story, 'id', 'title', 'language') &&
+    texts(story, 'id', 'title', 'language', 'start') &&
     Array.isArray(story.scenes) &&
     story.scenes.length > 0 &&
     story.scenes.every(
       (scene) =>
         texts(scene, 'id', 'title', 'description') &&
+        !('narration' in scene) &&
+        !('artSources' in scene) &&
         Array.isArray(scene.text) &&
         (scene.choices === undefined ||
           (Array.isArray(scene.choices) &&
             scene.choices.every((choice) => texts(choice, 'id', 'label', 'next'))))
     ) &&
+    story.scenes.some((scene) => scene.id === story.start) &&
     new Set(story.scenes.map((scene) => scene.id)).size === story.scenes.length &&
     (story.excerpts === undefined ||
       (Array.isArray(story.excerpts) &&
@@ -398,7 +664,22 @@ export function isEdited(value: unknown): value is EditedStory {
     story.scenes.every(
       (scene) =>
         texts(scene, 'id', 'title', 'description', 'text', 'captions', 'next') &&
-        Array.isArray(scene.choices)
+        Array.isArray(scene.choices) &&
+        (scene.artSources === undefined ||
+          (typeof scene.image === 'string' &&
+            Array.isArray(scene.artSources) &&
+            scene.artSources.length <= 256 &&
+            scene.artSources.every((id) => typeof id === 'string'))) &&
+        (scene.narration === undefined ||
+          (Array.isArray(scene.narration?.takes) &&
+            scene.narration.takes.length <= 100 &&
+            scene.narration.takes.every(
+              (t) =>
+                t &&
+                texts(t, 'path', 'name', 'credit', 'consentAt', 'transcript') &&
+                /^takes\/[0-9a-f-]+\.bin$/.test(t.path) &&
+                (!t.effect || texts(t.effect, 'caption'))
+            )))
     )
   );
 }
@@ -412,6 +693,14 @@ export const storyFiles = (story: {
     ...(story.assets ?? []),
     ...story.scenes.flatMap(({ image, audio }) => [image, audio].filter((path) => !!path)),
   ] as string[]);
+
+/** The private draft also retains source recordings between versions. */
+export function draftFiles(story: EditedStory): Set<string> {
+  const files = storyFiles(story);
+  for (const scene of story.scenes)
+    for (const take of scene.narration?.takes ?? []) files.add(take.path);
+  return files;
+}
 
 /** Puts a scene after another one, in the way the reader already takes from it. */
 export function insertAfter(

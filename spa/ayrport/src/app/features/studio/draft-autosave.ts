@@ -3,17 +3,19 @@ import { DOCUMENT, DestroyRef, computed, inject, signal } from '@angular/core';
 import { AuthService } from '@jagveerllc/platform/auth';
 import { errorMessage, inlineErrors, problemCode } from '@jagveerllc/platform/http';
 import { firstValueFrom } from 'rxjs';
+import type { GameRelease } from './studio-release-details';
 
 const SAVE_AFTER_MS = 2000;
 const TRY_AGAIN_AFTER_MS = 15_000;
 
-/** What is being written and no version has. */
 export interface Draft {
   content: object;
   /** The version it started from. */
   releaseId: string | null;
   /** The pictures and sounds that this version doesn't have, by their SHA-256. */
   files?: ReadonlyMap<string, Blob>;
+  /** Attachments already held by this title. Keep their references without moving their bytes. */
+  retained?: ReadonlySet<string>;
 }
 
 export interface StoredDraft {
@@ -21,40 +23,49 @@ export interface StoredDraft {
   releaseId: string | null;
   revision: string;
   updatedAt: string;
+  releaseRevision?: string;
+  files?: string[];
 }
 
-/**
- * Keeps what somebody writes in the workspace, a moment after they wrote it. The editor calls `changed()` and gives what
- * there is to keep with `read`: nothing once a version has it, which removes the draft. Two people, or one in two tabs,
- * never write over each other unseen: the second learns of it (`conflict`) and decides.
- *
- * Make it where Angular can inject, such as in a field.
- */
+/** Private to the editor. Never send the fingerprint (it contains unpublished text). */
+export interface DraftSnapshot {
+  readonly author: string;
+  readonly base: string;
+  readonly revision: string;
+  readonly releaseRevision: string;
+  readonly releaseId: string | null;
+  readonly selection: string;
+  readonly fingerprint: string;
+}
+
+interface WorkspaceDraft {
+  draft: StoredDraft | null;
+  releaseRevision: string | null;
+}
+
+/** A title's shared draft. Writes are serialized and conditional on both the draft and title history. */
 export class DraftAutosave {
   readonly state = signal<'none' | 'saving' | 'saved' | 'failed' | 'conflict'>('none');
-  /** Why it couldn't be saved. */
   readonly problem = signal('');
-  /** Something would be lost by leaving. */
   readonly unsaved = computed(() => !['none', 'saved'].includes(this.state()));
 
   private readonly http = inject(HttpClient);
   private readonly auth = inject(AuthService);
   private readonly author = this.auth.userId();
+  private title?: string;
   private revision: string | null = null;
-  /** The draft as the workspace has it, to send nothing twice. Null when that isn't known. */
+  private releaseRevision: string | null = null;
   private kept: string | null = '';
   private readonly sent = new Set<string>();
   private timer?: ReturnType<typeof setTimeout>;
   private last: Promise<void> = Promise.resolve();
   private closed = false;
+  private generation = 0;
 
-  /**
-   * @param base The address of the title.
-   * @param sendAll The version it started from is gone: from now on `read` names every file.
-   */
   constructor(
     private readonly base: () => string,
     private readonly read: () => Draft | null,
+    /** The version it started from is gone. From now on read names every file. */
     private readonly sendAll: () => void | Promise<void>
   ) {
     const document = inject(DOCUMENT);
@@ -63,92 +74,268 @@ export class DraftAutosave {
     };
     document.addEventListener('visibilitychange', hidden);
     inject(DestroyRef).onDestroy(() => {
-      this.closed = true;
-      clearTimeout(this.timer);
+      this.close();
       document.removeEventListener('visibilitychange', hidden);
     });
+  }
+
+  /** Invalidate queued writes before clearing the screen on an account or workspace switch. */
+  close(): void {
+    this.closed = true;
+    this.stopTimer();
+    this.state.set('none');
   }
 
   private get address(): string {
     return this.base() + '/draft';
   }
 
-  /** The draft in the workspace, or null. Everything after it is a change of this one. */
-  async open(): Promise<StoredDraft | null> {
-    const draft = await firstValueFrom(
-      this.http.get<StoredDraft | null>(this.address, inlineErrors())
+  private active(generation = this.generation): boolean {
+    this.title ??= this.base();
+    return (
+      !this.closed &&
+      generation === this.generation &&
+      this.base() === this.title &&
+      !!this.author &&
+      this.auth.userId() === this.author
     );
+  }
+
+  private stopTimer(): void {
+    clearTimeout(this.timer);
+    this.timer = undefined;
+  }
+
+  private async fetch(): Promise<WorkspaceDraft> {
+    const generation = this.generation;
+    if (!this.active()) throw new Error('Reopen this title.');
+    const response = await firstValueFrom(
+      this.http.get<StoredDraft>(this.address, { ...inlineErrors(), observe: 'response' })
+    );
+    if (!this.active(generation)) throw new Error('Reopen this title.');
+    const value = response.headers.get('X-Ayrport-Release-Revision');
+    if (value !== null && !/^\d+$/.test(value)) throw new Error('Reopen this title.');
+    return { draft: response.body, releaseRevision: value };
+  }
+
+  get tracksReleases(): boolean {
+    return this.releaseRevision !== null;
+  }
+
+  async open(): Promise<StoredDraft | null> {
+    this.stopTimer();
+    this.generation++;
+    const { draft, releaseRevision } = await this.fetch();
     this.revision = draft?.revision ?? null;
-    this.kept = draft ? JSON.stringify([draft.content, draft.releaseId]) : '';
-    this.state.set(draft ? 'saved' : 'none');
+    this.releaseRevision = releaseRevision;
+    this.sent.clear();
+    // Older story drafts carry the digest list inside the content, keyed by path.
+    const paths = (draft?.content as { files?: Record<string, string> } | null)?.files;
+    const hashes = Array.isArray(draft?.files) ? draft.files : Object.values(paths ?? {});
+    this.kept = draft
+      ? JSON.stringify([draft.content, draft.releaseId, [...new Set(hashes)].sort()])
+      : '';
+    const stale =
+      draft?.releaseRevision != null &&
+      releaseRevision !== null &&
+      draft.releaseRevision !== releaseRevision;
+    this.state.set(stale ? 'conflict' : draft ? 'saved' : 'none');
     this.problem.set('');
     return draft;
   }
 
   file(sha256: string): Promise<Blob> {
+    if (!this.active() || !/^[a-f0-9]{64}$/.test(sha256))
+      return Promise.reject(new Error('This file could not be opened.'));
     return firstValueFrom(
       this.http.get(`${this.address}/files/${sha256}`, { ...inlineErrors(), responseType: 'blob' })
     );
   }
 
   changed(): void {
-    if (this.state() === 'conflict') return;
+    if (!this.active() || this.state() === 'conflict') return;
     if (!this.timer && !this.unsaved() && this.text(this.read()) === this.kept) return;
-    // One that failed says so until it worked.
     if (this.state() !== 'failed') this.state.set('saving');
     this.timer ??= setTimeout(() => void this.flush(), SAVE_AFTER_MS);
   }
 
-  /** Saves now what changed. One request at a time, so that none overtakes another. */
-  flush(): Promise<void> {
-    clearTimeout(this.timer);
-    this.timer = undefined;
-    return (this.last = this.last.then(() => this.save()));
+  /** The creator explicitly selected a release after seeing the replacement warning. */
+  replaceWithVersion(): Promise<void> {
+    this.state.set('saving');
+    return this.flush();
   }
 
-  /** Saves what isn't saved yet, for somebody who wants to go: they don't wait for long. */
+  /** Each successful build/edition advances the counter once. A concurrent release still gives 409. */
+  acceptOwnRelease(): void {
+    if (this.releaseRevision !== null)
+      this.releaseRevision = (BigInt(this.releaseRevision) + 1n).toString();
+  }
+
+  flush(): Promise<void> {
+    this.stopTimer();
+    const generation = this.generation;
+    return (this.last = this.last.then(() => this.save(generation)));
+  }
+
+  /** Only report success for the exact selection and bytes we started saving. */
+  async flushAndSnapshot(selection = ''): Promise<DraftSnapshot | null> {
+    const draft = this.read();
+    if (!draft || !this.active() || !this.author) return null;
+    const fingerprint = this.text(draft);
+    const generation = this.generation;
+    await this.flush();
+    if (!this.active(generation) || !this.revision || this.releaseRevision === null) return null;
+    const snapshot = {
+      author: this.author,
+      base: this.base(),
+      revision: this.revision,
+      releaseRevision: this.releaseRevision,
+      releaseId: draft.releaseId,
+      selection,
+      fingerprint,
+    };
+    return this.isCurrent(snapshot, selection) ? snapshot : null;
+  }
+
+  isCurrent(snapshot: DraftSnapshot, selection = ''): boolean {
+    return (
+      this.active() &&
+      this.state() === 'saved' &&
+      snapshot.author === this.author &&
+      snapshot.base === this.base() &&
+      snapshot.revision === this.revision &&
+      snapshot.releaseRevision === this.releaseRevision &&
+      snapshot.selection === selection &&
+      snapshot.fingerprint === this.kept &&
+      snapshot.fingerprint === this.text(this.read())
+    );
+  }
+
+  /** Serialize a reviewed replacement with autosave. Do not put the suggestion into the editor
+   * until the server accepts both conditions. Never replay an uncertain acceptance. */
+  async accept(
+    snapshot: DraftSnapshot,
+    selection: () => string,
+    replace: (original: Draft) => Draft,
+    install: () => void
+  ): Promise<boolean> {
+    let accepted = false;
+    const generation = this.generation;
+    const save = async () => {
+      if (!this.active(generation) || !this.isCurrent(snapshot, selection())) return;
+      const next = replace(this.read()!);
+      this.state.set('saving');
+      try {
+        await this.put(next, generation);
+      } catch (error) {
+        if (this.active(generation)) {
+          this.stopTimer();
+          this.problem.set(errorMessage(error));
+          this.state.set(problemCode(error) === 'draft-conflict' ? 'conflict' : 'failed');
+        }
+        return;
+      }
+      if (!this.active(generation)) return;
+      this.kept = this.text(next);
+      if (
+        this.text(this.read()) !== snapshot.fingerprint ||
+        this.releaseRevision !== snapshot.releaseRevision ||
+        selection() !== snapshot.selection
+      ) {
+        // The shared draft changed but the person kept typing. Preserve both for comparison.
+        this.stopTimer();
+        this.state.set('conflict');
+        return;
+      }
+      install();
+      this.state.set('saved');
+      accepted = true;
+    };
+    await (this.last = this.last.then(save));
+    return accepted;
+  }
+
   leave(): Promise<void> {
     return this.state() === 'saving'
       ? Promise.race([this.flush(), new Promise<void>((done) => setTimeout(done, 5000))])
       : Promise.resolve();
   }
 
-  /** Goes on with what is on this page, over what was saved somewhere else. */
-  async keepMine(): Promise<void> {
+  /** Read for comparison without advancing the revision behind the editor's back. */
+  async compare(): Promise<{
+    mine: unknown;
+    baseReleaseId: string | null;
+    other: WorkspaceDraft;
+    releases: GameRelease[];
+  }> {
+    const generation = this.generation;
+    const other = await this.fetch();
+    const releases = await firstValueFrom(
+      this.http.get<GameRelease[]>(this.base() + '/releases', inlineErrors())
+    );
+    if (!this.active(generation)) throw new Error('Reopen this title.');
+    // A build can finish after one that was created later. Keep every version available.
+    const local = this.read();
+    return { mine: local?.content, baseReleaseId: local?.releaseId ?? null, other, releases };
+  }
+
+  /** Replacing only what was compared means a third edit will still trigger a conflict. */
+  async keepMine(compared?: WorkspaceDraft): Promise<void> {
+    if (this.state() !== 'conflict' || !this.active()) return;
     try {
-      await this.open();
+      const { draft, releaseRevision } = compared ?? (await this.fetch());
+      this.revision = draft?.revision ?? null;
+      this.releaseRevision = releaseRevision;
       this.kept = null;
+      this.sent.clear();
+      this.state.set('saving');
+      await this.flush();
     } catch (error) {
-      return this.failed(error);
+      this.problem.set(errorMessage(error));
     }
-    this.state.set('saving');
-    await this.flush();
+  }
+
+  private digests({ files, retained }: Draft): string[] {
+    return [...new Set([...(files?.keys() ?? []), ...(retained ?? [])])].sort();
   }
 
   private text(draft: Draft | null): string {
-    return draft ? JSON.stringify([draft.content, draft.releaseId]) : '';
+    return draft ? JSON.stringify([draft.content, draft.releaseId, this.digests(draft)]) : '';
   }
 
-  private async save(retry = true): Promise<void> {
-    if (this.closed || this.state() === 'conflict' || this.auth.userId() !== this.author) return;
-    const draft = this.read();
-    const text = this.text(draft);
+  private async save(generation: number, retry = true): Promise<void> {
+    if (!this.active(generation) || this.state() === 'conflict') return;
+    const before = this.releaseRevision;
     try {
+      const draft = this.read();
+      const text = this.text(draft);
       if (text !== this.kept) {
-        // One that failed says so until it worked.
         if (this.state() !== 'failed') this.state.set('saving');
-        if (draft) await this.put(draft);
-        else await this.remove();
+        if (draft) await this.put(draft, generation);
+        else await this.remove(generation);
+        if (!this.active(generation)) return;
         this.kept = text;
       }
       this.problem.set('');
-      // What was typed in the meantime is saved next.
-      this.state.set(this.timer ? 'saving' : draft ? 'saved' : 'none');
+      // An editor effect may schedule a redundant save while this exact write is in flight.
+      // Conversely, a queued flush may cancel the timer even though someone kept typing.
+      const dirty = this.text(this.read()) !== text;
+      if (!dirty) this.stopTimer();
+      this.state.set(dirty ? 'saving' : draft ? 'saved' : 'none');
     } catch (error) {
+      if (!this.active(generation)) return;
+      // An in-flight write raced our own version. Retry with the same draft revision.
+      if (retry && problemCode(error) === 'draft-conflict' && before !== this.releaseRevision)
+        return this.save(generation, false);
       if (retry && problemCode(error) === 'draft-files-missing') {
         this.sent.clear();
-        await this.sendAll();
-        return this.save(false);
+        try {
+          await this.sendAll();
+          return this.save(generation, false);
+        } catch (missing) {
+          if (this.active(generation)) this.failed(missing);
+          return;
+        }
       }
       this.failed(error);
     }
@@ -156,40 +343,52 @@ export class DraftAutosave {
 
   private failed(error: unknown): void {
     if (problemCode(error) === 'draft-conflict') {
-      clearTimeout(this.timer);
-      this.timer = undefined;
+      this.stopTimer();
       this.state.set('conflict');
       return;
     }
     this.problem.set(errorMessage(error));
     this.state.set('failed');
-    // A draft that is refused, such as one that is too large, waits for the next change.
     const { status } = error instanceof HttpErrorResponse ? error : { status: 0 };
     if (!this.closed && (status < 400 || status === 429 || status >= 500))
       this.timer ??= setTimeout(() => void this.flush(), TRY_AGAIN_AFTER_MS);
   }
 
-  private async put({ content, releaseId, files = new Map() }: Draft): Promise<void> {
-    for (const [sha256, file] of files) {
+  private conditions() {
+    return {
+      ...inlineErrors(),
+      headers: { 'If-Ayrport-Release-Revision': this.releaseRevision ?? '0' },
+    };
+  }
+
+  private async put(draft: Draft, generation: number): Promise<void> {
+    const { content, releaseId, files } = draft;
+    // Capture the condition before asynchronous file transfers.
+    const options = this.conditions();
+    for (const [sha256, file] of files ?? []) {
       if (this.sent.has(sha256)) continue;
       await firstValueFrom(this.http.put(`${this.address}/files/${sha256}`, file, inlineErrors()));
+      if (!this.active(generation)) return;
       this.sent.add(sha256);
     }
     const { revision } = await firstValueFrom(
       this.http.put<{ revision: string }>(
         this.address,
-        { content, releaseId, revision: this.revision, files: [...files.keys()] },
-        inlineErrors()
+        { content, releaseId, revision: this.revision, files: this.digests(draft) },
+        options
       )
     );
-    this.revision = revision;
+    if (this.active(generation)) this.revision = revision;
   }
 
-  private async remove(): Promise<void> {
+  private async remove(generation: number): Promise<void> {
     if (this.revision)
       await firstValueFrom(
-        this.http.delete(`${this.address}?revision=${this.revision}`, inlineErrors())
+        this.http.delete(
+          `${this.address}?revision=${encodeURIComponent(this.revision)}`,
+          this.conditions()
+        )
       );
-    this.revision = null;
+    if (this.active(generation)) this.revision = null;
   }
 }

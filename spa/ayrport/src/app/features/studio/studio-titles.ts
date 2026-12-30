@@ -158,6 +158,23 @@ const capitalized = (text: string) => text[0].toUpperCase() + text.slice(1);
             >
               Manage {{ name(title.kind) }}
             </a>
+            @if (
+              !title.isPublished &&
+              !title.isHidden &&
+              (title.kind === 'story' || title.kind === 'poem')
+            ) {
+              <a
+                class="btn btn-primary mt-4 ml-2 min-h-11"
+                [routerLink]="
+                  title.kind === 'story'
+                    ? [...path(workspace().slug, title), 'write']
+                    : path(workspace().slug, title)
+                "
+                [fragment]="title.kind === 'poem' ? 'work' : undefined"
+                (click)="leave(title.id)"
+                >Continue editing<span class="sr-only"> {{ title.title }}</span></a
+              >
+            }
           </article>
         }
       </div>
@@ -180,7 +197,7 @@ const capitalized = (text: string) => text[0].toUpperCase() + text.slice(1);
           <p>
             {{
               canCreate()
-                ? 'Nothing here yet. Start your first draft in the form.'
+                ? 'Nothing here yet. Choose Create to start your first private draft.'
                 : 'Nothing here yet.'
             }}
           </p>

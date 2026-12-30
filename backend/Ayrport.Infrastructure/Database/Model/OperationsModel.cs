@@ -11,6 +11,7 @@ internal static class OperationsModel
     {
         model.AddAccountTables();
         model.AddProfileTables();
+        MediaJob.Configure(model);
         model.Entity<FeatureReceipt>(b =>
         {
             b.ToTable("FeatureReceipts");

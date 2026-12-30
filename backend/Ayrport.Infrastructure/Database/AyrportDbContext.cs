@@ -12,6 +12,8 @@ public sealed class AyrportDbContext(DbContextOptions<AyrportDbContext> options)
     public DbSet<GameletCompletionRecord> GameletCompletions => Set<GameletCompletionRecord>();
     public DbSet<SeenCardRecord> SeenCards => Set<SeenCardRecord>();
     public DbSet<GameRecord> Games => Set<GameRecord>();
+    public DbSet<RemixGrant> RemixGrants => Set<RemixGrant>();
+    public DbSet<RemixCopy> RemixCopies => Set<RemixCopy>();
     public DbSet<FeatureReceipt> FeatureReceipts => Set<FeatureReceipt>();
     public DbSet<GameReleaseRecord> GameReleases => Set<GameReleaseRecord>();
     public DbSet<ReleaseFileRecord> ReleaseFiles => Set<ReleaseFileRecord>();
@@ -36,6 +38,11 @@ public sealed class AyrportDbContext(DbContextOptions<AyrportDbContext> options)
     public DbSet<GamePreferencesRecord> GamePreferences => Set<GamePreferencesRecord>();
     public DbSet<AudioAsset> AudioAssets => Set<AudioAsset>();
     public DbSet<PendingWorkRecord> PendingWorks => Set<PendingWorkRecord>();
+    public DbSet<ReleaseRevisionRecord> ReleaseRevisions => Set<ReleaseRevisionRecord>();
+    public DbSet<ProjectSourceRecord> ProjectSources => Set<ProjectSourceRecord>();
+    public DbSet<ProjectSourceFileRecord> ProjectSourceFiles => Set<ProjectSourceFileRecord>();
+    public DbSet<WorkspaceAsset> WorkspaceAssets => Set<WorkspaceAsset>();
+    public DbSet<WorkspaceBlob> WorkspaceBlobs => Set<WorkspaceBlob>();
     public DbSet<WorkDraftRecord> WorkDrafts => Set<WorkDraftRecord>();
     public DbSet<WorkDraftFileRecord> WorkDraftFiles => Set<WorkDraftFileRecord>();
     public DbSet<GameMediaRecord> GameMedia => Set<GameMediaRecord>();
@@ -85,7 +92,9 @@ public sealed class AyrportDbContext(DbContextOptions<AyrportDbContext> options)
         GameletLaunchModel.Configure(model);
         DiscussionModel.Configure(model);
         GameModel.Configure(model, Database.IsRelational());
+        RemixGrant.Configure(model);
         ReleaseModel.Configure(model);
+        WorkspaceAsset.Configure(model);
         DeliveryModel.Configure(model);
         PlayerModel.Configure(model);
         JamModel.Configure(model);

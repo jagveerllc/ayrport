@@ -519,8 +519,9 @@ test('a game starts behind the poem before it, and the one after it keeps waitin
     id: 'tides', kind: 'poem', title: 'tides', description: '', releaseId: 'release', images: [], work: workBy('Mia'), tags: [], contentNotes: '',
     edition: { direction: 'auto', coverIndex: 0, text: 'The sea turns.' },
   } }));
+  // Keep a final poem in the deck. Reaching its end would reshuffle and legitimately preload game 0 again.
   await page.route('**/api/explore?*', route => route.fulfill({
-    json: { items: [poem('tides'), cards[0], poem('dunes'), cards[1]], nextCursor: null },
+    json: { items: [poem('tides'), cards[0], poem('dunes'), cards[1], poem('shore')], nextCursor: null },
   }));
   await page.goto('/explore');
   const waiting = page.locator('[data-testid=gamelet-preload].invisible');

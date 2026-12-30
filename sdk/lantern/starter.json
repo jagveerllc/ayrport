@@ -1,0 +1,192 @@
+{
+  "format": "game/project.v1",
+  "kit": "lantern-v1",
+  "simulation": 1,
+  "seed": 1707,
+  "jump": 12,
+  "progression": "checkpoint.v1",
+  "assets": {
+    "art": "6332cdbe643a6f60bf697011427dda4a044683cae9ef984c79053a669737937d"
+  },
+  "bindings": {
+    "left": "ArrowLeft",
+    "right": "ArrowRight",
+    "jump": "Space",
+    "restart": "KeyR"
+  },
+  "challenge": {
+    "slug": "lantern-run",
+    "objective": "Jump up, then left onto the plate. Run right to the arch.",
+    "level": "harbor",
+    "seconds": 45
+  },
+  "levels": [
+    {
+      "id": "harbor",
+      "name": "Lantern Run",
+      "hint": "Jump to the right ledge, then jump left onto the gold plate.",
+      "tiles": [
+        "....................",
+        "....................",
+        "....................",
+        "....................",
+        ".####.........#.....",
+        "..............#.....",
+        ".......###....#.....",
+        "..............#.....",
+        "....................",
+        "####################"
+      ],
+      "entities": [
+        {
+          "id": "spawn",
+          "kind": "spawn",
+          "x": 1,
+          "y": 8
+        },
+        {
+          "id": "plate",
+          "kind": "plate",
+          "x": 2,
+          "y": 3
+        },
+        {
+          "id": "door",
+          "kind": "door",
+          "x": 14,
+          "y": 8
+        },
+        {
+          "id": "exit",
+          "kind": "exit",
+          "x": 18,
+          "y": 8
+        },
+        {
+          "id": "checkpoint",
+          "kind": "checkpoint",
+          "x": 11,
+          "y": 8
+        },
+        {
+          "id": "platform",
+          "kind": "platform",
+          "x": 10,
+          "y": 7,
+          "to": {
+            "x": 12,
+            "y": 5
+          }
+        },
+        {
+          "id": "flame-1",
+          "kind": "lantern",
+          "x": 8,
+          "y": 5
+        },
+        {
+          "id": "flame-2",
+          "kind": "lantern",
+          "x": 4,
+          "y": 3
+        },
+        {
+          "id": "flame-3",
+          "kind": "lantern",
+          "x": 12,
+          "y": 8
+        }
+      ],
+      "rules": [
+        {
+          "id": "open",
+          "trigger": "plate",
+          "source": "plate",
+          "count": 1,
+          "door": "door",
+          "seconds": 0
+        }
+      ]
+    },
+    {
+      "id": "summit",
+      "name": "The last crossing",
+      "hint": "Collect all three lights. Cross the last gap in ten seconds.",
+      "tiles": [
+        ".................#..",
+        ".................#..",
+        ".................#..",
+        ".................#..",
+        "....................",
+        "..........###...####",
+        "....................",
+        "......##............",
+        "....................",
+        "#####..............."
+      ],
+      "entities": [
+        {
+          "id": "spawn",
+          "kind": "spawn",
+          "x": 1,
+          "y": 8
+        },
+        {
+          "id": "exit",
+          "kind": "exit",
+          "x": 19,
+          "y": 4
+        },
+        {
+          "id": "checkpoint",
+          "kind": "checkpoint",
+          "x": 10,
+          "y": 4
+        },
+        {
+          "id": "door",
+          "kind": "door",
+          "x": 17,
+          "y": 4
+        },
+        {
+          "id": "platform",
+          "kind": "platform",
+          "x": 13,
+          "y": 6,
+          "to": {
+            "x": 15,
+            "y": 6
+          }
+        },
+        {
+          "id": "flame-1",
+          "kind": "lantern",
+          "x": 3,
+          "y": 8
+        },
+        {
+          "id": "flame-2",
+          "kind": "lantern",
+          "x": 7,
+          "y": 6
+        },
+        {
+          "id": "flame-3",
+          "kind": "lantern",
+          "x": 12,
+          "y": 4
+        }
+      ],
+      "rules": [
+        {
+          "id": "open",
+          "trigger": "collect",
+          "count": 3,
+          "door": "door",
+          "seconds": 10
+        }
+      ]
+    }
+  ]
+}

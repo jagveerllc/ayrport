@@ -64,6 +64,7 @@ export function pages({ catalog, storyExcerpts }: Settings): RoutePolicy {
     features: {
       ...Object.fromEntries(LISTS.map((path) => [path, 'discovery'])),
       'settings/explore': 'discovery',
+      'explore/remixes': 'discovery',
       'settings/api-keys': 'apiKeys',
       works: 'discovery',
       collections: 'discovery',
@@ -213,6 +214,13 @@ const catalogRoutes: Routes = [
     canDeactivate: [(reader: StoryReaderPage) => reader.canLeave()],
     loadComponent: () =>
       import('./features/stories/story-reader.page').then((m) => m.StoryReaderPage),
+  },
+  {
+    path: 'explore/remixes',
+    title: $localize`Make your own`,
+    data: visit('list'),
+    canMatch: [() => inject(Instance).showsStarters],
+    loadComponent: () => import('./features/remixes/remixes.page').then((m) => m.RemixesPage),
   },
   {
     path: 'explore',
@@ -370,10 +378,22 @@ export const routes: Routes = [
           {
             path: 'games/:gameId/write',
             title: $localize`Story editor`,
-            canMatch: [opens('story')],
+            canMatch: [
+              () => inject(Instance).publishes('story') || inject(Instance).opens('story'),
+            ],
             canDeactivate: [draftGuard],
             loadComponent: () =>
               import('./features/story-editor/story-editor.page').then((m) => m.StoryEditorPage),
+          },
+          {
+            path: 'games/:gameId/design',
+            title: $localize`Design`,
+            canMatch: [
+              () => inject(Instance).projectsEnabled && inject(Instance).publishes('game'),
+            ],
+            canDeactivate: [draftGuard],
+            loadComponent: () =>
+              import('./features/game-designer/design.page').then((m) => m.DesignPage),
           },
           // Links from before poems, graphics and tracks had the same page as games.
           { path: 'works/:gameId', redirectTo: 'games/:gameId' },

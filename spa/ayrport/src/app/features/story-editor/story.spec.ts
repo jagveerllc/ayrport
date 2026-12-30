@@ -7,6 +7,7 @@ import {
   newScene,
   problems,
   readingSeconds,
+  revisedScene,
   remove,
   write,
   type EditedScene,
@@ -134,6 +135,32 @@ describe('the text of a scene', () => {
       story([scene('a', END, { text: 'One.\n\nTwo.\n\nThree.', paragraphIds: ['x', 'y'] })])
     ).scenes;
     expect(more.paragraphIds).toEqual(['p-1', 'p-2', 'p-3']);
+  });
+
+  it('requires explicit review of moved paragraph timings and variants without altering metadata', () => {
+    const opening = scene('a', END, { choices: [choice('b'), choice('c')] });
+    const original = scene('b', END, {
+      text: 'A\n\nB',
+      paragraphIds: ['one', 'two'],
+      paragraphCueSeconds: [0, 2],
+      variants: [{ whenChoiceId: 'to-b', text: ['First', 'Second'] }],
+    });
+    const moved = revisedScene(original, 'B\n\nA');
+    const draft = story([opening, moved, scene('c', END)]);
+    expect(moved.paragraphIds).toEqual(['two', 'one']);
+    expect(moved.paragraphCueSeconds).toEqual([0, 2]);
+    expect(moved.variants).toEqual(original.variants);
+    expect(texts(draft)).toEqual([expect.stringContaining('review of paragraph times')]);
+    expect(write(draft).scenes[1]).not.toHaveProperty('reviewParagraphs');
+    moved.reviewParagraphs = undefined;
+    expect(texts(draft)).toEqual([]);
+  });
+
+  it('does not recycle a deleted bookmark for a simultaneous split', () => {
+    const original = scene('a', END, { text: 'Gone\n\nSun rises', paragraphIds: ['gone', 'sun'] });
+    const changed = revisedScene(original, 'Sun\n\nrises');
+    expect(changed.paragraphIds?.[0]).toBe('sun');
+    expect(changed.paragraphIds).not.toContain('gone');
   });
 
   it('stays long enough to be read, in any script', () => {

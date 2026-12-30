@@ -1,0 +1,70 @@
+.chart {
+  position: relative;
+  max-width: 26rem;
+  margin-inline: auto;
+  border-radius: 1rem;
+  background: radial-gradient(ellipse at 60% 30%, #284258, #0d192c 85%);
+  direction: ltr;
+}
+svg {
+  display: block;
+  width: 100%;
+}
+text {
+  fill: #cad9ed;
+  font: bold 11px monospace;
+  letter-spacing: 1px;
+}
+[data-marker='checkpoint'] {
+  fill: #6ff9e0;
+}
+[data-marker='hazard'] {
+  fill: #ff816b;
+}
+[data-marker='pickup'] {
+  fill: #ffdd74;
+}
+[data-marker='gate'] {
+  fill: white;
+}
+button {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  touch-action: manipulation;
+}
+button::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: 50%;
+  width: 2rem;
+  border-top: 1px solid white;
+  pointer-events: none;
+}
+button.before::before {
+  right: auto;
+  left: 50%;
+}
+span {
+  position: relative;
+  background: #16293f;
+  color: white;
+  font: bold 0.8rem monospace;
+  border: 1px solid #b7dae7;
+  border-radius: 1rem;
+  min-width: 1.75rem;
+  padding: 0.3rem;
+}
+button:is(:hover, :focus-visible, [aria-pressed='true']) span {
+  background: #ffd194;
+  color: #0d192c;
+  outline: 2px solid #0d192c;
+}
+button:focus-visible {
+  outline: 2px solid white;
+  z-index: 1;
+}

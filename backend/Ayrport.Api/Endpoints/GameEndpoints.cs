@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using Jagveer.Platform.Contracts.Problems;
 using Jagveer.Platform.Runtime.SignIn;
@@ -13,7 +14,7 @@ namespace Ayrport.Api.Endpoints;
 
 public sealed record CreateGameBody(string? Slug, string? Title, string? Description,
     string? Kind = null, WorkMetadata? Work = null,
-    [property: JsonConverter(typeof(LabelsJson))] IReadOnlyList<string>? Labels = null);
+    [property: JsonConverter(typeof(LabelsJson))] IReadOnlyList<string>? Labels = null, JsonElement? InitialDraft = null);
 
 /// <summary>
 /// Games: the studio's drafts (create and list) and players' views (a game's card and the public catalog). The rules
@@ -21,31 +22,45 @@ public sealed record CreateGameBody(string? Slug, string? Title, string? Descrip
 /// </summary>
 public static class GameEndpoints
 {
+    internal static IResult CreationResponse(string workspaceId, DraftCreationResult result) =>
+        result.Decision switch
+        {
+            DraftCreationDecision.Created => Results.Created(
+                $"/api/workspaces/{workspaceId}/games/{result.Game!.Id}", result.Game),
+            DraftCreationDecision.NotFound => ApiProblems.NotFound(),
+            DraftCreationDecision.Forbidden => StudioProblems.For(StudioOutcome.Forbidden),
+            DraftCreationDecision.PublisherOffline => StudioProblems.For(StudioOutcome.PublisherOffline),
+            DraftCreationDecision.QuotaExceeded => ApiProblems.Problem(402, "quota-exceeded",
+                "This workspace has as many titles as its plan allows.", links: AccountPages.Upgrade),
+            DraftCreationDecision.StorageFull => ApiProblems.Problem(402, "storage-quota-exceeded",
+                "The workspace storage limit has been reached."),
+            DraftCreationDecision.SlugConflict => ApiProblems.Problem(409, "game-slug-conflict",
+                "That slug is already in use. Choose another."),
+            DraftCreationDecision.CreateConflict =>
+                ApiProblems.Problem(409, "game-create-conflict",
+                    "Another draft was created at the same moment. Try again."),
+            _ => ApiProblems.SignInRequired()
+        };
+
     public static void MapGameEndpoints(this WebApplication app)
     {
         var studio = app.MapGroup("/api/workspaces/{workspaceId}/games").RequireAuthorization();
         studio.MapPost("", async (string workspaceId, CreateGameBody? body, HttpContext http, IMediator mediator,
             CancellationToken ct) =>
         {
+            Guid? requestId = null;
+            if (http.Request.Headers.TryGetValue("Idempotency-Key", out var key))
+            {
+                if (!Guid.TryParseExact(key, "D", out var id) || id == Guid.Empty)
+                    return ApiProblems.Invalid("Use a UUID for the creation request.");
+                requestId = id;
+            }
+            if (body?.InitialDraft is not null && (http.User.IsKey() || http.User.AgentId() != null))
+                return ApiProblems.NotFound();
             var result = await mediator.Send(new CreateGameCommand(http.User.Subject(), workspaceId,
                 body?.Slug, body?.Title ?? "", body?.Description ?? "", body?.Kind ?? PublicationKinds.Game, body?.Work,
-                body?.Labels), ct);
-            return result.Decision switch
-            {
-                DraftCreationDecision.Created => Results.Created(
-                    $"/api/workspaces/{workspaceId}/games/{result.Game!.Id}", result.Game),
-                DraftCreationDecision.NotFound => ApiProblems.NotFound(),
-                DraftCreationDecision.Forbidden => StudioProblems.For(StudioOutcome.Forbidden),
-                DraftCreationDecision.PublisherOffline => StudioProblems.For(StudioOutcome.PublisherOffline),
-                DraftCreationDecision.QuotaExceeded => ApiProblems.Problem(402, "quota-exceeded",
-                    "This workspace has as many titles as its plan allows.", links: AccountPages.Upgrade),
-                DraftCreationDecision.SlugConflict => ApiProblems.Problem(409, "game-slug-conflict",
-                    "That slug is already in use. Choose another."),
-                DraftCreationDecision.CreateConflict =>
-                    ApiProblems.Problem(409, "game-create-conflict",
-                        "Another draft was created at the same moment. Try again."),
-                _ => ApiProblems.SignInRequired()
-            };
+                body?.Labels, RequestId: requestId, InitialDraft: body?.InitialDraft), ct);
+            return CreationResponse(workspaceId, result);
         }).AllowKeys(AgentScopes.Write).LimitTitleChanges();
 
         studio.MapGet("", async (string workspaceId, string? q, string? kind, string? state, string? audience,

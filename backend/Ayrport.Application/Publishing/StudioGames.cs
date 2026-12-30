@@ -15,6 +15,10 @@ public interface IEditableGame
 {
     string Kind { get; }
 
+    /// <summary>Credit required by the accepted grant, independent of editable credits and the current version.</summary>
+    string? RemixCredit { get; }
+    bool HasRemixGrant { get; }
+
     /// <summary>The instance that took a price for it (<see cref="CreatorMarket.Product"/>); null when it never had one.</summary>
     string? CreatorProduct { get; set; }
 
@@ -160,10 +164,16 @@ public sealed record StudioGameView(Guid Id, string WorkspaceId, string Slug, st
     WorkMetadata? Work = null, IReadOnlyList<string>? Tags = null,
     string Suitability = ContentRating.General, string ContentNotes = "", string SupportUrl = "", string Color = "")
 {
+    public string? RemixCredit { get; init; }
+    public bool HasRemixGrant { get; init; }
+
     /// <summary>It can have a price here.</summary>
     public bool CreatorSales { get; init; }
 
-    /// <summary>Only people who bought it can open it.</summary>
+    /// <summary>Isolate free previews for both operator-configured and creator sales.</summary>
+    public bool StandalonePreviews { get; init; }
+
+    /// <summary>A creator sale, independent of the operator's catalog.</summary>
     public bool Paid { get; init; }
 
     /// <summary>In US cents: what a paid title costs, or the tip that a free one offers. 0 for none.</summary>
@@ -181,7 +191,15 @@ public sealed record StudioGameView(Guid Id, string WorkspaceId, string Slug, st
             game.IsHidden, game.MetadataRevision, game.ActiveReleaseId, labels.Keep(game.Kind, game.Labels), game.Controls,
             game.InputDevices, game.MobileFriendly, game.DisplayMode, game.LiveMetadataRevision,
             game.UpdatedAt, game.Kind, game.Work, game.Tags, game.Rating.Suitability, game.Rating.Notes,
-            game.SupportUrl, game.Color) { Paid = game.CreatorSale, Price = game.CreatorPrice, CreatorSales = market?.Enabled(game.Id) == true };
+            game.SupportUrl, game.Color)
+        {
+            Paid = game.CreatorSale,
+            Price = game.CreatorPrice,
+            RemixCredit = game.RemixCredit,
+            HasRemixGrant = game.HasRemixGrant,
+            CreatorSales = game.RemixCredit is null && market?.Enabled(game.Id) == true,
+            StandalonePreviews = game.CreatorSale || market?.OperatorSale(game.Id) == true
+        };
     }
 }
 
@@ -217,7 +235,7 @@ public enum StudioOutcome
     Ok, NotFound, Forbidden, PublisherOffline, Conflict, AudienceRequired, TeamRequired, ReleaseRequired,
     PublishedGameLimit, PublicationConflict, Hidden, ReleaseNotFound, ActiveRelease, UploadsUnavailable,
     PackageTooLarge, ZipRequired, EmptyPackage, PublishedGameEditForbidden, InvalidUploadParts, PartTypeRequired,
-    InvalidWork, GeneralOnly, UploadsBusy, UploadInProgress, BoardLimit, DraftNeedsRelease
+    InvalidWork, GeneralOnly, UploadsBusy, UploadInProgress, BoardLimit, DraftNeedsRelease, DraftConflict, StorageFull
 }
 
 /// <summary>A studio handler's answer, which the endpoint maps to a response or a problem.</summary>

@@ -163,6 +163,8 @@ test('only the app may frame a game: its CSP names the app alone, and another si
   const ancestors = (csp: string | undefined) => /frame-ancestors ([^;]*)/.exec(csp ?? '')?.[1];
   const bootstrap = await gameFile(session.host, '/__launch');
   const index = await gameFile(session.host, '/index.html', { cookie: session.cookie });
+  expect(bootstrap.headers['permissions-policy']).toContain('microphone=()');
+  expect(index.headers['permissions-policy']).toContain('microphone=()');
   expect(ancestors(bootstrap.headers['content-security-policy'] as string)).toBe(APP);
   expect(ancestors(index.headers['content-security-policy'] as string)).toBe(APP);
   expect(index.headers['content-security-policy']).toContain("connect-src 'self' blob: data:;");

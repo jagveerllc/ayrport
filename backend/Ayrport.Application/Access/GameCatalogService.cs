@@ -58,7 +58,8 @@ public sealed class GameCatalogService(
                     continue;
                 if (game.Rating.IsMature && search?.IncludeMature != true) continue;
                 // Editors can play many audiences. Never surface drafts or invited games here.
-                if (game.Access.Audience != GameAudience.Public) continue;
+                if (game.Access.Audience != GameAudience.Public ||
+                    game.RemixCredit is not null && (game.Binding is not null || purchases.Sells(game.Access.Id))) continue;
                 states.TryGetValue(game.Access.WorkspaceId, out var state);
                 var maker = seen.GetValueOrDefault(game.Access.WorkspaceId);
                 var player = new PlayerContext(viewer, null, null, SeesMaker: maker is not null);

@@ -3,8 +3,11 @@ using Ayrport.Api.Auth;
 using Ayrport.Api.Delivery;
 using Ayrport.Api.Endpoints;
 using Ayrport.Api.Mcp;
+using Ayrport.Api.MediaJobs;
+using Ayrport.Api.Remixes;
 using Ayrport.Api.Middleware;
 using Ayrport.Api.Startup;
+using Ayrport.Api.Suggestions;
 using Ayrport.Api.Storage;
 using Ayrport.Api.Workspaces;
 using Ayrport.Application.Activity;
@@ -53,6 +56,13 @@ try
     var instance = InstanceConfigurationReader.ReadProduct(config, "ayrport", "apiKeys", "mcp", "connectors", "publishing",
         "discovery", "processing", "delivery", "publicAccess");
     var worker = ProcessingOptions.IsWorker(config);
+    if (!worker) SuggestionEndpoints.Register(services, config);
+    if (!worker)
+    {
+        MediaJobEndpoints.Register(services, config);
+        RemixEndpoints.Register(services, config);
+        services.AddScoped<IRemixAdmission, RemixAdmission>();
+    }
     services.AddSingleton(instance);
     services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
     services
@@ -111,6 +121,9 @@ try
         app.MapBrowserActions("game_started", "story_opened", "music_played", "title_shared");
         app.MapAyrportMcp();
         app.MapAyrportEndpoints();
+        MediaJobEndpoints.Map(app);
+        RemixEndpoints.Map(app);
+        RemixAdmission.Map(app);
     }
 
     await app.RunAsync();
