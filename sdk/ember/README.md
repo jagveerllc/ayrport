@@ -1,6 +1,6 @@
 # Ember Pass · Kit v1
 
-[Editable starter](starter.json) · [Authoring checks](../../spa/ayrport/src/app/features/game-designer/ember.ts) · [Isolated player](../../spa/ayrport/public/studio-kit/v1/ember.js) · [Winning replay](winning-replay.json)
+[Editable starter](starter.json) · [JSON Schema](project.schema.json) · [Authoring checks](../../spa/ayrport/src/app/features/game-designer/ember.ts) · [Isolated player](../../spa/ayrport/public/studio-kit/v1/ember.js) · [Winning replay](winning-replay.json)
 
 Fly between the two posts of each arch. The short bar above the controls shows the next
 opening and your position. Use the arrow keys or A and D to steer, Space to brake and R
@@ -23,6 +23,7 @@ includes only that course, its settings and the kit's fixed graphics. It has no 
 
 ## Editing a course
 
+Apply the schema for structure and the authoring checks for cross-field constraints.
 Each of up to eight courses has a stable ID, a name and a hint. Keep IDs stable across
 edits. Positions and settings are integers. The road follows a smooth curve through
 two to 32 control points in increasing order of distance. Coordinates are metres
