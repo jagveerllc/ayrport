@@ -107,15 +107,17 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
               }
               <div class="mt-3 flex flex-wrap gap-4">
                 @if (!native()) {
-                  <button
-                    type="button"
-                    class="text-xs font-medium text-accent-fg"
-                    data-testid="download-release"
-                    (click)="downloadRelease(release)"
-                    [disabled]="downloadingId() !== null"
-                  >
-                    {{ downloadingId() === release.id ? 'Preparing download…' : 'Download' }}
-                  </button>
+                  @if (!game().remixCredit) {
+                    <button
+                      type="button"
+                      class="text-xs font-medium text-accent-fg"
+                      data-testid="download-release"
+                      (click)="downloadRelease(release)"
+                      [disabled]="downloadingId() !== null"
+                    >
+                      {{ downloadingId() === release.id ? 'Preparing download…' : 'Download' }}
+                    </button>
+                  }
                   @if (isStory() && canWrite() && canPreview()) {
                     <a
                       class="text-xs font-medium text-accent-fg"
@@ -376,7 +378,7 @@ export class StudioReleasesComponent implements OnInit, OnDestroy {
 
   /** Downloads a release's files as a ZIP: the package as it was accepted, which can be uploaded again. */
   protected async downloadRelease(release: GameRelease): Promise<void> {
-    if (this.downloadingId() !== null) return;
+    if (this.game().remixCredit || this.downloadingId() !== null) return;
     this.downloadingId.set(release.id);
     try {
       const blob = await firstValueFrom(

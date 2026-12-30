@@ -30,7 +30,7 @@ import { StudioStart } from './studio-start';
       <button type="button" class="btn btn-secondary min-h-11" (click)="field().focus()">
         Edit
       </button>
-      @if (connectors || editor()) {
+      @if (!restricted() && (connectors || editor())) {
         <button
           type="button"
           class="btn btn-secondary min-h-11"
@@ -49,7 +49,7 @@ import { StudioStart } from './studio-start';
         Preview
       </button>
     </div>
-    @if (opened() && editor(); as writing) {
+    @if (!restricted() && opened() && editor(); as writing) {
       @for (base of [writing.releaseId()]; track base) {
         <app-studio-writing
           [hidden]="panel() !== 'Ask'"
@@ -100,6 +100,7 @@ import { StudioStart } from './studio-start';
 })
 export class StudioInspector {
   readonly editor = input<WritingEditor>();
+  readonly restricted = input(false);
   readonly field = input.required<HTMLTextAreaElement>();
   readonly label = input.required<string>();
   protected readonly connectors = inject(Instance).has('connectors');

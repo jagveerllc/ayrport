@@ -12,6 +12,7 @@ export type TestInstance = Omit<TestSettings, 'settings'> & {
   storyExcerpts?: boolean;
   gameLibraries?: string[];
   projectsEnabled?: boolean;
+  remixesEnabled?: boolean;
   studioMediaEnabled?: boolean;
 };
 
@@ -44,6 +45,7 @@ export function provideTestInstance(options: TestInstance = {}): Provider {
     storyExcerpts = false,
     studioMediaEnabled = false,
     projectsEnabled = false,
+    remixesEnabled = false,
     gameLibraries = [],
     ...config
   } = options;
@@ -58,6 +60,7 @@ export function provideTestInstance(options: TestInstance = {}): Provider {
     },
     storyExcerpts,
     projectsEnabled,
+    remixesEnabled,
     studioMediaEnabled,
     gameLibraries,
   };

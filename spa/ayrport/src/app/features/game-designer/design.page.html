@@ -36,6 +36,9 @@
       </div>
     }
   </div>
+  @if (game()?.remixCredit; as credit) {
+    <app-remix-credit [credit]="credit" />
+  }
   @if (error()) {
     <p class="notice notice-danger mt-4" role="alert">{{ error() }}</p>
   }
@@ -72,7 +75,7 @@
         </button>
       </div>
     }
-    @if (!playing()) {
+    @if (!playing() && !game()?.remixCredit) {
       <app-game-assist
         [detail]="lowDetail() ? 'low' : 'high'"
         [base]="base"
@@ -146,25 +149,27 @@
     <div class="mt-6 grid items-start gap-5 md:grid-cols-2">
       <section class="card min-w-0 space-y-3">
         <h2 class="section-title">Project files</h2>
-        @if (attachments().size) {
-          <p class="text-sm text-fg-2">
-            The private source ZIP includes {{ attachments().size }} attached files. Playtests and
-            playable exports use only the kit.
-          </p>
+        @if (!game()?.remixCredit) {
+          @if (attachments().size) {
+            <p class="text-sm text-fg-2">
+              The private source ZIP includes {{ attachments().size }} attached files. Playtests and
+              playable exports use only the kit.
+            </p>
+          }
+          <div class="flex flex-wrap gap-2">
+            <button type="button" class="btn btn-secondary min-h-11" (click)="download()">
+              Export private source
+            </button>
+            <button
+              type="button"
+              class="btn btn-secondary min-h-11"
+              [disabled]="!!issues().length"
+              (click)="download(true)"
+            >
+              Export playable ZIP
+            </button>
+          </div>
         }
-        <div class="flex flex-wrap gap-2">
-          <button type="button" class="btn btn-secondary min-h-11" (click)="download()">
-            Export private source
-          </button>
-          <button
-            type="button"
-            class="btn btn-secondary min-h-11"
-            [disabled]="!!issues().length"
-            (click)="download(true)"
-          >
-            Export playable ZIP
-          </button>
-        </div>
         <label class="label"
           >Import private source
           <input
@@ -190,9 +195,11 @@
             <button type="button" class="link min-h-11" (click)="restore(preview())">
               Reopen private source
             </button>
-            <button type="button" class="link min-h-11" (click)="restore(preview(), true)">
-              Rebuild playable ZIP
-            </button>
+            @if (!game()?.remixCredit) {
+              <button type="button" class="link min-h-11" (click)="restore(preview(), true)">
+                Rebuild playable ZIP
+              </button>
+            }
           </div>
         }
         @if (preview(); as id) {
@@ -233,7 +240,7 @@
     @if (replacement(); as next) {
       <app-confirm-dialog
         title="Replace the shared draft?"
-        message="This replaces the workspace project and its attached files. Saved versions and the live game stay the same. Cancel to export your current work first."
+        message="This replaces the workspace project and its attached files. Saved versions and the live game stay the same. Save a version first to keep your current work."
         confirmLabel="Replace shared draft"
         (confirmed)="replace(next)"
         (cancelled)="replacement.set(null)"

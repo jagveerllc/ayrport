@@ -121,6 +121,11 @@ import { DISPLAY_MODES, type GameCard, needsNotice } from './game-card';
         </a>
         <div class="player-title flex flex-wrap items-center gap-x-4">
           <h1 class="player-name heavy min-w-0">{{ headline() }}</h1>
+          @if (game()?.remixCredit; as credit) {
+            <p class="text-sm wrap-anywhere text-fg-2" i18n>
+              Original creator · <bdi>{{ credit }}</bdi>
+            </p>
+          }
           @if (ready() && (immersive() || !screen.filled())) {
             <app-save-badge [saves]="saves" (startFresh)="confirmFresh.set(true)" />
           }

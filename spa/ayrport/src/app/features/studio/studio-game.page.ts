@@ -34,6 +34,7 @@ import {
 import { PageTitle } from '@jagveerllc/platform/shell';
 import { errorMessage, inlineErrors } from '@jagveerllc/platform/http';
 import { WorkspaceService } from '@/core/workspaces/workspace.service';
+import { RemixCredit } from '../remixes/remix-credit';
 import { DiscussionComponent } from '../discussion/discussion';
 import { StudioMediaEditorComponent } from './studio-media-editor';
 import { StudioAchievementsComponent } from './studio-achievements';
@@ -45,6 +46,7 @@ import { StudioSale, StudioSaleComponent } from './studio-sale';
 import { StudioDeleteGameComponent } from './studio-delete-game';
 import { WORDS, isNative, isOpen, studioStatus, type StudioGame } from './studio-game';
 import { StudioPeopleComponent } from './studio-people';
+import { StudioRemix } from './studio-remix';
 import { StudioPublicationComponent } from './studio-publication';
 import { StudioReleasesComponent } from './studio-releases';
 import { StudioWorkComponent } from './studio-work';
@@ -59,6 +61,7 @@ const SECTIONS: Record<string, Part> = {
   description: 'details',
   audience: 'details',
   media: 'details',
+  remix: 'details',
 };
 
 /** What a tab shows. It stays in the page, so what is typed in it survives a change of tab. */
@@ -82,6 +85,7 @@ export class StudioPartDirective {
   selector: 'app-studio-game',
   providers: [StudioSale],
   imports: [
+    RemixCredit,
     ConfirmDialogComponent,
     RegionDatePipe,
     BackLink,
@@ -103,6 +107,7 @@ export class StudioPartDirective {
     StudioDeleteGameComponent,
     StudioPeopleComponent,
     StudioPublicationComponent,
+    StudioRemix,
     StudioReleasesComponent,
     StudioWorkComponent,
   ],
@@ -123,6 +128,9 @@ export class StudioPartDirective {
         <p class="mt-2 text-sm text-fg-3" data-testid="title-status">
           {{ status() }}
         </p>
+        @if (item.remixCredit; as credit) {
+          <app-remix-credit [credit]="credit" />
+        }
         @if (item.isHidden) {
           <app-hidden-notice class="mt-6">
             Nobody can open this {{ words().name }}, and it can’t change. If it is shown again, it
@@ -142,8 +150,11 @@ export class StudioPartDirective {
               be removed on
               <strong class="text-fg" data-testid="retention-date">{{
                 removal.removeAt | regionDate: 'longDate'
-              }}</strong>. Download any version you want to keep before then. The
-              {{ words().name }}’s details and images stay.
+              }}</strong>.
+              @if (!item.remixCredit) {
+                Download any version you want to keep before then.
+              }
+              The {{ words().name }}’s details and images stay.
             </p>
           </div>
         }
@@ -290,6 +301,27 @@ export class StudioPartDirective {
           </div>
         </div>
         <div appStudioPart="details" [open]="tab()">
+          @if (
+            workspaces.isOwner() &&
+            !item.remixCredit &&
+            (item.hasRemixGrant ||
+              (item.isPublished &&
+                !item.isHidden &&
+                !item.price &&
+                !item.paid &&
+                item.suitability === 'general' &&
+                item.audience === 'Public' &&
+                (item.kind === 'game' || item.kind === 'poem') &&
+                instance.canRemix(item.kind)))
+          ) {
+            <app-studio-remix
+              id="remix"
+              tabindex="-1"
+              class="scroll-mt-24"
+              [base]="base"
+              [game]="item"
+            />
+          }
           <div class="grid items-start gap-6 lg:grid-cols-2">
             <app-studio-details
               #details
@@ -539,7 +571,11 @@ export class StudioGamePage implements OnInit, OnDestroy {
   protected readonly pendingUploadKey = `ayrport.pendingUpload.${this.workspaceId}.${this.gameId}`;
   protected readonly game = signal<StudioGame | null>(null);
   protected readonly canSell = computed(
-    () => !!this.game()?.creatorSales && !this.game()?.isHidden && this.workspaces.isOwner()
+    () =>
+      !!this.game()?.creatorSales &&
+      !this.game()?.remixCredit &&
+      !this.game()?.isHidden &&
+      this.workspaces.isOwner()
   );
   protected readonly status = computed(
     () => studioStatus({ ...this.game()!, canReturn: false }).name

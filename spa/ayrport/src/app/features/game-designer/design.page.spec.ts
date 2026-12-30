@@ -32,7 +32,7 @@ async function render(
   content?: GameProject,
   versions: (typeof release)[] = [],
   files: string[] = [],
-  options: { paid?: boolean; standalonePreviews?: boolean; kit?: string } = {}
+  options: { remixCredit?: string; paid?: boolean; standalonePreviews?: boolean; kit?: string } = {}
 ) {
   TestBed.configureTestingModule({
     imports: [DesignPage],
@@ -99,6 +99,24 @@ describe('Game design', () => {
     TestBed.inject(HttpTestingController).verify();
     sessionStorage.clear();
     vi.restoreAllMocks();
+  });
+
+  it('keeps editing and restoration but removes model transfers and export for a remix', async () => {
+    const { page, button, http, click, tick } = await render(starter(), [release], [], {
+      remixCredit: 'River studio',
+    });
+    expect(page.textContent).toContain('River studio');
+    expect(page.querySelector('app-game-assist')).toBeNull();
+    for (const action of ['Export private source', 'Export playable ZIP', 'Rebuild playable ZIP'])
+      expect(button(action)).toBeUndefined();
+    click('Reopen private source');
+    http.expectOne(base + '/releases/r-1/source').flush({ content: downhill(), files: [] });
+    await tick();
+    click('Replace shared draft');
+    await tick();
+    expect(page.querySelector('app-ember-editor')).toBeTruthy();
+    expect(page.textContent).toContain('River studio');
+    expect(page.querySelector('app-game-assist')).toBeNull();
   });
 
   it('selects a starter only before editing and moves a checkpoint with the keyboard', async () => {

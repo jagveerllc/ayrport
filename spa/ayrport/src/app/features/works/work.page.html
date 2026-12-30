@@ -229,6 +229,11 @@
         {{ w.description }}
       </p>
       <app-made-by class="made-by" [author]="w.work.author" [maker]="w.maker" />
+      @if (w.remixCredit; as credit) {
+        <p class="mt-3 text-fg-2" i18n>
+          Original creator · <bdi>{{ credit }}</bdi>
+        </p>
+      }
       @if (w.images[index()]?.caption; as caption) {
         @if (w.kind === 'image') {
           <p class="mt-4 text-fg-2" dir="auto" aria-live="polite">{{ caption }}</p>

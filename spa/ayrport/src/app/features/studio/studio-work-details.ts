@@ -133,18 +133,20 @@ export function workEdits(form: WorkForm, base?: WorkMetadata | null): Partial<W
             (ngModelChange)="patch({ credits: $event })"
           ></textarea>
         </label>
-        <label class="block text-sm font-medium text-fg"
-          >License
-          <input
-            class="input mt-2"
-            id="license"
-            maxlength="250"
-            placeholder="CC BY 4.0"
-            [ngModelOptions]="alone"
-            [ngModel]="fields().license"
-            (ngModelChange)="patch({ license: $event })"
-          />
-        </label>
+        @if (!restricted()) {
+          <label class="block text-sm font-medium text-fg"
+            >License
+            <input
+              class="input mt-2"
+              id="license"
+              maxlength="250"
+              placeholder="CC BY 4.0"
+              [ngModelOptions]="alone"
+              [ngModel]="fields().license"
+              (ngModelChange)="patch({ license: $event })"
+            />
+          </label>
+        }
         <label class="block text-sm font-medium text-fg"
           >How it was made
           <textarea
@@ -182,6 +184,7 @@ export class StudioWorkDetailsComponent {
   readonly kind = input.required<PublicationKind>();
   readonly fields = model.required<WorkForm>();
   readonly more = input(false);
+  readonly restricted = input(false);
   readonly disabled = input(false);
   protected readonly alone = { standalone: true };
   protected readonly story = computed(() => this.kind() === 'story');
