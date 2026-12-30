@@ -1,0 +1,61 @@
+using Microsoft.EntityFrameworkCore;
+
+namespace Ayrport.Infrastructure.Database;
+
+/// <summary>One private object per workspace and digest. Its row charges quota from reservation to physical deletion.</summary>
+public sealed class WorkspaceBlob
+{
+    public Guid Id { get; set; }
+    public required string WorkspaceId { get; set; }
+    public required string Sha256 { get; set; }
+    public long Bytes { get; set; }
+    public bool Stored { get; set; }
+}
+
+/// <summary>Only an upload reservation expires. A completed version pins the blob and its source versions indefinitely.</summary>
+public sealed class WorkspaceAsset
+{
+    public Guid Id { get; set; }
+    public required string WorkspaceId { get; set; }
+    public Guid AssetId { get; set; }
+    public int Version { get; set; }
+    public required string Name { get; set; }
+    public required string Rights { get; set; }
+    public string[] Tags { get; set; } = [];
+    public required string Kind { get; set; }
+    public required string ContentType { get; set; }
+    public Guid[] Dependencies { get; set; } = [];
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset? ExpiresAt { get; set; }
+    public Guid BlobId { get; set; }
+    public WorkspaceBlob Blob { get; set; } = null!;
+
+    internal static void Configure(ModelBuilder model)
+    {
+        model.Entity<WorkspaceBlob>(b =>
+        {
+            b.ToTable("WorkspaceBlobs");
+            b.HasKey(x => new { x.WorkspaceId, x.Id });
+            b.Property(x => x.Id).ValueGeneratedNever();
+            b.Property(x => x.WorkspaceId).HasMaxLength(64);
+            b.Property(x => x.Sha256).HasMaxLength(64);
+            b.HasIndex(x => new { x.WorkspaceId, x.Sha256 }).IsUnique();
+        });
+        model.Entity<WorkspaceAsset>(b =>
+        {
+            b.ToTable("WorkspaceAssets");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Id).ValueGeneratedNever();
+            b.Property(x => x.WorkspaceId).HasMaxLength(64);
+            b.Property(x => x.Name).HasMaxLength(160);
+            b.Property(x => x.Rights).HasMaxLength(1000);
+            b.Property(x => x.Kind).HasMaxLength(16);
+            b.Property(x => x.ContentType).HasMaxLength(64);
+            b.HasOne(x => x.Blob).WithMany().HasForeignKey(x => new { x.WorkspaceId, x.BlobId })
+                .OnDelete(DeleteBehavior.Restrict);
+            b.HasIndex(x => x.ExpiresAt).HasFilter("\"ExpiresAt\" IS NOT NULL");
+            b.HasIndex(x => new { x.WorkspaceId, x.AssetId, x.Version }).IsUnique()
+                .HasFilter("\"ExpiresAt\" IS NULL");
+        });
+    }
+}
