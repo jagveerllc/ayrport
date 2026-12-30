@@ -29,7 +29,8 @@ public sealed record ExploreCard(Guid GameId, Guid? GameletId, Guid RevisionId, 
     string Objective, int DurationSeconds, string GameTitle, string GameSlug, MediaImageView? Cover,
     Engagement Counts, bool? Liked, string? AchievementId, bool DiscussionEnabled, bool Completed, string? Entry,
     bool WarmupAllowed = true, string? Author = null, string? Color = null, bool ForEveryone = false,
-    bool RequiresAcknowledgement = false, string? ContentNotes = null, PartForSale? Purchase = null, string? RemixCredit = null);
+    bool RequiresAcknowledgement = false, string? ContentNotes = null, PartForSale? Purchase = null, string? RemixCredit = null,
+    string? Mode = null, string? RouteId = null);
 
 /// <summary>
 /// The feed's orders (<c>?sort=</c>). In each the kinds take turns, every start is a new shuffle, and one card in five is drawn as in
@@ -78,7 +79,7 @@ public static class FeedHides
 /// <param name="Hide">Some of <see cref="FeedHides"/>.</param>
 public sealed record ExploreQuery(string? Subject, int Limit, string? Cursor = null, IReadOnlyCollection<string>? Kinds = null,
     Guid? GameId = null, string Sort = FeedSorts.Random, bool IncludeMature = false, bool Following = false,
-    IReadOnlyCollection<string>? Hide = null) : IRequest<ListPage<ExploreCard>?>;
+    IReadOnlyCollection<string>? Hide = null, bool ChallengesOnly = false) : IRequest<ListPage<ExploreCard>?>;
 
 /// <param name="Turn">How many cards of its kind the shuffle has up to this one.</param>
 /// <param name="Lane">Where the shuffle has this kind among the others.</param>
@@ -87,7 +88,7 @@ public sealed record ExploreCandidate(Guid GameId, string WorkspaceId, string Ki
     Guid? GameletId, Guid RevisionId, string Slug, string Title, string Objective, int DurationSeconds,
     string? AchievementId, string? NativeJson, long Turn, long Lane, string Color = "",
     string Suitability = ContentRating.General, string ContentNotes = "", bool Paid = false, bool Standalone = false,
-    string? Author = null, string? RemixCredit = null);
+    string? Author = null, string? RemixCredit = null, string? Mode = null, string? RouteId = null);
 
 /// <summary>
 /// Where a feed continues: after <see cref="Turn"/> and <see cref="Lane"/> of the shuffle that <see cref="Seed"/> makes of what was
@@ -128,7 +129,8 @@ public readonly record struct ShuffleCursor(long Seed, DateTimeOffset At, long T
 
 /// <summary>What a feed is made of. <see cref="Taste"/> is only for <see cref="FeedSorts.Personalized"/>.</summary>
 public sealed record FeedSelection(IReadOnlyCollection<string> Kinds, Guid? GameId, string? Viewer, string Sort, bool IncludeMature,
-    bool Following, bool HideSeen, bool HideWon, IReadOnlyDictionary<Guid, double> Taste);
+    bool Following, bool HideSeen, bool HideWon, IReadOnlyDictionary<Guid, double> Taste,
+    bool ChallengesOnly = false);
 
 public interface IExploreSelector
 {
@@ -182,7 +184,7 @@ public sealed class ExploreHandler(IExploreSelector selector, IExploreViewerStor
         var feed = new FeedSelection(kinds, query.GameId, query.Subject, query.Sort, query.IncludeMature || query.GameId is not null,
             query.Following, query.Hide?.Contains(FeedHides.Seen) == true, query.Hide?.Contains(FeedHides.Won) == true,
             query is { Sort: FeedSorts.Personalized, Subject: { } viewer } ? await taste.ReadAsync(viewer, cursor.At, ct)
-                : new Dictionary<Guid, double>());
+                : new Dictionary<Guid, double>(), query.ChallengesOnly);
         var (picks, next) = await PicksAsync(query, feed, cursor, ct);
         if (paid && picks.Count == 0) return null;
         return new(picks.Count == 0 ? [] : await CardsAsync(picks, query.Subject, ct), next?.Encode());
@@ -270,9 +272,11 @@ public sealed class ExploreHandler(IExploreSelector selector, IExploreViewerStor
                 new(counts.Plays, counts.Likes, discussion?.Comments ?? 0), viewer.Liked?.Contains(row.GameId), row.AchievementId,
                 // The page of a poem, graphic or track has no comments either.
                 price is null && edition is null && (discussion?.Enabled ?? true),
-                row.Kind == PublicationKinds.Game && viewer.Completed?.Contains(row.GameletId!.Value) == true,
+                row.Kind == PublicationKinds.Game && row.Mode is null or "challenge" &&
+                    viewer.Completed?.Contains(row.GameletId!.Value) == true,
                 row.Kind switch { PublicationKinds.Game => "project", PublicationKinds.Story => "excerpt", _ => null }, warmup,
-                edition is null ? null : row.Author, TitleColor.Shown(row.Color), isPublic, Purchase: price, RemixCredit: row.RemixCredit);
+                edition is null ? null : row.Author, TitleColor.Shown(row.Color), isPublic, Purchase: price, RemixCredit: row.RemixCredit,
+                Mode: row.Mode, RouteId: row.Mode == "continue" ? row.RouteId : null);
         }).ToArray();
     }
 
@@ -307,7 +311,8 @@ public sealed class DailyChallengeHandler(ISender sender, TimeProvider clock)
         var now = clock.GetUtcNow();
         var day = DateOnly.FromDateTime(now.UtcDateTime);
         var shuffle = ShuffleCursor.Start(day.DayNumber, now).Encode();
-        var page = await sender.Send(new ExploreQuery(query.Subject, 1, shuffle, [PublicationKinds.Game]), ct);
+        var page = await sender.Send(new ExploreQuery(query.Subject, 1, shuffle, [PublicationKinds.Game],
+            ChallengesOnly: true), ct);
         return new(day, page?.Items.FirstOrDefault());
     }
 }

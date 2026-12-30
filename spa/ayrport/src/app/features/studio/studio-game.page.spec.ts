@@ -191,7 +191,7 @@ describe('StudioGamePage', () => {
       [...page.querySelectorAll('app-studio-gamelets button')].find(
         (b) => b.textContent.trim() === name
       ) as HTMLButtonElement;
-    button('New gamelet').click();
+    button('New preview').click();
     fixture.detectChanges();
     await fixture.whenStable();
     expect(page.querySelector('#gamelet-award')?.textContent).toContain('First orbit');

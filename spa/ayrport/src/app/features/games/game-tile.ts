@@ -1,3 +1,4 @@
+import { artifactLine } from '@/core/artifact';
 import { Component, computed, inject, input } from '@angular/core';
 import { Instance } from '@/core/instance';
 import { TitleTile } from '@/shared/titles/title-tile';
@@ -11,7 +12,7 @@ import { type GameCard, needsNotice } from './game-card';
   host: { class: 'block min-w-0' },
   template: `
     <app-title-tile
-      [link]="['/games', game().id]"
+      [link]="['/artifacts', game().id]"
       [name]="game().title"
       [line]="line()"
       [purchase]="game().purchase"
@@ -31,8 +32,10 @@ export class GameTile {
   readonly game = input.required<GameCard>();
   /** What to know before opening it. */
   protected readonly notes = computed(() => needsNotice(this.game()) && this.game().contentNotes);
-  /** The game's label of the main type. */
-  protected readonly line = computed(() =>
-    needsNotice(this.game()) ? $localize`Mature themes` : this.labels.brief(this.game().labels)
-  );
+  protected readonly line = computed(() => {
+    const game = this.game();
+    if (needsNotice(game)) return $localize`Mature themes`;
+    const label = this.labels.brief(game.labels);
+    return game.artifact ? artifactLine(game.artifact, label) : label;
+  });
 }

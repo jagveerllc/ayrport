@@ -29,7 +29,8 @@ main{text-align:center;padding:24px}
   // Never forward the launch ticket, cookie, or client-provided destination.
   const fragment = new URLSearchParams();
   const slug = r.headers.get('X-Ayrport-Continue');
-  if (slug) fragment.set('ayrport_continue', slug);
+  if (slug) fragment.set(r.headers.get('X-Ayrport-Story') === '1' ? 'ayrport_continue' : 'ayrport_route', slug);
+  parent.postMessage({type:'ayrport.redeemed.v1', nonce}, origin);
   try {
     sessionStorage.setItem('ayrport.bridge.v1.origin', origin);
     sessionStorage.setItem('ayrport.bridge.v1.nonce', nonce);

@@ -471,7 +471,7 @@ export class StudioGamePage implements OnInit, OnDestroy {
       { id: 'work', label: name[0].toUpperCase() + name.slice(1) },
       { id: 'details', label: 'Details' },
       { id: 'scores', label: 'Scores' },
-      { id: 'gamelets', label: 'Gamelets' },
+      { id: 'gamelets', label: 'Previews' },
       ...(game.isPublished || game.activeReleaseId ? [statistics] : []),
       ...(open ? [{ id: 'comments' as const, label: 'Comments' }] : []),
     ];

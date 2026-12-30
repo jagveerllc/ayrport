@@ -51,6 +51,7 @@ public sealed class FakeGames : IGameRepository
             .Where(g => g.Access is { IsPublished: true, Audience: GameAudience.Public })
             .Where(g => search?.Labels is null || search.Labels.All(filter => Has(g, filter)))
             .Where(g => search?.MobileFriendly != true || g.MobileFriendly)
+            .Where(g => search?.Category is not { } category || g.Artifact?.Categories.Contains(category) == true)
             .Where(g => search?.Similar is null || g.Access.Id != search.Similar.GameId && Has(g, search.Similar.Label))
             .Where(g => search is null || search.Words.All(word =>
                 g.Title.Contains(search.Close ? word[..3] : word, StringComparison.OrdinalIgnoreCase) ||

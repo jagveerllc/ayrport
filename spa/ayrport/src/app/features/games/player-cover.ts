@@ -41,7 +41,7 @@ const DISMISS_DELAY_MS = 5_000;
             (click)="dismiss()"
             i18n
           >
-            Show game
+            Show artifact
           </button>
         }
       </div>
@@ -50,12 +50,12 @@ const DISMISS_DELAY_MS = 5_000;
       <div class="absolute inset-0 grid place-items-center" role="status">
         <div class="p-6 text-center">
           <img src="favicon.svg" alt="" width="40" height="40" class="mx-auto mb-4" />
-          <p class="font-semibold" i18n>Starting your game…</p>
+          <p class="font-semibold" i18n>Opening…</p>
           @if (progress() !== null) {
             <div
               class="mx-auto mt-4 h-1.5 w-48 overflow-hidden rounded-full bg-surface-3"
               role="progressbar"
-              aria-label="Loading the game"
+              aria-label="Loading the artifact"
               i18n-aria-label
               aria-valuemin="0"
               aria-valuemax="100"
@@ -82,14 +82,14 @@ const DISMISS_DELAY_MS = 5_000;
             class="player-spinner spinner spinner-sm motion-reduce:animate-none"
             aria-hidden="true"
           ></span>
-          <ng-container i18n>Starting your game…</ng-container>
+          <ng-container i18n>Opening…</ng-container>
         </span>
       </div>
     } @else if (progress() !== null) {
       <div
         class="player-progress pointer-events-none absolute inset-x-0 z-10 h-1 bg-surface-3"
         role="progressbar"
-        aria-label="Loading the game"
+        aria-label="Loading the artifact"
         i18n-aria-label
         aria-valuemin="0"
         aria-valuemax="100"

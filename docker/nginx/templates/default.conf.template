@@ -29,7 +29,7 @@ map "${PAGE_HEAD_UPSTREAM}" $page_head_upstream {
     default                          "";
 }
 map $request_uri $page_head {
-    "~^/(?:games|stories|poetry|graphics|images|music)/(?<page_title>[0-9a-f-]{36})(?:/(?:play|read))?/?(?:\?.*)?$" titles/$page_title;
+    "~^/(?:artifacts|games|stories|poetry|graphics|images|music)/(?<page_title>[0-9a-f-]{36})(?:/(?:open|play|read))?/?(?:\?.*)?$" titles/$page_title;
     "~^/explore/?\?(?:.*&)?(?:game|story)=(?<page_start>[0-9a-f-]{36})(?:&.*)?$" titles/$page_start;
     "~^/collections/(?<page_list>[0-9a-f-]{36})/?(?:\?.*)?$" collections/$page_list;
     "~^/u/(?<page_profile>[A-Za-z0-9_-]{1,64})/?(?:\?.*)?$" profiles/$page_profile;
@@ -40,7 +40,7 @@ map $request_uri $page_head {
 # Only a title detail page gets the public body. Play, read, Explore and private
 # routes must not issue another request. The SSI subrequest carries no cookies.
 map $request_uri $title_preview {
-    "~^/(?:games|stories|poetry|graphics|images|music)/(?<preview_title>[0-9a-f-]{36})/?(?:\?.*)?$" titles/$preview_title/preview;
+    "~^/(?:artifacts|games|stories|poetry|graphics|images|music)/(?<preview_title>[0-9a-f-]{36})/?(?:\?.*)?$" titles/$preview_title/preview;
     default "";
 }
 
@@ -194,7 +194,7 @@ server {
 
     # Human-readable links contain the stable ID. Renaming a work never breaks a link.
     # Redirect before loading the app. Only the original canonical URL is in the sitemap.
-    location ~ "^/(?<medium>games|stories|poetry|graphics|music)/[a-z0-9][a-z0-9-]{0,119}--(?<work_id>[0-9a-f-]{36})/?$" {
+    location ~ "^/(?<medium>artifacts|games|stories|poetry|graphics|music)/[a-z0-9][a-z0-9-]{0,119}--(?<work_id>[0-9a-f-]{36})/?$" {
         return 308 /$medium/$work_id$is_args$args;
     }
 

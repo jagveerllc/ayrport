@@ -12,7 +12,7 @@ namespace Ayrport.Application.Works;
 public sealed record PageHead(PublicPage Page, bool Listed = true, WorkCard? Title = null);
 
 /// <summary>A public work's address and when it last got a new release.</summary>
-public sealed record WorkPage(Guid Id, string Kind, DateTimeOffset UpdatedAt);
+public sealed record WorkPage(Guid Id, string Kind, DateTimeOffset UpdatedAt, bool IsArtifact = false);
 
 /// <summary>A public collection's address and when it last changed.</summary>
 public sealed record CollectionPage(Guid Id, DateTimeOffset UpdatedAt);
@@ -26,9 +26,9 @@ public sealed class GetTitleHeadQueryHandler(IWorkCatalog works, AppInstance app
     public async Task<PageHead?> Handle(GetTitleHeadQuery request, CancellationToken cancellationToken)
     {
         if (await works.FindOpenAsync(request.Id, cancellationToken) is not var (work, listed)) return null;
-        var written = work.Kind is PublicationKinds.Story or PublicationKinds.Poem;
+        var written = work.Artifact?.Action == "read" || work.Kind is PublicationKinds.Story or PublicationKinds.Poem;
         return new(new PublicPage(work.Title, work.Description is { Length: > 0 } text ? text : work.Excerpt ?? "",
-            PageAddresses.Title(app, work.Kind, work.Id))
+            PageAddresses.Title(app, work))
         {
             Image = PageAddresses.Picture(app, work), ImageText = work.Alt,
             PublishedAt = written ? work.PublishedAt : null
@@ -108,7 +108,7 @@ public sealed class GetSitemapQueryHandler(IWorkCatalog works, ICollectionStore 
     {
         var titles = await works.ListPublicAsync(SearchFiles.MaxPages, cancellationToken);
         var lists = await collections.ListPublicAsync(SearchFiles.MaxPages, cancellationToken);
-        return SearchFiles.Sitemap(titles.Select(t => (PageAddresses.Title(app, t.Kind, t.Id), t.UpdatedAt))
+        return SearchFiles.Sitemap(titles.Select(t => (PageAddresses.Title(app, t.Kind, t.Id, t.IsArtifact), t.UpdatedAt))
             .Concat(lists.Select(c => (PageAddresses.Collection(app, c.Id), c.UpdatedAt)))
             .OrderByDescending(p => p.UpdatedAt));
     }
@@ -117,8 +117,11 @@ public sealed class GetSitemapQueryHandler(IWorkCatalog works, ICollectionStore 
 /// <summary>Full addresses of the app's public pages.</summary>
 public static class PageAddresses
 {
-    public static string Title(AppInstance app, string kind, Guid id) =>
-        $"{app.PublicUrl}/{PublicationKinds.PagePath(kind)}/{id}";
+    public static string Title(AppInstance app, WorkCard work) =>
+        Title(app, work.Kind, work.Id, work.Artifact is not null);
+
+    public static string Title(AppInstance app, string kind, Guid id, bool isArtifact = false) =>
+        $"{app.PublicUrl}/{(isArtifact ? "artifacts" : PublicationKinds.PagePath(kind))}/{id}";
 
     public static string Collection(AppInstance app, Guid id) => $"{app.PublicUrl}/collections/{id}";
 

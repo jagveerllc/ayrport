@@ -111,6 +111,66 @@ public sealed class GameletPublishingTests
     }
 
     [PostgresFact]
+    public async Task Artifact_previews_require_a_new_review_even_for_a_repeat_upload()
+    {
+        await using var people = await TeamPeople.CreateAsync();
+        using var owner = people.As("owner");
+        using var visitor = people.Anonymous();
+        var workspace = people.Accounts.Team("preview-team", "owner");
+        await using var db = people.Db();
+        people.Accounts.Publish(workspace);
+        var game = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public);
+        var path = $"/api/workspaces/{workspace}/games/{game}/gamelets";
+        var publicPath = $"/api/games/{game}/gamelets";
+        var profile = new ArtifactProfile("read", ["story"], [], ["next"],
+            [new("ferry", "continue", "The ferry", 20, RouteId: "next")]);
+        var declarations = new PackageDeclarations("game", [], null, profile);
+        var package = new ProcessedPackage("index.html", new string('c', 64),
+            [new("index.html", 8, new string('a', 64)), new("previews/ferry/index.html", 5, new string('b', 64))], 13);
+
+        async Task<Guid> Upload()
+        {
+            var id = Guid.NewGuid();
+            db.GameReleases.Add(new GameReleaseRecord
+            {
+                Id = id, GameId = game, Sha256 = package.ArchiveSha256, StorageKey = $"releases/{id:N}",
+                ArtifactJson = profile.ToJson(), IsValidated = true, CreatedAt = DateTimeOffset.UtcNow,
+                ValidatedAt = DateTimeOffset.UtcNow
+            });
+            db.Set<ReleaseGameletRecord>().Add(ReleaseGameletRecord.From(id,
+                Assert.Single(declarations.Samples), 0, package));
+            db.ReleaseFiles.AddRange(package.Files.Select(f => new ReleaseFileRecord
+            {
+                ReleaseId = id, Path = f.Path, Bytes = f.Bytes, Sha256 = f.Sha256
+            }));
+            await db.SaveChangesAsync();
+            await db.Games.Where(g => g.Id == game).ExecuteUpdateAsync(q => q.SetProperty(g => g.ActiveReleaseId, id));
+            return id;
+        }
+
+        var release = await Upload();
+        var draft = await Create(owner, path, release, "ferry");
+        var version = Assert.Single(draft.Revisions);
+        Assert.True(version.Available);
+        Assert.Equal(release, (await db.GameletRevisions.SingleAsync(r => r.Id == version.Id)).ReleaseId);
+        Assert.Empty((await visitor.GetFromJsonAsync<ExploreCard[]>(publicPath))!);
+        var active = await Item(await Publish(owner, path, draft, version.Id), HttpStatusCode.OK);
+        var card = Assert.Single((await visitor.GetFromJsonAsync<ExploreCard[]>(publicPath))!);
+        Assert.Equal("continue", card.Mode);
+        Assert.Equal("next", card.RouteId);
+        Assert.Null((await visitor.GetFromJsonAsync<DailyChallenge>("/api/explore/daily"))!.Challenge);
+        var next = await Upload();
+        Assert.Empty((await visitor.GetFromJsonAsync<ExploreCard[]>(publicPath))!);
+        Assert.False((await owner.GetFromJsonAsync<GameletList>(path))!.Items[0].Revisions[0].Available);
+        Assert.Equal(HttpStatusCode.Conflict, (await Publish(owner, path, active, version.Id)).StatusCode);
+        var updated = await Stage(owner, $"{path}/{active.Id}/revisions", new("project", next, StateToken: active.StateToken));
+        var fresh = Assert.Single(updated.Revisions, r => r.Available);
+        Assert.NotEqual(version.Sha256, fresh.Sha256);
+        await Item(await Publish(owner, path, updated, fresh.Id), HttpStatusCode.OK);
+        Assert.Equal(fresh.Id, Assert.Single((await visitor.GetFromJsonAsync<ExploreCard[]>(publicPath))!).RevisionId);
+    }
+
+    [PostgresFact]
     public async Task Final_slot_serializes_concurrent_uploads_including_unpublished_gamelets()
     {
         await using var people = await TeamPeople.CreateAsync();

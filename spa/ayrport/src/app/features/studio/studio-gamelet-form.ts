@@ -13,6 +13,7 @@ export interface GameletDetails {
 
 export interface GameletDeclaration extends GameletDetails {
   slug: string;
+  mode?: string | null;
 }
 
 @Component({

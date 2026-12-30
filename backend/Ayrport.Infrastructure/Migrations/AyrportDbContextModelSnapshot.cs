@@ -2287,6 +2287,10 @@ namespace Ayrport.Infrastructure.Migrations
                     b.Property<int>("DurationSeconds")
                         .HasColumnType("integer");
 
+                    b.Property<string>("Mode")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
                     b.Property<string>("Objective")
                         .IsRequired()
                         .HasMaxLength(1600)

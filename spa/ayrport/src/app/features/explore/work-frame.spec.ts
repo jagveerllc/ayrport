@@ -214,7 +214,7 @@ describe('Works in the feed', () => {
       fixture.detectChanges();
       expect(host.textContent).toContain('$1.50');
       expect(host.querySelector('[data-testid=full-title]')?.getAttribute('href')).toBe(
-        kind === 'game' ? '/games/w' : '/stories/w'
+        kind === 'game' ? '/artifacts/w' : '/stories/w'
       );
     }
   });

@@ -21,6 +21,8 @@ public sealed class ReleaseFiles(GameDeliverySettings delivery, IMediator mediat
     public async Task<IResult> SendAsync(string? filePath, HttpContext http, CancellationToken ct)
     {
         Guid? host = delivery.TryGameHost(http.Request.Host.Host, out var launchId) ? launchId : null;
+        if (http.Request.Headers.ContainsKey("Service-Worker") || http.Request.Headers["Sec-Fetch-Dest"] == "serviceworker")
+            return ApiProblems.NotFound();
         var gamelet = http.Request.Cookies[GameletLaunchEndpoints.Cookie(delivery)];
         var session = http.Request.Cookies[GameDeliveryEndpoints.CookieName(delivery)];
         var found = gamelet != null

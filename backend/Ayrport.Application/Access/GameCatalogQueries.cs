@@ -29,7 +29,7 @@ public sealed record GameCardView(Guid Id, string Slug, string Title, string Des
     bool RequiresAcknowledgement = false, IReadOnlyList<string>? Tags = null,
     DateTimeOffset? PlayReturnsAt = null, string Suitability = ContentRating.General, string ContentNotes = "",
     string? SupportUrl = null, bool? Featured = null, string? Color = null, PartForSale? Purchase = null, PartForSale? Tip = null,
-    string? RemixCredit = null)
+    string? RemixCredit = null, ArtifactCard? Artifact = null)
 {
     /// <summary>What a title with mature themes shows until someone chooses to see it: its name and its notes.</summary>
     public static GameCardView Notice(GameDetails game) =>
@@ -54,7 +54,8 @@ public sealed record GameCardView(Guid Id, string Slug, string Title, string Des
             Tags: page ? game.Tags : null,
             Suitability: game.Rating.Suitability, ContentNotes: game.Rating.Notes,
             SupportUrl: page && game.SupportUrl is { Length: > 0 } support ? support : null,
-            Color: TitleColor.Shown(game.Color), Purchase: game.Purchase, Tip: game.Tip, RemixCredit: game.RemixCredit);
+            Color: TitleColor.Shown(game.Color), Purchase: game.Purchase, Tip: game.Tip, RemixCredit: game.RemixCredit,
+            Artifact: game.Artifact);
 }
 
 /// <summary>The caller's view of one game: its card when they may play (or preview) it, otherwise why not.</summary>
@@ -112,7 +113,7 @@ public sealed class GetGameDetailsQueryHandler(GameReadService access, IGameMedi
 /// </summary>
 public sealed record ListCatalogQuery(string? Viewer, string? Cursor = null, string? Query = null, IReadOnlyList<string>? Labels = null, string? Sort = null,
     string? Mobile = null, StoryFilter? Story = null,
-    string? Controller = null, bool IncludeMature = false, bool Featured = false) : IRequest<ListPage<GameCardView>?>
+    string? Controller = null, bool IncludeMature = false, bool Featured = false, string? Category = null) : IRequest<ListPage<GameCardView>?>
 {
     public static readonly TimeSpan Budget = TimeSpan.FromSeconds(10);
 
@@ -123,7 +124,10 @@ public sealed class ListCatalogQueryValidator : AbstractValidator<ListCatalogQue
 {
     public ListCatalogQueryValidator(CatalogOptions catalog)
     {
-        RuleFor(x => x.Cursor).Must(cursor => cursor is null || CatalogCursor.Parse(cursor) is not null)
+        RuleFor(x => x.Category).Must(category => category is null || ArtifactProfile.IsSlug(category))
+            .WithMessage("Choose one category using lowercase letters, digits and hyphens.");
+        RuleFor(x => x.Cursor).Must((query, cursor) =>
+            cursor is null || CatalogCursor.Parse(cursor, query.Category, query.Sort) is not null)
             .WithMessage("This cursor is not one from an earlier page.");
         RuleFor(x => x.Query).Must(query => query is null || query.Length <= CatalogSearch.MaxLength)
             .WithMessage("Search for at most 100 characters.");
@@ -155,9 +159,10 @@ public sealed class ListCatalogQueryHandler(GameCatalogService catalog, IGameMed
         {
             var search = new CatalogSearch(CatalogSearch.WordsOf(request.Query),
                 options.Labels.Filter(request.Kind, request.Labels ?? []), request.Mobile == "true", Story: request.Story,
-                Controller: request.Controller == "true", IncludeMature: request.IncludeMature, Featured: request.Featured);
-            var page = await catalog.PageAsync(request.Viewer, CatalogCursor.Parse(request.Cursor), search, request.Sort,
-                timeout.Token);
+                Controller: request.Controller == "true", IncludeMature: request.IncludeMature, Featured: request.Featured,
+                Category: request.Category);
+            var after = CatalogCursor.Parse(request.Cursor, request.Category, request.Sort);
+            var page = await catalog.PageAsync(request.Viewer, after, search, request.Sort, timeout.Token);
             // Nothing has the words as they were typed: show the closest names, on one page.
             if (page.Items.Count == 0 && request.Cursor is null && search.Words.Count > 0)
                 page = await catalog.PageAsync(request.Viewer, null, search with { Close = true }, null, timeout.Token)

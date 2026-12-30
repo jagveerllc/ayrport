@@ -61,6 +61,31 @@ describe('GamesPage', () => {
     return fixture.nativeElement as HTMLElement;
   }
 
+  it('shows a hybrid once and filters public results by a category', async () => {
+    const card = {
+      id: 'g-1',
+      title: 'Foam',
+      artifact: { action: 'listen', categories: ['music', 'story'] },
+    };
+    const element = await render([card]);
+    const http = TestBed.inject(HttpTestingController);
+    const tile = element.querySelector('app-game-tile')!;
+    expect(tile.textContent).toContain('Listen · Music · Story');
+    expect(tile.querySelector('a')!.getAttribute('href')).toBe('/artifacts/g-1');
+    const music = Array.from(element.querySelectorAll('button')).find(
+      (b) => b.textContent.trim() === 'Music'
+    )!;
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    music.click();
+    TestBed.tick();
+    http.expectOne('/api/games?category=music').flush({ items: [card] });
+    await vi.waitFor(() => {
+      TestBed.tick();
+      expect(music.getAttribute('aria-pressed')).toBe('true');
+      expect(element.querySelectorAll('app-game-tile')).toHaveLength(1);
+    });
+  });
+
   it('lists games with mature themes, with their notes, only for someone who asks', async () => {
     const element = await render([]);
     const http = TestBed.inject(HttpTestingController);
@@ -112,7 +137,7 @@ describe('GamesPage', () => {
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
-        provideRouter([{ path: 'games', component: GamesPage }]),
+        provideRouter([{ path: 'artifacts', component: GamesPage }]),
         provideTestInstance(),
         provideStubAuth(new StubAuthProvider().signIn()),
         provideTestWorkspaces([
@@ -121,7 +146,7 @@ describe('GamesPage', () => {
         ]),
       ],
     });
-    await TestBed.inject(Router).navigateByUrl('/games');
+    await TestBed.inject(Router).navigateByUrl('/artifacts');
     const fixture = TestBed.createComponent(GamesPage);
     fixture.detectChanges();
     const http = TestBed.inject(HttpTestingController);
@@ -135,7 +160,7 @@ describe('GamesPage', () => {
     const element = fixture.nativeElement as HTMLElement;
     expect(element.querySelector('#search-scope')?.textContent).toContain('Arcade');
     expect(
-      element.querySelector('[data-testid="team-works"] a[href="/games/t-1"]')?.textContent
+      element.querySelector('[data-testid="team-works"] a[href="/artifacts/t-1"]')?.textContent
     ).toContain('Emberwick');
     const box = element.querySelector<HTMLInputElement>('#catalog-search')!;
     box.value = 'glow';
@@ -185,11 +210,11 @@ describe('GamesPage', () => {
       ]
     );
     const row = element.querySelector('[data-testid="recent-games"]')!;
-    expect(row.querySelector('h2')?.textContent).toContain('Continue playing');
+    expect(row.querySelector('h2')?.textContent).toContain('Continue');
     const link = row.querySelector<HTMLAnchorElement>('a')!;
-    expect(link.getAttribute('href')).toBe('/games/g-9/play');
+    expect(link.getAttribute('href')).toBe('/artifacts/g-9/open');
     expect(link.textContent).toContain('Tide Runner');
-    expect(row.textContent).toContain('Played 3 hours ago');
+    expect(row.textContent).toContain('Opened 3 hours ago');
   });
 
   it('shows no recent games to a signed-out visitor, or when there are none', async () => {
@@ -234,12 +259,12 @@ describe('GamesPage search', () => {
     http.expectOne('/api/games?q=moon%20%26%20stars').flush(NONE);
     await settle();
     expect(element.querySelector('[data-testid="catalog-title"]')?.textContent).toContain(
-      'Games, “moon & stars”'
+      'Artifacts, “moon & stars”'
     );
-    expect(element.textContent).toContain('No games match “moon & stars”');
+    expect(element.textContent).toContain('No artifacts match “moon & stars”');
 
     [...element.querySelectorAll('button')]
-      .find((b) => b.textContent?.includes('Show all games'))!
+      .find((b) => b.textContent?.includes('Show all artifacts'))!
       .click();
     fixture.detectChanges();
     http
@@ -247,7 +272,7 @@ describe('GamesPage search', () => {
       .flush({ items: [{ id: 'g-1', slug: 'a', title: 'Moonstack', description: '' }] });
     await settle();
     expect(element.querySelector('[data-testid="catalog-title"]')?.textContent).toContain(
-      'All games'
+      'All artifacts'
     );
     expect(box.value).toBe('');
   });
@@ -309,7 +334,7 @@ describe('GamesPage search', () => {
     expect(picker.value).toBe('genre:puzzle');
     expect(chip('All').getAttribute('aria-pressed')).toBe('false');
     expect(element.querySelector('[data-testid="catalog-title"]')?.textContent?.trim()).toBe(
-      'Games, Puzzle'
+      'Artifacts, Puzzle'
     );
 
     const box = element.querySelector<HTMLInputElement>('input[type="search"]')!;
@@ -320,9 +345,9 @@ describe('GamesPage search', () => {
     http.expectOne('/api/games?q=orb&label=genre:puzzle').flush(NONE);
     await settle();
     expect(element.querySelector('[data-testid="catalog-title"]')?.textContent?.trim()).toBe(
-      'Games, Puzzle, “orb”'
+      'Artifacts, Puzzle, “orb”'
     );
-    expect(element.textContent).toContain('No games match “orb”');
+    expect(element.textContent).toContain('No artifacts match “orb”');
 
     chip('All').click();
     fixture.detectChanges();
@@ -333,7 +358,7 @@ describe('GamesPage search', () => {
     http.expectOne('/api/games?q=orb&label=genre:racing').flush(NONE);
     await settle();
     [...element.querySelectorAll('button')]
-      .find((b) => b.textContent?.includes('Show all games'))!
+      .find((b) => b.textContent?.includes('Show all artifacts'))!
       .click();
     fixture.detectChanges();
     http.expectOne('/api/games').flush(NONE);
@@ -401,7 +426,7 @@ describe('GamesPage label address', () => {
     fixture.detectChanges();
     const element = fixture.nativeElement as HTMLElement;
     expect(element.querySelector('[data-testid="catalog-title"]')?.textContent).toContain(
-      'All games'
+      'All artifacts'
     );
     expect(element.querySelector<HTMLInputElement>('input[type="search"]')!.value).toBe('');
   });
@@ -451,7 +476,7 @@ describe('GamesPage order, labels and devices', () => {
     expect(element.querySelector<HTMLSelectElement>('#catalog-device')!.value).toBe('mobile');
     expect(sort.value).toBe('top');
     expect(element.querySelector('[data-testid="catalog-title"]')?.textContent?.trim()).toBe(
-      'Games'
+      'Artifacts'
     );
     expect(
       [...element.querySelectorAll('app-game-tile h3')].map((e) => e.textContent?.trim())
@@ -460,7 +485,7 @@ describe('GamesPage order, labels and devices', () => {
     pick('[data-testid="catalog-sort"]', 'new');
     http.expectOne('/api/games?sort=new&mobile=true').flush(NONE);
     await settle();
-    expect(element.textContent).toContain('No games match');
+    expect(element.textContent).toContain('No artifacts match');
 
     pick('#catalog-device', 'controller');
     http.expectOne('/api/games?sort=new&controller=true').flush(NONE);

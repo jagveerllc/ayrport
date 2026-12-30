@@ -16,20 +16,22 @@ public static class PublicTitleHtml
         var schema = new Dictionary<string, object>
         {
             ["@context"] = "https://schema.org",
-            ["@type"] = work.Kind switch
+            ["@type"] = (work.Artifact?.Action, work.Kind) switch
             {
-                PublicationKinds.Game => "VideoGame",
-                PublicationKinds.Story => "CreativeWork",
-                PublicationKinds.Poem => "CreativeWork",
-                PublicationKinds.Image => "VisualArtwork",
-                PublicationKinds.Track => "MusicRecording",
+                ("play", _) or (null, PublicationKinds.Game) => "VideoGame",
+                ("view", _) or (null, PublicationKinds.Image) => "VisualArtwork",
+                ("listen", _) when work.Artifact!.Categories.Contains("music") => "MusicRecording",
+                ("listen", _) => "AudioObject",
+                ("watch", _) => "VideoObject",
+                (null, PublicationKinds.Track) => "MusicRecording",
                 _ => "CreativeWork"
             },
             ["name"] = work.Title,
-            ["url"] = PageAddresses.Title(site, work.Kind, work.Id),
+            ["url"] = PageAddresses.Title(site, work),
             ["description"] = Summary(work)
         };
-        if (work.Kind == PublicationKinds.Game) schema["gamePlatform"] = "Web browser";
+        if (schema["@type"] is "VideoGame") schema["gamePlatform"] = "Web browser";
+        if (work.Artifact?.Categories is { Count: > 0 } categories) schema["keywords"] = categories;
         if (work.Kind == PublicationKinds.Story) schema["genre"] = "Story";
         if (work.Kind == PublicationKinds.Poem) schema["genre"] = "Poetry";
         if (work.Kind == PublicationKinds.Track && work.DurationSeconds is > 0)
@@ -47,7 +49,7 @@ public static class PublicTitleHtml
     public static string Body(PublicTitlePreview preview, AppInstance site)
     {
         var work = preview.Title;
-        var kind = work.Kind switch
+        var kind = work.Artifact is not null ? "Artifacts" : work.Kind switch
         {
             PublicationKinds.Game => "Games",
             PublicationKinds.Story => "Stories",
@@ -56,7 +58,7 @@ public static class PublicTitleHtml
             _ => "Graphics"
         };
         var html = new StringBuilder("<main class=\"public-title-preview\">");
-        html.Append("<a href=\"/").Append(PublicationKinds.PagePath(work.Kind)).Append("\">").Append(kind).Append("</a>");
+        html.Append("<a href=\"/").Append(work.Artifact is not null ? "artifacts" : PublicationKinds.PagePath(work.Kind)).Append("\">").Append(kind).Append("</a>");
         html.Append("<h1 dir=\"auto\">").Append(Html(work.Title)).Append("</h1>");
         if (work.Author is { Length: > 0 } author)
             html.Append("<p dir=\"auto\">").Append(Html(author)).Append("</p>");
@@ -71,7 +73,7 @@ public static class PublicTitleHtml
         {
             html.Append("<h2>More in ").Append(kind).Append("</h2><ul>");
             foreach (var other in preview.Related)
-                html.Append("<li><a dir=\"auto\" href=\"").Append(Html(PageAddresses.Title(site, other.Kind, other.Id)))
+                html.Append("<li><a dir=\"auto\" href=\"").Append(Html(PageAddresses.Title(site, other)))
                     .Append("\">").Append(Html(other.Title)).Append("</a></li>");
             html.Append("</ul>");
         }

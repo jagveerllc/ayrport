@@ -73,7 +73,7 @@ import { SavedCollections } from './collections';
           }
         </div>
       } @else if (!library.loading()) {
-        <a class="btn btn-secondary" routerLink="/works" i18n>Discover works to save</a>
+        <a class="btn btn-secondary" routerLink="/artifacts" i18n>Discover artifacts to save</a>
       }
       @if (library.loading() || collections.loading() || purchases.isLoading()) {
         <p class="text-fg-2" role="status" i18n>Loading…</p>
@@ -84,7 +84,7 @@ import { SavedCollections } from './collections';
 export class SavedPage {
   protected readonly library = inject(Library);
   protected readonly collections = inject(SavedCollections);
-  protected readonly lists = inject(Instance).listsWorks;
+  protected readonly lists = inject(Instance).lists('game');
   private readonly workspaces = inject(WorkspaceService);
   protected readonly purchases = httpResource<Card[]>(() =>
     this.library.auth.userId() ? { url: '/api/purchases', ...inlineErrors() } : undefined

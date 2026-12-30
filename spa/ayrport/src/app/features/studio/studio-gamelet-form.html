@@ -1,5 +1,5 @@
 <app-dialog
-  [heading]="slug() ? 'New revision' : 'New gamelet'"
+  [heading]="slug() ? 'New revision' : 'New preview'"
   detail="Private draft"
   [busy]="busy()"
   (closed)="cancel()"
@@ -7,8 +7,8 @@
   <form class="flex min-h-0 flex-col" (ngSubmit)="submit()">
     <div class="dialog-body min-h-0 space-y-4 overscroll-contain">
       <p class="text-sm text-fg-2">
-        Choose a challenge that the current version of your game declares. To edit its details,
-        change <code>ayrport-game.json</code> and publish a new version.
+        Choose a preview declared in the active version of your title. To edit its details, change
+        <code>ayrport-game.json</code> and publish a new version.
       </p>
       @if (entry(); as gamelet) {
         @if (slug()) {
@@ -17,7 +17,7 @@
             current publication unchanged.
           </p>
         } @else {
-          <label class="label" for="gamelet-entry">Gamelet in this version</label>
+          <label class="label" for="gamelet-entry">Preview in this version</label>
           <select
             id="gamelet-entry"
             name="entry"
@@ -33,6 +33,11 @@
         }
         <section class="space-y-2 box p-4 text-sm wrap-anywhere">
           <h3 class="text-base font-semibold">{{ gamelet.title }}</h3>
+          @if (gamelet.mode) {
+            <p>
+              {{ gamelet.mode }} · <code>previews/{{ gamelet.slug }}/index.html</code>
+            </p>
+          }
           <p>{{ gamelet.objective }}</p>
           <p class="text-fg-2">{{ gamelet.durationSeconds }} seconds</p>
           @if (award()) {
@@ -60,8 +65,8 @@
 </app-dialog>
 @if (confirmDiscard()) {
   <app-confirm-dialog
-    title="Discard gamelet edits?"
-    message="The selected gamelet won’t be saved."
+    title="Discard preview edits?"
+    message="The selected preview won’t be saved."
     confirmLabel="Discard edits"
     cancelLabel="Keep editing"
     (confirmed)="dismissed.emit()"

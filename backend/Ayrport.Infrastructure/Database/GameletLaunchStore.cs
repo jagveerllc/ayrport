@@ -11,14 +11,17 @@ public sealed class GameletLaunchStore(AyrportDbContext db, IGameAchievementStor
 {
     // A release switch immediately hides removed or changed challenges without erasing progression.
     // The feed filters by the same rule before drawing a shuffle round.
-    private IQueryable<GameletRevisionRecord> Eligible(bool preview = false) =>
+    private IQueryable<GameletRevisionRecord> Eligible(bool preview = false, bool challenge = false) =>
         from r in db.GameletRevisions.AsNoTracking()
         join t in db.Gamelets on r.GameletId equals t.Id
         join g in db.Games on t.GameId equals g.Id
         join b in db.GameReleases on g.ActiveReleaseId equals b.Id
         where b.GameId == g.Id && b.IsValidated && db.Set<ReleaseGameletRecord>().Any(d =>
             d.ReleaseId == b.Id && d.Slug == t.Slug && d.Sha256 == r.Sha256 &&
-            (g.Kind == "game" && d.RouteId == null ||
+            (!challenge || d.Mode == null || d.Mode == "challenge") &&
+            (g.Kind == "game" && (b.ArtifactJson != null
+                ? d.Mode != null && r.ReleaseId == b.Id
+                : d.Mode == null && r.ReleaseId == null && d.RouteId == null) ||
              g.Kind == "story" && stories.Reading && stories.Excerpts && r.ReleaseId == b.Id &&
              d.RouteId != null && (preview || stories.Discovery &&
                  (d.Suitability == ContentRating.General || g.LiveSuitability != ContentRating.General))))
@@ -30,18 +33,20 @@ public sealed class GameletLaunchStore(AyrportDbContext db, IGameAchievementStor
         from r in Eligible(preview)
         join t in db.Gamelets on r.GameletId equals t.Id
         join g in db.Games on t.GameId equals g.Id
+        join d in db.Set<ReleaseGameletRecord>()
+            on new { ReleaseId = g.ActiveReleaseId!.Value, t.Slug } equals new { d.ReleaseId, d.Slug }
         where (cardId == null || t.Id == cardId) && t.GameId == gameId && t.RetiredAt == null &&
               r.Id == revisionId && g.RetiredAt == null && g.HiddenAt == null &&
               (keyWorkspace == null || g.WorkspaceId == keyWorkspace) &&
               (preview || t.ActiveRevisionId == r.Id && g.IsPublished && g.Audience == GameAudience.Public)
         select new GameletEntry(t.Slug, g.ActiveReleaseId!.Value,
-            g.Kind == "game" ? db.ReleaseFiles
+            d.Mode == null && g.Kind == "game" ? db.ReleaseFiles
                 .Where(f => f.ReleaseId == g.ActiveReleaseId && f.Path == "index.pck")
                 .Select(f => (long?)f.Bytes).FirstOrDefault() : null, g.Kind == "story",
             db.ReleaseFiles.Any(f => f.ReleaseId == g.ActiveReleaseId && f.Bytes > 0 &&
-                f.Path == (g.Kind == "story" ? "excerpts/" : "gamelets/") + t.Slug + "/index.html"),
-            db.ReleaseFiles.Where(f => f.ReleaseId == g.ActiveReleaseId && f.Path == "gamelets/" + t.Slug + "/index.pck")
-                .Select(f => (long?)f.Bytes).FirstOrDefault());
+                f.Path == (d.Mode != null ? "previews/" : g.Kind == "story" ? "excerpts/" : "gamelets/") + t.Slug + "/index.html"),
+            d.Mode == null ? db.ReleaseFiles.Where(f => f.ReleaseId == g.ActiveReleaseId && f.Path == "gamelets/" + t.Slug + "/index.pck")
+                .Select(f => (long?)f.Bytes).FirstOrDefault() : null, d.Mode, d.RouteId);
 
     public Task<GameletEntry?> ResolveAsync(GameletAttempt attempt, string? keyWorkspace, CancellationToken ct) =>
         Visible(attempt.GameId, attempt.GameletId, attempt.RevisionId, attempt.Preview, keyWorkspace)
@@ -53,7 +58,9 @@ public sealed class GameletLaunchStore(AyrportDbContext db, IGameAchievementStor
         bool preview, CancellationToken ct)
     {
         var entry = await Visible(storyId, excerptId, revisionId, preview, null).SingleOrDefaultAsync(ct);
-        return entry is { Excerpt: true } && entry.ReleaseId == releaseId ? entry.Slug : null;
+        if (entry == null || entry.ReleaseId != releaseId) return null;
+        if (entry.Excerpt) return entry.Slug;
+        return entry is { Mode: "continue", Available: true } ? entry.RouteId : null;
     }
 
     public async Task<bool> AddAsync(GameletAttempt attempt, string ticketHash, CancellationToken ct)
@@ -105,7 +112,7 @@ public sealed class GameletLaunchStore(AyrportDbContext db, IGameAchievementStor
 
     public async Task<GameletProgress> ProgressAsync(Guid gameId, string subject, CancellationToken ct)
     {
-        var eligible = Eligible();
+        var eligible = Eligible(challenge: true);
         var cards = await db.Gamelets.AsNoTracking()
             .Where(t => t.GameId == gameId && t.RetiredAt == null && eligible.Any(r => r.Id == t.ActiveRevisionId))
             .OrderBy(t => t.Slot)
@@ -158,7 +165,7 @@ public sealed class GameletLaunchStore(AyrportDbContext db, IGameAchievementStor
             .AsNoTracking().SingleOrDefaultAsync(ct);
         if (card == null || card.GameId != gameId || card.ActiveRevisionId != revisionId ||
             card.RetiredAt != null) return null;
-        var revision = await Eligible()
+        var revision = await Eligible(challenge: true)
             .SingleOrDefaultAsync(r => r.Id == revisionId && r.GameletId == gameletId, ct);
         if (revision == null || releaseId != game.ActiveReleaseId) return null;
 

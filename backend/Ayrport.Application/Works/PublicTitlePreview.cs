@@ -44,7 +44,8 @@ public sealed class GetTitlePreviewQueryHandler(IWorkCatalog works, ISender send
         // checks as browsing anonymously. Prefer the same genre within each medium.
         var genre = work.Labels.FirstOrDefault(l => l.StartsWith("genre:", StringComparison.Ordinal));
         var page = await works.PageAsync(new WorkSearch(work.Kind, [], null, WorkSorts.New, new(0, clock.GetUtcNow()),
-            Labels: genre is null ? null : [new LabelFilter([genre])]), viewer: null, cancellationToken);
+            Labels: genre is null ? null : [new LabelFilter([genre])],
+            Category: work.Artifact?.Categories.FirstOrDefault()), viewer: null, cancellationToken);
         return new(work, controls, pictures, page.Items.Where(item => item.Id != work.Id).Take(3).ToArray());
     }
 }

@@ -139,7 +139,7 @@ describe('ShareInvitationsPage', () => {
     await settle();
 
     expect(success).toHaveBeenCalledWith('You can now open Rocket Run.');
-    expect(opened).toHaveBeenCalledWith('/games/g-1');
+    expect(opened).toHaveBeenCalledWith('/artifacts/g-1');
     expect(sessionStorage.getItem('ayrport.share.share-1')).toBeNull();
   });
 
@@ -221,7 +221,7 @@ describe('ShareInvitationsPage', () => {
 
     const rows = element.querySelectorAll('[data-testid="shared-titles"] li');
     expect(rows[0].textContent).toMatch(/From Grace ·\s+Access until Jan 15, 2027/);
-    expect(rows[0].querySelector('a')?.getAttribute('href')).toBe('/games/g-1');
+    expect(rows[0].querySelector('a')?.getAttribute('href')).toBe('/artifacts/g-1');
     expect(rows[1].textContent).toContain('No end date');
     expect(rows[1].querySelector('a')?.getAttribute('href')).toBe('/poetry/p-1');
     expect(element.querySelector('[data-testid="no-shares"]')).toBeNull();

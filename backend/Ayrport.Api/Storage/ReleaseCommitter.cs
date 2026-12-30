@@ -97,7 +97,7 @@ public sealed class ReleaseCommitter(AyrportDbContext db, IWorkspaceEntitlements
             Version = upload.Version
         });
         db.Set<ReleaseGameletRecord>().AddRange(package.Declarations.Samples.Select((sample, index) =>
-            ReleaseGameletRecord.From(upload.Id, sample, index)));
+            ReleaseGameletRecord.From(upload.Id, sample, index, package)));
         db.ReleaseFiles.AddRange(package.Files.Select(file => new ReleaseFileRecord
         {
             ReleaseId = upload.Id, Path = file.Path, Bytes = file.Bytes, Sha256 = file.Sha256,

@@ -2,7 +2,11 @@ import type { MediaImage } from '../games/game-media';
 
 import type { Purchase } from '@/shared/titles/buy';
 
+export type PreviewMode = 'challenge' | 'continue' | 'clip' | 'view';
+
 interface Card {
+  mode?: PreviewMode | null;
+  routeId?: string | null;
   remixCredit?: string | null;
   /** The card is free even when the full title needs a license. */
   purchase?: Purchase | null;

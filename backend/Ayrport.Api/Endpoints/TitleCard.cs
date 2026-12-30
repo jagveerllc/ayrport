@@ -49,7 +49,7 @@ internal static class TitleCard
         var status = work is null ? StatusCodes.Status404NotFound : StatusCodes.Status200OK;
         return Results.Text(work is null ? Page(app, "", "This isn’t available any more", "", site.PublicUrl, $"Open {app}")
             : Page(app, Picture(work), work.Title, work.RemixCredit ?? (work.Description is { Length: > 0 } text ? text : work.Excerpt ?? ""),
-                PageAddresses.Title(site, work.Kind, work.Id), $"{Verb(work.Kind)} on {app}"), "text/html", Encoding.UTF8, status);
+                PageAddresses.Title(site, work), $"{Verb(work)} on {app}"), "text/html", Encoding.UTF8, status);
     }
 
     private static string Page(string app, string picture, string title, string text, string address, string link) =>
@@ -65,7 +65,8 @@ internal static class TitleCard
     private static string Picture(WorkCard work) =>
         work.CoverUrl is { } path ? $"""<img src="{Html(path)}" alt="{Html(work.Alt ?? "")}">""" : "";
 
-    private static string Verb(string kind) => kind switch
+    private static string Verb(WorkCard work) => work.Artifact is { Action: { Length: > 0 } action }
+        ? char.ToUpperInvariant(action[0]) + action[1..] : work.Kind switch
     {
         PublicationKinds.Story or PublicationKinds.Poem => "Read",
         PublicationKinds.Image => "View",

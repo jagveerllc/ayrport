@@ -175,20 +175,20 @@ export class StudioGameletsComponent implements OnInit {
         label: 'Publish revision',
         message:
           name +
-          ' will be playable in Explore and on the public game page.' +
+          ' will be playable in Explore and on the public title page.' +
           (gamelet.activeRevisionId ? ' This replaces the current revision immediately.' : ''),
       },
       disable: {
-        title: 'Disable this gamelet?',
-        label: 'Disable gamelet',
+        title: 'Disable this preview?',
+        label: 'Disable preview',
         message:
           'Players will lose access to “' +
           this.active()?.title +
-          '”. To publish again, choose a project revision that matches the current version of the game.',
+          '”. To publish again, choose a project revision that matches the current version of the title.',
       },
       delete: {
-        title: 'Delete this gamelet?',
-        label: 'Delete gamelet',
+        title: 'Delete this preview?',
+        label: 'Delete preview',
         message:
           'This permanently removes all revisions of ' +
           gamelet.slug +

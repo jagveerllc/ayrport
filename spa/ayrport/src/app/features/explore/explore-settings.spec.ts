@@ -38,7 +38,7 @@ describe('Explore settings', () => {
   it('has a switch for each kind that this Explore can show, all of them on', () => {
     const page = setup({ kinds: ['game', 'story', 'poem', 'track'] });
     // Without scenes from stories there are none in Explore.
-    expect(page.names()).toEqual(['Games', 'Poetry', 'Music']);
+    expect(page.names()).toEqual(['Artifacts', 'Poetry', 'Music']);
     expect(page.on()).toEqual([true, true, true]);
     expect(page.choice.query()).toBe('');
   });
@@ -48,7 +48,7 @@ describe('Explore settings', () => {
     const page = setup(instance);
     page.press('Stories');
     expect(page.choice.query()).toBe('&kinds=game,image');
-    page.press('Games');
+    page.press('Artifacts');
     expect(page.last()).toEqual([null, null, 'true']);
     page.press('Graphics');
     expect(page.on()).toEqual([false, false, true]);
@@ -58,7 +58,7 @@ describe('Explore settings', () => {
     // An instance that has nothing left of what the person chose shows what it has.
     expect(setup({ kinds: ['game', 'story'], storyExcerpts: true }).on()).toEqual([true, true]);
     const back = setup(instance);
-    back.press('Games');
+    back.press('Artifacts');
     back.press('Stories');
     expect(back.choice.query()).toBe('');
   });

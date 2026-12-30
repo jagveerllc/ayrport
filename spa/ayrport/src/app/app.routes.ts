@@ -20,9 +20,7 @@ import { unsavedChangesGuard } from '@jagveerllc/platform/ui';
 import type { PublicationKind } from '@/api/types';
 import { Instance, type Settings } from '@/core/instance';
 import type { VisitKind } from '@/core/page-history';
-import { media } from '@/core/kinds';
 import type { PlayPage } from '@/features/games/player.page';
-import type { StoryReaderPage } from '@/features/stories/story-reader.page';
 import { draftGuard } from '@/features/studio/draft-guard';
 import { MainLayout } from './main-layout';
 
@@ -42,27 +40,15 @@ const opens =
 const audienceGuard: CanActivateFn = (route, state) =>
   inject(Instance).publicAccess || authGuard(route, state);
 
-/** The pages that list titles. */
-const LISTS = [...media.map(({ path }) => path), 'explore'];
-
-/** What an instance may open first, and which of its features turns off which page. */
-export function pages({ catalog, storyExcerpts }: Settings): RoutePolicy {
-  const listed = media.filter(({ kind }) => catalog.discoverable.includes(kind));
-  const open = [
-    ...listed.map(({ path }) => path),
-    ...(listed.some(({ kind }) => kind !== 'story' || storyExcerpts) ? ['explore'] : []),
-  ];
+/** Keep the public artifact and workspace permissions separate. */
+export function pages({ catalog }: Settings): RoutePolicy {
   return {
     workspace: false,
-    destinations: [
-      ...LISTS,
-      ...(catalog.discoverable.includes('image') ? ['images'] : []),
-      'collections',
-      'works',
-      'studio',
-    ],
+    destinations: ['artifacts', 'games', 'works', 'explore', 'collections', 'studio'],
     features: {
-      ...Object.fromEntries(LISTS.map((path) => [path, 'discovery'])),
+      artifacts: 'discovery',
+      games: 'discovery',
+      explore: 'discovery',
       'settings/explore': 'discovery',
       'explore/remixes': 'discovery',
       'settings/api-keys': 'apiKeys',
@@ -75,19 +61,14 @@ export function pages({ catalog, storyExcerpts }: Settings): RoutePolicy {
       'u/:handle': 'discovery',
       'games/:gameId': 'delivery',
       'games/:gameId/play': 'delivery',
-      'stories/:storyId': 'delivery',
-      'stories/:storyId/read': 'delivery',
-      'poetry/:id': 'delivery',
-      'graphics/:id': 'delivery',
-      images: 'discovery',
-      'images/:id': 'delivery',
-      'music/:id': 'delivery',
+      'artifacts/:gameId': 'delivery',
+      'artifacts/:gameId/open': 'delivery',
     },
     unavailable: [
-      ...(!open.includes('explore') ? ['settings/explore'] : []),
-      ...LISTS.filter((path) => !open.includes(path)),
-      // Games and stories keep saves.
-      ...(catalog.readable.some((kind) => kind === 'game' || kind === 'story') ? [] : ['me/saves']),
+      ...(catalog.discoverable.includes('game')
+        ? []
+        : ['artifacts', 'games', 'works', 'explore', 'settings/explore']),
+      ...(catalog.readable.includes('game') ? [] : ['me/saves']),
     ],
   };
 }
@@ -95,64 +76,25 @@ export function pages({ catalog, storyExcerpts }: Settings): RoutePolicy {
 /** What a page is on the way to a title and back (`PageHistory`). */
 const visit = (kind: VisitKind) => ({ visit: kind });
 
-// Old links include searches, shared editions and private Studio previews.
-const legacyGraphics: RedirectFunction = ({ params, queryParams, fragment }) =>
-  inject(Router).createUrlTree(params['id'] ? ['/graphics', params['id']] : ['/graphics'], {
-    queryParams,
-    fragment: fragment ?? undefined,
-  });
+// Keep bookmarks, purchase returns, invitation links and private preview state.
+const artifactLink =
+  (open = false): RedirectFunction =>
+  ({ params, queryParams, fragment }) =>
+    inject(Router).createUrlTree(
+      ['/artifacts', ...(params['gameId'] ? [params['gameId']] : []), ...(open ? ['open'] : [])],
+      { queryParams, fragment: fragment ?? undefined }
+    );
 
 const catalogRoutes: Routes = [
-  { path: 'images', pathMatch: 'full', redirectTo: legacyGraphics },
-  { path: 'images/:id', pathMatch: 'full', redirectTo: legacyGraphics },
   {
     path: '',
-    title: $localize`Home`,
-    data: visit('list'),
     pathMatch: 'full',
-    canMatch: [lists('game', 'story')],
-    loadComponent: () => import('./features/stories/discovery.page').then((m) => m.DiscoveryPage),
+    redirectTo: (route) => (inject(Instance).lists('game') ? artifactLink()(route) : '/studio'),
   },
-  {
-    path: '',
-    title: $localize`Discover`,
-    data: visit('list'),
-    pathMatch: 'full',
-    canMatch: [() => inject(Instance).mixedCatalog],
-    loadComponent: () => import('./features/works/catalog.page').then((m) => m.CatalogPage),
-  },
-  {
-    // The front page of an instance that has only one kind of title, or none.
-    path: '',
-    pathMatch: 'full',
-    redirectTo: () => '/' + (inject(Instance).listed[0]?.path ?? 'studio'),
-  },
-  {
-    path: 'works',
-    title: $localize`Discover`,
-    data: visit('list'),
-    loadComponent: () => import('./features/works/catalog.page').then((m) => m.CatalogPage),
-  },
-  ...media.flatMap(({ kind, path, label: title }) => {
-    // Games and stories have pages of their own.
-    if (kind === 'game' || kind === 'story') return [];
-    return [
-      {
-        path,
-        title,
-        data: { kind, ...visit('list') },
-        canMatch: [lists(kind)],
-        loadComponent: () => import('./features/works/catalog.page').then((m) => m.CatalogPage),
-      },
-      {
-        path: `${path}/:id`,
-        title,
-        data: { kind, ...visit('title') },
-        canMatch: [opens(kind)],
-        loadComponent: () => import('./features/works/work.page').then((m) => m.WorkPage),
-      },
-    ];
-  }),
+  { path: 'games', pathMatch: 'full', redirectTo: artifactLink() },
+  { path: 'games/:gameId', pathMatch: 'full', redirectTo: artifactLink() },
+  { path: 'games/:gameId/play', pathMatch: 'full', redirectTo: artifactLink(true) },
+  { path: 'works', pathMatch: 'full', redirectTo: artifactLink() },
   {
     path: 'collections',
     title: $localize`Collections`,
@@ -192,30 +134,6 @@ const catalogRoutes: Routes = [
     loadComponent: () => import('./features/makers/maker.page').then((m) => m.MakerPage),
   },
   {
-    path: 'stories',
-    title: $localize`Stories`,
-    data: { catalog: true, ...visit('list') },
-    canMatch: [lists('story')],
-    loadComponent: () => import('./features/stories/discovery.page').then((m) => m.DiscoveryPage),
-  },
-  {
-    path: 'stories/:storyId',
-    title: $localize`Story`,
-    data: visit('title'),
-    canMatch: [opens('story')],
-    loadComponent: () =>
-      import('./features/stories/story-detail.page').then((m) => m.StoryDetailPage),
-  },
-  {
-    path: 'stories/:storyId/read',
-    title: $localize`Read`,
-    data: visit('play'),
-    canMatch: [opens('story')],
-    canDeactivate: [(reader: StoryReaderPage) => reader.canLeave()],
-    loadComponent: () =>
-      import('./features/stories/story-reader.page').then((m) => m.StoryReaderPage),
-  },
-  {
     path: 'explore/remixes',
     title: $localize`Make your own`,
     data: visit('list'),
@@ -226,12 +144,12 @@ const catalogRoutes: Routes = [
     path: 'explore',
     title: $localize`Explore`,
     data: { layout: 'full' },
-    canMatch: [() => inject(Instance).explored.length > 0],
+    canMatch: [() => inject(Instance).lists('game')],
     loadComponent: () => import('./features/explore/explore.page').then((m) => m.ExplorePage),
   },
   {
-    path: 'games',
-    title: $localize`Games`,
+    path: 'artifacts',
+    title: $localize`Discover`,
     data: visit('list'),
     canMatch: [lists('game')],
     loadComponent: () => import('./features/games/games.page').then((m) => m.GamesPage),
@@ -250,15 +168,15 @@ const catalogRoutes: Routes = [
     loadComponent: () => import('./features/jams/jam.page').then((m) => m.JamPage),
   },
   {
-    path: 'games/:gameId',
-    title: $localize`Game`,
+    path: 'artifacts/:gameId',
+    title: $localize`Artifact`,
     data: visit('title'),
     canMatch: [opens('game')],
     loadComponent: () => import('./features/games/game-detail.page').then((m) => m.GameDetailPage),
   },
   {
-    path: 'games/:gameId/play',
-    title: $localize`Play`,
+    path: 'artifacts/:gameId/open',
+    title: $localize`Open`,
     data: visit('play'),
     canMatch: [opens('game')],
     canDeactivate: [(player: PlayPage) => player.canLeave()],
@@ -283,7 +201,7 @@ export const routes: Routes = [
         },
         {
           path: 'settings/explore',
-          canMatch: [() => inject(Instance).explored.length > 0],
+          canMatch: [() => inject(Instance).lists('game')],
           canActivate: [audienceGuard],
           title: $localize`Feed and playback`,
           data: { keywords: 'types kinds sound mute story speed' },

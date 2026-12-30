@@ -115,7 +115,7 @@ public sealed partial record ArtifactProfile(string Action, IReadOnlyList<string
     [GeneratedRegex(@"\A[a-z0-9]+(?:-[a-z0-9]+)*\z", RegexOptions.NonBacktracking)]
     private static partial Regex SlugPattern();
 
-    private static bool IsSlug(string value) => value.Length <= 64 && SlugPattern().IsMatch(value);
+    internal static bool IsSlug(string value) => value.Length <= 64 && SlugPattern().IsMatch(value);
 
     private static bool IsLabel(string value, int limit) =>
         !string.IsNullOrWhiteSpace(value) && !value.Any(c => char.IsControl(c) || c is '\u2028' or '\u2029') &&

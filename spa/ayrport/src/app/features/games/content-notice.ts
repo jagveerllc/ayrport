@@ -19,7 +19,7 @@ import type { GameCard } from './game-card';
         @if (story) {
           <ng-container i18n>Before you read</ng-container>
         } @else {
-          <ng-container i18n>Before you play</ng-container>
+          <ng-container i18n>Before you open</ng-container>
         }
       </p>
       <p class="mt-3 text-base whitespace-pre-line">{{ card().contentNotes }}</p>
@@ -36,7 +36,7 @@ import type { GameCard } from './game-card';
           @if (story) {
             <ng-container i18n>Show this story</ng-container>
           } @else {
-            <ng-container i18n>Show this game</ng-container>
+            <ng-container i18n>Show this artifact</ng-container>
           }
         </button>
         @if (inFeed()) {

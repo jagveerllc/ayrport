@@ -47,7 +47,7 @@ export class PlayerShare {
 
   protected async share(): Promise<void> {
     const { id, title } = this.game();
-    if ((await this.sharing.share({ title, url: '/games/' + id })) !== 'copied') return;
+    if ((await this.sharing.share({ title, url: '/artifacts/' + id })) !== 'copied') return;
     this.browserActions.count('title_shared');
     this.copied.set(true);
     setTimeout(() => this.copied.set(false), 2000);

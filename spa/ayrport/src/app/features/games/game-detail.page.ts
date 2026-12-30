@@ -1,3 +1,4 @@
+import { actionLabel, categoryName, continuationOf } from '@/core/artifact';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import {
   Component,
@@ -80,12 +81,12 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
   ],
   template: `
     @if (loading()) {
-      <p class="page text-fg-2" i18n>Loading game…</p>
+      <p class="page text-fg-2" i18n>Loading artifact…</p>
     } @else if (failure(); as failure) {
       <div class="page">
         <app-title-unavailable [failure]="failure">
           @if (list !== '/') {
-            <a class="btn btn-secondary" [routerLink]="list" i18n>Browse games</a>
+            <a class="btn btn-secondary" [routerLink]="list" i18n>Browse artifacts</a>
           }
         </app-title-unavailable>
         @if (isOffline(failure)) {
@@ -109,11 +110,11 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
             <div class="title-actions">
               @if (item.playReturnsAt) {
                 <p class="basis-full font-semibold" data-testid="play-paused" i18n>
-                  Play is paused until
+                  Access is paused until
                   {{
                     item.playReturnsAt
                       | regionDate: { month: 'long', day: 'numeric', timeZone: 'UTC' }
-                  }}. It was played as often as its workspace’s plan includes in a month.
+                  }}. This workspace has reached its monthly delivery limit.
                 </p>
               } @else if (item.purchase) {
                 <app-buy [purchase]="item.purchase" />
@@ -121,20 +122,20 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
                 <a
                   class="title-go title-play"
                   data-testid="play"
-                  [routerLink]="['/games', item.id, 'play']"
-                  [queryParams]="preview ? { preview: true, release } : {}"
+                  [routerLink]="['/artifacts', item.id, 'open']"
+                  [queryParams]="preview ? { preview: true, release } : continuation"
                 >
                   <app-icon name="play" [size]="18" />
                   @if (preview) {
-                    <ng-container i18n>Play private preview</ng-container>
+                    <ng-container i18n>Open private preview</ng-container>
                   } @else {
-                    <ng-container i18n>Play</ng-container>
+                    {{ action(item.artifact) }}
                   }
                 </a>
               }
               @if (!preview) {
                 <app-save-round [card]="item" />
-                <app-share-round [title]="item.title" [url]="'/games/' + item.id" />
+                <app-share-round [title]="item.title" [url]="'/artifacts/' + item.id" />
               }
             </div>
           </div>
@@ -160,7 +161,7 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
               >
               @if (release) {
                 <ng-container i18n
-                  >Play opens your selected build. The details below describe the active
+                  >Open your selected build above. The details below describe the active
                   release.</ng-container
                 >
               }
@@ -261,13 +262,13 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
             <dl class="title-facts" data-testid="game-facts">
               @if (item.plays) {
                 <div>
-                  <dt i18n>Plays</dt>
+                  <dt i18n>Opens</dt>
                   <dd>{{ formatCount(item.plays) }}</dd>
                 </div>
               }
               @if (devices.length > 0) {
                 <div>
-                  <dt i18n>Play with</dt>
+                  <dt i18n>Controls</dt>
                   <dd>{{ devices.join(', ') }}</dd>
                 </div>
               }
@@ -333,7 +334,7 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
             <app-similar-games [gameId]="item.id" />
             <div class="mt-16">
               <app-report-button
-                heading="Report this game"
+                heading="Report this artifact"
                 i18n-heading
                 kind="title"
                 [itemId]="item.id"
@@ -352,6 +353,7 @@ export class GameDetailPage {
   protected readonly still = still;
   protected readonly auth = inject(AuthService);
   private readonly title = inject(PageTitle);
+  protected readonly action = actionLabel;
   protected readonly game = signal<GameCard | null>(null);
   /** The game, while its content notes have to be confirmed first. */
   protected readonly notice = computed(() => {
@@ -375,9 +377,20 @@ export class GameDetailPage {
           .filter(({ key }) => !known.main?.labels.some((label) => label.key === key))
           .map(({ key, name }) => ({ name, query: { label: key } }))
       : [];
-    const all = [...labels, ...(game.tags ?? []).map((tag) => ({ name: tag, query: { q: tag } }))];
+    const categories = this.instance.lists('game')
+      ? (game.artifact?.categories ?? []).map((category) => ({
+          name: categoryName(category),
+          query: { category },
+        }))
+      : [];
+    const all = [
+      ...categories,
+      ...labels,
+      ...(game.tags ?? []).map((tag) => ({ name: tag, query: { q: tag } })),
+    ];
     return all.length ? all : null;
   };
+  protected continuation: ReturnType<typeof continuationOf> = null;
   protected preview = false;
   protected release: string | null = null;
   /** What comes with playing it is there for whoever may play it. */
@@ -408,6 +421,7 @@ export class GameDetailPage {
     combineLatest([this.route.paramMap, this.route.queryParamMap])
       .pipe(takeUntilDestroyed())
       .subscribe(([params, query]) => {
+        this.continuation = continuationOf(query);
         this.preview = query.get('preview') === 'true';
         this.release = this.preview ? query.get('release') : null;
         void this.load(params.get('gameId') ?? '');

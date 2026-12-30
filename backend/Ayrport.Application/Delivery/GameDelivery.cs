@@ -168,7 +168,7 @@ public sealed class LaunchGameCommandHandler(
             return DeliveryOutcome.Unavailable;
         if (request.ReleaseId is not null && !request.Preview ||
             request.ExcerptId.HasValue != request.RevisionId.HasValue ||
-            request.ExcerptId != null && !request.Story ||
+            request.ExcerptId != null && !request.Story && request.Preview ||
             request.KeyWorkspace != null && (!request.Story || !request.Preview))
             return DeliveryOutcome.NotFound;
         var read = await access.ReadToPlayAsync(request.GameId, request.Subject, request.Preview, cancellationToken,
@@ -297,7 +297,7 @@ public sealed class RedeemLaunchCommandHandler(
         string? slug = null;
         if (launch.ContinueRevisionId is { } revision)
         {
-            if (samples == null || read.Game.Kind != "story")
+            if (samples == null || read.Game.Kind is not ("game" or "story"))
                 return DeliveryOutcome.NotFound;
             slug = await samples.ContinuationAsync(launch.GameId, launch.ReleaseId, null, revision,
                 launch.Preview, cancellationToken);
@@ -383,12 +383,20 @@ public sealed class GetGameFileQueryHandler(
             ? await access.ReadAsync(launch.GameId, launch.Subject, launch.Preview, cancellationToken, launch.ApprovedNotice)
             : await access.ReadSampleAsync(launch.GameId, launch.Subject, launch.Preview, false, cancellationToken, launch.ApprovedNotice);
         if (read.Game is null) return DeliveryOutcome.NotFound;
-        if (sample is not null && access.Paid(read.Game))
+        // The declaration and staged preview trees are control data, not public runtime files.
+        // Reserve them even for sessions pinned across a release switch.
+        if (sample is null && !launch.Preview &&
+            (path.StartsWith("previews/", StringComparison.OrdinalIgnoreCase) ||
+             path.Equals(GamePackageManifest.FileName, StringComparison.OrdinalIgnoreCase)))
+            return DeliveryOutcome.NotFound;
+        if (sample is not null && (sample.Mode != null || access.Paid(read.Game)))
         {
-            if (sample.ReleaseId != launch.ReleaseId || !GameletDeclaration.IsSlug(sample.Slug) ||
+            if (!sample.Available || sample.ReleaseId != launch.ReleaseId || !GameletDeclaration.IsSlug(sample.Slug) ||
                 !await access.OpensPartAsync(read.Game, sample.Standalone, launch.Subject, launch.Preview, cancellationToken, launch.ApprovedNotice))
                 return DeliveryOutcome.NotFound;
-            if (sample.Standalone) path = PaidTitles.SampleRoot(sample.Excerpt, sample.Slug) + path;
+            // A free preview is isolated just like a paid one, including when the viewer owns the title.
+            if (sample.Mode != null) path = $"previews/{sample.Slug}/" + path;
+            else if (sample.Standalone) path = PaidTitles.SampleRoot(sample.Excerpt, sample.Slug) + path;
             if (!PackagePath.IsSafe(path)) return DeliveryOutcome.NotFound;
         }
         var file = await launches.FindFileAsync(launch.GameId, launch.ReleaseId, path, cancellationToken);

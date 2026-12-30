@@ -82,6 +82,23 @@ function setup(signedIn: boolean, gameId = game.id) {
 }
 
 describe('GameDetailPage', () => {
+  it('uses the release action and links each category back to discovery', async () => {
+    const { http, element, settle } = setup(false);
+    http.expectOne('/api/games/test-game').flush({
+      ...game,
+      artifact: { action: 'read', categories: ['short-story', 'illustration'] },
+    });
+    await settle();
+    const button = element.querySelector('[data-testid="play"]')!;
+    expect(button.textContent).toContain('Read');
+    expect(button.getAttribute('href')).toBe('/artifacts/test-game/open');
+    const tags = element.querySelectorAll('[data-testid="game-tags"] a');
+    expect(Array.from(tags, (a) => a.getAttribute('href'))).toEqual([
+      '/artifacts?category=short-story',
+      '/artifacts?category=illustration',
+    ]);
+  });
+
   it('shows a game that has to be bought with its price, and asks for nothing that comes with playing it', async () => {
     const { http, element, settle, login } = setup(false);
     const url = 'https://account.example.com/marketplace?product=ayrport&resource=winter-pass';
@@ -155,7 +172,7 @@ describe('GameDetailPage', () => {
       .expectOne('/api/games/' + game.id)
       .flush({ ...notes, description: '', requiresAcknowledgement: true });
     await settle();
-    expect(element.textContent).toContain('Before you play');
+    expect(element.textContent).toContain('Before you open');
     expect(element.textContent).toContain('Bereavement');
     expect(element.querySelector('app-discussion, app-gamelets, app-report-button')).toBeNull();
     element.querySelector<HTMLButtonElement>('.btn-primary')!.click();
@@ -223,13 +240,22 @@ describe('GameDetailPage', () => {
     http.expectOne('/api/games/' + game.id + '/gamelets').flush([
       {
         gameletId: 'blue',
+        mode: 'challenge',
         title: 'Blue sky',
         objective: 'Collect rings',
         durationSeconds: 20,
         completed: true,
       },
       {
+        gameletId: 'view',
+        mode: 'view',
+        title: 'Night air',
+        durationSeconds: 15,
+        completed: false,
+      },
+      {
         gameletId: 'night',
+        mode: 'challenge',
         title: 'Night sky',
         objective: 'Beat the clock',
         durationSeconds: 30,
@@ -334,8 +360,8 @@ describe('GameDetailPage', () => {
     expect(element.querySelector('app-game-gallery section')).toBeNull();
     const links = [...element.querySelectorAll('app-kind-line a')];
     expect(links.map((link) => [link.textContent?.trim(), link.getAttribute('href')])).toEqual([
-      ['Game', '/games'],
-      ['Racing', '/games?label=genre:racing'],
+      ['Artifact', '/artifacts'],
+      ['Racing', '/artifacts?label=genre:racing'],
     ]);
   });
 
@@ -365,8 +391,8 @@ describe('GameDetailPage', () => {
       fact.querySelector('dd')!.textContent?.trim(),
     ]);
     expect(facts).toEqual([
-      ['Plays', '1.5K'],
-      ['Play with', 'Keyboard, Touch'],
+      ['Opens', '1.5K'],
+      ['Controls', 'Keyboard, Touch'],
       ['Phones', 'Works on phones'],
       ['Version', '1.2.0'],
       ['Latest release', 'December 9, 2026'],
@@ -465,7 +491,7 @@ describe('GameDetailPage', () => {
       .flush({ ...game, playReturnsAt: '2027-01-01T00:00:00+00:00' });
     await settle();
     expect(element.querySelector('[data-testid="play-paused"]')!.textContent).toContain(
-      'Play is paused until January 1.'
+      'Access is paused until January 1.'
     );
     expect(element.querySelector('a[href$="/play"]')).toBeNull();
   });
@@ -483,7 +509,7 @@ describe('GameDetailPage', () => {
     expect(element.textContent).toContain('This title is offline');
     expect(element.textContent).not.toContain('Sign in to check access');
     expect(element.querySelector('[data-testid="similar-games"] a')!.getAttribute('href')).toBe(
-      '/games/other'
+      '/artifacts/other'
     );
   });
 
@@ -510,8 +536,8 @@ describe('GameDetailPage', () => {
         tile.querySelector('.tile-line')?.textContent?.trim(),
       ])
     ).toEqual([
-      ['/games/other', 'Moonstack', undefined],
-      ['/games/third', 'Hushlight', 'Puzzle'],
+      ['/artifacts/other', 'Moonstack', undefined],
+      ['/artifacts/third', 'Hushlight', 'Puzzle'],
     ]);
 
     params.next(convertToParamMap({ gameId: 'other' }));

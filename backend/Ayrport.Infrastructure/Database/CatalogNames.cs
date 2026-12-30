@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Ayrport.Application.Publishing;
 using Jagveer.Platform.Runtime.Profiles;
 using Microsoft.EntityFrameworkCore;
@@ -19,7 +20,7 @@ internal static class CatalogNames
 
     private static readonly Dictionary<string, string> Words = new()
     {
-        [PublicationKinds.Game] = "game games",
+        [PublicationKinds.Game] = "artifact artifacts",
         [PublicationKinds.Story] = "story stories",
         [PublicationKinds.Poem] = "poem poems poetry",
         [PublicationKinds.Image] = "image images picture pictures illustration",
@@ -34,27 +35,43 @@ internal static class CatalogNames
             .Concat(game.InputDevices.Select(key => Words.GetValueOrDefault(key, key)))
             .Where(name => !string.IsNullOrWhiteSpace(name)));
 
+    /// <summary>Category matches use JSONB containment, so the active profile's category index is usable.</summary>
+    public static IQueryable<GameReleaseRecord> InCategory(this IQueryable<GameReleaseRecord> releases, string category)
+    {
+        var filter = JsonSerializer.Serialize(new { categories = new[] { category } });
+        return releases.Where(r => r.IsValidated && r.ArtifactJson != null && EF.Functions.JsonContains(r.ArtifactJson, filter));
+    }
+
     /// <summary>The titles that have every word, or with <paramref name="close"/> a name close to it.</summary>
     /// <param name="kind">The kind of every one of <paramref name="games"/>.</param>
     /// <param name="makers">Whom the viewer sees.</param>
+    /// <param name="releases">Only categories of active releases can match a search word.</param>
     public static IQueryable<GameRecord> Named(this IQueryable<GameRecord> games, IReadOnlyList<string> words,
-        bool close, CatalogLabels offered, string kind, IQueryable<Profile> makers)
+        bool close, CatalogLabels offered, string kind, IQueryable<Profile> makers, IQueryable<GameReleaseRecord> releases)
     {
         foreach (var word in words)
         {
             // Older editions have the original "image" synonyms in their frozen search text.
             if (kind == PublicationKinds.Image && word.ToLowerInvariant() is "graphic" or "graphics") continue;
+            var key = word.ToLowerInvariant();
+            var category = kind == PublicationKinds.Game && key is "game" or "games"
+                ? releases.Where(r => r.IsValidated && (r.ArtifactJson == null ||
+                    EF.Functions.JsonContains(r.ArtifactJson, """{"action":"play"}""") ||
+                    EF.Functions.JsonContains(r.ArtifactJson, """{"categories":["game"]}""")))
+                : releases.InCategory(key);
             var labels = offered.Named(kind, word, close);
             var pattern = Containing(word);
             games = close && word.Length >= MinCloseLength
                 ? games.Where(g => EF.Functions.ILike(g.LiveNames, pattern, "\\") ||
                     EF.Functions.TrigramsWordSimilarity(word, g.LiveNames) >= Close ||
+                    category.Any(r => r.GameId == g.Id && r.Id == g.ActiveReleaseId) ||
                     g.LiveLabels.Any(label => labels.Contains(label)) ||
                     makers.Any(p => p.Id == g.WorkspaceId && (EF.Functions.ILike("@" + p.Handle, pattern, "\\") ||
                         EF.Functions.ILike(p.Name!, pattern, "\\") ||
                         EF.Functions.TrigramsWordSimilarity(word, p.Handle + " " + p.Name) >= Close)))
                 : games.Where(g => EF.Functions.ILike(g.LiveNames, pattern, "\\") ||
                     EF.Functions.ILike(g.LiveDescription, pattern, "\\") ||
+                    category.Any(r => r.GameId == g.Id && r.Id == g.ActiveReleaseId) ||
                     g.LiveLabels.Any(label => labels.Contains(label)) ||
                     makers.Any(p => p.Id == g.WorkspaceId && (EF.Functions.ILike("@" + p.Handle, pattern, "\\") ||
                         EF.Functions.ILike(p.Name!, pattern, "\\"))));

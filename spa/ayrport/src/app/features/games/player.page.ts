@@ -1,3 +1,4 @@
+import { continuationOf } from '@/core/artifact';
 import { NgTemplateOutlet } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import {
@@ -134,9 +135,9 @@ import { DISPLAY_MODES, type GameCard, needsNotice } from './game-card';
           <div class="player-actions flex flex-wrap items-center gap-2">
             <a
               class="player-link px-1"
-              [appBack]="['/games', item.id]"
+              [appBack]="['/artifacts', item.id]"
               [queryParams]="preview ? { preview: true, release } : {}"
-              aria-label="Game details"
+              aria-label="Artifact details"
               i18n-aria-label
             >
               <svg
@@ -152,7 +153,7 @@ import { DISPLAY_MODES, type GameCard, needsNotice } from './game-card';
                 <circle cx="12" cy="12" r="9" />
                 <path d="M12 7v2m0 2v6" />
               </svg>
-              <span class="player-label" i18n>Game details</span>
+              <span class="player-label" i18n>Artifact details</span>
             </a>
             @if (immersive() && screen.filled()) {
               <ng-container [ngTemplateOutlet]="exitButton" />
@@ -233,7 +234,7 @@ import { DISPLAY_MODES, type GameCard, needsNotice } from './game-card';
       }
       @if (failure(); as failure) {
         <app-title-unavailable class="card mb-6" [failure]="failure" [level]="2">
-          <a class="btn btn-secondary" [appBack]="['/games', gameId]" i18n>Game details</a>
+          <a class="btn btn-secondary" [appBack]="['/artifacts', gameId]" i18n>Artifact details</a>
         </app-title-unavailable>
       } @else if (notice(); as card) {
         <app-content-notice class="mb-6" [card]="card" [level]="2" (confirmed)="confirmed()" />
@@ -360,7 +361,7 @@ import { DISPLAY_MODES, type GameCard, needsNotice } from './game-card';
             i18n-title
             message="Your latest progress hasn't been saved. If you leave now, you may lose it."
             i18n-message
-            confirmLabel="Leave game"
+            confirmLabel="Leave artifact"
             i18n-confirmLabel
             cancelLabel="Stay"
             i18n-cancelLabel
@@ -371,7 +372,7 @@ import { DISPLAY_MODES, type GameCard, needsNotice } from './game-card';
           <app-confirm-dialog
             title="Start fresh?"
             i18n-title
-            message="This deletes the progress saved on this device, for everyone who plays in this browser, and starts the game again."
+            message="This deletes the progress saved on this device, for everyone who plays in this browser, and starts the artifact again."
             i18n-message
             confirmLabel="Start fresh"
             i18n-confirmLabel
@@ -415,6 +416,7 @@ export class PlayPage implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   protected readonly history = inject(PageHistory);
+  private readonly continuation = continuationOf(this.route.snapshot.queryParamMap);
   protected readonly preview = this.route.snapshot.queryParamMap.get('preview') === 'true';
   /** The release an editor chose to preview (the studio's Preview on a release); players always get the active one. */
   protected readonly release = this.preview
@@ -469,12 +471,12 @@ export class PlayPage implements OnInit, OnDestroy {
   /** Where the list of games is, or the front page where games aren't listed. */
   protected readonly list = inject(Instance).listPath('game');
   protected readonly backLabel = computed(() =>
-    this.history.list() || this.list === '/' ? $localize`Back` : $localize`All games`
+    this.history.list() || this.list === '/' ? $localize`Back` : $localize`All artifacts`
   );
   protected readonly headline = computed(
     () =>
       (this.game() ?? this.notice())?.title ||
-      (this.failure() ? $localize`Game` : $localize`Loading game…`)
+      (this.failure() ? $localize`Artifact` : $localize`Loading artifact…`)
   );
   protected readonly frameLabel = computed(() =>
     this.framed()
@@ -495,7 +497,7 @@ export class PlayPage implements OnInit, OnDestroy {
     )
       return false;
     const query = this.launchQuery();
-    this.inviting.set(`/games/${this.gameId}/play${query ? query + '&' : '?'}room=${room}`);
+    this.inviting.set(`/artifacts/${this.gameId}/open${query ? query + '&' : '?'}room=${room}`);
     return true;
   }
 
@@ -573,8 +575,8 @@ export class PlayPage implements OnInit, OnDestroy {
       this.loading.set(false);
       this.failure.set(
         this.auth.isAuthenticated()
-          ? $localize`Your account changed. Open the game again.`
-          : $localize`Your sign-in session ended. Open the game again after signing in.`
+          ? $localize`Your account changed. Open the artifact again.`
+          : $localize`Your sign-in session ended. Open the artifact again after signing in.`
       );
     }
   });
@@ -674,7 +676,6 @@ export class PlayPage implements OnInit, OnDestroy {
       this.frame?.nativeElement.contentDocument?.URL === 'about:blank'
     )
       return;
-    if (!this.ready() && !this.preview) this.browserActions.count('game_started');
     this.ready.set(true);
     this.loading.set(false);
     // Browsers ignore focus() while the frame is still visibility:hidden.
@@ -688,14 +689,17 @@ export class PlayPage implements OnInit, OnDestroy {
         this.http.get<GameCard>(url + (this.preview ? '?preview=true' : ''), inlineErrors())
       );
       if (this.destroyed) return;
-      this.title.set($localize`Playing ${game.title}:title:`);
+      this.title.set(game.title);
       if (needsNotice(game)) {
         this.notice.set(game);
         this.loading.set(false);
         return;
       }
       if (game.purchase) {
-        void this.router.navigate(['/games', game.id], { replaceUrl: true });
+        void this.router.navigate(['/artifacts', game.id], {
+          replaceUrl: true,
+          ...(this.continuation ? { queryParams: this.continuation } : {}),
+        });
         return;
       }
       this.game.set(game);
@@ -722,6 +726,10 @@ export class PlayPage implements OnInit, OnDestroy {
         preview: this.preview,
         current: () => !this.destroyed,
         events: {
+          redeemed: () => {
+            if (!this.destroyed && !this.preview && game.artifact?.action === 'play')
+              this.browserActions.count('game_started');
+          },
           loadingProgress: (fraction) => this.cover().setProgress(fraction),
           ready: () => this.cover().setProgress(null),
           achievementUnlocked: (achievement) => this.achievements().show(achievement),
@@ -742,7 +750,7 @@ export class PlayPage implements OnInit, OnDestroy {
 
   /** The launch's query: a preview, of the chosen release when there is one. */
   private launchQuery(): string {
-    if (!this.preview) return '';
+    if (!this.preview) return this.continuation ? '?' + new URLSearchParams(this.continuation) : '';
     return this.release
       ? `?preview=true&release=${encodeURIComponent(this.release)}`
       : '?preview=true';

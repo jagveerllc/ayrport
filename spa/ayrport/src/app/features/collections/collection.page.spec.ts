@@ -81,7 +81,7 @@ describe('CollectionPage', () => {
       'Collection 4',
       'Collection 5',
     ]);
-    button('Games')!.click();
+    button('Artifacts')!.click();
     await settle();
     expect(element.querySelectorAll('app-work-card')).toHaveLength(1);
     expect(element.querySelector('a[href$="/edit"]')).toBeNull();

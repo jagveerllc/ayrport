@@ -1,6 +1,5 @@
 using Jagveer.Platform.Runtime.Profiles;
 using Microsoft.EntityFrameworkCore;
-using System.Text.Json;
 using Ayrport.Application.Access;
 using Ayrport.Application.Publishing;
 using Ayrport.Domain.Access;
@@ -53,6 +52,13 @@ public sealed class GameRepository(AyrportDbContext db, ProfileDirectory people,
         }
         else
             games = games.Where(g => g.Kind == PublicationKinds.Game);
+        if (search?.Category is { } category)
+        {
+            // A containment lookup on the indexed JSONB document, before ranking and keyset pagination.
+            // A hybrid matches at most once. Never match a historical or pending version of a title.
+            var matches = db.GameReleases.InCategory(category);
+            games = games.Where(g => matches.Any(r => r.Id == g.ActiveReleaseId && r.GameId == g.Id));
+        }
         if (search?.IncludeMature != true)
             games = games.Where(g => g.LiveSuitability == ContentRating.General);
         if (search?.Featured == true)
@@ -69,7 +75,7 @@ public sealed class GameRepository(AyrportDbContext db, ProfileDirectory people,
         if (search?.Words is { Count: > 0 } words)
             games = games.Named(words, search.Close,
                 catalog.Labels, search.Story is null ? PublicationKinds.Game : PublicationKinds.Story,
-                await people.SeenByAsync(viewer, cancellationToken));
+                await people.SeenByAsync(viewer, cancellationToken), db.GameReleases);
         var keyed = Keys(games, order, string.Join(' ', search?.Words ?? []));
         if (after is not null)
             keyed = keyed.Where(k => EF.Functions.LessThan(ValueTuple.Create(k.Score, k.At, k.Id),
@@ -147,7 +153,9 @@ public sealed class GameRepository(AyrportDbContext db, ProfileDirectory people,
         g.LiveTags, g.FirstPublishedAt != null,
         new ContentRating(g.LiveSuitability, g.LiveContentNotes), g.LiveSupportUrl, g.LiveColor, g.ActiveReleaseId,
         g.CreatorProduct, g.CreatorSale, g.CreatorTips,
-        db.RemixCopies.Where(c => c.GameId == g.Id).Select(c => c.Credit).FirstOrDefault()));
+        db.RemixCopies.Where(c => c.GameId == g.Id).Select(c => c.Credit).FirstOrDefault(),
+        db.GameReleases.Where(r => r.Id == g.ActiveReleaseId && r.GameId == g.Id && r.IsValidated)
+            .Select(r => r.ArtifactJson).FirstOrDefault()));
 
     /// <summary><see cref="Project"/> with the current details: what editors preview.</summary>
     private IQueryable<GameRow> ProjectCurrent(IQueryable<GameRecord> games) => games.Select(g => new GameRow(
@@ -161,7 +169,9 @@ public sealed class GameRepository(AyrportDbContext db, ProfileDirectory people,
         g.Tags, g.FirstPublishedAt != null,
         new ContentRating(g.Suitability, g.ContentNotes), g.SupportUrl, g.Color, g.ActiveReleaseId,
         g.CreatorProduct, g.CreatorSale, g.CreatorTips,
-        db.RemixCopies.Where(c => c.GameId == g.Id).Select(c => c.Credit).FirstOrDefault()));
+        db.RemixCopies.Where(c => c.GameId == g.Id).Select(c => c.Credit).FirstOrDefault(),
+        db.GameReleases.Where(r => r.Id == g.ActiveReleaseId && r.GameId == g.Id && r.IsValidated)
+            .Select(r => r.ArtifactJson).FirstOrDefault()));
 
     private GameDetails ToDetails(GameRow row) => new(
         new GameSnapshot(row.Id, row.WorkspaceId, row.Audience, row.IsPublished,
@@ -171,6 +181,7 @@ public sealed class GameRepository(AyrportDbContext db, ProfileDirectory people,
         row.SupportUrl, Color: row.Color)
         {
             RemixCredit = row.RemixCredit,
+            Artifact = ArtifactCard.From(row.ArtifactJson),
             Binding = row.Sale || row.Tips ? new(row.Id, row.Version, row.Product, row.Sale, row.Tips, row.Kind, WorkspaceId: row.WorkspaceId) : null
         };
 
@@ -180,7 +191,7 @@ public sealed class GameRepository(AyrportDbContext db, ProfileDirectory people,
         bool HasValidatedRelease, string Controls, string[] InputDevices,
         bool MobileFriendly, string DisplayMode, DateTimeOffset? ReleasedAt, string Kind, WorkMetadata? Work,
         string[] Tags, bool WasPublic, ContentRating Rating, string SupportUrl, string Color,
-        Guid? Version, string? Product, bool Sale, bool Tips, string? RemixCredit);
+        Guid? Version, string? Product, bool Sale, bool Tips, string? RemixCredit, string? ArtifactJson);
 }
 
 public sealed class PlayGrantRepository(AyrportDbContext db) : IPlayGrantRepository

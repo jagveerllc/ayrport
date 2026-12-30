@@ -17,7 +17,7 @@ import {
 import { inlineErrors } from '@jagveerllc/platform/http';
 import { reducedMotion } from '@jagveerllc/platform/ui';
 import { type LaunchResponse, prepareEmbedUrl } from '@/core/player-bridge';
-import type { GameCard } from './explore-card';
+import type { GameCard, PreviewMode } from './explore-card';
 
 export const CHANNEL = 'ayrport.gamelet.v1';
 const MAX_BYTES = 20 * 1024 * 1024;
@@ -33,6 +33,7 @@ type Destination = Pick<GameCard, 'gameId' | 'gameletId' | 'revisionId'>;
 export interface GameletLaunch extends LaunchResponse {
   launchId: string;
   packageBytes?: number | null;
+  mode?: PreviewMode | null;
 }
 
 export function gameletPath(card: Destination): string {
@@ -177,7 +178,7 @@ export class GameletLaunchService {
   private session(launch: GameletLaunch, frame: HTMLIFrameElement): GameletSession {
     const url = prepareEmbedUrl(launch, this.document.location.origin);
     if (!launch.launchId || !frame.contentWindow) throw new Error('Invalid launch');
-    frame.allow = 'autoplay ' + launch.contentOrigin;
+    frame.allow = launch.mode ? "autoplay 'none'" : 'autoplay ' + launch.contentOrigin;
     return { launch, frame, url, promoted: false, bytes: null, received: null };
   }
 
@@ -190,7 +191,7 @@ export class GameletLaunchService {
     this.startNext = start;
     this.queue = cards
       .slice(0, 3)
-      .filter((card) => card.warmupAllowed !== false && card.kind === 'game');
+      .filter((card) => !card.mode && card.warmupAllowed !== false && card.kind === 'game');
     for (const entry of this.prepared.values()) {
       if (entry.owner !== owner || !this.queue.some((card) => this.key(card) === entry.key))
         this.drop(entry);

@@ -2,7 +2,7 @@ import type { PublicationKind } from '@/api/types';
 
 /** The kinds of titles there are, in the order that pages show them, each with the page that lists it. */
 export const media: { kind: PublicationKind; path: string; label: string }[] = [
-  { kind: 'game', path: 'games', label: $localize`Games` },
+  { kind: 'game', path: 'artifacts', label: $localize`Artifacts` },
   { kind: 'story', path: 'stories', label: $localize`Stories` },
   { kind: 'poem', path: 'poetry', label: $localize`Poetry` },
   { kind: 'image', path: 'graphics', label: $localize`Graphics` },
@@ -10,7 +10,7 @@ export const media: { kind: PublicationKind; path: string; label: string }[] = [
 ];
 
 const KINDS: Record<PublicationKind, string> = {
-  game: $localize`Game`,
+  game: $localize`Artifact`,
   story: $localize`Story`,
   poem: $localize`Poem`,
   image: $localize`Graphic`,

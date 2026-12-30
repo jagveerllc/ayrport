@@ -15,18 +15,18 @@ public static class WorkEndpoints
     {
         var works = app.MapGroup("/api/works").LimitCatalog();
         works.MapGet("", async (string? kind, string? q, string? cursor, string? language, string? sort,
-            string? maker, bool? following, string[]? label, HttpContext http, IMediator mediator, CancellationToken ct) =>
+            string? maker, bool? following, string[]? label, string? category, HttpContext http, IMediator mediator, CancellationToken ct) =>
         {
             return await mediator.Send(new ListWorksQuery(http.User.Subject(), kind, q, cursor, language,
-                sort ?? WorkSorts.New, maker, following == true, label), ct) is { } page ? Results.Ok(page) : ApiProblems.NotFound();
+                sort ?? WorkSorts.New, maker, following == true, label, Category: category), ct) is { } page ? Results.Ok(page) : ApiProblems.NotFound();
         }).AllowKeys(AgentScopes.Read);
         app.MapGet("/api/workspaces/{workspaceId}/team-works", async (string workspaceId, string? kind, string? q,
-            string? cursor, string? language, string? sort, string[]? label, bool? mobile, bool? controller,
+            string? cursor, string? language, string? sort, string[]? label, bool? mobile, bool? controller, string? category,
             HttpContext http, IMediator mediator, CancellationToken ct) =>
         {
             return await mediator.Send(new ListWorksQuery(http.User.Subject(), kind, q, cursor, language,
                 sort ?? WorkSorts.New, Labels: label, MobileFriendly: mobile == true, Controller: controller == true,
-                Team: workspaceId), ct) is { } page ? Results.Ok(page) : ApiProblems.NotFound();
+                Team: workspaceId, Category: category), ct) is { } page ? Results.Ok(page) : ApiProblems.NotFound();
         }).RequireAuthorization().LimitCatalog().AllowKeys(AgentScopes.Read);
         works.MapPost("/resolve", async (Guid[] ids, HttpContext http, IMediator mediator, CancellationToken ct) =>
             Results.Ok(await mediator.Send(new ResolveWorksQuery(http.User.Subject(), ids), ct))).WithMetadata(new RequestSizeLimitAttribute(8192));

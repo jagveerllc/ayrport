@@ -1,3 +1,4 @@
+import type { PublicArtifact } from '@/core/artifact';
 import { Component, effect, inject, Injectable, input, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { AuthService } from '@jagveerllc/platform/auth';
@@ -10,6 +11,7 @@ import type { TitleLabels } from '@/core/labels';
 import type { Purchase } from '@/shared/titles/buy';
 
 export interface Card {
+  artifact?: PublicArtifact | null;
   id: string;
   kind: PublicationKind;
   title: string;

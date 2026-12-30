@@ -47,6 +47,14 @@ public sealed record GameDetails(GameSnapshot Access, string Slug, string Title,
     public PartForSale? Tip { get; init; }
     public TitleBinding? Binding { get; init; }
     public string? RemixCredit { get; init; }
+    public ArtifactCard? Artifact { get; init; }
+}
+
+/// <summary>Public release metadata only. Routes, capabilities and unapproved previews stay private.</summary>
+public sealed record ArtifactCard(string Action, IReadOnlyList<string> Categories)
+{
+    public static ArtifactCard? From(string? json) =>
+        ArtifactProfile.Read(json) is { } profile ? new(profile.Action, profile.Categories) : null;
 }
 
 /// <summary>
@@ -61,7 +69,24 @@ public sealed record GameReleaseNotes(string? Version, string? Notes);
 public sealed record CatalogCursor(long Score, DateTimeOffset At, Guid Id)
 {
     /// <summary>The cursor a list answered as text; null for anything else.</summary>
-    public static CatalogCursor? Parse(string? value) =>
+    public static CatalogCursor? Parse(string? value, string? category = null, string? sort = null)
+    {
+        if (category is not null)
+        {
+            var prefix = Prefix(category, sort);
+            if (value is null || !value.StartsWith(prefix, StringComparison.Ordinal)) return null;
+            value = value[prefix.Length..];
+        }
+        return ParseKey(value);
+    }
+
+    // Keep the original key for uncategorized requests. Filtered pages are scoped to a category and order.
+    public string Token(string? category, string? sort) =>
+        category is null ? ToString() : Prefix(category, sort) + ToString();
+
+    private static string Prefix(string category, string? sort) => $"v3.{category}.{sort ?? CatalogSorts.Popular}.";
+
+    private static CatalogCursor? ParseKey(string? value) =>
         value is { Length: <= 80 } && value.Split('.') is [var score, var at, var id] &&
         long.TryParse(score, NumberStyles.None, CultureInfo.InvariantCulture, out var points) &&
         long.TryParse(at, NumberStyles.None, CultureInfo.InvariantCulture, out var ticks) &&
@@ -124,7 +149,7 @@ public sealed record CatalogSimilar(Guid GameId, LabelFilter Label);
 /// </summary>
 public sealed record CatalogSearch(IReadOnlyList<string> Words, IReadOnlyList<LabelFilter>? Labels = null, bool MobileFriendly = false,
     CatalogSimilar? Similar = null, StoryFilter? Story = null, bool Controller = false,
-    bool Close = false, bool IncludeMature = false, bool Featured = false, Guid? Jam = null)
+    bool Close = false, bool IncludeMature = false, bool Featured = false, Guid? Jam = null, string? Category = null)
 {
     public const int MaxLength = 100;
     public const int MaxWords = 5;

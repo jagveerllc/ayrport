@@ -1,3 +1,4 @@
+import { artifactLine } from '@/core/artifact';
 import { HttpClient } from '@angular/common/http';
 import { Component, effect, inject, input, signal, untracked } from '@angular/core';
 import { inlineErrors } from '@jagveerllc/platform/http';
@@ -17,9 +18,9 @@ import type { GameCard } from './game-card';
       <app-shelf name="More like this" i18n-name data-testid="similar-games">
         @for (game of games(); track game.id) {
           <app-title-tile
-            [link]="['/games', game.id]"
+            [link]="['/artifacts', game.id]"
             [name]="game.title"
-            [line]="labels.brief(game.labels)"
+            [line]="game.artifact ? line(game.artifact) : labels.brief(game.labels)"
             [purchase]="game.purchase"
           >
             <app-cover [card]="game" />
@@ -33,6 +34,7 @@ export class SimilarGamesComponent {
   private readonly http = inject(HttpClient);
   readonly gameId = input.required<string>();
   protected readonly games = signal<GameCard[]>([]);
+  protected readonly line = artifactLine;
   protected readonly labels = inject(Instance).labels('game');
 
   constructor() {

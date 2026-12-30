@@ -19,10 +19,10 @@ const SHOWN = 6;
     @if (items().length) {
       <section aria-labelledby="gamelets-heading">
         <div class="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-          <h2 id="gamelets-heading" class="section-title" i18n>Gamelets</h2>
-          @if (auth.isAuthenticated()) {
+          <h2 id="gamelets-heading" class="section-title" i18n>Free previews</h2>
+          @if (auth.isAuthenticated() && challenges().length) {
             <span class="text-fg-3" data-testid="gamelets-complete" i18n
-              >{{ mastered() }} / {{ items().length }} mastered</span
+              >{{ mastered() }} / {{ challenges().length }} mastered</span
             >
           }
         </div>
@@ -34,7 +34,7 @@ const SHOWN = 6;
                 <span class="rows-text">{{ item.objective }}</span>
               </span>
               <span class="shrink-0 text-fg-3 tabular-nums">
-                @if (item.completed) {
+                @if (item.completed && challenge(item)) {
                   <span class="block text-right font-semibold text-fg" i18n>Mastered</span>
                 }
                 {{ time(item.durationSeconds) }}
@@ -45,7 +45,7 @@ const SHOWN = 6;
                 [queryParams]="{ game: gameId(), gamelet: item.gameletId }"
               >
                 <app-icon name="play" [size]="15" />
-                <span class="sr-only" i18n>Play {{ item.title }}</span>
+                <span class="sr-only" i18n>Open {{ item.title }}</span>
               </a>
             </li>
           }
@@ -59,9 +59,9 @@ const SHOWN = 6;
             (click)="expanded.set(!expanded())"
           >
             @if (expanded()) {
-              <ng-container i18n>Show fewer gamelets</ng-container>
+              <ng-container i18n>Show fewer previews</ng-container>
             } @else {
-              <ng-container i18n>Show all {{ items().length }} gamelets</ng-container>
+              <ng-container i18n>Show all {{ items().length }} previews</ng-container>
             }
           </button>
         }
@@ -80,8 +80,10 @@ export class GameletsComponent {
   protected readonly cards = computed(() =>
     this.expanded() ? this.items() : this.items().slice(0, SHOWN)
   );
+  protected readonly challenge = (item: ExploreCard) => item.mode === 'challenge';
+  protected readonly challenges = computed(() => this.items().filter(this.challenge));
   protected readonly mastered = computed(
-    () => this.items().filter((item) => item.completed).length
+    () => this.challenges().filter((item) => item.completed).length
   );
 
   constructor() {

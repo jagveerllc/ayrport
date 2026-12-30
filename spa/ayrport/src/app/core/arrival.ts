@@ -2,9 +2,8 @@ import { DOCUMENT, Injectable, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
 import { APP_CONFIG } from './instance';
-import { media } from './kinds';
 
-const TITLE = new RegExp(`^/(?:${media.map(({ path }) => path).join('|')})/([^/?#]+)`);
+const TITLE = /^\/artifacts\/([^/?#]+)/;
 const titleOf = (path: string | null) => TITLE.exec(path ?? '')?.[1];
 
 /** What somebody is on, by its pointer and its screen. */

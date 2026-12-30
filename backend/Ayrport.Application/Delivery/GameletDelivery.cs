@@ -12,7 +12,11 @@ public sealed record GameletAttempt(Guid Id, Guid GameId, Guid GameletId, Guid R
     Guid ReleaseId = default, string? ApprovedNotice = null);
 
 public sealed record GameletEntry(string Slug, Guid ReleaseId, long? PackageBytes, bool Excerpt = false,
-    bool Standalone = false, long? SampleBytes = null);
+    bool Standalone = false, long? SampleBytes = null, string? Mode = null, string? RouteId = null)
+{
+    public bool SupportsWins => !Excerpt && Mode is null or "challenge";
+    public bool Available => Mode is null || Standalone;
+}
 public sealed record IssuedGamelet(Guid LaunchId, string Ticket, string BridgeNonce, DateTimeOffset ExpiresAt,
     bool CanSave, GameletEntry Entry);
 
@@ -79,7 +83,7 @@ public sealed class GameletDeliveryHandler(
         var attempt = new GameletAttempt(Guid.NewGuid(), request.GameId, request.GameletId, request.RevisionId,
             request.Subject, request.Preview, now, now + AttemptLifetime);
         var entry = await store.ResolveAsync(attempt, request.KeyWorkspace, ct);
-        if (entry == null || entry.Excerpt != request.Excerpt) return DeliveryOutcome.NotFound;
+        if (entry == null || !entry.Available || entry.Excerpt != request.Excerpt) return DeliveryOutcome.NotFound;
         attempt = attempt with { ReleaseId = entry.ReleaseId };
         var read = await access.ReadSampleAsync(attempt.GameId, attempt.Subject, attempt.Preview, true, ct);
         if (read.Game == null)
@@ -87,7 +91,7 @@ public sealed class GameletDeliveryHandler(
                 ? DeliveryOutcome.DownloadLimit : DeliveryOutcome.NotFound;
         if (!await access.OpensPartAsync(read.Game, entry.Standalone, attempt.Subject, attempt.Preview, ct))
             return DeliveryOutcome.NotFound;
-        if (entry.Standalone && access.Paid(read.Game)) entry = entry with { PackageBytes = entry.SampleBytes };
+        if (entry.Standalone && (entry.Mode != null || access.Paid(read.Game))) entry = entry with { PackageBytes = entry.SampleBytes };
         if (!await meter.MayStartAsync(read.Game.Access.WorkspaceId, read.Entitlement?.DeliveryLimitMb, attempt.Subject, ct))
             return DeliveryOutcome.VisitorDownloadLimit;
         attempt = attempt with { ApprovedNotice = read.Game.Rating.NoticeVersion() };
@@ -95,7 +99,7 @@ public sealed class GameletDeliveryHandler(
         var ticket = LaunchTokens.Create();
         if (!await store.AddAsync(attempt, LaunchTokens.Hash(ticket), ct)) return DeliveryOutcome.NotFound;
         return DeliveryResult<IssuedGamelet>.Ok(new IssuedGamelet(attempt.Id, ticket, LaunchTokens.Create(),
-            now + LaunchTokens.TicketLifetime, !attempt.Preview && !entry.Excerpt && attempt.Subject != null, entry));
+            now + LaunchTokens.TicketLifetime, !attempt.Preview && entry.SupportsWins && attempt.Subject != null, entry));
     }
 
     public async Task<DeliveryResult<GameletAttempt>> Handle(FindGameletTicket request, CancellationToken ct)
@@ -109,12 +113,12 @@ public sealed class GameletDeliveryHandler(
     {
         var attempt = request.Attempt;
         var entry = await store.ResolveAsync(attempt, null, ct);
-        if (entry == null || entry.ReleaseId != attempt.ReleaseId) return DeliveryOutcome.NotFound;
+        if (entry == null || !entry.Available || entry.ReleaseId != attempt.ReleaseId) return DeliveryOutcome.NotFound;
         var read = await access.ReadSampleAsync(attempt.GameId, attempt.Subject, attempt.Preview, true, ct, attempt.ApprovedNotice);
         if (read.Game == null) return DeliveryOutcome.NotFound;
         if (!await access.OpensPartAsync(read.Game, entry.Standalone, attempt.Subject, attempt.Preview, ct, attempt.ApprovedNotice))
             return DeliveryOutcome.NotFound;
-        if (entry.Standalone && access.Paid(read.Game)) entry = entry with { PackageBytes = entry.SampleBytes };
+        if (entry.Standalone && (entry.Mode != null || access.Paid(read.Game))) entry = entry with { PackageBytes = entry.SampleBytes };
         var session = LaunchTokens.Create();
         if (!await store.RedeemAsync(attempt.Id, LaunchTokens.Hash(session), clock.GetUtcNow(), ct))
             return DeliveryOutcome.NotFound;
@@ -131,7 +135,7 @@ public sealed class GameletDeliveryHandler(
         if (!delivery.Enabled || !delivery.CanServeFiles) return DeliveryOutcome.Unavailable;
         var now = clock.GetUtcNow();
         var attempt = await store.FindAsync(id, LaunchTokens.Hash(request.Session!), false, now, ct);
-        if (attempt == null || await store.ResolveAsync(attempt, null, ct) is not { } entry || entry.ReleaseId != attempt.ReleaseId)
+        if (attempt == null || await store.ResolveAsync(attempt, null, ct) is not { Available: true } entry || entry.ReleaseId != attempt.ReleaseId)
             return DeliveryOutcome.NotFound;
         var grant = new LaunchRow(id, attempt.GameId, attempt.ReleaseId, attempt.Subject, attempt.Preview,
             ApprovedNotice: attempt.ApprovedNotice);

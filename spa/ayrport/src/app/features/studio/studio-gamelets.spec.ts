@@ -81,8 +81,8 @@ describe('StudioGameletsComponent', () => {
 
   it('only offers unused release declarations, never uploads code or accepts custom metadata', async () => {
     const { page, button, http, sync } = await render();
-    expect(page.textContent).toContain('2 gamelets in it');
-    button('New gamelet').click();
+    expect(page.textContent).toContain('2 previews in it');
+    button('New preview').click();
     await sync();
     expect(page.querySelector('#gamelet-entry')?.textContent).toContain('Second Flight');
     expect(page.querySelector('#gamelet-entry')?.textContent).not.toContain('First Flight');
@@ -108,11 +108,11 @@ describe('StudioGameletsComponent', () => {
     const { page, button } = await render([stale], true, { ...release, declarations: [] });
     expect(page.textContent).toContain('ayrport-game.json');
     expect(page.textContent).toContain('no longer matches');
-    for (const name of ['New gamelet', 'New revision', 'Preview', 'Publish revision'])
+    for (const name of ['New preview', 'New revision', 'Preview', 'Publish revision'])
       expect(button(name).disabled).toBe(true);
   });
 
-  it('adds a revision to a full game’s slot whose entry no longer matches the current version, and keeps the old one', async () => {
+  it('adds a revision to a full title’s slot whose entry no longer matches the current version, and keeps the old one', async () => {
     const full = Array.from({ length: 20 }, (_, i) => ({
       ...item,
       id: 'gamelet-' + i,
@@ -120,10 +120,10 @@ describe('StudioGameletsComponent', () => {
       revisions: [{ ...active, available: false }],
     }));
     const { page, button, http, change, sync } = await render(full);
-    expect(button('New gamelet').disabled).toBe(true);
+    expect(button('New preview').disabled).toBe(true);
     change('selection', 'gamelet-18');
     await sync();
-    expect(page.textContent).toContain('no longer matches the current version of the game');
+    expect(page.textContent).toContain('no longer matches the current version of the title');
     expect(button('Preview').disabled).toBe(true);
     button('New revision').click();
     await sync();
@@ -145,7 +145,7 @@ describe('StudioGameletsComponent', () => {
     expect(page.querySelector('article')?.textContent).toContain('First Flight');
     expect(page.querySelector('article')?.textContent).toContain('Past Flight');
     expect(button('Preview').disabled).toBe(false);
-    expect(button('New gamelet').disabled).toBe(true);
+    expect(button('New preview').disabled).toBe(true);
   });
 
   it('launches the exact revision only on demand as a private preview and disposes it on close', async () => {
@@ -190,14 +190,14 @@ describe('StudioGameletsComponent', () => {
     expect(rollback.request.body).toEqual({ revisionId: 'published', stateToken: 'second' });
     rollback.flush({ ...item, stateToken: 'third' });
     await sync();
-    button('Disable gamelet').click();
+    button('Disable preview').click();
     await sync();
     confirm();
     const disable = http.expectOne({ method: 'PUT', url: publication });
     expect(disable.request.body).toEqual({ revisionId: null, stateToken: 'third' });
     disable.flush({ ...item, stateToken: 'fourth', activeRevisionId: null });
     await sync();
-    button('Delete gamelet').click();
+    button('Delete preview').click();
     await sync();
     confirm();
     http
@@ -227,8 +227,8 @@ describe('StudioGameletsComponent', () => {
       .flush({ limit: 20, items: [{ ...item, stateToken: 'changed', activeRevisionId: 'draft' }] });
     fixture.componentRef.setInput('canEdit', false);
     await sync();
-    expect(button('New gamelet')).toBeUndefined();
-    expect(button('Delete gamelet')).toBeUndefined();
+    expect(button('New preview')).toBeUndefined();
+    expect(button('Delete preview')).toBeUndefined();
     expect(button('Publish revision')).toBeUndefined();
     expect(button('Preview')).toBeUndefined();
   });

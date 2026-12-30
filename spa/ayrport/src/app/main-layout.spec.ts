@@ -32,7 +32,8 @@ function nav(config: TestInstance = {}, auth = new StubAuthProvider()) {
 describe('MainLayout', () => {
   it('has the catalog for visitors, and the workspace for people who signed in', () => {
     expect(nav()).toEqual([
-      ['Games', '/games'],
+      ['Discover', '/artifacts'],
+      ['Collections', '/collections'],
       ['Explore', '/explore'],
       ['Studio', '/studio'],
     ]);
@@ -58,24 +59,9 @@ describe('MainLayout', () => {
     expect(saved(open(closed))).toBeNull();
   });
 
-  it('names each kind, or one catalog for more than games and stories', () => {
-    expect(nav({ kinds: ['game', 'story'] }).map(([label]) => label)).toEqual([
-      'Home',
-      'Games',
-      'Stories',
-      'Explore',
-      'Studio',
-    ]);
-    expect(nav({ kinds: ['game', 'story', 'poem'] }).slice(0, 2)).toEqual([
-      ['Home', '/'],
-      ['Discover', '/works'],
-    ]);
-    expect(nav({ kinds: ['game', 'poem'] }).map(([label]) => label)).toEqual([
-      'Discover',
-      'Collections',
-      'Explore',
-      'Studio',
-    ]);
+  it('keeps navigation independent of old enabled formats', () => {
+    expect(nav({ kinds: ['game', 'story', 'poem'] })).toEqual(nav());
+    expect(nav({ kinds: ['poem'] })).toEqual([['Studio', '/studio']]);
   });
 
   it('shows a visitor no catalog that needs sign-in', () => {

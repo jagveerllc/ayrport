@@ -52,6 +52,7 @@ interface BridgeRequest {
  * the game sends.
  */
 export interface GameLifecycle {
+  redeemed?(): void;
   /** Only the host observes storage, including completion after IndexedDB commits or the API replies. */
   saveStarted?(slot: string, method: string, local: boolean): (result: SaveOutcome) => void;
   /** Continuing a sample may test a new path while the real bookmark stays protected. */
@@ -296,6 +297,7 @@ export class PlayerBridge {
     expected: unknown;
   } | null = null;
   private previewRevision = 0;
+  private redeemed = false;
   private checkedPending = false;
   private replayUndecided = false;
 
@@ -352,6 +354,19 @@ export class PlayerBridge {
       event.origin !== this.launch.contentOrigin
     )
       return;
+    if (event.data?.type === 'ayrport.redeemed.v1') {
+      if (
+        !this.preview &&
+        !this.redeemed &&
+        this.sameSession() &&
+        event.data.nonce === this.launch.bridgeNonce &&
+        Object.keys(event.data).length === 2
+      ) {
+        this.redeemed = true;
+        this.lifecycle.redeemed?.();
+      }
+      return;
+    }
     const signal = parseLifecycle(event.data, this.launch.bridgeNonce);
     if (signal) {
       this.signal(signal);

@@ -8,9 +8,11 @@ public sealed record PackageDeclarations(string? RequiredKind, IReadOnlyList<Gam
 {
     public static PackageDeclarations Web { get; } = new(null, [], null);
 
-    public IEnumerable<GameletDeclaration> Samples => Story is null
-        ? Gamelets
-        : Story.Excerpts.Select(excerpt => excerpt.AsDeclaration());
+    public IEnumerable<GameletDeclaration> Samples =>
+        Artifact?.Previews.Select(preview => new GameletDeclaration(preview.Slug, preview.Title,
+            preview.Objective ?? "", preview.DurationSeconds, null, RouteId: preview.RouteId, Mode: preview.Mode))
+        ?? Story?.Excerpts.Select(excerpt => excerpt.AsDeclaration())
+        ?? Gamelets;
 
     public void RequireCompatible(string kind)
     {

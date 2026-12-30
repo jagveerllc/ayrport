@@ -115,6 +115,10 @@ export class GameletFrameComponent extends CardFrame<ActiveLaunch> {
     () => this.state() === 'ready' || this.state() === 'started'
   );
   private deadline?: ReturnType<typeof setTimeout>;
+  // Plain web previews need no SDK. Stop their browsing context when covered or hidden.
+  // A fresh one-use launch on return prevents background audio and stale sessions.
+  private readonly independent = signal(false);
+  private readonly stopped = computed(() => this.independent() && this.suspended());
   private recording = false;
   private result?: PendingResult;
   private readonly clock = new RoundClock();
@@ -128,6 +132,10 @@ export class GameletFrameComponent extends CardFrame<ActiveLaunch> {
     super();
     effect((cleanup) => {
       const slot = this.destination();
+      if (this.stopped()) {
+        untracked(() => this.setState('ready'));
+        return;
+      }
       const mount = this.mount().nativeElement;
       untracked(() => {
         this.recording = false;
@@ -137,6 +145,8 @@ export class GameletFrameComponent extends CardFrame<ActiveLaunch> {
           next: (session) => {
             if (this.auth.userId() !== slot.owner) return;
             try {
+              this.independent.set(!!session.launch.mode);
+              if (this.stopped()) return;
               const { frame, received } = session;
               this.frame = frame;
               frame.title = this.title();
@@ -173,7 +183,7 @@ export class GameletFrameComponent extends CardFrame<ActiveLaunch> {
   }
 
   private direct(paused: boolean, muted: boolean): void {
-    if (!this.session) return;
+    if (!this.session || this.session.launch.mode) return;
     if (this.frame) this.frame.tabIndex = paused ? -1 : 0;
     this.send('mute', { muted: muted || paused });
     this.send(paused ? 'pause' : 'resume');
@@ -225,7 +235,12 @@ export class GameletFrameComponent extends CardFrame<ActiveLaunch> {
 
   protected initialize(): void {
     // The ticket exchange and the final document can both fire load. Only the final runtime answers.
-    if (!this.session || this.frame?.contentWindow !== this.session.child) return;
+    if (
+      !this.session ||
+      this.session.launch.mode ||
+      this.frame?.contentWindow !== this.session.child
+    )
+      return;
     if (this.state() === 'loading' && !this.handshake)
       this.handshake = setInterval(() => this.initialize(), 1000);
     this.send('initialize', {
@@ -279,6 +294,7 @@ export class GameletFrameComponent extends CardFrame<ActiveLaunch> {
       }
       return;
     }
+    if (session.launch.mode && session.launch.mode !== 'challenge') return;
     if (message.event === 'audioState') {
       clearTimeout(this.deadline);
       const state = message.payload?.state;

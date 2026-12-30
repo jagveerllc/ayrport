@@ -23,12 +23,12 @@ describe('KindLine', () => {
 
   it('says what a title is, and leads to those like it', () => {
     expect(render(['game'], game)).toEqual({
-      text: 'Game, Racing, 5 min',
-      links: ['/games', '/games?label=genre:racing'],
+      text: 'Artifact, Racing, 5 min',
+      links: ['/artifacts', '/artifacts?label=genre:racing'],
     });
   });
 
   it('has no links to a list that this instance doesn’t have', () => {
-    expect(render(['story'], game)).toEqual({ text: 'Game, Racing, 5 min', links: [] });
+    expect(render(['story'], game)).toEqual({ text: 'Artifact, Racing, 5 min', links: [] });
   });
 });

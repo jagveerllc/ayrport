@@ -28,9 +28,9 @@ public sealed class GameletStudioStore(AyrportDbContext db) : IGameletStudio
             .ToLookup(r => r.GameletId);
         var items = slots.Select(t => View(game, t, revisions[t.Id], release, declarations.Find(d => d.Slug == t.Slug))).ToArray();
         // A retired slot frees capacity, but its slug remains reserved. Only identify reserved names
-        // currently declared by this story, never expose unrelated history.
+        // currently declared by this title, never expose unrelated history.
         var declared = declarations.Select(d => d.Slug).ToArray();
-        var retired = game.Kind == "story" && declared.Length > 0
+        var retired = declared.Length > 0
             ? await db.Gamelets.AsNoTracking()
                 .Where(t => t.GameId == gameId && t.RetiredAt != null && declared.Contains(t.Slug))
                 .OrderBy(t => t.Slug).Select(t => t.Slug).ToArrayAsync(ct)
@@ -39,13 +39,19 @@ public sealed class GameletStudioStore(AyrportDbContext db) : IGameletStudio
             retired is { Length: > 0 } ? retired : null);
     }
 
+    private static bool Matches(ReleaseGameletRecord declaration, bool story) =>
+        declaration.Mode is not null ? !story : (declaration.RouteId is not null) == story;
+
+    private static bool Current(ReleaseGameletRecord? declaration, bool story, GameletRevisionRecord revision) =>
+        declaration is not null && Matches(declaration, story) && revision.Sha256 == declaration.Sha256 &&
+        revision.ReleaseId == (story || declaration.Mode is not null ? declaration.ReleaseId : (Guid?)null);
+
     private static GameletView View(GameRecord game, GameletRecord slot, IEnumerable<GameletRevisionRecord> revisions,
         Guid? release, ReleaseGameletRecord? declaration) =>
         new(slot.Id, slot.GameId, slot.Slug, slot.StateToken, slot.ActiveRevisionId, revisions.Select(r =>
         {
             var excerpt = game.Kind == "story";
-            var available = r.Sha256 == declaration?.Sha256 && (declaration.RouteId != null) == excerpt &&
-                (!excerpt || r.ReleaseId == release);
+            var available = Current(declaration, excerpt, r) && declaration?.ReleaseId == release;
             return new RevisionView(r.Id, r.Title, r.Objective, r.DurationSeconds, r.AchievementId, r.Sha256,
                 r.CreatedAt, excerpt ? "excerpt" : "project", available, !excerpt ? null : !available
                     ? "Review the declaration in the current version." : Blocked(game, declaration));
@@ -87,12 +93,11 @@ public sealed class GameletStudioStore(AyrportDbContext db) : IGameletStudio
         if (change.Draft is { } draft)
         {
             if (draft.ReleaseId != release) return GameletResult.Conflict;
-            if (declaration is null || (declaration.RouteId != null) != change.Story ||
+            if (declaration is null || !Matches(declaration, change.Story) ||
                 declaration.AchievementId is { } id &&
                 !GameAchievements.Parse(game.AchievementsJson).Any(a => a.Id == id))
                 return GameletResult.Invalid;
-            if (slot != null && versions.FirstOrDefault() is { } last && last.Sha256 == declaration.Sha256 &&
-                (!change.Story || last.ReleaseId == release))
+            if (slot != null && versions.FirstOrDefault() is { } last && Current(declaration, change.Story, last))
                 return new(GameletResult.Ok, View(game, slot, versions, release, declaration));
         }
         if (create)
@@ -116,7 +121,8 @@ public sealed class GameletStudioStore(AyrportDbContext db) : IGameletStudio
             {
                 Id = Guid.NewGuid(), GameletId = slot.Id, Title = declaration.Title, Objective = declaration.Objective,
                 AchievementId = declaration.AchievementId, DurationSeconds = declaration.DurationSeconds,
-                ReleaseId = change.Story ? release : null, Sha256 = declaration.Sha256, CreatedAt = now
+                ReleaseId = change.Story || declaration.Mode is not null ? release : null,
+                Sha256 = declaration.Sha256, CreatedAt = now
             };
             db.GameletRevisions.Add(revision);
             versions.Insert(0, revision);
@@ -128,8 +134,8 @@ public sealed class GameletStudioStore(AyrportDbContext db) : IGameletStudio
                 var revision = versions.Find(r => r.Id == id);
                 if (revision is null) return GameletResult.Missing;
                 if (!game.IsPublished || game.Audience != GameAudience.Public ||
-                    declaration?.Sha256 != revision.Sha256 || (declaration.RouteId != null) != change.Story ||
-                    change.Story && (revision.ReleaseId != release || Blocked(game, declaration) != null))
+                    !Current(declaration, change.Story, revision) ||
+                    change.Story && Blocked(game, declaration) != null)
                     return GameletResult.Conflict;
                 if (revision.AchievementId is { } award &&
                     !GameAchievements.Parse(game.LiveAchievementsJson).Any(a => a.Id == award))

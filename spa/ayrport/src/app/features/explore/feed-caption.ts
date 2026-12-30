@@ -64,7 +64,13 @@ import { type ExploreCard, isWork } from './explore-card';
         >
           @switch (card().kind) {
             @case ('game') {
-              <ng-container i18n>Full game</ng-container>
+              @if (card().mode === 'continue' && !card().purchase) {
+                <ng-container i18n>Continue</ng-container>
+              } @else if (card().mode) {
+                <ng-container i18n>Full title</ng-container>
+              } @else {
+                <ng-container i18n>Full game</ng-container>
+              }
             }
             @case ('story') {
               <ng-container i18n>Full story</ng-container>
@@ -116,13 +122,21 @@ export class FeedCaption {
   });
   /** The page about the title. */
   protected readonly page = computed(() =>
-    workPath({ kind: this.card().kind, id: this.card().gameId })
+    this.card().mode
+      ? '/artifacts/' + this.card().gameId
+      : workPath({ kind: this.card().kind, id: this.card().gameId })
   );
   /** Where all of it is played or read at once. A poem, graphic or track is on its page. */
   protected readonly whole = computed<{ path: string; params?: Params }>(() => {
     const { kind, gameletId: excerpt, revisionId: revision } = this.card();
+    if (kind === 'game') {
+      const path = this.card().purchase || this.failed() ? this.page() : this.page() + '/open';
+      return {
+        path,
+        params: this.card().mode === 'continue' ? { slot: excerpt, revision } : undefined,
+      };
+    }
     if (this.card().purchase) return { path: this.page() };
-    if (kind === 'game') return { path: this.page() + '/play' };
     return kind === 'story' && !this.failed()
       ? { path: this.page() + '/read', params: { excerpt, revision } }
       : { path: this.page() };

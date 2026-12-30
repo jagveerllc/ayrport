@@ -65,7 +65,7 @@ public static class GameletLaunchEndpoints
             launch.LaunchId, EmbedUrl = origin + "/__gamelet#ticket=" + Uri.EscapeDataString(launch.Ticket),
             ContentOrigin = origin, launch.BridgeNonce, launch.ExpiresAt, launch.CanSave,
             Entry = excerpt ? "excerpt" : "project",
-            launch.Entry.Slug, launch.Entry.ReleaseId, launch.Entry.PackageBytes
+            launch.Entry.Slug, launch.Entry.ReleaseId, launch.Entry.PackageBytes, launch.Entry.Mode
         });
     }
 
@@ -113,7 +113,9 @@ public static class GameletLaunchEndpoints
         var redeemed = await sender.Send(new RedeemGamelet(attempt), ct);
         if (redeemed.Value is not { } session) return Refuse(redeemed.Outcome, http);
         http.Response.Headers.CacheControl = "no-store";
-        if (session.Entry.Excerpt)
+        if (session.Entry.Mode is { } mode)
+            http.Response.Headers["X-Ayrport-Preview"] = mode;
+        else if (session.Entry.Excerpt)
             http.Response.Headers["X-Ayrport-Excerpt"] = session.Entry.Slug;
         else
         {

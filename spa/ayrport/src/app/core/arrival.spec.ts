@@ -33,26 +33,26 @@ describe('Arrival', () => {
     ['https://news.example.org:8443/item?id=1', 'news.example.org'],
     [`${location.origin}/api/pages/titles/g-1/card`, 'embed'],
     [`${location.origin}/explore`, 'explore'],
-    [`${location.origin}/games`, 'here'],
+    [`${location.origin}/artifacts`, 'here'],
     ['android-app://com.example/', 'com.example'],
   ])('a visit from "%s" that starts at a title comes from %s', async (referrer, source) => {
     const { arrival, open } = visit(referrer);
-    await open('/games/g-1?preview=0#comments');
-    await open('/games/g-1/play');
+    await open('/artifacts/g-1?preview=0#comments');
+    await open('/artifacts/g-1/open');
     expect(arrival.source('g-1')).toBe(source);
   });
 
   it('keeps how each title was found first', async () => {
     const { arrival, open } = visit('https://example.com/');
-    await open('/games/g-1');
+    await open('/artifacts/g-1');
     await open('/explore?game=g-2');
-    await open('/games/g-2');
-    await open('/games');
-    await open('/stories/s-1/read');
+    await open('/artifacts/g-2');
+    await open('/artifacts');
+    await open('/artifacts/s-1/open');
     await open('/explore');
-    await open('/poetry/p-1');
-    await open('/games/g-1');
-    await open('/games/g-2');
+    await open('/artifacts/p-1');
+    await open('/artifacts/g-1');
+    await open('/artifacts/g-2');
     expect(['g-1', 'g-2', 's-1', 'p-1', 'g-9'].map((id) => arrival.source(id))).toEqual([
       'example.com',
       'explore',
@@ -67,7 +67,7 @@ describe('Arrival', () => {
     const before = kept();
     const { arrival, open } = visit('https://id.example.test/');
     await open('/auth/callback?code=x');
-    await open('/games/g-1');
+    await open('/artifacts/g-1');
     expect(arrival.source('g-1')).toBe('link');
     expect(kept()).toBe(before);
   });

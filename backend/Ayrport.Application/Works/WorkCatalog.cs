@@ -21,7 +21,7 @@ public sealed record WorkCard(Guid Id, string Kind, string Title, string Descrip
     string? Language, [property: JsonConverter(typeof(LabelsJson))] IReadOnlyList<string> Labels, string? ContentNotes, string? CoverUrl, string? Alt,
     string? Excerpt, int? DurationSeconds, DateTimeOffset? PublishedAt,
     int? FileCount = null, bool Animated = false, string? Color = null, PartForSale? Purchase = null,
-    [property: JsonIgnore] string? ThumbUrl = null, string? RemixCredit = null);
+    [property: JsonIgnore] string? ThumbUrl = null, string? RemixCredit = null, ArtifactCard? Artifact = null);
 
 public static class WorkSorts
 {
@@ -42,10 +42,12 @@ public readonly record struct WorkCursor(int Page, DateTimeOffset At)
     public const int MaxPage = 100;
 
     /// <summary>The first page without a value; null for a cursor Ayrport didn't make.</summary>
-    public static WorkCursor? Parse(string? value, DateTimeOffset now)
+    public static WorkCursor? Parse(string? value, DateTimeOffset now, string? category = null, string? sort = null)
     {
         if (value is null) return new(0, now);
-        if (value.Length > 64 || value.Split('.') is not ["v2", var number, var at] ||
+        var prefix = Prefix(category, sort);
+        if (!value.StartsWith(prefix, StringComparison.Ordinal) || value.Length > prefix.Length + 61 ||
+            value[prefix.Length..].Split('.') is not [var number, var at] ||
             !int.TryParse(number, NumberStyles.None, CultureInfo.InvariantCulture, out var page) || page > MaxPage ||
             !long.TryParse(at, NumberStyles.None, CultureInfo.InvariantCulture, out var ticks) ||
             ticks < TimeSpan.TicksPerDay * 7 || ticks > now.UtcTicks) return null;
@@ -53,7 +55,11 @@ public readonly record struct WorkCursor(int Page, DateTimeOffset At)
     }
 
     /// <summary>The page after this one, or null after the last one that a list reaches.</summary>
-    public string? Next() => Page < MaxPage ? $"v2.{Page + 1}.{At.UtcTicks}" : null;
+    public string? Next(string? category = null, string? sort = null) =>
+        Page < MaxPage ? $"{Prefix(category, sort)}{Page + 1}.{At.UtcTicks}" : null;
+
+    private static string Prefix(string? category, string? sort) =>
+        category is null ? "v2." : $"v3.{category}.{sort ?? WorkSorts.New}.";
 }
 
 /// <param name="Labels">Only the works with these labels, which one <paramref name="Kind"/> has.</param>
@@ -62,7 +68,7 @@ public readonly record struct WorkCursor(int Page, DateTimeOffset At)
 /// <param name="Team">What this Team shares with its members, instead of the public works.</param>
 public sealed record WorkSearch(string? Kind, IReadOnlyList<string> Words, string? Language, string Sort,
     WorkCursor Cursor, IReadOnlyList<LabelFilter>? Labels = null, string? Maker = null, bool Following = false,
-    bool MobileFriendly = false, bool Controller = false, WorkspaceMembership? Team = null);
+    bool MobileFriendly = false, bool Controller = false, WorkspaceMembership? Team = null, string? Category = null);
 
 /// <summary>A title that anyone with its link may open. <paramref name="Listed"/> says whether it is public too.</summary>
 public sealed record OpenTitle(WorkCard Card, bool Listed);
@@ -121,7 +127,7 @@ public interface IWorkCatalog
 /// </summary>
 public sealed record ListWorksQuery(string? Viewer, string? Kind, string? Query, string? Cursor, string? Language,
     string Sort, string? Maker = null, bool Following = false, IReadOnlyList<string>? Labels = null,
-    bool MobileFriendly = false, bool Controller = false, string? Team = null) : IRequest<ListPage<WorkCard>?>;
+    bool MobileFriendly = false, bool Controller = false, string? Team = null, string? Category = null) : IRequest<ListPage<WorkCard>?>;
 
 public sealed class ListWorksQueryValidator : AbstractValidator<ListWorksQuery>
 {
@@ -139,7 +145,10 @@ public sealed class ListWorksQueryValidator : AbstractValidator<ListWorksQuery>
             if ((kind is null ? "Choose a kind to filter by its labels." : catalog.Labels.Unknown(kind, labels)) is { } problem)
                 context.AddFailure(problem);
         });
-        RuleFor(x => x.Cursor).Must(cursor => WorkCursor.Parse(cursor, clock.GetUtcNow()) is not null)
+        RuleFor(x => x.Category).Must(category => category is null || ArtifactProfile.IsSlug(category))
+            .WithMessage("Choose one category using lowercase letters, digits and hyphens.");
+        RuleFor(x => x.Cursor).Must((query, cursor) =>
+            WorkCursor.Parse(cursor, clock.GetUtcNow(), query.Category, query.Sort) is not null)
             .WithMessage("This cursor is not one from an earlier page.");
         RuleFor(x => x.Cursor).Null().When(x => x.Sort == WorkSorts.Surprise)
             .WithMessage("A surprise has one page.");
@@ -159,9 +168,9 @@ public sealed class ListWorksQueryHandler(IWorkCatalog works, IWorkspaceMembersh
             if (team is null || team.WorkspaceId != id || team.Subject != request.Viewer) return null;
         }
         var search = new WorkSearch(request.Kind, CatalogSearch.WordsOf(request.Query), request.Language,
-            request.Sort, WorkCursor.Parse(request.Cursor, clock.GetUtcNow())!.Value,
+            request.Sort, WorkCursor.Parse(request.Cursor, clock.GetUtcNow(), request.Category, request.Sort)!.Value,
             request.Kind is null ? null : catalog.Labels.Filter(request.Kind, request.Labels ?? []),
-            request.Maker, request.Following, request.MobileFriendly, request.Controller, team);
+            request.Maker, request.Following, request.MobileFriendly, request.Controller, team, request.Category);
         return await works.PageAsync(search, request.Viewer, cancellationToken);
     }
 }

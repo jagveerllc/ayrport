@@ -15,6 +15,18 @@
       headers:{'Content-Type':'application/json'}, body:JSON.stringify({ticket})
     });
     if (!r.ok) throw Error();
+    const mode = r.headers.get('X-Ayrport-Preview');
+    if (mode) {
+      // Plain HTML previews need no injected runtime. The host starts them only on demand.
+      if (params.has('ayrport_prefetch')) return;
+      const fragment = new URLSearchParams({ayrport_preview:mode});
+      if (mode === 'challenge') {
+        fragment.set('ayrport_origin', origin);
+        fragment.set('ayrport_nonce', nonce);
+      }
+      parent.postMessage({type:'ayrport.gamelet.v1',event:'ready',nonce,payload:{audio:false}}, origin);
+      return location.replace('/index.html#' + fragment);
+    }
     const excerpt = r.headers.get('X-Ayrport-Excerpt');
     if (excerpt) {
       // A fresh origin and the neutral message channel only. Never expose the game SDK,

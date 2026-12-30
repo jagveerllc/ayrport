@@ -1,3 +1,4 @@
+import { artifactSlug, categoryName } from '@/core/artifact';
 import { HttpClient } from '@angular/common/http';
 import {
   Component,
@@ -52,6 +53,7 @@ const SEARCH_DELAY_MS = 300;
 /** What the list shows, as its address says (`?q=`, `?label=`…); null or empty for everything. */
 interface CatalogFilter {
   q: string;
+  category: string | null;
   labels: readonly string[];
   sort: string;
   device: string | null;
@@ -63,6 +65,7 @@ function known(options: readonly { key: string }[], key: string | null): string 
 
 function filterOf(params: ParamMap, labels: Labels): CatalogFilter {
   return {
+    category: artifactSlug(params.get('category')),
     q: (params.get('q') ?? '').trim().slice(0, MAX_QUERY),
     labels: labels.chosen(params.getAll('label')),
     sort: known(CATALOG_SORTS, params.get('sort')) ?? CATALOG_SORTS[0].key,
@@ -72,6 +75,7 @@ function filterOf(params: ParamMap, labels: Labels): CatalogFilter {
 
 const NO_FILTER: CatalogFilter = {
   q: '',
+  category: null,
   labels: [],
   sort: CATALOG_SORTS[0].key,
   device: null,
@@ -81,6 +85,7 @@ const NO_FILTER: CatalogFilter = {
 function paramsOf(filter: CatalogFilter): Record<string, string | readonly string[] | null> {
   return {
     sort: filter.sort === NO_FILTER.sort ? null : filter.sort,
+    category: filter.category,
     q: filter.q || null,
     label: filter.labels.length ? filter.labels : null,
     ...Object.fromEntries(
@@ -94,16 +99,16 @@ function paramsOf(filter: CatalogFilter): Record<string, string | readonly strin
   template: `
     <section class="page">
       <header class="mast">
-        <h1 class="heavy giant" i18n>Games</h1>
+        <h1 class="heavy giant" i18n>Discover</h1>
         <form class="finder" role="search" (submit)="$event.preventDefault(); searchNow()">
           <label class="find">
-            <span class="sr-only" i18n>Search games</span>
+            <span class="sr-only" i18n>Search artifacts</span>
             <app-icon name="search" [weight]="2.2" />
             <input
               id="catalog-search"
               class="input"
               type="search"
-              placeholder="Search games"
+              placeholder="Search artifacts"
               i18n-placeholder
               [attr.aria-describedby]="team() ? 'search-scope' : null"
               autocomplete="off"
@@ -124,9 +129,30 @@ function paramsOf(filter: CatalogFilter): Record<string, string | readonly strin
           </button>
         </form>
       </header>
+      <div class="mb-5 flex flex-wrap gap-2" role="group" aria-label="Category" i18n-aria-label>
+        <button
+          type="button"
+          class="chip"
+          [attr.aria-pressed]="!filter().category"
+          (click)="show({ category: null })"
+          i18n
+        >
+          All
+        </button>
+        @for (category of categories(); track category) {
+          <button
+            type="button"
+            class="chip"
+            [attr.aria-pressed]="filter().category === category"
+            (click)="show({ category })"
+          >
+            {{ categoryName(category) }}
+          </button>
+        }
+      </div>
       @if (team(); as workspace) {
         <p class="mb-4 text-fg-2 wrap-anywhere" id="search-scope" i18n>
-          Search public games and games shared with {{ workspace.name }}.
+          Search public artifacts and artifacts shared with {{ workspace.name }}.
         </p>
       }
       <div id="filters" class="filters" [hidden]="!filtersOpen()">
@@ -184,15 +210,10 @@ function paramsOf(filter: CatalogFilter): Record<string, string | readonly strin
       />
       @if (!filtered()) {
         @if (recent().length) {
-          <app-shelf
-            class="mt-0! mb-10"
-            name="Continue playing"
-            i18n-name
-            data-testid="recent-games"
-          >
+          <app-shelf class="mt-0! mb-10" name="Continue" i18n-name data-testid="recent-games">
             @for (item of recent(); track item.game.id) {
               <app-title-tile
-                [link]="['/games', item.game.id, 'play']"
+                [link]="['/artifacts', item.game.id, 'open']"
                 [name]="item.game.title"
                 [line]="played(item.lastPlayedAt)"
               >
@@ -217,28 +238,28 @@ function paramsOf(filter: CatalogFilter): Record<string, string | readonly strin
         {{ heading() }}
       </h2>
       @if (games.loading()) {
-        <p class="text-fg-2" i18n>Loading games…</p>
+        <p class="text-fg-2" i18n>Loading artifacts…</p>
       } @else if (games.error(); as error) {
         <app-load-error [message]="error" (retry)="games.load()" />
       } @else if (games.items().length === 0 && filtered()) {
         <div class="py-6" role="status">
           <p class="card-title">
             @if (team()) {
-              <ng-container i18n>No matching public games</ng-container>
+              <ng-container i18n>No matching public artifacts</ng-container>
             } @else {
               {{ emptyTitle() }}
             }
           </p>
-          <p class="mt-2 text-fg-2" i18n>Try other words or filters, or browse every game.</p>
+          <p class="mt-2 text-fg-2" i18n>Try other words or filters, or browse all artifacts.</p>
           <button type="button" class="btn btn-secondary mt-5" (click)="clearSearch()" i18n>
-            Show all games
+            Show all artifacts
           </button>
         </div>
       } @else if (games.items().length === 0) {
         <div class="py-6">
-          <p class="card-title" i18n>No public games yet</p>
-          <p class="mt-2 text-fg-2" i18n>Published games appear here.</p>
-          <a class="btn btn-primary mt-5" routerLink="/studio" i18n>Publish a game</a>
+          <p class="card-title" i18n>No public artifacts yet</p>
+          <p class="mt-2 text-fg-2" i18n>Published artifacts appear here.</p>
+          <a class="btn btn-primary mt-5" routerLink="/studio" i18n>Publish an artifact</a>
         </div>
       } @else {
         <div #list class="tiles">
@@ -246,7 +267,7 @@ function paramsOf(filter: CatalogFilter): Record<string, string | readonly strin
             <app-game-tile [game]="game" />
           }
         </div>
-        <app-load-more [list]="games" [within]="list" label="Load more games" i18n-label />
+        <app-load-more [list]="games" [within]="list" label="Load more artifacts" i18n-label />
       }
     </section>
   `,
@@ -271,6 +292,12 @@ export class GamesPage {
   private readonly auth = inject(AuthService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  protected readonly categoryName = categoryName;
+  protected readonly categories = computed(() => {
+    const defaults = ['game', 'story', 'music', 'illustration', 'animation', 'poem', 'film'];
+    const selected = this.filter().category;
+    return selected && !defaults.includes(selected) ? [...defaults, selected] : defaults;
+  });
   protected readonly maxQuery = MAX_QUERY;
   private readonly labels = inject(Instance).labels('game');
   protected readonly filter = signal(filterOf(this.route.snapshot.queryParamMap, this.labels));
@@ -282,14 +309,16 @@ export class GamesPage {
   protected readonly sorts = CATALOG_SORTS;
   protected readonly devices = DEVICE_FILTERS;
   protected readonly filtered = computed(() => {
-    const { q, labels, device } = this.filter();
-    return !!(q || labels.length || device);
+    const { q, labels, device, category } = this.filter();
+    return !!(q || labels.length || device || category);
   });
   protected readonly heading = computed(() => {
-    const { q, labels } = this.filter();
-    if (!this.filtered()) return this.team() ? $localize`Public games` : $localize`All games`;
+    const { q, labels, category } = this.filter();
+    if (!this.filtered())
+      return this.team() ? $localize`Public artifacts` : $localize`All artifacts`;
     return [
-      $localize`Games`,
+      $localize`Artifacts`,
+      category && categoryName(category),
       ...this.labels.named(labels).map((label) => label.name),
       q && `“${q}”`,
     ]
@@ -297,7 +326,9 @@ export class GamesPage {
       .join(', ');
   });
   protected readonly emptyTitle = computed(() =>
-    this.filter().q ? $localize`No games match “${this.filter().q}:q:”` : $localize`No games match`
+    this.filter().q
+      ? $localize`No artifacts match “${this.filter().q}:q:”`
+      : $localize`No artifacts match`
   );
   private searchTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly workspaces = inject(WorkspaceService);
@@ -311,7 +342,7 @@ export class GamesPage {
   );
   protected readonly games = pagedList<GameCard>({
     fetch: (cursor) => this.read('/api/games', cursor),
-    noun: [$localize`game`, $localize`games`],
+    noun: [$localize`artifact`, $localize`artifacts`],
   });
   /** The Team's own titles take the same search, but have their own order. */
   protected readonly teamQuery = computed(() => {
@@ -345,7 +376,7 @@ export class GamesPage {
       this.draft.set(filter.q);
     });
     this.router.events.pipe(takeUntilDestroyed()).subscribe((event) => {
-      if (event instanceof NavigationStart && event.url.split(/[?#]/)[0] !== '/games')
+      if (event instanceof NavigationStart && event.url.split(/[?#]/)[0] !== '/artifacts')
         clearTimeout(this.searchTimer);
     });
     effect(() => {
@@ -380,14 +411,14 @@ export class GamesPage {
     if (entering) {
       // Remove the previous team's filters after Back finishes activating this entry.
       queueMicrotask(() => {
-        if (this.router.url.startsWith('/games?'))
-          void this.router.navigateByUrl('/games', { replaceUrl: true });
+        if (this.router.url.startsWith('/artifacts?'))
+          void this.router.navigateByUrl('/artifacts', { replaceUrl: true });
       });
       return;
     }
     // During a switch the guard is already taking the user to the new workspace.
     const target = this.router.currentNavigation()?.extractedUrl.toString();
-    if (!target || target.split(/[?#]/)[0] === '/games') this.showFilters();
+    if (!target || target.split(/[?#]/)[0] === '/artifacts') this.showFilters();
   }
 
   private read(url: string, cursor?: string): Promise<Page<GameCard>> {
@@ -404,7 +435,7 @@ export class GamesPage {
   }
 
   protected played(at: string): string {
-    return $localize`Played ${formatRelativeTime(at)}:ago:`;
+    return $localize`Opened ${formatRelativeTime(at)}:ago:`;
   }
 
   /** Searches once typing pauses. */

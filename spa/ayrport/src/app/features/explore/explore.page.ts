@@ -161,9 +161,13 @@ export class ExplorePage implements OnDestroy {
   protected readonly playbackLabel = computed(() =>
     this.status() === 'completed'
       ? $localize`Replay`
-      : this.paused()
-        ? $localize`Resume`
-        : $localize`Pause`
+      : this.current()?.mode
+        ? this.paused()
+          ? $localize`Restart preview`
+          : $localize`Stop preview`
+        : this.paused()
+          ? $localize`Resume`
+          : $localize`Pause`
   );
   protected readonly discussing = signal(false);
   protected readonly loading = signal(false);

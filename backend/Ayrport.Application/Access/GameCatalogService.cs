@@ -29,7 +29,7 @@ public sealed class GameCatalogService(
         var found = await ListAsync(viewer, PageSize + MaxRest + 1, after, search, sort, ct);
         var last = found.Count <= PageSize + MaxRest;
         return new((last ? found : found.Take(PageSize)).Select(c => c.Game).ToList(),
-            last ? null : found[PageSize - 1].Cursor.ToString());
+            last ? null : found[PageSize - 1].Cursor.Token(search?.Category, sort));
     }
 
     /// <summary>The first <paramref name="count"/> titles after <paramref name="after"/>.</summary>

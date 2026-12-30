@@ -110,3 +110,43 @@ outside the repository, use `openssl pkeyutl -sign -rawin -inkey "$KEY" -in src/
 Set AYRPORT_CATALOG_PUBLIC_KEY and AYRPORT_CATALOG_SIGNATURE to the public PEM
 and detached signature paths in the verification job. Setting just one fails the
 build. Do not mount signing keys in the builder or expose them to the application.
+
+## Explore and the full title
+
+A preview is a separate, runnable website in the release. For example, put a short
+intro in `previews/first-steps/index.html` with its own relative assets. Keep the
+full page at the root. Declare the handoff in `ayrport-game.json`.
+
+```json
+{
+  "schemaVersion": 3, "runtime": "web", "entrypoint": "index.html",
+  "action": "read", "categories": ["story", "illustration"],
+  "routes": ["sunset"],
+  "previews": [{
+    "slug": "first-steps", "mode": "continue", "title": "The first steps",
+    "durationSeconds": 15, "routeId": "sunset"
+  }]
+}
+```
+
+In Manage, activate the version, then use Previews to select and test a revision
+privately. After the title is public, approve the revision for Explore. Repeat for
+each new release. A previous approval cannot expose new bytes, even at the same
+path. The manifest and separate preview folders are unavailable on full public
+launches. The preview host sees only the files in its folder, even for owners.
+Use local relative URLs and standard playback controls. Stopping or leaving a
+preview destroys its frame, so restarting begins a new session. Do not rely on
+localStorage surviving across sessions.
+
+Use `view` for a still, `clip` for an excerpt, `continue` for an approved entry
+into the full work, or `challenge` for a playable objective. Only a challenge can
+report a win. Continue supplies the approved slot and revision, never a destination
+URL. After normal access checks and successful redemption the full artifact may
+read its declared section with
+`new URLSearchParams(location.hash.slice(1)).get('ayrport_route')`.
+Treat that value as a navigation hint, and ignore unknown sections.
+
+The canonical link is `/artifacts/{id}`. The public catalog supports
+`GET /api/games?category=illustration`. The response includes the active action and
+categories only. A title can be found under several categories and appears once
+per result set. Start a new page sequence when changing category or sort.

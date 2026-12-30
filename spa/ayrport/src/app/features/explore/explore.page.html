@@ -99,7 +99,7 @@
               <div class="absolute inset-0 grid place-items-center bg-black/50">
                 <button class="resume" type="button" (click)="togglePause()">
                   <app-icon name="play" [size]="34" />
-                  <span class="sr-only" i18n>Resume</span>
+                  <span class="sr-only">{{ playbackLabel() }}</span>
                 </button>
               </div>
             }

@@ -1,3 +1,4 @@
+import { BrowserActions } from '@jagveerllc/platform/measurement';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
@@ -41,7 +42,12 @@ async function settled(): Promise<void> {
   for (let step = 0; step < 10; step++) await Promise.resolve();
 }
 
-function setup(preview = true, release?: string, room?: string) {
+function setup(
+  preview = true,
+  release?: string,
+  room?: string,
+  extra: Record<string, string> = {}
+) {
   const isAuthenticated = signal(true);
   const userId = signal('member');
   const login = vi.fn();
@@ -58,6 +64,7 @@ function setup(preview = true, release?: string, room?: string) {
           snapshot: {
             paramMap: convertToParamMap({ gameId: game.id }),
             queryParamMap: convertToParamMap({
+              ...extra,
               ...(preview ? { preview: 'true' } : {}),
               ...(release ? { release } : {}),
               ...(room ? { room } : {}),
@@ -117,7 +124,7 @@ describe('PlayPage content notice', () => {
     expect(page.querySelector('h1')!.textContent).toContain('Test game');
     expect(page.textContent).toContain('Bereavement');
     [...page.querySelectorAll('button')]
-      .find((b) => b.textContent.includes('Show this game'))!
+      .find((b) => b.textContent.includes('Show this artifact'))!
       .click();
     player.http.expectOne(`/api/games/${game.id}/acknowledge`).flush(null);
     await settled();
@@ -137,7 +144,7 @@ describe('PlayPage of a game that has to be bought', () => {
       purchase: { url: 'https://account.example.com/marketplace', offers: [] },
     });
     await settled();
-    expect(navigate).toHaveBeenCalledWith(['/games', 'test-game'], { replaceUrl: true });
+    expect(navigate).toHaveBeenCalledWith(['/artifacts', 'test-game'], { replaceUrl: true });
     http.expectNone((request) => request.url.endsWith('/launch'));
   });
 });
@@ -160,7 +167,7 @@ describe('PlayPage release previews', () => {
     expect(page.textContent).toContain('Previews share your saves');
     expect(
       [...page.querySelectorAll('a')]
-        .find((a) => a.textContent.trim() === 'Game details')
+        .find((a) => a.textContent.trim() === 'Artifact details')
         ?.getAttribute('href')
     ).toContain('preview=true&release=release-2');
     expect(note?.textContent).toContain('They play the live one');
@@ -426,7 +433,7 @@ describe('player keyboard focus', () => {
   it('names the frame and the page after the game', async () => {
     const { frame } = await startPlayer();
     expect(frame.title).toBe(game.title);
-    expect(document.title).toBe(`Playing ${game.title} · Example`);
+    expect(document.title).toBe(`${game.title} · Example`);
   });
 });
 
@@ -467,6 +474,55 @@ describe('games taken offline', () => {
 });
 
 describe('player frame navigation', () => {
+  it.each([
+    ['play', false, 1],
+    ['listen', false, 0],
+    ['play', true, 0],
+  ] as const)(
+    'counts a redeemed %s launch once, except in preview=%s',
+    async (action, preview, count) => {
+      const slot = 'c395cf47-498f-48db-b5ff-e55087c06946';
+      const revision = 'b89de517-f961-440d-bab9-3797bc152a6e';
+      const { fixture, frame, http, query } = setup(preview, undefined, undefined, {
+        slot,
+        revision,
+        route: 'ignored',
+      });
+      const record = vi.spyOn(TestBed.inject(BrowserActions), 'count');
+      http
+        .expectOne('/api/games/test-game' + query)
+        .flush({ ...game, artifact: { action, categories: [] } });
+      await settled();
+      const expected = preview ? query : '?slot=' + slot + '&revision=' + revision;
+      http.expectOne('/api/games/test-game/launch' + expected).flush(launch);
+      await fixture.whenStable();
+
+      const emit = (
+        origin = launch.contentOrigin,
+        nonce = launch.bridgeNonce,
+        source = frame.contentWindow
+      ) => {
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            source,
+            origin,
+            data: { type: 'ayrport.redeemed.v1', nonce },
+          })
+        );
+      };
+      Object.defineProperty(frame, 'contentDocument', { value: null });
+      frame.dispatchEvent(new Event('load'));
+      emit('https://other.invalid');
+      emit(launch.contentOrigin, 'wrong');
+      emit(launch.contentOrigin, launch.bridgeNonce, window);
+      expect(record).not.toHaveBeenCalledWith('game_started');
+      emit();
+      emit();
+      expect(record.mock.calls.filter(([name]) => name === 'game_started')).toHaveLength(count);
+      fixture.destroy();
+    }
+  );
+
   it.each([true, false])(
     'replaces the blank frame when launching a game (preview=%s)',
     async (preview) => {
@@ -486,7 +542,7 @@ describe('player frame navigation', () => {
       expect(frame.classList.contains('opacity-0')).toBe(true);
       expect(
         fixture.nativeElement.querySelector('.game-player [role="status"]').textContent
-      ).toContain('Starting your game…');
+      ).toContain('Opening…');
 
       // A delayed load of the original blank document must not uncover a white frame.
       frame.dispatchEvent(new Event('load'));
@@ -598,7 +654,7 @@ describe('player loading progress', () => {
       const player = await launchTimed(false);
       expect(player.bar()).toBeNull();
 
-      // Before its document has loaded: under "Starting your game…".
+      // Before its document has loaded: under "Opening…".
       await player.signal({ event: 'loading', progress: 0.25 });
       expect(player.bar()?.getAttribute('aria-valuenow')).toBe('25');
       expect(player.bar()?.closest('[role="status"]')).not.toBeNull();
@@ -663,7 +719,7 @@ describe('player loading progress', () => {
     expect(image.closest('[hidden]')).toBeNull();
     expect(player.starting()?.getAttribute('role')).toBe('status');
     expect(player.starting()?.textContent).toContain(game.title);
-    expect(player.starting()?.textContent).toContain('Starting your game');
+    expect(player.starting()?.textContent).toContain('Opening');
     expect(player.starting()?.querySelector('.player-spinner[aria-hidden="true"]')).not.toBeNull();
     expect(player.starting()?.classList.contains('pointer-events-none')).toBe(true);
     expect(player.frame.classList.contains('opacity-0')).toBe(false);
@@ -705,7 +761,7 @@ describe('player loading progress', () => {
     await player.loadFrame();
     await player.signal({ event: 'loading', progress: 1 });
     expect(player.art()).toBeNull();
-    expect(player.starting()?.textContent).toContain('Starting your game');
+    expect(player.starting()?.textContent).toContain('Opening');
     expect(player.starting()?.querySelector('.player-spinner')).not.toBeNull();
     expect(player.frame.classList.contains('pointer-events-none')).toBe(false);
     await player.signal({ event: 'ready' });
@@ -722,7 +778,7 @@ describe('player loading progress', () => {
     image.dispatchEvent(new Event('error'));
     await player.fixture.whenStable();
     expect(player.art()).toBeNull();
-    expect(player.starting()?.textContent).toContain('Starting your game');
+    expect(player.starting()?.textContent).toContain('Opening');
     expect(player.frame.classList.contains('opacity-0')).toBe(false);
     await player.signal({ event: 'ready' });
     expect(player.starting()).toBeNull();
@@ -886,7 +942,7 @@ describe('room invitations', () => {
     expect(share).toHaveBeenCalledWith({
       title: game.title,
       text: 'Play Test game with me:',
-      url: `/games/test-game/play?preview=true&room=${room}`,
+      url: `/artifacts/test-game/open?preview=true&room=${room}`,
     });
     // The game can't put another one on top.
     expect(await ask(player, 'inviteToRoom', { roomId: other })).toMatchObject({

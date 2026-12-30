@@ -27,7 +27,6 @@ import { Instance } from '@/core/instance';
 import { PageHistory } from '@/core/page-history';
 import { WorkspaceService } from '@/core/workspaces/workspace.service';
 import { ExploreWarmup } from '@/features/explore/explore-warmup';
-import { PlayerDock } from '@/features/works/player';
 import { Icon } from '@/shared/components/icon';
 import { TabBar } from './tab-bar';
 
@@ -54,16 +53,10 @@ const EXPLORE = /^\/explore(?:[?#]|$)/;
 /** The frame around every page. The catalog and the player are public, so visitors have its bars too. */
 @Component({
   selector: 'app-main-layout',
-  imports: [AppShell, Icon, PlayerDock, RouterLink, RouterLinkActive, TabBar],
+  imports: [AppShell, Icon, RouterLink, RouterLinkActive, TabBar],
   providers: [ExploreWarmup],
   template: `
-    <app-shell
-      [class.managing]="managing()"
-      [nav]="nav()"
-      homeLink="/"
-      [userMenu]="mine"
-      [quiet]="reading()"
-    >
+    <app-shell [class.managing]="managing()" [nav]="nav()" homeLink="/" [userMenu]="mine">
       <div appbarTools class="contents">
         <button
           type="button"
@@ -101,22 +94,17 @@ const EXPLORE = /^\/explore(?:[?#]|$)/;
           </a>
         }
       </div>
-      @if (!reading()) {
-        @if (music) {
-          <app-player-dock />
-        }
-        @if (!auth.isAuthenticated() && homeScreen.possible()) {
-          <button
-            type="button"
-            class="btn btn-secondary to-home-screen"
-            (click)="homeScreen.add()"
-            data-testid="to-home-screen"
-          >
-            {{ homeScreenLabel }}
-          </button>
-        }
-        <app-tab-bar [class.dark-area]="exploring()" [nav]="nav()" />
+      @if (!auth.isAuthenticated() && homeScreen.possible()) {
+        <button
+          type="button"
+          class="btn btn-secondary to-home-screen"
+          (click)="homeScreen.add()"
+          data-testid="to-home-screen"
+        >
+          {{ homeScreenLabel }}
+        </button>
       }
+      <app-tab-bar [class.dark-area]="exploring()" [nav]="nav()" />
     </app-shell>
   `,
 })
@@ -133,10 +121,6 @@ export class MainLayout {
 
   protected readonly mine = MINE;
   protected readonly homeScreenLabel = homeScreenLabel();
-  protected readonly music = this.instance.opens('track');
-
-  /** A story covers the whole window. */
-  protected readonly reading = signal(false);
   protected readonly managing = signal(MANAGING.test(this.router.url));
 
   /** Explore is dark on the light theme too, and so is the bar right below it. */
@@ -177,7 +161,6 @@ export class MainLayout {
     this.router.events.pipe(takeUntilDestroyed()).subscribe((event) => {
       if (!(event instanceof NavigationEnd)) return;
       const url = event.urlAfterRedirects;
-      this.reading.set(/^\/stories\/[^/?#]+\/read(?:[?#]|$)/.test(url));
       this.managing.set(MANAGING.test(url));
       this.exploring.set(EXPLORE.test(url));
       warmup.navigate(url);
@@ -186,8 +169,7 @@ export class MainLayout {
 
   /** Opens the list of everything, with its search ready to type in. */
   protected async search(): Promise<void> {
-    const { listed, mixedCatalog } = this.instance;
-    const page = mixedCatalog ? '/works' : listed.length === 1 ? '/' + listed[0].path : '/';
+    const page = this.instance.listPath('game');
     // Not again where the list shows already, with what it was asked for.
     if (this.router.url.split(/[?#]/)[0] !== page) await this.router.navigateByUrl(page);
     afterNextRender(
@@ -196,26 +178,12 @@ export class MainLayout {
     );
   }
 
-  /** Home where there are games and stories, then one page for everything or one for each kind. */
   private catalog(): NavItem[] {
-    const { listed, listsWorks, mixedCatalog } = this.instance;
-    const games = this.instance.lists('game');
-    const home =
-      games && this.instance.lists('story')
-        ? [{ label: $localize`Home`, link: '/', key: 'home', exact: true }]
-        : [];
-    const everything = home.length
-      ? { label: $localize`Discover`, link: '/works' }
-      : { label: $localize`Discover`, link: '/', key: 'home', exact: true };
+    if (!this.instance.lists('game')) return [];
     return [
-      ...home,
-      ...(mixedCatalog
-        ? [everything]
-        : listed.map(({ label, path }) => ({ label, link: '/' + path }))),
-      ...(listsWorks ? [{ label: $localize`Collections`, link: '/collections' }] : []),
-      ...(this.instance.explored.length
-        ? [{ label: $localize`Explore`, link: '/explore', exact: true }]
-        : []),
+      { label: $localize`Discover`, link: '/artifacts' },
+      { label: $localize`Collections`, link: '/collections' },
+      { label: $localize`Explore`, link: '/explore', exact: true },
     ];
   }
 }

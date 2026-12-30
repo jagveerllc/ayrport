@@ -64,7 +64,7 @@ describe('routes', () => {
     expect(await visit({ customization: { features: { publicAccess: false } } })).toBeInstanceOf(
       UrlTree
     );
-    for (const path of ['explore', 'games', 'games/:gameId/play', 'stories/:storyId/read'])
+    for (const path of ['explore', 'artifacts', 'artifacts/:gameId/open', 'games/:gameId/play'])
       expect(catalog.children!.map((route) => route.path)).toContain(path);
   });
 
@@ -96,28 +96,20 @@ describe('routes', () => {
     expect(keyRoute(false).loadComponent).toBeUndefined();
   });
 
-  it('opens published stories apart from listing them', () => {
-    const story: PublicationKind[] = ['story'];
-    for (const path of ['stories', 'stories/:storyId', 'stories/:storyId/read']) {
-      expect(matches(path)).toBe(false);
-      expect(matches(path, { catalog: { readable: story } }), path).toBe(path !== 'stories');
-      expect(matches(path, { catalog: { discoverable: story } }), path).toBe(path === 'stories');
+  it('separates public discovery from private delivery and retires old media routes', () => {
+    for (const path of ['artifacts', 'artifacts/:gameId', 'artifacts/:gameId/open']) {
+      expect(matches(path, { kinds: [] })).toBe(false);
+      expect(matches(path, { kinds: [], catalog: { readable: ['game'] } })).toBe(
+        path !== 'artifacts'
+      );
+      expect(matches(path, { kinds: [], catalog: { discoverable: ['game'] } })).toBe(
+        path === 'artifacts'
+      );
     }
-  });
-
-  it('keeps only enabled media in a poetry journal', () => {
-    const journal: TestInstance = { kinds: ['poem'] };
-    for (const path of ['games', 'games/:gameId', 'graphics', 'music/:id'])
-      expect(matches(path, journal), path).toBe(false);
-    for (const path of ['poetry', 'poetry/:id', 'explore'])
-      expect(matches(path, journal), path).toBe(true);
-    expect(listing('poem').unavailable).toEqual([
-      'games',
-      'stories',
-      'graphics',
-      'music',
-      'me/saves',
-    ]);
+    for (const path of ['stories', 'graphics', 'music', 'poetry'])
+      expect(byPath.has(path)).toBe(false);
+    expect(listing().unavailable).toContain('artifacts');
+    expect(listing('game').unavailable).not.toContain('artifacts');
   });
 
   it('opens the starter gallery only for an enabled and editable medium', () => {
@@ -132,27 +124,15 @@ describe('routes', () => {
     ).toBe(true);
   });
 
-  it('has Explore where any kind can be in it, a story only with its scenes', () => {
+  it('only exposes the feed when artifact discovery is enabled', () => {
     expect(listing('story').unavailable).toContain('explore');
     expect(listing('story').unavailable).toContain('settings/explore');
     expect(listing('game').features?.['settings/explore']).toBe('discovery');
-    expect(matches('settings/explore', { kinds: [] })).toBe(false);
-    expect(matches('settings/explore', { kinds: ['game'] })).toBe(true);
-    expect(matches('explore', { kinds: ['story'] })).toBe(false);
-    expect(matches('explore', { kinds: ['story'], storyExcerpts: true })).toBe(true);
-    expect(matches('explore', { kinds: [] })).toBe(false);
-  });
-
-  it('keeps legacy landing pages while gating the canonical Graphics pages by capability', () => {
-    const graphics: PublicationKind[] = ['image'];
-    expect(matches('graphics', { catalog: { readable: graphics } })).toBe(false);
-    expect(matches('graphics/:id', { catalog: { readable: graphics } })).toBe(true);
-    expect(matches('graphics', { catalog: { discoverable: graphics } })).toBe(true);
-    expect(matches('graphics/:id', { catalog: { discoverable: graphics } })).toBe(false);
-    expect(listing(...graphics).destinations).toEqual(
-      expect.arrayContaining(['graphics', 'images'])
-    );
-    expect(listing().destinations).not.toContain('images');
+    for (const path of ['settings/explore', 'explore']) {
+      expect(matches(path, { kinds: [] })).toBe(false);
+      expect(matches(path, { kinds: ['game'] })).toBe(true);
+      expect(matches(path, { kinds: ['story'], storyExcerpts: true })).toBe(false);
+    }
   });
 
   it('loads every page', async () => {

@@ -14,6 +14,28 @@ public sealed class ArtifactPackageTests
     private const string Preview = "previews/ferry/index.html";
 
     [Fact]
+    public void Approval_digest_pins_the_version_mode_and_verified_preview_bytes()
+    {
+        var release = Guid.NewGuid();
+        var preview = new ProcessedFile(Preview, 5, new string('a', 64));
+        var clip = new ProcessedFile("previews/ferry/clip.webm", 12, new string('b', 64));
+        var package = new ProcessedPackage("index.html", new string('f', 64), [preview, clip], 17);
+        var declaration = new GameletDeclaration("ferry", "Ferry", "", 20, null, Mode: "clip");
+        var digest = declaration.PreviewDigest(release, package);
+        Assert.Equal(digest, declaration.PreviewDigest(release, package with { Files = [clip, preview] }));
+        Assert.NotEqual(digest, declaration.PreviewDigest(Guid.NewGuid(), package));
+        Assert.NotEqual(digest, (declaration with { Mode = "view" }).PreviewDigest(release, package));
+        Assert.NotEqual(digest, declaration.PreviewDigest(release, package with
+        {
+            Files = [preview, clip with { Sha256 = new string('c', 64) }]
+        }));
+        Assert.Throws<PackageRejectedException>(() => declaration.PreviewDigest(release, package with
+        {
+            Files = [preview with { Bytes = 0 }, clip]
+        }));
+    }
+
+    [Fact]
     public void Utf8_marker_is_counted_and_accepted()
     {
         using var archive = Archive("\uFEFF" + Manifest, Preview);
@@ -101,6 +123,10 @@ public sealed class ArtifactPackageTests
             Assert.Equal(4, verified.Files.Count);
             Assert.DoesNotContain(verified.Files, file => file.Path == "ayrport.v2.js");
             Assert.Equal("ferry", Assert.Single(verified.Declarations.Artifact!.Previews).Slug);
+            var sample = Assert.Single(verified.Declarations.Samples);
+            Assert.Equal("clip", sample.Mode);
+            Assert.Equal("ferry", sample.Slug);
+            Assert.Equal(64, sample.PreviewDigest(Guid.NewGuid(), verified).Length);
             verified.Declarations.RequireCompatible(PublicationKinds.Game);
             Assert.Throws<PackageRejectedException>(() => verified.Declarations.RequireCompatible(PublicationKinds.Story));
 

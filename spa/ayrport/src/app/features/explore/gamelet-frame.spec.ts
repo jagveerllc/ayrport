@@ -78,6 +78,23 @@ describe('GameletFrameComponent', () => {
     TestBed.inject(HttpTestingController).verify();
   });
 
+  it('stops plain previews when covered and never accepts a win from a clip', () => {
+    const { fixture, http, iframe, ticket, send } = setup();
+    ticket.flush({ ...launch, canSave: false, mode: 'clip' });
+    send('ready');
+    fixture.detectChanges();
+    expect(iframe.allow).toContain("autoplay 'none'");
+    expect(iframe.className).not.toContain('opacity-0');
+    send('completed');
+    http.expectNone(path + '/launches/launch-1/complete');
+    fixture.componentRef.setInput('paused', true);
+    fixture.detectChanges();
+    expect(iframe.isConnected).toBe(false);
+    fixture.componentRef.setInput('paused', false);
+    fixture.detectChanges();
+    http.expectOne(path + '/launch');
+  });
+
   it('initializes only the isolated child and suspends on visibility or host pause', () => {
     const { fixture, hidden, iframe, child, ticket, send } = setup();
     ticket.flush(launch);

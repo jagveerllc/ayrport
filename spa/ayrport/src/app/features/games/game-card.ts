@@ -1,3 +1,4 @@
+import type { PublicArtifact } from '@/core/artifact';
 import { type ProfileSummary, profileName } from '@jagveerllc/platform/profiles';
 import type { PublicationKind, WorkMetadata, Suitability } from '@/api/types';
 import type { TitleLabels } from '@/core/labels';
@@ -43,6 +44,7 @@ export function chosenOf<T extends { key: string }>(
  * (`GET /api/games/{id}`).
  */
 export interface GameCard {
+  artifact?: PublicArtifact | null;
   remixCredit?: string | null;
   kind: PublicationKind;
   work?: WorkMetadata | null;

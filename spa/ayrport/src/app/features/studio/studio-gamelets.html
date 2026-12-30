@@ -1,6 +1,9 @@
 <section class="card" data-testid="studio-gamelets">
-  <h2 class="section-title">Gamelets</h2>
-  <p class="mt-1 text-sm text-fg-2">Share short playable challenges from your game in Explore.</p>
+  <h2 class="section-title">Explore previews</h2>
+  <p class="mt-1 text-sm text-fg-2">
+    Share a scene, clip or challenge in Explore. Each preview runs from its own folder. Review it
+    again after changing the active version.
+  </p>
   <div class="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
     @if (list(); as data) {
       <div role="status" class="min-w-0 flex-1 basis-44">
@@ -10,7 +13,7 @@
         <p class="text-xs text-fg-2">Drafts count. Revisions share a slot.</p>
       </div>
     } @else if (busy()) {
-      <p role="status" class="text-sm text-fg-2">Loading gamelets…</p>
+      <p role="status" class="text-sm text-fg-2">Loading previews…</p>
     }
     <div class="flex flex-wrap gap-2">
       <button type="button" class="btn btn-ghost min-h-11" [disabled]="busy()" (click)="load()">
@@ -25,7 +28,7 @@
           "
           (click)="edit('new')"
         >
-          New gamelet
+          New preview
         </button>
       }
     </div>
@@ -36,15 +39,15 @@
   @if (list(); as data) {
     @if (!canEdit()) {
       <p class="mt-4 text-sm text-fg-2">
-        Publishing access is required to change or preview gamelets.
+        Publishing access is required to change or test previews.
       </p>
     } @else if (!hasBuild()) {
       <p class="mt-4 text-sm text-fg-2">
-        Upload a version of the full game first. Then you can preview its gamelets.
+        Activate a version of the title first. Then test its previews here.
       </p>
     } @else if (!isPublic()) {
       <p class="mt-4 text-sm text-fg-2">
-        You can preview privately. Publish the full game with Public access to enable gamelets in
+        You can preview privately. Publish the full title with Public access to enable previews in
         Explore.
       </p>
     }
@@ -54,7 +57,7 @@
         @if (declarations().length) {
           <details>
             <summary class="w-fit cursor-pointer py-2 text-fg-2">
-              {{ declarations().length }} gamelets in it · {{ unused().length }} unused
+              {{ declarations().length }} previews in it · {{ unused().length }} unused
             </summary>
             <ul class="space-y-2">
               @for (row of declarations(); track row.slug) {
@@ -66,19 +69,19 @@
           </details>
           @if (!unused().length) {
             <p class="text-fg-2">
-              Choose an existing gamelet and select New revision to update it.
+              Choose an existing preview and select New revision to update it.
             </p>
           }
         } @else {
           <p class="mt-2 text-fg-2">
-            Declare your gamelets in <code>ayrport-game.json</code>, upload that version and publish
+            Declare your previews in <code>ayrport-game.json</code>, upload that version and publish
             it, then refresh this list.
           </p>
         }
       </div>
     } @else if (hasBuild()) {
       <p class="mt-3 text-sm text-fg-2">
-        Upload a version with gamelets in <code>ayrport-game.json</code> and publish it, then
+        Upload a version with previews in <code>ayrport-game.json</code> and publish it, then
         refresh this list.
       </p>
     }
@@ -87,7 +90,7 @@
       @let version = current.revision;
       <div class="mt-4 grid min-w-0 gap-4 md:grid-cols-2">
         <div class="min-w-0">
-          <label class="label" for="gamelet-selection">Gamelet</label>
+          <label class="label" for="gamelet-selection">Preview</label>
           <select
             id="gamelet-selection"
             class="select min-h-11"
@@ -150,11 +153,11 @@
         }
         @if (!available()) {
           <p class="mt-2 text-sm text-fg-2 wrap-anywhere">
-            This revision no longer matches the current version of the game.
+            This revision no longer matches the current version of the title.
             @if (canRevise()) {
-              Select New revision to use the game project in this slot.
+              Select New revision to use the current version in this slot.
             } @else {
-              Add <code>{{ item.slug }}</code> to the gamelets of your game and publish that
+              Add <code>{{ item.slug }}</code> to the previews of your title and publish that
               version.
             }
           </p>
@@ -223,7 +226,7 @@
               (click)="ask('disable', current)"
               [disabled]="busy()"
             >
-              Disable gamelet
+              Disable preview
             </button>
           }
           <button
@@ -232,7 +235,7 @@
             (click)="ask('delete', current)"
             [disabled]="busy()"
           >
-            Delete gamelet
+            Delete preview
           </button>
         </div>
       }

@@ -109,8 +109,8 @@ public static class GameDeliveryEndpoints
         Guid? Id(string key) => query.TryGetValue(key, out var value)
             ? Guid.TryParse(value, out var id) ? id : Guid.Empty : null;
         var release = Id("release");
-        var excerpt = story ? Id("excerpt") : null;
-        var revision = story ? Id("revision") : null;
+        var excerpt = Id(story ? "excerpt" : "slot");
+        var revision = Id("revision");
         if (release == Guid.Empty || excerpt == Guid.Empty || revision == Guid.Empty)
             return ApiProblems.NotFound();
         DeliveryHealth.Track(http, preview ? DeliveryAction.Preview : !story ? DeliveryAction.Game :
