@@ -282,7 +282,12 @@ can read files. The API checks membership again before storing a version.
   Only authenticated workspace editors can link library originals. Other titles and players
   never obtain access to the private originals.
 - `GET /games/{gameId}/media-jobs` returns the current offer and the requesting person's
-  recent jobs. A request requires explicit approval of the current notice. Send `requestId`
+  recent jobs, 50 per page. Use `page=1` (default) and increment while `hasMore` is true.
+  Optionally set `scope=voice`, `scope=audio` or `scope=image` (including edits). Scoped lists
+  put pending jobs, ready results and retained accepted results ahead of history. Voice lists
+  include jobs for other paragraphs so creators can cancel or reject them after edits. Only
+  use a take when `transcriptSha256` matches the current paragraph's exact UTF-8 bytes.
+  A request requires explicit approval of the current notice. Send `requestId`
   (a fresh UUID), `approved: true`, `notice` and `prompt` by POST. Include both `image` and
   `mask` for an edit. The `audio` and `voice` offers are optional. Send the corresponding
   `operation`, `rights: true` and a prompt or single paragraph. For voice, include `voice`,

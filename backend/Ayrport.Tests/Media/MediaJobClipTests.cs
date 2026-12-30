@@ -90,6 +90,50 @@ public sealed partial class MediaJobTests
         new(order.Id, order.Model, true, 25, Audio: Clip(), Licensed: true, Voice: order.Voice);
 
     [PostgresFact]
+    public async Task Editor_pages_scope_jobs_before_the_limit_and_keep_live_work_ahead_of_history()
+    {
+        await using var api = await StartAsync();
+        await using var test = await Scenario.OpenAsync(api, clips: true);
+        test.Answer = order => Task.FromResult(Licensed(order));
+        var accepted = await test.QueueAsync(test.Narrate());
+        await test.RunAsync();
+        (await test.Client.PostAsync($"{test.Url}/{accepted}/accept", null)).EnsureSuccessStatusCode();
+        var ready = await test.QueueAsync(test.Narrate());
+        await test.RunAsync();
+        var reserved = await test.QueueAsync(test.Narrate());
+        var now = DateTimeOffset.UtcNow;
+        MediaJob History(string operation, string actor = Owner) => new()
+        {
+            Id = Guid.NewGuid(), GameId = test.Game, WorkspaceId = api.WorkspaceId, Subject = actor,
+            Operation = operation, State = "failed", CreatedAt = now, ExpiresAt = now.AddHours(1),
+            Model = "test", Notice = "old"
+        };
+        await api.DbAsync(async db =>
+        {
+            for (var i = 0; i < 50; i++) db.Add(History("voice"));
+            db.AddRange(History("voice", Stranger), History("edit"), History("image"), History("audio"));
+            await db.SaveChangesAsync();
+        });
+
+        async Task<JobPage> Page(string scope, int page = 1) =>
+            (await test.Client.GetFromJsonAsync<JobPage>($"{test.Url}?scope={scope}&page={page}"))!;
+        var first = await Page("voice");
+        Assert.True(first.HasMore);
+        Assert.Equal(50, first.Jobs.Length);
+        Assert.Equal(new[] { reserved, ready, accepted }, first.Jobs.Take(3).Select(j => j.Id));
+        var second = await Page("voice", 2);
+        Assert.False(second.HasMore);
+        var voices = first.Jobs.Concat(second.Jobs).ToArray();
+        Assert.Equal(53, voices.Length);
+        Assert.Equal(53, voices.DistinctBy(j => j.Id).Count());
+        Assert.All(voices, j => Assert.Equal("voice", j.Operation));
+        Assert.Equal("audio", Assert.Single((await Page("audio")).Jobs).Operation);
+        Assert.Equal(new[] { "edit", "image" }, (await Page("image")).Jobs.Select(j => j.Operation).Order());
+        Assert.Equal(HttpStatusCode.BadRequest, (await test.Client.GetAsync(test.Url + "?scope=invalid")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await test.Client.GetAsync(test.Url + "?page=0")).StatusCode);
+    }
+
+    [PostgresFact]
     public async Task Narration_requires_approved_voice_language_pace_and_rights_then_retains_the_private_receipt()
     {
         await using var api = await StartAsync();
