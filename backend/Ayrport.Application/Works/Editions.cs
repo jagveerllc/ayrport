@@ -21,7 +21,8 @@ public sealed record StoredEdition(Guid ReleaseId, string Json);
 
 /// <summary>An edition's document with the title's details, for its editors to take along: no credentials, URLs or storage paths.</summary>
 public sealed record EditionExport(string Kind, string Slug, string Title, string Description, Guid ReleaseId,
-    DateTimeOffset CreatedAt, WorkMetadata Work, IReadOnlyList<string> Tags, string ContentNotes, NativeEdition Edition);
+    DateTimeOffset CreatedAt, WorkMetadata Work, IReadOnlyList<string> Tags, string ContentNotes, NativeEdition Edition,
+    string? RemixCredit = null);
 
 /// <summary>The editions of poems, graphics and tracks, and the media an edition refers to.</summary>
 public interface IEditionStore
@@ -58,7 +59,7 @@ public interface IEditionStore
 
 public enum EditionOutcome
 {
-    Ok, NotFound, PublisherOffline, Hidden, PublishedGameEditForbidden, Conflict, Invalid, TooLarge, StorageFull
+    Ok, NotFound, PublisherOffline, Hidden, PublishedGameEditForbidden, Conflict, DraftConflict, Invalid, TooLarge, StorageFull
 }
 
 public sealed record EditionResult(EditionOutcome Outcome, Guid ReleaseId = default, string? Message = null)
@@ -73,7 +74,11 @@ public sealed record EditionResult(EditionOutcome Outcome, Guid ReleaseId = defa
 /// goes live, as a build does, and otherwise it waits until an editor activates it.
 /// </summary>
 public sealed record CreateEditionCommand(string? Subject, string WorkspaceId, Guid GameId, EditionInput Input,
-    bool DraftOnly = false, DraftedEdition? Drafted = null) : IRequest<EditionResult>;
+    bool DraftOnly = false, DraftedEdition? Drafted = null) : IRequest<EditionResult>
+{
+    public Guid? ExpectedDraft { get; init; }
+    public long? ExpectedReleases { get; init; }
+}
 
 /// <summary>An edition from an assistant. Its ID is known before its files are checked.</summary>
 public sealed record DraftedEdition(Guid ReleaseId, string? Version = null);
@@ -86,13 +91,13 @@ public sealed class CreateEditionCommandValidator : AbstractValidator<CreateEdit
 
 public sealed class CreateEditionCommandHandler(IStudioGameStore games, IEditionStore editions, IGameReleaseStore releases,
     IWorkspaceMemberships memberships, IWorkspaceEntitlements entitlements, InstanceConfiguration instance,
-    CatalogOptions catalog, IUnitOfWork unitOfWork, TimeProvider clock)
+    CatalogOptions catalog, IUnitOfWork unitOfWork, TimeProvider clock, IDraftStore drafts)
     : IRequestHandler<CreateEditionCommand, EditionResult>
 {
     public async Task<EditionResult> Handle(CreateEditionCommand request, CancellationToken cancellationToken)
     {
         var (subject, workspaceId, gameId, input, draftOnly, drafted) = request;
-        // Everything that Accounts answers comes before the lock, which other uploads of the workspace wait for.
+        // Reject unauthorized callers before taking the workspace lock.
         var membership = subject is null ? null : await memberships.GetAsync(workspaceId, subject, cancellationToken);
         var limits = await entitlements.GetAsync(workspaceId, cancellationToken);
         switch (GameAccess.CanPublish(workspaceId, subject, membership, limits, clock.GetUtcNow()))
@@ -104,6 +109,16 @@ public sealed class CreateEditionCommandHandler(IStudioGameStore games, IEdition
 
         await using var transaction = await unitOfWork.BeginAsync(IsolationLevel.ReadCommitted, cancellationToken);
         await editions.LockQuotaAsync(workspaceId, cancellationToken);
+        if (request.ExpectedReleases is { } revision)
+        {
+            if (!await drafts.LockAsync(workspaceId, gameId, cancellationToken)) return EditionOutcome.NotFound;
+            if (!(await drafts.StateAsync(gameId, cancellationToken)).Matches(request.ExpectedDraft, revision))
+                return EditionOutcome.DraftConflict;
+            membership = subject is null ? null : await memberships.GetAsync(workspaceId, subject, cancellationToken);
+            limits = await entitlements.GetAsync(workspaceId, cancellationToken);
+            if (GameAccess.CanPublish(workspaceId, subject, membership, limits, clock.GetUtcNow()) != AccessDecision.Allowed)
+                return EditionOutcome.NotFound;
+        }
         var game = await games.FindAsync(gameId, edit: true, cancellationToken);
         if (game is null || game.WorkspaceId != workspaceId || !PublicationKinds.IsNative(game.Kind) ||
             !catalog.Enabled(game.Kind) ||

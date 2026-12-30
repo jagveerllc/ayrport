@@ -1,4 +1,7 @@
 using System.Globalization;
+using System.Security.Cryptography;
+using System.Text.Json;
+using Ayrport.Application.Works;
 using System.Text;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
@@ -39,11 +42,26 @@ public sealed record TitlePage(IReadOnlyList<GameDraft> Items, string? NextCurso
 
 public enum DraftCreationDecision
 {
-    Created, SignInRequired, NotFound, Forbidden, PublisherOffline, QuotaExceeded, SlugConflict, CreateConflict
+    Created, SignInRequired, NotFound, Forbidden, PublisherOffline, QuotaExceeded, SlugConflict, CreateConflict, StorageFull
 }
 
 public sealed record DraftCreationResult(DraftCreationDecision Decision, GameDraft? Game = null);
 
+/// <summary>Only the dedicated grant acceptance endpoint constructs a claim. No source bytes come from the recipient.</summary>
+public sealed record RemixClaim(Guid GrantId, Guid RequestId, string Recipient, string TermsVersion, string Digest);
+
+public sealed record CreationReceipt(string Key, string Request, string? Content, RemixClaim? Remix = null)
+{
+    public static CreationReceipt? For(CreateGameCommand request)
+    {
+        if (request.RequestId is not { } id) return null;
+        static string Digest(object value) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value)));
+        var scope = Digest(new { request.WorkspaceId, request.Subject, id });
+        return new(scope, Digest(request), request.InitialDraft?.GetRawText(), request.Remix);
+    }
+}
+
+public sealed record CreationAccess(DraftCreationDecision Decision, int? Titles = null, int? StorageMb = null);
 public interface IGameDraftStore
 {
     /// <summary>
@@ -51,7 +69,8 @@ public interface IGameDraftStore
     /// the workspace's quota lock. A slug another game has is <see cref="DraftCreationDecision.SlugConflict"/>; a
     /// serialization failure (a concurrent creation) is <see cref="DraftCreationDecision.CreateConflict"/>.
     /// </summary>
-    Task<DraftCreationDecision> CreateWithinLimitAsync(GameDraft draft, int? limit,
+    Task<DraftCreationResult> CreateWithinLimitAsync(GameDraft draft, int? limit, CreationReceipt? receipt,
+        Func<Task<CreationAccess>> recheck,
         CancellationToken cancellationToken = default);
 
     /// <summary>The workspace's titles, most recently changed first.</summary>
@@ -73,7 +92,9 @@ public interface IGameDraftStore
 /// <param name="Slug">A name of its own for scripts to find it by. Without one it has a free one like its title.</param>
 public sealed record CreateGameCommand(string? Subject, string WorkspaceId, string? Slug, string Title,
     string Description, string Kind = PublicationKinds.Game, WorkMetadata? Work = null,
-    IReadOnlyList<string>? Labels = null, IReadOnlyList<string>? Tags = null, string? ContentNotes = null)
+    IReadOnlyList<string>? Labels = null, IReadOnlyList<string>? Tags = null, string? ContentNotes = null,
+    Guid? RequestId = null, JsonElement? InitialDraft = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RemixClaim? Remix = null)
     : IRequest<DraftCreationResult>;
 
 public sealed partial class CreateGameCommandValidator : AbstractValidator<CreateGameCommand>
@@ -83,6 +104,15 @@ public sealed partial class CreateGameCommandValidator : AbstractValidator<Creat
         ClassLevelCascadeMode = CascadeMode.Stop;
         RuleFor(x => x).Must(x => PublicationKinds.IsKind(x.Kind) && (x.Work is null || PublicationKinds.Valid(x.Kind, x.Work)))
             .WithMessage("Choose what kind of title it is. " + WorkMetadata.Invalid);
+        RuleFor(x => x).Must(x => x.InitialDraft is null ||
+            x.RequestId is not null && x.InitialDraft is { ValueKind: JsonValueKind.Object } initial &&
+            Encoding.UTF8.GetByteCount(initial.GetRawText()) <= WorkDrafts.MaxBytes &&
+            StarterContent.Valid(x.Kind, initial))
+            .WithMessage("Start with a buildable game project, a text-only story or a poem and a unique request ID.");
+        RuleFor(x => x).Must(x => x.Remix is not { } remix ||
+            x.InitialDraft is null && x.Subject == remix.Recipient && x.RequestId == remix.RequestId &&
+            remix.RequestId != Guid.Empty && remix.GrantId != Guid.Empty)
+            .WithMessage("Review this release and accept its terms before making a copy.");
         RuleFor(x => x.WorkspaceId).Must(id => !string.IsNullOrWhiteSpace(id) && id.Length <= 64)
             .WithMessage(Invalid);
         RuleFor(x => x.Slug).Must(slug => slug is null || slug.Length <= 120 && SlugPattern().IsMatch(slug))
@@ -104,7 +134,8 @@ public sealed partial class CreateGameCommandValidator : AbstractValidator<Creat
 
 public sealed class CreateGameCommandHandler(
     IGameDraftStore drafts, IWorkspaceEntitlements entitlements, IWorkspaceMemberships memberships,
-    IMakers makers, IWorkspaceDirectory directory, TimeProvider clock, CatalogOptions catalog, StoryOptions? stories = null)
+    IMakers makers, IWorkspaceDirectory directory, TimeProvider clock, CatalogOptions catalog, StoryOptions? stories = null,
+    ProjectOptions? projects = null)
     : IRequestHandler<CreateGameCommand, DraftCreationResult>
 {
     public async Task<DraftCreationResult> Handle(CreateGameCommand request, CancellationToken cancellationToken)
@@ -113,6 +144,8 @@ public sealed class CreateGameCommandHandler(
             return new(DraftCreationDecision.SignInRequired);
 
         if (request.Kind == PublicationKinds.Story && stories?.Uploads != true)
+            return new(DraftCreationDecision.NotFound);
+        if (request.Kind == PublicationKinds.Game && request.InitialDraft is not null && projects?.Enabled != true)
             return new(DraftCreationDecision.NotFound);
 
         var membership = await memberships.GetAsync(request.WorkspaceId, subject, cancellationToken);
@@ -130,14 +163,27 @@ public sealed class CreateGameCommandHandler(
             await makers.BylineAsync(request.WorkspaceId, subject, cancellationToken) ??
             (await directory.FindAsync(subject, request.WorkspaceId, cancellationToken))?.Name ?? ""));
         var labels = catalog.Labels.Accept(request.Kind, request.Labels ?? []);
+        async Task<CreationAccess> Recheck()
+        {
+            var member = await memberships.GetAsync(request.WorkspaceId, subject, cancellationToken);
+            var current = await entitlements.GetAsync(request.WorkspaceId, cancellationToken);
+            return GameAccess.CanPublish(request.WorkspaceId, subject, member, current, clock.GetUtcNow()) switch
+            {
+                AccessDecision.Allowed => new(DraftCreationDecision.Created, current?.Limit("games"),
+                    current?.Limit("retained_bytes_mb")),
+                AccessDecision.Forbidden => new(DraftCreationDecision.Forbidden),
+                AccessDecision.NotFound => new(DraftCreationDecision.NotFound),
+                _ => new(DraftCreationDecision.PublisherOffline)
+            };
+        }
+        var receipt = CreationReceipt.For(request);
         foreach (var slug in request.Slug is { } given ? [given] : TitleSlug.Choices(request.Title, request.Kind))
         {
             var draft = new GameDraft(Guid.NewGuid(), request.WorkspaceId, slug, request.Title.Trim(),
                 request.Description.Trim(), GameAudience.Private, clock.GetUtcNow(), Kind: request.Kind, Work: work,
                 Labels: labels, Tags: GameTags.Normalize(request.Tags ?? []), ContentNotes: request.ContentNotes?.Trim() ?? "");
-            var decision = await drafts.CreateWithinLimitAsync(draft, entitlement?.Limit("games"), cancellationToken);
-            if (decision != DraftCreationDecision.SlugConflict)
-                return decision == DraftCreationDecision.Created ? new(decision, draft) : new(decision);
+            var result = await drafts.CreateWithinLimitAsync(draft, entitlement?.Limit("games"), receipt, Recheck, cancellationToken);
+            if (result.Decision != DraftCreationDecision.SlugConflict) return result;
         }
         return new(DraftCreationDecision.SlugConflict);
     }

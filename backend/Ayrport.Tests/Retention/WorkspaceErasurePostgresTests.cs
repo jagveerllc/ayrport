@@ -292,6 +292,18 @@ public sealed class WorkspaceErasurePostgresTests
         ["WorkDrafts"] = "0",
         // The cleanup deletes the file, and then this row.
         ["WorkDraftFiles"] = "expired=True",
+        // A tombstoned title retains its monotonic version counter until the row is removed.
+        ["ReleaseRevisions"] = "1",
+        ["ProjectSources"] = "0",
+        ["ProjectSourceFiles"] = "0",
+        ["RemixGrants"] = "0",
+        ["RemixCopies"] = "0",
+        ["MediaJobs"] = "0",
+        ["MediaCharges"] = "0",
+        ["AudioAssetOrigins"] = "0",
+        ["MediaAssetOrigins"] = "0",
+        ["WorkspaceAssets"] = "0",
+        ["WorkspaceBlobs"] = "1",
         ["GameUploads"] = "Failed:game-retired, Failed:game-retired, Failed:invalid-zip, Ready:",
         ["GamePlayGrants"] = "0",
         ["GameShareInvitations"] = "",
@@ -353,6 +365,20 @@ public sealed class WorkspaceErasurePostgresTests
         ["Bookmarks"] = (db, _, game) => Count(db.Set<BookmarkRecord>().Where(b => b.GameId == game)),
         ["Exhibitions"] = (db, _, game) => Count(db.Set<ExhibitionRecord>().Where(e => e.CoverId == game)),
         ["PendingWorks"] = (db, _, game) => Count(db.PendingWorks.Where(w => w.GameId == game)),
+        ["ReleaseRevisions"] = (db, _, game) => Count(db.ReleaseRevisions.Where(s => s.GameId == game)),
+        ["ProjectSources"] = (db, _, game) => Count(db.ProjectSources.Where(s => s.GameId == game)),
+        ["ProjectSourceFiles"] = (db, _, game) => Count(db.ProjectSourceFiles.Where(link =>
+            db.WorkDraftFiles.Any(f => f.Id == link.FileId && f.GameId == game))),
+        ["RemixGrants"] = (db, workspace, _) => Count(db.RemixGrants.Where(g => g.WorkspaceId == workspace)),
+        ["RemixCopies"] = (db, workspace, _) => Count(db.RemixCopies.Where(c => c.WorkspaceId == workspace)),
+        ["MediaJobs"] = (db, workspace, _) => Count(db.Set<MediaJob>().Where(j => j.WorkspaceId == workspace)),
+        ["MediaCharges"] = (db, workspace, _) => Count(db.Set<MediaCharge>().Where(c => c.Workspace == MediaCharge.Hash(workspace))),
+        ["AudioAssetOrigins"] = (db, _, game) => Count(db.Set<AudioAssetOrigin>().Where(o =>
+            db.AudioAssets.Any(a => a.GameId == game && a.Id == o.AudioId))),
+        ["MediaAssetOrigins"] = (db, _, game) => Count(db.Set<MediaAssetOrigin>().Where(o =>
+            db.GameMedia.Any(m => m.GameId == game && m.Id == o.MediaId))),
+        ["WorkspaceAssets"] = (db, workspace, _) => Count(db.WorkspaceAssets.Where(a => a.WorkspaceId == workspace)),
+        ["WorkspaceBlobs"] = (db, workspace, _) => Count(db.WorkspaceBlobs.Where(b => b.WorkspaceId == workspace)),
         ["WorkDrafts"] = (db, _, game) => Count(db.WorkDrafts.Where(d => d.GameId == game)),
         ["WorkDraftFiles"] = async (db, _, game) => Join((await db.WorkDraftFiles.AsNoTracking().Where(f => f.GameId == game)
             .ToListAsync()).Select(f => $"expired={f.ExpiresAt != null}")),
@@ -566,16 +592,61 @@ public sealed class WorkspaceErasurePostgresTests
         db.JamEntries.Add(new JamEntryRecord { JamId = jam.Id, GameId = game, WorkspaceId = workspaceId, EnteredAt = Start });
         db.JamVotes.Add(new JamVoteRecord { JamId = jam.Id, GameId = game, Subject = Player, VotedAt = Start });
         db.WorkDrafts.Add(new WorkDraftRecord { GameId = game, Content = $$"""{"text":"{{words}}"}""", UpdatedAt = Start });
+        db.RemixGrants.Add(new RemixGrant
+        {
+            Id = Guid.NewGuid(), SourceGameId = game, ReleaseId = active, WorkspaceId = workspaceId,
+            Grantor = Owner, Kind = "game", Credit = words, Terms = words, TermsVersion = "v1",
+            Components = ["levels"], Digest = Hash(), CreatedAt = Start, WithdrawnAt = Start
+        });
+        db.RemixCopies.Add(new RemixCopy
+        {
+            GameId = game, WorkspaceId = workspaceId, GrantId = Guid.NewGuid(), RequestId = Guid.NewGuid(),
+            Recipient = Owner, Grantor = Friend, SourceGameId = Guid.NewGuid(), ReleaseId = Guid.NewGuid(),
+            Credit = words, Terms = words, TermsVersion = "v1", Components = ["levels"], Digest = Hash(), CreatedAt = Start
+        });
+        var assetVersion = Guid.NewGuid();
+        db.Set<MediaAssetOrigin>().Add(new MediaAssetOrigin { VersionId = assetVersion, MediaId = media });
+        db.WorkspaceAssets.Add(new WorkspaceAsset
+        {
+            Id = assetVersion, AssetId = Guid.NewGuid(), Version = 1, WorkspaceId = workspaceId,
+            Name = words, Rights = words, Tags = [words], Kind = "graphics", ContentType = "application/json",
+            CreatedAt = Start, Blob = new WorkspaceBlob
+            {
+                Id = Guid.NewGuid(), WorkspaceId = workspaceId, Sha256 = new string('b', 64), Bytes = 2, Stored = true
+            }
+        });
+        var source = Guid.NewGuid();
+        var attachment = Guid.NewGuid();
+        db.ProjectSources.Add(new ProjectSourceRecord
+        {
+            Id = source, GameId = game, Revision = Guid.NewGuid(), Compiler = "ember-v1/free",
+            Content = "{}", Bytes = 2, InputSha256 = new string('a', 64)
+        });
+        db.ProjectSourceFiles.Add(new ProjectSourceFileRecord { SourceId = source, FileId = attachment });
+        db.Set<MediaJob>().Add(new MediaJob
+        {
+            Id = Guid.NewGuid(), GameId = game, WorkspaceId = workspaceId, Subject = Owner,
+            Operation = "image", Model = "test", Notice = "test", Prompt = words, CreatedAt = Start, ExpiresAt = Start.AddDays(1)
+        });
+        db.Set<MediaCharge>().Add(new MediaCharge
+        {
+            Id = Guid.NewGuid(), Workspace = MediaCharge.Hash(workspaceId), Request = MediaCharge.Hash(words), CreatedAt = Start
+        });
         db.WorkDraftFiles.Add(new WorkDraftFileRecord
         {
-            Id = Guid.NewGuid(), GameId = game, Sha256 = new string('d', 64), Bytes = 1, Stored = true
+            Id = attachment, GameId = game, Sha256 = new string('d', 64), Bytes = 1, Stored = true
         });
         foreach (var status in new[] { "Uploading", "Pending", "Processing", "Ready" })
+        {
+            var track = Guid.NewGuid();
             db.AudioAssets.Add(new AudioAsset
             {
-                Id = Guid.NewGuid(), GameId = game, Status = status, CreatedAt = Start,
+                Id = track, GameId = game, Status = status, CreatedAt = Start,
                 Format = "wav", CompletedAt = status == "Ready" ? Start : null
             });
+            if (status == "Ready")
+                db.Set<AudioAssetOrigin>().Add(new AudioAssetOrigin { VersionId = assetVersion, AudioId = track });
+        }
         db.Set<BookmarkRecord>().Add(new BookmarkRecord
         {
             Owner = Player, GameId = game, SavedAt = Start

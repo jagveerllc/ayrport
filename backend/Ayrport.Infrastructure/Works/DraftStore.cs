@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Ayrport.Application.Works;
 using Ayrport.Infrastructure.Database;
@@ -10,16 +11,37 @@ public sealed class DraftStore(AyrportDbContext db) : IDraftStore
     /// <summary>A file that is about to be removed isn't taken again, whatever the clocks of two servers say.</summary>
     private static readonly TimeSpan ClockDifference = TimeSpan.FromMinutes(1);
 
-    public async Task<WorkDraft?> FindAsync(Guid gameId, CancellationToken ct = default) =>
-        await db.WorkDrafts.AsNoTracking().SingleOrDefaultAsync(d => d.GameId == gameId, ct) is { } draft
-            ? new WorkDraft(JsonSerializer.Deserialize<JsonElement>(draft.Content), draft.ReleaseId, draft.Revision, draft.UpdatedAt)
+    private sealed record DraftRow(string? Content, Guid? ReleaseId, Guid? Revision, DateTimeOffset? UpdatedAt,
+        long? ReleaseRevision, long Counter, string[] Files);
+
+    public async Task<DraftSnapshot?> FindAsync(Guid gameId, CancellationToken ct = default)
+    {
+        // Keep content, references and counter in a single snapshot. An array avoids sending up to 2 MiB of
+        // draft text once per file. Only the current draft's references have a null expiry.
+        var row = await db.Database.SqlQuery<DraftRow>($"""
+            SELECT d."Content", d."ReleaseId", d."Revision", d."UpdatedAt", d."ReleaseRevision",
+                   COALESCE(r."Revision", 0) AS "Counter",
+                   ARRAY(SELECT DISTINCT f."Sha256"::text FROM "WorkDraftFiles" f
+                         WHERE f."GameId" = d."GameId" AND f."Stored" AND f."ExpiresAt" IS NULL
+                         ORDER BY 1) AS "Files"
+            FROM "Games" g
+            LEFT JOIN "WorkDrafts" d ON d."GameId" = g."Id"
+            LEFT JOIN "ReleaseRevisions" r ON r."GameId" = g."Id"
+            WHERE g."Id" = {gameId} AND g."RetiredAt" IS NULL
+            """).SingleOrDefaultAsync(ct);
+        if (row is null) return null;
+        var value = row is { Content: { } content, Revision: { } revision, UpdatedAt: { } updated }
+            ? new WorkDraft(JsonSerializer.Deserialize<JsonElement>(content), row.ReleaseId, revision, updated,
+                row.ReleaseRevision?.ToString(CultureInfo.InvariantCulture), row.Files)
             : null;
+        return new DraftSnapshot(value, row.Counter);
+    }
 
     public async Task<bool> LockAsync(string workspaceId, Guid gameId, CancellationToken ct = default)
     {
         await WorkspaceQuotaLock.AcquireAsync(db, workspaceId, ct);
         return (await db.Database.SqlQuery<Guid>($"""
-            SELECT "Id" AS "Value" FROM "Games" WHERE "Id" = {gameId} AND "RetiredAt" IS NULL FOR SHARE
+            SELECT "Id" AS "Value" FROM "Games" WHERE "Id" = {gameId} AND "WorkspaceId" = {workspaceId} AND "RetiredAt" IS NULL FOR SHARE
             """).ToListAsync(ct)).Count == 1;
     }
 
@@ -29,16 +51,23 @@ public sealed class DraftStore(AyrportDbContext db) : IDraftStore
     public Task<bool> StartedFromAsync(Guid gameId, Guid releaseId, CancellationToken ct = default) =>
         db.WorkDrafts.AnyAsync(d => d.GameId == gameId && d.ReleaseId == releaseId, ct);
 
-    public async Task<(Guid Revision, int Bytes)?> StateAsync(Guid gameId, CancellationToken ct = default) =>
-        await db.WorkDrafts.AsNoTracking().Where(d => d.GameId == gameId).Select(d => new { d.Revision, d.Bytes })
-            .SingleOrDefaultAsync(ct) is { } draft ? (draft.Revision, draft.Bytes) : null;
+    // Read after the lock statement so READ COMMITTED sees a release that held the title while we waited.
+    public Task<DraftState> StateAsync(Guid gameId, CancellationToken ct = default) =>
+        (from game in db.Games
+         where game.Id == gameId
+         from draft in db.WorkDrafts.Where(d => d.GameId == game.Id).DefaultIfEmpty()
+         from counter in db.ReleaseRevisions.Where(r => r.GameId == game.Id).DefaultIfEmpty()
+         select new DraftState((Guid?)draft.Revision, (int?)draft.Bytes ?? 0, (long?)counter.Revision ?? 0))
+            .SingleAsync(ct);
 
     public Task SaveAsync(NewDraft draft, CancellationToken ct = default) =>
         db.Database.ExecuteSqlAsync($"""
-            INSERT INTO "WorkDrafts" ("GameId", "Content", "Bytes", "ReleaseId", "Revision", "UpdatedAt")
-            VALUES ({draft.GameId}, {draft.Content}, {draft.Bytes}, {draft.ReleaseId}, {draft.Revision}, {draft.UpdatedAt})
+            INSERT INTO "WorkDrafts" ("GameId", "Content", "Bytes", "ReleaseId", "Revision", "UpdatedAt", "ReleaseRevision")
+            VALUES ({draft.GameId}, {draft.Content}, {draft.Bytes}, {draft.ReleaseId}, {draft.Revision}, {draft.UpdatedAt},
+                {draft.ReleaseRevision})
             ON CONFLICT ("GameId") DO UPDATE SET "Content" = EXCLUDED."Content", "Bytes" = EXCLUDED."Bytes",
-                "ReleaseId" = EXCLUDED."ReleaseId", "Revision" = EXCLUDED."Revision", "UpdatedAt" = EXCLUDED."UpdatedAt"
+                "ReleaseId" = EXCLUDED."ReleaseId", "Revision" = EXCLUDED."Revision", "UpdatedAt" = EXCLUDED."UpdatedAt",
+                "ReleaseRevision" = EXCLUDED."ReleaseRevision"
             """, ct);
 
     public async Task<bool> KeepFilesAsync(Guid gameId, IReadOnlyCollection<string> files, DateTimeOffset now,
@@ -88,6 +117,7 @@ public sealed class DraftStore(AyrportDbContext db) : IDraftStore
     private IQueryable<WorkDraftFileRecord> Held(Guid gameId, DateTimeOffset now)
     {
         var soon = now + ClockDifference;
-        return db.WorkDraftFiles.Where(f => f.GameId == gameId && f.Stored && (f.ExpiresAt == null || f.ExpiresAt > soon));
+        return db.WorkDraftFiles.Where(f => f.GameId == gameId && f.Stored && (f.ExpiresAt == null || f.ExpiresAt > soon ||
+            db.ProjectSourceFiles.Any(pin => pin.FileId == f.Id)));
     }
 }

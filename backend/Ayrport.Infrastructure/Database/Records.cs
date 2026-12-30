@@ -10,6 +10,13 @@ public sealed class GameRecord : IEditableGame
     public string Kind { get; init; } = PublicationKinds.Game;
     public WorkMetadata? Work { get; set; }
     public WorkMetadata? LiveWork { get; set; }
+
+    // StudioGameStore reads these from the grant records. Never write them back with listing changes.
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    public string? RemixCredit { get; internal set; }
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    public bool HasRemixGrant { get; internal set; }
+
     public string Suitability { get; set; } = ContentRating.General;
     public string ContentNotes { get; set; } = "";
     public string LiveSuitability { get; set; } = ContentRating.General;

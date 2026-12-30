@@ -1,0 +1,11 @@
+[
+  { "at": "challenge.slug", "value": "bad--slug" },
+  { "at": "challenge.level", "value": "gone" },
+  { "at": "levels.0.entities.0.y", "value": 9 },
+  { "at": "levels.0.entities.0.x", "value": 14 },
+  { "at": "levels.0.rules", "value": [] },
+  { "at": "levels.0.entities.5.to", "value": { "x": 10, "y": 7 } },
+  { "at": "levels.0.rules.0.door", "value": "unknown" },
+  { "at": "simulation", "value": 999 },
+  { "at": "levels.0.rules.0.seconds", "value": 61 }
+]

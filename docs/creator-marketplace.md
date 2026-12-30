@@ -19,6 +19,10 @@ To be paid you become a seller first, once for all your titles. Beside the price
 seller**, **Wait for the review** and **Set up your payouts**. Each opens your seller's page in Accounts, which lists the same steps. Nobody can buy
 a title or leave a tip before all three are done, even an approved one.
 
+Titles created under [community remix terms](native-studio.md#make-your-own) stay free and
+cannot receive tips, seller offers or external support links. The restriction follows the
+title across versions, including after the original offer is withdrawn.
+
 For a tip, leave **Free** selected and type an amount. Tips are reviewed and start in the same way, and the title is free all the time.
 
 A title with a price is locked from the moment you save the price, whatever happens after that. What people opened or downloaded while it
@@ -54,6 +58,27 @@ last 7 or 30 days and altogether. The link there leads to each sale and your pay
 
 Free previews from public titles can appear in Explore. The daily challenge can include a free gamelet from a paid
 game. The same publishing rights, visibility, moderation, audience notices and delivery limits apply as on the title page.
+
+### Make a free excerpt in the story editor
+
+Save the title’s **Paid** setting first. In **Excerpts for Explore**, choose the first and last scenes of
+each sample. Use consecutive scenes that take up to 120 whole seconds together. An excerpt can end at a
+choice. Readers see the scene and stop there. Keep at least one scene outside all the excerpts.
+
+If excerpt publishing is off, look for **Free excerpts**. You can prepare samples and save a
+version. Sales review still requires a published excerpt. Ask your operator to enable excerpt
+publishing before offering the story for sale.
+
+Review the listed scenes, pictures and recordings, then choose **Approve free scenes and files**.
+Each sample includes the complete files shown, including any media also used later in the story. Use
+separate clips if only part of a recording should be public. Approvals last for this editing session.
+Review the sample again after reopening a story, changing a selected scene or replacing one of its files,
+even when the replacement has the same name.
+
+Saving a version makes a separate reader for each excerpt. The sample includes the selected paragraphs,
+captions and interactions. The full story keeps the choices, conditional passages and continuation route.
+Open the private preview to check the full story. Publish the title first, then publish an excerpt from
+its **Excerpts** tab to start the sales review. Saving a version alone publishes nothing.
 
 ### Package a gamelet or story excerpt
 

@@ -25,7 +25,7 @@ public sealed class RetentionStore(AyrportDbContext db) : IRetentionStore
             return null;
         var lostAt = await db.WorkspaceRetention.AsNoTracking().Where(w => w.WorkspaceId == game.WorkspaceId)
             .Select(w => w.PublishingLostAt).SingleOrDefaultAsync(ct);
-        var inactive = await db.GameReleases.AsNoTracking()
+        var inactive = await RetentionRepository.Unpinned(db).AsNoTracking()
             .Where(r => r.GameId == gameId && r.IsValidated && r.Id != game.ActiveReleaseId)
             .OrderByDescending(r => r.CreatedAt)
             .Select(r => new InactiveRelease(r.Id, r.InactiveSince))
@@ -37,7 +37,9 @@ public sealed class RetentionStore(AyrportDbContext db) : IRetentionStore
     public async Task<ReleasePackageFiles?> GetPackageAsync(Guid gameId, Guid releaseId,
         CancellationToken ct = default)
     {
+        // The community grant allows restoration in Studio, not exporting the game for redistribution.
         var slug = await db.Games.AsNoTracking().Where(g => g.Id == gameId && g.RetiredAt == null &&
+                !db.RemixCopies.Any(c => c.GameId == g.Id) &&
                 db.GameReleases.Any(r => r.Id == releaseId && r.GameId == g.Id && r.IsValidated))
             .Select(g => g.Slug).SingleOrDefaultAsync(ct);
         if (slug is null)
@@ -207,17 +209,29 @@ public sealed class RetentionRepository(AyrportDbContext db)
         return releases;
     }
 
-    /// <summary>
-    /// Invalidates releases inactive since <paramref name="cutoff"/> or earlier: still not active.
-    /// Returns how many. An activation has claimed its release's row (cleared its clock,
-    /// in its own transaction; <c>GameReleaseStore.ClaimReleaseAsync</c>): this statement waits and then re-checks
-    /// the clock on the row, since the subqueries' snapshot cannot see that commit.
-    /// </summary>
-    public Task<int> RemoveInactiveReleasesAsync(DateTimeOffset cutoff, CancellationToken ct) =>
-        db.GameReleases.Where(r => r.IsValidated && r.InactiveSince != null && r.InactiveSince <= cutoff &&
-                !db.Games.Any(g => g.ActiveReleaseId == r.Id))
+    // A story's draft still takes unchanged files from its base. This exception applies only to
+    // inactive-version expiry, never to moderation, lost publishing rights or erasure.
+    internal static IQueryable<GameReleaseRecord> Unpinned(AyrportDbContext db) =>
+        db.GameReleases.Where(r => !db.WorkDrafts.Any(d => d.GameId == r.GameId && d.ReleaseId == r.Id &&
+            db.Games.Any(g => g.Id == d.GameId && g.Kind == PublicationKinds.Story)));
+
+    /// <summary>Claim the release against activation and its title against draft saves. Busy rows wait for
+    /// another pass. The second statement sees any draft that committed just before we took the locks.</summary>
+    public async Task<int> RemoveInactiveReleasesAsync(DateTimeOffset cutoff, CancellationToken ct)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var due = await db.Database.SqlQuery<Guid>($"""
+            SELECT r."Id" AS "Value" FROM "GameReleases" r JOIN "Games" g ON g."Id" = r."GameId"
+            WHERE r."IsValidated" AND r."InactiveSince" <= {cutoff} AND g."ActiveReleaseId" IS DISTINCT FROM r."Id"
+            FOR NO KEY UPDATE OF r, g SKIP LOCKED
+            """).ToListAsync(ct);
+        if (due.Count == 0) return 0;
+        var removed = await Unpinned(db).Where(r => due.Contains(r.Id))
             .ExecuteUpdateAsync(set => set.SetProperty(r => r.IsValidated, false)
                 .SetProperty(r => r.NativeJson, (string?)null).SetProperty(r => r.NativeBytes, 0L), ct);
+        await transaction.CommitAsync(ct);
+        return removed;
+    }
 
     /// <summary>
     /// Package uploads still waiting or processing since <paramref name="cutoff"/> or earlier fail with

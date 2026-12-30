@@ -38,10 +38,13 @@ public interface IAdministrationReceipts
     void Record(Guid requestId, string fingerprint, string revision);
 }
 
+public sealed record RelatedTitle(Guid GameId, Guid SourceGameId, Guid ReleaseId, string Credit, bool Held);
+
 public interface ITitleSelections
 {
     Task<IReadOnlyList<SelectionCandidate>> ListAsync(Guid? after, string query, bool? featured, int take, CancellationToken ct);
     Task<IReadOnlyList<RetiredTitle>> RetiredAsync(string product, Guid? title, RetiredTitle? after, int take, CancellationToken ct);
+    Task<IReadOnlyList<RelatedTitle>> RelatedAsync(Guid title, Guid? after, int take, CancellationToken ct);
     Task<SelectionCandidate?> LockTitleAsync(Guid id, CancellationToken ct);
     Task<string> ApplyAsync(Guid id, bool featured, CancellationToken ct);
 }
@@ -94,7 +97,7 @@ public sealed class ListSelectionsQueryValidator : AbstractValidator<ListSelecti
         RuleFor(x => x.Query).MaximumLength(100).Must(q => q == null || !q.Any(char.IsControl));
         RuleFor(x => x.Cursor).Must((x, c) => c == null || (x.View == "retired"
             ? RetiredTitle.Parse(c) != null : c.Length == 32 && Guid.TryParseExact(c, "N", out _)));
-        RuleFor(x => x.View).Must(v => v is null or "featured" or "available" or "retired");
+        RuleFor(x => x.View).Must(v => v is null or "featured" or "available" or "retired" or "remixes");
     }
 }
 
@@ -110,6 +113,8 @@ public sealed class ListSelectionsQueryHandler(AdministrationAccess administrati
         if (request.View == "retired")
             return await RetiredAsync(query, RetiredTitle.Parse(request.Cursor), cancellationToken);
         Guid? after = request.Cursor is { } cursor ? Guid.ParseExact(cursor, "N") : null;
+        if (request.View == "remixes")
+            return await RelatedAsync(query, after, cancellationToken);
         bool? featured = request.View is { } view ? view == "featured" : null;
         var items = new List<SelectionItem>();
         // Bound the work even when many publishers are offline. Resume after the last examined row.
@@ -135,6 +140,23 @@ public sealed class ListSelectionsQueryHandler(AdministrationAccess administrati
             if (candidates.Count <= PageSize) return new(items, null);
         }
         return new(items, after?.ToString("N"));
+    }
+
+    // Search by a reported title or source ID. No workspace names, private titles, drafts
+    // or actor identifiers cross into the console. A relationship never applies a sanction.
+    private async Task<ListPage<SelectionItem>> RelatedAsync(string query, Guid? after, CancellationToken ct)
+    {
+        if (query.StartsWith("title-", StringComparison.Ordinal)) query = query[6..];
+        if (!Guid.TryParseExact(query, "N", out var title) && !Guid.TryParseExact(query, "D", out title))
+            return new([], null);
+        var rows = await store.RelatedAsync(title, after, PageSize + 1, ct);
+        var items = rows.Take(PageSize).Select(row => new SelectionItem(row.GameId, "remix", new Dictionary<string, string>
+        {
+            ["title"] = TitleBinding.Resource(row.GameId), ["maker"] = row.Credit,
+            ["status"] = $"{(row.Held ? "Held" : "Remix")} of {row.SourceGameId:D} · release {row.ReleaseId:D}",
+            ["retiredAt"] = ""
+        }, [])).ToList();
+        return new(items, rows.Count > PageSize ? rows[PageSize - 1].GameId.ToString("N") : null);
     }
 
     private async Task<ListPage<SelectionItem>> RetiredAsync(string query, RetiredTitle? after, CancellationToken ct)

@@ -127,6 +127,9 @@ public sealed class UpdateGameCommandHandler(
         var color = request.Color is null ? game.Color : TitleColor.Read(request.Color)!;
         var paid = request.Paid ?? game.CreatorSale;
         var price = request.Price ?? game.CreatorPrice;
+        if (game.RemixCredit is not null && (paid || price != 0 || support.Length > 0 ||
+            (request.Work ?? game.Work)?.License is { Length: > 0 }))
+            throw new RuleException(403, "A community remix must stay free and keep its grant. Remove the price, tip, support link or separate license.");
         var repriced = paid != game.CreatorSale || price != game.CreatorPrice;
         if (repriced)
         {
@@ -209,11 +212,13 @@ public sealed class UpdateGameCommandHandler(
 }
 
 /// <summary>The Studio listing and build that an editor chose to publish.</summary>
-public sealed record PublicationTarget(int? Revision, int? LiveRevision, GameAudience? Audience, Guid? ActiveReleaseId)
+public sealed record PublicationTarget(int? Revision, int? LiveRevision, GameAudience? Audience, Guid? ActiveReleaseId,
+    string? StateToken = null)
 {
     public bool Matches(IEditableGame game) =>
         Revision == game.MetadataRevision && LiveRevision == game.LiveMetadataRevision &&
-        Audience == game.Audience && ActiveReleaseId != null && ActiveReleaseId == game.ActiveReleaseId;
+        Audience == game.Audience && ActiveReleaseId != null && ActiveReleaseId == game.ActiveReleaseId &&
+        (StateToken is null || StateToken == GameExpectation.From(game).Token(game.Id));
 }
 
 /// <summary>
@@ -257,7 +262,8 @@ public sealed class SetPublicationCommandHandler(
         if (membership is not { Role: not WorkspaceRole.Viewer })
             return StudioOutcome.NotFound;
 
-        if (request.RequireTarget && request.Target?.Matches(game) != true)
+        // Older interactive clients may take a title offline without a target. Honor a target in both directions.
+        if ((request.RequireTarget || !published && request.Target is not null) && request.Target?.Matches(game) != true)
             return StudioOutcome.Conflict;
         PublishingEntitlement? entitlement = null;
         if (published)

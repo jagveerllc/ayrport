@@ -256,25 +256,203 @@ routes are under `/api`, which game origins never reach. A retention pass runs h
 replica at a time, removes storage first and file and image rows after, is idempotent, and logs its
 counts. The titles of a [deleted workspace](workspaces.md#a-deleted-workspace) don't wait for a period.
 
+## Studio media
+
+`settings.studioMediaEnabled` controls the private workspace library and manual editor tools.
+All paths below are relative to `/api/workspaces/{id}`. Only signed-in workspace editors
+can read files. The API checks membership again before storing a version.
+
+- `GET /assets` lists immutable versions. `assetId` groups a history and `id` pins one
+  version. `dependencies` and `usedBy` name versions. `titleUses` reports staged media,
+  current drafts, release IDs and active placement. Private rights notes stay with editors.
+- `POST /assets` reserves a new version for fifteen minutes. Send `name`, `rights`, `tags`,
+  `kind`, `contentType`, `bytes`, lowercase `sha256` and `dependencies`. To update a project
+  set `previousId` to its current version. Send the exact bytes to `PUT /assets/{id}`.
+  There are at most 2,000 versions per workspace. Identical library content counts once
+  within the workspace. Video, remote URLs and executable sources are unsupported.
+- Originals are `image` or `audio`. Private JSON projects are `graphics` or `sound`.
+  Sources and recordings are limited to 32 MiB. Raster images are limited to 16 MiB,
+  vectors to 512 KiB. Destination validators apply separately.
+- `GET /assets/{id}` downloads the private bytes. Verify the digest before use.
+  `DELETE /assets/{assetId}?revision={id}` deletes the history only when it has no
+  retained references and the head still matches. A stale or pinned history returns 409.
+- A title image upload can add one multipart field `assetVersionIds` with up to 256
+  comma-separated source version IDs. The media file still goes through normal processing.
+  A master audio upload uses the same list in the `X-Ayrport-Asset-Versions` header.
+  Only authenticated workspace editors can link library originals. Other titles and players
+  never obtain access to the private originals.
+- `GET /games/{gameId}/media-jobs` returns the current offer and the requesting person's
+  recent jobs, 50 per page. Use `page=1` (default) and increment while `hasMore` is true.
+  Optionally set `scope=voice`, `scope=audio` or `scope=image` (including edits). Scoped lists
+  put pending jobs, ready results and retained accepted results ahead of history. Voice lists
+  include jobs for other paragraphs so creators can cancel or reject them after edits. Only
+  use a take when `transcriptSha256` matches the current paragraph's exact UTF-8 bytes.
+  A request requires explicit approval of the current notice. Send `requestId`
+  (a fresh UUID), `approved: true`, `notice` and `prompt` by POST. Include both `image` and
+  `mask` for an edit. The `audio` and `voice` offers are optional. Send the corresponding
+  `operation`, `rights: true` and a prompt or single paragraph. For voice, include `voice`,
+  `language` and `pace`. Results are private WAV files until the creator places a mix.
+  See [the gateway contract](configuration.md#image-generation).
+- Under that route, GET `/{id}` for status, GET `/{id}/result` for reviewed bytes and POST
+  `/{id}/accept` or `/{id}/cancel` to decide. Acceptance permits local insertion. No background
+  result edits a project. When `chargePending` is true, ask the operator to reconcile that ID.
+
+### Studio media problems
+
+| Status | Code | Recovery |
+|---|---|---|
+| 409 | `asset-conflict` | Reload the asset and compare its current version before saving again. |
+| 409 | `asset-in-use` | Check which title or saved version still uses the asset. Remove those references before deleting it. |
+| 409 | `asset-limit-reached` | This workspace has reached 2,000 versions. Remove an unused asset before adding another. |
+| 503 | `asset-unavailable` | Private storage is unavailable. Keep the local file and try later. |
+| 409 | `media-job-conflict` | Review the current job and provider terms again before confirming. |
+| 429 | `media-job-limit` | The provider allowance is unavailable. Check pending jobs and wait for capacity. |
+| 429 | `media-job-charge-pending` | Wait for settlement. If the receipt is missing, have an operator [reconcile the charge](media-reconciliation.md). Do not replay the request. |
+
+## Community remix grants
+
+The interactive Studio uses these routes. API keys and connected assistants cannot accept
+grants. A release is checked against current delivery rules, publication state and owner
+access when offered and copied.
+
+- `GET /api/remixes` returns an array of eligible offers, newest first. Each page checks
+  up to 24 candidates. If the response includes `X-Ayrport-Next-Cursor`, pass its value
+  as `?cursor=…` to check older offers, even when the array is empty.
+  `GET /api/remixes/{grantId}` reviews a specific offer. Both routes return public
+  metadata, permitted components, terms and credit.
+- At `/api/workspaces/{workspaceId}/games/{gameId}/remix`, GET as the owner to review
+  the exact subset and any active offer ID. POST `releaseId`, `digest`, `termsVersion`,
+  `terms`, `credit` and `rightsConfirmed: true`. On 409 `remix-changed`, review the current
+  release and terms and check for an existing grant before retrying. DELETE with `?grantId={grantId}` to withdraw.
+- `POST /api/workspaces/{workspaceId}/remixes` accepts `grantId`, `digest`, `termsVersion`,
+  `accepted: true`, a UUID `requestId`, `title` and optional `slug`. The server derives the
+  content from the exact approved release under lock. No submitted project or payment
+  setting is accepted. The workspace quota lock and existing creation receipt protect
+  retries. A committed copy returns the same title when retried by that editor.
+- The copy retains its private grant record and public `remixCredit`. Human editors may
+  restore versions through Studio. Automation cannot export a copy or read a prior version.
+  A copied game requires a native build. License, pricing, tips, support links, new grants
+  and model requests remain restricted even after withdrawal or disabling new grants.
+- Permanent retirement clears a title’s offers and its own acceptance. A different title’s
+  acceptance keeps the IDs of the parties, release, terms, credit, digest, components and
+  time until that title is retired. Administration exposes only the title relationship,
+  public credit and hold status to an authorized operator.
+
 ## Drafts
 
 What people write in Creator studio is kept in the workspace while they type, before a version has it. A story, a poem, graphics or a
-track has at most one draft, which its editors share. It isn't open to API keys or assistants: they save versions.
+track has at most one draft, which its editors share. Games can use the same draft when the project pilot is enabled.
+API keys and assistant connections cannot access drafts or source snapshots.
 
 | Route | Answer |
 |---|---|
-| `GET /api/workspaces/{id}/games/{gameId}/draft` | `{content, releaseId, revision, updatedAt}`, or 204 without a draft. `releaseId` is the version it started from |
+| `GET /api/workspaces/{id}/games/{gameId}/draft` | `{content, releaseId, revision, updatedAt, releaseRevision, files}`, or 204 without a draft. `releaseId` is the version it started from |
 | `PUT .../draft` | Keeps `{content, releaseId, revision, files}` and answers `{revision, updatedAt}`. `content` is a JSON object of the editor's, up to 2 MiB. `revision` is the last one the editor read or saved, or null for the first: another one is 409 `draft-conflict` |
 | `DELETE .../draft?revision=` | A version has it now, or somebody gave it up |
-| `PUT .../draft/files/{sha256}` | A picture or sound of a story, up to 32 MiB, before its draft names it. It isn't checked: that happens when a version is made of it |
+| `PUT .../draft/files/{sha256}` | A story or project asset, up to 32 MiB, before its draft names it. It isn't checked: that happens when a version is made of it |
 | `GET .../draft/files/{sha256}` | The file for the title's editors, always as a download |
 
+- `GET .../draft` returns the title's current `X-Ayrport-Release-Revision` even on 204. The body's `releaseRevision` is the
+  decimal string saved with the draft and can be absent on older drafts. If they differ, compare versions before continuing.
+  Every release insert, validation change and removal advances the counter, including assistant saves, uploads that finish
+  out of order and automatic retention. A version's upload time cannot tell you which change committed last.
+- To turn a saved working draft into a poem, graphic or track, Studio sends both `If-Ayrport-Draft-Revision` (the draft UUID)
+  and `If-Ayrport-Release-Revision` (the counter) on `POST .../editions`. A mismatch returns 409 `draft-conflict`
+  before committing a version. Clients that only append independent releases may continue omitting both.
+- Send the current value as `If-Ayrport-Release-Revision` on `PUT` and `DELETE` alongside the draft revision. A change to
+  either returns 409 `draft-conflict` without changing the draft or its file references. Reconcile both before retrying.
+  A malformed header returns 400 `invalid-request`. Older clients that omit it still check the draft revision alone.
 - A story's draft names in `files` only what the version it started from doesn't have. While there is such a draft, that version can't be
   deleted (409 `draft-needs-version`). A draft that names a file or a version that isn't here is refused with 409 `draft-files-missing`, and
   the editor sends the files again.
 - Drafts and their files count toward `retained_bytes_mb`. A full workspace can still shorten a draft. A file that no draft names is
-  removed after an hour.
+  removed after an hour unless a private source snapshot still uses it.
 - Editors keep their drafts when the publishing right ends or a moderator hides the title. Deleting the title deletes them.
+
+### Private game projects
+
+`Projects:Enabled` defaults to false. With games enabled in the catalog, the switch sets
+`settings.projectsEnabled` in `GET /api/config`. Only signed-in workspace editors can use these operations.
+All paths below are relative to `/api/workspaces/{id}/games/{gameId}`.
+
+- Save a game draft with `PUT /draft`, the release counter header and the current draft revision.
+  Its `content` is a `game/project.v1` object with `kit` set to `lantern-v1` or `ember-v1`, simulation 1 and the pinned art digest.
+  Unfinished rooms and courses may be saved. Other schemas remain readable and cannot be overwritten by this client.
+  The 2 MiB draft may name up to 1,000 distinct title-local files in `files`. Upload each by SHA-256 first.
+  `GET /draft` returns the sorted, distinct hashes attached to the current draft. Preserve them on every edit.
+  For games an omitted list keeps the existing attachments and an explicit `[]` removes them.
+  Reopening a saved version can reuse its hashes directly on the same title. Importing to a different title
+  requires uploading each verified file to that title first.
+- Send the built ZIP to `POST /uploads` with `If-Ayrport-Draft-Revision` and `If-Ayrport-Release-Revision`.
+  Include `Ayrport-Project-Mode` to record the compiler profile. The default `full` omits a gamelet,
+  `free` includes one and `standalone` identifies a separately packaged challenge from a game with at least two levels. Both revision headers
+  are required together. Omitting all three headers keeps external ZIP uploads independent of drafts.
+- A stale pair returns 409 `draft-conflict`. A reservation counts the frozen JSON against `retained_bytes_mb`
+  and pins its exact file IDs without duplicating their storage. Insufficient space returns 402
+  `storage-quota-exceeded`. The quota lock is released before streaming. A repeated submission of the same
+  revision pair and mode returns the recorded upload, or 409 `upload-in-progress` while it is arriving.
+  Abandoned reservations expire after an hour. Queued uploads follow normal processing and expiry.
+- Verification binds only the matching upload ID, title and ZIP digest in the release transaction.
+  Failures release the reservation. Later draft edits survive both outcomes. Invalidating a release
+  deletes its snapshot and file pins. Erasing the title also removes pending reservations.
+- `GET /releases/{releaseId}/source` returns a private JSON attachment with `content`, `files`, `revision`,
+  `baseReleaseId`, `compiler`, `mode`, `inputSha256` and `outputSha256`, or 404 without a verified source.
+  The input digest covers the original UTF-8 content text followed by the sorted, distinct file hashes,
+  joined by LF. The output digest covers the uploaded ZIP. Download each file using `GET /draft/files/{sha256}`
+  and verify the hash before reimport. The source records what the editor supplied. Compare a fresh build
+  to the output digest before claiming reproducibility. The playable export remains `GET /releases/{releaseId}/package`.
+
+### Private writing and game suggestions
+
+Only a signed-in workspace editor can ask for a suggestion. API keys and assistant connections cannot.
+Both routes are relative to `/api/workspaces/{id}/games/{gameId}`. Responses are private and uncached.
+Assistance is off by default. Manual saves, preview, export and publication use their usual routes and permissions.
+
+- For `notes` on a track, supply a `score` with instrument, bpm, firstBar, lastBar,
+  lockedBars and up to 96 notes from unlocked bars. Select at most eight one-based bars.
+  Each addition has bar, sixteenth step (0–15), length within the bar, pitch and velocity.
+  Review all proposed additions against the same selection before accepting.
+- `GET /draft/suggestions` returns `{enabled,provider,disclosure,actions,notice}`. An editor outside the pilot receives
+  `false`, null provider and disclosure, and an empty list. A hidden or mature title is ineligible. Display the
+  disclosure and the exact words or settings to be sent before requesting a proposal. Return the opaque notice with the
+  request. A different provider, endpoint, model or disclosure requires another review (409 `suggestion-notice`).
+- `POST /draft/suggestions` takes `{requestId,notice,kind,action,brief,revision,releaseId,releaseRevision}` plus the target
+  below. Use a fresh UUID per deliberate request. Supply the draft UUID and its base release UUID, each explicitly
+  null if absent, and the decimal string from the current release counter. The brief permits 2,000 UTF-16 code units.
+  The provider sees the brief and selected words or settings. The server omits IDs, files and other scenes or levels.
+
+| Kind | Action | Target and reply |
+|---|---|---|
+| `poem` | `draft` | Nonblank brief alone. Proposes a full poem |
+| `poem` | `rewrite`, `breaks`, `critique`, `excerpt` | `start` inclusive and `end` exclusive are UTF-16 offsets in the saved poem. Replies give replacement text, whitespace changes, private feedback or a verbatim excerpt up to 1,000 characters |
+| `story` | `outline` | Nonblank brief alone. Three connected scenes with two choices and two endings. The server assigns all IDs |
+| `story` | `scene` | `sceneId` selects one saved scene. Returns prose only |
+| `game` | `starter` | Nonblank brief alone. Chooses the built-in `lantern-v1` (2D) or `ember-v1` (3D) starter |
+| `game` | `tune` | Nonblank brief, saved `levelId` and 1–133 reviewed `settings`. Returns up to 16 changes |
+
+A passage can be up to 16 KiB UTF-8. A poem after replacement must fit 64 KiB.
+Writing returns `{requestId,action,text,scenes,warnings}` with either text or story-format scenes.
+
+Game actions require explicit operator opt-in. Replies contain `{requestId,action,kit,edits}`. A starter has no edits.
+Settings and edits use `{field,value,target?}` with an integer value and a stable object ID only when required.
+The server checks every submitted value against the draft. The provider works with numbered slots and bounds.
+It cannot create objects or select unreviewed fields.
+
+- Lantern supports `jump` (8–16, all rooms) and `timer` (rule ID, 0–60 seconds, zero keeps the door open).
+- Ember supports `grip` and `acceleration` (1–10), `assist`, `thumb` and `steady` (0 off, 1 on),
+  `bend` (point ID, −24 to 24 m), `gate` and `width` (gate ID, centre −36 to 36 dm and full width 8–80 dm).
+  Recheck the combined geometry with the editor validator before practice and acceptance.
+
+The response
+never saves a draft. Recheck the editor, snapshot and selection, show a comparison, then use conditional
+`PUT /draft` after acceptance. Critique has no edit. Undo is another conditional save.
+
+A stale snapshot returns 409 `draft-conflict`. A repeated attempt returns 409 `suggestion-duplicate`.
+At capacity expect 429 `suggestion-limit` and `Retry-After`. Other failures include 422 `suggestion-declined`,
+503 `suggestions-unavailable` and 504 `suggestion-timeout`. Never retry automatically. Cancellation is best effort.
+Ambiguous usage retains the full reservation for that UTC day. The 60-second lease controls concurrency only.
+The operator ledger retains an attempt hash, workspace and person hashes, timing and token counts for 30 days.
+Erasure clears the corresponding identity hash. It stores no prompt, reply or draft content.
 
 ## API families
 
@@ -563,7 +741,9 @@ on `GET .../games/{gameId}`. Use `metadataRevision` for `revision` and
 
 If the target is missing or stale, an otherwise valid publish returns
 409 `game-conflict`. Show the user the current build and audience before
-trying again. An editor can always send `{"published":false}` to take the game offline.
+trying again. Studio includes the reviewed `stateToken` in `expected` when publishing
+and taking a title offline. The server checks any supplied target in both directions.
+Older interactive clients may still send `{"published":false}` without a target.
 
 ### Live details
 

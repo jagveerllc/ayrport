@@ -1,0 +1,86 @@
+<div class="grid gap-3 text-sm">
+  <h3 class="font-semibold">Generate a layer</h3>
+  @if (offer(); as list) {
+    @if (list.capability.enabled) {
+      <p>{{ list.capability.model }} · {{ list.capability.disclosure }}</p>
+      <p>
+        Maximum operator cost USD {{ list.capability.maxCostMicros / 1000000 }}. You can review the
+        result for 24 hours.
+      </p>
+      @if (request(); as approval) {
+        <p class="whitespace-pre-line break-words">{{ approval.prompt }}</p>
+        @if (approval.image) {
+          <p>
+            The full artwork and this mask will go to the provider. Transparent areas are editable.
+          </p>
+          <img [src]="'data:image/png;base64,' + approval.image" alt="Exact artwork to send" />
+          <img
+            class="bg-slate-600"
+            [src]="'data:image/png;base64,' + approval.mask"
+            alt="Mask to send"
+          />
+        }
+        @if (approval.revision === revision() && approval.notice === list.capability.notice) {
+          <button
+            type="button"
+            class="btn btn-primary"
+            (click)="send(approval)"
+            [disabled]="working()"
+          >
+            I have permission · Send request
+          </button>
+        } @else {
+          <p>Review the current artwork and provider again.</p>
+        }
+        <button type="button" class="btn btn-secondary" (click)="request.set(null)">Back</button>
+      } @else {
+        <label
+          >Describe the image<textarea
+            maxlength="800"
+            class="input mt-1"
+            [(ngModel)]="prompt"
+            [disabled]="working()"
+          ></textarea>
+        </label>
+        <label
+          ><input type="checkbox" [(ngModel)]="masked" [disabled]="working()" /> Edit the selected
+          area of this artwork</label
+        >
+        <button
+          type="button"
+          class="btn btn-secondary"
+          [disabled]="working() || !prompt.trim()"
+          (click)="review()"
+        >
+          Review what will be sent
+        </button>
+      }
+    } @else {
+      <p>Image generation is unavailable. You can still draw or import your own pictures.</p>
+    }
+    @if (result(); as candidate) {
+      <img [src]="candidate.url" alt="Image for review" />
+      <button
+        type="button"
+        class="btn btn-primary"
+        (click)="accept(candidate.job, candidate.file)"
+        [disabled]="working()"
+      >
+        Use as a new layer
+      </button>
+      <button type="button" class="btn btn-secondary" (click)="dismiss()">Close preview</button>
+    }
+    <app-candidate-list
+      [rows]="rows()"
+      [page]="page()"
+      [hasMore]="list.hasMore"
+      (navigate)="navigate($event)"
+      [working]="working()"
+      (inspect)="inspect($event)"
+      (reject)="reject($event)"
+    />
+  }
+  @if (error()) {
+    <p class="text-danger-fg" role="alert">{{ error() }}</p>
+  }
+</div>

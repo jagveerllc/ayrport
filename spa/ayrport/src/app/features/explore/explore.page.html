@@ -1,9 +1,22 @@
-<h1 class="sr-only" i18n>Explore</h1>
+@if (starters) {
+  <div class="dark-area flex h-11 items-center justify-center gap-6 bg-black text-sm font-semibold">
+    <h1 class="border-b-2 py-2" i18n>Explore</h1>
+    <a
+      class="inline-flex min-h-11 items-center text-fg-2 hover:underline"
+      routerLink="/explore/remixes"
+      i18n
+      >Make your own</a
+    >
+  </div>
+} @else {
+  <h1 class="sr-only" i18n>Explore</h1>
+}
 @if (current(); as item) {
   <!-- Capture swipes on the persistent parent while the browser composites the card. -->
   <div class="feed-swipe" (appSwipe)="move($event)">
     <section
       #deck
+      [class.with-starters]="starters"
       class="deck dark-area relative isolate grid place-items-center"
       aria-label="Explore feed"
       i18n-aria-label

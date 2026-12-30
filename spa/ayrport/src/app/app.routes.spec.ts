@@ -119,6 +119,18 @@ describe('routes', () => {
     ]);
   });
 
+  it('opens the starter gallery only for an enabled and editable medium', () => {
+    const poetry: TestInstance = { kinds: ['poem'], remixesEnabled: true };
+    expect(matches('explore/remixes', { kinds: ['poem'] })).toBe(false);
+    expect(matches('explore/remixes', poetry)).toBe(true);
+    expect(matches('explore/remixes', { ...poetry, catalog: { publishable: [] } })).toBe(false);
+    expect(matches('explore/remixes', { ...poetry, catalog: { discoverable: [] } })).toBe(false);
+    expect(matches('explore/remixes', { kinds: ['game'], remixesEnabled: true })).toBe(false);
+    expect(
+      matches('explore/remixes', { kinds: ['game'], remixesEnabled: true, projectsEnabled: true })
+    ).toBe(true);
+  });
+
   it('has Explore where any kind can be in it, a story only with its scenes', () => {
     expect(listing('story').unavailable).toContain('explore');
     expect(listing('story').unavailable).toContain('settings/explore');

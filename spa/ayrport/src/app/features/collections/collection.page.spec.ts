@@ -98,6 +98,16 @@ describe('CollectionPage', () => {
     expect(TestBed.inject(Router).url).toBe('/poetry/1');
   });
 
+  it('shows the required credit with a collected poem excerpt and the curator’s note', async () => {
+    const { element, show } = await open();
+    const work = testWork('p', { excerpt: 'A quiet sea', remixCredit: 'Harbor Press' });
+    await show(ours({ items: [{ work, note: 'Read at dusk' }] }));
+    const card = element.querySelector('app-work-card')!;
+    expect(card.textContent).toContain('A quiet sea');
+    expect(card.textContent).toContain('Original creator · Harbor Press');
+    expect(card.textContent).toContain('Read at dusk');
+  });
+
   it('shows its owner a new cover once it has been checked', async () => {
     const { element, http, settle, show, button } = await open(new StubAuthProvider().signIn());
     http.expectOne('/api/bookmarks/collections').flush([]);

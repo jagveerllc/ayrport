@@ -67,6 +67,7 @@ public static class GameTakedown
         CancellationToken ct) =>
         await db.Games.Where(g => g.RetiredAt == null || db.GameReleases.Any(r => r.GameId == g.Id && r.IsValidated))
             .Select(g => g.WorkspaceId)
+            .Union(db.WorkspaceAssets.Select(a => a.WorkspaceId))
             .Union(db.Downloads.Select(u => u.WorkspaceId))
             .Union(db.WorkspaceRetention.Select(w => w.WorkspaceId))
             .Where(id => after == null || string.Compare(id, after) > 0)
@@ -80,8 +81,14 @@ public static class GameTakedown
         CancellationToken ct)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await WorkspaceQuotaLock.AcquireAsync(db, workspaceId, ct);
+        // The cleanup sweep removes unreferenced objects, including any unfinished reservations.
+        await db.WorkspaceAssets.Where(a => a.WorkspaceId == workspaceId).ExecuteDeleteAsync(ct);
         var games = await db.Games.Where(g => g.WorkspaceId == workspaceId).Select(g => g.Id).ToArrayAsync(ct);
         await EraseAsync(db, games, now, ct);
+        await db.Set<MediaCharge>().Where(c => c.Workspace == MediaCharge.Hash(workspaceId))
+            .ExecuteUpdateAsync(s => s.SetProperty(c => c.Workspace, (string?)null), ct);
+        await ProviderAdmission.ForgetWorkspaceAsync(db, workspaceId, ct);
         await db.Downloads.Where(u => u.WorkspaceId == workspaceId).ExecuteDeleteAsync(ct);
         await db.WorkspaceRetention.Where(w => w.WorkspaceId == workspaceId).ExecuteDeleteAsync(ct);
         await transaction.CommitAsync(ct);
@@ -93,6 +100,10 @@ public static class GameTakedown
     /// </summary>
     private static async Task EndAsync(AyrportDbContext db, Guid[] games, DateTimeOffset now, CancellationToken ct)
     {
+        // Remove the retiring title's own records. Grants already accepted by other titles
+        // carry independent evidence and must keep their credit and restrictions.
+        await db.RemixGrants.Where(g => games.Contains(g.SourceGameId)).ExecuteDeleteAsync(ct);
+        await db.RemixCopies.Where(c => games.Contains(c.GameId)).ExecuteDeleteAsync(ct);
         await db.Set<GameComment>().Where(c => games.Contains(c.GameId)).ExecuteDeleteAsync(ct);
         await db.Set<DiscussionSetting>().Where(s => games.Contains(s.GameId)).ExecuteDeleteAsync(ct);
         await db.GameUploads.Where(u => games.Contains(u.GameId) &&
@@ -102,7 +113,9 @@ public static class GameTakedown
                 .SetProperty(u => u.FinishedAt, now), ct);
         await db.GameUploads.Where(u => games.Contains(u.GameId) && u.Version != null)
             .ExecuteUpdateAsync(set => set.SetProperty(u => u.Version, (string?)null), ct);
+        await db.Set<MediaJob>().Where(j => games.Contains(j.GameId)).ExecuteDeleteAsync(ct);
         await db.PendingWorks.Where(w => games.Contains(w.GameId)).ExecuteDeleteAsync(ct);
+        await db.ProjectSources.Where(s => games.Contains(s.GameId)).ExecuteDeleteAsync(ct);
         await db.WorkDrafts.Where(d => games.Contains(d.GameId)).ExecuteDeleteAsync(ct);
         await db.WorkDraftFiles.Where(f => games.Contains(f.GameId))
             .ExecuteUpdateAsync(set => set.SetProperty(f => f.ExpiresAt, now), ct);

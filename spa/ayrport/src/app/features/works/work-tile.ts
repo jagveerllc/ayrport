@@ -16,7 +16,14 @@ import { type Card, workPath } from './works';
       [purchase]="card().purchase"
     >
       <app-work-cover [card]="card()" />
-      <ng-container tileExtra><ng-content /></ng-container>
+      <ng-container tileExtra>
+        @if (card().remixCredit; as credit) {
+          <p class="tile-line" i18n>
+            Original creator · <bdi>{{ credit }}</bdi>
+          </p>
+        }
+        <ng-content />
+      </ng-container>
     </app-title-tile>
   `,
 })

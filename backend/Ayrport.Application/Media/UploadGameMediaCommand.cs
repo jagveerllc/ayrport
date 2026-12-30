@@ -14,7 +14,7 @@ namespace Ayrport.Application.Media;
 /// </summary>
 public sealed record UploadGameMediaCommand(
     string? Subject, string WorkspaceId, Guid GameId, string? Kind, string? AltText, string? Caption, byte[] Content,
-    bool DraftOnly = false, Guid? PendingWorkId = null)
+    bool DraftOnly = false, Guid? PendingWorkId = null, Guid[]? AssetVersionIds = null)
     : IRequest<MediaResult<StudioMediaView>>;
 
 public sealed class UploadGameMediaCommandValidator : AbstractValidator<UploadGameMediaCommand>
@@ -86,7 +86,8 @@ public sealed class UploadGameMediaCommandHandler(
             var (outcome, item) = await media.AddPendingAsync(new NewGameMedia(id, request.GameId, kind,
                 request.AltText?.Trim() ?? "", MediaText.Caption(request.Caption), header, request.Content.LongLength,
                 Convert.ToHexStringLower(SHA256.HashData(request.Content)), request.Subject!,
-                clock.GetUtcNow(), request.PendingWorkId), request.DraftOnly, cancellationToken);
+                clock.GetUtcNow(), request.PendingWorkId, request.WorkspaceId, request.AssetVersionIds),
+                request.DraftOnly, cancellationToken);
             if (outcome == MediaAddOutcome.Added)
                 return MediaResult<StudioMediaView>.Ok(GameMediaViews.Studio(item!, request.WorkspaceId, false));
             await storage.DeleteAsync(id, CancellationToken.None);

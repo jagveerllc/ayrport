@@ -21,7 +21,7 @@ public sealed class InstanceSwitchTests
             configure: builder => builder.UseTestSubject(null));
         using var client = app.CreateClient();
         var game = $"/api/games/{Guid.NewGuid()}";
-        foreach (var path in new[] { "/api/games?q=test", "/api/stories", "/api/explore", "/api/explore/daily", "/api/jams", game,
+        foreach (var path in new[] { "/api/games?q=test", "/api/stories", "/api/remixes", "/api/explore", "/api/explore/daily", "/api/jams", game,
             $"{game}/media/{Guid.NewGuid()}/cover", game + "/comments" })
         {
             using var response = await client.GetAsync(path);

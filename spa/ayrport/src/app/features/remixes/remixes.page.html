@@ -1,0 +1,203 @@
+<section class="page wrap-anywhere">
+  <a routerLink="/explore" class="back" i18n>Explore</a>
+  <h1 class="page-title" i18n>Make your own</h1>
+  <p class="page-subtitle max-w-2xl" i18n>
+    Choose a starting point and check what you can change. Creating a private draft uses one title
+    slot in your workspace.
+  </p>
+
+  @if (bundled.length) {
+    <h2 class="section-title mt-8" i18n>Studio examples</h2>
+    <div class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      @for (item of bundled; track item.id) {
+        <button
+          type="button"
+          class="card grid min-w-0 gap-2 text-start hover:border-line-strong"
+          aria-haspopup="dialog"
+          (click)="review(item)"
+        >
+          <span class="eyebrow">{{ kind(item.kind) }} · {{ item.license }}</span>
+          <strong class="card-title">{{ item.title }}</strong>
+          <span class="line-clamp-3 font-serif leading-relaxed whitespace-pre-line text-fg-2">{{
+            item.kind === 'poem' ? item.text : item.scenes[0].text
+          }}</span>
+          <span class="mt-2 text-sm font-medium text-accent-fg" i18n>Preview example</span>
+        </button>
+      }
+    </div>
+  }
+  @if (instance.canRemix('game')) {
+    <a routerLink="/studio" class="link mt-4 inline-flex min-h-11 items-center" i18n
+      >Start an original game in Studio</a
+    >
+  }
+
+  <h2 class="section-title mt-8" i18n>Community offers</h2>
+  <p class="mt-2 max-w-2xl text-sm text-fg-2" i18n>
+    Only the listed releases have permission to remix. Buying or downloading a work gives no such
+    permission.
+  </p>
+  @if (offers.loading()) {
+    <p class="mt-4 text-fg-2" role="status" i18n>Checking offers…</p>
+  } @else if (offers.error()) {
+    <p role="alert" class="mt-4 text-danger-fg" i18n>Community offers couldn’t load.</p>
+    <button type="button" class="btn btn-secondary mt-2 min-h-11" (click)="load()" i18n>
+      Try again
+    </button>
+  } @else {
+    <ul #list class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      @for (item of offers.items(); track item.grantId) {
+        <li class="grid min-w-0">
+          <button
+            type="button"
+            class="card grid min-w-0 gap-2 text-start hover:border-line-strong"
+            aria-haspopup="dialog"
+            (click)="review(item)"
+          >
+            <span class="eyebrow">{{ kind(item.kind) }}</span>
+            <strong class="card-title" dir="auto">{{ item.title }}</strong>
+            <span class="text-sm text-fg-2" dir="auto">{{ item.credit }}</span>
+            <span class="mt-2 text-sm font-medium text-accent-fg" i18n>Review offer</span>
+          </button>
+        </li>
+      } @empty {
+        @if (!offers.cursor()) {
+          <li class="text-sm text-fg-2" i18n>No community offers are available right now.</li>
+        }
+      }
+    </ul>
+    <app-load-more [list]="offers" [within]="list" />
+  }
+</section>
+@if (selection(); as item) {
+  <app-dialog [heading]="offer()?.title ?? item.title" [busy]="saving()" (closed)="close()">
+    <div
+      class="dialog-body min-h-0 space-y-4 overflow-y-auto overscroll-contain wrap-anywhere"
+      tabindex="-1"
+      autofocus
+    >
+      @if (checking()) {
+        <p role="status" i18n>Checking offers…</p>
+      } @else if (offer(); as current) {
+        <app-remix-offer [offer]="current" />
+      } @else if (starter(); as example) {
+        <p class="text-sm text-fg-2">{{ example.summary }} · {{ example.credit }}</p>
+        @if (example.kind === 'poem') {
+          <p class="font-serif text-lg leading-relaxed whitespace-pre-wrap">{{ example.text }}</p>
+        } @else {
+          <div class="box grid gap-3 p-4">
+            @for (scene of example.scenes; track scene.id) {
+              <div>
+                <strong>{{ scene.title }}</strong>
+                <p class="font-serif leading-relaxed whitespace-pre-wrap">{{ scene.text }}</p>
+                @for (choice of scene.choices; track choice.id) {
+                  <p class="text-sm text-fg-2">{{ choice.label }}</p>
+                }
+              </div>
+            }
+          </div>
+        }
+        <div class="text-sm text-fg-2">
+          <p i18n>
+            Text only · Revision {{ example.revision }}. Keep the license and notices when
+            distributing and mark your changes.
+          </p>
+          <a
+            class="link me-4 inline-flex min-h-11 items-center"
+            href="/studio-kit/v1/LICENSE.txt"
+            target="_blank"
+            rel="noopener"
+            >{{ example.license }}</a
+          >
+          <a
+            class="link inline-flex min-h-11 items-center"
+            href="/studio-kit/v1/NOTICE.txt"
+            target="_blank"
+            rel="noopener"
+            i18n
+            >Notices</a
+          >
+        </div>
+      }
+      @if (offer() || starter()) {
+        @if (!auth.isAuthenticated()) {
+          <button type="button" class="btn btn-primary min-h-11" (click)="auth.login()" i18n>
+            Sign in to create a draft
+          </button>
+        } @else if (workspaces.status() === 'loading') {
+          <p role="status" i18n>Loading workspaces…</p>
+        } @else if (!destinations().length) {
+          <p i18n>You need a workspace where you can edit and publish.</p>
+          <a class="link" routerLink="/studio" i18n>Open Studio</a>
+        } @else {
+          <fieldset
+            class="grid min-w-0 gap-4 border-t border-line pt-4 text-sm"
+            [disabled]="saving() || !!created()"
+          >
+            <label>
+              <span class="font-medium" i18n>Destination workspace</span>
+              <select
+                class="select mt-2 min-h-11"
+                [ngModel]="destination()"
+                (ngModelChange)="destination.set($event); accepted.set(false)"
+                required
+              >
+                <option value="" disabled i18n>Choose a workspace</option>
+                @for (ws of destinations(); track ws.id) {
+                  <option [value]="ws.id">{{ ws.name }} · {{ ws.slug }}</option>
+                }
+              </select>
+            </label>
+            <label>
+              <span class="font-medium" i18n>Draft title</span>
+              <input
+                type="text"
+                class="input mt-2 min-h-11"
+                autocomplete="off"
+                required
+                maxlength="200"
+                [(ngModel)]="title"
+              />
+            </label>
+            @if (workspace(); as ws) {
+              <p role="status" class="text-fg-2" i18n>
+                Only editors in {{ ws.name }} can open this private draft.
+              </p>
+              @if (offer()) {
+                <label class="flex min-h-11 items-start gap-3">
+                  <input type="checkbox" class="checkbox mt-0.5" [(ngModel)]="accepted" />
+                  <span i18n
+                    >I accept these remix terms and the permanent credit for this workspace.</span
+                  >
+                </label>
+              }
+            }
+          </fieldset>
+        }
+      }
+    </div>
+    @if (error()) {
+      <p class="px-5 py-3 text-sm text-danger-fg wrap-anywhere" role="alert">{{ error() }}</p>
+    }
+    @if (auth.isAuthenticated() && (offer() || starter()) && destinations().length) {
+      <footer class="dialog-footer">
+        @if (created(); as path) {
+          <a class="btn btn-primary min-h-11" [routerLink]="path" i18n>Open draft</a>
+        } @else {
+          <button
+            type="button"
+            class="btn btn-primary min-h-11"
+            (click)="create()"
+            [disabled]="!ready()"
+          >
+            @if (saving()) {
+              <ng-container i18n>Creating…</ng-container>
+            } @else {
+              <ng-container i18n>Create private draft</ng-container>
+            }
+          </button>
+        }
+      </footer>
+    }
+  </app-dialog>
+}

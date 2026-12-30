@@ -10,6 +10,33 @@
 {{- $root := .root }}
 {{- $v := $root.Values }}
 {{- $worker := eq .role "worker" }}
+{{- if and (not $worker) $v.config.studioMedia.enabled }}
+- name: StudioMedia__Enabled
+  value: "true"
+{{- $jobs := $v.config.studioMedia.jobs }}
+{{- if $jobs.enabled }}
+{{- include "ayrport.setting" (dict "name" "StudioMedia__Jobs" "value" (omit $jobs "existingSecret")) }}
+- name: StudioMedia__Jobs__ApiKey
+  {{- include "ayrport.secretKeyRef" (dict "name" $jobs.existingSecret "key" "media-api-key" "optional" false) | nindent 2 }}
+{{- end }}
+{{- end }}
+{{- if and (not $worker) $v.config.remixes.enabled }}
+- name: Remixes__Enabled
+  value: "true"
+{{- end }}
+{{- if and (not $worker) $v.config.projects.enabled }}
+- name: Projects__Enabled
+  value: "true"
+{{- end }}
+{{- if and (not $worker) $v.config.suggestions.enabled }}
+{{- $s := $v.config.suggestions }}
+{{- include "ayrport.setting" (dict "name" "Suggestions" "value" (omit $s "existingSecret" "ai")) }}
+{{- include "ayrport.setting" (dict "name" "Ai" "value" $s.ai) }}
+{{- if $s.existingSecret }}
+- name: Ai__ApiKey
+  {{- include "ayrport.secretKeyRef" (dict "name" $s.existingSecret "key" "ai-api-key" "optional" false) | nindent 2 }}
+{{- end }}
+{{- end }}
 {{- if and (not $worker) $v.config.administration.enabled }}
 {{- include "ayrport.setting" (dict "name" "Administration" "value" (omit $v.config.administration "existingSecret")) }}
 - name: Administration__SigningKey

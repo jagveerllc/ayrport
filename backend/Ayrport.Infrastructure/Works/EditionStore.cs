@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Ayrport.Infrastructure.Works;
 
-public sealed class EditionStore(AyrportDbContext db) : IEditionStore
+public sealed class EditionStore(AyrportDbContext db, TitleReader reader) : IEditionStore
 {
     public Task LockQuotaAsync(string workspaceId, CancellationToken ct = default) =>
         WorkspaceQuotaLock.AcquireAsync(db, workspaceId, ct);
@@ -56,14 +56,19 @@ public sealed class EditionStore(AyrportDbContext db) : IEditionStore
     public async Task<EditionExport?> ExportAsync(string workspaceId, Guid gameId, Guid releaseId,
         CancellationToken ct = default)
     {
-        var row = await (from game in db.Games.AsNoTracking()
+        var row = await (from game in reader.Titles(db).AsNoTracking()
                          join release in db.GameReleases.AsNoTracking() on game.Id equals release.GameId
                          where game.Id == gameId && game.WorkspaceId == workspaceId && game.RetiredAt == null &&
                              release.Id == releaseId && release.IsValidated && release.NativeJson != null
-                         select new { game.Kind, game.Slug, game.Title, game.Description, game.Work, game.Tags, game.ContentNotes, release.CreatedAt, release.NativeJson })
+                         select new
+                         {
+                             game.Kind, game.Slug, game.Title, game.Description, game.Work, game.Tags, game.ContentNotes,
+                             release.CreatedAt, release.NativeJson,
+                             Credit = db.RemixCopies.Where(c => c.GameId == game.Id).Select(c => c.Credit).FirstOrDefault()
+                         })
             .SingleOrDefaultAsync(ct);
         return row is not null && PublicationKinds.IsNative(row.Kind) && NativeEdition.Read(row.NativeJson) is { } edition
             ? new EditionExport(row.Kind, row.Slug, row.Title, row.Description, releaseId, row.CreatedAt, row.Work!, row.Tags,
-                row.ContentNotes, edition) : null;
+                row.ContentNotes, edition, row.Credit) : null;
     }
 }

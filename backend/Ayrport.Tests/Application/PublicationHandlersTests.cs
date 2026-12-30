@@ -381,6 +381,20 @@ public sealed class PublicationHandlersTests
         new(game.MetadataRevision, game.LiveMetadataRevision, game.Audience, game.ActiveReleaseId);
 
     [Fact]
+    public async Task A_reviewed_withdrawal_cannot_take_another_editors_release_offline()
+    {
+        var game = Game(GameAudience.Public, published: true);
+        var reviewed = Target(game) with { StateToken = GameExpectation.From(game).Token(game.Id) };
+        game.ActiveReleaseId = Guid.NewGuid();
+        var request = new SetPublicationCommand("editor", Workspace, game.Id, false, Target: reviewed);
+        Assert.Equal(StudioOutcome.Conflict, (await Publication().Handle(request, default)).Outcome);
+        var mismatched = request with { Target = reviewed with { ActiveReleaseId = game.ActiveReleaseId } };
+        Assert.Equal(StudioOutcome.Conflict, (await Publication().Handle(mismatched, default)).Outcome);
+        Assert.True(game.IsPublished);
+        Assert.Equal(0, unitOfWork.Saved);
+    }
+
+    [Fact]
     public async Task Publishing_needs_the_editor_reviewed_listing_and_build()
     {
         var game = Game(GameAudience.Public);

@@ -7,6 +7,7 @@
       <app-draft-note
         class="-mt-3 block empty:hidden"
         [draft]="draft"
+        [game]="game()"
         [written]="hasEdits()"
         [saved]="!!newest()"
         [newer]="newer()"
@@ -15,10 +16,16 @@
         (discarded)="discard()"
       />
     }
+    @if (!canRelease()) {
+      <p class="notice notice-info">
+        Draft editing is available. Uploads and version saves are paused.
+      </p>
+    }
     @if (kind() === 'poem') {
       <label class="block text-sm font-medium"
         >Poem
         <textarea
+          #poemText
           class="textarea mt-2 w-full font-serif text-base leading-loose font-normal"
           rows="14"
           maxlength="65536"
@@ -29,6 +36,17 @@
           placeholder="Paste or write your poem"
         ></textarea>
       </label>
+      @if (ready()) {
+        <app-studio-inspector
+          [field]="poemText"
+          label="Poem"
+          [editor]="writing"
+          [restricted]="!!game().remixCredit"
+        />
+      }
+      @if (edition().text && issue()) {
+        <p class="text-sm text-danger-fg" role="alert">{{ issue() }}</p>
+      }
       <p id="poem-help" class="-mt-4 text-xs text-fg-3">
         Up to 64 KiB of plain text. Line breaks and indentation stay as they are.
       </p>
@@ -45,6 +63,13 @@
           placeholder="Paste a passage exactly as it stands above"
         ></textarea>
       </label>
+      <button
+        type="button"
+        class="btn btn-secondary min-h-11 justify-self-start"
+        (click)="useExcerpt(poemText)"
+      >
+        Use selected lines as excerpt
+      </button>
       <p id="excerpt-help" class="-mt-4 text-xs text-fg-3">
         Explore shows it instead of the first lines.
       </p>
@@ -72,83 +97,110 @@
       }
     }
     @if (kind() === 'track') {
-      <div class="grid gap-3">
-        <label class="block text-sm font-medium"
-          >{{ edition().audioId ? 'Another recording' : 'Recording' }}
-          <input
-            #sound
-            type="file"
-            accept=".mp3,.wav,audio/mpeg,audio/wav"
-            aria-describedby="recording-help"
-            [disabled]="!!recording()"
-            (change)="chooseRecording(sound)"
-            class="mt-2 block w-full text-sm font-normal text-fg-2 file:mr-4 file:rounded-full file:border-0 file:bg-surface-2 file:px-4 file:py-2 file:text-fg"
+      @if (canRelease()) {
+        <div class="grid gap-3">
+          @if (work().pending && !recording()) {
+            <div role="status">
+              The replacement recording still needs verification.
+              <button type="button" class="btn btn-secondary" (click)="retryMaster()">
+                Check recording
+              </button>
+              <button type="button" class="btn btn-secondary" (click)="forgetMaster()">
+                Forget replacement
+              </button>
+            </div>
+          }
+          <app-sound-button
+            [base]="base()"
+            [disabled]="!!recording() || !!busy() || !!work().pending"
+            (placed)="useRecording($event)"
           />
-        </label>
-        <p id="recording-help" class="-mt-1 text-xs text-fg-3">
-          One MP3 or PCM WAV, up to 15 minutes and 96 MiB.
-        </p>
-        @if (recording(); as step) {
-          <p class="text-sm text-fg-2" role="status">{{ step }}</p>
-        } @else if (edition().audioId) {
-          <div class="box grid gap-3 p-4" data-testid="sample">
-            <p class="text-sm text-success-fg">The recording is ready.</p>
-            <app-studio-sound
-              [url]="base() + '/audio/' + edition().audioId + '/stream'"
-              label="the recording"
-              (at)="heard.set($event)"
+          @if (trackCredit(); as credit) {
+            <label
+              >Copy these reviewed credits into the title details before publishing<textarea
+                class="input"
+                readonly
+                [value]="credit"
+              ></textarea>
+            </label>
+          }
+          <label class="block text-sm font-medium"
+            >{{ edition().audioId ? 'Another recording' : 'Recording' }}
+            <input
+              #sound
+              type="file"
+              accept=".mp3,.wav,audio/mpeg,audio/wav"
+              aria-describedby="recording-help"
+              [disabled]="!!recording() || !!work().pending || !!busy()"
+              (change)="chooseRecording(sound)"
+              class="mt-2 block w-full text-sm font-normal text-fg-2 file:mr-4 file:rounded-full file:border-0 file:bg-surface-2 file:px-4 file:py-2 file:text-fg"
             />
-            @if (edition().clipAudioId; as sample) {
-              <p class="text-sm text-fg-2">
-                It has a sample that people can play for free.
-                <button class="link" type="button" (click)="patch({ clipAudioId: null })">
-                  Choose another part, or none
-                </button>
-              </p>
+          </label>
+          <p id="recording-help" class="-mt-1 text-xs text-fg-3">
+            One MP3 or PCM WAV, up to 15 minutes and 96 MiB.
+          </p>
+          @if (recording(); as step) {
+            <p class="text-sm text-fg-2" role="status">{{ step }}</p>
+          } @else if (edition().audioId) {
+            <div class="box grid gap-3 p-4" data-testid="sample">
+              <p class="text-sm text-success-fg">The recording is ready.</p>
               <app-studio-sound
-                [url]="base() + '/audio/' + sample + '/stream'"
-                label="the sample"
+                [url]="base() + '/audio/' + edition().audioId + '/stream'"
+                label="the recording"
+                (at)="heard.set($event)"
               />
-            } @else {
-              <p class="text-sm font-medium">
-                Cut a sample that people can play for free (optional)
-              </p>
-              <div class="grid gap-3 sm:grid-cols-2">
-                <label class="text-sm"
-                  >Starts at (seconds)<input
-                    type="number"
-                    class="input mt-1"
-                    min="0"
-                    max="895"
-                    step="1"
-                    [ngModel]="start()"
-                    (ngModelChange)="start.set($event)"
-                /></label>
-                <label class="text-sm"
-                  >Length (5 to 30 seconds)<input
-                    type="number"
-                    class="input mt-1"
-                    min="5"
-                    max="30"
-                    step="1"
-                    [ngModel]="length()"
-                    (ngModelChange)="length.set($event)"
-                /></label>
-              </div>
-              <div class="flex flex-wrap gap-2">
-                <button class="btn btn-secondary" type="button" (click)="cutSample()">
-                  Cut the sample
-                </button>
-                @if (heard()) {
-                  <button class="btn btn-secondary" type="button" (click)="startHere()">
-                    Start it where the recording plays now
+              @if (edition().clipAudioId; as sample) {
+                <p class="text-sm text-fg-2">
+                  It has a sample that people can play for free.
+                  <button class="link" type="button" (click)="patch({ clipAudioId: null })">
+                    Choose another part, or none
                   </button>
-                }
-              </div>
-            }
-          </div>
-        }
-      </div>
+                </p>
+                <app-studio-sound
+                  [url]="base() + '/audio/' + sample + '/stream'"
+                  label="the sample"
+                />
+              } @else {
+                <p class="text-sm font-medium">
+                  Cut a sample that people can play for free (optional)
+                </p>
+                <div class="grid gap-3 sm:grid-cols-2">
+                  <label class="text-sm"
+                    >Starts at (seconds)<input
+                      type="number"
+                      class="input mt-1"
+                      min="0"
+                      max="895"
+                      step="1"
+                      [ngModel]="start()"
+                      (ngModelChange)="start.set($event)"
+                  /></label>
+                  <label class="text-sm"
+                    >Length (5 to 30 seconds)<input
+                      type="number"
+                      class="input mt-1"
+                      min="5"
+                      max="30"
+                      step="1"
+                      [ngModel]="length()"
+                      (ngModelChange)="length.set($event)"
+                  /></label>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                  <button class="btn btn-secondary" type="button" (click)="cutSample()">
+                    Cut the sample
+                  </button>
+                  @if (heard()) {
+                    <button class="btn btn-secondary" type="button" (click)="startHere()">
+                      Start it where the recording plays now
+                    </button>
+                  }
+                </div>
+              }
+            </div>
+          }
+        </div>
+      }
       <label class="block text-sm font-medium"
         >Lyrics or transcript (optional)
         <textarea
@@ -160,8 +212,39 @@
         ></textarea>
       </label>
     }
-    @if (kind() !== 'poem') {
+    @if (!canRelease()) {
+      @for (id of edition().mediaIds; track id; let index = $index) {
+        <label class="text-sm"
+          >Picture {{ index + 1 }} description
+          <input
+            class="input"
+            [maxlength]="limits().maxAltText"
+            [ngModel]="described(id).altText"
+            (ngModelChange)="describe(id, { altText: $event })"
+          />
+        </label>
+        <label class="text-sm"
+          >Caption
+          <input
+            class="input"
+            [maxlength]="limits().maxCaption"
+            [ngModel]="described(id).caption"
+            (ngModelChange)="describe(id, { caption: $event })"
+          />
+        </label>
+      }
+    }
+    @if (canRelease() && kind() !== 'poem') {
       <div class="grid min-w-0 gap-4">
+        <app-art-button
+          [base]="base()"
+          [kind]="kind()"
+          [destination]="kind() === 'track' ? 'Track cover' : 'Graphic set'"
+          [pictures]="edition().mediaIds"
+          [full]="room() === 0"
+          [disabled]="!artworkRoom() || !!sending().length"
+          (placed)="useArt($event)"
+        />
         <label class="block text-sm font-medium">
           {{ kind() === 'track' ? 'Cover (optional)' : 'Add graphics' }}
           <input

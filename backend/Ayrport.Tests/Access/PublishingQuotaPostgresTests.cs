@@ -371,7 +371,7 @@ public sealed class PublishingQuotaPostgresTests
         foreach (var id in releases.Skip(1))
             AddRelease(fixture.Db, gameIds[0], id, 2, now);
         await fixture.Db.SaveChangesAsync();
-        var drafts = new GameDraftStore(fixture.Db, new CatalogOptions());
+        var drafts = new GameDraftStore(fixture.Db, new CatalogOptions(), new(() => false));
         var store = new GameReleaseStore(fixture.Db);
         Assert.Equal(gameIds, (await drafts.ListAsync(fixture.WorkspaceId)).Select(g => g.Id));
         var start = await drafts.PageAsync(fixture.WorkspaceId, new([]), null, null, 20);
@@ -413,7 +413,7 @@ public sealed class PublishingQuotaPostgresTests
         Add("Low Water", g => { g.PublishedAt = now; g.Audience = GameAudience.Private; g.Slug = "tide-is-low"; });
         Add("Flood Tide", g => { g.IsPublished = true; g.HiddenAt = now; });
         await fixture.Db.SaveChangesAsync();
-        var drafts = new GameDraftStore(fixture.Db, new CatalogOptions(["game", "poem"]));
+        var drafts = new GameDraftStore(fixture.Db, new CatalogOptions(["game", "poem"]), new(() => false));
         async Task FindsAsync(TitleFilter filter, params string[] titles) => Assert.Equal(titles.Order(),
             (await drafts.PageAsync(fixture.WorkspaceId, filter, null, 1, null)).Items.Select(g => g.Title).Order());
 

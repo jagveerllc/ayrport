@@ -1,3 +1,4 @@
+using System.Data;
 using Ayrport.Application.Access;
 using Ayrport.Application.Common;
 using Ayrport.Domain.Access;
@@ -83,13 +84,20 @@ public sealed class DeleteReleaseCommandHandler(
             return StudioOutcome.ReleaseNotFound;
         if (!release.IsValidated)
             return StudioOutcome.Ok;
-        // The draft has the pictures and sounds that it added, and the rest is in this version.
-        if (game.Kind == PublicationKinds.Story && await drafts.StartedFromAsync(request.GameId, request.ReleaseId, cancellationToken))
-            return StudioOutcome.DraftNeedsRelease;
+        await using var transaction = game.Kind == PublicationKinds.Story
+            ? await unitOfWork.BeginAsync(IsolationLevel.ReadCommitted, cancellationToken) : null;
         release.Invalidate();
         store.Touch(game, clock.GetUtcNow());
-        return (await unitOfWork.SaveAsync(SaveConflict.Concurrency, cancellationToken)).IsSaved
-            ? StudioOutcome.Ok
-            : StudioOutcome.Conflict;
+        if (!(await unitOfWork.SaveAsync(SaveConflict.Concurrency, cancellationToken)).IsSaved)
+            return StudioOutcome.Conflict;
+        if (transaction is not null)
+        {
+            // The write holds the title until commit. Check now, after any concurrent draft save has finished.
+            // Roll back both the invalidation and the counter if a draft still takes files from this version.
+            if (await drafts.StartedFromAsync(request.GameId, request.ReleaseId, cancellationToken))
+                return StudioOutcome.DraftNeedsRelease;
+            await transaction.CommitAsync(SaveConflict.None, cancellationToken);
+        }
+        return StudioOutcome.Ok;
     }
 }

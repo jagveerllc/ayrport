@@ -1,0 +1,147 @@
+<section class="grid gap-3 text-sm" aria-label="Workspace library">
+  <div class="flex flex-wrap gap-2 items-center">
+    <h3 class="font-semibold mr-auto">Workspace library</h3>
+    <button class="btn btn-secondary" type="button" (click)="refresh()" [disabled]="working()">
+      Refresh
+    </button>
+  </div>
+  <p class="text-fg-2">
+    Only workspace editors can open these files. Using one makes an independent copy.
+  </p>
+  <fieldset class="grid gap-3 min-w-0" [disabled]="working()">
+    @if (project(); as document) {
+      <div class="flex flex-wrap gap-2">
+        <button class="btn btn-primary" type="button" (click)="edit('project', document.previous)">
+          {{ document.previous ? 'Save new version' : 'Save editable project' }}
+        </button>
+        @if (document.previous) {
+          <button class="btn btn-secondary" type="button" (click)="edit('project')">
+            Save a copy
+          </button>
+        }
+      </div>
+    }
+    <details>
+      <summary class="cursor-pointer py-2">Store an original</summary>
+      <input
+        #original
+        class="mt-2 w-full"
+        type="file"
+        [accept]="
+          kind() === 'audio'
+            ? 'audio/mpeg,audio/wav'
+            : 'image/jpeg,image/png,image/webp,image/svg+xml'
+        "
+        (change)="original.files?.[0] && edit(original.files![0]); original.value = ''"
+      />
+    </details>
+    @if (source()) {
+      <div class="grid gap-3 rounded-xl bg-surface-2 p-3">
+        <label>Name<input class="input mt-1" maxlength="160" [(ngModel)]="name" /></label>
+        <label
+          >Rights and required credit<textarea
+            class="input mt-1"
+            maxlength="1000"
+            [(ngModel)]="rights"
+            placeholder="Who made this and how may it be used?"
+          ></textarea>
+        </label>
+        <label>Tags, separated by commas<input class="input mt-1" [(ngModel)]="tags" /></label>
+        @if (revise) {
+          <p>Earlier versions and their uses will stay unchanged.</p>
+        }
+        <div class="flex gap-2">
+          <button
+            class="btn btn-primary"
+            type="button"
+            [disabled]="!rights.trim() || !name.trim()"
+            (click)="save()"
+          >
+            Save to library
+          </button>
+          <button class="btn btn-secondary" type="button" (click)="source.set(null)">Cancel</button>
+        </div>
+      </div>
+    }
+    <label
+      >Find by name or tag<input type="search" class="input mt-1" [(ngModel)]="search"
+    /></label>
+    <div class="grid max-h-96 overflow-auto">
+      @for (item of matches(); track item.id) {
+        <button
+          type="button"
+          class="py-3 text-left border-b border-line"
+          [attr.aria-expanded]="opened()?.id === item.id"
+          (click)="opened.set(opened()?.id === item.id ? null : item); pending.set(null)"
+        >
+          <span class="block break-words font-semibold">{{ item.name }}</span>{{ item.kind }} · v{{
+            item.version
+          }}
+          · {{ item.tags.join(' · ') }}
+        </button>
+        @if (opened()?.id === item.id) {
+          <div class="bg-surface-2 rounded-lg p-3">
+            @for (version of versions(); track version.id) {
+              <div class="py-2">
+                <p class="break-words whitespace-pre-line mb-2">
+                  v{{ version.version }} · {{ version.rights }}
+                </p>
+                <button type="button" class="btn btn-secondary" (click)="download(version)">
+                  {{ version.kind === format() ? 'Download portable project' : 'Download' }}
+                </button>
+                <button class="btn btn-secondary" type="button" (click)="use(version)">
+                  {{ version.kind === format() ? 'Open project' : 'Use file' }} · v{{
+                    version.version
+                  }}
+                </button>
+              </div>
+            }
+            @for (place of placements(); track $index) {
+              <p class="py-2 break-words">
+                {{ place.title }} ·
+                {{
+                  place.live
+                    ? 'Live'
+                    : place.draft
+                      ? 'Draft'
+                      : place.releaseIds.length
+                        ? 'Saved version'
+                        : 'Staged'
+                }}. Remove the placed file from this title to detach it.
+              </p>
+            }
+            @if (uses().length) {
+              <p class="py-2 break-words">
+                Used by {{ uses().join(', ') }}. Remove these references before deleting.
+              </p>
+            } @else if (placements().length === 0 && pending()?.id === item.id) {
+              <p class="my-2">Delete all versions from this workspace? This cannot be undone.</p>
+              <button class="btn btn-secondary" type="button" (click)="remove(item)">
+                Delete all versions
+              </button>
+              <button class="btn btn-secondary" type="button" (click)="pending.set(null)">
+                Cancel
+              </button>
+            } @else if (!placements().length) {
+              <button
+                type="button"
+                class="text-danger-fg underline mt-2"
+                (click)="pending.set(item)"
+              >
+                Delete from library…
+              </button>
+            }
+          </div>
+        }
+      } @empty {
+        @if (!working()) {
+          <p class="text-fg-2">No matching files.</p>
+        }
+      }
+    </div>
+  </fieldset>
+  <p role="status">{{ working() ? 'Checking files…' : status() }}</p>
+  @if (error()) {
+    <p role="alert" class="text-danger-fg">{{ error() }}</p>
+  }
+</section>

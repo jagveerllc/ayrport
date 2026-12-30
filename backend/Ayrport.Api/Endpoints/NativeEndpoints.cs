@@ -49,8 +49,17 @@ public static class NativeEndpoints
     private static async Task<IResult> CreateAsync(string workspaceId, Guid gameId, EditionInput input,
         HttpContext http, IMediator mediator, CancellationToken ct)
     {
+        if (!DraftEndpoints.ReadReleaseRevision(http, out var changes))
+            return ApiProblems.Invalid("Check the current release revision.");
+        Guid? expected = null;
+        if (http.Request.Headers.TryGetValue("If-Ayrport-Draft-Revision", out var header))
+        {
+            if (!Guid.TryParseExact(header, "D", out var draft) || changes is null)
+                return ApiProblems.Invalid("Check the current draft and release revisions.");
+            expected = draft;
+        }
         var result = await mediator.Send(new CreateEditionCommand(http.User.Subject(), workspaceId, gameId, input,
-            http.DraftOnly()), ct);
+            http.DraftOnly()) { ExpectedDraft = expected, ExpectedReleases = changes }, ct);
         return result.Outcome == EditionOutcome.Ok
             ? Results.Created($"/api/works/{gameId}?preview=true&releaseId={result.ReleaseId}", new { result.ReleaseId })
             : Problem(result);
@@ -61,6 +70,8 @@ public static class NativeEndpoints
         EditionOutcome.PublisherOffline => StudioProblems.For(StudioOutcome.PublisherOffline),
         EditionOutcome.Hidden => StudioProblems.For(StudioOutcome.Hidden),
         EditionOutcome.PublishedGameEditForbidden => ApiProblems.PublishedGameEditForbidden(),
+        EditionOutcome.DraftConflict => ApiProblems.Problem(409, "draft-conflict",
+            "The draft or a version changed. Compare changes before saving again."),
         EditionOutcome.Conflict => ApiProblems.Problem(409, "game-conflict",
             "This title changed in another session. Reload the page and try again."),
         EditionOutcome.Invalid => ApiProblems.Invalid(result.Message!),

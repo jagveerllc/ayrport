@@ -13,12 +13,15 @@ on the API. The [self-hosting guide](self-hosting.md#google-analytics) lists the
 
 - [How settings are supplied](#how-settings-are-supplied)
 - [What people can do here](#what-people-can-do-here)
+- [Private media](#private-media)
+- [Optional Studio suggestions](#optional-studio-suggestions)
 - [Delegating featured titles](#delegating-featured-titles)
 - [Founding catalog](#founding-catalog)
 - [Database](#database)
 - [Storage and processing](#storage-and-processing)
 - [Retention](#retention)
 - [Stories](#stories)
+- [Game projects](#game-projects)
 - [Game delivery](#game-delivery)
   - [Shared libraries](#shared-libraries)
 - [Health endpoints](#health-endpoints)
@@ -97,6 +100,179 @@ page in all three menu settings. Use `graphics` in new configurations.
 
 A workspace's limits come with its plan in
 Accounts, and Ayrport counts what they limit itself ([workspaces](workspaces.md#limits)).
+
+## Community remixes
+
+New offers and copies default off. Set `Remixes:Enabled` on the API,
+`STUDIO_REMIXES_ENABLED=true` with Compose or `config.remixes.enabled: true` in Helm.
+This pilot also needs delivery, discovery, publishing and the relevant catalog kind.
+For editable games enable [game projects](#game-projects) and isolated delivery.
+No provider or new billing plan is required.
+
+Before enabling offers, review the [permission terms](native-studio.md#make-your-own)
+for the installation and test both creator and visitor views using original, cleared material.
+Apply migrations first and update all API replicas together. Administration has a new
+read-only **Remixes** view under Titles. Refresh its signed manifest and review any changed
+pin before relying on it. Roll out the provider and the matching Administration pin
+together, even if new offers are off. A mismatched pin blocks delegated reads.
+Existing title moderation and appeal actions are unchanged.
+
+The API reconstructs each free game from the immutable project and the pinned kit
+at grant review and acceptance. It compares the complete set of served file names
+and SHA-256 hashes with the processor inventory. It repeats that check when processing
+every new game version of a copy. To check compatibility after changing the kit, run
+`node test/creation/kits/build.mjs` and the `RemixGrantPostgresTests` suite. Both
+must match the same reviewed fixtures.
+
+For a rights dispute, start from the reported title ID. Find its source and related title
+IDs under **Titles → Remixes**. Title reports retain the public credit and source
+title and release IDs under the case retention policy, even if a title is later retired. Check the release and credit against the reported material.
+Restrict individual titles through the existing case workflow, record the reason and handle
+appeals there. Restore a title only after reviewing that title. Hiding a source blocks new
+copies without taking down every adaptation. For a broader incident disable remixes and
+check all replicas. Withdrawal remains available. Existing drafts, attribution and
+restrictions remain in force.
+
+For a launch drill, race a withdrawal with a copy, repeat the same request ID and check for
+at most one new draft. Try creating it after losing the destination role, opening it through
+an assistant, adding a price and restoring an earlier version. Confirm the required credit
+survives. Report one published test title, restrict it, review the appeal and restore it.
+Repeat with the pilot disabled. Keep a record of the outcomes without copying draft text.
+
+## Private media
+
+Set `StudioMedia:Enabled` on the API, `STUDIO_MEDIA_ENABLED=true` in Compose or
+`config.studioMedia.enabled: true` in Helm. The default is off. Apply migrations before rolling out
+the API and web bundle. Manual tools use the existing private storage, database and processing.
+Back up the release bucket or local private files and database together. Turning the option off
+blocks new library writes. Retained files are still available to authorized editors through the API
+for retrieval and deletion. Titles already built remain readable. The optional actions `layout` and `notes`
+require both this option and the [suggestion controls](#optional-studio-suggestions).
+
+### Image generation
+
+This requires a trusted, licensed image gateway. The gateway must honor request IDs exactly once,
+enforce the spending limit, apply content and rights checks before and after generation, support
+reconciliation by ID and avoid logging bodies. Review provider terms, usage rights and privacy
+disclosure before allowing a workspace. Use a dedicated HTTPS endpoint without URL credentials,
+query string or redirects. Put the bearer key under `media-api-key` in an existing Kubernetes Secret.
+Do not give the key to a processing worker, untrusted render or client.
+
+```yaml
+config:
+  studioMedia:
+    enabled: true
+    jobs:
+      enabled: true
+      endpoint: https://media.example.org/render
+      model: approved-image-model
+      disclosure: "Replace with the recipient, terms and retention for this model."
+      existingSecret: studio-media
+      workspaces: ["pilot"]
+      maxCostMicros: 50000
+      installation: { requests: 20, costMicros: 1000000, concurrent: 2 }
+      workspace: { requests: 10, costMicros: 500000, concurrent: 1 }
+      person: { requests: 5, costMicros: 250000, concurrent: 1 }
+```
+
+For Compose or a standalone API set the corresponding `StudioMedia__Jobs__*` variables only
+on the API, including `StudioMedia__Jobs__ApiKey` from a secret. Budgets are in millionths of a
+US dollar and reset each UTC day. Set matching project limits at the gateway. These are operator
+limits and never bill the creator. Disable jobs on all replicas to suspend new generation.
+
+The gateway accepts a JSON POST with `id`, `operation` (image or edit), `model`, `maxCostMicros`,
+`prompt` and, for an edit, `image` and `mask` as base64 PNG. Success requires HTTP 200 and
+JSON with the matching `id` and `model`, `safe: true`, actual `costMicros` and base64 `image`.
+Use non-interlaced 8-bit RGB or RGBA PNG, at most 4 MiB, with the same dimensions for edits.
+Return 422 for an uncharged refusal. Never return a URL. Complete within 90 seconds.
+Review results expire within 24 hours. Settled operation records expire after 30 days. The trusted
+API clears inputs at dispatch and sweeps abandoned work. A timeout or unknown outcome keeps the
+reservation. Reconcile expired unconfirmed `MediaCharges` entries by ID against the provider's
+ledger using the [reconciliation procedure](media-reconciliation.md). Unconfirmed spending records
+survive until reconciliation. Never resubmit the uncertain request.
+
+### Audio and approved narration
+
+Manual composition, import and recording work without a gateway. Serve `/record.html` over
+HTTPS as a top-level page on the web origin. Preserve its narrow microphone permission and
+the default denial on the application, game and practice hosts, including at the reverse proxy.
+Keep the recording page free of third-party scripts.
+
+Add either or both blocks under `config.studioMedia.jobs` in the preceding example.
+The endpoint, Secret, workspace list and all three budgets are shared. The highest per-job
+price must fit each budget. To leave images disabled omit the top-level model, disclosure
+and price. Disable everything by switching off the individual offers and then the gateway.
+
+```yaml
+audio:
+  enabled: true
+  model: licensed-sounds
+  disclosure: "Replace with recipient, terms and retention for sounds."
+  maxCostMicros: 50000
+voice:
+  enabled: true
+  model: licensed-narration
+  disclosure: "Replace with recipient, terms and retention for speech."
+  maxCostMicros: 50000
+  voices: ["studio-1"]
+  languages: ["en-US"]
+```
+
+Only use a gateway that enforces original non-vocal output for `audio` and literal plain-text
+narration for `voice`. Allow only licensed synthetic voice IDs. Reject impersonation, cloning,
+instructions in the text and copying protected music. Use the same receipt contract with
+`licensed: true` and base64 `audio` instead of image data. Speech adds `voice`, `language` and
+`pace` (0.5–2) to the request and requires the same voice ID in the receipt. Audio must be
+canonical PCM16 WAV, mono or stereo, 16, 22.05, 24, 32, 44.1 or 48 kHz, 0.1–90 seconds and
+at most 4 MiB. A hash of the exact paragraph binds a voice take to its transcript. This hash
+remains with the private job and the accepted take in the editable draft. Review terms and test with a private workspace before admitting real material.
+
+## Optional Studio suggestions
+
+Studio assistance is off by default. It spends the operator’s provider budget. It does not
+use a creator’s subscription, change quotas in Accounts or require a model for manual editing.
+Only editors of eligible general-audience titles in explicitly listed workspaces can send
+a request. The server checks permission and the saved version again. Drafts, publishing
+and existing assistant tools work without a provider.
+
+For Docker Compose see [the optional overlay](../examples/compose.suggestions.yaml).
+Set its variables in your deployment environment. Use a trusted OpenAI-compatible
+endpoint with structured responses, include the API version in the URL and omit
+`/chat/completions`. Set a clear notice naming your provider, what it receives and
+how long it retains content. Review the provider’s terms before enabling any action.
+For Helm, start with this example in private values and replace the example fields.
+
+```yaml
+config:
+  suggestions:
+    enabled: true
+    disclosure: "Example Co handles the brief and selected text. See our provider retention notice."
+    workspaces: ["example-workspace-id"]
+    actions: [critique, breaks]
+    ai: { provider: openai, model: "example-model", baseUrl: "https://models.example.org/v1" }
+    existingSecret: studio-provider
+    installation: { requests: 10, tokens: 327680, concurrent: 2 }
+    workspace: { requests: 5, tokens: 163840, concurrent: 1 }
+    person: { requests: 3, tokens: 98304, concurrent: 1 }
+```
+
+The chart sets `Suggestions:Enabled`, `Disclosure`, `Workspaces`, `Actions` and the three limit
+sections, plus `Ai:Provider` and `Ai:Model`, on the API alone. Use the Secret’s `ai-api-key` key
+for Gemini or Anthropic and optionally OpenAI. For Vertex, omit the Secret, use
+`ai.projectId` and `ai.location` and grant inference only to the API identity. Do not
+forward provider credentials through shared environment files or to processors.
+Supported writing actions are `draft`, `rewrite`, `breaks`, `critique`, `excerpt`, `outline`
+and `scene`. With game projects enabled, add `starter` to suggest a kit from a brief or
+`tune` for scoped changes to a game setting. Restrict the list to approved tasks.
+
+Requests and raw token limits reset each UTC day. A single text request needs room
+for 32,768 tokens in each scope. Concurrent limits count live leases across replicas.
+Uncertain usage keeps the full reservation. The operator should also cap spend at the
+provider, monitor usage warnings and exclude request and response bodies from logs.
+The database retains receipts, timing, hashed identifiers and usage for 30 days.
+Switch `config.suggestions.enabled` off and roll all API replicas to stop new requests.
+For Compose, recreate the backend without the overlay. In an emergency revoke provider
+access as well. A request already dispatched may still incur a charge.
 
 ## Delegating featured titles
 
@@ -265,6 +441,30 @@ under `Stories` stops startup. The usual plan, role, moderation and storage chec
 | `Stories:DisableWarmup` | false | `Stories__DisableWarmup` | `config.stories.disableWarmup` | `STORIES_DISABLE_WARMUP` | Stop speculative cover and package downloads of games and stories in new Explore results |
 
 `Discovery` decides only what is listed. A public story still opens by its address while `Reading` is on.
+
+## Game projects
+
+`Projects:Enabled` is off by default. Set `STUDIO_PROJECTS_ENABLED=true` in Compose or
+`config.projects.enabled: true` in the Helm chart for the game designer. Enable the game
+kind too. To use quick play, enable game delivery and route
+`practice.<GameDelivery:RootDomain>` to the API. The existing wildcard DNS, certificate,
+ingress and frame policy cover it. Keep this domain separate from application sessions,
+preferably on a separate registrable domain. Never use a shared parent-domain cookie.
+Use HTTPS except for development on localhost. The configured app origin is the only
+permitted embedding origin. No additional storage, keys or model account are needed.
+
+The practice host offers a single built-in page per kit version and byte digest.
+It rejects other requests, including app routes and service worker registrations.
+The editor checks its own digest before sending project data to the frame. Roll out
+matching backend and frontend images together. During a mismatch, reloading after
+rollout restores practice. Keep older kit bytes unchanged when adding a new kit.
+Turning off projects prevents new practice sessions. Previously built games use
+their own copies of the runtime. See [Design a game](native-studio.md#design-a-game).
+
+Remix approval checks the complete playable package against the reviewed runtime and launcher.
+If you tested a prerelease kit before these files were finalized, rebuild from its private source,
+review the new version and publish it before offering it for remix. Existing releases keep their
+original files. See the [kit compatibility checks](../test/creation/kits/README.md).
 
 ## Game delivery
 

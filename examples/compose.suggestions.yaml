@@ -1,0 +1,29 @@
+# Opt in with docker compose -f compose.yaml -f examples/compose.suggestions.yaml up -d
+# The service must support structured output and report actual usage. Keep its
+# credentials out of the shared backend environment and isolated processor.
+services:
+  backend:
+    environment:
+      Ai__Provider: openai
+      Ai__BaseUrl: ${STUDIO_MODEL_URL:?Set the model base URL including the API version}
+      Ai__Model: ${STUDIO_MODEL:?Name the approved model}
+      Ai__ApiKey: ${STUDIO_MODEL_KEY:-}
+      Suggestions__Enabled: "true"
+      Suggestions__Workspaces__0: ${STUDIO_WORKSPACE:?Enter one pilot workspace ID}
+      Suggestions__Disclosure: ${STUDIO_DISCLOSURE:?Describe who processes the text and their retention}
+      Suggestions__Actions__0: draft
+      Suggestions__Actions__1: rewrite
+      Suggestions__Actions__2: breaks
+      Suggestions__Actions__3: critique
+      Suggestions__Actions__4: excerpt
+      Suggestions__Actions__5: outline
+      Suggestions__Actions__6: scene
+      Suggestions__Installation__Requests: "10"
+      Suggestions__Installation__Tokens: "327680"
+      Suggestions__Installation__Concurrent: "2"
+      Suggestions__Workspace__Requests: "5"
+      Suggestions__Workspace__Tokens: "163840"
+      Suggestions__Workspace__Concurrent: "1"
+      Suggestions__Person__Requests: "3"
+      Suggestions__Person__Tokens: "98304"
+      Suggestions__Person__Concurrent: "1"

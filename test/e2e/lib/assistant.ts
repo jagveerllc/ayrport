@@ -24,11 +24,11 @@ export class Assistant {
     this.key = key;
   }
 
-  /** Connects one to the person's Personal workspace that may read, write and publish. */
-  static async of(person: Api): Promise<Assistant> {
+  /** Connects one to the person's Personal workspace with the requested scopes. */
+  static async of(person: Api, scopes = ['ayrport.read', 'ayrport.write', 'ayrport.publish']): Promise<Assistant> {
     const { slug } = await person.personal();
     const { secret } = await person.post<{ secret: string }>(`/workspaces/${slug}/api-keys`, {
-      name: unique('assistant'), scopes: ['ayrport.read', 'ayrport.write', 'ayrport.publish'],
+      name: unique('assistant'), scopes,
     });
     return new Assistant(secret);
   }

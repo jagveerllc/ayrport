@@ -11,6 +11,10 @@ export const isOpen = (audience: Audience): boolean =>
   audience === 'Public' || audience === 'Unlisted';
 
 export interface StudioGame {
+  /** The permanent credit of a community copy, independent of any edited byline. */
+  remixCredit?: string | null;
+  /** An owner may still withdraw an earlier offer, even if new copies have been paused. */
+  hasRemixGrant?: boolean;
   kind: PublicationKind;
   /** Who made it and how. A game has none. */
   work?: WorkMetadata | null;
@@ -26,6 +30,7 @@ export interface StudioGame {
   creatorSales?: boolean;
   /** Only people who bought it can open it. */
   paid?: boolean;
+  standalonePreviews?: boolean;
   /** In US cents: what a paid title costs, or the tip that a free one asks for. */
   price?: number;
   hasValidatedRelease: boolean;
@@ -59,15 +64,23 @@ export const audienceOf = ({
 }: Pick<StudioGame, 'audience' | 'isPublished'>): Audience =>
   audience === 'Private' && !isPublished ? 'Public' : audience;
 
-/** What publishing a title sends: exactly what the page shows. */
-export const publishing = (
-  game: Pick<
-    StudioGame,
-    'metadataRevision' | 'liveMetadataRevision' | 'audience' | 'activeReleaseId'
-  >
-) => ({
-  published: true,
+/** A save or activation changes the token. Only continue if the reviewed listing still matches. */
+export function sameListing(reviewed: StudioGame, current: StudioGame): boolean {
+  return (
+    current.id === reviewed.id &&
+    !current.isHidden &&
+    current.isPublished === reviewed.isPublished &&
+    current.metadataRevision === reviewed.metadataRevision &&
+    current.audience === reviewed.audience &&
+    current.displayMode === reviewed.displayMode
+  );
+}
+
+/** Name the exact build and listing reviewed for either publication change. */
+export const publicationChange = (game: StudioGame, published: boolean) => ({
+  published,
   expected: {
+    stateToken: game.stateToken,
     revision: game.metadataRevision,
     liveRevision: game.liveMetadataRevision,
     audience: game.audience,

@@ -80,6 +80,11 @@
                   <div class="min-w-0 flex-1">
                     <h3 class="rows-name">{{ item.work.title }}</h3>
                     <p class="rows-text">{{ kindName(item.work.kind) }}</p>
+                    @if (item.work.remixCredit; as credit) {
+                      <p class="rows-text" i18n>
+                        Original creator · <bdi>{{ credit }}</bdi>
+                      </p>
+                    }
                     <input
                       class="input mt-2 w-full"
                       [name]="'note-' + item.work.id"

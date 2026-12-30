@@ -34,6 +34,7 @@ import {
 import { PageTitle } from '@jagveerllc/platform/shell';
 import { errorMessage, inlineErrors } from '@jagveerllc/platform/http';
 import { WorkspaceService } from '@/core/workspaces/workspace.service';
+import { RemixCredit } from '../remixes/remix-credit';
 import { DiscussionComponent } from '../discussion/discussion';
 import { StudioMediaEditorComponent } from './studio-media-editor';
 import { StudioAchievementsComponent } from './studio-achievements';
@@ -43,8 +44,9 @@ import { StudioPlaysComponent } from './studio-plays';
 import { StudioBuildUploadComponent, type GameUpload } from './studio-build-upload';
 import { StudioSale, StudioSaleComponent } from './studio-sale';
 import { StudioDeleteGameComponent } from './studio-delete-game';
-import { WORDS, isNative, isOpen, studioStatus, type StudioGame } from './studio-game';
+import { WORDS, isNative, isOpen, sameListing, studioStatus, type StudioGame } from './studio-game';
 import { StudioPeopleComponent } from './studio-people';
+import { StudioRemix } from './studio-remix';
 import { StudioPublicationComponent } from './studio-publication';
 import { StudioReleasesComponent } from './studio-releases';
 import { StudioWorkComponent } from './studio-work';
@@ -59,6 +61,7 @@ const SECTIONS: Record<string, Part> = {
   description: 'details',
   audience: 'details',
   media: 'details',
+  remix: 'details',
 };
 
 /** What a tab shows. It stays in the page, so what is typed in it survives a change of tab. */
@@ -82,6 +85,7 @@ export class StudioPartDirective {
   selector: 'app-studio-game',
   providers: [StudioSale],
   imports: [
+    RemixCredit,
     ConfirmDialogComponent,
     RegionDatePipe,
     BackLink,
@@ -103,6 +107,7 @@ export class StudioPartDirective {
     StudioDeleteGameComponent,
     StudioPeopleComponent,
     StudioPublicationComponent,
+    StudioRemix,
     StudioReleasesComponent,
     StudioWorkComponent,
   ],
@@ -123,6 +128,9 @@ export class StudioPartDirective {
         <p class="mt-2 text-sm text-fg-3" data-testid="title-status">
           {{ status() }}
         </p>
+        @if (item.remixCredit; as credit) {
+          <app-remix-credit [credit]="credit" />
+        }
         @if (item.isHidden) {
           <app-hidden-notice class="mt-6">
             Nobody can open this {{ words().name }}, and it can’t change. If it is shown again, it
@@ -142,8 +150,11 @@ export class StudioPartDirective {
               be removed on
               <strong class="text-fg" data-testid="retention-date">{{
                 removal.removeAt | regionDate: 'longDate'
-              }}</strong>. Download any version you want to keep before then. The
-              {{ words().name }}’s details and images stay.
+              }}</strong>.
+              @if (!item.remixCredit) {
+                Download any version you want to keep before then.
+              }
+              The {{ words().name }}’s details and images stay.
             </p>
           </div>
         }
@@ -173,6 +184,7 @@ export class StudioPartDirective {
             [unsaved]="unsaved()"
             [issue]="publishIssue()"
             [access]="details.access()"
+            [listing]="details.review()"
             [save]="save"
             [releases]="releaseList"
             [editor]="editor()"
@@ -204,7 +216,34 @@ export class StudioPartDirective {
           }
         </div>
         <div appStudioPart="work" [open]="tab()">
-          @if (isStory() && canWrite() && !item.isHidden) {
+          @if (item.kind === 'game' && instance.projectsEnabled && canWrite()) {
+            <div class="card mb-6 flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h2 class="section-title">Design a game</h2>
+                <p class="mt-2 text-sm text-fg-2">
+                  @if (item.remixCredit) {
+                    Open the shared project to playtest your changes and save a version.
+                  } @else {
+                    Continue the shared project or start with a 2D platformer or 3D downhill course.
+                    Playtest without uploading.
+                  }
+                </p>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <a
+                  class="btn btn-primary min-h-11"
+                  [routerLink]="['/w', workspace()?.slug, 'games', item.id, 'design']"
+                  >Build in Studio</a
+                >
+                @if (!item.isHidden && !item.remixCredit) {
+                  <button type="button" class="btn btn-secondary min-h-11" (click)="show('upload')">
+                    Upload build
+                  </button>
+                }
+              </div>
+            </div>
+          }
+          @if (isStory() && canWrite()) {
             <div class="card mb-6 flex flex-wrap items-center justify-between gap-4">
               <div>
                 <h2 class="section-title">Write it here</h2>
@@ -226,14 +265,17 @@ export class StudioPartDirective {
               native() ? 'lg:grid-cols-[minmax(0,1.6fr)_minmax(18rem,1fr)]' : 'lg:grid-cols-2'
             "
           >
-            @if (native() && canChange() && canWrite()) {
+            @if (native() && canWrite()) {
               <app-studio-work
+                [checkSample]="!!item.paid || details.review().paid"
+                [canRelease]="canChange()"
+                [canDeliver]="canChange() && canPreview()"
                 class="block min-w-0"
                 [base]="base"
                 [game]="item"
                 [releases]="releaseList"
               />
-            } @else if (!native() && !item.isHidden) {
+            } @else if (!native() && !item.isHidden && !item.remixCredit) {
               <app-studio-build-upload
                 id="upload"
                 tabindex="-1"
@@ -259,12 +301,34 @@ export class StudioPartDirective {
               [workspaceSlug]="workspace()?.slug ?? ''"
               [linkedRelease]="linkedRelease"
               [editing]="editor()?.open() ?? null"
+              [sampleIssue]="versionIssue()"
               [refreshGame]="reread"
               (edit)="openVersion($event)"
             />
           </div>
         </div>
         <div appStudioPart="details" [open]="tab()">
+          @if (
+            workspaces.isOwner() &&
+            !item.remixCredit &&
+            (item.hasRemixGrant ||
+              (item.isPublished &&
+                !item.isHidden &&
+                !item.price &&
+                !item.paid &&
+                item.suitability === 'general' &&
+                item.audience === 'Public' &&
+                (item.kind === 'game' || item.kind === 'poem') &&
+                instance.canRemix(item.kind)))
+          ) {
+            <app-studio-remix
+              id="remix"
+              tabindex="-1"
+              class="scroll-mt-24"
+              [base]="base"
+              [game]="item"
+            />
+          }
           <div class="grid items-start gap-6 lg:grid-cols-2">
             <app-studio-details
               #details
@@ -381,10 +445,20 @@ export class StudioPartDirective {
               <button
                 type="button"
                 class="btn btn-primary min-h-11"
-                [disabled]="busy() || !!saveIssue()"
+                [disabled]="busy() || !!saveIssue() || !!draftIssue()"
                 (click)="saveAll(true)"
               >
                 Save and publish
+              </button>
+            }
+            @if (splitSave()) {
+              <button
+                type="button"
+                class="btn btn-secondary min-h-11"
+                [disabled]="busy() || !canChange() || !!details.issue()"
+                (click)="saveListing()"
+              >
+                {{ item.isPublished ? 'Update live listing' : 'Save details' }}
               </button>
             }
             <!-- It belongs to the form of the details, so that Enter saves there too. -->
@@ -393,9 +467,17 @@ export class StudioPartDirective {
               form="details-form"
               class="btn min-h-11"
               [class]="canGoLive() ? 'btn-secondary' : 'btn-primary'"
-              [disabled]="busy() || !!saveIssue() || !canChange()"
+              [disabled]="
+                busy() || !!(splitSave() ? editor()?.issue() : saveIssue()) || !canChange()
+              "
             >
-              Save
+              {{
+                editor()?.hasEdits()
+                  ? 'Save version'
+                  : item.isPublished && native()
+                    ? 'Update live listing'
+                    : 'Save'
+              }}
             </button>
           </div>
         }
@@ -496,7 +578,11 @@ export class StudioGamePage implements OnInit, OnDestroy {
   protected readonly pendingUploadKey = `ayrport.pendingUpload.${this.workspaceId}.${this.gameId}`;
   protected readonly game = signal<StudioGame | null>(null);
   protected readonly canSell = computed(
-    () => !!this.game()?.creatorSales && !this.game()?.isHidden && this.workspaces.isOwner()
+    () =>
+      !!this.game()?.creatorSales &&
+      !this.game()?.remixCredit &&
+      !this.game()?.isHidden &&
+      this.workspaces.isOwner()
   );
   protected readonly status = computed(
     () => studioStatus({ ...this.game()!, canReturn: false }).name
@@ -514,7 +600,14 @@ export class StudioGamePage implements OnInit, OnDestroy {
   protected readonly replacing = signal<string | null>(null);
   /** What the free part of it misses before it can be sold: in the editor, or in its version. */
   protected readonly freePart = computed(
-    () => this.editor()?.freePart() ?? this.sale.offer()?.sampleIssue ?? ''
+    () => this.work()?.publicationSample().issue ?? this.sale.offer()?.sampleIssue ?? ''
+  );
+  /** Switching versions leaves unsaved edits in place. Save and publish uses those edits. */
+  protected readonly versionIssue = computed(() =>
+    this.game()?.paid && this.native() ? this.freePart() : ''
+  );
+  protected readonly draftIssue = computed(() =>
+    this.game()?.paid ? (this.editor()?.draftSample().issue ?? '') : ''
   );
   protected readonly tabs = computed((): { id: Part; label: string }[] => {
     const game = this.game();
@@ -560,6 +653,7 @@ export class StudioGamePage implements OnInit, OnDestroy {
           (this.workspace()?.id !== this.workspaceId || !this.workspaces.canEdit()))
       ) {
         this.destroyed = true;
+        untracked(() => this.work()?.draft.close());
         this.game.set(null);
         this.pageError.set('Your access changed. Reopen this title from your studio.');
       }
@@ -670,23 +764,47 @@ export class StudioGamePage implements OnInit, OnDestroy {
   }
   /** Why it can't be published as the page has it. */
   protected publishIssue(): string {
+    if (this.game()?.isPublished) return this.versionIssue();
     const editor = this.editor();
     const unwritten = editor && (editor.hasEdits() || !this.game()?.hasValidatedRelease);
     return (unwritten && editor.issue()) || (this.details()?.publishIssue() ?? '');
   }
+  protected splitSave(): boolean {
+    return !!this.editor()?.hasEdits() && !!this.details()?.hasEdits();
+  }
+
+  protected async saveListing(): Promise<void> {
+    if (this.busy() || !this.details()?.hasEdits()) return;
+    this.saving.set(true);
+    try {
+      if (await this.details()?.save())
+        this.toast.success('Details saved. Your draft stays in the editor.');
+    } finally {
+      this.saving.set(false);
+    }
+  }
+
   /** The new version can go live with the same click. */
   protected canGoLive(): boolean {
     return (
+      !this.splitSave() &&
       !!this.game()?.isPublished &&
       !!this.editor()?.hasEdits() &&
       !this.releases()?.awaitsReview('new')
     );
   }
   protected saveNote(): string {
+    if (!this.canChange())
+      return 'You can edit your private draft. Version saves and publication are paused.';
     if (this.busy()) return this.editor()?.busy() || 'Saving…';
+    if (this.splitSave())
+      return this.game()?.isPublished
+        ? 'Saving a version leaves the listing alone. Updating the listing takes effect immediately.'
+        : 'Save your version and your listing details separately.';
     const { people } = this.words();
     return (
       this.saveIssue() ||
+      (this.canGoLive() && this.draftIssue()) ||
       (!this.game()?.isPublished
         ? this.details()?.hasEdits()
           ? 'You have changes that aren’t saved.'
@@ -699,15 +817,47 @@ export class StudioGamePage implements OnInit, OnDestroy {
 
   /** Saves the details and what is in the editor. Null when something wasn't saved. */
   protected readonly save = async (publishing = true): Promise<StudioGame | null> => {
-    const [details, editor] = [this.details()!, this.editor()];
+    const [details, editor, releases] = [this.details()!, this.editor(), this.releases()!];
+    const version = editor?.version();
+    let reviewed = this.game()!;
+    let selected = releases.selectedId();
     // A new draft has no audience yet. The form offers one.
-    const opens = publishing && this.game()?.audience === 'Private';
-    if ((details.hasEdits() || opens) && !(await details.save())) return null;
-    if (editor?.hasEdits()) {
-      const release = await editor.save();
-      if (!release || !(await this.releases()?.refreshAll(release))) return null;
+    const opens = publishing && reviewed.audience === 'Private';
+    // Saving a version never sends pending listing edits. Explicit publication still validates both.
+    if ((publishing || !version?.edited) && (details.hasEdits() || opens)) {
+      const saved = await details.save();
+      if (!saved) return null;
+      if (
+        publishing &&
+        (version !== this.editor()?.version() || selected !== releases.selectedId())
+      )
+        return releases.conflict();
+      reviewed = saved;
     }
-    return this.game();
+    if (editor && version?.edited) {
+      selected = await editor.save();
+      if (!selected || !(await releases.refreshAll(selected))) return null;
+      const current = this.game();
+      if (!current) return null;
+      // A new edition can become active on an offline title. It never switches a live one.
+      if (
+        publishing &&
+        (this.editor()?.version().work !== version.work ||
+          editor.open() !== selected ||
+          !sameListing(reviewed, current) ||
+          current.liveMetadataRevision !== reviewed.liveMetadataRevision ||
+          (current.activeReleaseId !== reviewed.activeReleaseId &&
+            (reviewed.isPublished || current.activeReleaseId !== selected)))
+      )
+        return releases.conflict();
+      reviewed = current;
+    }
+    if (
+      publishing &&
+      (releases.error() || releases.loading() || selected !== releases.target()?.id)
+    )
+      return releases.conflict();
+    return reviewed;
   };
 
   protected async saveAll(live = false): Promise<void> {
@@ -715,8 +865,9 @@ export class StudioGamePage implements OnInit, OnDestroy {
     this.saving.set(true);
     const version = this.editor()?.hasEdits();
     try {
-      if (!(await this.save(false))) return;
-      if (live) await this.releases()?.publishSelected();
+      const game = await this.save(live);
+      if (!game) return;
+      if (live) await this.releases()?.publishSelected(game);
       else
         this.toast.success(
           version && this.game()?.isPublished
@@ -731,7 +882,8 @@ export class StudioGamePage implements OnInit, OnDestroy {
   /** Puts a version in the editor. */
   protected openVersion(release: string, sure = false): void {
     const editor = this.editor();
-    if (editor?.hasEdits() && !sure) return this.replacing.set(release);
+    if ((editor?.hasEdits() || editor?.draft.state() === 'conflict') && !sure)
+      return this.replacing.set(release);
     this.replacing.set(null);
     void editor?.show(release);
   }

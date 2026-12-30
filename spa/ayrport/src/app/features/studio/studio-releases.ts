@@ -12,11 +12,18 @@ import {
   viewChildren,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { errorMessage, inlineErrors } from '@jagveerllc/platform/http';
+import { errorMessage, inlineErrors, problemCode } from '@jagveerllc/platform/http';
 import { LoadErrorComponent, ToastService } from '@jagveerllc/platform/ui';
 import { firstValueFrom } from 'rxjs';
 import { ConfirmDialogComponent } from '@jagveerllc/platform/ui';
-import { type GameRetention, type StudioGame, WORDS, isNative, previewOf } from './studio-game';
+import {
+  type GameRetention,
+  type StudioGame,
+  WORDS,
+  isNative,
+  previewOf,
+  sameListing,
+} from './studio-game';
 import { StudioReleaseDetailsComponent, type GameRelease } from './studio-release-details';
 import { StudioSale } from './studio-sale';
 import { RegionDatePipe } from '@jagveerllc/platform/i18n';
@@ -107,15 +114,25 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
               }
               <div class="mt-3 flex flex-wrap gap-4">
                 @if (!native()) {
-                  <button
-                    type="button"
-                    class="text-xs font-medium text-accent-fg"
-                    data-testid="download-release"
-                    (click)="downloadRelease(release)"
-                    [disabled]="downloadingId() !== null"
-                  >
-                    {{ downloadingId() === release.id ? 'Preparing download…' : 'Download' }}
-                  </button>
+                  @if (!game().remixCredit) {
+                    <button
+                      type="button"
+                      class="text-xs font-medium text-accent-fg"
+                      data-testid="download-release"
+                      (click)="downloadRelease(release)"
+                      [disabled]="downloadingId() !== null"
+                    >
+                      {{ downloadingId() === release.id ? 'Preparing download…' : 'Download' }}
+                    </button>
+                  }
+                  @if (isStory() && canWrite() && canPreview()) {
+                    <a
+                      class="text-xs font-medium text-accent-fg"
+                      [routerLink]="['/w', workspaceSlug(), 'games', game().id, 'write']"
+                      [queryParams]="{ release: release.id }"
+                      >Open in the editor</a
+                    >
+                  }
                 } @else if (canPublish() && canWrite() && editing() !== release.id) {
                   <button
                     type="button"
@@ -158,7 +175,7 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
             type="button"
             class="btn btn-primary mt-3"
             (click)="sale.send('offer', selectedId()!)"
-            [disabled]="busy() || sale.busy() || inReview() || !canPublish()"
+            [disabled]="busy() || sale.busy() || inReview() || !canPublish() || !!sampleIssue()"
           >
             {{ inReview() ? 'In review' : 'Send for review' }}
           </button>
@@ -175,7 +192,7 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
             type="button"
             class="btn btn-primary mt-3"
             (click)="publishSelected()"
-            [disabled]="busy() || !canWrite() || !canPublish()"
+            [disabled]="busy() || !canWrite() || !canPublish() || !!sampleIssue()"
           >
             {{ busy() ? 'Working…' : 'Publish this version' }}
           </button>
@@ -208,6 +225,7 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
 export class StudioReleasesComponent implements OnInit, OnDestroy {
   readonly base = input.required<string>();
   readonly game = input.required<StudioGame>();
+  readonly sampleIssue = input('');
   readonly canPublish = input.required<boolean>();
   readonly canWrite = input.required<boolean>();
   readonly canPreview = input.required<boolean>();
@@ -255,6 +273,8 @@ export class StudioReleasesComponent implements OnInit, OnDestroy {
   readonly selectedId = signal<string | null>(null);
   protected readonly missing = signal(false);
   readonly busy = signal(false);
+  /** The publication card stays visible even when the Versions tab is closed. */
+  readonly publicationError = signal('');
   protected readonly actionError = signal('');
   protected readonly confirmDelete = signal<GameRelease | null>(null);
   protected readonly deletingId = signal<string | null>(null);
@@ -336,10 +356,10 @@ export class StudioReleasesComponent implements OnInit, OnDestroy {
       // Never substitute another build for a missing deep link before a publish action.
       this.missing.set(!!this.linked && !match);
       if (match) this.linked = null;
+      // The shortcut on a live title offers its newest version until another is chosen.
+      const preferred = this.game().isPublished ? releases[0]?.id : this.game().activeReleaseId;
       this.selectedId.set(
-        this.missing()
-          ? null
-          : (match?.id ?? this.game().activeReleaseId ?? releases[0]?.id ?? null)
+        this.missing() ? null : (match?.id ?? preferred ?? releases[0]?.id ?? null)
       );
     } catch (error) {
       if (request === this.read) this.error.set(errorMessage(error));
@@ -368,7 +388,7 @@ export class StudioReleasesComponent implements OnInit, OnDestroy {
 
   /** Downloads a release's files as a ZIP: the package as it was accepted, which can be uploaded again. */
   protected async downloadRelease(release: GameRelease): Promise<void> {
-    if (this.downloadingId() !== null) return;
+    if (this.game().remixCredit || this.downloadingId() !== null) return;
     this.downloadingId.set(release.id);
     try {
       const blob = await firstValueFrom(
@@ -399,25 +419,55 @@ export class StudioReleasesComponent implements OnInit, OnDestroy {
     this.selectRelease(id);
     void this.publishSelected();
   }
-  async publishSelected(): Promise<void> {
-    if (await this.activate()) this.toast.success('This version is live.');
+  async publishSelected(game = this.game()): Promise<void> {
+    if (await this.activate(game)) this.toast.success('This version is live.');
+  }
+
+  conflict(): null {
+    this.publicationError.set(
+      'It changed meanwhile. Check the version and audience before you publish again.'
+    );
+    return null;
+  }
+
+  async publicationFailed(error: unknown): Promise<void> {
+    const code = problemCode(error);
+    if (code === 'game-conflict' || code === 'publication-conflict') {
+      this.conflict();
+      await this.refreshAll();
+    } else {
+      this.publicationError.set(errorMessage(error));
+    }
   }
 
   /** Makes the selected version the one that a published title shows. Null when that failed. */
-  async activate(): Promise<StudioGame | null> {
+  async activate(reviewed: StudioGame): Promise<StudioGame | null> {
     const releaseId = this.selectedId();
     if (!releaseId || !this.canWrite() || !this.canPublish() || this.busy()) return null;
+    const { stateToken } = reviewed;
+    if (!stateToken || releaseId !== this.target()?.id) return this.conflict();
     this.busy.set(true);
-    this.actionError.set('');
+    this.publicationError.set('');
     try {
       await firstValueFrom(
-        this.http.put(`${this.base()}/active-release`, { releaseId }, inlineErrors())
+        this.http.put(`${this.base()}/active-release`, { releaseId, stateToken }, inlineErrors())
       );
       const game = await this.refreshGame()();
-      if (game) await this.load(releaseId);
+      if (!game) return this.conflict();
+      await this.load();
+      // Activation copies the reviewed listing live. Never publish a different editor's changes.
+      if (
+        this.error() ||
+        this.loading() ||
+        this.target()?.id !== releaseId ||
+        game.activeReleaseId !== releaseId ||
+        game.liveMetadataRevision !== reviewed.metadataRevision ||
+        !sameListing(reviewed, game)
+      )
+        return this.conflict();
       return game;
     } catch (error) {
-      this.actionError.set(errorMessage(error));
+      await this.publicationFailed(error);
       return null;
     } finally {
       this.busy.set(false);

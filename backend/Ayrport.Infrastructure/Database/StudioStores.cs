@@ -4,11 +4,23 @@ using Microsoft.EntityFrameworkCore;
 namespace Ayrport.Infrastructure.Database;
 
 /// <summary>Games' rows for the studio and moderation routes (<see cref="IStudioGameStore"/>).</summary>
-public sealed class StudioGameStore(AyrportDbContext db) : IStudioGameStore
+public sealed class StudioGameStore(AyrportDbContext db, TitleReader reader) : IStudioGameStore
 {
-    public async Task<IEditableGame?> FindAsync(Guid gameId, bool edit, CancellationToken ct = default) =>
-        await (edit ? db.Games : db.Games.AsNoTracking()).SingleOrDefaultAsync(
-            g => g.Id == gameId && g.RetiredAt == null, ct);
+    public async Task<IEditableGame?> FindAsync(Guid gameId, bool edit, CancellationToken ct = default)
+    {
+        var titles = reader.Titles(db);
+        var row = await (edit ? titles : titles.AsNoTracking()).Where(g => g.Id == gameId && g.RetiredAt == null)
+            .Select(g => new
+            {
+                Game = g,
+                Credit = db.RemixCopies.Where(c => c.GameId == g.Id).Select(c => c.Credit).FirstOrDefault(),
+                Offered = db.RemixGrants.Any(r => r.SourceGameId == g.Id && r.WithdrawnAt == null)
+            }).SingleOrDefaultAsync(ct);
+        if (row is null) return null;
+        row.Game.RemixCredit = row.Credit;
+        row.Game.HasRemixGrant = row.Offered;
+        return row.Game;
+    }
 
     public void Touch(IEditableGame game, DateTimeOffset now)
     {

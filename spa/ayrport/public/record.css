@@ -1,0 +1,44 @@
+:root {
+  color-scheme: light dark;
+  font:
+    1rem/1.55 system-ui,
+    sans-serif;
+}
+main {
+  margin: 2rem auto;
+  max-width: 26rem;
+  padding: 0 1rem;
+}
+h1 {
+  margin: 0;
+}
+main > p:first-child {
+  letter-spacing: 0.11em;
+  font-size: 0.8rem;
+}
+#status {
+  font-weight: 600;
+}
+audio {
+  width: 100%;
+}
+button {
+  font: inherit;
+  min-height: 3rem;
+  border: 1px solid;
+  border-radius: 2rem;
+  padding: 0.5rem 1rem;
+  margin-top: 1rem;
+}
+button:enabled {
+  cursor: pointer;
+}
+#start:enabled,
+#send {
+  background-color: #263ca0;
+  color: white;
+}
+#stop {
+  background-color: #a82c32;
+  color: white;
+}

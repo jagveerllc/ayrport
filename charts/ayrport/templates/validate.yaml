@@ -14,10 +14,64 @@
 {{- if and $c.administration.enabled (not $c.administration.existingSecret) }}
 {{- fail "config.administration.existingSecret must name a Secret with administration-signing-key" }}
 {{- end }}
+{{- $jobs := $c.studioMedia.jobs }}
+{{- if and (or $jobs.audio.enabled $jobs.voice.enabled) (not $jobs.enabled) }}
+{{- fail "config.studioMedia.jobs must be enabled for audio or voice" }}
+{{- end }}
+{{- if $jobs.enabled }}
+{{- if or (not $c.studioMedia.enabled) (not (hasPrefix "https://" $jobs.endpoint)) (not $jobs.existingSecret) (not $jobs.workspaces) }}
+{{- fail "config.studioMedia.jobs needs enabled studioMedia, an HTTPS endpoint, workspaces and existingSecret" }}
+{{- end }}
+{{- $max := 0 }}
+{{- range $offer := list (dict "enabled" $jobs.model "model" $jobs.model "disclosure" $jobs.disclosure "maxCostMicros" $jobs.maxCostMicros) $jobs.audio $jobs.voice }}
+{{- if $offer.enabled }}
+{{- if or (not $offer.model) (not $offer.disclosure) (lt (int $offer.maxCostMicros) 1) }}
+{{- fail "config.studioMedia.jobs needs a model, disclosure and positive maxCostMicros for each enabled service" }}
+{{- end }}
+{{- $max = max $max $offer.maxCostMicros }}
+{{- end }}
+{{- end }}
+{{- if not $max }}
+{{- fail "config.studioMedia.jobs needs at least one configured service" }}
+{{- end }}
+{{- if and $jobs.voice.enabled (or (not $jobs.voice.voices) (not $jobs.voice.languages)) }}
+{{- fail "config.studioMedia.jobs.voice requires approved voices and languages" }}
+{{- end }}
+{{- range $limit := list $jobs.installation $jobs.workspace $jobs.person }}
+{{- if or (lt (int $limit.requests) 1) (lt (int $limit.costMicros) (int $max)) (lt (int $limit.concurrent) 1) }}
+{{- fail "config.studioMedia.jobs requires a positive request, concurrency and spending allowance in every scope" }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- $s := $c.suggestions }}
+{{- range $key, $_ := $s.ai }}
+{{- if not (has $key (list "provider" "model" "baseUrl" "location" "projectId" "thinkingLevel")) }}
+{{- fail "unsupported config.suggestions.ai setting. Use config.suggestions.existingSecret for credentials" }}
+{{- end }}
+{{- end }}
+{{- if $s.enabled }}
+{{- if or (not $s.workspaces) (not $s.actions) (not (trim $s.disclosure)) (not (trim $s.ai.model)) (eq $s.ai.provider "none") }}
+{{- fail "config.suggestions.enabled needs workspaces, actions, disclosure, ai.provider and ai.model" }}
+{{- end }}
+{{- range $scope := list "installation" "workspace" "person" }}
+{{- $limit := index $s $scope }}
+{{- if or (not $limit.requests) (not $limit.concurrent) (lt (int64 $limit.tokens) 32768) }}
+{{- fail (printf "config.suggestions.%s needs positive requests, concurrent and at least 32768 tokens" $scope) }}
+{{- end }}
+{{- end }}
+{{- if and (eq $s.ai.provider "vertex") (or $s.existingSecret (not $s.ai.projectId)) }}
+{{- fail "Vertex uses workload identity and needs ai.projectId without an existingSecret" }}
+{{- end }}
+{{- if and (has $s.ai.provider (list "gemini" "anthropic")) (not $s.existingSecret) }}
+{{- fail "config.suggestions.existingSecret must name a Secret with ai-api-key" }}
+{{- end }}
+{{- end }}
 {{- range $component, $values := $v }}
 {{- if kindIs "map" $values }}
 {{- range $values.extraEnv }}
-{{- if hasPrefix "foundingcatalog" (lower .name) }}
+{{- if regexMatch "^(ai|suggestions|projects|studiomedia|remixes)($|:|__)" (lower .name) }}
+{{- fail (printf "%s.extraEnv.%s: set it in config.suggestions, config.projects, config.studioMedia or config.remixes instead" $component .name) }}
+{{- else if hasPrefix "foundingcatalog" (lower .name) }}
 {{- fail (printf "%s.extraEnv.%s: set it in config.foundingCatalog instead" $component .name) }}
 {{- else if regexMatch "^administration($|:|__)" (lower .name) }}
 {{- fail (printf "%s.extraEnv.%s: set it in config.administration instead" $component .name) }}
@@ -27,7 +81,9 @@
 {{- end }}
 {{- /* .NET merges lists from two places by index, so each has one. */}}
 {{- range $key, $_ := $c.extraAppSettings }}
-{{- if hasPrefix "catalog" (lower $key) }}
+{{- if regexMatch "^(ai|suggestions|projects|studiomedia|remixes)($|:|__)" (lower $key) }}
+{{- fail (printf "config.extraAppSettings.%s: set it in config.suggestions, config.projects, config.studioMedia or config.remixes instead" $key) }}
+{{- else if hasPrefix "catalog" (lower $key) }}
 {{- fail (printf "config.extraAppSettings.%s: set it in config.catalog instead" $key) }}
 {{- else if hasPrefix "foundingcatalog" (lower $key) }}
 {{- fail (printf "config.extraAppSettings.%s: set it in config.foundingCatalog instead" $key) }}

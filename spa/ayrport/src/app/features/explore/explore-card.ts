@@ -3,6 +3,7 @@ import type { MediaImage } from '../games/game-media';
 import type { Purchase } from '@/shared/titles/buy';
 
 interface Card {
+  remixCredit?: string | null;
   /** The card is free even when the full title needs a license. */
   purchase?: Purchase | null;
   gameId: string;

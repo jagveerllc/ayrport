@@ -38,12 +38,15 @@ public sealed class PlayerErasureCoveragePostgresTests
         "GameLikes.Subject", "JamVotes.Subject", "AgentKeys.Subject", "NamedPlayers.Subject",
         "GameletLaunches.Subject", "GameletCompletions.Subject", "SeenCards.Subject", "GameComments.AuthorSubject", "GameComments.Body",
         "CommentLikes.Subject", "Exhibitions.Owner", "Bookmarks.Owner", "SavedCollections.Owner", "GameShareInvitations.Email", "GameShareInvitations.InvitedByName",
-        "NotificationStates.Subject", "NotificationReads.Subject", "PendingWorks.Subject"
+        "NotificationStates.Subject", "NotificationReads.Subject", "PendingWorks.Subject", "MediaJobs.Subject", "MediaJobs.Prompt"
     ];
 
     /// <summary>Columns that keep a person's subject on purpose (never a name or an address), and why.</summary>
     private static readonly Dictionary<string, string> Kept = new(StringComparer.Ordinal)
     {
+        ["RemixGrants.Grantor"] = "the workspace owner's private rights attestation until withdrawal or erasure",
+        ["RemixCopies.Grantor"] = "private license evidence retained with the recipient title to substantiate rights",
+        ["RemixCopies.Recipient"] = "the private record of who accepted terms on behalf of the workspace",
         ["DeletedAccounts.Subject"] =
             "a deleted account's subject stays, so a token issued before the deletion is refused (403 account-deleted)",
         ["GameUploads.CreatedBySubject"] =
@@ -61,6 +64,7 @@ public sealed class PlayerErasureCoveragePostgresTests
     /// <summary>Columns whose names look like a person's but hold something else.</summary>
     private static readonly Dictionary<string, string> NotAPerson = new(StringComparer.Ordinal)
     {
+        ["WorkspaceAssets.Name"] = "a workspace asset label, removed with its workspace",
         ["AgentKeys.Name"] = "the user-supplied API key label",
         ["GameMediaRenditions.Name"] = "a rendition's size",
         ["Profiles.Name"] = "a copy of a public profile in Accounts, which goes when Accounts deletes the profile"
@@ -69,7 +73,7 @@ public sealed class PlayerErasureCoveragePostgresTests
     private static bool CanNameAPerson(string property) =>
         property.Contains("Subject", StringComparison.Ordinal) ||
         property.Contains("Email", StringComparison.Ordinal) || property.EndsWith("Name", StringComparison.Ordinal) ||
-        property is "Creator" or "Owner" or "PlayerId";
+        property is "Creator" or "Owner" or "PlayerId" or "Grantor" or "Recipient";
 
     [Fact]
     public void Every_column_that_can_name_a_person_is_erased_or_kept_for_a_reason()
@@ -178,6 +182,11 @@ public sealed class PlayerErasureCoveragePostgresTests
             Id = game, WorkspaceId = Team, Slug = "erasure-game", Title = "Erasure", Description = "A game",
             Audience = GameAudience.Public, IsPublished = true, ActiveReleaseId = release, CreatedAt = Now,
             UpdatedAt = Now
+        });
+        db.Set<MediaJob>().Add(new MediaJob
+        {
+            Id = Guid.NewGuid(), Subject = Person, GameId = game, WorkspaceId = Team, Prompt = PersonName,
+            Model = "test", Notice = "test", Operation = "image", CreatedAt = Now, ExpiresAt = Now.AddMinutes(5)
         });
         db.Jams.Add(new JamRecord { Id = game, Title = "Jam", Theme = "Light", Description = "" });
         db.JamEntries.Add(new JamEntryRecord { JamId = game, GameId = game, WorkspaceId = Team, EnteredAt = Now });

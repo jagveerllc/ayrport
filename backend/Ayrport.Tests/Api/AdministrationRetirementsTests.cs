@@ -8,6 +8,35 @@ namespace Ayrport.Tests.Api;
 
 public sealed partial class AdministrationEndpointsTests
 {
+    [PostgresFact]
+    public async Task A_reported_copy_resolves_its_source_family_without_exposing_private_work()
+    {
+        await using var people = await StartAsync();
+        using var client = people.Anonymous();
+        await using var db = people.Db();
+        var workspace = people.Accounts.Team("copies", "editor");
+        var source = Guid.NewGuid();
+        var copy = await PlayableGames.SeedAsync(db, workspace, GameAudience.Private, title: "Private adaptation");
+        db.RemixCopies.Add(new RemixCopy
+        {
+            GameId = copy, SourceGameId = source, WorkspaceId = workspace, ReleaseId = Guid.NewGuid(),
+            GrantId = Guid.NewGuid(), RequestId = Guid.NewGuid(), Grantor = "private-owner", Recipient = "private-editor",
+            Terms = "Terms", TermsVersion = "v1", Digest = new string('b', 64),
+            Credit = "Required credit", Components = ["levels"], CreatedAt = DateTimeOffset.UtcNow
+        });
+        await db.SaveChangesAsync();
+        Assert.Empty((await ListAsync(client, "?view=remixes")).Items);
+        foreach (var query in new[] { source.ToString(), $"title-{copy:N}" })
+        {
+            var row = Assert.Single((await ListAsync(client, "?view=remixes&q=" + query)).Items);
+            Assert.Equal(copy, row.Id);
+            Assert.Equal("Required credit", row.Values["maker"]);
+            Assert.Contains(source.ToString(), row.Values["status"]);
+            Assert.DoesNotContain("Private adaptation", row.Values.Values);
+            Assert.Empty(row.Actions);
+        }
+    }
+
     private const string Retired = "?view=retired";
 
     [PostgresFact]

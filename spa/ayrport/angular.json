@@ -51,6 +51,11 @@
                 "glob": "LICENSE",
                 "input": "node_modules/@fontsource-variable/jetbrains-mono",
                 "output": "fonts/licenses/jetbrains-mono"
+              },
+              {
+                "glob": "LICENSE",
+                "input": "node_modules/@breezystack/lamejs",
+                "output": "licenses/lamejs"
               }
             ],
             "styles": ["src/fonts.css", "src/styles.css"]

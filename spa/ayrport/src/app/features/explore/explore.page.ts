@@ -85,6 +85,7 @@ export class ExplorePage implements OnDestroy {
   private readonly http = inject(HttpClient);
   private readonly warmup = inject(ExploreWarmup);
   private readonly instance = inject(Instance);
+  protected readonly starters = this.instance.showsStarters;
   protected readonly choice = inject(FeedChoice);
   protected readonly works = inject(FeedWorks);
   private readonly player = inject(Player);

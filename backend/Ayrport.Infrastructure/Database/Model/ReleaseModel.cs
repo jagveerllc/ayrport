@@ -61,6 +61,13 @@ internal static class ReleaseModel
             b.HasIndex(x => new { x.CreatedAt, x.Id }).HasFilter("\"State\" = 'Checking'");
             b.HasIndex(x => x.ExpiresAt);
         });
+        model.Entity<ReleaseRevisionRecord>(b =>
+        {
+            b.ToTable("ReleaseRevisions");
+            b.HasKey(x => x.GameId);
+            b.Property(x => x.GameId).ValueGeneratedNever();
+            b.HasOne<GameRecord>().WithMany().HasForeignKey(x => x.GameId).OnDelete(DeleteBehavior.Cascade);
+        });
         model.Entity<WorkDraftRecord>(b =>
         {
             b.ToTable("WorkDrafts");
@@ -68,6 +75,27 @@ internal static class ReleaseModel
             b.Property(x => x.GameId).ValueGeneratedNever();
             b.Property(x => x.Content).IsRequired();
             b.HasOne<GameRecord>().WithMany().HasForeignKey(x => x.GameId).OnDelete(DeleteBehavior.Cascade);
+        });
+        model.Entity<ProjectSourceRecord>(b =>
+        {
+            b.ToTable("ProjectSources");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Id).ValueGeneratedNever();
+            b.Property(x => x.InputSha256).HasMaxLength(64);
+            b.Property(x => x.OutputSha256).HasMaxLength(64);
+            b.Property(x => x.Compiler).HasMaxLength(64);
+            b.HasOne<GameRecord>().WithMany().HasForeignKey(x => x.GameId).OnDelete(DeleteBehavior.Cascade);
+            b.HasOne<GameReleaseRecord>().WithMany().HasForeignKey(x => x.ReleaseId).OnDelete(DeleteBehavior.Cascade);
+            b.HasIndex(x => x.ReleaseId).IsUnique();
+            b.HasIndex(x => new { x.GameId, x.Revision, x.ReleaseRevision }).IsUnique();
+            b.HasIndex(x => x.ExpiresAt).HasFilter("\"ExpiresAt\" IS NOT NULL");
+        });
+        model.Entity<ProjectSourceFileRecord>(b =>
+        {
+            b.ToTable("ProjectSourceFiles");
+            b.HasKey(x => new { x.SourceId, x.FileId });
+            b.HasOne<ProjectSourceRecord>().WithMany().HasForeignKey(x => x.SourceId).OnDelete(DeleteBehavior.Cascade);
+            b.HasOne<WorkDraftFileRecord>().WithMany().HasForeignKey(x => x.FileId).OnDelete(DeleteBehavior.Restrict);
         });
         model.Entity<WorkDraftFileRecord>(b =>
         {

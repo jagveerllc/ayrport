@@ -13,12 +13,15 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { Router } from '@angular/router';
+import { AuthService } from '@jagveerllc/platform/auth';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter, firstValueFrom, tap } from 'rxjs';
-import { UPLOAD_HTTP, errorMessage, inlineErrors } from '@jagveerllc/platform/http';
+import { UPLOAD_HTTP, errorMessage, inlineErrors, problemCode } from '@jagveerllc/platform/http';
 import { Instance } from '@/core/instance';
 import { formatSize } from '@/shared/utils/format-size';
 import { poll } from '@/shared/utils/poll';
+import { StudioStart, zipProblem } from './studio-start';
 import { packageGuideUrl } from './package-guide';
 import { MAX_RELEASE_VERSION } from './studio-release-details';
 
@@ -35,8 +38,6 @@ export interface GameUpload {
   detail: string | null;
 }
 
-const MAX_ARCHIVE_BYTES = 256 * 1024 * 1024;
-
 /**
  * The studio's browser build card: choose a ZIP, upload it, follow its processing, and show why it was refused.
  * A validated upload is announced through `validated`; the page rereads the game
@@ -49,8 +50,13 @@ const MAX_ARCHIVE_BYTES = 256 * 1024 * 1024;
       <h2 class="section-title">{{ make() ? 'Save a version' : 'Upload a version' }}</h2>
       @if (make()) {
         <p class="mt-2 text-sm text-fg-2">
-          This keeps the story in your workspace, with its pictures and sounds. Only editors see a
-          version until you publish it.
+          @if (story()) {
+            This keeps the story in your workspace, with its pictures and sounds. Only editors see a
+            version until you publish it.
+          } @else {
+            This uploads a playable ZIP and keeps a private copy of the project for this version.
+            Review it before publishing.
+          }
         </p>
       } @else {
         <p class="mt-2 text-sm text-fg-2">
@@ -183,12 +189,18 @@ export class StudioBuildUploadComponent implements OnInit, OnDestroy {
   readonly resumeKey = input.required<string>();
   /** Makes the ZIP. Without it, people choose one of their own. */
   readonly make = input<() => Promise<File>>();
+  /** A kit build is tied to one saved draft. Never attach these headers to an external ZIP. */
+  readonly conditions = input<(file: File) => Record<string, string>>();
   /** The workspace may publish now. */
   readonly canPublish = input(false);
   /** Storage and processing can take uploads (the `publishing` feature). */
   readonly available = input(true);
   /** An upload was validated: its release exists (and may be active). */
   readonly validated = output<GameUpload>();
+  /** Bind each generated ZIP to its own upload, including when another upload is resumed. */
+  readonly accepted = output<{ id: string; file: File }>();
+  /** The server rejected the draft conditions attached to this ZIP. */
+  readonly draftConflict = output<File>();
 
   private readonly http = inject(HttpClient);
   private readonly uploads = inject(UPLOAD_HTTP);
@@ -220,7 +232,15 @@ export class StudioBuildUploadComponent implements OnInit, OnDestroy {
   });
   private destroyed = false;
 
+  private readonly router = inject(Router);
+  private readonly auth = inject(AuthService);
+
   ngOnInit(): void {
+    const info = this.router.lastSuccessfulNavigation()?.extras.info;
+    if (!this.make() && info instanceof StudioStart) {
+      const file = info.takeZip(this.auth.userId(), this.base());
+      if (file) this.selectFile(file);
+    }
     try {
       const pendingId = this.document.defaultView?.sessionStorage.getItem(this.resumeKey());
       if (pendingId && /^[0-9a-f-]{36}$/i.test(pendingId)) void this.follow(pendingId);
@@ -239,19 +259,13 @@ export class StudioBuildUploadComponent implements OnInit, OnDestroy {
   }
 
   protected chooseFile(event: Event): void {
-    const file = (event.target as HTMLInputElement).files?.[0] ?? null;
-    this.error.set('');
-    if (
-      file &&
-      (!file.name.toLowerCase().endsWith('.zip') ||
-        file.size === 0 ||
-        file.size > MAX_ARCHIVE_BYTES)
-    ) {
-      this.selectedFile.set(null);
-      this.error.set('Choose a nonempty ZIP under 256 MiB. Your workspace may have a lower limit.');
-      return;
-    }
-    this.selectedFile.set(file);
+    this.selectFile((event.target as HTMLInputElement).files?.[0] ?? null);
+  }
+
+  private selectFile(file: File | null): void {
+    const problem = file && zipProblem(file);
+    this.error.set(problem || '');
+    this.selectedFile.set(problem ? null : file);
   }
 
   protected async uploadBuild(): Promise<void> {
@@ -262,13 +276,15 @@ export class StudioBuildUploadComponent implements OnInit, OnDestroy {
     this.uploadProgress.set(0);
     this.error.set('');
     this.upload.set(null);
+    let file: File | null = null;
     try {
-      const file = make ? await make() : this.selectedFile();
+      file = make ? await make() : this.selectedFile();
+      if (!file || this.destroyed) return;
       const response = await firstValueFrom(
         this.uploads
           .post<GameUpload>(this.uploadUrl(), file, {
             ...inlineErrors(),
-            headers: { 'Content-Type': 'application/zip' },
+            headers: { 'Content-Type': 'application/zip', ...(make && this.conditions()?.(file)) },
             observe: 'events',
             reportProgress: true,
           })
@@ -286,6 +302,7 @@ export class StudioBuildUploadComponent implements OnInit, OnDestroy {
       if (this.destroyed) return;
       const upload = response.body;
       if (!upload) throw new Error('Empty upload response');
+      this.accepted.emit({ id: upload.id, file });
       this.uploadProgress.set(100);
       this.upload.set(upload);
       this.selectedFile.set(null);
@@ -301,7 +318,10 @@ export class StudioBuildUploadComponent implements OnInit, OnDestroy {
       }
       await this.follow(upload.id);
     } catch (error) {
-      if (!this.destroyed) this.error.set(errorMessage(error));
+      if (this.destroyed) return;
+      if (file && make && this.conditions() && problemCode(error) === 'draft-conflict')
+        this.draftConflict.emit(file);
+      this.error.set(errorMessage(error));
     } finally {
       this.uploading.set(false);
     }

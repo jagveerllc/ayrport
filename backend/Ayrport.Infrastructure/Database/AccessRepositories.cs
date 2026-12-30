@@ -8,17 +8,17 @@ using Ayrport.Infrastructure.Accounts;
 
 namespace Ayrport.Infrastructure.Database;
 
-public sealed class GameRepository(AyrportDbContext db, ProfileDirectory people, CatalogOptions catalog) : IGameRepository
+public sealed class GameRepository(AyrportDbContext db, ProfileDirectory people, CatalogOptions catalog, TitleReader reader) : IGameRepository
 {
     public Task<string?> GetKindAsync(Guid gameId, CancellationToken cancellationToken) =>
-        db.Games.AsNoTracking().Where(g => g.Id == gameId && g.RetiredAt == null)
+        reader.Titles(db).AsNoTracking().Where(g => g.Id == gameId && g.RetiredAt == null)
             .Select(g => g.Kind).SingleOrDefaultAsync(cancellationToken);
 
     public async Task<GameDetails?> GetAsync(Guid gameId, CancellationToken cancellationToken = default,
         bool current = false)
     {
         // A retired game (its publisher deleted their data) is gone for everyone, its editors included.
-        var games = db.Games.AsNoTracking().Where(g => g.Id == gameId && g.RetiredAt == null);
+        var games = reader.Titles(db).AsNoTracking().Where(g => g.Id == gameId && g.RetiredAt == null);
         var row = await (current ? ProjectCurrent(games) : Project(games)).SingleOrDefaultAsync(cancellationToken);
         return row is null ? null : ToDetails(row);
     }
@@ -40,7 +40,7 @@ public sealed class GameRepository(AyrportDbContext db, ProfileDirectory people,
     {
         // The filter is IX_Games_PublicCatalog's (a search filters the scanned rows further); each order's key is
         // computed per game, then the page continues after the cursor's key.
-        var games = db.Games.AsNoTracking()
+        var games = reader.Titles(db).AsNoTracking()
             .Where(g => g.IsPublished && g.HiddenAt == null && g.RetiredAt == null && g.Audience == GameAudience.Public);
         if (search?.Story is { } story)
         {
@@ -146,7 +146,8 @@ public sealed class GameRepository(AyrportDbContext db, ProfileDirectory people,
             .Select(r => (DateTimeOffset?)(r.ValidatedAt ?? r.CreatedAt)).FirstOrDefault(), g.Kind, g.LiveWork,
         g.LiveTags, g.FirstPublishedAt != null,
         new ContentRating(g.LiveSuitability, g.LiveContentNotes), g.LiveSupportUrl, g.LiveColor, g.ActiveReleaseId,
-        g.CreatorProduct, g.CreatorSale, g.CreatorTips));
+        g.CreatorProduct, g.CreatorSale, g.CreatorTips,
+        db.RemixCopies.Where(c => c.GameId == g.Id).Select(c => c.Credit).FirstOrDefault()));
 
     /// <summary><see cref="Project"/> with the current details: what editors preview.</summary>
     private IQueryable<GameRow> ProjectCurrent(IQueryable<GameRecord> games) => games.Select(g => new GameRow(
@@ -159,7 +160,8 @@ public sealed class GameRepository(AyrportDbContext db, ProfileDirectory people,
             .Select(r => (DateTimeOffset?)(r.ValidatedAt ?? r.CreatedAt)).FirstOrDefault(), g.Kind, g.Work,
         g.Tags, g.FirstPublishedAt != null,
         new ContentRating(g.Suitability, g.ContentNotes), g.SupportUrl, g.Color, g.ActiveReleaseId,
-        g.CreatorProduct, g.CreatorSale, g.CreatorTips));
+        g.CreatorProduct, g.CreatorSale, g.CreatorTips,
+        db.RemixCopies.Where(c => c.GameId == g.Id).Select(c => c.Credit).FirstOrDefault()));
 
     private GameDetails ToDetails(GameRow row) => new(
         new GameSnapshot(row.Id, row.WorkspaceId, row.Audience, row.IsPublished,
@@ -168,6 +170,7 @@ public sealed class GameRepository(AyrportDbContext db, ProfileDirectory people,
         row.DisplayMode, row.ReleasedAt, row.Kind, row.Work, row.Tags, row.Rating,
         row.SupportUrl, Color: row.Color)
         {
+            RemixCredit = row.RemixCredit,
             Binding = row.Sale || row.Tips ? new(row.Id, row.Version, row.Product, row.Sale, row.Tips, row.Kind, WorkspaceId: row.WorkspaceId) : null
         };
 
@@ -177,7 +180,7 @@ public sealed class GameRepository(AyrportDbContext db, ProfileDirectory people,
         bool HasValidatedRelease, string Controls, string[] InputDevices,
         bool MobileFriendly, string DisplayMode, DateTimeOffset? ReleasedAt, string Kind, WorkMetadata? Work,
         string[] Tags, bool WasPublic, ContentRating Rating, string SupportUrl, string Color,
-        Guid? Version, string? Product, bool Sale, bool Tips);
+        Guid? Version, string? Product, bool Sale, bool Tips, string? RemixCredit);
 }
 
 public sealed class PlayGrantRepository(AyrportDbContext db) : IPlayGrantRepository

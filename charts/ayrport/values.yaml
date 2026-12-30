@@ -171,6 +171,44 @@ config:
   operator:
     subjects: []
 
+  # Private artwork and sound library. Generation is an independent API-only opt-in.
+  studioMedia:
+    enabled: false
+    jobs:
+      enabled: false
+      endpoint: ""
+      model: ""
+      disclosure: ""
+      workspaces: []
+      existingSecret: ""
+      maxCostMicros: 0
+      audio: { enabled: false, model: "", disclosure: "", maxCostMicros: 0 }
+      voice: { enabled: false, model: "", disclosure: "", maxCostMicros: 0, voices: [], languages: [] }
+      installation: { requests: 0, costMicros: 0, concurrent: 0 }
+      workspace: { requests: 0, costMicros: 0, concurrent: 0 }
+      person: { requests: 0, costMicros: 0, concurrent: 0 }
+
+  # New community offers and copies. Accepted terms stay enforceable with this switch off.
+  remixes:
+    enabled: false
+
+  # Native game designer and disposable testing on practice.<gameContent.rootDomain>.
+  projects:
+    enabled: false
+
+  # Explicit, API-only pilot. Disabled unless the operator admits workspaces,
+  # names a model and sets all three limits. See docs/configuration.md.
+  suggestions:
+    enabled: false
+    disclosure: ""
+    workspaces: []
+    actions: [draft, rewrite, breaks, critique, excerpt, outline, scene]
+    installation: { requests: 0, tokens: 0, concurrent: 0 }
+    workspace: { requests: 0, tokens: 0, concurrent: 0 }
+    person: { requests: 0, tokens: 0, concurrent: 0 }
+    ai: { provider: none, model: "" }
+    existingSecret: ""
+
   # Delegate featured games and stories to Administration. When enabled, the local
   # feature and jam controls and operator routes disappear. Use a private service
   # connection and a unique key for this instance. See docs/configuration.md.

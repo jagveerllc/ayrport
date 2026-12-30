@@ -2,8 +2,9 @@
 
 [![License: AGPL-3.0-only](https://img.shields.io/badge/license-AGPL--3.0--only-blue.svg)](LICENSE)
 
-Ayrport is where people publish and play **games, stories, poems, graphics and music** in the browser. Upload a web build, try
-it in private, then share it with friends, your team or everyone.
+Create and share **games, stories, poems, graphics and music** in the browser.
+[Start in Creator Studio](docs/native-studio.md) or upload a web build. Try it in private,
+then share it with friends, your team or everyone.
 
 **[Open Ayrport](https://app.ayrport.com) · [Website](https://ayrport.com) · [Publish a game](docs/publishing.md) · [Run it yourself](#run-it-on-your-computer)**
 
@@ -11,6 +12,10 @@ it in private, then share it with friends, your team or everyone.
 
 ## What it does
 
+- **Create in Studio.** Write a branching story, revise a poem, design a game, draw artwork
+  or mix a track. Workspace editors can reopen private drafts and review a version before
+  it goes live. The [operator chooses which tools to enable](docs/configuration.md).
+  Manual editing works without an AI provider.
 - **Takes any web game**: HTML and JavaScript, Godot, Unity or another engine's web export, as one ZIP
   ([engines](docs/engines.md)).
 - **Keeps it apart**: an isolated processor checks each upload, and each launch runs on an origin of its own that can't reach

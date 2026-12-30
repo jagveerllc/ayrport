@@ -210,8 +210,8 @@ export class Api {
     this.call<Problem>('PUT', `/workspaces/${workspaceId}/games/${gameId}/active-release`, { releaseId });
 
   /** Uploads a ZIP and waits for the processor to finish with it; returns the upload as it ended. */
-  async upload(workspaceId: string, gameId: string, zip: Buffer): Promise<Upload> {
-    let upload = await this.ok<Upload>('POST', `/workspaces/${workspaceId}/games/${gameId}/uploads`, zip);
+  async upload(workspaceId: string, gameId: string, zip: Buffer, headers?: Record<string, string>): Promise<Upload> {
+    let upload = await this.ok<Upload>('POST', `/workspaces/${workspaceId}/games/${gameId}/uploads`, zip, headers);
     const until = Date.now() + 120_000;
     while (upload.status === 'Pending' || upload.status === 'Processing') {
       if (Date.now() > until) throw new Error(`upload ${upload.id} is still ${upload.status}`);

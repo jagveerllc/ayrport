@@ -63,7 +63,7 @@ public sealed class WorkFiles(ISender sender, SubjectRateLimits limits)
         try
         {
             var start = (await reader.ReadAtLeastAsync(12, ct)).Buffer;
-            var type = RecordingType(System.Buffers.BuffersExtensions.ToArray(start.Slice(0, Math.Min(12, start.Length))));
+            var type = AudioArtifact.RecordingType(System.Buffers.BuffersExtensions.ToArray(start.Slice(0, Math.Min(12, start.Length))));
             if (start.IsEmpty) length = 0;
             reader.AdvanceTo(start.Start);
             var result = await sender.Send(new UploadTrackCommand(work.Subject, work.WorkspaceId, work.GameId, type, length,
@@ -72,11 +72,6 @@ public sealed class WorkFiles(ISender sender, SubjectRateLimits limits)
         }
         finally { await reader.CompleteAsync(); }
     }
-
-    /// <summary>RIFF with WAVE, an ID3 tag, or the first frame of an MP3; null for anything else.</summary>
-    internal static string? RecordingType(ReadOnlySpan<byte> start) =>
-        start.Length >= 12 && start[..4].SequenceEqual("RIFF"u8) && start[8..12].SequenceEqual("WAVE"u8) ? "audio/wav"
-        : start.StartsWith("ID3"u8) || start.Length >= 2 && start[0] == 0xFF && (start[1] & 0xE6) == 0xE2 ? "audio/mpeg" : null;
 
     private async Task<Guid> BuildAsync(PendingWork work, Stream body, long? length, CancellationToken ct)
     {

@@ -1,0 +1,195 @@
+@if (!open()) {
+  <button class="btn btn-ghost min-h-11" type="button" (click)="load()">Game assistance</button>
+} @else {
+  <section class="box mt-4 grid gap-3 p-4 text-sm" aria-label="Game assistance">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h2 class="section-title">Game assistance</h2>
+      <button class="btn btn-ghost min-h-11" type="button" [disabled]="saving()" (click)="cancel()">
+        {{ progress() ? 'Stop and close' : 'Close assistance' }}
+      </button>
+    </div>
+    @if (progress() || message()) {
+      <p role="status">{{ progress() || message() }}</p>
+    }
+    @if (offer(); as service) {
+      @if (review(); as review) {
+        @if (comparison(); as pair) {
+          <h3 class="font-semibold">Private comparison</h3>
+          @if (review.reply.action === 'starter') {
+            <p>
+              Applying this starter replaces all {{ review.before.levels.length }} levels and the
+              challenge with {{ pair.next.levels.length }} starter levels and a new challenge.
+              Attached files stay in the draft.
+            </p>
+          } @else {
+            <fieldset [disabled]="saving()" class="grid gap-x-4 sm:grid-cols-2">
+              <legend>Choose changes for {{ review.level }}</legend>
+              @for (change of review.changes; track change.old) {
+                <label class="flex min-h-11 items-center gap-2">
+                  <input
+                    type="checkbox"
+                    [checked]="!excluded().has(label(change.next))"
+                    (change)="toggle(change.next, true)"
+                  />
+                  {{ label(change.old) }} · {{ display(change.old) }} → {{ display(change.next) }}
+                </label>
+              }
+            </fieldset>
+          }
+          @if (pair.issue) {
+            <p role="alert" class="notice notice-warning">{{ pair.issue }}</p>
+          }
+          <div class="grid gap-3 sm:grid-cols-2">
+            @for (side of pair.sides; track side.name) {
+              <figure class="grid gap-2">
+                <figcaption>{{ side.name }} · {{ side.view.description }}</figcaption>
+                <svg
+                  class="max-h-44 w-full rounded-lg bg-surface-2"
+                  viewBox="0 0 240 160"
+                  aria-hidden="true"
+                >
+                  <polyline
+                    [attr.points]="side.view.line"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-dasharray="4 2"
+                  />
+                  @for (gate of side.view.gates; track $index) {
+                    <line
+                      [attr.x1]="gate.x"
+                      [attr.x2]="gate.x"
+                      [attr.y1]="gate.y - gate.span"
+                      [attr.y2]="gate.y + gate.span"
+                      stroke="currentColor"
+                      stroke-width="4"
+                    />
+                  }
+                </svg>
+                <button
+                  class="btn btn-secondary min-h-11"
+                  type="button"
+                  [disabled]="saving()"
+                  [attr.aria-pressed]="playing() === side.name"
+                  (click)="playing.set(side.name)"
+                >
+                  Play {{ side.name.toLowerCase() }}
+                </button>
+              </figure>
+            }
+          </div>
+          @for (side of pair.sides; track side.name) {
+            @if (playing() === side.name) {
+              <button type="button" class="link min-h-11" (click)="playing.set('')">
+                Stop practice
+              </button>
+              <app-kit-play [project]="side.data" [level]="side.id" [detail]="detail()" />
+            }
+          }
+          <div class="flex flex-wrap gap-2">
+            <button
+              type="button"
+              class="btn btn-primary min-h-11"
+              [disabled]="!!pair.issue || saving()"
+              (click)="apply()"
+            >
+              {{
+                saving()
+                  ? 'Saving…'
+                  : review.reply.action === 'starter'
+                    ? 'Replace with starter'
+                    : 'Apply selected changes'
+              }}
+            </button>
+            <button
+              class="btn btn-ghost min-h-11"
+              type="button"
+              [disabled]="saving()"
+              (click)="reset()"
+            >
+              Reject
+            </button>
+          </div>
+        }
+      } @else {
+        <fieldset [disabled]="!!progress()" class="grid gap-3">
+          <legend class="mb-2 font-medium">
+            {{ service.provider }} · {{ service.disclosure }}
+          </legend>
+          <label class="label"
+            >Task
+            <select class="select min-h-11" (change)="action.set($any($event.target).value)">
+              @if (service.actions.includes('tune')) {
+                <option value="tune" [selected]="action() === 'tune'">Tune a level</option>
+              }
+              @if (service.actions.includes('starter')) {
+                <option value="starter" [selected]="action() === 'starter'">
+                  Choose a 2D or 3D starter
+                </option>
+              }
+            </select>
+          </label>
+          <label class="label"
+            >Brief
+            <textarea
+              class="textarea mt-1"
+              rows="2"
+              maxlength="2000"
+              [value]="brief()"
+              (input)="brief.set($any($event.target).value)"
+              [placeholder]="
+                action() === 'starter'
+                  ? 'A downhill race through mountain gates'
+                  : 'Make this level easier with one thumb'
+              "
+            ></textarea>
+          </label>
+          @if (action() === 'tune') {
+            <label class="label"
+              >Level
+              <select class="select min-h-11" (change)="level.set($any($event.target).value)">
+                @for (item of project().levels; track item.id) {
+                  <option [value]="item.id" [selected]="item.id === level()">
+                    {{ $index + 1 }} · {{ item.name || item.id }}
+                  </option>
+                }
+              </select>
+            </label>
+            <p>
+              Only the brief and checked settings go to {{ service.provider }}. Objects are
+              numbered. Names, IDs and files stay private.
+            </p>
+            <div class="grid max-h-64 gap-x-4 overflow-y-auto sm:grid-cols-2">
+              @for (field of fields(); track field) {
+                <label class="flex min-h-11 items-center gap-2">
+                  <input
+                    type="checkbox"
+                    [checked]="!omitted().has(label(field))"
+                    (change)="toggle(field)"
+                  />
+                  {{ label(field) }} · {{ display(field) }}
+                </label>
+              }
+            </div>
+          } @else {
+            <p>
+              Only the brief goes to {{ service.provider }}. Review a built-in starter before
+              replacing the draft.
+            </p>
+          }
+          @if (ready()) {
+            <p class="text-fg-2">{{ ready() }}</p>
+          }
+          <button
+            type="button"
+            class="btn btn-primary min-h-11 justify-self-start"
+            [disabled]="!!ready()"
+            (click)="ask()"
+          >
+            Send for suggestion
+          </button>
+        </fieldset>
+      }
+    }
+  </section>
+}

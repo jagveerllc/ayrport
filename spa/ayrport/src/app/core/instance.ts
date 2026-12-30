@@ -20,6 +20,10 @@ export interface Settings {
   storyExcerpts: boolean;
   /** Addresses of public files that most games start with, such as their engine. */
   gameLibraries: readonly string[];
+  /** The operator accepts editable game projects alongside uploaded builds. */
+  projectsEnabled?: boolean;
+  remixesEnabled?: boolean;
+  studioMediaEnabled?: boolean;
 }
 
 export const APP_CONFIG = platformConfigToken<Settings>();
@@ -37,12 +41,29 @@ export class Instance {
   /** The kinds that a new title or a new version can have. */
   readonly publishable = this.catalog.publishable;
   readonly storyExcerpts = this.config.settings.storyExcerpts;
+  readonly studioMediaEnabled = this.config.settings.studioMediaEnabled === true;
+  readonly projectsEnabled = this.config.settings.projectsEnabled === true;
+  readonly remixesEnabled = this.config.settings.remixesEnabled === true;
   readonly gameLibraries = this.config.settings.gameLibraries;
   private readonly sorted = new Map<PublicationKind, Labels>();
   /** The kinds it lists. */
   readonly listed = media.filter(({ kind }) => this.lists(kind));
   /** The kinds that Explore can show. A story is there with the scenes that its publisher chose. */
   readonly explored = this.listed.filter(({ kind }) => kind !== 'story' || this.storyExcerpts);
+  readonly showsStarters = this.explored.some(({ kind }) => this.canRemix(kind));
+
+  canRemix(kind: PublicationKind): boolean {
+    return (
+      this.remixesEnabled &&
+      this.lists(kind) &&
+      this.opens(kind) &&
+      this.publishes(kind) &&
+      (kind === 'poem' ||
+        (kind === 'game' && this.projectsEnabled) ||
+        (kind === 'story' && this.storyExcerpts))
+    );
+  }
+
   /** It lists poems, graphics or music, which people save and collect. */
   readonly listsWorks = this.lists('poem') || this.lists('image') || this.lists('track');
   /** They are not all it lists, so there is one catalog of everything. */

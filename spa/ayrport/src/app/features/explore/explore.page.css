@@ -1,6 +1,9 @@
 :host {
   --view: calc(100dvh - var(--appbar) - env(safe-area-inset-top) - var(--below));
 }
+.with-starters {
+  --view: calc(100dvh - var(--appbar) - env(safe-area-inset-top) - var(--below) - 2.75rem);
+}
 .feed-swipe {
   touch-action: pan-x pinch-zoom;
   overscroll-behavior-y: contain;

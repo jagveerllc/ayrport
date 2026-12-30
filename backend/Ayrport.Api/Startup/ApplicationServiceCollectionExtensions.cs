@@ -1,4 +1,5 @@
 using Jagveer.Platform.Runtime.Handlers;
+using Jagveer.Platform.Runtime.SignIn;
 using MediatR;
 using Microsoft.Extensions.Options;
 using Ayrport.Api.Endpoints;
@@ -55,6 +56,11 @@ public static class ApplicationServiceCollectionExtensions
         services.AddSingleton(CatalogSettings.Read(configuration));
         services.AddSingleton(StorySettings.Read(configuration));
         services.AddHttpContextAccessor();
+        services.AddScoped(provider =>
+        {
+            var http = provider.GetRequiredService<IHttpContextAccessor>();
+            return new TitleReader(() => http.HttpContext?.User.AgentId() is not null);
+        });
         services.AddScoped<INoticeConfirmations, NoticeConfirmations>();
         services.AddOptions<CreatorSalesOptions>().Bind(configuration.GetSection(CreatorSalesOptions.SectionName)).ValidateOnStart();
         services.AddSingleton<IValidateOptions<CreatorSalesOptions>, CreatorSalesOptionsValidator>();
@@ -119,7 +125,12 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped<ITrackStore, TrackStore>();
         services.AddScoped<IPendingWorkStore, PendingWorkStore>();
         services.AddScoped<IDraftStore, DraftStore>();
+        services.AddScoped<IWorkspaceAssetStore, WorkspaceAssetStore>();
         services.AddScoped<DraftAccess>();
+        services.AddSingleton(sp => new ProjectOptions(configuration.GetValue<bool>("Projects:Enabled") &&
+            sp.GetRequiredService<CatalogOptions>().Enabled(PublicationKinds.Game)));
+        services.AddSingleton(new StudioMediaOptions(configuration.GetValue<bool>("StudioMedia:Enabled")));
+        services.AddScoped<IProjectSources, ProjectSources>();
         services.AddScoped<WorkFiles>();
         services.AddScoped<WorkReader>();
         return services;

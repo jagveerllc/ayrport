@@ -18,7 +18,13 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <EmbeddedResource Include="../scripts/reconcile-media-charge.sql" LogicalName="MediaReconciliation.sql" />
     <None Update="Api/Fixtures/administration*manifest.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../sdk/ember/starter.json" Link="ember-starter.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../test/fixtures/ember-invalid.json" Link="ember-invalid.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../sdk/lantern/starter.json" Link="lantern-starter.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../test/fixtures/lantern-invalid.json" Link="lantern-invalid.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../test/fixtures/*-files.json" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../test/fixtures/package-validation.json" Link="package-validation.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
