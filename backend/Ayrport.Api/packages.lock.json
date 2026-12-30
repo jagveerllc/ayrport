@@ -134,7 +134,7 @@
       "Jagveer.Platform.Accounts.Client": {
         "type": "Transitive",
         "resolved": "0.1.10",
-        "contentHash": "z1Y2cbWut9cDlbrurGy6YTSD6Wvwkkoioy+lZPSOXuNfs9Lqqws6OHpm+R/6rgTseResZmGaMJfh/OwO7yjHpw==",
+        "contentHash": "fV/44H4Cpq6GHwfXUCy+IgKUzpa0mFpsOb7vX5dPGREM7nQTa0WaDgg6X5m+p5wm0a6O5KvZVqYwJu5OQ8ACvg==",
         "dependencies": {
           "Jagveer.Platform.Contracts": "0.1.10"
         }
@@ -142,12 +142,12 @@
       "Jagveer.Platform.Contracts": {
         "type": "Transitive",
         "resolved": "0.1.10",
-        "contentHash": "XcMgUl9/Rf4SJR2eXLbdHVD8GwuV5bj4nCmWg3HP4qhjfG6rNtQFyo/JT8TRrymm3czzm9sniKeg9/bD2eExMQ=="
+        "contentHash": "VyuRDYlITkk8MQuJqVeouLRaIJXtj5xFiLmcwQ+N3J2Z5EuMI72A4aytEV/eF4lZoigbAyJmKYBuUaZW6QDbUA=="
       },
       "Jagveer.Platform.Runtime": {
         "type": "Transitive",
         "resolved": "0.1.10",
-        "contentHash": "3Uy2uFwB7u16Q54M1v161z+Q0tWkf02fBVRF+4pgpzPWrOAu6G36s8aeLjIz05slmS714K9vfgy+DptUkqyTfQ==",
+        "contentHash": "4/QofHN3XDEfm++dXZ+W9L3OcGawzhSXb4NG0kVz7BzHiSNEHYZoKjU0+pdyx7kW8lNBXgz9qvYbSZfKz3TzpA==",
         "dependencies": {
           "AWSSDK.S3": "4.1.100.2",
           "FluentValidation.DependencyInjectionExtensions": "11.12.0",

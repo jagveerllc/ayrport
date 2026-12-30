@@ -72,7 +72,7 @@
       "Jagveer.Platform.Contracts": {
         "type": "Transitive",
         "resolved": "0.1.10",
-        "contentHash": "XcMgUl9/Rf4SJR2eXLbdHVD8GwuV5bj4nCmWg3HP4qhjfG6rNtQFyo/JT8TRrymm3czzm9sniKeg9/bD2eExMQ=="
+        "contentHash": "VyuRDYlITkk8MQuJqVeouLRaIJXtj5xFiLmcwQ+N3J2Z5EuMI72A4aytEV/eF4lZoigbAyJmKYBuUaZW6QDbUA=="
       },
       "MediatR": {
         "type": "Transitive",
