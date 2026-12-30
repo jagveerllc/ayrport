@@ -184,6 +184,7 @@ export class StudioPartDirective {
             [unsaved]="unsaved()"
             [issue]="publishIssue()"
             [access]="details.access()"
+            [listing]="details.review()"
             [save]="save"
             [releases]="releaseList"
             [editor]="editor()"
