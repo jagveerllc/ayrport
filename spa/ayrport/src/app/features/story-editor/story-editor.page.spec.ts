@@ -461,6 +461,29 @@ describe('StoryEditorPage', () => {
     await saved();
   });
 
+  it('lets an author remove unfinished takes after narration tools have been turned off', async () => {
+    const story = edit(openStory(new Uint8Array(build({ scenes: writtenScenes })))!.story);
+    story.scenes[0].narration = {
+      takes: [
+        {
+          name: 'Rain',
+          credit: 'My recording',
+          consentAt: '2026-01-01',
+          transcript: 'Rain.',
+          path: 'takes/abc.bin',
+        },
+      ],
+    };
+    stored = { content: { story, files: {} }, releaseId: null, revision: 'draft' };
+    const { settle, find, click, button, saved } = await render();
+    await settle('#scene-title');
+    expect(find('app-narration-editor')).toBeNull();
+    expect(button('Save version').disabled).toBe(true);
+    click('Remove narration takes');
+    expect(button('Save version').disabled).toBe(false);
+    await saved();
+  });
+
   it('keeps transcript review required when removing cues from a rewritten audio scene', async () => {
     const { http, settle, type, click, button, saved } = await render([{ id: 'r' }]);
     const audio = 'audio/door.mp3';

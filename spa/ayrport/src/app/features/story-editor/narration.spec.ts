@@ -1,15 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { strFromU8, unzipSync } from 'fflate';
 import { describe, expect, it, vi } from 'vitest';
-import {
-  editTakes,
-  duck,
-  orderedVoices,
-  replaceTake,
-  verifyNarration,
-  type Take,
-} from './narration';
-import { draftFiles, edit, problems, revisedScene, write, type Story } from './story';
+import { reviewIssue } from '../studio/writing';
+import { duck, orderedVoices, replaceTake, verifyNarration, type Take } from './narration';
+import { draftFiles, edit, editTakes, problems, revisedScene, write, type Story } from './story';
 import { makeBuild, STORY_TOOLS } from './story-package';
 
 const voice: Take = {
@@ -21,6 +15,17 @@ const voice: Take = {
   paragraph: 'p-1',
 };
 const second = { ...voice, path: 'takes/def.bin', paragraph: 'p-2', transcript: 'Second' };
+const generated: Take = {
+  ...voice,
+  evidence: {
+    id: 'reading',
+    operation: 'voice',
+    state: 'accepted',
+    model: 'test',
+    createdAt: '2026-01-01',
+    expiresAt: '2026-01-02',
+  },
+};
 const scene = {
   id: 'open',
   title: 'Start',
@@ -72,6 +77,40 @@ describe('story narration', () => {
     expect(replaceTake([voice, second], updated)).toEqual([voice, updated]);
     expect(orderedVoices(revisedScene(open, 'Second\n\nOpening'))).toEqual([second, voice]);
     expect(() => orderedVoices(revisedScene(open, 'Opening'))).toThrow('deleted paragraphs');
+  });
+  it.each(['Edited opening\n\nSecond', 'Second'])(
+    'blocks an obsolete generated take at mix and publication after editing to %s',
+    (text) => {
+      const story = draft();
+      const open = story.scenes[0];
+      open.narration!.takes = [second, generated];
+      expect(problems(story, files)).toEqual([]);
+      const changed = revisedScene(open, text);
+      story.scenes[0] = changed;
+      expect(draftFiles(story)).not.toContain(scene.audio);
+      expect(draftFiles(story)).toContain(generated.path);
+      expect(
+        reviewIssue({ kind: 'story', scene: changed, story, files: new Set(files.keys()) })
+      ).toBe('');
+      changed.reviewParagraphs = undefined;
+      expect(() => orderedVoices(changed)).toThrow('Replace or remove the generated reading');
+      for (const paid of [true, false])
+        expect(problems(story, files, paid)).toContainEqual(
+          expect.objectContaining({
+            scene: open.id,
+            text: expect.stringContaining('Replace or remove the generated reading'),
+          })
+        );
+    }
+  );
+  it('can mix an unchanged generated paragraph after a move', () => {
+    const open = draft().scenes[0];
+    open.narration!.takes = [second, generated];
+    const moved = revisedScene(open, 'Second\n\nOpening');
+    expect(orderedVoices(moved)).toEqual([second, generated]);
+    expect(moved.narration?.mixedSeconds).toBeUndefined();
+    expect(moved.audio).toBeUndefined();
+    expect(moved.paragraphCueSeconds).toBeUndefined();
   });
   it('requires review of changed transcripts and cues before the real end', () => {
     const story = draft();

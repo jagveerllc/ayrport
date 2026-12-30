@@ -7,8 +7,8 @@ import { GeneratedSound } from '../studio-media/generated-sound';
 import type { MediaJob } from '../studio-media/job-client';
 import { Library, type SelectedAsset } from '../studio-media/library';
 import { mp3 } from '../studio-media/mp3';
-import { editTakes, mixScene, replaceTake, transcript, type Take } from './narration';
-import type { EditedScene } from './story';
+import { mixScene, replaceTake, type Take } from './narration';
+import { editTakes, transcript, type EditedScene } from './story';
 import { assetPath, sha256 } from './story-files';
 
 export interface NarrationFile {

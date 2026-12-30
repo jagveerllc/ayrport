@@ -154,6 +154,17 @@ const chosenFile = (event: Event): File | null => {
             Remove the sound
           </button>
         </div>
+      } @else if (!enabled && scene().narration) {
+        <p class="text-sm text-fg-2">
+          Narration tools are turned off. Remove the unfinished takes to publish without them.
+        </p>
+        <button
+          type="button"
+          class="btn btn-ghost min-h-11"
+          (click)="patch({ narration: undefined })"
+        >
+          Remove narration takes
+        </button>
       }
       <label class="mt-3 block text-sm font-medium text-fg" for="scene-audio">{{
         scene().audio ? 'Use another MP3' : 'Add an MP3, such as someone reading the text'

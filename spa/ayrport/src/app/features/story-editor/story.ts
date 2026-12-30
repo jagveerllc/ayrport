@@ -1,4 +1,4 @@
-import type { Narration } from './narration';
+import type { Narration, Take } from './narration';
 
 /** The Story tools' authoring format, version 1. `sdk/stories/story.schema.json` says what each part means. */
 export interface Choice {
@@ -131,6 +131,34 @@ const split = (text: string, by: RegExp): string[] =>
     .map((part) => part.trim())
     .filter(Boolean);
 
+/** Editing a take retires the previously rendered audio, including after the final removal. */
+export function editTakes(scene: EditedScene, takes: Take[]): Partial<EditedScene> {
+  return {
+    narration: takes.length ? { takes } : undefined,
+    ...(scene.narration?.mixedSeconds
+      ? { audio: undefined, paragraphCueSeconds: undefined, captions: '' }
+      : {}),
+  };
+}
+
+export function transcript(scene: EditedScene) {
+  return split(scene.text, /\n\s*\n/).map((text, i) => ({
+    text,
+    id: scene.paragraphIds?.[i] ?? 'p-' + (i + 1),
+  }));
+}
+
+/** A bookmark can survive a rewrite. A generated reading is approved only for its exact text. */
+export function voiceProblem(scene: EditedScene, lines = transcript(scene)): string | undefined {
+  const stale = scene.narration?.takes.find(
+    (take) =>
+      take.evidence?.operation === 'voice' &&
+      !lines.some((line) => line.id === take.paragraph && line.text === take.transcript)
+  );
+  if (stale) return 'Replace or remove the generated reading that no longer matches its paragraph.';
+  return undefined;
+}
+
 /** Exact matches carry their bookmark across a move. For a split, keep the old ID on
  * the first fragment. Never assign an unrelated paragraph a former bookmark by position. */
 export function revisedScene(scene: EditedScene, text: string): EditedScene {
@@ -166,6 +194,13 @@ export function revisedScene(scene: EditedScene, text: string): EditedScene {
   const review =
     (scene.paragraphCueSeconds || scene.variants || scene.audio || scene.narration) &&
     JSON.stringify(before) !== JSON.stringify(after);
+  // A mix has a fixed playback order. Keep the individual takes for a new mix.
+  const mixChange =
+    review &&
+    scene.narration?.mixedSeconds &&
+    scene.narration.takes.some((take) => take.evidence?.operation === 'voice')
+      ? editTakes(scene, scene.narration.takes)
+      : {};
   const followsText =
     !scene.audio &&
     !scene.paragraphCueSeconds &&
@@ -175,6 +210,7 @@ export function revisedScene(scene: EditedScene, text: string): EditedScene {
     text,
     paragraphIds,
     ...(review ? { reviewParagraphs: true } : {}),
+    ...mixChange,
     ...(followsText ? { durationSeconds: readingSeconds(text) } : {}),
   };
 }
@@ -397,13 +433,25 @@ export function problems(
 
   for (const scene of edited.scenes) {
     const record = scene.narration;
-    if (
-      record &&
-      (!record.mixedSeconds || !scene.audio || record.takes.some((t) => !files.has(t.path)))
-    )
+    const mismatch = record && voiceProblem(scene);
+    if (mismatch)
+      found.push({
+        scene: scene.id,
+        text: name(scene.id) + ' — ' + mismatch,
+        requiresParagraphReview: true,
+      });
+    const missingTake = record?.takes.some((t) => !files.has(t.path));
+    if (record && (!record.mixedSeconds || !scene.audio || missingTake))
       found.push({
         scene: scene.id,
         text: name(scene.id) + ' needs a reviewed mix of its narration takes.',
+        // A rewrite can be applied to the draft before remixing, but never lose source files.
+        requiresParagraphReview:
+          scene.reviewParagraphs &&
+          !missingTake &&
+          record.takes.some((take) => take.evidence?.operation === 'voice')
+            ? true
+            : undefined,
       });
     if (
       record?.mixedSeconds &&

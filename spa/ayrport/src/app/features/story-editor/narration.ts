@@ -1,7 +1,7 @@
 import { decodeAudio, RATE, wav } from '../sound-editor/sound-files';
 import type { MediaJob } from '../studio-media/job-client';
 import { mp3 } from '../studio-media/mp3';
-import { StoryError, type EditedScene, type Story } from './story';
+import { StoryError, transcript, voiceProblem, type EditedScene, type Story } from './story';
 
 /** Private draft data. The reader gets only the mix, scene text, cues and captions. */
 export interface Take {
@@ -23,24 +23,6 @@ export interface Narration {
   mixedSeconds?: number;
 }
 
-/** Editing a take retires the previously rendered audio, including after the final removal. */
-export function editTakes(scene: EditedScene, takes: Take[]): Partial<EditedScene> {
-  return {
-    narration: takes.length ? { takes } : undefined,
-    ...(scene.narration?.mixedSeconds
-      ? { audio: undefined, paragraphCueSeconds: undefined, captions: '' }
-      : {}),
-  };
-}
-
-export function transcript(scene: EditedScene) {
-  return scene.text
-    .split(/\n\s*\n/)
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .map((text, i) => ({ text, id: scene.paragraphIds?.[i] ?? 'p-' + (i + 1) }));
-}
-
 /** Keep effects independent. A whole-scene reading and separate paragraph
  * readings are mutually exclusive, so the same words cannot play twice. */
 export function replaceTake(takes: Take[], next: Take): Take[] {
@@ -55,6 +37,8 @@ export function replaceTake(takes: Take[], next: Take): Take[] {
 
 export function orderedVoices(scene: EditedScene): Take[] {
   const lines = transcript(scene);
+  const mismatch = voiceProblem(scene, lines);
+  if (mismatch) throw new StoryError(mismatch);
   const voices = scene.narration?.takes.filter((t) => !t.effect) ?? [];
   if (!lines.length) throw new StoryError('Write the scene transcript before mixing.');
   if (voices.length === 1 && !voices[0].paragraph) return voices;
