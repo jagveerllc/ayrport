@@ -1,12 +1,16 @@
-import { Component, input, signal } from '@angular/core';
+import { Component, input } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { errorMessage } from '@jagveerllc/platform/http';
 import type { ArtEditor, ArtEdit } from '../art-editor/art-editor';
-import { SelectionSuggestions, type Offer } from './selection-suggestions';
+import { SelectionSuggestions, type Offer, type SelectionSnapshot } from './selection-suggestions';
 
 interface Proposal {
   requestId: string;
   edits: { index: number; x: number; y: number; fill?: string }[];
+}
+
+interface Review {
+  source: SelectionSnapshot;
+  edits: (ArtEdit & { index: number })[];
 }
 
 @Component({
@@ -31,7 +35,7 @@ interface Proposal {
           class="input mt-1"
           maxlength="800"
           [(ngModel)]="brief"
-          (ngModelChange)="proposal.set(null)"
+          (ngModelChange)="review.set(null)"
           [disabled]="busy()"
         ></textarea>
       </label>
@@ -48,20 +52,18 @@ interface Proposal {
       >
         Send selected settings
       </button>
-      @if (proposal(); as result) {
-        @if (result.revision === revision() && result.selection === selectionKey()) {
+      @if (review(); as result) {
+        @if (current(result.source)) {
           <p>Proposed positions and colors</p>
           @for (change of result.edits; track change.id) {
             <p class="text-sm">
               {{ change.index + 1 }} · {{ change.x }}, {{ change.y }} {{ change.fill }}
             </p>
           }
-          <button class="btn btn-primary mt-3" type="button" (click)="apply(result.edits)">
+          <button class="btn btn-primary mt-3" type="button" (click)="apply(result)">
             Apply changes
           </button>
-          <button class="btn btn-secondary" type="button" (click)="proposal.set(null)">
-            Reject
-          </button>
+          <button class="btn btn-secondary" type="button" (click)="review.set(null)">Reject</button>
         } @else {
           <p>The selection changed. Review a new suggestion.</p>
         }
@@ -79,43 +81,22 @@ interface Proposal {
       <p role="alert" class="text-danger-fg">{{ error() }}</p>
     }`,
 })
-export class LayoutSuggestions extends SelectionSuggestions {
+export class LayoutSuggestions extends SelectionSuggestions<ArtEdit[], Review> {
   protected readonly action = 'layout';
   readonly kind = input.required<string>();
   readonly editor = input.required<ArtEditor>();
-  protected readonly proposal = signal<{
-    revision: number;
-    selection: string;
-    edits: (ArtEdit & { index: number })[];
-  } | null>(null);
-  protected brief = '';
-  protected selectionKey() {
-    return JSON.stringify(this.editor().selection());
-  }
-  protected async ask(service: Offer) {
-    this.proposal.set(null);
-    this.error.set('');
-    this.busy.set(true);
-    const revision = this.revision(),
-      selection = this.selectionKey(),
-      items = this.editor().selection();
-    try {
-      const boxes = items.map(({ x, y, width, height, fill }) => ({
-        x: Math.round(x!),
-        y: Math.round(y!),
-        width: Math.round(width!),
-        height: Math.round(height!),
-        fill: fill || null,
-      }));
-      const result = await this.propose<Proposal>(
-        service,
-        this.kind(),
-        this.brief,
-        selection,
-        revision,
-        { boxes }
-      );
-      if (!result) return;
+
+  protected ask(service: Offer) {
+    const items = this.editor().selection();
+    if (!items.length || items.length > 16) return;
+    const boxes = items.map(({ x, y, width, height, fill }) => ({
+      x: Math.round(x!),
+      y: Math.round(y!),
+      width: Math.round(width!),
+      height: Math.round(height!),
+      fill: fill || null,
+    }));
+    return this.propose<Proposal>(service, this.kind(), items, { boxes }, (result, source) => {
       if (result.edits.some((e) => !items[e.index])) throw new Error('Invalid selection');
       const edits = result.edits.map(({ index, x, y, fill }) => ({
         index,
@@ -124,19 +105,16 @@ export class LayoutSuggestions extends SelectionSuggestions {
         y,
         ...(fill ? { fill } : {}),
       }));
-      this.proposal.set({ revision, selection, edits });
-    } catch (e) {
-      this.error.set(errorMessage(e));
-    } finally {
-      this.busy.set(false);
-    }
+      return { source, edits };
+    });
   }
-  protected apply(edits: (ArtEdit & { index: number })[]) {
+  protected apply({ source, edits }: Review) {
+    if (!this.current(source)) return;
     try {
       this.editor().applyEdits(
         edits.map((e) => ({ id: e.id, x: e.x, y: e.y, ...(e.fill ? { fill: e.fill } : {}) }))
       );
-      this.proposal.set(null);
+      this.review.set(null);
     } catch {
       this.error.set('Could not apply these changes to the selected layers.');
     }
