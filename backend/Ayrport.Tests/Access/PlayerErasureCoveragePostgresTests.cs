@@ -38,7 +38,7 @@ public sealed class PlayerErasureCoveragePostgresTests
         "GameLikes.Subject", "JamVotes.Subject", "AgentKeys.Subject", "NamedPlayers.Subject",
         "GameletLaunches.Subject", "GameletCompletions.Subject", "SeenCards.Subject", "GameComments.AuthorSubject", "GameComments.Body",
         "CommentLikes.Subject", "Exhibitions.Owner", "Bookmarks.Owner", "SavedCollections.Owner", "GameShareInvitations.Email", "GameShareInvitations.InvitedByName",
-        "NotificationStates.Subject", "NotificationReads.Subject", "PendingWorks.Subject"
+        "NotificationStates.Subject", "NotificationReads.Subject", "PendingWorks.Subject", "MediaJobs.Subject", "MediaJobs.Prompt"
     ];
 
     /// <summary>Columns that keep a person's subject on purpose (never a name or an address), and why.</summary>
@@ -178,6 +178,11 @@ public sealed class PlayerErasureCoveragePostgresTests
             Id = game, WorkspaceId = Team, Slug = "erasure-game", Title = "Erasure", Description = "A game",
             Audience = GameAudience.Public, IsPublished = true, ActiveReleaseId = release, CreatedAt = Now,
             UpdatedAt = Now
+        });
+        db.Set<MediaJob>().Add(new MediaJob
+        {
+            Id = Guid.NewGuid(), Subject = Person, GameId = game, WorkspaceId = Team, Prompt = PersonName,
+            Model = "test", Notice = "test", Operation = "image", CreatedAt = Now, ExpiresAt = Now.AddMinutes(5)
         });
         db.Jams.Add(new JamRecord { Id = game, Title = "Jam", Theme = "Light", Description = "" });
         db.JamEntries.Add(new JamEntryRecord { JamId = game, GameId = game, WorkspaceId = Team, EnteredAt = Now });
