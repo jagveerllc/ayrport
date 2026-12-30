@@ -2,6 +2,20 @@ import { Component, computed, inject, input, output, signal, type OnInit } from 
 import { FormsModule } from '@angular/forms';
 import { errorMessage } from '@jagveerllc/platform/http';
 import { Library, type Asset, type AssetKind, type NewAsset, type SelectedAsset } from './library';
+import { ProjectSources } from './project-sources';
+
+/** A Library download must open on disk without access to this workspace. */
+export async function downloadFile(library: Library, base: string, item: Asset) {
+  const { file } = await library.read(base, item);
+  if (item.kind === 'image' || item.kind === 'audio') return file;
+  const sources = new ProjectSources(library, base, item);
+  if (item.kind === 'graphics') {
+    const { projectFile, readProject } = await import('../art-editor/art-files');
+    return projectFile(await readProject(file, sources));
+  }
+  const { projectFile, readProject } = await import('../sound-editor/sound-files');
+  return projectFile(await readProject(file, sources.audio));
+}
 
 export interface ProjectSave {
   build: () => File;
@@ -63,7 +77,7 @@ export class AssetPicker implements OnInit {
   protected readonly placements = computed(() => this.versions().flatMap((a) => a.titleUses ?? []));
   protected download(item: Asset) {
     void this.run(async () => {
-      const { file } = await this.library.read(this.base(), item);
+      const file = await downloadFile(this.library, this.base(), item);
       const link = document.createElement('a');
       link.download = file.name;
       link.href = URL.createObjectURL(new Blob([file], { type: 'application/octet-stream' }));

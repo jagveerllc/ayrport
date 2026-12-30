@@ -8,6 +8,7 @@ import { ArtEditor } from '../art-editor/art-editor';
 import { SoundEditor } from '../sound-editor/sound-editor';
 import { RATE } from '../sound-editor/sound-project';
 import { ArtStudio } from './art-studio';
+import { downloadFile } from './asset-picker';
 import { Library, type Asset } from './library';
 import { SoundStudio } from './sound-studio';
 
@@ -58,7 +59,11 @@ async function setup<T extends ArtStudio | SoundStudio>(type: Type<T>) {
   await studio['use']({ asset: first, file });
   await studio['use']({ asset: second, file });
   expect(studio['project']().dependencies).toEqual([first.id, second.id]);
-  return { studio, first, second, file, project };
+  const download = async (saved: File) => {
+    vi.mocked(library.read).mockResolvedValueOnce({ asset: project, file: saved });
+    return downloadFile(library, studio.base(), project);
+  };
+  return { studio, first, second, file, project, download };
 }
 
 describe('Private project references', () => {
@@ -149,6 +154,33 @@ describe('Private project references', () => {
     expect(editor.originalIds()).toHaveLength(3);
   });
 
+  it('downloads a Library score with embedded recordings that open offline', async () => {
+    const { studio, first, second, download } = await setup(SoundStudio);
+    const saved = studio['project']().build();
+    const portable = await download(saved);
+    expect(portable.name).toMatch(/\.ayr-sound\.json$/);
+    expect(await portable.text()).not.toContain(first.id);
+    expect(await portable.text()).not.toContain(second.id);
+    const editor = studio['editor']();
+    const ids = editor.clipIds();
+    await editor.importProject(portable);
+    expect(editor.clipIds()).toEqual(ids);
+    expect(editor.s.doc().originals.map((o) => o.sha256)).toEqual([first.sha256, second.sha256]);
+  });
+
+  it('downloads Library artwork with the original pixels and no private references', async () => {
+    const { studio, first, second, download } = await setup(ArtStudio);
+    const saved = studio['project']().build();
+    const portable = await download(saved);
+    expect(portable.name).toMatch(/\.ayr-art\.json$/);
+    expect(await portable.text()).not.toContain(first.id);
+    expect(await portable.text()).not.toContain(second.id);
+    const editor = studio['editor']();
+    const before = editor.s.doc();
+    await editor.importProject(portable);
+    expect(editor.s.doc()).toEqual(before);
+  });
+
   it('cancels a pending Library replacement when an artwork edit changes the project', async () => {
     const { studio, project } = await setup(ArtStudio);
     const editor = studio['editor']();
@@ -186,5 +218,41 @@ describe('Private project references', () => {
       editor.s.command('delete');
     }
     expect(studio['project']().dependencies).toEqual([]);
+  });
+
+  it('keeps an older licence when a new copy of the same version is removed after reopening', async () => {
+    const { studio, project, first, file, download } = await setup(ArtStudio);
+    const editor = studio['editor']();
+    editor.s.command('delete');
+    const [original] = editor.originalIds();
+    project.dependencies = [first.id];
+    await studio['use']({ asset: project, file: editor.projectFile() }, true);
+    await studio['use']({ asset: first, file });
+    const [, copy] = editor.originalIds();
+    await editor.addImage(file);
+    const revision = studio['project']().build();
+    expect(JSON.parse(await revision.text())).toMatchObject({
+      references: { [copy]: first.id },
+      legacy: { images: [original], versions: [first.id] },
+    });
+    expect(await (await download(revision)).text()).not.toContain(first.id);
+    await studio['use']({ asset: project, file: revision }, true);
+    expect(studio['error']()).toBe('');
+    const remove = (id: string) => {
+      editor.s.select(
+        editor.s.layers().find((l) => l.content.kind === 'image' && l.content.original === id)
+      );
+      editor.s.command('delete');
+    };
+    remove(copy);
+    expect(studio['project']().dependencies).toEqual([first.id]);
+    expect(studio['credits']()).toContain(first.rights);
+    const next = studio['project']().build();
+    await studio['use']({ asset: project, file: next }, true);
+    expect(studio['error']()).toBe('');
+    remove(original);
+    expect(editor.originalIds()).toHaveLength(1);
+    expect(studio['project']().dependencies).toEqual([]);
+    expect(studio['credits']()).not.toContain(first.rights);
   });
 });

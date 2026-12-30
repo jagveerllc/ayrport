@@ -95,11 +95,33 @@ export function pixelCount(images: Original[]) {
   return images.reduce((sum, i) => sum + bitmap(i).width * bitmap(i).height, 0);
 }
 
-export function stored(project: Artwork, references?: Map<string, string>) {
-  const content = references?.size
-    ? { ...project, references: Object.fromEntries(references) }
-    : project;
-  const bytes = new TextEncoder().encode(JSON.stringify(content));
+export interface LegacyImages {
+  images: string[];
+  versions: string[];
+}
+
+export interface ImageSources {
+  image(versionId: string, sourceId: string, digest: string): void;
+  retain(images: string[], versions?: string[]): void;
+}
+
+type StoredArtwork = Artwork & { references?: Record<string, string>; legacy?: LegacyImages };
+
+export function filename(doc: Artwork) {
+  return doc.name.replace(/[^\p{L}\p{N}_ -]+/gu, '').trim() || 'Artwork';
+}
+
+export function projectFile(doc: Artwork, references?: Map<string, string>, legacy?: LegacyImages) {
+  const content: StoredArtwork = { ...doc };
+  if (references?.size) content.references = Object.fromEntries(references);
+  if (legacy) content.legacy = legacy;
+  return new File([stored(content)], filename(doc) + '.ayr-art.json', {
+    type: 'application/json',
+  });
+}
+
+export function stored(project: Artwork) {
+  const bytes = new TextEncoder().encode(JSON.stringify(project));
   check(
     bytes.length <= maxProjectBytes,
     'Keep the project under 32 MiB. Try smaller source images.'
@@ -118,11 +140,9 @@ export function originalBytes(image: Original): Uint8Array<ArrayBuffer> {
   return bytes;
 }
 
-export type LinkImage = (versionId: string, sourceId: string, digest: string) => void;
-
-export async function readProject(file: File, link?: LinkImage): Promise<Artwork> {
+export async function readProject(file: File, sources?: ImageSources): Promise<Artwork> {
   check(file.size <= maxProjectBytes, 'Choose a project up to 32 MiB.');
-  let content: Artwork & { references?: Record<string, string> };
+  let content: StoredArtwork;
   try {
     content = JSON.parse(await file.text());
   } catch {
@@ -130,15 +150,33 @@ export async function readProject(file: File, link?: LinkImage): Promise<Artwork
   }
   // Keep Library identifiers outside the editable document and portable downloads.
   check(content && typeof content === 'object');
-  const { references, ...doc } = content;
+  const { references, legacy, ...doc } = content;
   validate(doc);
+  if (references !== undefined || legacy !== undefined)
+    check(
+      sources,
+      'Open the linked project from Library or choose a self-contained local project.'
+    );
+  const ids = new Set(doc.images.map((image) => image.id));
   if (references !== undefined) {
-    check(link, 'Open the linked project from Library or choose a self-contained local project.');
     check(references && typeof references === 'object' && !Array.isArray(references));
-    const ids = new Set(doc.images.map((image) => image.id));
     for (const [id, version] of Object.entries(references))
-      check(ids.has(id) && typeof version === 'string' && version.length > 0);
+      check(ids.delete(id) && typeof version === 'string' && version.length > 0);
   }
+  if (legacy !== undefined) {
+    check(legacy && typeof legacy === 'object' && Object.keys(legacy).length === 2);
+    check(
+      Array.isArray(legacy.images) &&
+        legacy.images.length > 0 &&
+        legacy.images.every((id) => ids.delete(id))
+    );
+    check(
+      Array.isArray(legacy.versions) &&
+        legacy.versions.length > 0 &&
+        legacy.versions.every((id) => typeof id === 'string' && id.length > 0)
+    );
+    sources?.retain(legacy.images, legacy.versions);
+  } else if (!references) sources?.retain([...ids]);
   const decoded: Original[] = [];
   for (const image of doc.images) {
     check(
@@ -146,8 +184,8 @@ export async function readProject(file: File, link?: LinkImage): Promise<Artwork
       'A stored picture is invalid.'
     );
     const bytes = originalBytes(image);
-    if (link && references && Object.hasOwn(references, image.id))
-      link(references[image.id], image.id, await sha256(new Blob([bytes])));
+    if (sources && references && Object.hasOwn(references, image.id))
+      sources.image(references[image.id], image.id, await sha256(new Blob([bytes])));
     await decode(image, bytes);
     decoded.push(image);
     checkImages(decoded);

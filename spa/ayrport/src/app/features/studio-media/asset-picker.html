@@ -87,7 +87,7 @@
                   v{{ version.version }} · {{ version.rights }}
                 </p>
                 <button type="button" class="btn btn-secondary" (click)="download(version)">
-                  Download
+                  {{ version.kind === format() ? 'Download portable project' : 'Download' }}
                 </button>
                 <button class="btn btn-secondary" type="button" (click)="use(version)">
                   {{ version.kind === format() ? 'Open project' : 'Use file' }} · v{{
