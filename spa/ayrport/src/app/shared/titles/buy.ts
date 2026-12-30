@@ -28,7 +28,7 @@ export function priceOf({ kind, amount, currency }: Offer): string {
 /** What a list says about a title that has to be bought: its first price. Empty for every other title. */
 export function priceLine(purchase: Purchase | null | undefined): string {
   if (!purchase) return '';
-  if (!purchase.url && !purchase.offers.length) return $localize`Sales paused`;
+  if (!purchase.url && !purchase.offers.length) return $localize`Not on sale`;
   const [first] = purchase.offers;
   return first ? priceOf(first) : $localize`For sale`;
 }
@@ -57,7 +57,13 @@ export function priceLine(purchase: Purchase | null | undefined): string {
       </ul>
     }
     @if (own()) {
-      <p class="basis-full font-semibold" i18n>You sell this title. This is what buyers see.</p>
+      @if (offers.length) {
+        <p class="basis-full font-semibold" i18n>You sell this title. This is what buyers see.</p>
+      } @else {
+        <p class="basis-full font-semibold" i18n>
+          You sell this title, but nobody can buy it right now. Its page in Studio says why.
+        </p>
+      }
     } @else if (personal()) {
       <p class="basis-full text-sm font-semibold" i18n>
         One payment for a personal, nontransferable license to access this title here.
@@ -74,7 +80,7 @@ export function priceLine(purchase: Purchase | null | undefined): string {
         before then.
       </p>
     } @else if (!link()) {
-      <p class="basis-full font-semibold" i18n>Sales paused</p>
+      <p class="basis-full font-semibold" i18n>Not on sale right now</p>
     } @else if (auth.isAuthenticated()) {
       <a class="title-go title-play" data-testid="buy" [href]="link()">
         @if (offers.length) {

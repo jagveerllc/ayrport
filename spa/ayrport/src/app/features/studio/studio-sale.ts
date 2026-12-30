@@ -1,9 +1,18 @@
 import { HttpClient } from '@angular/common/http';
-import { Component, Injectable, computed, inject, input, output, signal } from '@angular/core';
+import {
+  Component,
+  DOCUMENT,
+  Injectable,
+  computed,
+  inject,
+  input,
+  output,
+  signal,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { errorMessage, inlineErrors } from '@jagveerllc/platform/http';
 import { formatMoney } from '@jagveerllc/platform/i18n';
-import type { Subscription } from 'rxjs';
+import { type Subscription, fromEvent } from 'rxjs';
 import { WorkspaceService } from '@/core/workspaces/workspace.service';
 import { studioKind, type StudioGame } from './studio-game';
 
@@ -86,8 +95,8 @@ export class StudioSale {
         };
       case 'payouts':
         return {
-          text: 'Set up your payouts first. Your titles are approved for sale only after that.',
-          link: 'Set up your payouts',
+          text: 'Your payouts aren’t set up yet: Stripe still needs some details from you. Nobody can pay you before that.',
+          link: 'Finish your payout setup',
           blocks: '',
         };
       default:
@@ -97,6 +106,15 @@ export class StudioSale {
   private title = '';
   private request?: Subscription;
   private readonly untilDestroyed = takeUntilDestroyed<Offer>();
+
+  constructor() {
+    // Somebody who comes back from Accounts may have done what was missing.
+    fromEvent(inject(DOCUMENT).defaultView!, 'focus')
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => {
+        if (this.step() && !this.busy()) this.ask();
+      });
+  }
 
   load(title: string): void {
     this.title = title;
@@ -214,6 +232,15 @@ export class StudioSaleComponent {
             text: 'Publish it to sell it. People who bought the last one get it too.',
             action: 'activate' as const,
             label: 'Publish the new version',
+          };
+        if (this.store.step())
+          return {
+            ...base,
+            title: paid ? 'Approved, but not on sale yet' : 'Approved, but tips are not on yet',
+            text: paid
+              ? `Nobody can buy it yet. The sale for ${amount} starts by itself once this is done:`
+              : `Nobody can leave a tip yet. Tips of ${amount} start by themselves once this is done:`,
+            label: '',
           };
         return {
           ...base,

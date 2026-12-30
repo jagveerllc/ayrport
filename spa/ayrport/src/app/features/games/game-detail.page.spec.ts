@@ -129,7 +129,7 @@ describe('GameDetailPage', () => {
     });
     await settle();
     expect(element.querySelector('[data-testid=buy], [data-testid=play]')).toBeNull();
-    expect(element.textContent).toContain('Sales paused');
+    expect(element.textContent).toContain('Not on sale right now');
     expect(element.textContent).toContain('Tip the creator $3.00');
     expect(element.querySelector('app-support-link a')?.getAttribute('href')).toContain(
       'offer=listing-c'

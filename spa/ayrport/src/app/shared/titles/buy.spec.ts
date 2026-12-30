@@ -76,12 +76,14 @@ describe('Buy', () => {
     expect(own.action).toBeNull();
     expect(own.text).toContain('You sell this title');
     expect(own.text).toContain('Open seller settings');
+    TestBed.resetTestingModule();
+    expect(show([], true, undefined, '&view=sell').text).toContain('nobody can buy it right now');
   });
 
   it('has a line for lists', () => {
     expect([null, undefined].map(priceLine)).toEqual(['', '']);
     expect(priceLine({ url: '', offers: [monthly, sale] })).toBe('¥1,200 per month');
     expect(priceLine({ url: 'https://accounts.example/marketplace', offers: [] })).toBe('For sale');
-    expect(priceLine({ url: '', offers: [] })).toBe('Sales paused');
+    expect(priceLine({ url: '', offers: [] })).toBe('Not on sale');
   });
 });

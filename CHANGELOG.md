@@ -8,6 +8,10 @@
   now **Versions**.
 - **A live title says when a newer version waits**: its page in Studio names it, says that people still get the one before, and has the button to publish it.
 - **Opening a live title to more people keeps it live**, in Studio, for assistants and over the API. Until now `PUT …/games/{id}` took it offline.
+- **An approved title whose seller can't be paid yet no longer says that it is on sale.** Its page in Studio says that the payout setup isn't finished and
+  leads there, and looks again when its seller comes back. Its public page says "Not on sale right now" where it said "Sales paused", and
+  tells its seller where to look.
+- The plain page that search engines read no longer flashes by while a title's page loads.
 - The list of titles says who can open each one and what it costs. Deleting a title asks for its name. Versions without a number show the time too.
 - A game exported again under the same file name can be uploaded again. The page didn't notice the new file before.
 - For assistants: `ayrport_title` and `ayrport_titles` show the price, and `ayrport_title` shows an owner how the sale stands. `ayrport_publish`

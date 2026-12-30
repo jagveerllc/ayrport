@@ -4,7 +4,7 @@ using MediatR;
 
 namespace Ayrport.Application.Works;
 
-/// <summary>The part of a listed title a visitor can see while the app is loading.</summary>
+/// <summary>The part of a listed title that search engines and visitors without scripts can read.</summary>
 public sealed record PublicTitlePreview(WorkCard Title, string? Controls, IReadOnlyList<PreviewImage> Pictures,
     IReadOnlyList<WorkCard> Related);
 

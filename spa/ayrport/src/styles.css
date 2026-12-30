@@ -629,7 +629,8 @@ html[data-explore-slide='down']::view-transition-new(explore-deck) {
   }
 }
 
-/* Angular replaces this anonymous public preview when it mounts the title page. */
+/* A listed title in plain HTML, for search engines and visitors without scripts. With scripts the app replaces it, and
+   it would only flash by. */
 .public-title-preview {
   margin: 2rem auto;
   max-width: 44rem;
@@ -641,6 +642,13 @@ html[data-explore-slide='down']::view-transition-new(explore-deck) {
   margin-block: 1rem;
   border-radius: 0.75rem;
 }
-.public-title-preview + .instance-loading {
-  display: none;
+@media (scripting: enabled) {
+  .public-title-preview {
+    display: none;
+  }
+}
+@media not (scripting: enabled) {
+  .public-title-preview + .instance-loading {
+    display: none;
+  }
 }

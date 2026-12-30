@@ -564,7 +564,8 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
         Assert.DoesNotContain("Secret", report.Text);
         Assert.Single((await reports.CopyAsync("title", art.ToString(), "buyer", default))!.Images);
         foreach (var path in new[] { "/api/works", "/api/explore", $"/api/works/{art}", $"/api/works/{poem}",
-            $"/api/works/{song}", $"/api/pages/titles/{poem}", $"/api/pages/titles/{art}" })
+            $"/api/works/{song}", $"/api/pages/titles/{poem}", $"/api/pages/titles/{art}",
+            $"/api/pages/titles/{poem}/preview", $"/api/pages/titles/{song}/preview", $"/api/pages/titles/{art}/preview" })
         {
             var response = await guest.GetStringAsync(path);
             Assert.DoesNotContain("Secret", response);

@@ -109,9 +109,16 @@ describe('The sale of a title', () => {
     expect(activated).toEqual(['second']);
   });
 
-  it('asks a seller without payouts to set them up', () => {
-    const { page } = render({ seller: 'payouts' });
-    expect(page.textContent).toContain('Set up your payouts first.');
+  it('doesn’t say that a title is on sale before its seller can be paid, and looks again when they come back', () => {
+    const { fixture, page, button } = render({ seller: 'payouts' });
+    expect(page.textContent).toContain('Approved, but not on sale yet');
+    expect(page.textContent).toContain('Finish your payout setup');
+    expect(button()).toBeNull();
+    window.dispatchEvent(new Event('focus'));
+    TestBed.inject(HttpTestingController).expectOne({ method: 'GET', url }).flush(offer);
+    fixture.detectChanges();
+    expect(page.textContent).toContain('On sale for $3.00');
+    window.dispatchEvent(new Event('focus'));
   });
 
   it('is about the tip of a free title', () => {

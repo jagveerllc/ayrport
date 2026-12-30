@@ -524,7 +524,7 @@ works for stories, music, graphics and poetry. Only the original address belongs
 The public head includes JSON-LD for the medium. Before the app mounts, nginx can also include
 `GET /api/pages/titles/{id}/preview`. This returns static HTML for a listed title, with a description,
 available cover, controls and public screenshots for games, and links to other public titles. It never
-launches the game. The app replaces this HTML on startup. A failed preview leaves the app shell intact.
+launches the game. Browsers that run scripts don't show it, and the app replaces it on startup. A failed preview leaves the app shell intact.
 Unlisted, private and restricted titles never get this preview, even for their publisher.
 
 ### Publication
