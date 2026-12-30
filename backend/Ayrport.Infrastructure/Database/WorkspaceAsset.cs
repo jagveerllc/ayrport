@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 
 namespace Ayrport.Infrastructure.Database;
@@ -17,6 +18,30 @@ public sealed class MediaAssetOrigin
 {
     public Guid MediaId { get; set; }
     public Guid VersionId { get; set; }
+
+    private sealed record DraftSelection(Guid GameId, string? Ids);
+
+    // Only the selected media ids count. A caption or unrelated field can also contain an id as plain text.
+    internal static async Task<HashSet<(Guid Game, Guid Media)>> DraftsAsync(AyrportDbContext db, Guid[] games,
+        CancellationToken ct)
+    {
+        HashSet<(Guid, Guid)> selected = [];
+        if (games.Length == 0) return selected;
+        var drafts = await db.Database.SqlQuery<DraftSelection>($"""
+            SELECT "GameId", ("Content"::json -> 'edition' -> 'mediaIds')::text AS "Ids"
+            FROM "WorkDrafts" WHERE "GameId" = ANY({games})
+            """).ToListAsync(ct);
+        foreach (var draft in drafts)
+        {
+            if (draft.Ids == null) continue;
+            using var document = JsonDocument.Parse(draft.Ids);
+            if (document.RootElement.ValueKind != JsonValueKind.Array) continue;
+            foreach (var item in document.RootElement.EnumerateArray())
+                if (item.ValueKind == JsonValueKind.String && item.TryGetGuid(out var id))
+                    selected.Add((draft.GameId, id));
+        }
+        return selected;
+    }
 }
 
 /// <summary>Only an upload reservation expires. A completed version pins the blob and its source versions indefinitely.</summary>

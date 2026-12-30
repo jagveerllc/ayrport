@@ -2,6 +2,8 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
+using Ayrport.Application.Publishing;
 using Ayrport.Api.Storage;
 using Ayrport.Application.Works;
 using Ayrport.Domain.Access;
@@ -165,6 +167,67 @@ public sealed class WorkspaceAssetsPostgresTests
         Assert.Equal(data.Length, await Usage(api));
         using var read = await api.GetAsync($"{PathFor(api)}/{replacement.Id}", Owner);
         Assert.Equal(data, await read.Content.ReadAsByteArrayAsync());
+    }
+
+    [PostgresFact]
+    public async Task Title_placements_are_private_pinned_and_detach_one_copy_at_a_time()
+    {
+        await using var api = await StartAsync(native: true, studioMedia: true);
+        var game = await api.CreateGameAsync(GameAudience.Team, published: false);
+        await api.DbAsync(db => db.Games.Where(g => g.Id == game)
+            .ExecuteUpdateAsync(set => set.SetProperty(g => g.Kind, PublicationKinds.Image)));
+        var path = api.StudioBase(game);
+        var png = TestImages.Png(640, 360);
+        var source = await Save(api, Project(png) with { Kind = "image", ContentType = "image/png" }, png);
+        async Task<HttpResponseMessage> Place(Guid origin)
+        {
+            using var form = Form(png, "illustration", "A star");
+            form.Add(new StringContent($"{origin},{origin}"), "assetVersionIds");
+            return await api.SendAsync(HttpMethod.Post, path, Owner, form);
+        }
+        async Task<AssetTitleUse[]> Uses() =>
+            (await Read<AssetVersion[]>(await api.GetAsync(PathFor(api), Owner))).Single(v => v.Id == source.Id).TitleUses;
+
+        var other = api.Accounts.Team("other", Owner);
+        var foreign = await Read<AssetReservation>(await Reserve(api, Project("{}"u8.ToArray()), other));
+        using var uploaded = await api.SendAsync(HttpMethod.Put, $"/api/workspaces/{other}/assets/{foreign.Id}",
+            Owner, new ByteArrayContent("{}"u8.ToArray()));
+        Assert.Equal(HttpStatusCode.OK, uploaded.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Place(foreign.Id)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Place(await Begin(api, Project("{}"u8.ToArray())))).StatusCode);
+
+        var first = (await Read<JsonElement>(await Place(source.Id))).GetProperty("id").GetGuid();
+        var second = (await Read<JsonElement>(await Place(source.Id))).GetProperty("id").GetGuid();
+        Assert.Equal(2, await api.ProcessAllAsync());
+        Assert.Equal(2, (await Uses()).Length);
+        Assert.Equal(HttpStatusCode.Conflict, (await Delete(api, source)).StatusCode);
+        using var listing = await api.GetAsync(path, Owner);
+        Assert.DoesNotContain(source.Id.ToString(), await listing.Content.ReadAsStringAsync());
+
+        var release = (await api.GameAsync(game)).ActiveReleaseId!.Value;
+        var edition = NativeEdition.Create(new EditionInput { MediaIds = [first] },
+            [new NativeImage(first, "A star", null)]).Serialize();
+        Assert.DoesNotContain(source.Id.ToString(), edition);
+        await api.DbAsync(async db =>
+        {
+            await db.GameReleases.Where(r => r.Id == release).ExecuteUpdateAsync(set =>
+                set.SetProperty(r => r.NativeJson, edition));
+            db.WorkDrafts.Add(new WorkDraftRecord
+            {
+                GameId = game, Revision = Guid.NewGuid(), UpdatedAt = DateTimeOffset.UtcNow,
+                Content = JsonSerializer.Serialize(new { edition = new { mediaIds = new[] { second } } })
+            });
+            await db.SaveChangesAsync();
+        });
+        var uses = await Uses();
+        Assert.Equal(release, Assert.Single(uses.Single(u => u.MediaId == first).ReleaseIds));
+        Assert.True(uses.Single(u => u.MediaId == second).Draft);
+        foreach (var id in new[] { first, second })
+            Assert.Equal(HttpStatusCode.Conflict, (await api.SendAsync(HttpMethod.Delete, $"{path}/{id}", Owner)).StatusCode);
+        await api.DbAsync(db => db.WorkDrafts.Where(d => d.GameId == game).ExecuteDeleteAsync());
+        Assert.Equal(HttpStatusCode.NoContent, (await api.SendAsync(HttpMethod.Delete, $"{path}/{second}", Owner)).StatusCode);
+        Assert.Equal(first, Assert.Single(await Uses()).MediaId);
+        Assert.Equal(HttpStatusCode.Conflict, (await Delete(api, source)).StatusCode);
     }
 
     [PostgresFact]

@@ -87,8 +87,10 @@ public static class GameMediaEndpoints
             return TooLarge();
         }
         catch (ArgumentException error) { return ApiProblems.Invalid(error.Message); }
+        if (form.AssetVersionIds.Length > 0 && (http.User.AgentId() != null || http.User.IsKey()))
+            return ApiProblems.NotFound();
         var result = await mediator.Send(new UploadGameMediaCommand(http.User.Subject(), workspaceId, gameId,
-            form.Kind, form.AltText, form.Caption, form.Content, http.DraftOnly()), ct);
+            form.Kind, form.AltText, form.Caption, form.Content, http.DraftOnly(), AssetVersionIds: form.AssetVersionIds), ct);
         if (result.Outcome != MediaOutcome.Ok)
             return Problem(result);
         return Results.Accepted($"/api/workspaces/{Uri.EscapeDataString(workspaceId)}/games/{gameId}/media/" +

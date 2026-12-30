@@ -1,5 +1,6 @@
 using Ayrport.Application.Works;
 using Ayrport.Infrastructure.Database;
+using Ayrport.Domain.Media;
 using Microsoft.EntityFrameworkCore;
 
 namespace Ayrport.Infrastructure.Works;
@@ -18,12 +19,43 @@ public sealed class WorkspaceAssetStore(AyrportDbContext db) : IWorkspaceAssetSt
             .OrderByDescending(a => a.CreatedAt).ThenByDescending(a => a.Version).ThenBy(a => a.Id).ToArrayAsync(ct);
         var uses = versions.SelectMany(v => v.Dependencies.Select(id => (Source: id, User: v.Id)))
             .ToLookup(pin => pin.Source, pin => pin.User);
-        return versions.Select(v => View(v, [.. uses[v.Id]])).ToArray();
+        var titles = await TitleUsesAsync(workspaceId, ct);
+        return versions.Select(v => View(v, [.. uses[v.Id]], [.. titles[v.Id]])).ToArray();
     }
 
-    private static AssetVersion View(WorkspaceAsset asset, Guid[] uses) =>
+    private IQueryable<MediaAssetOrigin> RetainedOrigins(string workspaceId) =>
+        from origin in db.Set<MediaAssetOrigin>()
+        join media in db.GameMedia on origin.MediaId equals media.Id
+        join game in db.Games on media.GameId equals game.Id
+        where game.WorkspaceId == workspaceId && game.RetiredAt == null &&
+            media.Status != GameMediaStatus.Failed && (media.DeletedAt == null || media.IsLive)
+        select origin;
+
+    private async Task<ILookup<Guid, AssetTitleUse>> TitleUsesAsync(string workspaceId, CancellationToken ct)
+    {
+        var origins = await RetainedOrigins(workspaceId).AsNoTracking().ToListAsync(ct);
+        var ids = origins.Select(o => o.MediaId).Distinct().ToArray();
+        var copies = await (from media in db.GameMedia
+                            join game in db.Games on media.GameId equals game.Id
+                            where game.WorkspaceId == workspaceId && ids.Contains(media.Id)
+                            select new
+                            {
+                                MediaId = media.Id, GameId = game.Id, game.Title, game.IsPublished,
+                                game.ActiveReleaseId, media.IsLive,
+                                Releases = db.GameReleases.Where(r => r.GameId == game.Id && r.IsValidated &&
+                                    r.NativeJson != null && r.NativeJson.Contains(media.Id.ToString()))
+                                    .OrderByDescending(r => r.CreatedAt).Select(r => r.Id).ToArray()
+                            }).ToListAsync(ct);
+        var drafts = await MediaAssetOrigin.DraftsAsync(db, copies.Select(c => c.GameId).Distinct().ToArray(), ct);
+        return origins.Join(copies, o => o.MediaId, c => c.MediaId, (o, c) => (o.VersionId, Use: new AssetTitleUse(
+            c.GameId, c.Title, c.MediaId, drafts.Contains((c.GameId, c.MediaId)), c.Releases,
+            c.IsPublished && (c.IsLive || c.ActiveReleaseId is { } id && c.Releases.Contains(id)))))
+            .ToLookup(entry => entry.VersionId, entry => entry.Use);
+    }
+
+    private static AssetVersion View(WorkspaceAsset asset, Guid[] uses, AssetTitleUse[] titles) =>
         new(asset.Id, asset.AssetId, asset.Version, asset.Name, asset.Rights, asset.Tags, asset.Kind,
-            asset.ContentType, asset.Blob.Bytes, asset.Blob.Sha256, asset.CreatedAt, asset.Dependencies, uses);
+            asset.ContentType, asset.Blob.Bytes, asset.Blob.Sha256, asset.CreatedAt, asset.Dependencies, uses, titles);
 
     public Task<AssetObject?> FindAsync(string workspaceId, Guid id, DateTimeOffset? pendingAt, CancellationToken ct)
     {
@@ -123,7 +155,7 @@ public sealed class WorkspaceAssetStore(AyrportDbContext db) : IWorkspaceAssetSt
         await db.WorkspaceBlobs.Where(b => b.WorkspaceId == workspaceId && b.Id == asset.BlobId)
             .ExecuteUpdateAsync(set => set.SetProperty(b => b.Stored, true), ct);
         asset.CreatedAt = now;
-        return new(AssetOutcome.Ok, View(asset, []));
+        return new(AssetOutcome.Ok, View(asset, [], []));
     }
 
     public Task AbandonAsync(string workspaceId, Guid id, CancellationToken ct) =>
@@ -137,7 +169,9 @@ public sealed class WorkspaceAssetStore(AyrportDbContext db) : IWorkspaceAssetSt
             .Select(a => a.Id).ToArrayAsync(ct);
         if (versions.Length == 0) return AssetOutcome.NotFound;
         if (versions[0] != revision) return AssetOutcome.Conflict;
-        if (await saved.AnyAsync(a => a.Dependencies.Intersect(versions).Any(), ct)) return AssetOutcome.InUse;
+        if (await saved.AnyAsync(a => a.Dependencies.Intersect(versions).Any(), ct) ||
+            await RetainedOrigins(workspaceId).AnyAsync(o => versions.Contains(o.VersionId), ct))
+            return AssetOutcome.InUse;
         await db.WorkspaceAssets.Where(a => a.WorkspaceId == workspaceId && a.AssetId == assetId).ExecuteDeleteAsync(ct);
         return AssetOutcome.Ok;
     }

@@ -7,9 +7,12 @@ using MediatR;
 
 namespace Ayrport.Application.Works;
 
+public sealed record AssetTitleUse(Guid GameId, string Title, Guid MediaId, bool Draft, Guid[] ReleaseIds, bool Live);
+
 /// <summary>Ids in Dependencies and UsedBy always identify immutable versions, never a moving asset head.</summary>
 public sealed record AssetVersion(Guid Id, Guid AssetId, int Version, string Name, string Rights, string[] Tags,
-    string Kind, string ContentType, long Bytes, string Sha256, DateTimeOffset CreatedAt, Guid[] Dependencies, Guid[] UsedBy);
+    string Kind, string ContentType, long Bytes, string Sha256, DateTimeOffset CreatedAt, Guid[] Dependencies, Guid[] UsedBy,
+    AssetTitleUse[] TitleUses);
 
 public sealed record AssetUpload(string Name, string Rights, string Kind, string ContentType, long Bytes, string Sha256,
     string[]? Tags = null, Guid[]? Dependencies = null, Guid? PreviousId = null);
