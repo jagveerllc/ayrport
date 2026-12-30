@@ -204,6 +204,28 @@ export class StudioPartDirective {
           }
         </div>
         <div appStudioPart="work" [open]="tab()">
+          @if (item.kind === 'game' && instance.projectsEnabled && canWrite()) {
+            <div class="card mb-6 flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h2 class="section-title">Design a game</h2>
+                <p class="mt-2 text-sm text-fg-2">
+                  Continue the shared project or start with Lantern Run. Playtest without uploading.
+                </p>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <a
+                  class="btn btn-primary min-h-11"
+                  [routerLink]="['/w', workspace()?.slug, 'games', item.id, 'design']"
+                  >Build in Studio</a
+                >
+                @if (!item.isHidden) {
+                  <button type="button" class="btn btn-secondary min-h-11" (click)="show('upload')">
+                    Upload build
+                  </button>
+                }
+              </div>
+            </div>
+          }
           @if (isStory() && canWrite()) {
             <div class="card mb-6 flex flex-wrap items-center justify-between gap-4">
               <div>

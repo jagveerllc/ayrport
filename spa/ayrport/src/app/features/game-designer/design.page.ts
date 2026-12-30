@@ -1,0 +1,388 @@
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import {
+  Component,
+  DOCUMENT,
+  DestroyRef,
+  computed,
+  effect,
+  inject,
+  signal,
+  type OnInit,
+} from '@angular/core';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { AuthService } from '@jagveerllc/platform/auth';
+import { errorMessage, inlineErrors } from '@jagveerllc/platform/http';
+import { RegionDatePipe } from '@jagveerllc/platform/i18n';
+import { ConfirmDialogComponent, trackUnsavedChanges } from '@jagveerllc/platform/ui';
+import { firstValueFrom } from 'rxjs';
+import { Instance } from '@/core/instance';
+import { WorkspaceService } from '@/core/workspaces/workspace.service';
+import { DraftAutosave, type DraftSnapshot } from '../studio/draft-autosave';
+import { DraftNoteComponent } from '../studio/draft-note';
+import { StudioBuildUploadComponent, type GameUpload } from '../studio/studio-build-upload';
+import type { StudioGame } from '../studio/studio-game';
+import type { GameRelease } from '../studio/studio-release-details';
+import { zipProblem } from '../studio/studio-start';
+import { KitPlay } from './kit-play';
+import { kitPackage } from './kit-package';
+import { LanternEditor, type TestStart } from './lantern-editor';
+import { isProject, problems, starter, type LanternProject } from './lantern';
+
+type Mode = 'free' | 'full';
+interface Source {
+  content: unknown;
+  files: string[];
+  mode: Mode | 'standalone';
+  outputSha256: string;
+}
+interface Replacement {
+  project: LanternProject;
+  release: string | null;
+}
+
+@Component({
+  selector: 'app-design',
+  imports: [
+    RouterLink,
+    RegionDatePipe,
+    ConfirmDialogComponent,
+    DraftNoteComponent,
+    StudioBuildUploadComponent,
+    KitPlay,
+    LanternEditor,
+  ],
+  templateUrl: './design.page.html',
+})
+export class DesignPage implements OnInit {
+  private readonly http = inject(HttpClient);
+  private readonly document = inject(DOCUMENT);
+  private readonly auth = inject(AuthService);
+  private readonly author = this.auth.userId();
+  private readonly destroyed = inject(DestroyRef);
+  private readonly workspaces = inject(WorkspaceService);
+  private readonly workspace = this.workspaces.current();
+  private readonly id = inject(ActivatedRoute).snapshot.paramMap.get('gameId') ?? '';
+  protected readonly base = `/api/workspaces/${encodeURIComponent(this.workspace?.id ?? '')}/games/${encodeURIComponent(this.id)}`;
+  protected readonly resumeKey = `ayrport.pendingUpload.${this.workspace?.id}.${this.id}`;
+  protected readonly studio = ['/w', this.workspace?.slug, 'games', this.id];
+  protected readonly connected = inject(Instance).opens('game');
+  protected readonly game = signal<StudioGame | null>(null);
+  protected readonly project = signal<LanternProject | null>(null);
+  protected readonly loading = signal(false);
+  protected readonly error = signal('');
+  protected readonly notice = signal('');
+  protected readonly releases = signal<GameRelease[]>([]);
+  protected readonly preview = signal('');
+  protected readonly replacement = signal<Replacement | null>(null);
+  protected readonly playing = signal<TestStart | null>(null);
+
+  protected readonly back = signal<LanternProject[]>([]);
+  protected readonly forward = signal<LanternProject[]>([]);
+  protected readonly issues = computed(() => problems(this.project()));
+  protected readonly free = computed(() => !this.game()?.paid && !this.game()?.standalonePreviews);
+  protected readonly publishing = computed(
+    () => this.workspaces.canPublish() && !this.game()?.isHidden
+  );
+  private release: string | null = null;
+  private writing = false;
+  private pending = '';
+  private readonly builds = new WeakMap<File, { snapshot: DraftSnapshot; mode: Mode }>();
+  protected readonly draft = new DraftAutosave(
+    () => this.base,
+    () =>
+      this.writing && this.project() ? { content: this.project()!, releaseId: this.release } : null,
+    () => {
+      this.release = null;
+    }
+  );
+
+  constructor() {
+    trackUnsavedChanges(() => this.draft.unsaved());
+    effect(() => {
+      if (!this.active()) {
+        this.draft.close();
+        this.clear();
+        this.game.set(null);
+        this.releases.set([]);
+        this.error.set('Your account changed. Reopen this game in Studio.');
+      }
+    });
+  }
+
+  private active() {
+    return (
+      !this.destroyed.destroyed &&
+      !!this.author &&
+      this.author === this.auth.userId() &&
+      this.workspace?.id === this.workspaces.current()?.id
+    );
+  }
+
+  private clear() {
+    this.playing.set(null);
+    this.project.set(null);
+    this.back.set([]);
+    this.forward.set([]);
+    this.replacement.set(null);
+  }
+
+  ngOnInit() {
+    void this.open();
+  }
+  saveDraft() {
+    return this.draft.leave();
+  }
+
+  private versions() {
+    return firstValueFrom(this.http.get<GameRelease[]>(this.base + '/releases', inlineErrors()));
+  }
+
+  private async source(id: string) {
+    const value = await firstValueFrom(
+      this.http.get<Source>(
+        this.base + '/releases/' + encodeURIComponent(id) + '/source',
+        inlineErrors()
+      )
+    );
+    if (value.files.length || !isProject(value.content))
+      throw new Error('This version needs a different kit or additional assets.');
+    return { ...value, content: value.content };
+  }
+
+  protected async open() {
+    if (!this.active() || this.loading()) return;
+    this.clear();
+    this.loading.set(true);
+    this.error.set('');
+    this.notice.set('');
+    try {
+      const [game, draft, releases] = await Promise.all([
+        firstValueFrom(this.http.get<StudioGame>(this.base, inlineErrors())),
+        this.draft.open(),
+        this.versions(),
+      ]);
+      if (!this.active()) return;
+      if (game.kind !== 'game') throw new Error('Design is available for games only.');
+      this.game.set(game);
+      this.releases.set(releases);
+      this.preview.set(releases[0]?.id ?? '');
+      this.writing = !!draft;
+      this.release = draft?.releaseId ?? null;
+      if (draft) {
+        if (!isProject(draft.content))
+          throw new Error('This draft needs a different game kit. It has been kept unchanged.');
+        this.project.set(draft.content);
+        return;
+      }
+      if (releases.length) {
+        try {
+          const { content: project } = await this.source(releases[0].id);
+          if (!this.active()) return;
+          this.release = releases[0].id;
+          this.project.set(project);
+          return;
+        } catch (error) {
+          if (!(error instanceof HttpErrorResponse && error.status === 404)) throw error;
+          this.notice.set(
+            'The latest upload has no Studio project. Editing this starter leaves the upload intact.'
+          );
+        }
+      }
+      if (this.active()) this.project.set(starter());
+    } catch (error) {
+      if (this.active()) this.error.set(this.describe(error));
+    } finally {
+      this.loading.set(false);
+    }
+  }
+
+  protected change(next: LanternProject) {
+    if (!this.active() || !this.project()) return;
+    if (!isProject(next)) {
+      this.error.set('Use whole numbers and single lines of text. This change wasn’t saved.');
+      return;
+    }
+    this.error.set('');
+    this.back.update((list) => [...list.slice(-49), this.project()!]);
+    this.forward.set([]);
+    this.apply(next);
+  }
+
+  protected undo(redo = false) {
+    const [from, to] = redo ? [this.forward, this.back] : [this.back, this.forward];
+    const next = from().at(-1);
+    if (!next || !this.project()) return;
+    to.update((list) => [...list, this.project()!]);
+    from.update((list) => list.slice(0, -1));
+    this.apply(next);
+  }
+
+  private apply(project: LanternProject) {
+    this.playing.set(null);
+    this.project.set(project);
+    this.writing = true;
+    this.draft.changed();
+  }
+
+  protected async save() {
+    this.writing = true;
+    await this.draft.flush();
+  }
+
+  protected async discard() {
+    this.writing = false;
+    this.loading.set(true);
+    await this.draft.flush();
+    this.loading.set(false);
+    if (this.draft.state() === 'none') await this.open();
+    else this.writing = true;
+  }
+
+  protected async restore(id: string, rebuild = false) {
+    this.error.set('');
+    try {
+      const { content: project, mode, outputSha256 } = await this.source(id);
+      if (!this.active()) return;
+      if (!rebuild) return this.replacement.set({ project, release: id });
+      if (mode !== 'free' && mode !== 'full')
+        throw new Error('This version requires a different compiler.');
+      const file = await this.zip(project, mode);
+      const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+      const sha = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join(
+        ''
+      );
+      if (sha !== outputSha256)
+        throw new Error(
+          'The rebuilt ZIP differs from this version. Download the original ZIP in Studio.'
+        );
+      this.saveFile(file, 'game.zip');
+    } catch (error) {
+      this.error.set(
+        error instanceof HttpErrorResponse && error.status === 404
+          ? 'This version has no private Studio project. Choose a version built in Studio.'
+          : this.describe(error)
+      );
+    }
+  }
+
+  protected async importSource(field: HTMLInputElement) {
+    const file = field.files?.[0];
+    field.value = '';
+    if (!file) return;
+    try {
+      if (file.size > 2 * 1024 * 1024) throw new Error();
+      const project: unknown = JSON.parse(
+        new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer())
+      );
+      if (!isProject(project)) throw new Error();
+      if (this.active()) this.replacement.set({ project, release: null });
+    } catch {
+      this.error.set('Choose a Lantern v1 project JSON up to 2 MiB with its original kit assets.');
+    }
+  }
+
+  protected replace({ project, release }: Replacement) {
+    this.replacement.set(null);
+    if (!this.active() || this.draft.state() === 'conflict') return;
+    this.clear();
+    this.error.set('');
+    this.notice.set('');
+    this.release = release;
+    this.apply(project);
+  }
+
+  protected test(start: TestStart) {
+    if (this.issues().length) return;
+
+    this.playing.set(start);
+    this.document.getElementById('playtest')?.scrollIntoView?.({ block: 'start' });
+  }
+
+  private async zip(project: LanternProject, mode: Mode = this.free() ? 'free' : 'full') {
+    const file = new File([await kitPackage(project, mode === 'free')], 'game.zip', {
+      type: 'application/zip',
+    });
+    const problem = zipProblem(file);
+    if (problem) throw new Error(problem);
+    return file;
+  }
+
+  protected async download(playable = false) {
+    const project = this.project();
+    if (!project || (playable && this.issues().length)) return;
+    try {
+      const file = playable
+        ? await this.zip(project)
+        : new Blob([JSON.stringify(project)], { type: 'application/json' });
+      this.saveFile(file, playable ? 'game.zip' : 'private-project.json');
+    } catch (error) {
+      this.error.set(this.describe(error));
+    }
+  }
+
+  private saveFile(file: Blob, name: string) {
+    if (!this.active()) return;
+    const link = this.document.createElement('a');
+    link.href = URL.createObjectURL(file);
+    link.download = name;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  }
+
+  protected readonly make = async () => {
+    if (this.issues().length || !this.publishing())
+      throw new Error('Check the project before saving a version.');
+    this.writing = true;
+    const snapshot = await this.draft.flushAndSnapshot();
+    if (!snapshot || !this.active())
+      throw new Error('Save or reconcile the draft before building.');
+    const mode = this.free() ? 'free' : 'full';
+    const file = await this.zip(this.project()!, mode);
+    this.builds.set(file, { snapshot, mode });
+    return file;
+  };
+
+  protected readonly conditions = (file: File) => {
+    const { snapshot, mode } = this.builds.get(file) ?? {};
+    if (
+      !snapshot ||
+      !mode ||
+      !this.active() ||
+      !this.publishing() ||
+      !this.draft.isCurrent(snapshot)
+    )
+      throw new Error('The draft changed while building. Check it and try again.');
+    return {
+      'Ayrport-Project-Mode': mode,
+      'If-Ayrport-Draft-Revision': snapshot.revision,
+      'If-Ayrport-Release-Revision': snapshot.releaseRevision,
+    };
+  };
+
+  protected accepted({ id, file }: { id: string; file: File }) {
+    if (this.builds.has(file)) this.pending = id;
+  }
+
+  protected async built(upload: GameUpload) {
+    if (!upload.releaseId || !this.active()) return;
+    this.preview.set(upload.releaseId);
+    if (this.pending === upload.id) {
+      this.pending = '';
+      this.draft.acceptOwnRelease();
+      this.release = upload.releaseId;
+      if (this.writing) await this.draft.flush();
+    }
+    try {
+      const versions = await this.versions();
+      if (this.active()) this.releases.set(versions);
+    } catch (error) {
+      this.error.set(this.describe(error));
+    }
+  }
+
+  private describe(error: unknown) {
+    return error instanceof Error && !(error instanceof HttpErrorResponse)
+      ? error.message
+      : errorMessage(error);
+  }
+}

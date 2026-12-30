@@ -21,7 +21,7 @@ import { studioKind, studioPath, type StudioTitle } from './studio-game';
 import { StudioStart, zipProblem } from './studio-start';
 import { examples, poemDraft, starterDraft, type Starter } from './studio-starters';
 
-type Mode = 'blank' | 'example' | 'idea' | 'import';
+type Mode = 'design' | 'blank' | 'example' | 'idea' | 'import';
 
 function workingTitle(idea: string): string {
   const opening = idea
@@ -49,6 +49,7 @@ export class StudioDraftComponent implements OnDestroy {
   private readonly author = this.auth.userId();
   private readonly titleField = viewChild.required<ElementRef<HTMLInputElement>>('draftTitle');
   protected readonly name = studioKind;
+  protected readonly projects = inject(Instance).projectsEnabled;
   protected readonly connectors = inject(Instance).has('connectors');
   protected readonly saving = signal(false);
   protected readonly error = signal('');
@@ -113,7 +114,9 @@ export class StudioDraftComponent implements OnDestroy {
     this.error.set('');
     this.search = '';
     this.example = undefined;
-    this.suggest(mode === 'idea' ? workingTitle(this.idea) : '');
+    this.suggest(
+      mode === 'design' ? 'Lantern Run' : mode === 'idea' ? workingTitle(this.idea) : ''
+    );
   }
 
   protected choose(example: Starter): void {
@@ -198,6 +201,7 @@ export class StudioDraftComponent implements OnDestroy {
       this.created = true;
       const path = studioPath(workspace.slug, item);
       if (this.kind === 'story' && (this.example || this.mode === 'idea')) path.push('write');
+      if (this.kind === 'game' && this.mode === 'design') path.push('design');
       if (this.zip || this.mode === 'idea') {
         const info = new StudioStart(
           this.author,
