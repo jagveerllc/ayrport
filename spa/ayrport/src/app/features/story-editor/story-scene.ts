@@ -1,11 +1,12 @@
 import { Component, computed, input, output } from '@angular/core';
+import type { WritingEditor } from '@/features/studio/writing';
 import { StudioInspector } from '@/features/studio/studio-inspector';
 import {
   END,
   FOLLOWING,
   TOOL_PARTS,
   newId,
-  readingSeconds,
+  revisedScene,
   type Choice,
   type EditedScene,
 } from './story';
@@ -63,6 +64,7 @@ const chosenFile = (event: Event): File | null => {
     <app-studio-inspector
       class="mt-3 block"
       [field]="sceneText"
+      [editor]="writing()"
       [label]="scene().title || 'Scene'"
     />
 
@@ -264,6 +266,7 @@ const chosenFile = (event: Event): File | null => {
   `,
 })
 export class StorySceneForm {
+  readonly writing = input<WritingEditor>();
   readonly scene = input.required<EditedScene>();
   /** Every scene in the list's order, by the name the page shows. */
   readonly places = input.required<ScenePlace[]>();
@@ -312,8 +315,7 @@ export class StorySceneForm {
 
   protected writeText(text: string): void {
     const scene = this.scene();
-    const followsText = !scene.audio && scene.durationSeconds === readingSeconds(scene.text);
-    this.patch({ text, ...(followsText ? { durationSeconds: readingSeconds(text) } : {}) });
+    this.patch(revisedScene(scene, text));
   }
 
   protected pick(part: PickedFile['part'], event: Event): void {

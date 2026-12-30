@@ -16,6 +16,7 @@ import { firstValueFrom } from 'rxjs';
 import { MediaSrcDirective } from '@/features/games/game-media';
 import { poll } from '@/shared/utils/poll';
 import { AuthService } from '@jagveerllc/platform/auth';
+import { originalRange, poemIssue, type WritingEditor } from './writing';
 import { StudioInspector } from './studio-inspector';
 import { DraftAutosave } from './draft-autosave';
 import { DraftNoteComponent } from './draft-note';
@@ -157,11 +158,37 @@ export class StudioWorkComponent implements OnDestroy {
 
   /** It has something that no version has. */
   readonly hasEdits = computed(() => JSON.stringify(this.work()) !== JSON.stringify(this.before()));
+  private writingDraft = false;
   readonly draft = new DraftAutosave(
     () => this.base(),
-    () => (this.hasEdits() ? { content: this.work(), releaseId: this.open() } : null),
+    () =>
+      this.hasEdits() || this.writingDraft
+        ? { content: this.work(), releaseId: this.open() }
+        : null,
     () => this.open.set(null)
   );
+  protected readonly writing: WritingEditor = {
+    base: () => this.base(),
+    draft: this.draft,
+    target: () => ({
+      kind: 'poem',
+      text: this.edition().text ?? '',
+      excerpt: this.edition().excerpt ?? '',
+    }),
+    prepare: () => {
+      this.writingDraft = true;
+    },
+    install: (next) => {
+      if (next.kind === 'poem')
+        this.patch({ text: next.text || null, excerpt: next.excerpt || null });
+    },
+  };
+  protected useExcerpt(field: HTMLTextAreaElement): void {
+    const text = this.edition().text ?? '';
+    const { start, end } = originalRange(text, field);
+    if (start < end) this.patch({ excerpt: text.slice(start, end) });
+    else field.focus();
+  }
   private readonly uploading = computed(
     () =>
       !!this.sending().length ||
@@ -179,7 +206,7 @@ export class StudioWorkComponent implements OnDestroy {
     if (mediaIds.some((id) => !this.described(id).altText.trim())) return 'Describe each picture.';
     switch (this.kind()) {
       case 'poem':
-        return text?.trim() ? '' : 'Write the poem first.';
+        return poemIssue(text ?? '', this.edition().excerpt ?? '');
       case 'track':
         return audioId ? '' : 'Choose the recording first.';
       default:
@@ -234,6 +261,7 @@ export class StudioWorkComponent implements OnDestroy {
 
   /** Opens the draft, or the newest version when there is none. */
   protected async load(): Promise<void> {
+    this.writingDraft = false;
     this.ready.set(false);
     this.loadError.set('');
     try {
@@ -278,6 +306,7 @@ export class StudioWorkComponent implements OnDestroy {
 
   /** Lets go of the draft, for the newest version or an empty page. */
   protected async discard(): Promise<void> {
+    this.writingDraft = false;
     const newest = this.newest();
     if (newest) await this.show(newest);
     else {
@@ -313,6 +342,7 @@ export class StudioWorkComponent implements OnDestroy {
       edition,
       Object.fromEntries((images ?? []).map((picture) => [picture.id, picture]))
     );
+    this.writingDraft = false;
     this.work.set(kept);
     this.before.set(kept);
     this.open.set(release);
@@ -348,6 +378,7 @@ export class StudioWorkComponent implements OnDestroy {
         this.http.post<{ releaseId: string }>(this.base() + '/editions', saved.edition, options)
       );
       if (!active()) return;
+      this.writingDraft = false;
       this.before.set(saved);
       this.open.set(releaseId);
       this.newer.set(false);
