@@ -274,13 +274,29 @@ export function isProject(data: unknown): data is EmberProject {
   );
 }
 
-/** A glider at minimum speed can traverse at most 6 dm per metre downhill. */
+// Glider motion in 600ths of a metre per tick. Braking buys at most five
+// steering ticks per metre. Starts and checkpoint retries have no lateral speed.
+const turnLimit = 72;
+const turnAcceleration = (grip: number) => 6 + 3 * grip;
+
+function reachFromRest(metres: number, grip: number) {
+  const ticks = 5 * Math.max(0, metres);
+  const acceleration = turnAcceleration(grip);
+  const ramp = Math.min(ticks, Math.floor(turnLimit / acceleration));
+  return (acceleration * ramp * (ramp + 1)) / 2 + (ticks - ramp) * turnLimit;
+}
+
 export function unreachable(l: Level): Marker[] {
+  if (!integer(l.grip, 1, 10)) return [];
   let previous = { x: 0, z: 0, width: 0 };
+  let rest = previous;
   const result: Marker[] = [];
   for (const m of l.markers) {
+    if (m.kind === 'checkpoint') rest = m;
     if (m.kind !== 'gate') continue;
-    if (2 * Math.abs(m.x - previous.x) > 12 * (m.z - previous.z) + m.width + previous.width)
+    const gap = 60 * Math.abs(m.x - previous.x) - 30 * (m.width + previous.width);
+    const fromRest = 60 * Math.abs(m.x - rest.x) - 30 * m.width;
+    if (gap > turnLimit * 5 * (m.z - previous.z) || fromRest > reachFromRest(m.z - rest.z, l.grip))
       result.push(m);
     previous = m;
   }

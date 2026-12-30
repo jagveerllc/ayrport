@@ -107,13 +107,32 @@
     );
   }
 
-  /** A glider at minimum speed can traverse at most 6 dm per metre downhill. */
+  // Glider motion in 600ths of a metre per tick. Braking buys at most five
+  // steering ticks per metre. Starts and checkpoint retries have no lateral speed.
+  const turnLimit = 72;
+  const turnAcceleration = (grip) => 6 + 3 * grip;
+
+  function reachFromRest(metres, grip) {
+    const ticks = 5 * Math.max(0, metres);
+    const acceleration = turnAcceleration(grip);
+    const ramp = Math.min(ticks, Math.floor(turnLimit / acceleration));
+    return (acceleration * ramp * (ramp + 1)) / 2 + (ticks - ramp) * turnLimit;
+  }
+
   function unreachable(l) {
+    if (!integer(l.grip, 1, 10)) return [];
     let previous = { x: 0, z: 0, width: 0 };
+    let rest = previous;
     const result = [];
     for (const m of l.markers) {
+      if (m.kind === 'checkpoint') rest = m;
       if (m.kind !== 'gate') continue;
-      if (2 * Math.abs(m.x - previous.x) > 12 * (m.z - previous.z) + m.width + previous.width)
+      const gap = 60 * Math.abs(m.x - previous.x) - 30 * (m.width + previous.width);
+      const fromRest = 60 * Math.abs(m.x - rest.x) - 30 * m.width;
+      if (
+        gap > turnLimit * 5 * (m.z - previous.z) ||
+        fromRest > reachFromRest(m.z - rest.z, l.grip)
+      )
         result.push(m);
       previous = m;
     }
@@ -202,6 +221,38 @@
       marker.x * 60 + Math.trunc((60 * marker.swing * (2 * phase - marker.period)) / marker.period)
     );
   }
+  // The derivative of the renderer's smoothstep span is 6u(1-u).
+  // Quantise u to 256ths and slopes to integer percentages, independent of
+  // tessellation and frame rate. A branch rises over its first quarter and
+  // descends over the last, so its ramp has four times the slope.
+  function terrain(l, z, route) {
+    let i = 1;
+    while (l.points[i].z * 600 < z) i++;
+    const a = l.points[i - 1],
+      b = l.points[i];
+    function gradient(distance, length) {
+      const u = Math.trunc((256 * distance) / (600 * length));
+      return (delta) => Math.trunc((600 * delta * u * (256 - u)) / (65536 * length));
+    }
+    const grade = gradient(z - a.z * 600, b.z - a.z);
+    let bend = grade(b.x - a.x),
+      slope = grade(b.y - a.y);
+    const f = l.fork;
+    if (route && f) {
+      const entry = z - f.start * 600,
+        exit = f.end * 600 - z;
+      const ramp = 4 * Math.min(entry, exit);
+      const span = f.end - f.start;
+      if (ramp < span * 600) {
+        const branch = gradient(ramp, span);
+        const sign = entry < exit ? 1 : -1;
+        bend += branch(16 * route * sign);
+        if (route < 0) slope += branch(4 * f.rise * sign);
+      }
+    }
+    return { bend, slope };
+  }
+
   // A save stores only a stable course/flag ID. Recompute the fork and all spatial
   // state from the current project. A removed flag sends the player to the start.
   function simulation(project, options = {}) {
@@ -319,11 +370,18 @@
         !dir
       )
         target = m.x * 60;
-      const dx = target === null ? dir * 72 : clamp(target - s.x, -72, 72);
-      s.vx = approach(s.vx, dx, 6 + 3 * l.grip);
+      const { bend, slope } = terrain(l, s.z, s.route);
+      // On loose ground a coasting glider drifts to the outside of a bend.
+      // An explicit steering command always has the full turn rate available.
+      const drift = l.assist ? 0 : Math.trunc((-bend * (11 - l.grip)) / 100);
+      const dx =
+        target === null ? dir * turnLimit || drift : clamp(target - s.x, -turnLimit, turnLimit);
+      s.vx = approach(s.vx, dx, turnAcceleration(l.grip));
       if (target !== null && Math.abs(target - s.x) <= Math.abs(s.vx)) s.vx = target - s.x;
       s.x = clamp(s.x + s.vx, -2400, 2400);
-      const cap = s.route === -1 ? 320 : 230;
+      // Descent increases speed while sharp bends and climbs take it away.
+      const drag = Math.trunc(Math.abs(bend) / 3) + Math.trunc(slope / 2);
+      const cap = clamp((s.route === -1 ? 320 : 230) - drag, 120, 360);
       s.speed = approach(s.speed, input & 4 ? 120 : cap, input & 4 ? 8 : l.acceleration);
       s.z = Math.min(s.finish, s.z + s.speed);
       if (f && s.z >= 600 * f.start && s.z < 600 * f.end) {
