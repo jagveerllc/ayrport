@@ -17,7 +17,9 @@ import {
   outline,
   poemIssue,
   proposedPoem,
+  reviewIssue,
   undoWriting,
+  withScene,
   type Poem,
   type StoryTarget,
   type WritingEditor,
@@ -42,6 +44,55 @@ describe('Reviewing writing', () => {
     expect(
       undoWriting({ ...after, text: after.text.replace('قمر', 'ليلة') }, poem, after, range)
     ).toBeNull();
+  });
+
+  it('allows a narrated rewrite in the draft while keeping timing review mandatory for versions', () => {
+    const scene = {
+      ...newScene(END),
+      title: 'Overlook',
+      text: 'We reached the summit.',
+      paragraphIds: ['summit'],
+      paragraphCueSeconds: [0],
+      durationSeconds: 5,
+      audio: 'audio/summit.mp3',
+      narration: {
+        takes: [
+          {
+            paragraph: 'summit',
+            transcript: 'We reached the summit.',
+            name: 'Summit',
+            credit: 'Own recording',
+            consentAt: '2026-01-01',
+            path: 'takes/summit.bin',
+          },
+        ],
+        mixedSeconds: 4,
+      },
+    };
+    const target: StoryTarget = {
+      kind: 'story',
+      story: {
+        formatVersion: 1,
+        id: 'trip',
+        title: 'Trip',
+        language: 'en',
+        scenes: [scene],
+        excerpts: [],
+      },
+      scene,
+      files: new Set([scene.audio, scene.narration.takes[0].path]),
+    };
+    const rewrite = (text: string) => withScene(target, revisedScene(scene, text));
+    const next = rewrite('At last, the summit.');
+    expect(reviewIssue(next)).toBe('');
+    expect(next.scene.narration).toBe(scene.narration);
+    expect(next.scene.paragraphIds).toEqual(['summit']);
+    expect(problems(next.story, next.files)).toMatchObject([
+      { scene: scene.id, requiresParagraphReview: true },
+    ]);
+    expect(reviewIssue(rewrite('At last!\n\nThe summit.'))).toContain('no longer match');
+    expect(reviewIssue({ ...next, files: new Set() })).toContain('reviewed mix');
+    expect(undoWriting(next, target, next, { start: 0, end: scene.text.length })).toEqual(target);
   });
 
   it('preserves a locked ending and its cues, allocating new IDs and rejecting cycles', () => {

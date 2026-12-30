@@ -86,6 +86,8 @@ export interface EditedStory extends Omit<Story, 'start' | 'scenes' | 'excerpts'
 
 export interface Problem {
   text: string;
+  /** This check can only be completed once the rewritten scene is in the editor. */
+  requiresParagraphReview?: true;
   /** The scene to change. */
   scene?: string;
 }
@@ -418,6 +420,7 @@ export function problems(
     )
       found.push({
         scene: scene.id,
+        requiresParagraphReview: true,
         text:
           name(scene.id) + ' needs a review of paragraph times and alternative text after editing.',
       });

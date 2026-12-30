@@ -116,13 +116,14 @@
             (original.scene.paragraphCueSeconds ||
               original.scene.variants ||
               original.scene.audio ||
+              original.scene.narration ||
               original.scene.captions ||
               original.scene.chapterId ||
               original.story.excerpts.length)
           ) {
             <p class="text-warning-fg">
-              Check paragraph bookmarks, timing, captions, variants, chapter references and excerpts
-              after changing this text.
+              After applying, check the narration, timing, captions, alternatives, bookmarks and
+              excerpts before saving a version.
             </p>
           }
           @if (original.kind === 'poem' && original.excerpt && action() !== 'excerpt') {

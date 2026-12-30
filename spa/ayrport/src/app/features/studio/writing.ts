@@ -157,7 +157,11 @@ export function outline(target: StoryTarget, proposed: Scene[], lock: boolean): 
 
 export function reviewIssue(next: Target): string {
   if (next.kind === 'poem') return poemIssue(next.text, next.excerpt);
-  return problems(next.story, next.files)[0]?.text ?? '';
+  // Apply writes a draft. Defer only the edited scene's manual review to the editor.
+  const blocking = problems(next.story, next.files).find(
+    (issue) => !issue.requiresParagraphReview || issue.scene !== next.scene.id
+  );
+  return blocking?.text ?? '';
 }
 
 /** Reverse only the exact inserted span. Later typing outside it is kept. If the new
