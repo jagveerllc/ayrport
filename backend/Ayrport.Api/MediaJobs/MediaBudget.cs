@@ -20,8 +20,13 @@ internal sealed class MediaBudget(AyrportDbContext db, MediaJobOptions options)
     {
         var day = new DateTimeOffset(now.UtcDateTime.Date, TimeSpan.Zero);
         var ledger = db.Set<MediaCharge>();
-        if (charge.CreatedAt < day || charge.Until <= now || charge.CostMicros != options.MaxCostMicros ||
-            await ledger.AnyAsync(x => x.Person == charge.Person && x.Unconfirmed && x.Until <= now, ct)) return false;
+        if (charge.CreatedAt < day || charge.Until == null || charge.Until <= now ||
+            charge.CostMicros != options.MaxCostMicros) return false;
+        // A canceled or erased job can still have an outstanding bill. Do not let a fresh request ID
+        // bypass reconciliation, even when the operator has allowed concurrent jobs for one person.
+        if (await ledger.AnyAsync(x => x.Person == charge.Person && x.Unconfirmed &&
+            (x.Until <= now || !db.Set<MediaJob>().Any(j => j.Id == x.Id && j.State == "running")), ct))
+            return false;
         var others = ledger.Where(c => c.Id != charge.Id && (c.CreatedAt >= day || c.Until > now));
         return await Fits(others, options.Installation) &&
             await Fits(others.Where(c => c.Workspace == charge.Workspace), options.Workspace) &&

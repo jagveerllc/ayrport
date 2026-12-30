@@ -55,6 +55,20 @@ public sealed class MediaJobTests
     }
 
     [PostgresFact]
+    public async Task Competing_requests_cannot_spend_the_same_last_allowance()
+    {
+        await using var api = await StartAsync();
+        await using var test = await Scenario.OpenAsync(api, costLimit: "100", concurrency: "2");
+        var responses = await Task.WhenAll(test.SendAsync(test.Next()), test.SendAsync(test.Next()));
+        Assert.Single(responses, r => r.StatusCode == HttpStatusCode.Accepted);
+        Assert.Single(responses, r => r.StatusCode == HttpStatusCode.TooManyRequests);
+        await test.RunAsync();
+        Assert.Single(test.Orders);
+        Assert.Equal(25, await api.DbAsync(db => db.Set<MediaCharge>().Select(c => c.CostMicros).SingleAsync()));
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await test.SendAsync(test.Next())).StatusCode);
+    }
+
+    [PostgresFact]
     public async Task Masked_edits_need_approval_and_current_access_and_cannot_publish()
     {
         await using var api = await StartAsync();
@@ -164,6 +178,7 @@ public sealed class MediaJobTests
         test.Answer = _ => throw new TimeoutException("private");
         await test.RunAsync();
         Assert.Equal("uncertain", await test.StateAsync(timeout));
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await test.SendAsync(test.Next())).StatusCode);
         Assert.Equal(0, await test.BytesAsync());
         Assert.False(await api.DbAsync(db => db.Set<MediaJob>().AnyAsync(j =>
             j.Prompt != null || j.Source != null || j.Mask != null || j.Candidate != null)));
@@ -181,7 +196,7 @@ public sealed class MediaJobTests
         public Func<ImageOrder, Task<ImageReceipt>> Answer = order => Task.FromResult(Ok(order));
         public static ImageReceipt Ok(ImageOrder order) => new(order.Id, order.Model, true, 25, TestImages.Png(320, 180));
 
-        public static async Task<Scenario> OpenAsync(GameMediaApi api)
+        public static async Task<Scenario> OpenAsync(GameMediaApi api, string costLimit = "1000", string concurrency = "1")
         {
             var test = new Scenario(api, await api.CreateGameAsync(GameAudience.Team, published: false, story: true));
             const string prefix = "StudioMedia:Jobs:";
@@ -194,9 +209,9 @@ public sealed class MediaJobTests
             };
             foreach (var scope in new[] { "Installation", "Workspace", "Person" })
             {
-                config[$"{prefix}{scope}:Concurrent"] = "1";
+                config[$"{prefix}{scope}:Concurrent"] = concurrency;
                 config[$"{prefix}{scope}:Requests"] = "10";
-                config[$"{prefix}{scope}:CostMicros"] = "1000";
+                config[$"{prefix}{scope}:CostMicros"] = costLimit;
             }
             test.Server = api.KeyServer(settings: config);
             test.Host = test.Server.WithWebHostBuilder(b => b.UseTestSubject(Owner)
