@@ -16,6 +16,7 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
 import { ConfirmDialogComponent, trackUnsavedChanges } from '@jagveerllc/platform/ui';
 import { firstValueFrom } from 'rxjs';
 import { Instance } from '@/core/instance';
+import { sha256 } from '@/shared/utils/sha256';
 import { WorkspaceService } from '@/core/workspaces/workspace.service';
 import { DraftAutosave, type DraftSnapshot } from '../studio/draft-autosave';
 import { DraftNoteComponent } from '../studio/draft-note';
@@ -24,6 +25,7 @@ import type { StudioGame } from '../studio/studio-game';
 import type { GameRelease } from '../studio/studio-release-details';
 import { zipProblem } from '../studio/studio-start';
 import { KitPlay } from './kit-play';
+import { exportSource, importSource, retainedFiles, type Attachments } from './private-source';
 import { kitPackage } from './kit-package';
 import { LanternEditor, type TestStart } from './lantern-editor';
 import { isProject, problems, starter, type LanternProject } from './lantern';
@@ -36,6 +38,7 @@ interface Source {
   outputSha256: string;
 }
 interface Replacement {
+  attachments: Attachments;
   project: LanternProject;
   release: string | null;
 }
@@ -68,6 +71,8 @@ export class DesignPage implements OnInit {
   protected readonly connected = inject(Instance).opens('game');
   protected readonly game = signal<StudioGame | null>(null);
   protected readonly project = signal<LanternProject | null>(null);
+  protected readonly revoked = signal(false);
+  protected readonly attachments = signal<Attachments>(new Set());
   protected readonly loading = signal(false);
   protected readonly error = signal('');
   protected readonly notice = signal('');
@@ -89,8 +94,16 @@ export class DesignPage implements OnInit {
   private readonly builds = new WeakMap<File, { snapshot: DraftSnapshot; mode: Mode }>();
   protected readonly draft = new DraftAutosave(
     () => this.base,
-    () =>
-      this.writing && this.project() ? { content: this.project()!, releaseId: this.release } : null,
+    () => {
+      const content = this.project();
+      if (!this.writing || !content) return null;
+      const files = this.attachments();
+      return {
+        content,
+        releaseId: this.release,
+        ...(files instanceof Map ? { files } : { retained: files }),
+      };
+    },
     () => {
       this.release = null;
     }
@@ -100,11 +113,14 @@ export class DesignPage implements OnInit {
     trackUnsavedChanges(() => this.draft.unsaved());
     effect(() => {
       if (!this.active()) {
+        this.revoked.set(true);
         this.draft.close();
         this.clear();
         this.game.set(null);
         this.releases.set([]);
-        this.error.set('Your account changed. Reopen this game in Studio.');
+        this.preview.set('');
+        this.notice.set('');
+        this.error.set('Your access changed. Reopen this game in Studio.');
       }
     });
   }
@@ -112,15 +128,18 @@ export class DesignPage implements OnInit {
   private active() {
     return (
       !this.destroyed.destroyed &&
+      !this.revoked() &&
       !!this.author &&
       this.author === this.auth.userId() &&
-      this.workspace?.id === this.workspaces.current()?.id
+      this.workspace?.id === this.workspaces.current()?.id &&
+      (this.workspaces.status() !== 'ready' || this.workspaces.canEdit())
     );
   }
 
   private clear() {
     this.playing.set(null);
     this.project.set(null);
+    this.attachments.set(new Set());
     this.back.set([]);
     this.forward.set([]);
     this.replacement.set(null);
@@ -144,9 +163,8 @@ export class DesignPage implements OnInit {
         inlineErrors()
       )
     );
-    if (value.files.length || !isProject(value.content))
-      throw new Error('This version needs a different kit or additional assets.');
-    return { ...value, content: value.content };
+    if (!isProject(value.content)) throw new Error('This version needs a different kit.');
+    return { ...value, content: value.content, attachments: retainedFiles(value.files) };
   }
 
   protected async open() {
@@ -171,14 +189,16 @@ export class DesignPage implements OnInit {
       if (draft) {
         if (!isProject(draft.content))
           throw new Error('This draft needs a different game kit. It has been kept unchanged.');
+        this.attachments.set(retainedFiles(draft.files));
         this.project.set(draft.content);
         return;
       }
       if (releases.length) {
         try {
-          const { content: project } = await this.source(releases[0].id);
+          const { content: project, attachments } = await this.source(releases[0].id);
           if (!this.active()) return;
           this.release = releases[0].id;
+          this.attachments.set(attachments);
           this.project.set(project);
           return;
         } catch (error) {
@@ -241,17 +261,13 @@ export class DesignPage implements OnInit {
   protected async restore(id: string, rebuild = false) {
     this.error.set('');
     try {
-      const { content: project, mode, outputSha256 } = await this.source(id);
+      const { content: project, mode, outputSha256, attachments } = await this.source(id);
       if (!this.active()) return;
-      if (!rebuild) return this.replacement.set({ project, release: id });
+      if (!rebuild) return this.replacement.set({ project, release: id, attachments });
       if (mode !== 'free' && mode !== 'full')
         throw new Error('This version requires a different compiler.');
       const file = await this.zip(project, mode);
-      const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
-      const sha = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join(
-        ''
-      );
-      if (sha !== outputSha256)
+      if ((await sha256(file)) !== outputSha256)
         throw new Error(
           'The rebuilt ZIP differs from this version. Download the original ZIP in Studio.'
         );
@@ -270,30 +286,29 @@ export class DesignPage implements OnInit {
     field.value = '';
     if (!file) return;
     try {
-      if (file.size > 2 * 1024 * 1024) throw new Error();
-      const project: unknown = JSON.parse(
-        new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer())
-      );
-      if (!isProject(project)) throw new Error();
-      if (this.active()) this.replacement.set({ project, release: null });
+      const source = await importSource(file);
+      if (this.active()) this.replacement.set({ ...source, release: null });
     } catch {
-      this.error.set('Choose a Lantern v1 project JSON up to 2 MiB with its original kit assets.');
+      if (this.active())
+        this.error.set(
+          'Choose a Lantern v1 project JSON up to 2 MiB or a private source ZIP up to 256 MiB with all its original files.'
+        );
     }
   }
 
-  protected replace({ project, release }: Replacement) {
+  protected replace({ project, release, attachments }: Replacement) {
     this.replacement.set(null);
     if (!this.active() || this.draft.state() === 'conflict') return;
     this.clear();
     this.error.set('');
     this.notice.set('');
     this.release = release;
+    this.attachments.set(attachments);
     this.apply(project);
   }
 
   protected test(start: TestStart) {
-    if (this.issues().length) return;
-
+    if (!this.active() || this.issues().length) return;
     this.playing.set(start);
     this.document.getElementById('playtest')?.scrollIntoView?.({ block: 'start' });
   }
@@ -309,12 +324,12 @@ export class DesignPage implements OnInit {
 
   protected async download(playable = false) {
     const project = this.project();
-    if (!project || (playable && this.issues().length)) return;
+    if (!this.active() || !project || (playable && this.issues().length)) return;
     try {
       const file = playable
         ? await this.zip(project)
-        : new Blob([JSON.stringify(project)], { type: 'application/json' });
-      this.saveFile(file, playable ? 'game.zip' : 'private-project.json');
+        : await exportSource(project, this.attachments(), (hash) => this.draft.file(hash));
+      this.saveFile(file, file.name);
     } catch (error) {
       this.error.set(this.describe(error));
     }
@@ -330,7 +345,7 @@ export class DesignPage implements OnInit {
   }
 
   protected readonly make = async () => {
-    if (this.issues().length || !this.publishing())
+    if (!this.active() || this.issues().length || !this.publishing())
       throw new Error('Check the project before saving a version.');
     this.writing = true;
     const snapshot = await this.draft.flushAndSnapshot();
