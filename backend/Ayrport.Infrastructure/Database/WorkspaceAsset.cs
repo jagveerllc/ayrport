@@ -71,10 +71,12 @@ public sealed class WorkspaceAsset
     public Guid BlobId { get; set; }
     public WorkspaceBlob Blob { get; set; } = null!;
 
+    internal const int MaxSources = 256;
+
     // Check exact immutable versions under the same quota lock used to delete a library history.
     internal static async Task<bool> SourcesAvailableAsync(AyrportDbContext db, string workspace, Guid[] sources,
         string originalKind, string projectKind, CancellationToken ct) =>
-        sources.Length == 0 || sources.Length <= 256 &&
+        sources.Length == 0 || sources.Length <= MaxSources &&
             await db.WorkspaceAssets.CountAsync(a => a.WorkspaceId == workspace && a.ExpiresAt == null && a.Blob.Stored &&
                 (a.Kind == originalKind || a.Kind == projectKind) && sources.Contains(a.Id), ct) == sources.Length;
 

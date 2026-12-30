@@ -14,8 +14,8 @@ public sealed class WorkspaceAssetStore(AyrportDbContext db) : IWorkspaceAssetSt
 
     public Task LockAsync(string workspaceId, CancellationToken ct) => WorkspaceQuotaLock.AcquireAsync(db, workspaceId, ct);
 
-    public Task<bool> NarrationAvailableAsync(string workspaceId, JsonElement content, IReadOnlyList<string> files,
-        CancellationToken ct) => NarrationOrigins.ValidAsync(db, workspaceId, content, files, ct);
+    public Task<bool> StorySourcesAvailableAsync(string workspaceId, JsonElement content, IReadOnlyList<string> files,
+        CancellationToken ct) => StoryOrigins.ValidAsync(db, workspaceId, content, files, ct);
 
     public async Task<AssetVersion[]> ListAsync(string workspaceId, CancellationToken ct)
     {
@@ -23,8 +23,8 @@ public sealed class WorkspaceAssetStore(AyrportDbContext db) : IWorkspaceAssetSt
             .OrderByDescending(a => a.CreatedAt).ThenByDescending(a => a.Version).ThenBy(a => a.Id).ToArrayAsync(ct);
         var uses = versions.SelectMany(v => v.Dependencies.Select(id => (Source: id, User: v.Id)))
             .ToLookup(pin => pin.Source, pin => pin.User);
-        var audio = versions.Where(v => v.Kind == "audio" && v.Blob.Stored).ToDictionary(v => v.Id, v => v.Blob.Sha256);
-        var titles = await TitleUsesAsync(workspaceId, audio, ct);
+        var sources = versions.Where(v => v.Blob.Stored).Select(v => new StoryOrigins.Source(v.Id, v.Kind, v.Blob.Sha256));
+        var titles = await TitleUsesAsync(workspaceId, sources, ct);
         return versions.Select(v => View(v, [.. uses[v.Id]], [.. titles[v.Id]])).ToArray();
     }
 
@@ -64,8 +64,8 @@ public sealed class WorkspaceAssetStore(AyrportDbContext db) : IWorkspaceAssetSt
                };
     }
 
-    private async Task<ILookup<Guid, AssetTitleUse>> TitleUsesAsync(string workspaceId, Dictionary<Guid, string> audio,
-        CancellationToken ct)
+    private async Task<ILookup<Guid, AssetTitleUse>> TitleUsesAsync(string workspaceId,
+        IEnumerable<StoryOrigins.Source> sources, CancellationToken ct)
     {
         var origins = await RetainedOrigins(workspaceId).ToListAsync(ct);
         var games = origins.Select(o => o.GameId).Distinct().ToArray();
@@ -77,7 +77,7 @@ public sealed class WorkspaceAssetStore(AyrportDbContext db) : IWorkspaceAssetSt
                            select new { source.MediaId, release.Id }).ToListAsync(ct);
         var releases = links.ToLookup(r => r.MediaId, r => r.Id);
         var drafts = await MediaAssetOrigin.DraftsAsync(db, games, ct);
-        var uses = await NarrationOrigins.UsesAsync(db, workspaceId, audio, ct);
+        var uses = await StoryOrigins.UsesAsync(db, workspaceId, sources, ct);
         foreach (var o in origins)
             uses.Add((o.VersionId, new AssetTitleUse(
                 o.GameId, o.Title, o.MediaId, drafts.Contains((o.GameId, o.MediaId, o.Audio)), [.. releases[o.MediaId]],
@@ -198,14 +198,13 @@ public sealed class WorkspaceAssetStore(AyrportDbContext db) : IWorkspaceAssetSt
     {
         var saved = Saved(workspaceId);
         var history = await saved.Where(a => a.AssetId == assetId).OrderByDescending(a => a.Version)
-            .Select(a => new { a.Id, a.Kind, a.Blob.Sha256 }).ToArrayAsync(ct);
+            .Select(a => new StoryOrigins.Source(a.Id, a.Kind, a.Blob.Sha256)).ToArrayAsync(ct);
         if (history.Length == 0) return AssetOutcome.NotFound;
         if (history[0].Id != revision) return AssetOutcome.Conflict;
         var versions = history.Select(v => v.Id).ToArray();
-        var audio = history.Where(v => v.Kind == "audio").ToDictionary(v => v.Id, v => v.Sha256);
         if (await saved.AnyAsync(a => a.Dependencies.Intersect(versions).Any(), ct) ||
             await RetainedOrigins(workspaceId).AnyAsync(o => versions.Contains(o.VersionId), ct) ||
-            (await NarrationOrigins.UsesAsync(db, workspaceId, audio, ct)).Count > 0)
+            (await StoryOrigins.UsesAsync(db, workspaceId, history, ct)).Count > 0)
             return AssetOutcome.InUse;
         await db.WorkspaceAssets.Where(a => a.WorkspaceId == workspaceId && a.AssetId == assetId).ExecuteDeleteAsync(ct);
         return AssetOutcome.Ok;
