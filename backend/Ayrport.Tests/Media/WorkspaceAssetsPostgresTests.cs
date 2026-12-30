@@ -152,6 +152,22 @@ public sealed class WorkspaceAssetsPostgresTests
     }
 
     [PostgresFact]
+    public async Task An_interrupted_orphan_sweep_cannot_revive_an_asset_without_bytes()
+    {
+        await using var api = await StartAsync(studioMedia: true);
+        var data = "{}"u8.ToArray();
+        var version = await Save(api, Project(data), data);
+        Assert.Equal(HttpStatusCode.NoContent, (await Delete(api, version)).StatusCode);
+        // Simulate a crash between deleting the object and committing removal of its quota row.
+        var blob = await api.DbAsync(db => db.WorkspaceBlobs.Select(b => b.Id).SingleAsync());
+        await api.Services.GetRequiredService<IDraftFiles>().DeleteAsync(blob);
+        var replacement = await Save(api, Project(data), data);
+        Assert.Equal(data.Length, await Usage(api));
+        using var read = await api.GetAsync($"{PathFor(api)}/{replacement.Id}", Owner);
+        Assert.Equal(data, await read.Content.ReadAsByteArrayAsync());
+    }
+
+    [PostgresFact]
     public async Task Disabled_creation_refuses_new_reservations()
     {
         await using var api = await StartAsync();
