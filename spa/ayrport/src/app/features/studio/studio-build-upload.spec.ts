@@ -105,12 +105,13 @@ describe('StudioBuildUploadComponent', () => {
     expect(sessionStorage.getItem(resumeKey)).toBeNull();
   });
 
-  it('sends the version label with the upload, and clears it once uploaded', async () => {
+  it('sends the version label with the upload, and clears it and the file once uploaded', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout'] });
     const { fixture, element, http } = render();
     choose(element, new File([new Uint8Array(10)], 'game.zip', { type: 'application/zip' }));
     const version = element.querySelector<HTMLInputElement>('#build-version')!;
     expect(version.maxLength).toBe(40);
+    const emptied = vi.spyOn(element.querySelector<HTMLInputElement>('#game-zip')!, 'value', 'set');
     version.value = ' 1.2.0 beta ';
     version.dispatchEvent(new Event('input'));
     fixture.detectChanges();
@@ -122,6 +123,8 @@ describe('StudioBuildUploadComponent', () => {
     await vi.advanceTimersByTimeAsync(0);
     fixture.detectChanges();
     expect(element.querySelector<HTMLInputElement>('#build-version')!.value).toBe('');
+    // The same file can be chosen again.
+    expect(emptied).toHaveBeenCalledWith('');
     await vi.advanceTimersByTimeAsync(2000);
     http
       .expectOne(`${base}/uploads/${uploadId}`)

@@ -28,7 +28,10 @@ interface Step {
         <h2 class="section-title" id="publication-title">This {{ label() }} is live</h2>
         <p class="mt-1 text-sm text-fg-2" data-testid="live-for">{{ audience() }}</p>
         @if (waiting(); as newer) {
-          <div class="notice notice-info mt-4 flex-col items-start" data-testid="newer-version">
+          <div
+            class="box mt-4 grid justify-items-start gap-3 p-4 text-sm text-fg-2"
+            data-testid="newer-version"
+          >
             <p>
               <strong>{{
                 newer.version
@@ -102,7 +105,7 @@ interface Step {
             {{
               release.version
                 ? 'version ' + release.version
-                : 'the version from ' + (release.createdAt | regionDate)
+                : 'the version from ' + (release.createdAt | regionDate: 'dateTime')
             }}. {{ access() }}
             @if (detailsChanged()) {
               Your unsaved details are saved too.

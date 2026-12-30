@@ -22,7 +22,7 @@ test('a comment reaches the publisher, and the answer its author', async ({ brow
   await entry.click();
   await expect(studio.page.getByRole('heading', { name: 'Notifications', level: 1 })).toBeVisible();
   await expect(entry).not.toContainText('2');
-  await expect(studio.page.getByText(`The new build of ${game.title} is ready`)).toBeVisible();
+  await expect(studio.page.getByText(`The new version of ${game.title} is ready`)).toBeVisible();
   await studio.page.getByRole('link', { name: `@${player.username} commented on ${game.title}` }).click();
   await expect(studio.page).toHaveURL(new RegExp(`/games/${game.id}#comments$`));
   await expect(studio.page.getByText('The last level is great')).toBeInViewport();

@@ -76,7 +76,7 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
                       }}</strong>
                       · {{ release.createdAt | regionDate }}
                     } @else {
-                      <strong>{{ release.createdAt | regionDate }}</strong>
+                      <strong>{{ release.createdAt | regionDate: 'dateTime' }}</strong>
                     }
                     @if (game().activeReleaseId === release.id) {
                       <span class="text-success-fg">
@@ -197,7 +197,7 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
         [message]="
           (release.version
             ? 'Version ' + release.version
-            : 'The version from ' + (release.createdAt | regionDate)) +
+            : 'The version from ' + (release.createdAt | regionDate: 'dateTime')) +
           ' and its files will be deleted. ' +
           (isStory() ? 'Readers' : 'Players') +
           ' can’t get it back.'

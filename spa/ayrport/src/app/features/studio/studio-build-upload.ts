@@ -3,6 +3,7 @@ import {
   DOCUMENT,
   Component,
   DestroyRef,
+  ElementRef,
   OnDestroy,
   OnInit,
   computed,
@@ -10,6 +11,7 @@ import {
   input,
   output,
   signal,
+  viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter, firstValueFrom, tap } from 'rxjs';
@@ -84,6 +86,7 @@ const MAX_ARCHIVE_BYTES = 256 * 1024 * 1024;
             >Web {{ story() ? 'story' : 'game' }} ZIP</label
           >
           <input
+            #zip
             id="game-zip"
             type="file"
             accept=".zip,application/zip"
@@ -198,6 +201,7 @@ export class StudioBuildUploadComponent implements OnInit, OnDestroy {
   }
 
   protected readonly selectedFile = signal<File | null>(null);
+  private readonly zip = viewChild<ElementRef<HTMLInputElement>>('zip');
   /** The new release's version label, sent as `?version=`. */
   protected readonly version = signal('');
   protected readonly size = formatSize;
@@ -285,6 +289,9 @@ export class StudioBuildUploadComponent implements OnInit, OnDestroy {
       this.uploadProgress.set(100);
       this.upload.set(upload);
       this.selectedFile.set(null);
+      // A field that keeps the file says nothing when the next export, with the same name, is chosen.
+      const field = this.zip()?.nativeElement;
+      if (field) field.value = '';
       this.version.set('');
       this.uploading.set(false);
       try {

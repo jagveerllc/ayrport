@@ -8,7 +8,8 @@
   now **Versions**.
 - **A live title says when a newer version waits**: its page in Studio names it, says that people still get the one before, and has the button to publish it.
 - **Opening a live title to more people keeps it live**, in Studio, for assistants and over the API. Until now `PUT …/games/{id}` took it offline.
-- The list of titles says who can open each one and what it costs. Deleting a title asks for its name.
+- The list of titles says who can open each one and what it costs. Deleting a title asks for its name. Versions without a number show the time too.
+- A game exported again under the same file name can be uploaded again. The page didn't notice the new file before.
 - For assistants: `ayrport_title` and `ayrport_titles` show the price, and `ayrport_title` shows an owner how the sale stands. `ayrport_publish`
   can change who can open a published title. It refuses to put a title with a price on sale, which its owner does in Studio.
 - For the API: `slug` is optional when creating a title, and so are a story's details.

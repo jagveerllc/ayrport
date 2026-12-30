@@ -67,6 +67,8 @@ test('the creator publishes a validated build directly for everyone', async ({ b
   await page.getByRole('button', { name: /Set the price and who can open it/ }).click();
   await expect(page.locator('#audience')).toBeFocused();
   await expect(page.locator('#who')).toHaveValue('Public');
+  // Publishing saves what is typed in the details too.
+  await page.getByLabel('Description').fill('Catch the rocket ten times.');
   await expect(page.getByRole('button', { name: 'Publish game' })).toBeEnabled();
   expect((await anonymous.details(gameId)).status).toBe(404);
   await page.getByRole('button', { name: 'Publish game' }).click();
