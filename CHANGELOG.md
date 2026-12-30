@@ -2,6 +2,9 @@
 
 ## 0.57.1 (2026-12-30)
 
+- **Administration lists the paid titles that are gone for good**: [Retired creator titles](docs/creator-marketplace.md#reviewing-retired-titles)
+  gives each one's search for its payments in Accounts, so that whoever paid can be looked after. This changes the manifest: pin the new
+  digest in Administration when you update.
 - The account menu has one link to Accounts, **Account**. Billing and usage are in the menu of the page it opens.
 - What offers a larger plan leads to the page in Accounts where plans are compared. This needs Accounts 0.43.0: update it first.
 - The shared packages are 0.1.9.
