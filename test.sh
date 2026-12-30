@@ -162,6 +162,10 @@ fi
 run_tests "Frontend (Angular)" "spa/ayrport" bash -c \
     'npm run lint && npm run format:check && npm run typecheck && npm run i18n:check && npm test -- --watch=false'
 
+# Studio games use the Angular workspace's installed bundler and ZIP library.
+run_tests "Lantern replays and starter inventory" "." bash -c 'node --test test/creation/starters.test.mjs test/creation/lantern/*.test.mjs'
+run_tests "Studio game ZIP" "." node test/creation/kits/build.mjs
+
 # SDK and desktop helper
 run_tests "SDK (Node)" "." bash -c 'node --test sdk/javascript/*.test.mjs sdk/upload/*.test.mjs sdk/stories/bridge/*.test.mjs'
 run_tests "Desktop uploads (Python)" "." python3 -I -B sdk/upload/test_desktop_upload.py
