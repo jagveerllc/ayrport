@@ -1,0 +1,295 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Ember v1 playable game/project.v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "kit",
+    "simulation",
+    "seed",
+    "bindings",
+    "progression",
+    "assets",
+    "levels",
+    "challenge"
+  ],
+  "properties": {
+    "format": {
+      "const": "game/project.v1"
+    },
+    "kit": {
+      "const": "ember-v1"
+    },
+    "simulation": {
+      "const": 1
+    },
+    "seed": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "bindings": {
+      "const": {
+        "left": "ArrowLeft",
+        "right": "ArrowRight",
+        "brake": "Space",
+        "restart": "KeyR"
+      }
+    },
+    "progression": {
+      "const": "course.v1"
+    },
+    "assets": {
+      "const": {
+        "art": "a60ad941c11e3282b0082b41eb44ddf4ffc9f47683eef4c164c8cac1f338de88"
+      }
+    },
+    "levels": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "items": {
+        "$ref": "#/$defs/course"
+      }
+    },
+    "challenge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["slug", "level", "objective", "seconds"],
+      "properties": {
+        "slug": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+        },
+        "level": {
+          "$ref": "#/$defs/id"
+        },
+        "objective": {
+          "$ref": "#/$defs/line",
+          "pattern": "\\S",
+          "maxLength": 200
+        },
+        "seconds": {
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 120
+        }
+      }
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,31}$"
+    },
+    "line": {
+      "type": "string",
+      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]*$"
+    },
+    "course": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "hint",
+        "grip",
+        "acceleration",
+        "camera",
+        "assist",
+        "controls",
+        "points",
+        "markers",
+        "fork",
+        "clean",
+        "gold"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "$ref": "#/$defs/line",
+          "pattern": "\\S",
+          "maxLength": 40
+        },
+        "hint": {
+          "$ref": "#/$defs/line",
+          "maxLength": 140
+        },
+        "grip": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        },
+        "acceleration": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        },
+        "camera": {
+          "enum": ["steady", "chase"]
+        },
+        "assist": {
+          "type": "boolean"
+        },
+        "controls": {
+          "enum": ["one-thumb", "buttons"]
+        },
+        "points": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 32,
+          "items": {
+            "$ref": "#/$defs/point"
+          }
+        },
+        "markers": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 48,
+          "items": {
+            "$ref": "#/$defs/marker"
+          },
+          "contains": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "gate"
+              }
+            }
+          }
+        },
+        "fork": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/fork"
+            }
+          ]
+        },
+        "clean": {
+          "type": "boolean"
+        },
+        "gold": {
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 120
+        }
+      }
+    },
+    "point": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "x", "y", "z"],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "x": {
+          "type": "integer",
+          "minimum": -24,
+          "maximum": 24
+        },
+        "y": {
+          "type": "integer",
+          "minimum": -200,
+          "maximum": 0
+        },
+        "z": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000
+        }
+      }
+    },
+    "fork": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["start", "end", "rise"],
+      "properties": {
+        "start": {
+          "type": "integer",
+          "minimum": 20,
+          "maximum": 940
+        },
+        "end": {
+          "type": "integer",
+          "minimum": 60,
+          "maximum": 980
+        },
+        "rise": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8
+        }
+      }
+    },
+    "marker": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "z", "x", "width", "swing", "period"],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "kind": {
+          "enum": ["gate", "pickup", "checkpoint", "hazard"]
+        },
+        "z": {
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 995
+        },
+        "x": {
+          "type": "integer",
+          "minimum": -36,
+          "maximum": 36
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 8,
+          "maximum": 80
+        },
+        "swing": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 36
+        },
+        "period": {
+          "type": "integer",
+          "minimum": 60,
+          "maximum": 360
+        }
+      },
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "hazard"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "width": {
+            "type": "integer",
+            "minimum": 8,
+            "maximum": 40
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "swing": {
+            "const": 0
+          }
+        }
+      }
+    }
+  },
+  "description": "See the SDK authoring checks for ID uniqueness, references, path continuity, marker order, fork boundaries and reachability."
+}
