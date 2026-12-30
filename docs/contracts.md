@@ -320,7 +320,7 @@ All paths below are relative to `/api/workspaces/{id}/games/{gameId}`.
   and verify the hash before reimport. The source records what the editor supplied. Compare a fresh build
   to the output digest before claiming reproducibility. The playable export remains `GET /releases/{releaseId}/package`.
 
-### Private writing suggestions
+### Private writing and game suggestions
 
 Only a signed-in workspace editor can ask for a suggestion. API keys and assistant connections cannot.
 Both routes are relative to `/api/workspaces/{id}/games/{gameId}`. Responses are private and uncached.
@@ -328,12 +328,12 @@ Assistance is off by default. Manual saves, preview, export and publication use 
 
 - `GET /draft/suggestions` returns `{enabled,provider,disclosure,actions,notice}`. An editor outside the pilot receives
   `false`, null provider and disclosure, and an empty list. A hidden or mature title is ineligible. Display the
-  disclosure and the exact words to be sent before requesting a proposal. Return the opaque notice with the
+  disclosure and the exact words or settings to be sent before requesting a proposal. Return the opaque notice with the
   request. A different provider, endpoint, model or disclosure requires another review (409 `suggestion-notice`).
 - `POST /draft/suggestions` takes `{requestId,notice,kind,action,brief,revision,releaseId,releaseRevision}` plus the target
   below. Use a fresh UUID per deliberate request. Supply the draft UUID and its base release UUID, each explicitly
   null if absent, and the decimal string from the current release counter. The brief permits 2,000 UTF-16 code units.
-  Only the brief and selected words from the saved draft are sent. The server never sends IDs, files or other scenes.
+  The provider sees the brief and selected words or settings. The server omits IDs, files and other scenes or levels.
 
 | Kind | Action | Target and reply |
 |---|---|---|
@@ -341,9 +341,23 @@ Assistance is off by default. Manual saves, preview, export and publication use 
 | `poem` | `rewrite`, `breaks`, `critique`, `excerpt` | `start` inclusive and `end` exclusive are UTF-16 offsets in the saved poem. Replies give replacement text, whitespace changes, private feedback or a verbatim excerpt up to 1,000 characters |
 | `story` | `outline` | Nonblank brief alone. Three connected scenes with two choices and two endings. The server assigns all IDs |
 | `story` | `scene` | `sceneId` selects one saved scene. Returns prose only |
+| `game` | `starter` | Nonblank brief alone. Chooses the built-in `lantern-v1` (2D) or `ember-v1` (3D) starter |
+| `game` | `tune` | Nonblank brief, saved `levelId` and 1–132 reviewed `settings`. Returns up to 16 changes |
 
 A passage can be up to 16 KiB UTF-8. A poem after replacement must fit 64 KiB.
-Success returns `{requestId,action,text,scenes,warnings}` with either text or story-format scenes. The response
+Writing returns `{requestId,action,text,scenes,warnings}` with either text or story-format scenes.
+
+Game actions require explicit operator opt-in. Replies contain `{requestId,action,kit,edits}`. A starter has no edits.
+Settings and edits use `{field,value,target?}` with an integer value and a stable object ID only when required.
+The server checks every submitted value against the draft. The provider works with numbered slots and bounds.
+It cannot create objects or select unreviewed fields.
+
+- Lantern supports `jump` (8–16, all rooms) and `timer` (rule ID, 0–60 seconds, zero keeps the door open).
+- Ember supports `grip` and `acceleration` (1–10), `assist`, `thumb` and `steady` (0 off, 1 on),
+  `bend` (point ID, −24 to 24 m), `gate` and `width` (gate ID, centre −36 to 36 dm and full width 8–80 dm).
+  Recheck the combined geometry with the editor validator before practice and acceptance.
+
+The response
 never saves a draft. Recheck the editor, snapshot and selection, show a comparison, then use conditional
 `PUT /draft` after acceptance. Critique has no edit. Undo is another conditional save.
 

@@ -67,11 +67,11 @@ internal sealed class SuggestionEndpoints(DraftAccess access, IDraftStore drafts
         var ai = settings.Value;
         if (!options.Enabled || !ai.Enabled || !Enum.IsDefined(ai.Provider) || string.IsNullOrWhiteSpace(ai.Model) ||
             string.IsNullOrWhiteSpace(options.Disclosure) || !options.Workspaces.Contains(workspace) ||
-            !options.Installation.Allows(WritingTask.Maximum) || !options.Workspace.Allows(WritingTask.Maximum) ||
-            !options.Person.Allows(WritingTask.Maximum) || game.IsHidden || game.Rating.Suitability != "general" ||
+            !options.Installation.Allows(SuggestionTask.Maximum) || !options.Workspace.Allows(SuggestionTask.Maximum) ||
+            !options.Person.Allows(SuggestionTask.Maximum) || game.IsHidden || game.Rating.Suitability != "general" ||
             !founding.Allows(actor, workspace) || !WebSettings.Read(http.RequestServices).Catalog.Publishable.Contains(game.Kind) ||
             await db.Set<Profile>().AnyAsync(p => p.Id == workspace && p.Hidden, ct)) return Capability.Off;
-        var allowed = WritingTask.Actions(game.Kind).Intersect(options.Actions).ToArray();
+        var allowed = SuggestionTask.Allowed(game.Kind).Intersect(options.Actions).ToArray();
         // An older tab (or replica) must never silently approve a different recipient.
         var notice = Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
         {
@@ -84,10 +84,10 @@ internal sealed class SuggestionEndpoints(DraftAccess access, IDraftStore drafts
         "The draft or its versions changed. Compare them before asking again.");
 
     private static IResult Unavailable() => ApiProblems.Problem(503, "suggestions-unavailable",
-        "Suggestions are unavailable. You can keep writing.");
+        "Suggestions are unavailable. You can keep editing.");
 
     private static IResult Declined() => ApiProblems.Problem(422, "suggestion-declined",
-        "No usable suggestion was returned. Try a different general-audience brief or continue writing.");
+        "No usable suggestion was returned. Try a different general-audience brief or continue editing.");
 
     private async Task<IResult> SendAsync(HttpContext http, string workspace, Guid gameId, SuggestionRequest request,
         CancellationToken ct)
@@ -103,13 +103,13 @@ internal sealed class SuggestionEndpoints(DraftAccess access, IDraftStore drafts
             snapshot.Draft is { } draft && (draft.ReleaseId != request.ReleaseId ||
                 draft.ReleaseRevision != request.ReleaseRevision) ||
             request.ReleaseId is Guid release && !await drafts.HasVersionAsync(gameId, release, ct)) return Conflict();
-        if (WritingTask.Prepare(request, snapshot.Draft?.Content ?? default) is not { } task)
+        if (SuggestionTask.Create(request, snapshot.Draft?.Content ?? default) is not { } task)
             return ApiProblems.Invalid("Check the brief, general-audience wording, selection and target.");
 
         try
         {
             var result = await budget.ReserveAsync(http.User.Subject()!, workspace, request.Action, request.RequestId,
-                WritingTask.Maximum, options.Installation, options.Workspace, options.Person, ct);
+                SuggestionTask.Maximum, options.Installation, options.Workspace, options.Person, ct);
             if (result.RetryAfter is { } delay)
             {
                 http.Response.Headers.RetryAfter = delay.ToString(CultureInfo.InvariantCulture);
@@ -129,7 +129,7 @@ internal sealed class SuggestionEndpoints(DraftAccess access, IDraftStore drafts
     }
 
     private async Task<IResult> DispatchAsync(HttpContext http, string workspace, Guid gameId, long revision,
-        string receipt, WritingTask task, CancellationToken ct)
+        string receipt, SuggestionTask task, CancellationToken ct)
     {
         var request = task.Input;
         async Task<bool> CurrentAsync(CancellationToken token) =>
