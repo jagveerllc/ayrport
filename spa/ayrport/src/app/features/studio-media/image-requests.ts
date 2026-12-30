@@ -18,8 +18,8 @@ interface Transfer {
 })
 export class ImageRequests extends CandidateReview {
   protected readonly format = 'image/png';
-  protected matches(job: MediaJob) {
-    return job.operation === 'image' || job.operation === 'edit';
+  protected scope() {
+    return 'image' as const;
   }
   readonly editor = input.required<ArtEditor>();
   readonly revision = input.required<number>();
@@ -61,16 +61,15 @@ export class ImageRequests extends CandidateReview {
         });
         this.prompt = '';
       } finally {
-        await this.refresh();
+        await this.refresh(1);
       }
     });
   }
   protected accept(job: MediaJob, file: File) {
     void this.run(async () => {
-      const accepted =
-        job.state === 'accepted' ? job : await this.client.decide(this.base(), job, 'accept');
+      const accepted = await this.acceptPreview(job);
       const preview = this.result();
-      if (!this.active || !preview) return;
+      if (!accepted || !preview) return;
       this.result.set({ ...preview, job: accepted });
       await this.editor().addImage(
         file,

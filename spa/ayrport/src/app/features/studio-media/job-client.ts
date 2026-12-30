@@ -27,7 +27,9 @@ export interface JobOffer {
   disclosure: string;
   maxCostMicros: number;
 }
+export type JobScope = 'voice' | 'audio' | 'image';
 export interface JobList {
+  hasMore: boolean;
   capability: JobOffer;
   voice?: JobOffer & { voices: string[]; languages: string[] };
   audio?: JobOffer;
@@ -46,8 +48,10 @@ export function base64(blob: Blob): Promise<string> {
 @Injectable({ providedIn: 'root' })
 export class JobClient {
   private readonly http = inject(HttpClient);
-  list(base: string) {
-    return firstValueFrom(this.http.get<JobList>(base + '/media-jobs', inlineErrors()));
+  list(base: string, scope: JobScope, page: number) {
+    return firstValueFrom(
+      this.http.get<JobList>(base + '/media-jobs', { ...inlineErrors(), params: { scope, page } })
+    );
   }
   submit(base: string, offer: JobOffer, prompt: string, params: object) {
     return firstValueFrom(
