@@ -146,3 +146,56 @@ test('a phone creator can reopen an untouched downhill course and then edit it b
   await expect(checkpoint).toHaveAccessibleName(/115 m/);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
+
+test('applying a timed scene rewrite saves the review requirement across reloads', async ({ page, context }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signedIn(context);
+  const base = '/api/workspaces/team/games/s-1';
+  const path = base + '/draft';
+  const responses: Record<string, unknown> = {
+    '/api/config': config({ kinds: ['story'] }),
+    '/api/workspaces': [{ id: 'team', name: 'Arcade', slug: 'arcade', role: 'Owner', kind: 'Team', canPublish: true }],
+    [base]: { id: 's-1', workspaceId: 'team', kind: 'story', slug: 'summit', title: 'Summit', work: { language: 'en' } },
+    [base + '/releases']: [],
+  };
+  const scene = {
+    id: 'view', title: 'Overlook', description: '', text: 'We climbed.', captions: '',
+    paragraphIds: ['climb'], paragraphCueSeconds: [0], durationSeconds: 5, next: '-', choices: [],
+  };
+  const story = { formatVersion: 1, id: 'summit', title: 'Summit', language: 'en', scenes: [scene], excerpts: [] };
+  let content = { story, files: {} };
+  let revision = 1;
+  await context.route('**/api/**', route => {
+    const request = route.request();
+    const endpoint = new URL(request.url()).pathname;
+    if (endpoint === path + '/suggestions') {
+      if (request.method() === 'GET')
+        return route.fulfill({ json: { enabled: true, actions: ['scene'], provider: 'Test', notice: 'pilot', disclosure: 'Local fixture' } });
+      const { action, requestId, sceneId } = request.postDataJSON();
+      expect({ action, sceneId }).toEqual({ action: 'scene', sceneId: scene.id });
+      return route.fulfill({ json: { action, requestId, text: 'At last, the summit.', warnings: [] } });
+    }
+    if (endpoint === path) {
+      if (request.method() === 'PUT') {
+        expect(request.postDataJSON().revision).toBe(String(revision));
+        content = request.postDataJSON().content;
+        revision++;
+      }
+      return route.fulfill({ json: { content, revision: String(revision), files: [], releaseId: null }, headers: { 'X-Ayrport-Release-Revision': '0' } });
+    }
+    expect(request.method()).toBe('GET');
+    return route.fulfill({ json: responses[endpoint] ?? [] });
+  });
+  await page.goto('/w/arcade/games/s-1/write');
+  await page.getByRole('button', { name: 'Ask', exact: true }).click();
+  await page.getByRole('button', { name: 'Send request' }).click();
+  await page.getByRole('button', { name: 'Apply changes' }).click();
+  await expect(page.locator('#scene-text')).toHaveValue('At last, the summit.');
+  expect(content.story.scenes[0]).toMatchObject({ reviewParagraphs: true, paragraphIds: ['climb'], paragraphCueSeconds: [0] });
+  await page.reload();
+  const check = page.getByTestId('story-check');
+  await expect(check).toContainText('needs a review');
+  await page.getByRole('button', { name: 'I checked the paragraph matches' }).click();
+  await expect(check).not.toContainText('needs a review');
+  await expect.poll(() => content.story.scenes[0]).not.toHaveProperty('reviewParagraphs');
+});
