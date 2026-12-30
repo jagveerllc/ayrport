@@ -91,11 +91,13 @@ internal sealed class MediaJobEndpoints(AyrportDbContext db, MediaJobAccess acce
                 .Select(j => j.Candidate).SingleOrDefaultAsync(ct);
             return bytes == null ? ApiProblems.NotFound() : Results.Bytes(bytes, "image/png");
         }
-        var statuses = owned.OrderByDescending(j => j.CreatedAt).Select(j =>
-            new JobStatus(j.Id, j.Operation, j.State, j.Model, j.CreatedAt, j.ExpiresAt));
+        // Read only metadata. The sweep may run a few minutes after access to the bytes ends.
+        if (id != null) owned = owned.Where(j => j.Id == id);
+        var statuses = owned.OrderByDescending(j => j.CreatedAt).Select(j => new JobStatus(j.Id, j.Operation,
+            j.ExpiresAt > DateTimeOffset.UtcNow || j.Bytes == 0 ? j.State :
+            j.State == "running" && j.Dispatched ? "uncertain" : "expired", j.Model, j.CreatedAt, j.ExpiresAt));
         if (id == null) return Results.Ok(new { capability, jobs = await statuses.Take(50).ToArrayAsync(ct) });
-        var status = await owned.Where(j => j.Id == id).Select(j =>
-            new JobStatus(j.Id, j.Operation, j.State, j.Model, j.CreatedAt, j.ExpiresAt)).SingleOrDefaultAsync(ct);
+        var status = await statuses.SingleOrDefaultAsync(ct);
         return status == null ? ApiProblems.NotFound() : Results.Ok(status);
     }
 

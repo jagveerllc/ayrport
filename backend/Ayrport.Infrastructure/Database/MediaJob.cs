@@ -78,6 +78,11 @@ public sealed class MediaJob
                 .SetProperty(j => j.Mask, (byte[]?)null).SetProperty(j => j.Candidate, (byte[]?)null)
                 .SetProperty(j => j.Bytes, 0L).SetProperty(j => j.LeaseId, (Guid?)null)
                 .SetProperty(j => j.LeaseUntil, (DateTimeOffset?)null), ct);
+        // When the gateway is off, the worker cannot release never-dispatched reservations.
+        await db.Set<MediaCharge>().Where(c => c.Until <= now && !c.Unconfirmed &&
+                jobs.Any(j => j.Id == c.Id && j.State == "expired" && !j.Dispatched))
+            .ExecuteUpdateAsync(s => s.SetProperty(c => c.CostMicros, 0L)
+                .SetProperty(c => c.Until, (DateTimeOffset?)null), ct);
         var cutoff = now.AddDays(-30);
         discarded += await jobs.Where(j => j.CreatedAt < cutoff).ExecuteDeleteAsync(ct);
         return discarded + await db.Set<MediaCharge>().Where(c => c.CreatedAt < cutoff).ExecuteDeleteAsync(ct);
