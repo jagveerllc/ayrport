@@ -1,4 +1,4 @@
-import { Component, computed, inject, output, signal, type OnDestroy } from '@angular/core';
+import { Component, computed, inject, input, output, signal, type OnDestroy } from '@angular/core';
 import { mp3 } from '../studio-media/mp3';
 import { SoundClip } from './sound-clip';
 import { SoundNumber } from './sound-controls';
@@ -39,6 +39,7 @@ function download(file: File) {
 })
 export class SoundEditor implements OnDestroy {
   readonly s = inject(SoundSession);
+  readonly dirty = input(false);
   readonly changed = output<void>();
   readonly replaced = output<void>();
   readonly review = output<SoundExport>();
@@ -46,6 +47,7 @@ export class SoundEditor implements OnDestroy {
   readonly sourceName = computed(() => this.s.doc().name);
   readonly clipIds = computed(() => this.s.doc().originals.map((o) => o.id));
   readonly busy = signal(false);
+  readonly pendingProject = signal<File | null>(null);
   readonly sizeWarning = computed(() => (fitsProject(this.s.doc()) ? '' : sizeIssue));
   readonly length = computed(() => duration(this.s.doc()));
   readonly lastPossible = computed(() => Math.min(this.s.first() + 7, this.s.timeline().length));
@@ -64,7 +66,11 @@ export class SoundEditor implements OnDestroy {
   ]);
   private destroyed = false;
   constructor() {
-    this.s.onChange = () => this.changed.emit();
+    this.s.onChange = () => {
+      // An edit, undo or Library switch invalidates any outstanding replacement prompt.
+      this.pendingProject.set(null);
+      this.changed.emit();
+    };
   }
   ngOnDestroy() {
     this.destroyed = true;
@@ -112,12 +118,30 @@ export class SoundEditor implements OnDestroy {
   choose(input: HTMLInputElement, project: boolean) {
     const file = input.files?.[0];
     input.value = '';
+    if (!file || this.busy()) return;
+    this.pendingProject.set(null);
+    if (!project)
+      return this.attempt(async () => {
+        await this.addClip(file);
+      });
+    if (this.dirty()) {
+      this.pendingProject.set(file);
+      return;
+    }
+    return this.openLocal(file);
+  }
+
+  confirmReplacement() {
+    const file = this.pendingProject();
     if (!file) return;
+    this.pendingProject.set(null);
+    return this.openLocal(file);
+  }
+
+  private openLocal(file: File) {
     return this.attempt(async () => {
-      if (project) {
-        await this.importProject(file);
-        this.replaced.emit();
-      } else await this.addClip(file);
+      await this.importProject(file);
+      this.replaced.emit();
     });
   }
 
