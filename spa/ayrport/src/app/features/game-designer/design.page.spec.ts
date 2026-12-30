@@ -19,7 +19,7 @@ import { starter, type LanternProject } from './lantern';
 import type { GameProject } from './project';
 
 const base = '/api/workspaces/ws_1/games/g-1';
-const game = { id: 'g-1', kind: 'game', title: 'My game', activeReleaseId: 'other' };
+const game = { id: 'g-1', kind: 'game', title: 'My game', activeReleaseId: 'r-1' };
 const release = { id: 'r-1', createdAt: '2026-02-02T10:00:00Z', version: '1' };
 const uploadId = '0f0e0d0c-0b0a-4909-8807-060504030201';
 const built = { ...release, id: 'r-2', version: '2' };
@@ -131,8 +131,12 @@ async function render(
     await tick();
     http.expectOne(base + '/releases').flush([built, release]);
     await tick();
-    const preview = find<HTMLAnchorElement>('[data-testid=compare-versions] a');
-    expect(preview.getAttribute('href')).toBe('/games/g-1/play?preview=true&release=r-2');
+    const previews = page.querySelectorAll('[data-testid=compare-versions] a');
+    // Even the version active when this page opened may have been superseded.
+    expect([...previews].map((link) => link.getAttribute('href'))).toEqual([
+      '/games/g-1/play?preview=true&release=r-2',
+      '/games/g-1/play?preview=true&release=r-1',
+    ]);
     click('Replace shared draft with this page');
     await tick();
     const put = http.expectOne({ method: 'PUT', url: base + '/draft' });
@@ -483,6 +487,69 @@ describe('Game design', () => {
     await tick();
     http.expectOne(base + '/releases').flush([built]);
   });
+
+  it.each(['starter', 'tune'])(
+    'attaches a pending Lantern build only to edits in the same project after accepting %s',
+    async (action) => {
+      const { processing, poll, http, click, tick, find, save } = await render(starter());
+      await processing();
+      const check = await poll();
+      const url = base + '/draft/suggestions';
+      const replacing = action === 'starter';
+      click('Game assistance');
+      http.expectOne(url).flush({
+        enabled: true,
+        actions: [action],
+        provider: 'Example',
+        disclosure: 'Test',
+        notice: 'notice',
+      });
+      await tick();
+      const brief = find<HTMLTextAreaElement>('app-game-assist textarea');
+      brief.value = replacing ? 'Choose a downhill starter' : 'Jump higher';
+      brief.dispatchEvent(new Event('input'));
+      await tick();
+      click('Send for suggestion');
+      await tick();
+      const request = http.expectOne({ method: 'POST', url });
+      const project = replacing ? downhill() : { ...starter(), jump: 13 };
+      request.flush({
+        requestId: request.request.body.requestId,
+        action,
+        kit: project.kit,
+        edits: replacing ? [] : [{ field: 'jump', value: 13 }],
+      });
+      await tick();
+      click(replacing ? 'Replace with starter' : 'Apply selected changes');
+      await tick();
+      const put = http.expectOne({ method: 'PUT', url: base + '/draft' });
+      expect(put.request.body.content).toEqual(project);
+      put.flush({ revision: 'accepted' });
+      await tick();
+      check.flush(ready);
+      await tick();
+      if (replacing) {
+        http.expectNone(base + '/draft');
+        click('Duplicate');
+        expect(await save()).toMatchObject({
+          revision: 'accepted',
+          releaseId: null,
+          content: { kit: 'ember-v1' },
+        });
+      } else {
+        const follow = http.expectOne({ method: 'PUT', url: base + '/draft' });
+        expect(follow.request.headers.get('If-Ayrport-Release-Revision')).toBe('4');
+        expect(follow.request.body).toMatchObject({
+          revision: 'accepted',
+          releaseId: built.id,
+          content: project,
+        });
+        follow.flush({ revision: 'built' });
+        await tick();
+      }
+      http.expectOne(base + '/releases').flush([built]);
+    }
+  );
 
   it.each(['version', 'import'])(
     'keeps the original base of a replacement from %s when the earlier build finishes',

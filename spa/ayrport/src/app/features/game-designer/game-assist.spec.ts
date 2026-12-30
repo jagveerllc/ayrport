@@ -61,6 +61,7 @@ async function render(project: GameProject = ember()) {
   fixture.detectChanges();
   http.expectOne(base).flush({ id: 'g-1', kind: 'game', title: 'My game' });
   http.expectOne(path).flush(saved, { headers: { 'X-Ayrport-Release-Revision': '3' } });
+  await tick();
   http.expectOne(base + '/releases').flush([]);
   await tick();
   const page = root.querySelector<HTMLElement>('app-game-assist')!;
@@ -86,13 +87,38 @@ async function render(project: GameProject = ember()) {
     await tick();
     return http.expectOne({ method: 'POST', url });
   };
+  const suggestStarter = async () => {
+    field('select', 'starter');
+    const request = await ask();
+    expect(request.request.body.settings).toBeUndefined();
+    expect(request.request.body.levelId).toBeUndefined();
+    request.flush({
+      requestId: request.request.body.requestId,
+      action: 'starter',
+      kit: 'ember-v1',
+      edits: [],
+    });
+    fixture.detectChanges();
+  };
   const practice = () =>
     fixture.debugElement.query(By.directive(KitPlay)).componentInstance as KitPlay;
   http.expectNone(url);
   click('Game assistance');
   http.expectOne({ method: 'GET', url }).flush(offer);
   fixture.detectChanges();
-  return { http, fixture, page, tick, button, click, field, ask, practice, changed };
+  return {
+    http,
+    fixture,
+    page,
+    tick,
+    button,
+    click,
+    field,
+    ask,
+    practice,
+    changed,
+    suggestStarter,
+  };
 }
 
 describe('Private game assistance', () => {
@@ -172,7 +198,7 @@ describe('Private game assistance', () => {
     expect(problems(next)).toEqual([]);
     put.flush({ revision: 'second' });
     await tick();
-    expect(changed).toHaveBeenCalledExactlyOnceWith(next);
+    expect(changed).toHaveBeenCalledExactlyOnceWith({ action: 'tune', project: next });
     expect(original).toEqual(ember());
     click('Undo');
     click('Save draft');
@@ -189,22 +215,43 @@ describe('Private game assistance', () => {
   });
 
   it('sends a brief alone and picks the local starter without changing the project on rejection', async () => {
-    const { field, ask, click, page, fixture, changed } = await render(lantern());
-    field('select', 'starter');
-    const request = await ask();
-    expect(request.request.body.settings).toBeUndefined();
-    expect(request.request.body.levelId).toBeUndefined();
-    request.flush({
-      requestId: request.request.body.requestId,
-      action: 'starter',
-      kit: 'ember-v1',
-      edits: [],
-    });
-    fixture.detectChanges();
+    const { suggestStarter, click, page, changed } = await render(lantern());
+    await suggestStarter();
     expect(page.textContent).toContain('Ember');
     click('Reject');
     expect(page.querySelector('select')!.value).toBe('starter');
     expect(changed).not.toHaveBeenCalled();
+  });
+
+  it('keeps attachments and restores the version base when undoing a starter replacement', async () => {
+    const { suggestStarter, click, tick, http, changed } = await render(lantern());
+    await suggestStarter();
+    click('Replace with starter');
+    await tick();
+    expect(changed).not.toHaveBeenCalled();
+    const put = http.expectOne({ method: 'PUT', url: path });
+    expect(put.request.body).toEqual({
+      content: ember(),
+      releaseId: null,
+      files: [hash],
+      revision: 'first',
+    });
+    put.flush({ revision: 'second' });
+    await tick();
+    expect(changed).toHaveBeenCalledExactlyOnceWith({ action: 'starter', project: ember() });
+    for (const action of ['Undo', 'Redo']) {
+      click(action);
+      click('Save draft');
+      await tick();
+      const write = http.expectOne({ method: 'PUT', url: path });
+      expect(write.request.body).toMatchObject({
+        content: action === 'Undo' ? lantern() : ember(),
+        releaseId: action === 'Undo' ? 'version' : null,
+        files: [hash],
+      });
+      write.flush({ revision: action });
+      await tick();
+    }
   });
 
   it('drops late results after another edit', async () => {

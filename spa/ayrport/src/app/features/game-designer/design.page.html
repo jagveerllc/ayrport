@@ -83,7 +83,7 @@
         [base]="base"
         [draft]="draft"
         [project]="data"
-        (changed)="change($event)"
+        (changed)="change($event.project, $event.action === 'starter')"
       />
     }
     <section id="playtest" class="mt-6 scroll-mt-24">

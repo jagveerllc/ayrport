@@ -52,7 +52,7 @@ export class GameAssist {
   readonly draft = input.required<DraftAutosave>();
   readonly project = input.required<GameProject>();
   readonly detail = input<'high' | 'low'>('high');
-  readonly changed = output<GameProject>();
+  readonly changed = output<{ action: Action; project: GameProject }>();
   private readonly http = inject(HttpClient);
   private readonly destroy = inject(DestroyRef);
   private connection?: Subscription;
@@ -243,11 +243,16 @@ export class GameAssist {
     if (!review || !comparison || comparison.issue || this.saving()) return;
     this.saving.set(true);
     this.playing.set('');
+    const action = review.reply.action;
     const ok = await this.draft().accept(
       review.snapshot,
       () => this.key(),
-      (original) => ({ ...original, content: comparison.next }),
-      () => this.changed.emit(comparison.next)
+      (original) => ({
+        ...original,
+        content: comparison.next,
+        releaseId: action === 'starter' ? null : original.releaseId,
+      }),
+      () => this.changed.emit({ action, project: comparison.next })
     );
     this.saving.set(false);
     this.reset();
