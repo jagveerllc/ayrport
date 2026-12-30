@@ -1,6 +1,6 @@
 ---
-title: Publishing poems, graphics and music
-description: "Drafts, versions and exports for poems, graphics and tracks, in Studio and over the API."
+title: Creating in Ayrport Studio
+description: "Create games, stories, poems, graphics and tracks. Save drafts, build versions and publish from Studio or through the API."
 ---
 
 ## Create and return
@@ -15,6 +15,28 @@ the title limit. A different request with that key returns 409. A signed-in edit
 `initialDraft` object with that key for a text-only story or poem. Storage and title limits are checked
 together. A failed creation leaves neither the title nor a working draft. A separate external assistant
 save creates a version and cannot replace the shared working draft.
+
+## Design a game
+
+Where the operator has [enabled projects](configuration.md#game-projects), open a game in Studio and
+choose **Design**. The old ZIP upload path remains available. Start with Lantern Run. Try moving
+a pressure plate, drawing a platform route and linking the plate to a gate. Check the route to
+the exit before building. Rooms need a spawn and an exit and must fit the kit’s limits.
+
+- Use practice to test an edit, a selected point or the timed room. This runs on a dedicated
+  game host. Nothing is uploaded by practice, and the practice session has no connected saves,
+  scores or achievements. Your shared draft can still autosave while you edit.
+- **Export private source** keeps the editable project. It can include unfinished rooms. Store
+  it safely. Importing source lets you edit it again. An external ZIP cannot recover source.
+- **Export playable ZIP** builds a runnable game. Players can inspect its code and all its
+  gameplay data, including level names and hints. Keep secrets out. The ZIP omits draft history,
+  private discussions, assistant requests, credentials and player records.
+- Save a version when ready. Processing runs just as for an uploaded game. A successful native
+  build keeps its private source with the version for workspace editors. Download it before
+  removing a version. A connected preview can read or write actual player progress.
+- A free build includes a challenge from the selected room. Check its objective and timer,
+  then [stage, preview and enable it](gamelets.md#publish) separately. Saving a project or
+  finishing practice never enables a gamelet or publishes a title.
 
 ## Request a writing suggestion
 

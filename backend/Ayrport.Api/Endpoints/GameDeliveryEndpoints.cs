@@ -28,6 +28,7 @@ public static class GameDeliveryEndpoints
     public static void MapGameDeliveryEndpoints(this WebApplication app)
     {
         var settings = app.Services.GetRequiredService<GameDeliverySettings>();
+        app.MapGet("/api/studio/kits/{kit}", (string kit, HttpContext http) => PracticeHost.Describe(http, settings, kit));
         if (settings.Enabled && settings.SharedLibraries.Count != 0)
             app.MapMethods("/_shared/{sha256}/{filename}", ["GET", "HEAD"], SharedLibraryAsync)
                 .RequireHost(settings.SharedHost).OnGameHosts().LimitSharedLibraries();

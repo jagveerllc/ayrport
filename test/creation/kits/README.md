@@ -1,0 +1,22 @@
+# Game creator integration checks
+
+Use Node 24 after installing the SPA dependencies. Review any change to a published runtime as
+a compatibility change. Keep old runtime bytes and identifiers available for retained projects.
+For a new version, include its digest in check-pins.mjs, then run it with --write and review the
+generated diff. The runtime, launcher, document, license and SDK are all pinned.
+
+Build the processor and API, install Python Playwright and Chromium, then run these commands
+from the repository root with a fresh output directory. The last check needs the local API on
+localhost:18061, its development wildcard game hosts on the same port and Projects__Enabled=true.
+Set GameDelivery__AppOrigin=http://localhost:18061 and GameDelivery__Port=18061 for that check.
+
+```sh
+out=$(mktemp -d)
+node test/creation/kits/build.mjs "$out/build.zip"
+dotnet backend/Ayrport.Processor/bin/Debug/net10.0/Ayrport.Processor.dll "$out/build.zip" "$out/processed"
+python3 test/creation/kits/round.py "$out/processed"
+python3 test/creation/kits/practice.py "$out/build.zip"
+```
+
+The browser replay controls the animation clock for reproducibility. The practice test uses
+the browser clock and the actual API origin checks. Neither test is a frame-rate benchmark.

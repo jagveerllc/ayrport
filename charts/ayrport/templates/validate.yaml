@@ -40,8 +40,8 @@
 {{- range $component, $values := $v }}
 {{- if kindIs "map" $values }}
 {{- range $values.extraEnv }}
-{{- if regexMatch "^(ai|suggestions)($|:|__)" (lower .name) }}
-{{- fail (printf "%s.extraEnv.%s: set it in config.suggestions instead" $component .name) }}
+{{- if regexMatch "^(ai|suggestions|projects)($|:|__)" (lower .name) }}
+{{- fail (printf "%s.extraEnv.%s: set it in config.suggestions or config.projects instead" $component .name) }}
 {{- else if hasPrefix "foundingcatalog" (lower .name) }}
 {{- fail (printf "%s.extraEnv.%s: set it in config.foundingCatalog instead" $component .name) }}
 {{- else if regexMatch "^administration($|:|__)" (lower .name) }}
@@ -52,8 +52,8 @@
 {{- end }}
 {{- /* .NET merges lists from two places by index, so each has one. */}}
 {{- range $key, $_ := $c.extraAppSettings }}
-{{- if regexMatch "^(ai|suggestions)($|:|__)" (lower $key) }}
-{{- fail (printf "config.extraAppSettings.%s: set it in config.suggestions instead" $key) }}
+{{- if regexMatch "^(ai|suggestions|projects)($|:|__)" (lower $key) }}
+{{- fail (printf "config.extraAppSettings.%s: set it in config.suggestions or config.projects instead" $key) }}
 {{- else if hasPrefix "catalog" (lower $key) }}
 {{- fail (printf "config.extraAppSettings.%s: set it in config.catalog instead" $key) }}
 {{- else if hasPrefix "foundingcatalog" (lower $key) }}

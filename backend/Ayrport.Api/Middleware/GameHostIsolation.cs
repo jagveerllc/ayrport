@@ -20,6 +20,13 @@ public static class GameHostIsolation
         app.Use(async (context, next) =>
         {
             var delivery = context.RequestServices.GetRequiredService<GameDeliverySettings>();
+            if (delivery.Enabled && string.Equals(context.Request.Host.Host.TrimEnd('.'), "practice." + delivery.RootDomain,
+                StringComparison.OrdinalIgnoreCase))
+            {
+                // This origin never reaches auth, route fallbacks, files, launch tickets, or app cookies.
+                await PracticeHost.ServeAsync(context, delivery);
+                return;
+            }
             if (delivery.IsGameHost(context.Request.Host.Host) &&
                 (context.Request.Path.StartsWithSegments("/api") ||
                  context.Request.Path.StartsWithSegments("/mcp") ||

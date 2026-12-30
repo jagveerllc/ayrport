@@ -31,6 +31,13 @@ expect_has "Support is its own section" "$(doc Deployment t-ayrport-backend <<<"
 expect_lacks "the processor does not run Support" "$(doc Deployment t-ayrport-processing-worker <<<"$support")" AdministrationSupport__
 expect_refused "no colon override" "set it in config.administration" --set 'config.extraAppSettings.Administration:Enabled=true'
 
+echo "# Game projects"
+expect_lacks "game projects default off" "$published" Projects__Enabled
+selection=$(render "${publishing[@]}" --set config.projects.enabled=true)
+expect_has "the API enables Studio" "$(doc Deployment t-ayrport-backend <<<"$selection")" 'name: Projects__Enabled'
+expect_lacks "the processing worker never serves practice" "$(doc Deployment t-ayrport-processing-worker <<<"$selection")" Projects__
+expect_refused "cannot shadow projects" "config.projects" --set 'config.extraAppSettings.Projects:Enabled=true'
+
 echo "# Operator-funded writing pilot"
 expect_lacks "pilot defaults off" "$published" Suggestions__ Ai__Provider Ai__ApiKey
 pilot=(--set config.suggestions.enabled=true --set 'config.suggestions.workspaces[0]=demo' \

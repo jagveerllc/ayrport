@@ -395,6 +395,13 @@
             "automationIds": { "$ref": "#/properties/config/properties/operator/properties/subjects" }
           }
         },
+        "projects": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "type": "boolean" }
+          }
+        },
         "suggestions": {
           "type": "object",
           "additionalProperties": false,

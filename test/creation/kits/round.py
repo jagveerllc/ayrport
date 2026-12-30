@@ -1,0 +1,95 @@
+"""Run a winning gamelet replay through the processed release and the real message listener."""
+import functools
+import http.server
+import json
+import pathlib
+import secrets
+import shutil
+import sys
+import threading
+
+from playwright.sync_api import sync_playwright
+
+
+class LocalFiles(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+def serve(folder):
+    listener = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(LocalFiles, directory=folder))
+    threading.Thread(target=listener.serve_forever, daemon=True).start()
+    return 'http://127.0.0.1:' + str(listener.server_port)
+
+
+def smoke(directory):
+    folder = pathlib.Path(directory)
+    slug = json.loads((folder/'ayrport-game.json').read_text())['gamelets'][0]['slug']
+    game = serve(folder)
+    host = serve(folder)
+    with sync_playwright() as tools:
+        browser = tools.chromium.launch(executable_path=shutil.which('chromium'))
+        page = browser.new_page(viewport={'width':390, 'height':844},has_touch=True)
+        requests, faults = [], []
+        page.on('request',lambda r: requests.append(r.url))
+        page.on('pageerror',lambda e: faults.append(str(e)))
+        page.route(host+'/parent',lambda r: r.fulfill(content_type='text/html',body='<title>Host</title><body></body>'))
+        page.goto(host+'/parent')
+        # Drive the actual RAF callback with exact input ticks even on a CPU-only CI machine.
+        page.add_init_script("""(()=>{
+          let n=0, t=0;
+          const queue=new Map();
+          window.requestAnimationFrame=callback=>{queue.set(++n,callback);return n};
+          window.cancelAnimationFrame=key=>queue.delete(key);
+          window.tick=(step=16.667)=>{t+=step;const work=Array.from(queue.values());queue.clear();for(const cb of work)cb(t)};
+        })()""")
+        nonce = secrets.token_hex(32)
+        page.evaluate("""([origin,slug,nonce])=>{
+          const type='ayrport.gamelet.v1', f=document.createElement('iframe');
+          window.events=[];
+          window.send=(event,payload={},token=nonce)=>f.contentWindow.postMessage({type,nonce,event,payload},origin);
+          addEventListener('message', e=>{
+            if(e.source===f.contentWindow&&e.origin===origin&&e.data.type===type&&e.data.nonce===nonce)
+              events.push(e.data);
+          });
+          f.src=origin+'/index.html#'+new URLSearchParams({ayrport_gamelet:slug,ayrport_origin:location.origin,ayrport_nonce:nonce});
+          document.body.append(f);
+        }""",[game,slug,nonce])
+        page.wait_for_timeout(300)
+        frame = page.frames[1]
+        frame.wait_for_load_state()
+        page.evaluate("send('initialize',{},'fake')")
+        page.wait_for_timeout(80)
+        assert not page.evaluate('events')
+        page.evaluate("send('initialize',{paused:true,muted:true})")
+        page.wait_for_function("events.some(m=>m.event==='ready')")
+        assert not page.evaluate("events.some(m=>m.event==='started')")
+        page.evaluate("send('resume');send('mute',{muted:false});send('pause');send('resume')")
+        page.wait_for_function("events.some(m=>m.event==='started')")
+        frame.evaluate("""()=>{
+          tick(0);
+          const changes={1:2,38:6,39:2,67:0,85:5,86:1,134:0,149:2};
+          let held=0;
+          for(let i=1;i<=330;i++){
+            if(i in changes){
+              const next=changes[i];
+              for(const [mask,code] of [[1,'ArrowLeft'],[2,'ArrowRight'],[4,'Space']]){
+                if((held^next)&mask) dispatchEvent(new KeyboardEvent(next&mask?'keydown':'keyup',{code}));
+              }
+              held=next;
+            }
+            tick();
+          }
+        }""")
+        page.wait_for_function("events.some(m=>m.event==='completed')",timeout=4000)
+        messages=page.evaluate('events')
+        assert [m['payload']['outcome'] for m in messages if m['event']=='completed']==['won'],messages
+        page.evaluate("send('dispose')")
+        assert not [u for u in requests if 'ayrport.v2.js' in u or '/api/' in u],requests
+        assert not faults, faults
+        print('Processed room verified in Chromium, forged nonce ignored, pause, mute, resume and one win without SDK access')
+        browser.close()
+
+
+if __name__ == '__main__':
+    smoke(sys.argv[1])

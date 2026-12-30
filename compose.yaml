@@ -98,6 +98,7 @@ services:
     restart: unless-stopped
     environment:
       <<: *backend-environment
+      Projects__Enabled: ${STUDIO_PROJECTS_ENABLED:-false}
     volumes:
       - game-data:/app/data
     depends_on:

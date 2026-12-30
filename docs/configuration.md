@@ -20,6 +20,7 @@ on the API. The [self-hosting guide](self-hosting.md#google-analytics) lists the
 - [Storage and processing](#storage-and-processing)
 - [Retention](#retention)
 - [Stories](#stories)
+- [Game projects](#game-projects)
 - [Game delivery](#game-delivery)
   - [Shared libraries](#shared-libraries)
 - [Health endpoints](#health-endpoints)
@@ -312,6 +313,25 @@ under `Stories` stops startup. The usual plan, role, moderation and storage chec
 | `Stories:DisableWarmup` | false | `Stories__DisableWarmup` | `config.stories.disableWarmup` | `STORIES_DISABLE_WARMUP` | Stop speculative cover and package downloads of games and stories in new Explore results |
 
 `Discovery` decides only what is listed. A public story still opens by its address while `Reading` is on.
+
+## Game projects
+
+`Projects:Enabled` is off by default. Set `STUDIO_PROJECTS_ENABLED=true` in Compose or
+`config.projects.enabled: true` in the Helm chart for the game designer. Enable the game
+kind too. To use quick play, enable game delivery and route
+`practice.<GameDelivery:RootDomain>` to the API. The existing wildcard DNS, certificate,
+ingress and frame policy cover it. Keep this domain separate from application sessions,
+preferably on a separate registrable domain. Never use a shared parent-domain cookie.
+Use HTTPS except for development on localhost. The configured app origin is the only
+permitted embedding origin. No additional storage, keys or model account are needed.
+
+The practice host offers a single built-in page per kit version and byte digest.
+It rejects other requests, including app routes and service worker registrations.
+The editor checks its own digest before sending project data to the frame. Roll out
+matching backend and frontend images together. During a mismatch, reloading after
+rollout restores practice. Keep older kit bytes unchanged when adding a new kit.
+Turning off projects prevents new practice sessions. Previously built games use
+their own copies of the runtime. See [Design a game](native-studio.md#design-a-game).
 
 ## Game delivery
 

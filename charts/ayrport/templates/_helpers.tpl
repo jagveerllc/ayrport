@@ -10,6 +10,10 @@
 {{- $root := .root }}
 {{- $v := $root.Values }}
 {{- $worker := eq .role "worker" }}
+{{- if and (not $worker) $v.config.projects.enabled }}
+- name: Projects__Enabled
+  value: "true"
+{{- end }}
 {{- if and (not $worker) $v.config.suggestions.enabled }}
 {{- $s := $v.config.suggestions }}
 {{- include "ayrport.setting" (dict "name" "Suggestions" "value" (omit $s "existingSecret" "ai")) }}

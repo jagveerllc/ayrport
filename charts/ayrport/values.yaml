@@ -171,6 +171,10 @@ config:
   operator:
     subjects: []
 
+  # Native game designer and disposable testing on practice.<gameContent.rootDomain>.
+  projects:
+    enabled: false
+
   # Explicit, API-only pilot. Disabled unless the operator admits workspaces,
   # names a model and sets all three limits. See docs/configuration.md.
   suggestions:
