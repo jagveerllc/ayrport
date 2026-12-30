@@ -47,6 +47,11 @@ public sealed class RemixSources(AyrportDbContext db, IOptionsMonitor<RemixOptio
                     SELECT "SourceGameId" FROM "RemixGrants" WHERE "Id" = {grantId} AND "WithdrawnAt" IS NULL
                 ) FOR UPDATE
                 """, ct);
+            // Account erasure withdraws all of an owner's grants without changing the team titles.
+            // Take the same row lock as that update, after the title lock used by manual withdrawal.
+            await db.Database.ExecuteSqlAsync($"""
+                SELECT 1 FROM "RemixGrants" WHERE "Id" = {grantId} AND "WithdrawnAt" IS NULL FOR UPDATE
+                """, ct);
         }
         var found = (await SelectAsync(ct, grantId: grantId)).Items.SingleOrDefault();
         return found?.Grant is { } grant ? new(grant, found.Offer.Title, found.Content) : null;

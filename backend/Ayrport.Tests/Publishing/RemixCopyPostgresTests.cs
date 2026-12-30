@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Ayrport.Api.Remixes;
+using Ayrport.Application.Players;
 using Ayrport.Application.Publishing;
 using Ayrport.Application.Works;
 using Ayrport.Domain.Access;
@@ -8,6 +10,8 @@ using Ayrport.Infrastructure.Database;
 using Ayrport.Tests.Media;
 using Ayrport.Tests.TestSupport;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 using static Ayrport.Tests.Publishing.RemixGrantPostgresTests;
 
 namespace Ayrport.Tests.Publishing;
@@ -78,6 +82,37 @@ public sealed class RemixCopyPostgresTests
             Assert.Equal(HttpStatusCode.NotFound,
                 (await recipient.PostAsJsonAsync(path, accept with { requestId = Guid.NewGuid() })).StatusCode);
         }
+    }
+
+    [PostgresFact]
+    public async Task Account_erasure_cannot_scrub_an_offer_during_the_destination_recheck()
+    {
+        await using var api = await GameMediaApi.StartAsync();
+        await using var server = Server(api);
+        await using var host = server.WithWebHostBuilder(b => b.UseTestSubject(GameMediaApi.Owner));
+        using var owner = host.CreateClient();
+        var offer = await GrantAsync(owner, api, await SeedAsync(api));
+        var grant = offer.GrantId!.Value;
+        var deletion = new PlayerDataScope(GameMediaApi.Owner, null, AccountDeleted: true);
+        await using var scope = host.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AyrportDbContext>();
+        var sources = scope.ServiceProvider.GetRequiredService<RemixSources>();
+        await using (var transaction = await db.Database.BeginTransactionAsync())
+        {
+            // Pause after the eligibility check, at the point when rechecking the destination can yield.
+            Assert.NotNull(await sources.ReadAsync(grant, forUpdate: true, default));
+            await api.DbAsync(async eraser =>
+            {
+                await eraser.Database.OpenConnectionAsync();
+                await eraser.Database.ExecuteSqlRawAsync("SET lock_timeout = '200ms'");
+                var error = await Assert.ThrowsAsync<PostgresException>(() =>
+                    new PlayerDataEraser(eraser).EraseAsync(deletion));
+                Assert.Equal(PostgresErrorCodes.LockNotAvailable, error.SqlState);
+            });
+            await transaction.CommitAsync();
+        }
+        await api.DbAsync(eraser => new PlayerDataEraser(eraser).EraseAsync(deletion));
+        Assert.Null(await sources.ReadAsync(grant, forUpdate: false, default));
     }
 
     [PostgresFact]
