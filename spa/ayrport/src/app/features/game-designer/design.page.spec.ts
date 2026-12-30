@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { HttpClient } from '@angular/common/http';
 import { HttpTestingController } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
@@ -80,6 +81,7 @@ describe('Game design', () => {
   afterEach(() => {
     TestBed.inject(HttpTestingController).verify();
     sessionStorage.clear();
+    vi.restoreAllMocks();
   });
 
   it('moves a pressure plate and its linked door, navigates by keyboard and saves only the draft', async () => {
@@ -147,6 +149,39 @@ describe('Game design', () => {
     http.expectOne(base + '/releases/r-1/source').flush({ content: starter(), files: [] });
     await tick();
     expect(page.textContent).toContain('Replace the shared draft?');
+  });
+
+  it('returns to the draft after a missing play host without uploading or sending a save', async () => {
+    const { click, http, tick, page, button } = await render(starter());
+    click('Test gamelet');
+    await tick();
+    http
+      .expectOne('/api/studio/kits/lantern-v1')
+      .flush(null, { status: 404, statusText: 'Missing' });
+    await tick();
+    expect(page.querySelector('iframe')).toBeNull();
+    click('Back to design');
+    expect(button('Playtest').disabled).toBe(false);
+    http.expectNone(() => true);
+  });
+
+  it('uploads the compiled ZIP against the exact draft, release counter and gamelet mode', async () => {
+    const { click, http } = await render(starter());
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+      const path = String(url);
+      if (!/^\/(studio-kit\/v1|sdk)\/[a-zA-Z0-9.-]+$/.test(path)) throw new Error(path);
+      return new Response(readFileSync('public' + path, 'utf8'));
+    });
+    click('Save version');
+    const post = await vi.waitFor(
+      () => http.expectOne({ method: 'POST', url: base + '/uploads' }),
+      { timeout: 3000 }
+    );
+    expect(post.request.headers.get('Ayrport-Project-Mode')).toBe('free');
+    expect(post.request.headers.get('If-Ayrport-Draft-Revision')).toBe('d-1');
+    expect(post.request.headers.get('If-Ayrport-Release-Revision')).toBe('3');
+    expect(post.request.body.type).toBe('application/zip');
+    post.flush(null, { status: 409, statusText: 'Conflict' });
   });
 
   it('rejects a foreign project without silently replacing it with the starter', async () => {

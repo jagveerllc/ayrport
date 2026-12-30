@@ -13,14 +13,14 @@ import { StudioInspector } from './studio-inspector';
 import { StudioStart } from './studio-start';
 import { examples, starterDraft, STARTERS } from './studio-starters';
 
-function render() {
+function render(projectsEnabled = false) {
   TestBed.configureTestingModule({
     providers: [
       provideHttpClient(),
       provideHttpClientTesting(),
       provideRouter([]),
       provideStubAuth(new StubAuthProvider().signIn()),
-      provideTestInstance(),
+      provideTestInstance({ projectsEnabled }),
     ],
   });
   const fixture = TestBed.createComponent(StudioDraftComponent);
@@ -78,6 +78,20 @@ describe('Studio starter catalog', () => {
 
 describe('Studio creation', () => {
   afterEach(() => TestBed.inject(HttpTestingController).verify());
+
+  it('offers the kit beside ZIP upload only when the instance accepts projects', async () => {
+    const { click, element, title, request, settle, navigate } = render(true);
+    await click('game');
+    expect(element.textContent).toContain('Upload ZIP');
+    await click('Build in Studio');
+    expect(title.value).toBe('Lantern Run');
+    await click('Create draft');
+    const create = request();
+    expect(create.request.body).toEqual({ title: 'Lantern Run', kind: 'game' });
+    create.flush({ id: 'game-1' });
+    await settle();
+    expect(navigate).toHaveBeenCalledWith(['/w', 'arcade', 'games', 'game-1', 'design']);
+  });
 
   it('previews locally, sends one complete story and reuses the key after a lost response', async () => {
     const { click, fill, element, http, title, navigate, request, settle } = render();
