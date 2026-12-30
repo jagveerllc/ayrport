@@ -371,6 +371,7 @@ public sealed class GameHandlersTests
         public List<(TitleFilter, string?, int?, int?)> Pages { get; } = [];
 
         public Task<DraftCreationResult> CreateWithinLimitAsync(GameDraft draft, int? limit, CreationReceipt? receipt,
+        Func<Task<CreationAccess>> recheck,
             CancellationToken cancellationToken = default)
         {
             if (Answer == DraftCreationDecision.Created) Created.Add((draft, limit));

@@ -61,7 +61,7 @@ public static class DraftEndpoints
         draft.MapGet("/files/{sha256}", ReadFileAsync).LimitMediaBytes();
     }
 
-    private static bool ReadReleaseRevision(HttpContext http, out long? expected)
+    internal static bool ReadReleaseRevision(HttpContext http, out long? expected)
     {
         expected = null;
         if (!http.Request.Headers.TryGetValue(RevisionHeader, out var values)) return true;

@@ -227,6 +227,23 @@ describe('A poem, graphic or track in the Studio', () => {
     expect(field('Poem').value).toBe('High and low');
   });
 
+  it('opens the shared poem even when moderation has disabled delivery', async () => {
+    const { field, http, save, write } = await render(
+      { ...live, isHidden: true },
+      [release('r1')],
+      [],
+      {
+        revision: 'd1',
+        content: { edition: { text: 'Private' }, pictures: {} },
+        releaseId: 'r1',
+      }
+    );
+    expect(field('Poem').value).toBe('Private');
+    await write(field('Poem'), 'Private correction');
+    expect(save().disabled).toBe(true);
+    http.expectNone((r) => r.url.startsWith('/api/works/'));
+  });
+
   it('keeps an edited live listing separate from a private version save', async () => {
     const { answer, button, field, http, opened, tick, write } = await render(live, [
       release('r1'),

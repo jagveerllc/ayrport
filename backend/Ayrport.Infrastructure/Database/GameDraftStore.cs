@@ -19,6 +19,7 @@ public sealed class GameDraftStore(AyrportDbContext db, CatalogOptions catalog) 
         x.Game.Kind, x.Game.Work, x.Game.HiddenAt != null, x.CanReturn, x.Game.Labels, x.Game.CreatorSale, x.Game.CreatorPrice);
 
     public async Task<DraftCreationResult> CreateWithinLimitAsync(GameDraft draft, int? limit, CreationReceipt? receipt,
+        Func<Task<CreationAccess>> recheck,
         CancellationToken cancellationToken = default)
     {
         GameRecord? added = null;
@@ -27,6 +28,10 @@ public sealed class GameDraftStore(AyrportDbContext db, CatalogOptions catalog) 
             await using var transaction = await db.Database.BeginTransactionAsync(
                 IsolationLevel.ReadCommitted, cancellationToken);
             await WorkspaceQuotaLock.AcquireAsync(db, draft.WorkspaceId, cancellationToken);
+            // Access and the remaining quota can change while the title waits its turn.
+            var access = await recheck();
+            if (access.Decision != DraftCreationDecision.Created) return new(access.Decision);
+            limit = access.Titles;
             if (receipt is not null)
             {
                 var prior = await db.Database.SqlQuery<ReceiptRow>($"""
@@ -41,7 +46,7 @@ public sealed class GameDraftStore(AyrportDbContext db, CatalogOptions catalog) 
                         : new(DraftCreationDecision.Created, Offered(existing));
                 }
                 if (receipt.Content is { } text && !await RetainedStorage.FitsAsync(db, draft.WorkspaceId,
-                        Encoding.UTF8.GetByteCount(text), receipt.StorageLimitMb, cancellationToken))
+                        Encoding.UTF8.GetByteCount(text), access.StorageMb, cancellationToken))
                     return new(DraftCreationDecision.StorageFull);
             }
             if (limit is { } maximum &&

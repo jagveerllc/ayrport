@@ -47,17 +47,18 @@ public enum DraftCreationDecision
 
 public sealed record DraftCreationResult(DraftCreationDecision Decision, GameDraft? Game = null);
 
-public sealed record CreationReceipt(string Key, string Request, string? Content, int? StorageLimitMb)
+public sealed record CreationReceipt(string Key, string Request, string? Content)
 {
-    public static CreationReceipt? For(CreateGameCommand request, int? storageLimitMb)
+    public static CreationReceipt? For(CreateGameCommand request)
     {
         if (request.RequestId is not { } id) return null;
         static string Digest(object value) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value)));
         var scope = Digest(new { request.WorkspaceId, request.Subject, id });
-        return new(scope, Digest(request), request.InitialDraft?.GetRawText(), storageLimitMb);
+        return new(scope, Digest(request), request.InitialDraft?.GetRawText());
     }
 }
 
+public sealed record CreationAccess(DraftCreationDecision Decision, int? Titles = null, int? StorageMb = null);
 public interface IGameDraftStore
 {
     /// <summary>
@@ -66,6 +67,7 @@ public interface IGameDraftStore
     /// serialization failure (a concurrent creation) is <see cref="DraftCreationDecision.CreateConflict"/>.
     /// </summary>
     Task<DraftCreationResult> CreateWithinLimitAsync(GameDraft draft, int? limit, CreationReceipt? receipt,
+        Func<Task<CreationAccess>> recheck,
         CancellationToken cancellationToken = default);
 
     /// <summary>The workspace's titles, most recently changed first.</summary>
@@ -101,12 +103,7 @@ public sealed partial class CreateGameCommandValidator : AbstractValidator<Creat
         RuleFor(x => x).Must(x => x.InitialDraft is null ||
             x.RequestId is not null && x.InitialDraft is { ValueKind: JsonValueKind.Object } initial &&
             Encoding.UTF8.GetByteCount(initial.GetRawText()) <= WorkDrafts.MaxBytes &&
-            ((x.Kind == PublicationKinds.Poem && initial.TryGetProperty("edition", out var edition) &&
-              edition.ValueKind == JsonValueKind.Object && edition.TryGetProperty("text", out var text) &&
-              text.ValueKind == JsonValueKind.String && Encoding.UTF8.GetByteCount(text.GetString()!) <= 65536) ||
-             (x.Kind == PublicationKinds.Story && initial.TryGetProperty("story", out var story) &&
-              story.ValueKind == JsonValueKind.Object && initial.TryGetProperty("files", out var files) &&
-              files.ValueKind == JsonValueKind.Object && !files.EnumerateObject().Any())))
+            StarterContent.Valid(x.Kind, initial))
             .WithMessage("Start with a text-only story or poem and a unique request ID.");
         RuleFor(x => x.WorkspaceId).Must(id => !string.IsNullOrWhiteSpace(id) && id.Length <= 64)
             .WithMessage(Invalid);
@@ -155,13 +152,26 @@ public sealed class CreateGameCommandHandler(
             await makers.BylineAsync(request.WorkspaceId, subject, cancellationToken) ??
             (await directory.FindAsync(subject, request.WorkspaceId, cancellationToken))?.Name ?? ""));
         var labels = catalog.Labels.Accept(request.Kind, request.Labels ?? []);
-        var receipt = CreationReceipt.For(request, entitlement?.Limit("retained_bytes_mb"));
+        async Task<CreationAccess> Recheck()
+        {
+            var member = await memberships.GetAsync(request.WorkspaceId, subject, cancellationToken);
+            var current = await entitlements.GetAsync(request.WorkspaceId, cancellationToken);
+            return GameAccess.CanPublish(request.WorkspaceId, subject, member, current, clock.GetUtcNow()) switch
+            {
+                AccessDecision.Allowed => new(DraftCreationDecision.Created, current?.Limit("games"),
+                    current?.Limit("retained_bytes_mb")),
+                AccessDecision.Forbidden => new(DraftCreationDecision.Forbidden),
+                AccessDecision.NotFound => new(DraftCreationDecision.NotFound),
+                _ => new(DraftCreationDecision.PublisherOffline)
+            };
+        }
+        var receipt = CreationReceipt.For(request);
         foreach (var slug in request.Slug is { } given ? [given] : TitleSlug.Choices(request.Title, request.Kind))
         {
             var draft = new GameDraft(Guid.NewGuid(), request.WorkspaceId, slug, request.Title.Trim(),
                 request.Description.Trim(), GameAudience.Private, clock.GetUtcNow(), Kind: request.Kind, Work: work,
                 Labels: labels, Tags: GameTags.Normalize(request.Tags ?? []), ContentNotes: request.ContentNotes?.Trim() ?? "");
-            var result = await drafts.CreateWithinLimitAsync(draft, entitlement?.Limit("games"), receipt, cancellationToken);
+            var result = await drafts.CreateWithinLimitAsync(draft, entitlement?.Limit("games"), receipt, Recheck, cancellationToken);
             if (result.Decision != DraftCreationDecision.SlugConflict) return result;
         }
         return new(DraftCreationDecision.SlugConflict);

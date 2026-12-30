@@ -273,6 +273,9 @@ track has at most one draft, which its editors share. It isn't open to API keys 
   decimal string saved with the draft and can be absent on older drafts. If they differ, compare versions before continuing.
   Every release insert, validation change and removal advances the counter, including assistant saves, uploads that finish
   out of order and automatic retention. A version's upload time cannot tell you which change committed last.
+- To turn a saved working draft into a poem, graphic or track, Studio sends both `If-Ayrport-Draft-Revision` (the draft UUID)
+  and `If-Ayrport-Release-Revision` (the counter) on `POST .../editions`. A mismatch returns 409 `draft-conflict`
+  before committing a version. Clients that only append independent releases may continue omitting both.
 - Send the current value as `If-Ayrport-Release-Revision` on `PUT` and `DELETE` alongside the draft revision. A change to
   either returns 409 `draft-conflict` without changing the draft or its file references. Reconcile both before retrying.
   A malformed header returns 400 `invalid-request`. Older clients that omit it still check the draft revision alone.

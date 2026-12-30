@@ -204,7 +204,7 @@ export class StudioPartDirective {
           }
         </div>
         <div appStudioPart="work" [open]="tab()">
-          @if (isStory() && canWrite() && !item.isHidden) {
+          @if (isStory() && canWrite()) {
             <div class="card mb-6 flex flex-wrap items-center justify-between gap-4">
               <div>
                 <h2 class="section-title">Write it here</h2>
@@ -226,8 +226,10 @@ export class StudioPartDirective {
               native() ? 'lg:grid-cols-[minmax(0,1.6fr)_minmax(18rem,1fr)]' : 'lg:grid-cols-2'
             "
           >
-            @if (native() && canChange() && canWrite()) {
+            @if (native() && canWrite()) {
               <app-studio-work
+                [canRelease]="canChange()"
+                [canDeliver]="canChange() && canPreview()"
                 class="block min-w-0"
                 [base]="base"
                 [game]="item"
@@ -718,6 +720,8 @@ export class StudioGamePage implements OnInit, OnDestroy {
     );
   }
   protected saveNote(): string {
+    if (!this.canChange())
+      return 'You can edit your private draft. Version saves and publication are paused.';
     if (this.busy()) return this.editor()?.busy() || 'Saving…';
     if (this.splitSave())
       return this.game()?.isPublished

@@ -15,6 +15,7 @@ import { ConfirmDialogComponent, LoadErrorComponent } from '@jagveerllc/platform
 import { firstValueFrom } from 'rxjs';
 import { MediaSrcDirective } from '@/features/games/game-media';
 import { poll } from '@/shared/utils/poll';
+import { AuthService } from '@jagveerllc/platform/auth';
 import { StudioInspector } from './studio-inspector';
 import { DraftAutosave } from './draft-autosave';
 import { DraftNoteComponent } from './draft-note';
@@ -110,6 +111,10 @@ function work(edition: Partial<Edition>, pictures: Record<string, PictureText>):
 })
 export class StudioWorkComponent implements OnDestroy {
   readonly base = input.required<string>();
+  readonly canRelease = input(true);
+  readonly canDeliver = input(true);
+  private readonly auth = inject(AuthService);
+  private readonly author = this.auth.userId();
   readonly game = input.required<StudioGame>();
   readonly releases = input.required<StudioReleasesComponent>();
 
@@ -232,7 +237,7 @@ export class StudioWorkComponent implements OnDestroy {
     this.ready.set(false);
     this.loadError.set('');
     try {
-      if (this.kind() !== 'poem') await this.readMedia();
+      if (this.canRelease() && this.kind() !== 'poem') await this.readMedia();
       const draft = await this.draft.open();
       if (!this.alive) return;
       // The initial list can predate a commit seen by the draft revision check.
@@ -250,7 +255,7 @@ export class StudioWorkComponent implements OnDestroy {
         return;
       }
       const starting = draft ? newest : (requested ?? newest);
-      if (starting) await this.read(starting);
+      if (starting && (this.canDeliver() || !draft)) await this.read(starting);
       if (!this.alive) return;
       if (draft) {
         const { edition, pictures } = draft.content as Partial<Work>;
@@ -259,7 +264,7 @@ export class StudioWorkComponent implements OnDestroy {
       }
       this.newer.set(!!draft && draft.releaseId !== newest);
       this.ready.set(true);
-      this.followUploads();
+      if (this.canRelease()) this.followUploads();
     } catch (error) {
       if (this.alive) this.loadError.set(errorMessage(error));
     }
@@ -299,7 +304,9 @@ export class StudioWorkComponent implements OnDestroy {
       edition: Edition;
       images?: (PictureText & { id: string })[];
     }>(
-      `/api/works/${encodeURIComponent(this.game().id)}?preview=true&releaseId=${encodeURIComponent(release)}`
+      this.canDeliver()
+        ? `/api/works/${encodeURIComponent(this.game().id)}?preview=true&releaseId=${encodeURIComponent(release)}`
+        : this.base() + '/editions/' + encodeURIComponent(release) + '/export'
     );
     if (!this.alive) return;
     const kept = work(
@@ -314,18 +321,33 @@ export class StudioWorkComponent implements OnDestroy {
 
   /** Saves everything as a new version. Null when it wasn't saved. */
   async save(): Promise<string | null> {
-    if (this.issue()) return null;
+    if (!this.canRelease() || this.issue()) return null;
+    const active = () =>
+      this.alive && this.canRelease() && !!this.author && this.auth.userId() === this.author;
     let release: string | null = null;
     await this.run('Saving…', async () => {
       const saved = this.work();
-      for (const id of saved.edition.mediaIds) await this.describeOnServer(id);
+      const snapshot = this.draft.tracksReleases ? await this.draft.flushAndSnapshot() : null;
+      const current = () =>
+        active() && (!this.draft.tracksReleases || (!!snapshot && this.draft.isCurrent(snapshot)));
+      for (const id of saved.edition.mediaIds) {
+        if (!current()) return;
+        await this.describeOnServer(id);
+      }
+      if (!current()) return;
+      const options = snapshot
+        ? {
+            ...inlineErrors(),
+            headers: {
+              'If-Ayrport-Release-Revision': snapshot.releaseRevision,
+              'If-Ayrport-Draft-Revision': snapshot.revision,
+            },
+          }
+        : inlineErrors();
       const { releaseId } = await firstValueFrom(
-        this.http.post<{ releaseId: string }>(
-          this.base() + '/editions',
-          saved.edition,
-          inlineErrors()
-        )
+        this.http.post<{ releaseId: string }>(this.base() + '/editions', saved.edition, options)
       );
+      if (!active()) return;
       this.before.set(saved);
       this.open.set(releaseId);
       this.newer.set(false);
@@ -335,6 +357,10 @@ export class StudioWorkComponent implements OnDestroy {
     if (release) {
       this.draft.acceptOwnRelease();
       await this.draft.flush();
+      if (!active() || this.draft.unsaved()) {
+        this.error.set('A version was saved. Resolve the draft changes before publishing.');
+        return null;
+      }
     }
     return release;
   }
@@ -348,6 +374,7 @@ export class StudioWorkComponent implements OnDestroy {
       await action();
       return true;
     } catch (error) {
+      if (problemCode(error) === 'draft-conflict') this.draft.state.set('conflict');
       this.fail(error);
       return false;
     } finally {

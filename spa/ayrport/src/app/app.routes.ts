@@ -370,7 +370,9 @@ export const routes: Routes = [
           {
             path: 'games/:gameId/write',
             title: $localize`Story editor`,
-            canMatch: [opens('story')],
+            canMatch: [
+              () => inject(Instance).publishes('story') || inject(Instance).opens('story'),
+            ],
             canDeactivate: [draftGuard],
             loadComponent: () =>
               import('./features/story-editor/story-editor.page').then((m) => m.StoryEditorPage),

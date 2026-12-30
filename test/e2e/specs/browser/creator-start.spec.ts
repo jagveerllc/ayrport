@@ -1,0 +1,63 @@
+import { expect, test } from '@playwright/test';
+import { config, signedIn } from '../../lib/browser-app.ts';
+
+test('a phone creator can preview a starter before spending a slot, edit it and return to the draft', async ({ page, context }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signedIn(context);
+  const base = '/api/workspaces/team/games';
+  const api = base + '/p-1';
+  const work = { author: 'Arcade', language: 'en', minutes: 0, narrated: false, credits: '', license: '', process: '', accessibility: [] };
+  const item = {
+    id: 'p-1', workspaceId: 'team', kind: 'poem', title: 'Paper Boats', slug: 'paper-boats', description: '', work,
+    audience: 'Private', isPublished: false, isHidden: false, hasValidatedRelease: false, activeReleaseId: null,
+    stateToken: 'first', metadataRevision: 1, liveMetadataRevision: 1, contentNotes: '', tags: [],
+  };
+  let creates = 0;
+  let draft: { content: unknown; revision: string; releaseId: null } | null = null;
+  const responses: Record<string, unknown> = {
+    '/api/config': config({ kinds: ['poem'] }),
+    '/api/workspaces': [{ id: 'team', name: 'Arcade', slug: 'arcade', role: 'Owner', kind: 'Team', canPublish: true }],
+    '/api/workspaces/team/usage': { games: 0, publishedGames: 0, retainedBytes: 0, deliveredBytesThisMonth: 0, limits: {} },
+    [base]: { items: [], nextCursor: null, total: 0 },
+    [api]: item,
+    [api + '/retention']: { releases: [] },
+  };
+  await context.route('**/api/**', async route => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    if (request.method() === 'POST' && path === base) {
+      creates++;
+      expect(request.headers()['idempotency-key']).toBeTruthy();
+      draft = { content: request.postDataJSON().initialDraft, releaseId: null, revision: 'starter' };
+      return route.fulfill({ status: 201, json: item });
+    }
+    if (path === api + '/draft') {
+      if (request.method() === 'PUT') {
+        expect(request.headers()['if-ayrport-release-revision']).toBe('0');
+        draft = { content: request.postDataJSON().content, revision: 'edited', releaseId: null };
+      }
+      return route.fulfill({ json: draft, headers: { 'X-Ayrport-Release-Revision': '0' } });
+    }
+    expect(request.method()).toBe('GET');
+    return route.fulfill({ json: responses[path] ?? [] });
+  });
+  await page.goto('/w/arcade');
+  await page.getByRole('button', { name: 'Use an example' }).click();
+  await page.getByRole('button', { name: /Paper Boats/ }).click();
+  await expect(page.getByText(/We fold the grocery list/)).toBeVisible();
+  expect(creates).toBe(0);
+  await page.getByRole('button', { name: 'Use this example' }).click();
+  const text = page.getByPlaceholder('Paste or write your poem');
+  await expect(text).toHaveValue(/We fold/);
+  const saved = page.waitForResponse(r => r.url().endsWith('/draft') && r.request().method() === 'PUT');
+  await text.fill('First line\n    second line');
+  await saved;
+  await page.getByRole('button', { name: 'Preview', exact: true }).click();
+  await expect(page.getByRole('dialog')).toContainText('second line');
+  await page.getByRole('button', { name: 'Back to editing' }).click();
+  await expect(text).toBeFocused();
+  await page.reload();
+  await expect(text).toHaveValue('First line\n    second line');
+  expect(creates).toBe(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
