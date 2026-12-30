@@ -281,6 +281,59 @@ public sealed class WorkspaceAssetsPostgresTests
     }
 
     [PostgresFact]
+    public async Task Story_takes_pin_only_matching_private_audio_until_the_current_draft_detaches_them()
+    {
+        await using var api = await StartAsync(studioMedia: true);
+        var game = await api.CreateGameAsync(GameAudience.Team, published: false, story: true);
+        var draft = $"/api/workspaces/{api.WorkspaceId}/games/{game}/draft";
+        var wav = AudioPublicationTests.Tone();
+        var upload = Project(wav) with { Kind = "audio", ContentType = "audio/wav" };
+        var source = await Save(api, upload, wav);
+        var other = api.Accounts.Team("other", Owner);
+        var foreign = await Read<AssetReservation>(await Reserve(api, upload, other));
+        await Read<AssetVersion>(await api.SendAsync(HttpMethod.Put, $"/api/workspaces/{other}/assets/{foreign.Id}",
+            Owner, new ByteArrayContent(wav)));
+        var id = Guid.NewGuid();
+        var path = $"takes/{id:D}.bin";
+        var files = new Dictionary<string, string> { [path] = source.Sha256 };
+        using var file = await api.SendAsync(HttpMethod.Put, $"{draft}/files/{source.Sha256}", Owner, new ByteArrayContent(wav));
+        file.EnsureSuccessStatusCode();
+        Task<HttpResponseMessage> SaveScene(object[] takes, Guid? revision = null) =>
+            api.SendAsync(HttpMethod.Put, draft, Owner, JsonContent.Create(new
+            {
+                content = new
+                {
+                    story = new { scenes = new[] { new { text = source.Id.ToString(), narration = new { takes } } } },
+                    files
+                },
+                revision, files = new[] { source.Sha256 }
+            }));
+        async Task<AssetTitleUse[]> Uses() =>
+            (await Read<AssetVersion[]>(await api.GetAsync(PathFor(api), Owner))).Single(v => v.Id == source.Id).TitleUses;
+
+        Assert.Equal(HttpStatusCode.Conflict, (await SaveScene([new { path, versionId = foreign.Id }])).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await SaveScene([new { path, versionId = 1 }])).StatusCode);
+        var another = AudioPublicationTests.Tone(2);
+        var mismatch = await Save(api, Project(another) with { Kind = "audio", ContentType = "audio/wav" }, another);
+        Assert.Equal(HttpStatusCode.Conflict, (await SaveScene([new { path, versionId = mismatch.Id }])).StatusCode);
+
+        var take = new { path, versionId = source.Id };
+        var attached = await Read<SavedDraft>(await SaveScene([take]));
+        var use = Assert.Single(await Uses());
+        Assert.Equal((game, id, true, false), (use.GameId, use.MediaId, use.Draft, use.Live));
+        Assert.Equal(attached.Revision, use.DraftRevision);
+        Assert.Empty(use.ReleaseIds);
+        var newer = await Save(api, upload with { PreviousId = source.Id }, wav);
+        Assert.Equal(HttpStatusCode.Conflict, (await SaveScene([], Guid.NewGuid())).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Delete(api, newer)).StatusCode);
+        var detached = await Read<SavedDraft>(await SaveScene([new { path, transcript = source.Id }], attached.Revision));
+        Assert.Empty(await Uses());
+        Assert.Equal(HttpStatusCode.Conflict, (await Delete(api, source)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Delete(api, newer)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await SaveScene([take], detached.Revision)).StatusCode);
+    }
+
+    [PostgresFact]
     public async Task Disabled_creation_refuses_new_reservations()
     {
         await using var api = await StartAsync();

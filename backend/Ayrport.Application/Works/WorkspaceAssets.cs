@@ -1,5 +1,7 @@
 using System.Data;
 using System.Security.Cryptography;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Ayrport.Application.Access;
 using Ayrport.Application.Common;
 using Ayrport.Application.Publishing;
@@ -7,7 +9,8 @@ using MediatR;
 
 namespace Ayrport.Application.Works;
 
-public sealed record AssetTitleUse(Guid GameId, string Title, Guid MediaId, bool Draft, Guid[] ReleaseIds, bool Live);
+public sealed record AssetTitleUse(Guid GameId, string Title, Guid MediaId, bool Draft, Guid[] ReleaseIds, bool Live,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? DraftRevision = null);
 
 /// <summary>Ids in Dependencies and UsedBy always identify immutable versions, never a moving asset head.</summary>
 public sealed record AssetVersion(Guid Id, Guid AssetId, int Version, string Name, string Rights, string[] Tags,
@@ -27,6 +30,7 @@ public sealed record AssetResult<T>(AssetOutcome Outcome, T? Value = default)
 
 public interface IWorkspaceAssetStore
 {
+    Task<bool> NarrationAvailableAsync(string workspaceId, JsonElement content, IReadOnlyList<string> files, CancellationToken ct);
     Task<AssetVersion[]> ListAsync(string workspaceId, CancellationToken ct);
     Task<AssetObject?> FindAsync(string workspaceId, Guid id, DateTimeOffset? pendingAt, CancellationToken ct);
     Task LockAsync(string workspaceId, CancellationToken ct);

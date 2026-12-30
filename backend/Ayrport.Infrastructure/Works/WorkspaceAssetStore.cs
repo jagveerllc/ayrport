@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Ayrport.Application.Works;
 using Ayrport.Infrastructure.Database;
 using Ayrport.Domain.Media;
@@ -13,13 +14,17 @@ public sealed class WorkspaceAssetStore(AyrportDbContext db) : IWorkspaceAssetSt
 
     public Task LockAsync(string workspaceId, CancellationToken ct) => WorkspaceQuotaLock.AcquireAsync(db, workspaceId, ct);
 
+    public Task<bool> NarrationAvailableAsync(string workspaceId, JsonElement content, IReadOnlyList<string> files,
+        CancellationToken ct) => NarrationOrigins.ValidAsync(db, workspaceId, content, files, ct);
+
     public async Task<AssetVersion[]> ListAsync(string workspaceId, CancellationToken ct)
     {
         var versions = await Saved(workspaceId).Include(a => a.Blob)
             .OrderByDescending(a => a.CreatedAt).ThenByDescending(a => a.Version).ThenBy(a => a.Id).ToArrayAsync(ct);
         var uses = versions.SelectMany(v => v.Dependencies.Select(id => (Source: id, User: v.Id)))
             .ToLookup(pin => pin.Source, pin => pin.User);
-        var titles = await TitleUsesAsync(workspaceId, ct);
+        var audio = versions.Where(v => v.Kind == "audio" && v.Blob.Stored).ToDictionary(v => v.Id, v => v.Blob.Sha256);
+        var titles = await TitleUsesAsync(workspaceId, audio, ct);
         return versions.Select(v => View(v, [.. uses[v.Id]], [.. titles[v.Id]])).ToArray();
     }
 
@@ -59,7 +64,8 @@ public sealed class WorkspaceAssetStore(AyrportDbContext db) : IWorkspaceAssetSt
                };
     }
 
-    private async Task<ILookup<Guid, AssetTitleUse>> TitleUsesAsync(string workspaceId, CancellationToken ct)
+    private async Task<ILookup<Guid, AssetTitleUse>> TitleUsesAsync(string workspaceId, Dictionary<Guid, string> audio,
+        CancellationToken ct)
     {
         var origins = await RetainedOrigins(workspaceId).ToListAsync(ct);
         var games = origins.Select(o => o.GameId).Distinct().ToArray();
@@ -71,9 +77,12 @@ public sealed class WorkspaceAssetStore(AyrportDbContext db) : IWorkspaceAssetSt
                            select new { source.MediaId, release.Id }).ToListAsync(ct);
         var releases = links.ToLookup(r => r.MediaId, r => r.Id);
         var drafts = await MediaAssetOrigin.DraftsAsync(db, games, ct);
-        return origins.ToLookup(o => o.VersionId, o => new AssetTitleUse(
-            o.GameId, o.Title, o.MediaId, drafts.Contains((o.GameId, o.MediaId, o.Audio)), [.. releases[o.MediaId]],
-            o.IsPublished && (o.IsLive || o.ActiveReleaseId is { } id && releases[o.MediaId].Contains(id))));
+        var uses = await NarrationOrigins.UsesAsync(db, workspaceId, audio, ct);
+        foreach (var o in origins)
+            uses.Add((o.VersionId, new AssetTitleUse(
+                o.GameId, o.Title, o.MediaId, drafts.Contains((o.GameId, o.MediaId, o.Audio)), [.. releases[o.MediaId]],
+                o.IsPublished && (o.IsLive || o.ActiveReleaseId is { } id && releases[o.MediaId].Contains(id)))));
+        return uses.ToLookup(u => u.VersionId, u => u.Use);
     }
 
     private static AssetVersion View(WorkspaceAsset asset, Guid[] uses, AssetTitleUse[] titles) =>
@@ -188,12 +197,15 @@ public sealed class WorkspaceAssetStore(AyrportDbContext db) : IWorkspaceAssetSt
     public async Task<AssetOutcome> DeleteAsync(string workspaceId, Guid assetId, Guid revision, CancellationToken ct)
     {
         var saved = Saved(workspaceId);
-        var versions = await saved.Where(a => a.AssetId == assetId).OrderByDescending(a => a.Version)
-            .Select(a => a.Id).ToArrayAsync(ct);
-        if (versions.Length == 0) return AssetOutcome.NotFound;
-        if (versions[0] != revision) return AssetOutcome.Conflict;
+        var history = await saved.Where(a => a.AssetId == assetId).OrderByDescending(a => a.Version)
+            .Select(a => new { a.Id, a.Kind, a.Blob.Sha256 }).ToArrayAsync(ct);
+        if (history.Length == 0) return AssetOutcome.NotFound;
+        if (history[0].Id != revision) return AssetOutcome.Conflict;
+        var versions = history.Select(v => v.Id).ToArray();
+        var audio = history.Where(v => v.Kind == "audio").ToDictionary(v => v.Id, v => v.Sha256);
         if (await saved.AnyAsync(a => a.Dependencies.Intersect(versions).Any(), ct) ||
-            await RetainedOrigins(workspaceId).AnyAsync(o => versions.Contains(o.VersionId), ct))
+            await RetainedOrigins(workspaceId).AnyAsync(o => versions.Contains(o.VersionId), ct) ||
+            (await NarrationOrigins.UsesAsync(db, workspaceId, audio, ct)).Count > 0)
             return AssetOutcome.InUse;
         await db.WorkspaceAssets.Where(a => a.WorkspaceId == workspaceId && a.AssetId == assetId).ExecuteDeleteAsync(ct);
         return AssetOutcome.Ok;
