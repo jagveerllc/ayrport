@@ -292,6 +292,8 @@ public sealed class WorkspaceErasurePostgresTests
         ["WorkDrafts"] = "0",
         // The cleanup deletes the file, and then this row.
         ["WorkDraftFiles"] = "expired=True",
+        ["WorkspaceAssets"] = "0",
+        ["WorkspaceBlobs"] = "1",
         ["GameUploads"] = "Failed:game-retired, Failed:game-retired, Failed:invalid-zip, Ready:",
         ["GamePlayGrants"] = "0",
         ["GameShareInvitations"] = "",
@@ -353,6 +355,8 @@ public sealed class WorkspaceErasurePostgresTests
         ["Bookmarks"] = (db, _, game) => Count(db.Set<BookmarkRecord>().Where(b => b.GameId == game)),
         ["Exhibitions"] = (db, _, game) => Count(db.Set<ExhibitionRecord>().Where(e => e.CoverId == game)),
         ["PendingWorks"] = (db, _, game) => Count(db.PendingWorks.Where(w => w.GameId == game)),
+        ["WorkspaceAssets"] = (db, workspace, _) => Count(db.WorkspaceAssets.Where(a => a.WorkspaceId == workspace)),
+        ["WorkspaceBlobs"] = (db, workspace, _) => Count(db.WorkspaceBlobs.Where(b => b.WorkspaceId == workspace)),
         ["WorkDrafts"] = (db, _, game) => Count(db.WorkDrafts.Where(d => d.GameId == game)),
         ["WorkDraftFiles"] = async (db, _, game) => Join((await db.WorkDraftFiles.AsNoTracking().Where(f => f.GameId == game)
             .ToListAsync()).Select(f => $"expired={f.ExpiresAt != null}")),
@@ -566,6 +570,15 @@ public sealed class WorkspaceErasurePostgresTests
         db.JamEntries.Add(new JamEntryRecord { JamId = jam.Id, GameId = game, WorkspaceId = workspaceId, EnteredAt = Start });
         db.JamVotes.Add(new JamVoteRecord { JamId = jam.Id, GameId = game, Subject = Player, VotedAt = Start });
         db.WorkDrafts.Add(new WorkDraftRecord { GameId = game, Content = $$"""{"text":"{{words}}"}""", UpdatedAt = Start });
+        db.WorkspaceAssets.Add(new WorkspaceAsset
+        {
+            Id = Guid.NewGuid(), AssetId = Guid.NewGuid(), Version = 1, WorkspaceId = workspaceId,
+            Name = words, Rights = words, Tags = [words], Kind = "graphics", ContentType = "application/json",
+            CreatedAt = Start, Blob = new WorkspaceBlob
+            {
+                Id = Guid.NewGuid(), WorkspaceId = workspaceId, Sha256 = new string('b', 64), Bytes = 2, Stored = true
+            }
+        });
         db.WorkDraftFiles.Add(new WorkDraftFileRecord
         {
             Id = Guid.NewGuid(), GameId = game, Sha256 = new string('d', 64), Bytes = 1, Stored = true

@@ -67,6 +67,7 @@ public static class GameTakedown
         CancellationToken ct) =>
         await db.Games.Where(g => g.RetiredAt == null || db.GameReleases.Any(r => r.GameId == g.Id && r.IsValidated))
             .Select(g => g.WorkspaceId)
+            .Union(db.WorkspaceAssets.Select(a => a.WorkspaceId))
             .Union(db.Downloads.Select(u => u.WorkspaceId))
             .Union(db.WorkspaceRetention.Select(w => w.WorkspaceId))
             .Where(id => after == null || string.Compare(id, after) > 0)
@@ -80,6 +81,9 @@ public static class GameTakedown
         CancellationToken ct)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await WorkspaceQuotaLock.AcquireAsync(db, workspaceId, ct);
+        // The cleanup sweep removes unreferenced objects, including any unfinished reservations.
+        await db.WorkspaceAssets.Where(a => a.WorkspaceId == workspaceId).ExecuteDeleteAsync(ct);
         var games = await db.Games.Where(g => g.WorkspaceId == workspaceId).Select(g => g.Id).ToArrayAsync(ct);
         await EraseAsync(db, games, now, ct);
         await ProviderAdmission.ForgetWorkspaceAsync(db, workspaceId, ct);
