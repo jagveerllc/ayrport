@@ -18,7 +18,7 @@ import { poll } from '@/shared/utils/poll';
 import { AuthService } from '@jagveerllc/platform/auth';
 import { originalRange, poemIssue, type WritingEditor } from './writing';
 import { ArtButton } from '../studio-media/art-button';
-import type { ArtExport } from '../art-editor/art-editor';
+import type { ArtPlacement } from '../studio-media/art-studio';
 import { StudioInspector } from './studio-inspector';
 import { DraftAutosave } from './draft-autosave';
 import { DraftNoteComponent } from './draft-note';
@@ -512,10 +512,52 @@ export class StudioWorkComponent implements OnDestroy {
     });
   }
 
-  private readonly artwork = new WeakMap<File, PictureText>();
-  protected useArt({ file, alt, credit }: ArtExport) {
-    this.artwork.set(file, { altText: alt, caption: credit });
-    this.enqueue([file]);
+  protected readonly artworkRoom = computed(
+    () =>
+      this.kind() !== 'image' ||
+      this.media().filter((item) => item.status !== 'Failed').length <
+        2 * this.limits().maxGalleryImages
+  );
+  protected async useArt({ file, alt, credit, sources, replaceId }: ArtPlacement) {
+    const issue = this.refusal(file);
+    if (issue) return this.error.set(issue);
+    if (this.sending().length || !this.artworkRoom()) return;
+    const version = this.open();
+    this.sending.set([file]);
+    this.error.set('');
+    try {
+      const item = await this.uploadPicture(file, sources);
+      if (!this.alive) return;
+      this.keep(item);
+      const asset = inFlight(item) ? await this.follow<StudioMedia>('/media/' + item.id) : item;
+      if (!this.alive || !asset) return;
+      this.keep(asset);
+      if (asset.status !== 'Ready')
+        throw new Error(processingErrorMessage(asset.errorCode, this.limits()));
+      const ids = this.edition().mediaIds;
+      if (version !== this.open() || (replaceId && !ids.includes(replaceId))) {
+        this.notice.set('The version changed. Choose your artwork from unused pictures.');
+        return;
+      }
+      if (replaceId) this.patch({ mediaIds: ids.map((id) => (id === replaceId ? asset.id : id)) });
+      else this.add(asset);
+      this.describe(asset.id, { altText: alt, caption: credit });
+    } catch (error) {
+      this.fail(error, file.name);
+    } finally {
+      this.sending.update((files) => files.filter((other) => other !== file));
+      if (this.sending().length) void this.sendPictures();
+    }
+  }
+
+  private uploadPicture(file: File, sources: string[] = []) {
+    const form = new FormData();
+    form.set('file', file);
+    form.set('kind', 'illustration');
+    if (sources.length) form.set('assetVersionIds', sources.join(','));
+    return firstValueFrom(
+      this.http.post<StudioMedia>(this.base() + '/media', form, inlineErrors())
+    );
   }
 
   protected choose(field: HTMLInputElement): void {
@@ -560,17 +602,10 @@ export class StudioWorkComponent implements OnDestroy {
     while (this.alive && this.sending().length) {
       const [file] = this.sending();
       try {
-        const form = new FormData();
-        form.set('file', file);
-        form.set('kind', 'illustration');
-        const asset = await firstValueFrom(
-          this.http.post<StudioMedia>(this.base() + '/media', form, inlineErrors())
-        );
+        const asset = await this.uploadPicture(file);
         if (!this.alive) return;
         this.keep(asset);
         this.add(asset);
-        const text = this.artwork.get(file);
-        if (text && this.edition().mediaIds.includes(asset.id)) this.describe(asset.id, text);
         void this.followPicture(asset, file);
       } catch (error) {
         this.fail(error, file.name);

@@ -13,6 +13,7 @@ on the API. The [self-hosting guide](self-hosting.md#google-analytics) lists the
 
 - [How settings are supplied](#how-settings-are-supplied)
 - [What people can do here](#what-people-can-do-here)
+- [Private media](#private-media)
 - [Optional Studio suggestions](#optional-studio-suggestions)
 - [Delegating featured titles](#delegating-featured-titles)
 - [Founding catalog](#founding-catalog)
@@ -99,6 +100,58 @@ page in all three menu settings. Use `graphics` in new configurations.
 
 A workspace's limits come with its plan in
 Accounts, and Ayrport counts what they limit itself ([workspaces](workspaces.md#limits)).
+
+## Private media
+
+Set `StudioMedia:Enabled` on the API, `STUDIO_MEDIA_ENABLED=true` in Compose or
+`config.studioMedia.enabled: true` in Helm. The default is off. Apply migrations before rolling out
+the API and web bundle. Manual tools use the existing private storage, database and processing.
+Back up the release bucket or local private files and database together. Turning the option off
+blocks new library writes. Retained files are still available to authorized editors through the API
+for retrieval and deletion. Titles already built remain readable. The optional text action `layout`
+requires both this option and the [suggestion controls](#optional-studio-suggestions).
+
+### Image generation
+
+This requires a trusted, licensed image gateway. The gateway must honor request IDs exactly once,
+enforce the spending limit, apply content and rights checks before and after generation, support
+reconciliation by ID and avoid logging bodies. Review provider terms, usage rights and privacy
+disclosure before allowing a workspace. Use a dedicated HTTPS endpoint without URL credentials,
+query string or redirects. Put the bearer key under `media-api-key` in an existing Kubernetes Secret.
+Do not give the key to a processing worker, untrusted render or client.
+
+```yaml
+config:
+  studioMedia:
+    enabled: true
+    jobs:
+      enabled: true
+      endpoint: https://media.example.org/render
+      model: approved-image-model
+      disclosure: "Replace with the recipient, terms and retention for this model."
+      existingSecret: studio-media
+      workspaces: ["pilot"]
+      maxCostMicros: 50000
+      installation: { requests: 20, costMicros: 1000000, concurrent: 2 }
+      workspace: { requests: 10, costMicros: 500000, concurrent: 1 }
+      person: { requests: 5, costMicros: 250000, concurrent: 1 }
+```
+
+For Compose or a standalone API set the corresponding `StudioMedia__Jobs__*` variables only
+on the API, including `StudioMedia__Jobs__ApiKey` from a secret. Budgets are in millionths of a
+US dollar and reset each UTC day. Set matching project limits at the gateway. These are operator
+limits and never bill the creator. Disable jobs on all replicas to suspend new generation.
+
+The gateway accepts a JSON POST with `id`, `operation` (image or edit), `model`, `maxCostMicros`,
+`prompt` and, for an edit, `image` and `mask` as base64 PNG. Success requires HTTP 200 and
+JSON with the matching `id` and `model`, `safe: true`, actual `costMicros` and base64 `image`.
+Use non-interlaced 8-bit RGB or RGBA PNG, at most 4 MiB, with the same dimensions for edits.
+Return 422 for an uncharged refusal. Never return a URL. Complete within 90 seconds.
+Review results expire within 24 hours. Settled operation records expire after 30 days. The trusted
+API clears inputs at dispatch and sweeps abandoned work. A timeout or unknown outcome keeps the
+reservation. Reconcile expired unconfirmed `MediaCharges` entries by ID against the provider's
+ledger using the [reconciliation procedure](media-reconciliation.md). Unconfirmed spending records
+survive until reconciliation. Never resubmit the uncertain request.
 
 ## Optional Studio suggestions
 

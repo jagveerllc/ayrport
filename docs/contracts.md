@@ -256,6 +256,37 @@ routes are under `/api`, which game origins never reach. A retention pass runs h
 replica at a time, removes storage first and file and image rows after, is idempotent, and logs its
 counts. The titles of a [deleted workspace](workspaces.md#a-deleted-workspace) don't wait for a period.
 
+## Studio media
+
+`settings.studioMediaEnabled` controls the private workspace library and manual editor tools.
+All paths below are relative to `/api/workspaces/{id}`. Only signed-in workspace editors
+can read files. The API checks membership again before storing a version.
+
+- `GET /assets` lists immutable versions. `assetId` groups a history and `id` pins one
+  version. `dependencies` and `usedBy` name versions. `titleUses` reports staged media,
+  current drafts, release IDs and active placement. Private rights notes stay with editors.
+- `POST /assets` reserves a new version for fifteen minutes. Send `name`, `rights`, `tags`,
+  `kind`, `contentType`, `bytes`, lowercase `sha256` and `dependencies`. To update a project
+  set `previousId` to its current version. Send the exact bytes to `PUT /assets/{id}`.
+  There are at most 2,000 versions per workspace. Identical library content counts once
+  within the workspace. Video, remote URLs and executable sources are unsupported.
+- Originals are `image` or `audio`. Private JSON projects are `graphics` or `sound`.
+  Sources and recordings are limited to 32 MiB. Raster images are limited to 16 MiB,
+  vectors to 512 KiB. Destination validators apply separately.
+- `GET /assets/{id}` downloads the private bytes. Verify the digest before use.
+  `DELETE /assets/{assetId}?revision={id}` deletes the history only when it has no
+  retained references and the head still matches. A stale or pinned history returns 409.
+- A title image upload can add one multipart field `assetVersionIds` with up to 256
+  comma-separated source version IDs. The media file still goes through normal processing.
+  Other titles and players never obtain access to the private originals.
+- `GET /games/{gameId}/media-jobs` returns the current offer and the requesting person's
+  recent jobs. A request requires explicit approval of the current notice. Send `requestId`
+  (a fresh UUID), `approved: true`, `notice` and `prompt` by POST. Include both `image` and
+  `mask` for an edit. See [the gateway contract](configuration.md#image-generation).
+- Under that route, GET `/{id}` for status, GET `/{id}/result` for reviewed bytes and POST
+  `/{id}/accept` or `/{id}/cancel` to decide. Acceptance permits local insertion. No background
+  result edits a project. When `chargePending` is true, ask the operator to reconcile that ID.
+
 ## Drafts
 
 What people write in Creator studio is kept in the workspace while they type, before a version has it. A story, a poem, graphics or a

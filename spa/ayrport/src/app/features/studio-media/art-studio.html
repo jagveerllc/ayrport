@@ -35,32 +35,85 @@
   }
   @if (preview(); as src) {
     <section class="grid sm:grid-cols-2 gap-4 rounded-xl bg-surface-2 p-4">
-      <img class="max-h-[56dvh] max-w-full mx-auto object-contain" [src]="src" [alt]="alt" />
+      <div>
+        <img
+          class="max-h-[56dvh] max-w-full mx-auto"
+          [class]="
+            destination() === 'Logo' ? 'aspect-square object-cover w-full' : 'object-contain'
+          "
+          [src]="poster() && !animate() ? poster() : src"
+          [alt]="alt"
+        />
+        @if (destination() === 'Logo') {
+          <p class="text-sm">Centered square crop</p>
+        }
+        @if (poster()) {
+          <button type="button" class="btn btn-secondary" (click)="animate.set(!animate())">
+            {{ animate() ? 'Show poster' : 'Play animation' }}
+          </button>
+        }
+      </div>
       <div class="grid gap-3 content-start">
         <h3 class="font-semibold">Review for {{ destination() }}</h3>
         <label
           >Describe the picture<input class="input mt-1" [(ngModel)]="alt" maxlength="250"
         /></label>
-        <label>Credit<input class="input mt-1" [(ngModel)]="credit" maxlength="200" /></label>
-        @for (note of credits(); track $index) {
+        @if (captioned()) {
+          <label
+            >Public caption or credit<input class="input mt-1" [(ngModel)]="credit" maxlength="200"
+          /></label>
+        } @else {
+          <p>
+            This placement has no caption. Add any required credit to the title before publishing.
+          </p>
+          @if (credit) {
+            <p class="break-words">Suggested credit · {{ credit }}</p>
+          }
+        }
+        @if (credits().length || direct()) {
+          <p class="font-medium">Private rights notes</p>
+        }
+        @if (direct(); as item) {
+          <p class="break-words">{{ item.rights }}</p>
+        }
+        @for (note of direct() ? [] : credits(); track $index) {
           <p class="text-sm break-words">{{ note }}</p>
         }
         @if (destination() === 'Graphic set') {
           <p>The cover stays free, including on a paid set.</p>
+          @if (pictures().length) {
+            <label
+              >Placement<select [(ngModel)]="replaceId" class="input mt-1">
+                <option value="" [disabled]="full()">
+                  {{ full() ? 'Select a graphic to replace' : 'Add to the set' }}
+                </option>
+                @for (id of pictures(); track id) {
+                  <option [value]="id">Replace graphic {{ $index + 1 }}</option>
+                }
+              </select></label
+            >
+          }
         }
         @if (destination() === 'Logo' || destination() === 'Gallery') {
           <p>Review the listing form next. Uploading there can change a live listing.</p>
         }
         @if (dirty()) {
           <p>
-            Only the rendered image will be used. Save a project in Library before leaving to keep
-            editable layers.
+            Choose Resume artwork to return to these layers. Save in Library before leaving the
+            title.
           </p>
         }
         <button
           type="button"
           class="btn btn-primary"
-          [disabled]="!alt.trim() || alt.length > 250 || credit.length > 200 || busy()"
+          [disabled]="
+            !alt.trim() ||
+            alt.length > 250 ||
+            (captioned() && credit.length > 200) ||
+            busy() ||
+            disabled() ||
+            (full() && !replaceId)
+          "
           (click)="place()"
         >
           Use this image

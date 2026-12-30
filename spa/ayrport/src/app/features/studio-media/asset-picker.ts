@@ -60,6 +60,17 @@ export class AssetPicker implements OnInit {
       .filter((a) => references.has(a.id))
       .map((a) => a.name + ' v' + a.version);
   });
+  protected readonly placements = computed(() => this.versions().flatMap((a) => a.titleUses ?? []));
+  protected download(item: Asset) {
+    void this.run(async () => {
+      const { file } = await this.library.read(this.base(), item);
+      const link = document.createElement('a');
+      link.download = file.name;
+      link.href = URL.createObjectURL(new Blob([file], { type: 'application/octet-stream' }));
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+    });
+  }
   ngOnInit() {
     void this.refresh();
   }

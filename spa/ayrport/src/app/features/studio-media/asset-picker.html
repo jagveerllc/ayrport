@@ -86,6 +86,9 @@
                 <p class="break-words whitespace-pre-line mb-2">
                   v{{ version.version }} · {{ version.rights }}
                 </p>
+                <button type="button" class="btn btn-secondary" (click)="download(version)">
+                  Download
+                </button>
                 <button class="btn btn-secondary" type="button" (click)="use(version)">
                   {{ version.kind === format() ? 'Open project' : 'Use file' }} · v{{
                     version.version
@@ -93,11 +96,25 @@
                 </button>
               </div>
             }
+            @for (place of placements(); track $index) {
+              <p class="py-2 break-words">
+                {{ place.title }} ·
+                {{
+                  place.live
+                    ? 'Live'
+                    : place.draft
+                      ? 'Draft'
+                      : place.releaseIds.length
+                        ? 'Saved version'
+                        : 'Staged'
+                }}. Remove the placed file from this title to detach it.
+              </p>
+            }
             @if (uses().length) {
               <p class="py-2 break-words">
                 Used by {{ uses().join(', ') }}. Remove these references before deleting.
               </p>
-            } @else if (pending()?.id === item.id) {
+            } @else if (placements().length === 0 && pending()?.id === item.id) {
               <p class="my-2">Delete all versions from this workspace? This cannot be undone.</p>
               <button class="btn btn-secondary" type="button" (click)="remove(item)">
                 Delete all versions
@@ -105,7 +122,7 @@
               <button class="btn btn-secondary" type="button" (click)="pending.set(null)">
                 Cancel
               </button>
-            } @else {
+            } @else if (!placements().length) {
               <button
                 type="button"
                 class="text-danger-fg underline mt-2"

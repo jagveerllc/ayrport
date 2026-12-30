@@ -19,6 +19,14 @@ export interface Asset {
   createdAt: string;
   dependencies: string[];
   usedBy: string[];
+  titleUses?: {
+    gameId: string;
+    title: string;
+    mediaId: string;
+    draft: boolean;
+    releaseIds: string[];
+    live: boolean;
+  }[];
 }
 export interface SelectedAsset {
   asset: Asset;

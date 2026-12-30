@@ -90,8 +90,9 @@ export class ImageRequests implements OnInit, OnDestroy {
         prompt: this.prompt,
       };
       if (this.masked) {
-        request.image = await base64(await this.editor().currentPng());
-        request.mask = await base64(await this.editor().currentMask());
+        const [image, mask] = await this.editor().editInputs();
+        request.image = await base64(image);
+        request.mask = await base64(mask);
       }
       this.request.set(request);
     });
@@ -129,9 +130,19 @@ export class ImageRequests implements OnInit, OnDestroy {
   }
   protected accept(job: MediaJob, file: File) {
     void this.run(async () => {
-      if (job.state !== 'accepted') await this.client.decide(this.base(), job, 'accept');
-      if (!this.active) return;
-      await this.editor().addImage(file, 'Generated with ' + job.model);
+      const accepted =
+        job.state === 'accepted' ? job : await this.client.decide(this.base(), job, 'accept');
+      const preview = this.result();
+      if (!this.active || !preview) return;
+      this.result.set({ ...preview, job: accepted });
+      await this.editor().addImage(
+        file,
+        (job.operation === 'edit' ? 'Edited' : 'Generated') +
+          ' with ' +
+          job.model.slice(0, 170) +
+          ' · ' +
+          job.createdAt.slice(0, 10)
+      );
       this.dismiss();
       await this.refresh();
     });

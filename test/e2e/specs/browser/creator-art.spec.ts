@@ -44,6 +44,8 @@ test('editable artwork stays private until the exact rendering is reviewed and p
     }
     if(path===api+'/media' && req.method()==='POST'){
       expect(req.postDataBuffer()?.includes(Buffer.from([137,80,78,71,13,10,26,10]))).toBe(true);
+      expect(req.postDataBuffer()?.toString('latin1')).toContain('assetVersionIds');
+      expect(req.postDataBuffer()?.toString('latin1')).not.toContain('Original work by Arcade');
       staged++;
       return route.fulfill({json:{id:'render',status:'Pending',altText:''}});
     }
@@ -77,4 +79,6 @@ test('editable artwork stays private until the exact rendering is reviewed and p
   await expect.poll(()=>staged).toBe(1);
   await expect(dialog).toBeHidden();
   await expect(page.getByPlaceholder(/Describe it, and how it moves/)).toHaveValue('Pink sun above a dark ridge');
+  await page.getByRole('button',{name:'Resume artwork'}).click();
+  await expect(caption).toHaveValue('Pink sun above a dark ridge');
 });

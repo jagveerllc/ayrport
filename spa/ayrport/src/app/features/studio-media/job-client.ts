@@ -4,6 +4,7 @@ import { inlineErrors } from '@jagveerllc/platform/http';
 import { firstValueFrom } from 'rxjs';
 
 export interface MediaJob {
+  chargePending?: boolean;
   id: string;
   operation: string;
   state: string;

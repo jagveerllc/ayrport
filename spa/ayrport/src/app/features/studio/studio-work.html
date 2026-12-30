@@ -210,7 +210,9 @@
           [base]="base()"
           [kind]="kind()"
           [destination]="kind() === 'track' ? 'Track cover' : 'Graphic set'"
-          [disabled]="uploads() <= sending().length"
+          [pictures]="edition().mediaIds"
+          [full]="room() === 0"
+          [disabled]="!artworkRoom() || !!sending().length"
           (placed)="useArt($event)"
         />
         <label class="block text-sm font-medium">

@@ -1,5 +1,5 @@
 import { ArtButton } from '../studio-media/art-button';
-import type { ArtExport } from '../art-editor/art-editor';
+import type { ArtPlacement } from '../studio-media/art-studio';
 import { HttpClient } from '@angular/common/http';
 import {
   Component,
@@ -186,7 +186,9 @@ export class StudioMediaUploadComponent implements OnInit, OnDestroy {
     );
   }
 
-  protected useArt({ file, alt, credit }: ArtExport) {
+  private origins: string[] = [];
+  protected useArt({ file, alt, credit, sources }: ArtPlacement) {
+    this.origins = sources;
     this.take(file);
     if (this.selectedFile()) {
       if (this.fileInput) this.fileInput.value = '';
@@ -196,6 +198,7 @@ export class StudioMediaUploadComponent implements OnInit, OnDestroy {
   }
 
   protected chooseFile(event: Event): void {
+    this.origins = [];
     this.fileInput = event.target as HTMLInputElement;
     this.take(this.fileInput.files?.[0] ?? null);
   }
@@ -241,6 +244,7 @@ export class StudioMediaUploadComponent implements OnInit, OnDestroy {
     const form = new FormData();
     form.append('file', file, file.name);
     form.append('kind', this.kind);
+    if (this.origins.length) form.append('assetVersionIds', this.origins.join(','));
     form.append('altText', this.altText.trim());
     if (this.kind !== 'logo' && this.caption.trim()) form.append('caption', this.caption.trim());
     try {

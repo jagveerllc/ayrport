@@ -73,8 +73,11 @@
     @for (job of list.jobs; track job.id) {
       <div class="border-t border-line py-2">
         <p>{{ job.operation }} · {{ job.model }} · {{ job.state }}</p>
-        @if (job.state === 'uncertain') {
-          <p>Check the charge with the operator before trying again.</p>
+        @if (job.chargePending) {
+          <p>
+            Ask the operator to check receipt <code class="break-all">{{ job.id }}</code> before
+            trying again.
+          </p>
         }
         @if (job.state === 'ready' || job.state === 'accepted') {
           <button

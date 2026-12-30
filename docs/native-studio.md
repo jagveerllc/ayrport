@@ -52,6 +52,40 @@ before applying it. You can edit either game without a provider.
   A standalone build packages that level with its runtime and license in its own folder.
   Check the demo again after an edit. You can also sell a full game with no gamelet.
 
+## Design artwork
+
+With [private media](configuration.md#private-media) enabled, choose **Create artwork or use library**
+when adding graphics, a track cover, a scene picture or a listing image. Start with a blank canvas,
+the Afterglow landscape or the animated Transit design. Select a layer by name to edit its position,
+size, rotation, mask and color. Drag on the canvas or use the numerical controls. Scrub through a
+loop before exporting. Review PNG uses the current frame. Use the supported vector shapes for motion.
+An unsupported effect needs a still export or a change to the design.
+
+**Keep the layers.** Download a project for an offline copy or use Library to save it for workspace
+editors. Files can contain embedded originals, including pixels outside the crop. Record permissions
+and required attribution. Only include images you can share with this workspace. Earlier versions
+remain available. Open an older version and save a copy to branch from it. Opening the latest
+version lets you add another revision. Replacing one placement leaves other titles unchanged.
+The library lists saved projects and placed title images that block deletion. To update one picture
+in a set, select that picture at the review step. The old version stays unchanged. Remove unused
+pictures from the title when no saved version still needs them. The rendered copies already placed
+in titles have their own retention and access rules.
+
+**Check the result.** Review the rendered artwork, describe it for people who cannot see it and
+check the required credit. Keep necessary credits with the title when a destination has no caption.
+Use a still for a track cover or logo. Graphic sets contain up to eight files. Reorder the set,
+check the cover and download permission, and wait for processing before saving a version. The
+cover of a paid set stays public. For a story, review the picture in the scene and any excerpt
+that uses it. A logo or gallery upload can affect a published page as soon as processing finishes.
+Review the listing form before uploading. The editor's export alone never publishes a file.
+
+**Optional suggestions.** Selected boxes can be sent for a layout or palette proposal.
+The provider sees the brief, positions, sizes and colors. Review the proposed values before applying.
+Image generation is a separate opt-in. A masked edit transfers the entire flattened frame and mask.
+Check both previews, the provider terms and your rights before sending. Return to the same title
+to review, use or reject the result. Accepted pictures become new layers. Save the project to keep
+them. Generation can consume operator funds even if you later cancel or discard the result.
+
 ## Request a writing suggestion
 
 Where the operator has enabled the [writing pilot](configuration.md#optional-studio-suggestions),
