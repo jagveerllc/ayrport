@@ -278,17 +278,19 @@ describe('A poem, graphic or track in the Studio', () => {
     expect(button('Publish poem').disabled).toBe(false);
   });
 
-  it('checks the newest saved version separately from Save and publish on a live poem', async () => {
-    const { button, el, field, opened, write } = await render(
-      { ...paidPoem, activeReleaseId: 'r1' },
-      versions
+  it('checks the newest saved version separately from Save and publish on a live graphic', async () => {
+    const items = ['a', 'b'].map((id) => ({ id, altText: `Graphic ${id}`, status: 'Ready' }));
+    const { button, el, opened, tick } = await render(
+      { ...paidPoem, kind: 'image', activeReleaseId: 'r1' },
+      versions,
+      items
     );
-    await opened('r2', { text: 'High tide at dawn', excerpt: 'High tide' });
-    await write(field('Excerpt'), 'High tide at dawn');
+    await opened('r2', { mediaIds: ['a', 'b'] }, items);
+    button('Take it out of this version').click();
+    await tick();
     const review = el.querySelector('app-publication-review')!.textContent;
     expect(review).toContain('Second version');
-    expect(review).toContain('High tide');
-    expect(review).not.toContain('High tide at dawn');
+    expect(review).not.toContain('add at least one more for buyers');
     expect(button('Publish this version').disabled).toBe(false);
     expect(button('Save and publish').disabled).toBe(true);
     expect(button('Save version').disabled).toBe(false);
