@@ -64,6 +64,7 @@ import {
   type StoryProject,
 } from './story-package';
 import { ArtButton } from '../studio-media/art-button';
+import type { ArtPlacement } from '../studio-media/art-studio';
 import { StorySceneForm, type PickedFile, type ScenePlace } from './story-scene';
 
 const hashes = async (files: ReadonlyMap<string, Blob>): Promise<Map<string, string>> =>
@@ -256,7 +257,7 @@ interface StoryBuild {
                 [base]="base"
                 kind="story"
                 destination="Story scene"
-                (placed)="addFile(open, { part: 'image', file: $event.file }, $event.alt)"
+                (placed)="addFile(open, { part: 'image', file: $event.file }, $event)"
               />
               <app-story-scene
                 [scene]="open"
@@ -857,7 +858,7 @@ export class StoryEditorPage implements OnInit, OnDestroy {
   protected async addFile(
     scene: EditedScene,
     { part, file }: PickedFile,
-    description?: string
+    art?: Pick<ArtPlacement, 'alt' | 'sources'>
   ): Promise<void> {
     const key = [scene.id, part].join('/');
     const pick = Symbol();
@@ -890,13 +891,13 @@ export class StoryEditorPage implements OnInit, OnDestroy {
       this.files.update((files) => new Map(files).set(path, content));
       this.changeScene(scene.id, {
         [part]: path,
-        ...(description ? { description } : {}),
+        ...(art?.alt ? { description: art.alt } : {}),
         ...(isSound
           ? {
               narration: undefined,
               reviewParagraphs: !!scene.paragraphCueSeconds || !!scene.variants,
             }
-          : {}),
+          : { artSources: art?.sources.length ? art.sources : undefined }),
         ...(seconds ? { durationSeconds: seconds } : {}),
       });
     });

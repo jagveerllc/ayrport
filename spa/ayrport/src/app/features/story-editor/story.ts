@@ -59,6 +59,8 @@ export const END = '-';
 export interface EditedScene extends Omit<Scene, 'text' | 'captions' | 'next' | 'choices'> {
   /** Draft-only. Recordings, personal consent details and provider evidence never ship. */
   narration?: Narration;
+  /** Private library versions behind the rendered scene picture. */
+  artSources?: string[];
   /** Draft-only. Paragraph time and alternative text need the author's review. */
   reviewParagraphs?: boolean;
   /** Paragraphs, with an empty line between them. */
@@ -287,7 +289,16 @@ export function write(edited: EditedStory): Story {
   const { scenes: list, excerpts, migrations, ...kept } = edited;
   const scenes = list.map(
     (
-      { next, choices, captions, paragraphIds, reviewParagraphs: _, narration: _private, ...scene },
+      {
+        next,
+        choices,
+        captions,
+        paragraphIds,
+        reviewParagraphs: _,
+        narration: _private,
+        artSources: _sources,
+        ...scene
+      },
       i
     ): Scene => {
       const text = split(scene.text, /\n\s*\n/);
@@ -572,6 +583,7 @@ export function isStory(value: unknown): value is Story {
       (scene) =>
         texts(scene, 'id', 'title', 'description') &&
         !('narration' in scene) &&
+        !('artSources' in scene) &&
         Array.isArray(scene.text) &&
         (scene.choices === undefined ||
           (Array.isArray(scene.choices) &&
@@ -602,6 +614,11 @@ export function isEdited(value: unknown): value is EditedStory {
       (scene) =>
         texts(scene, 'id', 'title', 'description', 'text', 'captions', 'next') &&
         Array.isArray(scene.choices) &&
+        (scene.artSources === undefined ||
+          (typeof scene.image === 'string' &&
+            Array.isArray(scene.artSources) &&
+            scene.artSources.length <= 256 &&
+            scene.artSources.every((id) => typeof id === 'string'))) &&
         (scene.narration === undefined ||
           (Array.isArray(scene.narration?.takes) &&
             scene.narration.takes.length <= 100 &&

@@ -71,7 +71,12 @@ editors. Files can contain embedded originals, including pixels outside the crop
 and required attribution. Only include images you can share with this workspace. Earlier versions
 remain available. Open an older version and save a copy to branch from it. Opening the latest
 version lets you add another revision. Replacing one placement leaves other titles unchanged.
-The library lists saved projects and placed title images that block deletion. To update one picture
+The library lists saved projects and placed title images that block deletion. Each scene
+picture placed from the library also keeps its source versions in the private story draft.
+To release those references, replace or remove the picture and save the draft. Published
+stories and samples contain the rendered picture without its private library IDs.
+
+To update one picture
 in a set, select that picture at the review step. The old version stays unchanged. Remove unused
 pictures from the title when no saved version still needs them. The rendered copies already placed
 in titles have their own retention and access rules.
@@ -120,7 +125,8 @@ Use time fields to trim, split, pan and fade clips. Listen to a part on its own 
 
 Save your editable project to Library or download a copy. The project includes the pinned
 instrument bank version, notes, mix, source recordings, credits and private provenance.
-Keep it private. Library projects reference imported library recordings by version. The project
+Keep it private. Library projects reference imported library recordings by version. Two identical
+recordings can have different licenses, so the project keeps each version separately. The project
 and each source must fit separately in 32 MiB. Other takes are embedded, so add large originals
 through Library first. A portable download includes the audio and can be up to 130 MiB.
 

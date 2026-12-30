@@ -395,6 +395,41 @@ describe('StoryEditorPage', () => {
     expect(again.find('[data-testid=story-check]').textContent).toContain('Nothing is missing');
   });
 
+  it('keeps the exact artwork sources in the draft until the picture changes', async () => {
+    const { settle, click, fixture, saved, find } = await render();
+    await settle('[data-testid=story-start]');
+    click('Start with an empty scene');
+    await settle('#scene-title');
+    const sources = [crypto.randomUUID(), crypto.randomUUID()];
+    const picture = new File(['<svg/>'], 'garden.svg', { type: 'image/svg+xml' });
+    const place = (alt: string) =>
+      fixture.debugElement.query(By.css('app-art-button')).triggerEventHandler('placed', {
+        file: picture,
+        alt,
+        sources,
+      });
+    const draft = () => (stored!.content as { story: EditedStory }).story;
+    place('Orchids');
+    await settle('[data-testid=scene-picture]');
+    await saved();
+    expect(draft().scenes[0]).toMatchObject({ artSources: sources, description: 'Orchids' });
+    expect(write(draft()).scenes[0]).not.toHaveProperty('artSources');
+    const upload = find<HTMLInputElement>('#scene-image');
+    vi.mocked(URL.createObjectURL).mockReturnValue('blob:replacement');
+    Object.defineProperty(upload, 'files', { value: [picture] });
+    upload.dispatchEvent(new Event('change'));
+    await settle('[data-testid=scene-picture][src="blob:replacement"]');
+    await saved();
+    expect(draft().scenes[0].artSources).toBeUndefined();
+    place('Orchids again');
+    await settle('[data-testid=scene-picture][alt="Orchids again"]');
+    await saved();
+    expect(draft().scenes[0].artSources).toEqual(sources);
+    click('Remove the picture');
+    await saved();
+    expect(draft().scenes[0].artSources).toBeUndefined();
+  });
+
   it('asks before a scene is deleted', async () => {
     const { settle, http, click, scenes, saved } = await render([{ id: 'r-1' }]);
     await answer(http, `${base}/releases/r-1/package`, build({}));

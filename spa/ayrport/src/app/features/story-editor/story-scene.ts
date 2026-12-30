@@ -85,7 +85,7 @@ const chosenFile = (event: Event): File | null => {
           <button
             type="button"
             class="btn btn-ghost min-h-11"
-            (click)="patch({ image: undefined, motion: undefined })"
+            (click)="patch({ image: undefined, artSources: undefined, motion: undefined })"
           >
             Remove the picture
           </button>
