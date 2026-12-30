@@ -217,11 +217,9 @@ describe('Layered art', () => {
     const s = new ArtSession();
     s.reset();
     s.pen(true);
-    s.path.set([
-      { x: 12, y: 45 },
-      { x: 12, y: 90 },
-      { x: 30, y: 45 },
-    ]);
+    s.addPoint({ x: 12, y: 45 });
+    s.addPoint({ x: 12, y: 90 });
+    s.addPoint({ x: 30, y: 45 });
     s.finish(true);
     expect(s.active()).toMatchObject({ x: 12, y: 45, width: 18, height: 45 });
     s.command('copy');

@@ -23,7 +23,13 @@
   </header>
   @if (discard()) {
     <div role="alert" class="p-4 rounded-xl bg-surface-2 mb-4">
-      <p>Your latest layers are unsaved. Save an editable project in Library to return to them.</p>
+      @if (editor().hasPath()) {
+        <p>Closing will discard your unfinished pen path. Finish it before saving in Library.</p>
+      } @else {
+        <p>
+          Your latest layers are unsaved. Save an editable project in Library to return to them.
+        </p>
+      }
       <button class="btn btn-secondary" type="button" (click)="discard.set(false)">
         Keep editing
       </button>
@@ -131,12 +137,13 @@
         (replaced)="replaced()"
         (review)="review($event)"
         (changed)="changed()"
+        (pathChanged)="invalidate()"
       />
     </div>
     @if (panel()) {
       <aside class="lg:w-80 lg:max-h-[75dvh] overflow-auto min-w-0 px-1">
         @if (replace(); as candidate) {
-          <p class="my-2">Replace your unsaved layers with {{ candidate.asset.name }}?</p>
+          <p class="my-2">Replace your unsaved artwork with {{ candidate.asset.name }}?</p>
           <button type="button" class="btn btn-secondary" (click)="replace.set(null)">
             Cancel
           </button>

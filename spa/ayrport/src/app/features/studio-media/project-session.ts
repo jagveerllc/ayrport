@@ -91,7 +91,7 @@ export abstract class ProjectSession implements OnDestroy {
     ...new Set([...this.dependencies(), this.parent()].map((a) => a?.rights).filter(Boolean)),
   ]);
   constructor() {
-    trackUnsavedChanges(() => this.dirty() || this.busy());
+    trackUnsavedChanges(() => this.hasUnsavedWork() || this.busy());
     afterRenderEffect(() => {
       const modal = this.modal().nativeElement;
       if (this.visible()) modal.showModal();
@@ -101,17 +101,23 @@ export abstract class ProjectSession implements OnDestroy {
   ngOnDestroy() {
     this.clearPreview();
   }
+  protected hasUnsavedWork() {
+    return this.dirty();
+  }
   protected close() {
     if (this.busy()) return;
-    if (this.dirty() && !this.discard()) {
+    if (this.hasUnsavedWork() && !this.discard()) {
       this.discard.set(true);
       return;
     }
     this.closed.emit();
   }
   protected changed() {
-    this.revision.update((n) => n + 1);
     this.dirty.set(true);
+    this.invalidate();
+  }
+  protected invalidate() {
+    this.revision.update((n) => n + 1);
     this.discard.set(false);
     this.replace.set(null);
     this.clearPreview();
@@ -129,7 +135,7 @@ export abstract class ProjectSession implements OnDestroy {
     this.dirty.set(false);
   }
   protected async use({ asset, file }: SelectedAsset, confirmed = false) {
-    if (asset.kind === this.projectKind && this.dirty() && !confirmed) {
+    if (asset.kind === this.projectKind && this.hasUnsavedWork() && !confirmed) {
       this.replace.set({ asset, file });
       return;
     }

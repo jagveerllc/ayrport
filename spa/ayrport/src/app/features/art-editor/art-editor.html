@@ -67,11 +67,7 @@
       @if (s.drawing()) {
         <div class="row">
           <span class="hint">Tap to add points · {{ s.path().length }}/512</span>
-          <button
-            type="button"
-            [disabled]="!s.path().length"
-            (click)="s.path.set(s.path().slice(0, -1))"
-          >
+          <button type="button" [disabled]="!s.path().length" (click)="s.removePoint()">
             Back
           </button>
           <button type="button" [disabled]="s.path().length < 2" (click)="s.finish(false)">
@@ -80,7 +76,7 @@
           <button type="button" [disabled]="s.path().length < 3" (click)="s.finish(true)">
             Close & fill
           </button>
-          <button type="button" (click)="s.pen(false)">Cancel</button>
+          <button type="button" (click)="s.pen(false)">Cancel path</button>
         </div>
       }
       <app-art-stage />

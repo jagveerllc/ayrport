@@ -33,6 +33,8 @@ export class ArtEditor {
   readonly dirty = input.required<boolean>();
   readonly pendingProject = signal<Project | null>(null);
   readonly changed = output<void>();
+  readonly pathChanged = output<void>();
+  readonly hasPath = computed(() => this.s.path().length > 0);
   readonly replaced = output<void>();
   readonly review = output<ArtExport>();
   readonly sourceName = computed(() => this.s.doc().name);
@@ -59,9 +61,10 @@ export class ArtEditor {
   });
 
   constructor() {
-    this.s.onChange = () => {
+    this.s.onChange = (kind) => {
       this.pendingProject.set(null);
-      this.changed.emit();
+      if (kind === 'path') this.pathChanged.emit();
+      else this.changed.emit();
     };
   }
 
@@ -122,7 +125,7 @@ export class ArtEditor {
   private requestReplacement(project: Project) {
     if (this.busy()) return;
     this.pendingProject.set(project);
-    if (this.dirty()) return;
+    if (this.dirty() || this.hasPath()) return;
     return this.confirmReplacement();
   }
 
@@ -207,7 +210,7 @@ export class ArtEditor {
       else return;
     } else if (this.s.drawing()) {
       if (key === 'escape') this.s.pen(false);
-      else if (key === 'backspace') this.s.path.update((p) => p.slice(0, -1));
+      else if (key === 'backspace') this.s.removePoint();
       else if (key === 'enter' && event.target instanceof HTMLCanvasElement) this.s.finish(false);
       else return;
     } else if (key === 'escape') this.s.select();

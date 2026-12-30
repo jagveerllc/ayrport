@@ -51,9 +51,10 @@ export class ArtSession {
   readonly error = signal('');
   readonly playing = signal(false);
   readonly drawing = signal(false);
-  readonly path = signal<Point[]>([]);
+  private readonly points = signal<Point[]>([]);
+  readonly path = this.points.asReadonly();
   private revision = 0;
-  onChange = () => {};
+  onChange: (kind: 'project' | 'path') => void = () => {};
 
   guard(run: () => void) {
     this.error.set('');
@@ -72,10 +73,10 @@ export class ArtSession {
     this.revision++;
     this.playing.set(false);
     this.drawing.set(false);
-    this.path.set([]);
+    this.points.set([]);
     this.error.set('');
     this.state.set(state);
-    this.onChange();
+    this.onChange('project');
   }
 
   /** A project has its own save destination. History must never cross that boundary. */
@@ -235,8 +236,23 @@ export class ArtSession {
   pen(enabled: boolean) {
     this.drawing.set(enabled);
     this.playing.set(false);
-    this.path.set([]);
+    if (this.path().length) this.setPath([]);
     this.select();
+  }
+
+  addPoint(point: Point) {
+    if (this.path().length >= 512) this.error.set('Finish this path before adding more points.');
+    else this.setPath([...this.path(), point]);
+  }
+
+  removePoint() {
+    if (this.path().length) this.setPath(this.path().slice(0, -1));
+  }
+
+  private setPath(points: Point[]) {
+    this.points.set(points);
+    this.revision++;
+    this.onChange('path');
   }
 
   finish(closed: boolean) {

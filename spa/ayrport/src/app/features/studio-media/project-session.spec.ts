@@ -97,6 +97,29 @@ describe('Private project references', () => {
     expect(studio['project']().previous).toBe(project);
   });
 
+  it('protects unfinished paths on Library switch and close until explicitly cancelled', async () => {
+    const { studio, project } = await setup(ArtStudio);
+    const saved = { asset: project, file: studio['project']().build() };
+    await studio['use'](saved, true);
+    const closed = vi.fn();
+    studio.closed.subscribe(closed);
+    const s = studio['editor']().s;
+    s.pen(true);
+    s.addPoint({ x: 8, y: 12 });
+    await studio['use'](saved);
+    expect(studio['replace']()?.asset).toBe(project);
+    studio['close']();
+    expect(closed).not.toHaveBeenCalled();
+    expect(studio['discard']()).toBe(true);
+    s.addPoint({ x: 16, y: 24 });
+    expect(studio['replace']()).toBeNull();
+    expect(studio['discard']()).toBe(false);
+    expect(s.path()).toHaveLength(2);
+    s.pen(false);
+    studio['close']();
+    expect(closed).toHaveBeenCalledOnce();
+  });
+
   it('preserves exact recording versions through reopening, clip deletion, undo and saving', async () => {
     const { studio, first, second, file, project } = await setup(SoundStudio);
     const editor = studio['editor']();

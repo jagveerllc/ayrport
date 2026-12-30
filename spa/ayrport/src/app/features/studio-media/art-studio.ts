@@ -67,6 +67,9 @@ export class ArtStudio extends ProjectSession {
     this.result = undefined;
   }
   protected readonly projectKind = 'graphics';
+  protected override hasUnsavedWork() {
+    return this.dirty() || this.editor().hasPath();
+  }
   protected sourceIds() {
     return this.editor().originalIds();
   }

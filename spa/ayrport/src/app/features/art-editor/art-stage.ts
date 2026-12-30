@@ -160,8 +160,7 @@ export class ArtStage {
     if (!this.ctx || !e.isPrimary || e.button !== 0) return;
     const p = this.position(e);
     if (this.s.drawing()) {
-      if (this.s.path().length < 512) this.s.path.update((points) => [...points, p]);
-      else this.s.error.set('Finish this path before adding more points.');
+      this.s.addPoint(p);
       return;
     }
     this.s.playing.set(false);
