@@ -497,7 +497,7 @@ public sealed class PublicationHandlersTests
     public void Activating_needs_a_release()
     {
         var validator = new ActivateReleaseCommandValidator();
-        var problem = "Select a release.";
+        var problem = "Choose a version.";
         Assert.Null(Validators.MessageOf(validator, new ActivateReleaseCommand("editor", Workspace, Guid.NewGuid(),
             Guid.NewGuid())));
         Assert.Equal(problem, Validators.MessageOf(validator, new ActivateReleaseCommand("editor", Workspace,
