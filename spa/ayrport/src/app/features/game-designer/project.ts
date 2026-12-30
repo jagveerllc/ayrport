@@ -27,10 +27,11 @@ export function starter(kit: GameProject['kit']): GameProject {
   return kit === 'ember-v1' ? ember.starter() : lantern.starter();
 }
 
-export function nextId(items: { id: string }[], prefix: string) {
-  let n = 1;
-  while (items.some((item) => item.id === prefix + '-' + n)) n++;
-  return prefix + '-' + n;
+// Saves and rules can still name a deleted item after the draft has been reopened.
+// Allocate once on creation and persist the result. The longest kit key must fit 32 characters.
+export function newId(prefix: 'course' | 'room' | 'rule' | 'bend' | ember.Kind | lantern.Kind) {
+  const bytes = crypto.getRandomValues(new Uint8Array(10));
+  return prefix + '-' + Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
 export type Arrangement = 'duplicate' | 'delete' | 1 | -1;
@@ -47,7 +48,7 @@ export function arrange<T extends { id: string; name: string }>(
   let id = current.id;
   if (action === 'duplicate') {
     if (levels.length >= 8) return;
-    id = nextId(levels, 'points' in current ? 'course' : 'room');
+    id = newId('points' in current ? 'course' : 'room');
     levels.splice(at + 1, 0, {
       ...structuredClone(current),
       id,

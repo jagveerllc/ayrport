@@ -13,7 +13,7 @@ import {
   type Point,
   type Rule,
 } from './lantern';
-import { arrange, nextId, type Arrangement, type TestStart } from './project';
+import { arrange, newId, type Arrangement, type TestStart } from './project';
 
 type Tool = Kind | 'inspect' | 'solid' | 'erase';
 const same = (a: Point, b: Point) => a.x === b.x && a.y === b.y;
@@ -210,7 +210,7 @@ export class LanternEditor {
       this.level({ entities: room.entities.map((e) => (e.kind === tool ? { ...e, ...pos } : e)) });
     } else {
       if (room.entities.length >= 40) return this.message.set('A room can hold 40 objects.');
-      const id = nextId(room.entities, tool);
+      const id = newId(tool);
       const entity: Entity = { id, kind: tool, x, y };
       if (tool === 'platform') {
         entity.to = { x: x < COLS - 1 ? x + 1 : x - 1, y };
@@ -230,7 +230,7 @@ export class LanternEditor {
     const door = this.object()?.kind === 'door' ? this.object() : this.doors()[0];
     if (!door || rules.length >= 16) return;
     const rule: Rule = {
-      id: nextId(rules, 'rule'),
+      id: newId('rule'),
       trigger: plate ? 'plate' : 'collect',
       count: 1,
       door: door.id,
