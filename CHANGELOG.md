@@ -18,6 +18,8 @@
 - For the API: a title's `story` is now `work`, for every kind but games, with `license` and `process`. `POST …/editions` takes only what is in the
   version, without `stateToken`: `author`, `language`, `tags`, `accessibility`, `license`, `credits`, `process` and `contentNotes` go to
   `PUT …/games/{id}`, and `GET /api/works/{id}` answers them beside `edition`. `PUT …/active-release` needs no `stateToken`.
+- In [Administration](docs/configuration.md#delegating-featured-titles), featuring a title and planning a jam no longer ask for a reason. Deleting
+  still does. The manifest has changed: pin the new one.
 
 ## 0.54.0 (2026-12-30)
 
