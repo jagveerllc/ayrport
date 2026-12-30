@@ -100,6 +100,8 @@ internal static partial class StoryOrigins
         return placements.All(p => p.Matches(sources));
     }
 
+    private sealed record Draft(Guid GameId, Guid Revision, string Title, string Content, Guid[] Ids, string[] Hashes);
+
     public static async Task<List<(Guid VersionId, AssetTitleUse Use)>> UsesAsync(AyrportDbContext db, string workspace,
         IEnumerable<Source> sources, CancellationToken ct)
     {
@@ -108,23 +110,30 @@ internal static partial class StoryOrigins
         if (versions.Count == 0) return uses;
         var artwork = versions.Values.Any(s => s.Kind != "audio");
         var hashes = versions.Values.Where(s => s.Kind == "audio").Select(s => s.Sha256).Distinct().ToArray();
-        var held = db.WorkDraftFiles.Where(f => f.Stored && f.ExpiresAt == null);
-        var drafts = from draft in db.WorkDrafts
-                     join game in db.Games on draft.GameId equals game.Id
-                     where game.WorkspaceId == workspace && game.Kind == PublicationKinds.Story && game.RetiredAt == null &&
-                         draft.Bytes <= WorkDrafts.MaxBytes && held.Any(f => f.GameId == game.Id && (artwork || hashes.Contains(f.Sha256)))
-                     select new
-                     {
-                         draft.GameId, draft.Revision, game.Title, draft.Content,
-                         Files = held.Where(f => f.GameId == game.Id).OrderBy(f => f.Id).Select(f => new { f.Id, f.Sha256 }).ToArray()
-                     };
+        // Fetch each draft once with its retained files in matching order. An escaped JSON key
+        // could also spell "artSources", so let the parser check those drafts too.
+        var drafts = db.Database.SqlQuery<Draft>($"""
+            SELECT d."GameId", d."Revision", g."Title", d."Content", held."Ids", held."Hashes"
+            FROM "WorkDrafts" d
+            JOIN "Games" g ON g."Id" = d."GameId"
+            JOIN LATERAL (
+                SELECT array_agg(f."Id" ORDER BY f."Id") AS "Ids",
+                       array_agg(f."Sha256"::text ORDER BY f."Id") AS "Hashes"
+                FROM "WorkDraftFiles" f
+                WHERE f."GameId" = d."GameId" AND f."Stored" AND f."ExpiresAt" IS NULL
+            ) held ON held."Ids" IS NOT NULL
+            WHERE g."WorkspaceId" = {workspace} AND g."Kind" = {PublicationKinds.Story} AND g."RetiredAt" IS NULL
+              AND d."Bytes" <= {WorkDrafts.MaxBytes}
+              AND (held."Hashes" && {hashes} OR
+                  ({artwork} AND (strpos(d."Content", '"artSources"') > 0 OR strpos(d."Content", '\u') > 0)))
+            """);
         await foreach (var draft in drafts.AsAsyncEnumerable().WithCancellation(ct))
         {
             try
             {
                 using var json = JsonDocument.Parse(draft.Content);
-                var files = draft.Files.ToLookup(f => f.Sha256, f => f.Id);
-                if (Read(json.RootElement, files.Select(g => g.Key)) is not { } placements) continue;
+                if (Read(json.RootElement, draft.Hashes) is not { } placements) continue;
+                var files = draft.Hashes.Zip(draft.Ids).ToLookup(f => f.First, f => f.Second);
                 foreach (var placement in placements)
                     if (placement.Matches(versions))
                     {
