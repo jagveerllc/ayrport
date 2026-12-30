@@ -432,7 +432,7 @@ UUID in `request_id` and a lowercase hexadecimal digest in `body_sha256`.
 | Private path under that prefix | Operation |
 |---|---|
 | `GET /manifest` | Returns version 1 and the reviewed `titles` columns and actions. The compact bytes for instance ID `ayrport` are in `backend/Ayrport.Tests/Api/Fixtures/administration-manifest.json` |
-| `GET /resources/titles` | Returns up to 25 items with the current revision and permitted action. Search live titles with `q` (100 characters). Continue with `cursor` until `nextCursor` is null. Without a search, a selection no longer visible appears without its name or creator so it can be withdrawn |
+| `GET /resources/titles` | Returns up to 25 items with the current revision and permitted action. Search live titles with `q` (100 characters). `view` is `featured` or `available` for one of the two tabs. Continue with `cursor` until `nextCursor` is null. Without a search, a selection no longer visible appears without its name or creator so it can be withdrawn |
 | `POST /resources/titles/actions/feature` or `unfeature` | Send `itemId`, `revision`, `reason` (1–500 characters) and a UUID `requestId`. The token binds the ID and SHA-256 of the exact body. An identical retry returns the original receipt even after a later change |
 
 A refused delegation returns 403 `administration-denied`. A changed title returns 409 `stale-revision`, and a reused
@@ -452,8 +452,8 @@ Use the same private prefix, token rules and action envelope as [featured titles
 
 | Resource and capability | Behavior |
 |---|---|
-| `GET /resources/jams` with `jams.read` | Includes confidential themes and a creation row with ID `new` on the first unfiltered page when the instance can create jams |
-| `POST /resources/jams/actions/create` or `edit` with `jams.create` or `jams.edit` | Add `values` containing all six strings from the form. Use `title`, `theme`, `description` (empty allowed), `startsAt`, `endsAt` and `votingEndsAt`. Use increasing UTC timestamps ending in `Z` with seconds and up to seven fractional digits |
+| `GET /resources/jams` with `jams.read` | Includes confidential themes |
+| `POST /resources/jams/actions/create` or `edit` with `jams.create` or `jams.edit` | To create a jam send `new` as `itemId` and `revision`. Add `values` containing all six strings from the form. Use `title`, `theme`, `description` (empty allowed), `startsAt`, `endsAt` and `votingEndsAt`. Use increasing UTC timestamps ending in `Z` with seconds and up to seven fractional digits |
 | `POST /resources/jams/actions/delete` with `jams.delete` | Delete the jam and its entries and votes, preserving all titles |
 | `GET /resources/jam-entries` with `jam-entries.read` | Shows jam title, game ID and time of entry. Keep the item ID and revision opaque |
 | `POST /resources/jam-entries/actions/remove` with `jam-entries.remove` | Remove that entry and its votes |

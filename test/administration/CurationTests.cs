@@ -52,13 +52,13 @@ public sealed class CurationTests
                 new() { Subject = "unassigned", Permissions = ["titles.read", "titles.feature"] }
             ],
             // Reviewed titles-only capability set, independent of the server response.
-            ManifestSha256 = "6a35b07eb77e0ccc28f7b83f0a6f9484c08ca2c5a8faae81f49cb692a932e252"
+            ManifestSha256 = "aa4b90922e48e4650afaf369e6cd052e50e5dbb89fa7ba3ced4c5530206e7e54"
         };
         var manifest = await client.Discover(provider, curator, default);
         var resource = Assert.Single(manifest.Resources);
         async Task<Item> Load()
         {
-            var page = await client.List(provider, curator, resource.Id, "Interoperable", null, default);
+            var page = await client.List(provider, curator, resource.Id, "Interoperable", null, null, default);
             return Assert.Single(page.ForOperator(resource, resource).Items);
         }
 

@@ -51,7 +51,8 @@ public sealed class ListManagedJamsHandler(AdministrationOptions options, Admini
     : IRequestHandler<ListManagedJams, ListPage<JamItem>?>
 {
     private const int PageSize = 25;
-    public const string NewRevision = "new-1";
+    /// <summary>The item and the revision of a jam that is not there yet.</summary>
+    public const string New = "new";
 
     internal static bool Editable(InstanceConfiguration instance) =>
         instance.Enabled("publishing") && instance.Enabled("delivery") && instance.Enabled("discovery");
@@ -72,24 +73,14 @@ public sealed class ListManagedJamsHandler(AdministrationOptions options, Admini
         }
 
         var editable = Editable(instance);
-        var result = new List<JamItem>();
-        if (editable && request.Cursor == null && search == "")
-            result.Add(new("new", NewRevision, new()
-            {
-                ["title"] = "", ["theme"] = "", ["description"] = "", ["startsAt"] = "", ["endsAt"] = "",
-                ["votingEndsAt"] = "", ["phase"] = "New jam"
-            }, ["create"]));
-        var take = PageSize - result.Count;
-        var rows = await store.ListAsync(request.Cursor is { } after ? Guid.ParseExact(after, "N") : null, search, take + 1, ct);
+        var rows = await store.ListAsync(request.Cursor is { } after ? Guid.ParseExact(after, "N") : null, search, PageSize + 1, ct);
         var now = clock.GetUtcNow();
-        foreach (var (jam, revision) in rows.Take(take))
-            result.Add(new(jam.Id.ToString("D"), revision, new()
-            {
-                ["title"] = jam.Title, ["theme"] = jam.Theme, ["description"] = jam.Description,
-                ["startsAt"] = Utc(jam.StartsAt), ["endsAt"] = Utc(jam.EndsAt),
-                ["votingEndsAt"] = Utc(jam.VotingEndsAt), ["phase"] = jam.PhaseAt(now)
-            }, editable ? ["edit", "delete"] : ["delete"]));
-        return new(result, rows.Count > take ? rows[take - 1].Jam.Id.ToString("N") : null);
+        return new(rows.Take(PageSize).Select(row => new JamItem(row.Jam.Id.ToString("D"), row.Revision, new()
+        {
+            ["title"] = row.Jam.Title, ["theme"] = row.Jam.Theme, ["description"] = row.Jam.Description,
+            ["startsAt"] = Utc(row.Jam.StartsAt), ["endsAt"] = Utc(row.Jam.EndsAt),
+            ["votingEndsAt"] = Utc(row.Jam.VotingEndsAt), ["phase"] = row.Jam.PhaseAt(now)
+        }, editable ? ["edit", "delete"] : ["delete"])).ToList(), rows.Count > PageSize ? rows[PageSize - 1].Jam.Id.ToString("N") : null);
     }
 
     private static string Utc(DateTimeOffset instant) => instant.UtcDateTime.ToString("O", CultureInfo.InvariantCulture);
@@ -122,7 +113,7 @@ public sealed class ManageJamValidator : AbstractValidator<ManageJam>
         RuleFor(x => x.Reason).Must(x => PlainText.Fits(x, 500, true));
         RuleFor(x => x.ItemId).Must((r, id) => r.Action switch
         {
-            "create" => id == "new",
+            "create" => id == ListManagedJamsHandler.New,
             "edit" or "delete" => Guid.TryParseExact(id, "D", out _),
             "remove" => ManagedEntry.Parse(id, out _, out _),
             _ => false
@@ -163,7 +154,7 @@ public sealed class ManageJamHandler(AdministrationOptions options, Administrati
         {
             var create = request.Action == "create";
             var id = create ? Guid.CreateVersion7() : Guid.ParseExact(request.ItemId, "D");
-            var expected = create ? ListManagedJamsHandler.NewRevision : (await store.LockAsync(id, ct))?.Revision;
+            var expected = create ? ListManagedJamsHandler.New : (await store.LockAsync(id, ct))?.Revision;
             if (expected == null) return new(SelectionOutcome.NotFound);
             if (expected != request.Revision) return new(SelectionOutcome.Stale);
             if (request.Action == "delete") await jams.DeleteAsync(id, ct);

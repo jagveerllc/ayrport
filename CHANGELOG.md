@@ -13,6 +13,11 @@
 - For assistants: `ayrport_title` and `ayrport_titles` show the price, and `ayrport_title` shows an owner how the sale stands. `ayrport_publish`
   can change who can open a published title. It refuses to put a title with a price on sale, which its owner does in Studio.
 - For the API: `slug` is optional when creating a title, and so are a story's details.
+- In [Administration](docs/configuration.md#delegating-featured-titles), featured titles and the others are under a tab each, **Create jam** is a
+  button above the list, and what deletes something is apart from the other actions. This needs Administration 0.2.0: update it first, then pin
+  the new manifest.
+- The footer's links end with Terms, Privacy, Support, Preferences and the source code. Preferences was called Analytics preferences. The shared
+  packages are 0.1.8.
 
 ## 0.53.0 (2026-12-29)
 
