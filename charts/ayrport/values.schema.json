@@ -395,6 +395,56 @@
             "automationIds": { "$ref": "#/properties/config/properties/operator/properties/subjects" }
           }
         },
+        "suggestions": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "disclosure": {
+              "type": "string"
+            },
+            "workspaces": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "actions": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "enum": [
+                  "draft",
+                  "rewrite",
+                  "breaks",
+                  "critique",
+                  "excerpt",
+                  "outline",
+                  "scene"
+                ]
+              }
+            },
+            "installation": {
+              "$ref": "#/definitions/suggestionLimit"
+            },
+            "workspace": {
+              "$ref": "#/definitions/suggestionLimit"
+            },
+            "person": {
+              "$ref": "#/definitions/suggestionLimit"
+            },
+            "ai": {
+              "$ref": "#/definitions/settings/ai"
+            },
+            "existingSecret": {
+              "type": "string"
+            }
+          }
+        },
         "administration": {
           "type": "object",
           "additionalProperties": false,
@@ -1637,6 +1687,24 @@
     }
   ],
   "definitions": {
+    "suggestionLimit": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "requests": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "concurrent": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
     "labelType": {
       "type": "object",
       "additionalProperties": false,

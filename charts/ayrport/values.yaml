@@ -171,6 +171,19 @@ config:
   operator:
     subjects: []
 
+  # Explicit, API-only pilot. Disabled unless the operator admits workspaces,
+  # names a model and sets all three limits. See docs/configuration.md.
+  suggestions:
+    enabled: false
+    disclosure: ""
+    workspaces: []
+    actions: [draft, rewrite, breaks, critique, excerpt, outline, scene]
+    installation: { requests: 0, tokens: 0, concurrent: 0 }
+    workspace: { requests: 0, tokens: 0, concurrent: 0 }
+    person: { requests: 0, tokens: 0, concurrent: 0 }
+    ai: { provider: none, model: "" }
+    existingSecret: ""
+
   # Delegate featured games and stories to Administration. When enabled, the local
   # feature and jam controls and operator routes disappear. Use a private service
   # connection and a unique key for this instance. See docs/configuration.md.

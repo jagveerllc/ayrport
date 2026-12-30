@@ -31,6 +31,23 @@ expect_has "Support is its own section" "$(doc Deployment t-ayrport-backend <<<"
 expect_lacks "the processor does not run Support" "$(doc Deployment t-ayrport-processing-worker <<<"$support")" AdministrationSupport__
 expect_refused "no colon override" "set it in config.administration" --set 'config.extraAppSettings.Administration:Enabled=true'
 
+echo "# Operator-funded writing pilot"
+expect_lacks "pilot defaults off" "$published" Suggestions__ Ai__Provider Ai__ApiKey
+pilot=(--set config.suggestions.enabled=true --set 'config.suggestions.workspaces[0]=demo' \
+  --set config.suggestions.disclosure=demo --set config.suggestions.ai.provider=gemini --set config.suggestions.ai.model=demo)
+expect_refused "closed without budget" "needs positive requests" "${pilot[@]}"
+for scope in installation workspace person; do
+  pilot+=(--set "config.suggestions.$scope.requests=2,config.suggestions.$scope.tokens=65536,config.suggestions.$scope.concurrent=1")
+done
+expect_refused "requires separate key" "must name a Secret with ai-api-key" "${pilot[@]}"
+selection=$(render "${publishing[@]}" "${pilot[@]}" --set config.suggestions.existingSecret=model)
+expect_has "only API receives the pilot" "$(doc Deployment t-ayrport-backend <<<"$selection")" \
+  'name: Suggestions__Workspaces__0' 'name: Suggestions__Actions__0' 'name: Suggestions__Person__Tokens' \
+  'name: Ai__Model' 'name: Ai__ApiKey' 'key: ai-api-key'
+expect_lacks "worker cannot infer" "$(doc Deployment t-ayrport-processing-worker <<<"$selection")" Suggestions__ Ai__ ai-api-key
+expect_refused "cannot shadow budget" "set it in config.suggestions" --set 'config.extraAppSettings.Suggestions:Person:Tokens=9000000'
+expect_refused "cannot forward key to worker" "set it in config" --set 'processingWorker.extraEnv[0].name=Ai__ApiKey' --set 'processingWorker.extraEnv[0].value=test'
+
 echo "# Founding catalog"
 
 curated=$(rendered "${publishing[@]}" --set config.foundingCatalog.enabled=true \

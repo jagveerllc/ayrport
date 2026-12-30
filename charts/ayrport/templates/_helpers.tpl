@@ -10,6 +10,15 @@
 {{- $root := .root }}
 {{- $v := $root.Values }}
 {{- $worker := eq .role "worker" }}
+{{- if and (not $worker) $v.config.suggestions.enabled }}
+{{- $s := $v.config.suggestions }}
+{{- include "ayrport.setting" (dict "name" "Suggestions" "value" (omit $s "existingSecret" "ai")) }}
+{{- include "ayrport.setting" (dict "name" "Ai" "value" $s.ai) }}
+{{- if $s.existingSecret }}
+- name: Ai__ApiKey
+  {{- include "ayrport.secretKeyRef" (dict "name" $s.existingSecret "key" "ai-api-key" "optional" false) | nindent 2 }}
+{{- end }}
+{{- end }}
 {{- if and (not $worker) $v.config.administration.enabled }}
 {{- include "ayrport.setting" (dict "name" "Administration" "value" (omit $v.config.administration "existingSecret")) }}
 - name: Administration__SigningKey

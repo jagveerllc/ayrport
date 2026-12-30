@@ -16,6 +16,21 @@ the title limit. A different request with that key returns 409. A signed-in edit
 together. A failed creation leaves neither the title nor a working draft. A separate external assistant
 save creates a version and cannot replace the shared working draft.
 
+## Request a writing suggestion
+
+Where the operator has enabled the [writing pilot](configuration.md#optional-studio-suggestions),
+open the inspector on a poem or story. Save your current shared draft. Pick a stanza
+or a scene, describe the change, then review the provider notice and text to send.
+A request can propose a fresh poem, line breaks, a rewrite, feedback, a verbatim
+excerpt or a short branching outline. Unchecked previous replies stay out of follow-up requests.
+
+Compare before applying. The reply itself is private to this session. Applying it saves a
+change to the shared draft. Undo is available for the last accepted change while its content
+is still current. If another editor saves, reopen the latest draft and make a fresh request.
+If the provider is unavailable or you run out of requests, you can still write, preview and publish.
+Check any excerpt after revising its source and review each selected scene and its complete
+media files before making a free preview of a paid story.
+
 ## Publish a work
 
 You need an editor's role in a workspace that [may publish](workspaces.md#publishing-rights). If the kind you want is missing,

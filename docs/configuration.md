@@ -13,6 +13,7 @@ on the API. The [self-hosting guide](self-hosting.md#google-analytics) lists the
 
 - [How settings are supplied](#how-settings-are-supplied)
 - [What people can do here](#what-people-can-do-here)
+- [Optional Studio suggestions](#optional-studio-suggestions)
 - [Delegating featured titles](#delegating-featured-titles)
 - [Founding catalog](#founding-catalog)
 - [Database](#database)
@@ -97,6 +98,52 @@ page in all three menu settings. Use `graphics` in new configurations.
 
 A workspace's limits come with its plan in
 Accounts, and Ayrport counts what they limit itself ([workspaces](workspaces.md#limits)).
+
+## Optional Studio suggestions
+
+The writing pilot is off by default. It spends the operator’s provider budget. It does not
+use a creator’s subscription, change quotas in Accounts or require a model for manual editing.
+Only editors of eligible general-audience titles in explicitly listed workspaces can send
+a request. The server checks permission and the saved version again. Drafts, publishing
+and existing assistant tools work without a provider.
+
+For Docker Compose see [the optional overlay](../examples/compose.suggestions.yaml).
+Set its variables in your deployment environment. Use a trusted OpenAI-compatible
+endpoint with structured responses, include the API version in the URL and omit
+`/chat/completions`. Set a clear notice naming your provider, what it receives and
+how long it retains content. Review the provider’s terms before enabling any action.
+For Helm, start with this example in private values and replace the example fields.
+
+```yaml
+config:
+  suggestions:
+    enabled: true
+    disclosure: "Example Co handles the brief and selected text. See our provider retention notice."
+    workspaces: ["example-workspace-id"]
+    actions: [critique, breaks]
+    ai: { provider: openai, model: "example-model", baseUrl: "https://models.example.org/v1" }
+    existingSecret: studio-provider
+    installation: { requests: 10, tokens: 327680, concurrent: 2 }
+    workspace: { requests: 5, tokens: 163840, concurrent: 1 }
+    person: { requests: 3, tokens: 98304, concurrent: 1 }
+```
+
+The chart sets `Suggestions:Enabled`, `Disclosure`, `Workspaces`, `Actions` and the three limit
+sections, plus `Ai:Provider` and `Ai:Model`, on the API alone. Use the Secret’s `ai-api-key` key
+for Gemini or Anthropic and optionally OpenAI. For Vertex, omit the Secret, use
+`ai.projectId` and `ai.location` and grant inference only to the API identity. Do not
+forward provider credentials through shared environment files or to processors.
+Supported writing actions are `draft`, `rewrite`, `breaks`, `critique`, `excerpt`, `outline`
+and `scene`. Restrict the list to approved tasks.
+
+Requests and raw token limits reset each UTC day. A single text request needs room
+for 32,768 tokens in each scope. Concurrent limits count live leases across replicas.
+Uncertain usage keeps the full reservation. The operator should also cap spend at the
+provider, monitor usage warnings and exclude request and response bodies from logs.
+The database retains receipts, timing, hashed identifiers and usage for 30 days.
+Switch `config.suggestions.enabled` off and roll all API replicas to stop new requests.
+For Compose, recreate the backend without the overlay. In an emergency revoke provider
+access as well. A request already dispatched may still incur a charge.
 
 ## Delegating featured titles
 
