@@ -11,6 +11,7 @@ export type TestInstance = Omit<TestSettings, 'settings'> & {
   labels?: Settings['catalog']['labels'];
   storyExcerpts?: boolean;
   gameLibraries?: string[];
+  projectsEnabled?: boolean;
 };
 
 const values = (...names: string[]) =>
@@ -40,6 +41,7 @@ export function provideTestInstance(options: TestInstance = {}): Provider {
     catalog,
     labels = {},
     storyExcerpts = false,
+    projectsEnabled = false,
     gameLibraries = [],
     ...config
   } = options;
@@ -53,6 +55,7 @@ export function provideTestInstance(options: TestInstance = {}): Provider {
       ...catalog,
     },
     storyExcerpts,
+    projectsEnabled,
     gameLibraries,
   };
   return {

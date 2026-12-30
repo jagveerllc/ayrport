@@ -1,0 +1,325 @@
+<div class="flex flex-wrap items-center justify-between gap-2">
+  <label class="flex min-w-0 items-center gap-2 font-medium">
+    Level
+    <select class="select min-h-11 min-w-0" [ngModel]="room().id" (ngModelChange)="select($event)">
+      @for (l of project().levels; track l.id) {
+        <option [value]="l.id">{{ $index + 1 }} · {{ l.name }}</option>
+      }
+    </select>
+  </label>
+  <button
+    type="button"
+    class="btn btn-primary min-h-11"
+    [disabled]="blocked()"
+    (click)="test.emit({ level: room().id })"
+  >
+    <app-icon name="play" [size]="16" />Playtest
+  </button>
+</div>
+<div class="mt-3 flex flex-wrap gap-1" role="group" aria-label="Map tools">
+  @for (item of tools; track item.id) {
+    <button type="button" class="brush" [attr.aria-pressed]="tool() === item" (click)="reset(item)">
+      <span aria-hidden="true" [attr.data-tile]="item.id"></span>{{ item.label }}
+    </button>
+  }
+</div>
+<p class="my-2 text-sm text-fg-2" role="status">
+  {{
+    message() ||
+      (point()
+        ? point()?.mode === 'route'
+          ? 'Select the platform’s destination.'
+          : 'Choose a new position.'
+        : tool().hint)
+  }}
+  @if (point()) {
+    <button class="link" type="button" (click)="reset()">Cancel</button>
+  }
+</p>
+<div class="overflow-x-auto rounded-xl">
+  <div class="board" role="group" aria-label="Level map" aria-describedby="map-keys">
+    @for (cell of cells(); track $index) {
+      <button
+        type="button"
+        class="cell"
+        [attr.data-tile]="cell.kind"
+        [class.unreachable]="cell.unreachable"
+        [class.selected]="same(cell, cursor())"
+        [tabIndex]="same(cell, cursor()) ? 0 : -1"
+        [attr.aria-label]="cell.label"
+        [title]="cell.label"
+        (keydown)="arrows($event, cell)"
+        (click)="paint(cell)"
+        (pointerenter)="drag($event, cell)"
+        (pointerdown)="drag($event, cell)"
+      ></button>
+    }
+    @if (guides()) {
+      <svg
+        viewBox="0 0 20 10"
+        aria-hidden="true"
+        class="pointer-events-none absolute inset-0 h-full w-full"
+        fill="none"
+      >
+        @for (line of paths(); track $index) {
+          <line
+            [attr.x1]="line.a.x + 0.5"
+            [attr.y1]="line.a.y + 0.5"
+            [attr.x2]="line.b.x + 0.5"
+            [attr.y2]="line.b.y + 0.5"
+            [attr.stroke]="line.route ? '#9ae8ff' : '#ffbf54'"
+            stroke-width=".055"
+            stroke-dasharray=".13 .12"
+          />
+          @if (line.route) {
+            <circle
+              [attr.cx]="line.b.x + 0.5"
+              [attr.cy]="line.b.y + 0.5"
+              r=".16"
+              stroke="#9ae8ff"
+              stroke-width=".06"
+            />
+          }
+        }
+        <polyline
+          [attr.points]="jump()"
+          stroke="#76ffc9"
+          stroke-width=".06"
+          stroke-linecap="round"
+          stroke-dasharray=".08 .13"
+        />
+      </svg>
+    }
+  </div>
+</div>
+<div class="mt-2 flex flex-wrap items-center gap-3 text-sm">
+  <span class="font-mono text-fg-2">{{ cursor().x + 1 }}, {{ cursor().y + 1 }}</span>
+  @if (object(); as entity) {
+    <strong>{{ entity.kind }} · {{ entity.id }}</strong>
+    <button
+      class="link min-h-11"
+      type="button"
+      (click)="reset(); point.set({ mode: 'move', id: entity.id })"
+    >
+      Move
+    </button>
+    @if (entity.kind === 'platform') {
+      <button
+        class="link min-h-11"
+        type="button"
+        (click)="reset(); point.set({ mode: 'route', id: entity.id })"
+      >
+        Set destination
+      </button>
+    }
+  }
+  <button
+    type="button"
+    class="btn btn-secondary min-h-11"
+    [disabled]="
+      blocked() || room().tiles[cursor().y][cursor().x] === '#' || object()?.kind === 'door'
+    "
+    (click)="test.emit({ level: room().id, spawn: cursor() })"
+  >
+    Test from here
+  </button>
+  <label class="ms-auto flex min-h-11 items-center gap-2"
+    ><input type="checkbox" [checked]="guides()" (change)="guides.set(!guides())" />Show
+    guides</label
+  >
+</div>
+<p id="map-keys" class="text-sm text-fg-2">
+  Tap a cell, or use arrow keys and Space. Mint shows the jump arc, gold links a plate to a door and
+  blue marks a platform’s path. Red marks an unreachable object.
+</p>
+<div class="mt-5 grid gap-5 lg:grid-cols-2">
+  <section class="box min-w-0 space-y-3 p-4">
+    <h2 class="section-title">Level settings</h2>
+    <label class="label"
+      >Name<input
+        class="input"
+        maxlength="40"
+        [ngModel]="room().name"
+        (ngModelChange)="level({ name: $event })"
+    /></label>
+    <label class="label"
+      >Player hint<input
+        class="input"
+        maxlength="140"
+        [ngModel]="room().hint"
+        (ngModelChange)="level({ hint: $event })"
+    /></label>
+    <label class="label"
+      >Jump strength · {{ project().jump }} <span class="font-normal text-fg-2">All levels</span>
+      <input
+        class="block min-h-11 w-full"
+        type="range"
+        min="8"
+        max="16"
+        [value]="project().jump"
+        (input)="edit({ jump: $any($event.target).valueAsNumber })"
+      />
+    </label>
+    <div class="flex flex-wrap gap-2">
+      <button
+        type="button"
+        class="btn btn-secondary min-h-11"
+        [disabled]="index() === 0"
+        (click)="arrange(-1)"
+      >
+        Earlier
+      </button>
+      <button
+        type="button"
+        class="btn btn-secondary min-h-11"
+        [disabled]="index() === project().levels.length - 1"
+        (click)="arrange(1)"
+      >
+        Later
+      </button>
+      <button
+        type="button"
+        class="btn btn-secondary min-h-11"
+        [disabled]="project().levels.length >= 8"
+        (click)="arrange('duplicate')"
+      >
+        Duplicate
+      </button>
+      <button
+        type="button"
+        class="btn btn-danger-subtle min-h-11"
+        [disabled]="project().levels.length === 1 || project().challenge.level === room().id"
+        (click)="arrange('delete')"
+      >
+        Delete level
+      </button>
+    </div>
+    @if (project().challenge.level === room().id) {
+      <p class="text-sm text-fg-2">
+        The gamelet uses this level. Choose another level for it before deleting this one.
+      </p>
+    }
+  </section>
+  <section class="box min-w-0 space-y-3 p-4">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h2 class="section-title">Rules</h2>
+      <button
+        type="button"
+        class="btn btn-secondary min-h-11"
+        (click)="addRule()"
+        [disabled]="!doors().length || room().rules.length >= 16"
+      >
+        Add rule
+      </button>
+    </div>
+    @for (r of room().rules; track r.id) {
+      <fieldset class="grid min-w-0 grid-cols-2 gap-3 border-t border-line py-2">
+        <legend class="text-xs text-fg-2">{{ r.id }}</legend>
+        <label class="label col-span-2"
+          >When
+          <select
+            class="select min-h-11"
+            [ngModel]="r.trigger === 'collect' ? '' : r.source"
+            (ngModelChange)="
+              rule(r, $event ? { trigger: 'plate', source: $event } : { trigger: 'collect' })
+            "
+          >
+            <option value="">Collect lanterns</option>
+            @for (p of plates(); track p.id) {
+              <option [value]="p.id">Step on {{ p.id }} ({{ p.x + 1 }}, {{ p.y + 1 }})</option>
+            }
+          </select>
+        </label>
+        @if (r.trigger === 'collect') {
+          <label class="label col-span-2"
+            >Lanterns required<input
+              class="input"
+              type="number"
+              min="1"
+              max="9"
+              [ngModel]="r.count"
+              (ngModelChange)="rule(r, { count: integer($event) })"
+          /></label>
+        }
+        <label class="label"
+          >Open door
+          <select
+            class="select min-h-11"
+            [ngModel]="r.door"
+            (ngModelChange)="rule(r, { door: $event })"
+          >
+            @for (d of doors(); track d.id) {
+              <option [value]="d.id">{{ d.id }} ({{ d.x + 1 }}, {{ d.y + 1 }})</option>
+            }
+          </select>
+        </label>
+        <label class="label"
+          >Seconds<input
+            class="input"
+            type="number"
+            min="0"
+            max="60"
+            [ngModel]="r.seconds"
+            (ngModelChange)="rule(r, { seconds: integer($event) })"
+        /></label>
+        <button class="link col-span-2 min-h-11 justify-self-start" type="button" (click)="rule(r)">
+          Remove rule
+        </button>
+      </fieldset>
+    }
+    <p class="text-sm text-fg-2">
+      {{
+        doors().length
+          ? 'Choose 0 seconds to keep a door open, or 1–60 for a timer.'
+          : 'Place a door to add a rule.'
+      }}
+    </p>
+  </section>
+</div>
+<section class="box mt-5 space-y-3 p-4">
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <h2 class="section-title">Timed gamelet · {{ project().challenge.slug }}</h2>
+    <button
+      type="button"
+      class="btn btn-secondary min-h-11"
+      [disabled]="blocked()"
+      (click)="test.emit({ challenge: true })"
+    >
+      Test gamelet
+    </button>
+  </div>
+  <div class="grid gap-3 sm:grid-cols-[1fr_8rem_2fr]">
+    <label class="label"
+      >Level and title
+      <select
+        class="select min-h-11"
+        [ngModel]="project().challenge.level"
+        (ngModelChange)="challenge({ level: $event })"
+      >
+        @for (l of project().levels; track l.id) {
+          <option [value]="l.id">{{ l.name }}</option>
+        }
+      </select>
+    </label>
+    <label class="label"
+      >Seconds<input
+        type="number"
+        min="5"
+        max="120"
+        class="input"
+        [ngModel]="project().challenge.seconds"
+        (ngModelChange)="challenge({ seconds: integer($event) })"
+    /></label>
+    <label class="label"
+      >Objective<input
+        class="input"
+        maxlength="200"
+        [ngModel]="project().challenge.objective"
+        (ngModelChange)="challenge({ objective: $event })"
+    /></label>
+  </div>
+  <p class="text-sm text-fg-2">
+    Reach the exit in 5–120 seconds. Free builds include this challenge. Preview and publish its
+    revision separately in Studio.
+  </p>
+</section>

@@ -273,6 +273,11 @@ export class StudioPublicationComponent {
       ? `Everyone can find it. Only people who buy it can open the full ${this.words().name}.`
       : audienceText(audience, kind);
   });
+  private readonly firstStep = computed(() =>
+    this.game().kind === 'game' && this.instance.projectsEnabled
+      ? { label: 'Build or upload your game', help: 'Design it here or upload your own web build.' }
+      : MAKE[this.game().kind]
+  );
   protected readonly steps = computed((): Step[] => {
     const { kind, hasValidatedRelease, description } = this.game();
     const { people } = this.words();
@@ -280,12 +285,13 @@ export class StudioPublicationComponent {
     const media = this.media();
     return [
       {
-        label: MAKE[kind].label,
+        label: this.firstStep().label,
         done: hasValidatedRelease || (this.unsavedVersion() && !this.editor()!.issue()),
         help: hasValidatedRelease
           ? `Try it in the private preview before ${people.toLowerCase()} do.`
-          : MAKE[kind].help,
-        section: isNative(kind) ? 'work' : 'upload',
+          : this.firstStep().help,
+        section:
+          isNative(kind) || (kind === 'game' && this.instance.projectsEnabled) ? 'work' : 'upload',
       },
       {
         label: 'Describe it',
@@ -343,7 +349,7 @@ export class StudioPublicationComponent {
       return 'People may have bought it, so a new version is reviewed first. Save it, then send it for review.';
     if (this.unsavedVersion()) return '';
     if (releases.loading()) return 'Loading its versions…';
-    if (!releases.releases().length) return `${MAKE[this.game().kind].label} first.`;
+    if (!releases.releases().length) return `${this.firstStep().label} first.`;
     return releases.target() ? '' : 'Choose the version you want to publish.';
   });
   protected readonly canPublish = computed(

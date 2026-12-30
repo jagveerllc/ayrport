@@ -22,6 +22,16 @@
       role="group"
       aria-label="Starting point"
     >
+      @if (kind === 'game' && projects) {
+        <button
+          type="button"
+          class="min-h-11 text-sm font-medium aria-pressed:text-accent-fg"
+          [attr.aria-pressed]="mode === 'design'"
+          (click)="start('design')"
+        >
+          Build in Studio
+        </button>
+      }
       @if (examples(kind).length) {
         <button
           type="button"
@@ -63,6 +73,12 @@
     </div>
 
     @switch (mode) {
+      @case ('design') {
+        <p class="mt-4 text-sm text-fg-2">
+          <strong>Lantern Run</strong> · Puzzle platformer <br />Start with two playable rooms. Move
+          the pressure plate, change how high you jump and time a short challenge.
+        </p>
+      }
       @case ('example') {
         <label class="find mt-4 block">
           <span class="sr-only">Search examples</span>

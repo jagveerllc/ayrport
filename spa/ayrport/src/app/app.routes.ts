@@ -377,6 +377,16 @@ export const routes: Routes = [
             loadComponent: () =>
               import('./features/story-editor/story-editor.page').then((m) => m.StoryEditorPage),
           },
+          {
+            path: 'games/:gameId/design',
+            title: $localize`Design`,
+            canMatch: [
+              () => inject(Instance).projectsEnabled && inject(Instance).publishes('game'),
+            ],
+            canDeactivate: [draftGuard],
+            loadComponent: () =>
+              import('./features/game-designer/design.page').then((m) => m.DesignPage),
+          },
           // Links from before poems, graphics and tracks had the same page as games.
           { path: 'works/:gameId', redirectTo: 'games/:gameId' },
           workspaceSettingsPages([

@@ -50,8 +50,13 @@ export interface GameUpload {
       <h2 class="section-title">{{ make() ? 'Save a version' : 'Upload a version' }}</h2>
       @if (make()) {
         <p class="mt-2 text-sm text-fg-2">
-          This keeps the story in your workspace, with its pictures and sounds. Only editors see a
-          version until you publish it.
+          @if (story()) {
+            This keeps the story in your workspace, with its pictures and sounds. Only editors see a
+            version until you publish it.
+          } @else {
+            This uploads a playable ZIP and keeps a private copy of the project for this version.
+            Review it before publishing.
+          }
         </p>
       } @else {
         <p class="mt-2 text-sm text-fg-2">
@@ -184,6 +189,8 @@ export class StudioBuildUploadComponent implements OnInit, OnDestroy {
   readonly resumeKey = input.required<string>();
   /** Makes the ZIP. Without it, people choose one of their own. */
   readonly make = input<() => Promise<File>>();
+  /** A kit build is tied to one saved draft. Never attach these headers to an external ZIP. */
+  readonly conditions = input<(file: File) => Record<string, string>>();
   /** The workspace may publish now. */
   readonly canPublish = input(false);
   /** Storage and processing can take uploads (the `publishing` feature). */
@@ -269,11 +276,12 @@ export class StudioBuildUploadComponent implements OnInit, OnDestroy {
     this.upload.set(null);
     try {
       const file = make ? await make() : this.selectedFile();
+      if (!file || this.destroyed) return;
       const response = await firstValueFrom(
         this.uploads
           .post<GameUpload>(this.uploadUrl(), file, {
             ...inlineErrors(),
-            headers: { 'Content-Type': 'application/zip' },
+            headers: { 'Content-Type': 'application/zip', ...(make && this.conditions()?.(file)) },
             observe: 'events',
             reportProgress: true,
           })
