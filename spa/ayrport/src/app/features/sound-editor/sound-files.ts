@@ -15,7 +15,7 @@ import {
 
 export { RATE };
 export const maxProjectBytes = 32 * 1024 * 1024;
-const sizeIssue =
+export const sizeIssue =
   'The editable project exceeds 32 MiB. Download a mix or individual stems, or use smaller originals.';
 
 async function decode(bytes: Uint8Array<ArrayBuffer>): Promise<AudioBuffer> {
@@ -70,12 +70,27 @@ export function filename(doc: Score) {
   return doc.name.replace(/[^\p{L}\p{N}_ -]+/gu, '').trim() || 'Track';
 }
 
+export function fitsProject(doc: SoundProject) {
+  // Include the exact JSON overhead without materializing base64 on every edit.
+  const { originals, ...score } = doc;
+  const sources = originals.map(({ id, name, credit, provenance, audio }) => ({
+    id,
+    name,
+    credit,
+    provenance,
+    length: audio.length,
+    bytes: '',
+  }));
+  const metadata = new TextEncoder().encode(JSON.stringify({ score, sources })).length;
+  return (
+    originals.reduce((sum, o) => sum + 4 * Math.ceil(o.bytes.length / 3), metadata) <=
+    maxProjectBytes
+  );
+}
+
 export function projectFile(doc: SoundProject) {
   const { originals, ...score } = doc;
-  check(
-    originals.reduce((sum, o) => sum + 4 * Math.ceil(o.bytes.length / 3), 0) <= maxProjectBytes,
-    sizeIssue
-  );
+  check(fitsProject(doc), sizeIssue);
   const sources = originals.map(({ id, name, credit, provenance, bytes, audio }) => ({
     id,
     name,

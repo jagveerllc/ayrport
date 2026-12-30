@@ -232,7 +232,7 @@ export function validate(doc: Score, originals: { id: string; length: number }[]
   const ids = new Set<string>();
   for (const c of doc.clips) {
     fields(c, 'id source start from to fadeIn fadeOut gain pan mute solo');
-    check(validId(c.id) && !ids.has(c.id));
+    check(validId(c.id) && !ids.has(c.id) && !voices.some((id) => id === c.id));
     ids.add(c.id);
     validateMix(c);
     const source = originals.find((o) => o.id === c.source);

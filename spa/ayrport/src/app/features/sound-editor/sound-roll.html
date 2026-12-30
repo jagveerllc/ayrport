@@ -15,7 +15,7 @@
         >Octave
         <select #oct [value]="octave()" (change)="octave.set(+oct.value)">
           @for (n of octaves; track n) {
-            <option [value]="n">{{ n }}</option>
+            <option [value]="n" [selected]="octave() === n">{{ n }}</option>
           }
         </select>
       </label>
