@@ -1,4 +1,4 @@
-import { Component, computed, inject, output, signal } from '@angular/core';
+import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { ArtInspector } from './art-inspector';
 import { ArtNumber } from './art-number';
 import { ArtSession } from './art-session';
@@ -18,6 +18,8 @@ export interface ArtExport {
   credit: string;
 }
 
+type Project = File | { name: string; template: string };
+
 function filename(doc: Artwork) {
   return doc.name.replace(/[^\p{L}\p{N}_ -]+/gu, '').trim() || 'Artwork';
 }
@@ -32,6 +34,8 @@ function filename(doc: Artwork) {
 })
 export class ArtEditor {
   readonly s = inject(ArtSession);
+  readonly dirty = input.required<boolean>();
+  readonly pendingProject = signal<Project | null>(null);
   readonly changed = output<void>();
   readonly replaced = output<void>();
   readonly review = output<ArtExport>();
@@ -59,7 +63,10 @@ export class ArtEditor {
   });
 
   constructor() {
-    this.s.onChange = () => this.changed.emit();
+    this.s.onChange = () => {
+      this.pendingProject.set(null);
+      this.changed.emit();
+    };
   }
 
   reset() {
@@ -106,17 +113,44 @@ export class ArtEditor {
     this.s.proposals(edits);
   }
 
-  async choose(input: HTMLInputElement, project: boolean) {
+  newProject(select: HTMLSelectElement) {
+    const option = select.selectedOptions[0];
+    select.value = '';
+    if (option?.value) this.requestReplacement({ name: option.label, template: option.value });
+  }
+
+  choose(input: HTMLInputElement, project: boolean) {
     const file = input.files?.[0];
     input.value = '';
     if (!file) return;
+    if (project) return this.requestReplacement(file);
+    return this.attempt(() => this.addImage(file));
+  }
+
+  private requestReplacement(project: Project) {
+    if (this.busy()) return;
+    this.pendingProject.set(project);
+    if (this.dirty()) return;
+    return this.confirmReplacement();
+  }
+
+  confirmReplacement() {
+    const project = this.pendingProject();
+    if (!project) return;
+    return this.attempt(async () => {
+      if ('template' in project) this.s.template(project.template);
+      else await this.importProject(project);
+      this.replaced.emit();
+    });
+  }
+
+  private async attempt(action: () => Promise<unknown>) {
+    if (this.busy()) return;
+    this.pendingProject.set(null);
     this.busy.set(true);
     this.s.error.set('');
     try {
-      if (project) {
-        await this.importProject(file);
-        this.replaced.emit();
-      } else await this.addImage(file);
+      await action();
     } catch (err) {
       this.s.fail(err);
     } finally {
@@ -135,12 +169,10 @@ export class ArtEditor {
     });
   }
 
-  async prepare(svg: boolean) {
-    this.s.playing.set(false);
-    this.busy.set(true);
-    this.s.error.set('');
-    const doc = this.s.doc();
-    try {
+  prepare(svg: boolean) {
+    return this.attempt(async () => {
+      this.s.playing.set(false);
+      const doc = this.s.doc();
       check(
         doc.layers.some((l) => !l.hidden),
         'Add a visible layer before exporting.'
@@ -159,11 +191,7 @@ export class ArtEditor {
         alt: doc.alt.trim(),
         credit: doc.credit.trim(),
       });
-    } catch (err) {
-      this.s.fail(err);
-    } finally {
-      this.busy.set(false);
-    }
+    });
   }
 
   seek(value: number) {
