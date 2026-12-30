@@ -322,6 +322,8 @@ export class StudioWriting implements OnInit {
         release: snapshot.releaseRevision,
       });
       this.again();
+      if (!this.actions().includes(this.action()) && this.actions().length)
+        this.action.set(this.actions()[0]);
       this.status.set('Saved to the shared draft. The live version is unchanged.');
     }
   }
