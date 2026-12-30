@@ -11,7 +11,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { provideTestInstance } from '@/core/instance.testing';
 import { WorkspaceService } from '@/core/workspaces/workspace.service';
 import { provideTestWorkspaces, testWorkspace } from '@/core/workspaces/workspace.testing';
-import type { Story } from './story';
+import { write, type EditedStory, type Story } from './story';
+import { sha256 } from './story-files';
 import { StoryEditorPage } from './story-editor.page';
 
 const base = '/api/workspaces/ws_1/games/g-1';
@@ -34,9 +35,10 @@ const scene = (id: string, more: object) => ({
   durationSeconds: 5,
   ...more,
 });
-const build = (story: Partial<Story>) =>
+const build = (story: Partial<Story>, files: Record<string, Uint8Array> = {}) =>
   buffer(
     zipSync({
+      ...files,
       'story.json': strToU8(
         JSON.stringify({
           formatVersion: 1,
@@ -77,7 +79,11 @@ describe('StoryEditorPage', () => {
     vi.useRealTimers();
   });
 
-  async function render(releases: { id: string }[] = [], loaded: object = game) {
+  async function render(
+    releases: { id: string }[] = [],
+    loaded: object = game,
+    requested?: string
+  ) {
     TestBed.configureTestingModule({
       imports: [StoryEditorPage],
       providers: [
@@ -89,7 +95,12 @@ describe('StoryEditorPage', () => {
         provideTestWorkspaces([testWorkspace({ id: 'ws_1', slug: 'mine', role: 'Owner' })]),
         {
           provide: ActivatedRoute,
-          useValue: { snapshot: { paramMap: convertToParamMap({ gameId: 'g-1' }) } },
+          useValue: {
+            snapshot: {
+              paramMap: convertToParamMap({ gameId: 'g-1' }),
+              queryParamMap: convertToParamMap(requested ? { release: requested } : {}),
+            },
+          },
         },
       ],
     });
@@ -97,8 +108,10 @@ describe('StoryEditorPage', () => {
     fixture.detectChanges();
     const http = TestBed.inject(HttpTestingController);
     http.expectOne(base).flush(loaded);
-    http.expectOne(`${base}/releases`).flush(releases);
-    (await vi.waitFor(() => http.expectOne(`${base}/draft`))).flush(stored);
+    http
+      .expectOne(`${base}/draft`)
+      .flush(stored, { headers: { 'X-Ayrport-Release-Revision': '1' } });
+    (await vi.waitFor(() => http.expectOne(`${base}/releases`))).flush(releases);
     return editor(fixture, http);
   }
 
@@ -379,5 +392,72 @@ describe('StoryEditorPage', () => {
     click('Delete the scene');
     expect(scenes()).toEqual(['1 hall']);
     await saved();
+  });
+
+  it('opens the chosen version by ID and saves against that version without promoting it', async () => {
+    const { http, settle, find, type, saved } = await render(
+      [{ id: 'new' }, { id: 'old' }],
+      game,
+      'old'
+    );
+    await answer(http, base + '/releases/old/package', build({ title: 'Chosen' }));
+    await settle('#scene-title');
+    expect(find<HTMLInputElement>('#story-title').value).toBe('Chosen');
+    type('#story-title', 'Revisited');
+    await saved();
+    expect(stored).toMatchObject({ releaseId: 'old', content: { story: { title: 'Revisited' } } });
+  });
+
+  it('requires confirmation before replacing a shared draft with the selected version', async () => {
+    stored = { content: { story: {} }, releaseId: null, revision: 'keep' };
+    const { settle, click, http, find, saved } = await render([{ id: 'old' }], game, 'old');
+    await answer(http, base + '/releases/old/package', build({ title: 'Chosen' }));
+    await settle('app-confirm-dialog');
+    http.expectNone((r) => r.method === 'DELETE');
+    click('Replace shared draft');
+    await settle('#scene-title');
+    await saved();
+    expect(find<HTMLInputElement>('#story-title').value).toBe('Chosen');
+    expect(stored).toBeNull();
+  });
+
+  it('keeps the shared draft if a chosen release is missing', async () => {
+    stored = { content: { story: {} }, releaseId: null, revision: 'keep' };
+    const { settle, page, http } = await render([{ id: 'new' }], game, 'missing');
+    await settle('app-load-error');
+    expect(page.textContent).toContain('no longer available');
+    http.expectNone((r) => r.method === 'DELETE');
+    expect(stored?.revision).toBe('keep');
+  });
+
+  it('preserves draft artwork when a newer release has identical JSON but different bytes under the same path', async () => {
+    const first = await render([{ id: 'base' }]);
+    await answer(first.http, base + '/releases/base/package', build({}));
+    await first.settle('#scene-title');
+    first.type('#story-title', 'Same text');
+    await first.saved();
+    const content = stored!.content as {
+      story: EditedStory;
+      files: Record<string, string>;
+    };
+    const path = 'art/moon.svg';
+    const mine = new Blob(['mine']);
+    const hash = await sha256(mine);
+    content.story.scenes[0].image = path;
+    content.files[path] = hash;
+    kept.set(hash, mine);
+    first.fixture.destroy();
+    TestBed.resetTestingModule();
+    const again = await render([{ id: 'new' }, { id: 'base' }]);
+    const newer = build(write(content.story), { [path]: strToU8('theirs') });
+    await answer(again.http, base + '/releases/new/package', newer);
+    await answer(again.http, base + '/releases/base/package', build({}));
+    await vi.waitFor(() => {
+      serve(again.http);
+      again.fixture.detectChanges();
+      expect(again.find('[data-testid=newer-version]')).not.toBeNull();
+    });
+    await again.saved();
+    expect(stored).toMatchObject({ content: { files: { [path]: hash } } });
   });
 });
