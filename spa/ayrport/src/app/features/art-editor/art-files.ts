@@ -107,6 +107,13 @@ export function checkImages(images: Original[]) {
   check(pixelCount(images) <= 40_000_000, 'Use up to 40 megapixels of source images per project.');
 }
 
+export function originalBytes(image: Original): Uint8Array<ArrayBuffer> {
+  const raw = atob(image.bytes);
+  const bytes = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+  return bytes;
+}
+
 export async function readProject(file: File): Promise<Artwork> {
   check(file.size <= maxProjectBytes, 'Choose a project up to 32 MiB.');
   let doc: Artwork;
@@ -122,11 +129,7 @@ export async function readProject(file: File): Promise<Artwork> {
       image.bytes.length % 4 === 0 && !/[^A-Za-z0-9+/=]/.test(image.bytes),
       'A stored picture is invalid.'
     );
-    const raw = atob(image.bytes);
-    await decode(
-      image,
-      Uint8Array.from(raw, (c) => c.charCodeAt(0))
-    );
+    await decode(image, originalBytes(image));
     decoded.push(image);
     checkImages(decoded);
   }

@@ -19,10 +19,84 @@ import { orbit, tide } from './art-templates';
 describe('Layered art', () => {
   afterEach(() => vi.unstubAllGlobals());
 
+  const image =
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+
+  it.each(['blank', 'orbit', 'tide', 'import'])(
+    'starts %s with its own undo and redo history',
+    async (action) => {
+      const session = new ArtSession();
+      session.add('text');
+      session.add('ellipse');
+      session.undo();
+      expect(session.canUndo()).toBe(true);
+      expect(session.canRedo()).toBe(true);
+      if (action === 'import') {
+        await session.open({
+          size: 100,
+          text: async () => JSON.stringify(blank(500, 350)),
+        } as File);
+      } else session.template(action);
+      expect(session.canUndo()).toBe(false);
+      expect(session.canRedo()).toBe(false);
+      const current = session.doc();
+      session.undo();
+      session.undo(true);
+      expect(session.doc()).toBe(current);
+      session.add('rectangle');
+      session.undo();
+      session.undo();
+      expect(session.doc()).toBe(current);
+    }
+  );
+
+  it('leaves the current project and its undo history intact after a failed import', async () => {
+    const session = new ArtSession();
+    const initial = session.doc();
+    session.add('text');
+    const edited = session.doc();
+    await expect(session.open({ size: 10, text: async () => '{}' } as File)).rejects.toThrow();
+    expect(session.doc()).toBe(edited);
+    session.undo();
+    expect(session.doc()).toBe(initial);
+  });
+
+  it('tracks original IDs in source order through duplicates, deletion, undo and replacement', async () => {
+    vi.stubGlobal('createImageBitmap', vi.fn().mockResolvedValue({ width: 1, height: 1 }));
+    const bytes = Uint8Array.from(atob(image), (c) => c.charCodeAt(0));
+    const file = {
+      size: bytes.length,
+      name: 'photo.png',
+      arrayBuffer: async () => bytes.buffer,
+    } as File;
+    const session = new ArtSession();
+    const first = await session.picture(file, 'Creator');
+    const second = await session.picture(file, 'Creator');
+    expect(first).not.toBe(second);
+    expect(session.originalBytes(first)).toEqual(bytes);
+    session.originalBytes(first).fill(0);
+    expect(session.originalBytes(first)).toEqual(bytes);
+    expect(session.originalIds()).toEqual([first, second]);
+    session.command('down');
+    session.command('copy');
+    session.command('delete');
+    expect(session.originalIds()).toEqual([first, second]);
+    session.select(
+      session.layers().find((l) => l.content.kind === 'image' && l.content.original === first)
+    );
+    session.command('delete');
+    expect(session.originalIds()).toEqual([second]);
+    session.undo();
+    expect(session.originalIds()).toEqual([first, second]);
+    session.undo(true);
+    expect(session.originalIds()).toEqual([second]);
+    session.reset();
+    expect(session.originalIds()).toEqual([]);
+    expect(() => session.originalBytes(first)).toThrow(/no longer/);
+  });
+
   it('opens a portable source, edits the title alone and retains the original, crop, mask and timing', async () => {
     vi.stubGlobal('createImageBitmap', vi.fn().mockResolvedValue({ width: 1, height: 1 }));
-    const image =
-      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
     const doc = tide();
     const photo = layer(
       'Original',
