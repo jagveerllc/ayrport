@@ -42,6 +42,7 @@ export class NarrationEditor {
   protected readonly lines = computed(() => transcript(this.scene()));
   protected readonly takes = computed(() => this.scene().narration?.takes ?? []);
   protected readonly target = signal('scene');
+  protected readonly voiceJobs = signal(false);
   protected readonly line = computed(() =>
     this.lines().find((line) => 'line-' + line.id === this.target())
   );

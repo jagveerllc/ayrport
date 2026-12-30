@@ -19,11 +19,18 @@
         <option value="effect">Background music or sound effect</option>
       </select>
     </label>
-    @if (line(); as paragraph) {
-      <p class="whitespace-pre-line" dir="auto">{{ paragraph.text }}</p>
+    @if (target() === 'scene') {
+      <button type="button" class="btn btn-secondary" (click)="voiceJobs.set(!voiceJobs())">
+        {{ voiceJobs() ? 'Hide voice requests' : 'Manage voice requests' }}
+      </button>
+    }
+    @if (target().startsWith('line-') || (target() === 'scene' && voiceJobs())) {
+      @if (line(); as paragraph) {
+        <p class="whitespace-pre-line" dir="auto">{{ paragraph.text }}</p>
+      }
       <app-generated-sound
         [base]="base()"
-        [text]="paragraph.text"
+        [text]="line()?.text ?? ''"
         mode="voice"
         (accepted)="stage($event)"
       />

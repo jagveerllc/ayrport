@@ -101,6 +101,17 @@ describe('Narration consent', () => {
     await fixture.whenStable();
   });
 
+  it('keeps requests manageable even when the last paragraph is removed', async () => {
+    const { fixture, http, ref, button } = open();
+    http.expectOne(voices).flush(data);
+    ref.setInput('text', '');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(button('Review paragraph')).toBeUndefined();
+    expect(button('Preview')).toBeUndefined();
+    expect(button('Reject')).toBeDefined();
+  });
+
   it('polls older paragraphs and lets the creator cancel or reject them without inserting them', async () => {
     const { fixture, http, ref, button } = open();
     const pending = { ...earlier, state: 'running' };

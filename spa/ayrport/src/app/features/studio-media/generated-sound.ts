@@ -61,6 +61,7 @@ export class GeneratedSound extends CandidateReview {
   }
   protected override previewProblem(job: MediaJob) {
     if (job.operation === 'voice') {
+      if (!this.text()) return 'Select the matching paragraph to use this take.';
       if (this.transcript.error()) return 'Could not verify this paragraph.';
       if (!this.transcript.hasValue()) return 'Checking paragraph…';
       if (job.transcriptSha256 !== this.transcript.value()) return 'For a different paragraph.';

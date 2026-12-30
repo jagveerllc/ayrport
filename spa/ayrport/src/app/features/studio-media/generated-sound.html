@@ -1,7 +1,9 @@
 <div class="grid gap-3 text-sm">
   @if (offer(); as list) {
     @if (service(); as provider) {
-      @if (provider.enabled) {
+      @if (mode() === 'voice' && !text()) {
+        <p>Select a paragraph to request or use a reading.</p>
+      } @else if (provider.enabled) {
         <p>{{ provider.model }} · {{ provider.disclosure }}</p>
         <p>
           Maximum operator cost USD {{ provider.maxCostMicros / 1000000 }}. Review within 24 hours.
