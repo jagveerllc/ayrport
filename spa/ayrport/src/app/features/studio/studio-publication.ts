@@ -2,7 +2,7 @@ import { PublicationReview, type ListingReview } from './publication-review';
 import { HttpClient } from '@angular/common/http';
 import { Component, DOCUMENT, computed, inject, input, output, signal } from '@angular/core';
 import { Router, RouterLink, type Params } from '@angular/router';
-import { errorMessage, inlineErrors, problemCode } from '@jagveerllc/platform/http';
+import { inlineErrors } from '@jagveerllc/platform/http';
 import { ToastService, copyText } from '@jagveerllc/platform/ui';
 import { firstValueFrom } from 'rxjs';
 import type { PublicationKind } from '@/api/types';
@@ -210,8 +210,8 @@ const MAKE: Record<PublicationKind, { label: string; help: string }> = {
           />
         </label>
       }
-      @if (error()) {
-        <p class="mt-4 text-sm text-danger-fg" role="alert">{{ error() }}</p>
+      @if (releases().publicationError(); as error) {
+        <p class="mt-4 text-sm text-danger-fg" role="alert">{{ error }}</p>
       }
 
       @if (game().isPublished && next().length) {
@@ -404,7 +404,6 @@ export class StudioPublicationComponent {
       this.game().suitability !== 'mature'
   );
   readonly publishing = signal(false);
-  protected readonly error = signal('');
   private readonly uncopied = signal<{ label: string; href: string; game: StudioGame } | null>(
     null
   );
@@ -416,12 +415,14 @@ export class StudioPublicationComponent {
   protected async toggle(): Promise<void> {
     const wasLive = this.game().isPublished;
     if (this.publishing() || this.busy() || (!wasLive && !this.canPublish())) return;
-    this.error.set('');
+    const releases = this.releases();
+    releases.publicationError.set('');
     this.publishing.set(true);
     try {
       const game = wasLive ? this.game() : await this.ready();
       if (!game) {
-        this.error.set('Something couldn’t be saved, so nothing was published.');
+        if (!releases.publicationError())
+          releases.publicationError.set('Something couldn’t be saved, so nothing was published.');
         return;
       }
       const updated = await firstValueFrom(
@@ -440,12 +441,7 @@ export class StudioPublicationComponent {
             : 'Published.'
       );
     } catch (error) {
-      if (problemCode(error) === 'publication-conflict' && !wasLive) {
-        this.error.set('It changed meanwhile. Check it before you publish again.');
-        void this.releases().refreshAll();
-      } else {
-        this.error.set(errorMessage(error));
-      }
+      await releases.publicationFailed(error);
     } finally {
       this.publishing.set(false);
     }
@@ -454,9 +450,10 @@ export class StudioPublicationComponent {
   /** Saves the page and makes the selected version the one to publish. */
   private async ready(): Promise<StudioGame | null> {
     const game = await this.save()();
-    return game && this.releases().selectedId() !== game.activeReleaseId
-      ? this.releases().activate()
-      : game;
+    if (!game) return null;
+    const releases = this.releases();
+    if (game.isPublished || !releases.target()) return releases.conflict();
+    return releases.selectedId() !== game.activeReleaseId ? releases.activate(game) : game;
   }
 
   protected copyLiveLink(): Promise<void> {

@@ -64,6 +64,18 @@ export const audienceOf = ({
 }: Pick<StudioGame, 'audience' | 'isPublished'>): Audience =>
   audience === 'Private' && !isPublished ? 'Public' : audience;
 
+/** A save or activation changes the token. Only continue if the reviewed listing still matches. */
+export function sameListing(reviewed: StudioGame, current: StudioGame): boolean {
+  return (
+    current.id === reviewed.id &&
+    !current.isHidden &&
+    current.isPublished === reviewed.isPublished &&
+    current.metadataRevision === reviewed.metadataRevision &&
+    current.audience === reviewed.audience &&
+    current.displayMode === reviewed.displayMode
+  );
+}
+
 /** What publishing a title sends: exactly what the page shows. */
 export const publishing = (
   game: Pick<

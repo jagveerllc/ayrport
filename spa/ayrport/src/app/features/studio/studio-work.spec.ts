@@ -310,7 +310,7 @@ describe('A poem, graphic or track in the Studio', () => {
 
     button('Publish this version').click();
     const activated = await answer('PUT', base + '/active-release', null);
-    expect(activated.body).toEqual({ releaseId: 'r1' });
+    expect(activated.body).toEqual({ releaseId: 'r1', stateToken: 'v1' });
     await answer('GET', base, { ...paidPoem, activeReleaseId: 'r1', stateToken: 'v2' });
     await answer('GET', base + '/releases', versions);
     http.expectNone(base + '/editions');
@@ -366,10 +366,24 @@ describe('A poem, graphic or track in the Studio', () => {
       ...live,
       activeReleaseId: 'r3',
     });
-    expect(activated.body).toMatchObject({ releaseId: 'r3' });
+    expect(activated.body).toEqual({ releaseId: 'r3', stateToken: 'v3' });
     await answer('GET', base, { ...live, activeReleaseId: 'r3', stateToken: 'v4' });
     await answer('GET', base + '/releases', all);
     expect(el.querySelector('[data-testid="newer-version"]')).toBeNull();
+  });
+
+  it('keeps a newly saved poem private when another editor switched the live version during save', async () => {
+    const { answer, button, el, field, http, opened, write } = await render(live, [release('r1')]);
+    await opened('r1', { text: 'Low tide' });
+    await write(field('Poem'), 'Spring tide');
+    button('Save and publish').click();
+    await answer('POST', base + '/editions', { releaseId: 'r3' });
+    await answer('GET', base, { ...live, activeReleaseId: 'r2', stateToken: 'changed' });
+    await answer('GET', base + '/releases', [release('r3', 3), release('r2', 2), release('r1')]);
+    http.expectNone(base + '/active-release');
+    expect(el.querySelector('app-studio-publication [role="alert"]')?.textContent).toContain(
+      'It changed meanwhile.'
+    );
   });
 
   it('asks before an older version takes the place of what isn’t saved', async () => {
