@@ -29,6 +29,10 @@ internal sealed class FoundingCatalogBehavior<TRequest, TResponse>(FoundingCatal
 
         var allowed = request switch
         {
+            // Sources remain private. Publishing a copy still goes through the destination's checks.
+            ListWorkspaceAssets or ReadWorkspaceAsset or DeleteWorkspaceAsset => true,
+            ReserveWorkspaceAsset x => policy.Serves(x.WorkspaceId),
+            StoreWorkspaceAsset x => policy.Serves(x.WorkspaceId),
             CreateGameCommand x => Publishes(x.Subject, x.WorkspaceId),
             UpdateGameCommand x => Publishes(x.Subject, x.WorkspaceId),
             SetPublicationCommand { Published: true } x => Publishes(x.Subject, x.WorkspaceId),

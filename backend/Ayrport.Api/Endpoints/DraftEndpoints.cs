@@ -96,7 +96,7 @@ public static class DraftEndpoints
         return Results.Empty;
     }
 
-    private static void DownloadHeaders(IHeaderDictionary headers, string disposition)
+    internal static void DownloadHeaders(IHeaderDictionary headers, string disposition)
     {
         headers.CacheControl = "private, no-store";
         headers.XContentTypeOptions = "nosniff";

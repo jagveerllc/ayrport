@@ -23,13 +23,16 @@ namespace Ayrport.Api.Startup;
 /// Removing a publication, withdrawing a share, exporting data and managing a hold remain available.
 /// </summary>
 internal sealed class InstanceFeatureBehavior<TRequest, TResponse>(InstanceConfiguration configuration,
-    CatalogOptions catalog, IGameRepository games, StoryOptions stories)
+    CatalogOptions catalog, IGameRepository games, StoryOptions stories, StudioMediaOptions studioMedia)
     : IPipelineBehavior<TRequest, TResponse> where TRequest : notnull
 {
     public async Task<TResponse> Handle(TRequest request, RequestHandlerDelegate<TResponse> next, CancellationToken cancellationToken)
     {
         var allowed = request switch
         {
+            // Switching off new media work preserves export and removal of existing private sources.
+            ReserveWorkspaceAsset or StoreWorkspaceAsset => studioMedia.Enabled,
+            ListWorkspaceAssets or ReadWorkspaceAsset or DeleteWorkspaceAsset => true,
             // Closing a sale and checking status must remain possible when publishing is suspended.
             GetListing or GetTitleSales or ChangeListing { Offer: false } => true,
             ChangeListing or SaveCollectionCommand { Visibility: not CollectionVisibility.Private } or SaveJamCommand or EnterJamCommand =>
