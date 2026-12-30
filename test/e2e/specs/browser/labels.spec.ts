@@ -49,7 +49,7 @@ test('the operator’s labels filter the catalog, stand in its address and lead 
   await page.getByLabel('Style').selectOption('Illustrated');
   await page.getByLabel('Audience participation').selectOption('Yes');
   await expect(page).toHaveURL(/label=style:illustrated&label=audience-participation:true$/);
-  expect(lists.at(-1)!.getAll('label')).toEqual(['style:illustrated', 'audience-participation:true']);
+  await expect.poll(() => lists.at(-1)!.getAll('label')).toEqual(['style:illustrated', 'audience-participation:true']);
 
   await page.getByRole('link', { name: /The Siege/ }).first().click();
   const labels = page.getByTestId('labels');
