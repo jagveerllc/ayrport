@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Record a take · Ayrport</title>
+    <link rel="stylesheet" href="record.css" />
+    <script defer src="record.js"></script>
+  </head>
+  <body>
+    <main>
+      <p>AYRPORT · STUDIO</p>
+      <h1>Record a take</h1>
+      <p>Check that everyone agrees to be recorded. Only use sound you have permission to distribute.</p>
+      <p>Start turns on your microphone for up to 15 minutes. Listen here before sending the take to your editor.</p>
+      <p id="status" role="status">Open this window from your editor over a secure connection.</p>
+      <audio hidden controls aria-label="Review your recording"></audio>
+      <div>
+        <button id="start" disabled>Start recording</button>
+        <button id="stop" hidden>Stop recording</button>
+        <button id="send" hidden>Use this take</button>
+        <button id="cancel">Cancel and close</button>
+      </div>
+    </main>
+  </body>
+</html>
