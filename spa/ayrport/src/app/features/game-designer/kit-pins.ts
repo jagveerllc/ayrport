@@ -9,7 +9,7 @@ export const kitPins = {
 } as const;
 export const filePins = {
   index: '36cfb816f39babee501cad292943fe48c4392b8d5662dc7d4c9f06dde545db19',
-  launch: 'd2cae136e1153c7d2b5fba449836e020196ba637e348d77a8abeb103501f9c2a',
+  launch: '452c0e0250f37d2e610d0b80a04bfddee41edf7c55384869c8f250b23e7d94a2',
   sdk: 'b6b44d1f95bbf6773f9764dcfd621a9adf03b5e41bf03900e12630baad4b1444',
   license: 'cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30',
   notice: '62a8af2955fbab0599218c4c21770d25d2121503c0f6677a55c8761a5d85ab15',

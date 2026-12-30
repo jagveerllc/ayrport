@@ -8,7 +8,7 @@ internal static class KitPins
     {
         ["LICENSE.txt"] = "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
         ["NOTICE.txt"] = "62a8af2955fbab0599218c4c21770d25d2121503c0f6677a55c8761a5d85ab15",
-        ["launch.js"] = "d2cae136e1153c7d2b5fba449836e020196ba637e348d77a8abeb103501f9c2a",
+        ["launch.js"] = "452c0e0250f37d2e610d0b80a04bfddee41edf7c55384869c8f250b23e7d94a2",
         ["ayrport.v2.js"] = "b6b44d1f95bbf6773f9764dcfd621a9adf03b5e41bf03900e12630baad4b1444",
         ["runtime.js"] = kit switch
         {

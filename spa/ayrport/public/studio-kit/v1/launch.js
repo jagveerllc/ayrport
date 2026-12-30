@@ -144,6 +144,8 @@
     return;
 
   // The normal game and its practice round share a canvas. Only full gameplay can save.
+  // Guests have one device slot. The same slot powers Continue for signed-in players.
+  const slot = 'autosave';
   let progress,
     revision = null,
     service,
@@ -151,7 +153,7 @@
     inDemo = false;
   const warn = () => {
     service = null;
-    status.textContent = 'Playing locally. Cloud progress is unavailable.';
+    status.textContent = 'Saving unavailable. New progress lasts only for this session.';
   };
   function save(value) {
     if (inDemo || disposed) return;
@@ -161,7 +163,7 @@
       .then(async () => {
         if (!service) return;
         const saved = await service.saves.save({
-          slot: 'main',
+          slot,
           data: snapshot,
           expectedRevision: revision,
           requestKey: 'kit_' + crypto.randomUUID(),
@@ -186,8 +188,9 @@
     if (self !== parent && args.has('ayrport_nonce')) {
       try {
         const sdk = globalThis.Ayrport;
-        if ((await sdk.capabilities()).canSave) {
-          const saved = await sdk.saves.load({ slot: 'main' });
+        const { canSave, canAutosaveLocally } = await sdk.capabilities();
+        if (canSave || canAutosaveLocally) {
+          const saved = await sdk.saves.load({ slot });
           revision = saved?.revision ?? null;
           progress = saved?.data;
           service = sdk;

@@ -7,6 +7,95 @@ const read = (path) => readFileSync(new URL('../../../' + path, import.meta.url)
 const runtime = 'spa/ayrport/public/studio-kit/v1/';
 const launch = read(runtime + 'launch.js');
 
+// Drive checkpoint callbacks separately from the simulations and observe the SDK calls.
+async function fullGame(project, capabilities, saves) {
+  const controls = { canvas: { focus() {} }, nav: {}, output: {}, '#challenge': {} };
+  let script, current;
+  runInNewContext(launch, {
+    URLSearchParams, structuredClone, crypto, self: {}, parent: {},
+    location: { hash: '#ayrport_nonce=ticket&ayrport_origin=https://host.example' },
+    document: {
+      createElement: () => ({}),
+      head: { append(value) { script = value; } },
+      querySelector: (name) => controls[name] ??= {},
+      getElementById: () => ({ textContent: JSON.stringify({ project, demo: project }) }),
+    },
+    addEventListener() {},
+    matchMedia: () => ({ matches: false }),
+    Ayrport: { capabilities: async () => capabilities, saves, game: { ready() {} } },
+    startKit(canvas, game, options) {
+      current = options;
+      return { dispose() {} };
+    },
+  });
+  await script.onload();
+  return {
+    get play() { return current; },
+    toggle: () => controls['#challenge'].onclick(),
+    status: controls.output,
+  };
+}
+
+for (const [kit, mode, capabilities] of [
+  ['lantern', 'guest', { canSave: false, canAutosaveLocally: true }],
+  ['ember', 'cloud', { canSave: true }],
+]) {
+  test(kit + ' ' + mode + ' checkpoints resume on reload and stay out of challenges', async () => {
+    const project = JSON.parse(read('sdk/' + kit + '/starter.json'));
+    const [start, checkpoint] = project.levels.map(({ id }) => ({ level: id, schema: project.progression }));
+    const loads = [], writes = [];
+    let saved = null;
+    const saves = {
+      async load({ slot }) {
+        loads.push(slot);
+        return saved;
+      },
+      async save({ slot, expectedRevision, data }) {
+        writes.push([slot, expectedRevision, data.level]);
+        saved = { data, revision: 'rev' + writes.length };
+        return { slot, revision: saved.revision };
+      },
+    };
+    const first = await fullGame(project, capabilities, saves);
+    assert.equal(first.play.progress, undefined);
+    first.play.onSave(start);
+    first.play.onSave(checkpoint);
+    await new Promise(setImmediate);
+    const next = await fullGame(project, capabilities, saves);
+    assert.deepEqual(next.play.progress, checkpoint);
+    next.toggle();
+    assert.equal(next.play.progress, undefined);
+    next.play.onSave({ level: 'practice' });
+    next.toggle();
+    assert.deepEqual(next.play.progress, checkpoint);
+    next.play.onSave(start);
+    await new Promise(setImmediate);
+    assert.deepEqual(loads, ['autosave', 'autosave']);
+    assert.deepEqual(writes, [
+      ['autosave', null, start.level],
+      ['autosave', 'rev1', checkpoint.level],
+      ['autosave', 'rev2', start.level],
+    ]);
+  });
+}
+
+test('a failed load allows play without overwriting an unseen checkpoint', async () => {
+  const calls = [];
+  const project = JSON.parse(read('sdk/ember/starter.json'));
+  const game = await fullGame(project, { canAutosaveLocally: true }, {
+    async load({ slot }) {
+      calls.push(slot);
+      throw Error('Storage unavailable');
+    },
+    async save() { calls.push('write'); },
+  });
+  assert.equal(game.play.progress, undefined);
+  game.play.onSave({ level: project.levels[0].id });
+  await new Promise(setImmediate);
+  assert.deepEqual(calls, ['autosave']);
+  assert.match(game.status.textContent, /session/);
+});
+
 // Run both shipped scripts. Keep the clock still and drive Web Audio state changes by hand.
 function gamelet(kit, AudioContext) {
   const origin = 'https://host.example';
@@ -40,7 +129,10 @@ function gamelet(kit, AudioContext) {
     URL, URLSearchParams, parent, window, AbortController, AudioContext,
     location: { hash: '#' + hash },
     document: {
-      createElement: () => canvas,
+      createElement(tag) {
+        assert.notEqual(tag, 'script', 'gamelets must never load the full game SDK');
+        return canvas;
+      },
       querySelector: (name) => name === 'canvas' ? canvas : { remove() {} },
       getElementById: () => ({ textContent: JSON.stringify({ demo }) }),
     },
