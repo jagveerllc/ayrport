@@ -43,7 +43,7 @@ public sealed partial class MediaJobTests
     }
 
     [Fact]
-    public void Clip_offers_are_independent_scoped_to_kind_and_bind_the_approved_catalog()
+    public void Clip_offers_require_artifact_budget_and_bind_the_approved_catalog()
     {
         var limit = new MediaLimit { Requests = 1, Concurrent = 1, CostMicros = 100 };
         MediaJobOptions Settings(string id, bool audio = false) => new()
@@ -58,16 +58,17 @@ public sealed partial class MediaJobTests
             Audio = new() { Enabled = audio, Model = "licensed", Disclosure = "Test", MaxCostMicros = 50 }
         };
         var settings = Settings("voice-1");
-        var story = settings.Offers(PublicationKinds.Story);
-        Assert.True(story.Voice.Enabled);
-        Assert.False(story.Audio.Enabled);
-        Assert.False(story.Capability.Enabled);
-        Assert.NotEqual(story.Voice.Notice, Settings("voice-2").Offers(PublicationKinds.Story).Voice.Notice);
+        var budget = new ProviderBudget { InstallationMicros = 100, WorkspaceMicros = 100, PersonMicros = 100 };
+        var project = settings.Offers(PublicationKinds.Game, budget);
+        Assert.True(project.Voice.Enabled);
+        Assert.False(project.Audio.Enabled);
+        Assert.False(project.Capability.Enabled);
+        Assert.NotEqual(project.Voice.Notice, Settings("voice-2").Offers(PublicationKinds.Game, budget).Voice.Notice);
         Assert.False(Settings("https://untrusted.example").Configured);
         var both = Settings("voice-1", audio: true);
-        Assert.False(both.Offers(PublicationKinds.Track).Voice.Enabled);
-        Assert.True(both.Offers(PublicationKinds.Track).Audio.Enabled);
-        Assert.False(both.Offers(PublicationKinds.Game).Audio.Enabled);
+        Assert.False(both.Offers("unknown", budget).Voice.Enabled);
+        Assert.True(both.Offers(PublicationKinds.Game, budget).Audio.Enabled);
+        Assert.False(both.Offers(PublicationKinds.Game, new()).Audio.Enabled);
     }
 
     [Fact]
@@ -131,6 +132,28 @@ public sealed partial class MediaJobTests
         Assert.Equal(new[] { "edit", "image" }, (await Page("image")).Jobs.Select(j => j.Operation).Order());
         Assert.Equal(HttpStatusCode.BadRequest, (await test.Client.GetAsync(test.Url + "?scope=invalid")).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await test.Client.GetAsync(test.Url + "?page=0")).StatusCode);
+    }
+
+    [PostgresFact]
+    public async Task Narration_tracks_a_saved_line_at_reservation_dispatch_review_and_acceptance()
+    {
+        await using var api = await StartAsync();
+        await using var test = await Scenario.OpenAsync(api, clips: true);
+        var request = test.Narrate();
+        Assert.Equal(HttpStatusCode.BadRequest, (await test.SendAsync(request with { Prompt = "Not in the script." })).StatusCode);
+        var stale = await test.QueueAsync(request);
+        await test.SaveScriptAsync("Replacement");
+        await test.RunAsync();
+        Assert.Empty(test.Orders);
+        Assert.Equal("failed", await test.StateAsync(stale));
+        await test.SaveScriptAsync("Opening line.\r\n" + request.Prompt);
+        test.Answer = order => Task.FromResult(Licensed(order));
+        var ready = await test.QueueAsync(test.Narrate());
+        await test.RunAsync();
+        Assert.Equal("ready", await test.StateAsync(ready));
+        await test.SaveScriptAsync("Removed");
+        Assert.Equal(HttpStatusCode.NotFound, (await test.Client.GetAsync($"{test.Url}/{ready}/result")).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await test.Client.PostAsync($"{test.Url}/{ready}/accept", null)).StatusCode);
     }
 
     [PostgresFact]
@@ -201,6 +224,7 @@ public sealed partial class MediaJobTests
             Assert.Equal(HttpStatusCode.NotFound, (await test.Client.GetAsync($"{test.Url}/{id}/result")).StatusCode);
         }
         var input = test.Audio();
+        var before = await test.BytesAsync();
         var canceled = await test.QueueAsync(input);
         test.Answer = async order =>
         {
@@ -209,7 +233,7 @@ public sealed partial class MediaJobTests
         };
         await test.RunAsync();
         Assert.Equal("canceled", await test.StateAsync(canceled));
-        Assert.Equal(0, await test.BytesAsync());
+        Assert.Equal(before, await test.BytesAsync());
         Assert.Equal(HttpStatusCode.Conflict, (await test.Client.PostAsync($"{test.Url}/{canceled}/accept", null)).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await test.SendAsync(input)).StatusCode);
         Assert.Single(test.Orders, o => o.Id == canceled && o.MaxCostMicros == 50);

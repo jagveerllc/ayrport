@@ -213,6 +213,13 @@ export class DraftAutosave {
     );
   }
 
+  /** A read tied to this snapshot detected a newer remote revision. Keep local edits for comparison. */
+  conflictAt(snapshot: DraftSnapshot): void {
+    if (!this.isCurrent(snapshot)) return;
+    this.stopTimer();
+    this.state.set('conflict');
+  }
+
   /** Serialize a reviewed replacement with autosave. Do not put the suggestion into the editor
    * until the server accepts both conditions. Never replay an uncertain acceptance. */
   async accept(

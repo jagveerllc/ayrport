@@ -48,3 +48,50 @@ test('create, edit, reload, preview, save a version and restore a private projec
   await expect(frame.getByLabel('Chapter')).toBeVisible();
   await context.close();
 });
+
+test('an assistant proposal changes only the selected text after review, then undo restores it', async ({ browser }) => {
+  const workspace = await new Api('publisher').personal();
+  const { page, context } = await signIn(browser, 'publisher', { path: '/w/' + workspace.slug });
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const proposals: unknown[] = [];
+  // Use the real shared draft and role checks. Simulate only the optional assistant endpoint.
+  await page.route('**/draft/assistant', async (route) => {
+    if (route.request().method() === 'GET') {
+      await route.fulfill({ json: { enabled: true, provider: 'Test provider', disclosure: 'Local fixture',
+        notice: 'version-one', maximumMicros: 5000, maximumFiles: 4, maximumCharacters: 16000 } });
+      return;
+    }
+    const requested = route.request().postDataJSON();
+    proposals.push(requested);
+    const { requestId, revision, releaseRevision } = requested;
+    await route.fulfill({ json: { requestId, revision, releaseRevision, summary: 'Revised the greeting',
+      edits: [{ path: 'index.html', text: 'Welcome aboard!' }] } });
+  });
+  await button('Start blank').click();
+  await page.locator('#game-title').fill('Welcome aboard');
+  await button('Create draft').click();
+  const code = page.getByLabel('Edit index.html', { exact: true });
+  const before = await code.inputValue();
+  const start = before.indexOf('Hello, world.');
+  expect(start).toBeGreaterThanOrEqual(0);
+  await code.evaluate((editor: HTMLTextAreaElement, at) => {
+    editor.focus();
+    editor.setSelectionRange(at, at + 'Hello, world.'.length);
+  }, start);
+  await button('Ask OpenCode').click();
+  await page.locator('#studio-request').fill('Welcome the passenger');
+  await page.getByRole('checkbox', { name: /I agree to send/ }).check();
+  await button('Request proposal').click();
+  await expect(button('Apply to shared draft')).toBeVisible();
+  expect(proposals).toMatchObject([{ files: [{ path: 'index.html', start, end: start + 'Hello, world.'.length }] }]);
+  expect(JSON.stringify(proposals)).not.toContain('Hello, world.');
+  await expect(code).toHaveValue(before);
+  await button('Apply to shared draft').click();
+  await expect(button('Undo changes')).toBeVisible();
+  await expect(code).toHaveValue(before.replace('Hello, world.', 'Welcome aboard!'));
+  await button('Undo changes').click();
+  await expect(page.getByText('Previous source restored.')).toBeVisible();
+  await page.reload();
+  await expect(code).toHaveValue(before);
+  await context.close();
+});

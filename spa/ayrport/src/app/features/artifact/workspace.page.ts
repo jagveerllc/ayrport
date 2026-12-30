@@ -3,6 +3,8 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { DomSanitizer } from '@angular/platform-browser';
 import { Router, RouterLink } from '@angular/router';
 import { errorMessage } from '@jagveerllc/platform/http';
+import { ArtifactMediaJobs } from './media-jobs';
+import { ArtifactAssistant } from './artifact-assistant';
 import { ArtifactFiles } from './artifact-files';
 import { ProjectSession, changedFiles } from './project-session';
 import { StudioStart } from '../studio/studio-start';
@@ -12,11 +14,11 @@ import { Instance } from '@/core/instance';
 import { sourceOnly } from './project';
 import { examples } from './managed';
 
-type Pane = 'templates' | 'files' | 'preview' | 'history';
+type Pane = 'assistant' | 'templates' | 'files' | 'preview' | 'history';
 
 @Component({
   selector: 'app-artifact-workspace',
-  imports: [ArtifactFiles, RouterLink, DatePipe],
+  imports: [ArtifactMediaJobs, ArtifactAssistant, ArtifactFiles, RouterLink, DatePipe],
   templateUrl: './workspace.page.html',
   styleUrl: './workspace.page.css',
 })
@@ -37,7 +39,9 @@ export class ArtifactWorkspacePage {
   protected readonly draft = this.session.draft;
   protected readonly candidate = this.session.candidate;
   protected readonly pane = signal<Pane>('files');
-  protected readonly busy = signal('');
+  private readonly activity = signal('');
+  protected readonly applying = signal(false);
+  protected readonly busy = computed(() => (this.applying() ? 'Saving changes' : this.activity()));
   protected readonly notice = signal('');
   protected readonly problem = signal('');
   protected readonly brief = signal('');
@@ -73,13 +77,13 @@ export class ArtifactWorkspacePage {
     if (this.busy()) return;
     this.problem.set('');
     this.notice.set('');
-    this.busy.set(status);
+    this.activity.set(status);
     try {
       await action();
     } catch (e) {
       this.problem.set(errorMessage(e));
     } finally {
-      this.busy.set('');
+      this.activity.set('');
     }
   }
   protected save() {

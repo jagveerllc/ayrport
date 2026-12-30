@@ -1,23 +1,19 @@
 // axe on every page a person reaches, as someone who publishes, so every page has content:
 // WCAG 2.2 A and AA and axe's best practices. Serious and critical violations fail, and so do headings that skip a
-// level; the game's or story's own document (its frame, another origin the publisher controls) is left out.
+// level; the work’s own document (its frame, another origin the publisher controls) is left out.
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { personalWorkspace } from '../../lib/accounts.ts';
 import { Api } from '../../lib/api.ts';
 import { Assistant } from '../../lib/assistant.ts';
 import { APP } from '../../lib/env.ts';
-import { movingCircle, screenshot } from '../../lib/images.ts';
 import { publishPublic, readyGame, unique } from '../../lib/games.ts';
-import { spend } from '../../lib/pace.ts';
 import { GAME_FRAME, play } from '../../lib/player.ts';
 import { signIn } from '../../lib/session.ts';
-import { publishWork, uploadTrack, wav } from '../../lib/works.ts';
 
 test.describe.configure({ mode: 'serial' });
 
 const demo = new Api('demo');
-const STORY_FRAME = '[data-testid="story-frame"]';
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
 
 /** Waits for the page to settle (loaded, no running animations), then fails on serious or critical violations in either theme. */
@@ -31,7 +27,7 @@ async function expectAccessible(page: Page, state: string): Promise<void> {
     const results = await new AxeBuilder({ page })
       // Off by default: people who speak to their browser say the words they see.
       .options({ rules: { 'label-content-name-mismatch': { enabled: true } } })
-      .withTags(TAGS).exclude(GAME_FRAME).exclude(STORY_FRAME).analyze();
+      .withTags(TAGS).exclude(GAME_FRAME).analyze();
     const serious = results.violations
       .filter(({ id, impact }) => impact === 'serious' || impact === 'critical' || id === 'heading-order')
       .map((violation) => `${violation.id} (${violation.impact}): ${violation.help}\n` +
@@ -71,7 +67,6 @@ test('every page passes axe, menus open and at a phone width', async ({ browser 
   await visitAll(page, [
     ['Home', '/'],
     ['the games', '/games'],
-    ['the stories', '/stories'],
     ['Explore', '/explore'],
     ['every kind of work', '/works'],
     ['what they follow', '/works?following=true'],
@@ -105,25 +100,6 @@ test('every page passes axe, menus open and at a phone width', async ({ browser 
   await expect(page.getByTestId('jam-form')).toBeVisible();
   await expectAccessible(page, "an operator's form for a game jam");
   await demo.call('DELETE', `/jams/${jam.id}`);
-
-  // The story editor, empty and with a story open.
-  const story = await demo.post<{ id: string }>(`/workspaces/${personal.id}/games`, {
-    slug: unique('a11y-story'), title: 'A story', description: 'Written in the page.', kind: 'story',
-    work: { author: 'A. Writer', language: 'en', minutes: 5, credits: '', accessibility: [] },
-  });
-  await page.goto(`${APP}/w/${personal.slug}/games/${story.id}/write`);
-  const example = page.getByRole('button', { name: 'Open the example' });
-  await expect(example).toBeVisible();
-  await expectAccessible(page, 'the story editor, empty');
-  await example.click();
-  await expect(page.getByTestId('scenes')).toBeVisible();
-  await expectAccessible(page, 'the story editor');
-  await page.getByRole('button', { name: 'Add a scene after this' }).click();
-  await page.getByLabel('After this scene').selectOption('The reader decides');
-  await expectAccessible(page, 'the story editor with things to do');
-  await page.getByRole('button', { name: 'Delete', exact: true }).click();
-  await expect(page.getByRole('alertdialog')).toBeVisible();
-  await expectAccessible(page, 'the story editor, deleting a scene');
 
   await page.goto(APP + '/games');
   await page.getByTestId('user-menu').click();
@@ -165,102 +141,25 @@ test('every page passes axe, menus open and at a phone width', async ({ browser 
   await context.close();
 });
 
-test('stories, poems, graphics, music and collections pass axe, for players and in the Studio', async ({ browser }) => {
+test('the universal workspace and private assistant pass axe in both themes', async ({ browser }) => {
   const personal = await personalWorkspace(demo);
-  const poem = await publishWork(demo, personal.id, 'poem', async () => ({ text: 'The waves\n\n  turn' }));
-  const image = await publishWork(demo, personal.id, 'image', async (id) => {
-    const shots = [await demo.media(personal.id, id, { file: screenshot(), kind: 'illustration', altText: 'Blue' }),
-      await demo.media(personal.id, id, { file: movingCircle, name: 'motion.svg', type: 'image/svg+xml',
-        kind: 'illustration', altText: 'A moving orange circle' })];
-    return { mediaIds: shots.map((shot) => shot.id), allowDownload: true };
+  const editor = await Assistant.of(demo, ['ayrport.read', 'ayrport.write', 'ayrport.project']);
+  const { titleId } = await editor.tool<{ titleId: string }>('ayrport_create_project', {
+    title: unique('a11y-poem'), requestId: crypto.randomUUID(),
+    project: { kit: 'artifact-v1', recipe: 'static-v1', files: [{ path: 'index.html', text: '<h1>Waves</h1>' }] },
   });
-  const track = await publishWork(demo, personal.id, 'track', async (id) => {
-    const recording = await uploadTrack(demo, personal.id, id, wav(6));
-    expect(recording.status, recording.errorCode ?? '').toBe('Ready');
-    const cover = await demo.media(personal.id, id, { file: screenshot(), kind: 'illustration', altText: 'A cover' });
-    return { audioId: recording.id, mediaIds: [cover.id], lyrics: 'La la.' };
-  });
-  const collection = crypto.randomUUID();
-  await demo.put(`/collections/${collection}`, {
-    title: 'By the sea', introduction: 'Quiet things.', visibility: 'public', revision: 0, coverId: image.id, color: '#f4a7b9',
-    items: [poem, image, track].map(({ id }) => ({ id, note: 'Look.' })),
-  });
-  await demo.put(`/bookmarks/collections/${collection}`, {});
-
-  const { upload } = await (await Assistant.of(demo)).tool('ayrport_save_track', { title: 'Another track', coverAltText: 'A cover' });
-
+  const { upload } = await editor.tool('ayrport_save_artifact', { titleId });
   const { context, page } = await signIn(browser, 'demo');
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  const studio = `/w/${personal.slug}`;
   await visitAll(page, [
-    ['the files that a chat misses', new URL(upload!.page).pathname + new URL(upload!.page).hash],
+    ['the files a chat needs', new URL(upload!.page).pathname + new URL(upload!.page).hash],
     ['a link for files that has ended', '/send'],
-    ['the poems', '/poetry'],
-    ['a poem', `/poetry/${poem.id}`],
-    ['a graphics post', `/graphics/${image.id}`],
-    ['a track', `/music/${track.id}`],
-    ['a poem in Explore', `/explore?work=${poem.id}`],
-    ['a graphics post in Explore', `/explore?work=${image.id}`],
-    ['a track in Explore', `/explore?work=${track.id}`],
-    ['collections of each color', '/collections?mine=true'],
-    ['a collection', `/collections/${collection}`],
-    ['a collection to edit', `/collections/${collection}/edit`],
-    ['a saved collection', '/saved'],
-    ['a poem in the Studio', `${studio}/games/${poem.id}`],
-    ['a graphics post in the Studio', `${studio}/games/${image.id}`],
-    ['a track in the Studio', `${studio}/games/${track.id}`],
+    ['the multimedia editor', `/w/${personal.slug}/games/${titleId}/edit`],
   ]);
-
-  // The keys that move around a zoomed picture don't change it.
-  await page.goto(`${APP}/graphics/${image.id}`);
-  const gallery = page.getByRole('region', { name: 'Gallery' });
-  await gallery.getByRole('button', { name: 'Zoom' }).click();
-  await gallery.focus();
-  await page.keyboard.press('ArrowRight');
-  await expect(gallery.getByText('1 / 2')).toBeVisible();
-  await gallery.getByRole('button', { name: 'Fit' }).click();
-  await gallery.focus();
-  await page.keyboard.press('ArrowRight');
-  await expect(gallery.getByText('2 / 2')).toBeVisible();
-
-  await gallery.getByRole('button', { name: 'Play animation' }).click();
-  await expect(gallery.getByRole('button', { name: 'Pause animation' })).toBeVisible();
-  await expect(gallery.getByRole('img', { name: 'A moving orange circle' })).toHaveJSProperty('naturalWidth', 400);
-
-  // The player that stays below every page but the track's own, with a queue of one.
-  await page.goto(`${APP}/music/${track.id}`);
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Collections' }).click();
-  await expect(page).toHaveURL(/\/collections$/);
-  await expect(page.getByRole('button', { name: /^Close/ })).toBeVisible();
-  await expectAccessible(page, 'the music player');
-
-  // A story: its page, and the reader with its controls shown and hidden.
-  const details = { author: 'A. Writer', language: 'en', minutes: 5, credits: '', accessibility: [] };
-  const { id } = await demo.post<{ id: string }>(`/workspaces/${personal.id}/games`, {
-    slug: unique('a11y-read'), title: 'A story to read', description: 'Written in the page.', kind: 'story', work: details,
-  });
-  await page.goto(`${APP}${studio}/games/${id}/write`);
-  await page.getByRole('button', { name: 'Open the example' }).click();
-  await spend('upload');
-  await page.getByRole('button', { name: 'Save version' }).click();
-  await expect(page.getByText('Your version is saved.')).toBeVisible({ timeout: 90_000 });
-  const story = await demo.game(personal.id, id);
-  await demo.put(`/workspaces/${personal.id}/games/${id}`, {
-    stateToken: story.stateToken, title: story.title, description: story.description, audience: 'Public', kind: 'story', work: details,
-  });
-  await demo.setPublished(personal.id, id, true);
-  await visitAll(page, [["a story's page", `/stories/${id}`]]);
-  await spend('launch', 2);
-  await page.goto(`${APP}/stories/${id}/read`);
-  await expect(page.frameLocator(STORY_FRAME).locator('#passage')).toBeVisible({ timeout: 30_000 });
-  await expectAccessible(page, 'the reader');
-  const hide = page.getByRole('button', { name: 'Hide reader controls' });
-  const show = page.getByRole('button', { name: 'Show reader controls' });
-  await hide.click();
-  await expect(show).toBeFocused();
-  await expectAccessible(page, 'the reader without its controls');
-  await show.press('Enter');
-  await expect(hide).toBeFocused();
+  for (const name of ['Assistant', 'History', 'Examples', 'Files & code']) {
+    await page.getByRole('button', { name, exact: true }).click();
+    await expectAccessible(page, name);
+    await expectFitsBetweenWidths(page, name);
+  }
   await context.close();
 });

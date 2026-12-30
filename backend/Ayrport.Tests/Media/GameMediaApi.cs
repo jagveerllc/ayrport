@@ -94,7 +94,7 @@ public sealed class GameMediaApi : IAsyncDisposable
         ["Storage:Mode"] = "local",
         ["Storage:Root"] = Root,
         ["Processing:Mode"] = "local",
-        ["GameDelivery:Enabled"] = "false"
+        ["GameDelivery:Enabled"] = settings?.GetValueOrDefault("GameDelivery:Enabled") ?? "false"
     }) { Accounts = Accounts };
 
     public async Task<T> DbAsync<T>(Func<AyrportDbContext, Task<T>> action)

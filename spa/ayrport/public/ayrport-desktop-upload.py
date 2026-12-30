@@ -482,7 +482,7 @@ def main():
     parser.add_argument("build", type=Path, help="Static export folder or ZIP containing index.html")
     parser.add_argument("--url", type=origin, help="Ayrport app HTTPS origin")
     parser.add_argument("--issuer", type=origin, help="Optional: refuse any authorization server but this origin")
-    parser.add_argument("--game", type=uuid.UUID, help="Game ID from Creator studio or ayrport_save_game")
+    parser.add_argument("--game", type=uuid.UUID, help="Title ID from Studio or ayrport_save_artifact")
     parser.add_argument("--version", help="Optional release label (up to 40 characters)")
     parser.add_argument("--allow", action="append", default=[], metavar="PATH",
                         help="Include this path of the export although its name looks private (repeatable)")

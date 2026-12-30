@@ -10,6 +10,7 @@ import {
   viewChild,
   type ElementRef,
 } from '@angular/core';
+import { selection, shareable, type Scope } from './assistant-scope';
 import { videoSnippet } from './video';
 import { Icon } from '@/shared/components/icon';
 import { sha256 } from '@/shared/utils/sha256';
@@ -77,6 +78,15 @@ export class ArtifactFiles {
   readonly project = input.required<ArtifactProject>();
   readonly read = input.required<(hash: string) => Promise<Blob>>();
   readonly changed = output<Change>();
+  readonly ask = output<Scope>();
+  protected readonly shareable = shareable;
+  protected askEditor() {
+    const file = this.code();
+    const editor = this.editor()?.nativeElement;
+    const scope = file && editor && selection(file, editor);
+    if (scope) this.ask.emit(scope);
+    else this.error.set('Check the selected text and try again.');
+  }
   readonly disabled = input(false);
   private readonly destroy = inject(DestroyRef);
   private readonly selected = signal('index.html');

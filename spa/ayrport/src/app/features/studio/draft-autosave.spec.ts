@@ -75,6 +75,26 @@ describe('DraftAutosave', () => {
     expect(draft.matches(null, '4')).toBe(false);
   });
 
+  it('only registers remote conflicts against the current review snapshot', async () => {
+    const opening = draft.open();
+    http.expectOne(url).flush(null, { headers: { 'X-Ayrport-Release-Revision': '4' } });
+    await opening;
+    write(text('one'));
+    const saved = draft.flushAndSnapshot();
+    await wait();
+    await answer({ revision: 'first' });
+    const first = await saved;
+    expect(first).not.toBeNull();
+    write(text('two'));
+    const changed = draft.flushAndSnapshot();
+    await wait();
+    await answer({ revision: 'second' });
+    const second = await changed;
+    draft.conflictAt(first!);
+    expect(draft.state()).toBe('saved');
+    draft.conflictAt(second!);
+    expect(draft.state()).toBe('conflict');
+  });
   it('saves the latest words, one request at a time, each after the one before it', async () => {
     write(text('a'));
     write(text('ab'));

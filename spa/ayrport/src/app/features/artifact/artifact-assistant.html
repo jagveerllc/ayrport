@@ -1,0 +1,203 @@
+<section class="card mb-4 min-w-0" aria-label="OpenCode assistant">
+  <div class="flex flex-wrap justify-between gap-3 items-center">
+    <div>
+      <span class="eyebrow">Studio assistant</span>
+      <h2 class="section-title">{{ proposal() ? 'Review proposed changes' : 'Ask OpenCode' }}</h2>
+    </div>
+    <button class="btn btn-secondary btn-sm" (click)="back.emit()">Files &amp; code</button>
+  </div>
+  @if (problem()) {
+    <p class="mt-3 text-danger-fg" role="alert">{{ problem() }}</p>
+  }
+  @if (message()) {
+    <p class="mt-3 text-fg-2" role="status">{{ message() }}</p>
+  }
+  @if (proposal(); as change) {
+    <p class="my-3 text-sm text-fg-2">
+      Private to this tab until you apply. Check all suggested code before testing.
+    </p>
+    <p class="wrap-anywhere whitespace-pre-wrap">{{ change.summary }}</p>
+    @for (diff of change.diffs; track diff.path) {
+      <article class="my-4 min-w-0 rounded-xl bg-surface-2 p-3">
+        <h3 class="font-mono text-sm font-semibold wrap-anywhere">
+          {{ diff.path }} · {{ diff.partial ? 'Selected text' : 'Whole file' }}
+        </h3>
+        <div class="mt-3 grid gap-3 lg:grid-cols-2">
+          <div class="min-w-0">
+            <span class="eyebrow text-danger-fg">− Before</span>
+            <pre
+              class="mt-1 max-h-96 overflow-auto rounded-lg bg-surface-3 p-3 text-xs leading-5"
+              dir="ltr">{{diff.prefix}}<mark class="bg-danger-fg/15 text-danger-fg">{{diff.removed}}</mark>{{diff.suffix}}</pre>
+            @if (!diff.before) {
+              <p class="text-xs">Empty selection</p>
+            }
+          </div>
+          <div class="min-w-0">
+            <span class="eyebrow text-accent-fg">+ Proposed</span>
+            <pre
+              class="mt-1 max-h-96 overflow-auto rounded-lg bg-surface-3 p-3 text-xs leading-5"
+              dir="ltr">{{diff.prefix}}<mark class="bg-accent-fg/15 text-accent-fg">{{diff.added}}</mark>{{diff.suffix}}</pre>
+            @if (!diff.after) {
+              <p class="text-xs">Delete this text</p>
+            }
+          </div>
+        </div>
+      </article>
+    }
+    @if (!current(change.snapshot)) {
+      <p class="mb-3 text-danger-fg" role="alert">
+        This proposal is out of date. Discard it and select the current text.
+      </p>
+    } @else if (change.next.recipe !== 'static-v1') {
+      <p class="mb-3 text-fg-2">Editing clears the generated output. Rebuild before testing.</p>
+    }
+    <div class="flex flex-wrap gap-2">
+      <button
+        class="btn btn-primary"
+        [disabled]="disabled() || !current(change.snapshot)"
+        (click)="save(false)"
+      >
+        Apply to shared draft
+      </button>
+      <button class="btn btn-secondary" [disabled]="disabled()" (click)="reset()">
+        Discard proposal
+      </button>
+    </div>
+  } @else {
+    @if (undo(); as previous) {
+      @if (current(previous.snapshot)) {
+        <div class="my-3 flex flex-wrap gap-2 items-center">
+          @if (previous.project.recipe === 'static-v1') {
+            <button
+              class="btn btn-primary btn-sm"
+              [disabled]="disabled() || request()"
+              (click)="test.emit()"
+            >
+              Test changes
+            </button>
+          } @else {
+            <button class="btn btn-primary btn-sm" (click)="back.emit()">Return to build</button>
+          }
+          <button
+            class="btn btn-secondary btn-sm"
+            [disabled]="disabled() || request()"
+            (click)="save(true)"
+          >
+            Undo changes
+          </button>
+          <span class="text-xs text-fg-3">Available until the next draft change.</span>
+        </div>
+      }
+    }
+    @if (loading()) {
+      <p role="status" class="mt-3">Checking Assistant settings…</p>
+    } @else if (settings(); as info) {
+      @if (info.enabled) {
+        <fieldset
+          [disabled]="!!request() || disabled()"
+          class="mt-4 grid min-w-0 gap-5 lg:grid-cols-2"
+        >
+          <div class="min-w-0">
+            <h3 class="font-semibold">Choose text to share</h3>
+            <p class="mt-1 text-sm text-fg-2">
+              To share part of a file, highlight text in Files &amp; code and choose Ask OpenCode.
+            </p>
+            <div class="my-3 max-h-72 space-y-1 overflow-auto">
+              @for (item of choices(); track item.path) {
+                <div class="rounded-lg bg-surface-2 p-3 text-sm">
+                  <label class="flex flex-wrap items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      [checked]="!!item.scope"
+                      (change)="toggle(item.path, !item.scope)"
+                    />
+                    <span class="mr-auto font-mono wrap-anywhere">{{ item.path }}</span>
+                    <span class="text-xs text-fg-2">{{ item.label }}</span>
+                  </label>
+                  @if (item.text !== null) {
+                    <details class="mt-2 text-xs" [open]="item.scope?.start !== undefined">
+                      <summary class="cursor-pointer text-fg-2">Review text</summary>
+                      <pre class="mt-1 overflow-auto whitespace-pre-wrap wrap-anywhere" dir="ltr">{{
+                        item.text
+                      }}</pre>
+                    </details>
+                  }
+                </div>
+              } @empty {
+                <p>Add an editable text file to get started.</p>
+              }
+            </div>
+            <p
+              class="text-sm text-fg-2 tabular-nums"
+              [class.text-danger-fg]="
+                scopes().length > info.maximumFiles || total() > info.maximumCharacters
+              "
+            >
+              {{ scopes().length }} / {{ info.maximumFiles }} files · {{ total() }} /
+              {{ info.maximumCharacters }} characters
+            </p>
+          </div>
+          <div class="min-w-0">
+            <label class="font-semibold" for="studio-request">What would you like to change?</label>
+            <textarea
+              id="studio-request"
+              #prompt
+              class="input mt-2 w-full min-h-28"
+              rows="4"
+              placeholder="Make the opening scene fade in over two seconds."
+              maxlength="2000"
+              autocomplete="off"
+              [value]="brief()"
+              (input)="brief.set(prompt.value)"
+            ></textarea>
+            <p class="text-right text-xs text-fg-3">{{ brief().length }} / 2000</p>
+            <div class="my-3 space-y-2 text-sm text-fg-2">
+              <p class="wrap-anywhere">{{ info.disclosure }}</p>
+              <p i18n>
+                Maximum operator cost for this request is USD {{ info.maximumMicros / 1000000 }}.
+              </p>
+              <p>
+                Remove secrets and personal data. You can review every change before applying it.
+              </p>
+            </div>
+            <label class="flex items-start gap-2 text-sm cursor-pointer">
+              <input
+                type="checkbox"
+                class="mt-1"
+                [disabled]="!scopes().length || !brief().trim()"
+                [checked]="approved()"
+                (change)="approved.set(!approved())"
+              />
+              <span
+                >I agree to send this request and the checked text to {{ info.provider }} through
+                OpenCode once.</span
+              >
+            </label>
+            @if (!request()) {
+              <div class="mt-4 flex flex-wrap gap-2">
+                <button class="btn btn-primary" [disabled]="!ready()" (click)="ask()">
+                  Request proposal
+                </button>
+                <button class="btn btn-ghost" (click)="reset()">Reset</button>
+              </div>
+            }
+          </div>
+        </fieldset>
+        @if (request()) {
+          <div class="flex flex-wrap items-center gap-3 mt-4">
+            <p role="status">Preparing your proposal…</p>
+            <button class="btn btn-secondary" (click)="cancel()">Cancel request</button>
+          </div>
+        }
+      } @else {
+        <p class="my-3 text-fg-2">
+          OpenCode is off for this project. Continue in Files &amp; code or start from Examples.
+          Your server operator can check whether text suggestions are available.
+        </p>
+        <button class="btn btn-secondary btn-sm" (click)="refresh()">Reload settings</button>
+      }
+    } @else {
+      <button class="btn btn-secondary btn-sm mt-3" (click)="refresh()">Reload settings</button>
+    }
+  }
+</section>

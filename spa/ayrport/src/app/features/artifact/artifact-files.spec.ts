@@ -53,6 +53,18 @@ describe('Artifact files', () => {
     click('Delete file');
     expect(edits.at(-1)?.files.map((f) => f.path)).toEqual(['index.html', 'main.js']);
   });
+  it('offers the visible selection for review without sending the file contents', () => {
+    const { fixture, root, click } = editProject();
+    const choices: unknown[] = [];
+    fixture.componentInstance.ask.subscribe((scope) => choices.push(scope));
+    const box = root.querySelector('textarea')!;
+    box.setSelectionRange(6, 10);
+    click('Ask OpenCode');
+    expect(choices).toEqual([{ path: 'index.html', start: 6, end: 10 }]);
+    box.setSelectionRange(0, 0);
+    click('Ask OpenCode');
+    expect(choices.at(-1)).toEqual({ path: 'index.html' });
+  });
   it('searches and edits source as plain text', () => {
     const { fixture, click, root, edits } = editProject();
     const search = root.querySelector<HTMLInputElement>('input[type=search]')!;

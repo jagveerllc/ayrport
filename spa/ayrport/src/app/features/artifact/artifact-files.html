@@ -161,6 +161,17 @@
           <strong class="mr-auto truncate font-mono text-xs" [title]="file.path">{{
             file.path
           }}</strong>
+          @if (shareable(file)) {
+            <button
+              type="button"
+              [disabled]="locked()"
+              class="btn btn-ghost btn-sm"
+              (click)="askEditor()"
+              title="Review the selection or whole file before sharing"
+            >
+              Ask OpenCode
+            </button>
+          }
           <button
             type="button"
             [disabled]="locked()"

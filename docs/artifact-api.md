@@ -71,3 +71,49 @@ The command checks the length and SHA-256 of each validated release file,
 including free previews. The check does not prove that an unused object has
 been erased or that a private draft asset, user entitlement or external payment
 has been restored. Verify those separately before reopening the installation.
+
+## Private Studio assistance
+
+Private source and public release tools have separate permissions. In the signed-in editor,
+`GET /api/workspaces/{workspaceId}/games/{gameId}/draft/assistant` returns `enabled`.
+When enabled the response includes the operator's disclosure, provider and model, maximum
+operator cost in USD millionths, number of files, total character limit and a notice hash.
+Changing provider, endpoint, price, model or disclosure invalidates prior notices. API keys
+and delegated MCP clients cannot spend the installation's budget through this endpoint.
+
+The editor posts a separate, deliberate request to that same URL after showing the selected text.
+
+```json
+{
+  "requestId": "72cff336-4079-4712-831d-aacfcb98bd0c",
+  "revision": "54115381-4077-4c57-aba7-f328d9e11c69",
+  "releaseRevision": "1",
+  "notice": "<current hash>",
+  "brief": "Describe the sunrise in the opening line.",
+  "files": [{ "path": "index.html", "start": 40, "end": 61 }]
+}
+```
+
+The service takes the text from that exact saved draft. Start is inclusive and end exclusive,
+in UTF-16 units against the original line endings. Omit both offsets for a whole file.
+The limit is four unique selections and 16,000 characters in total, with a separate byte budget.
+Generated outputs and plugin instructions are excluded. This version takes text only.
+Review any material before sending it. Pattern checks cannot catch every credential.
+
+The response contains the original three identifiers, a summary and replacement text per selected
+path. The broker cannot publish, edit the shared project or run commands. Reviewing a proposal
+is local. Apply refreshes the terms and uses the ordinary draft revision check. Undo saves another
+revision. Discard or stop leaves the saved source unchanged. If a request may have reached the
+provider, the operator allowance remains reserved even when the editor disconnects.
+
+### Optional media
+
+`GET /api/workspaces/{workspaceId}/games/{gameId}/media-jobs` lists the operator's individual
+image, instrumental audio and synthetic voice offers. The creator approves rights and the
+specific offer for each job. Voice uses an approved voice and language and an exact non-empty
+line from a saved Markdown or text file. Editing that line invalidates the job. A candidate needs
+a matching safe, licensed receipt and verification before it can be accepted. Insert adds an
+asset to the current draft. Publication always requires a separate decision.
+
+See [the broker](../tools/agent/README.md) for private deployment requirements and
+[charge reconciliation](media-reconciliation.md) for unresolved receipts.

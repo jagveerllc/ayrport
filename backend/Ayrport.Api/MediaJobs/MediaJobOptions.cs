@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Ayrport.Application.Publishing;
+using Ayrport.Infrastructure.Database;
 
 namespace Ayrport.Api.MediaJobs;
 
@@ -55,15 +56,15 @@ internal sealed class MediaJobOptions : MediaActionOptions
         !string.IsNullOrWhiteSpace(action.Disclosure);
 
     // Changes to the recipient, terms, model, price or approved voice catalog require new consent.
-    public MediaOffers Offers(string kind)
+    public MediaOffers Offers(string kind, ProviderBudget budget)
     {
-        if (!Configured) return MediaOffers.Off;
-        var image = Priced(this) ? new MediaOffer(true, Model, Disclosure,
+        if (kind != PublicationKinds.Game || !Configured) return MediaOffers.Off;
+        var image = Priced(this) && budget.Allows(MaxCostMicros) ? new MediaOffer(true, Model, Disclosure,
             Hash(new { Endpoint, Model, Disclosure, MaxCostMicros }), MaxCostMicros) : MediaOffer.Off;
-        var audio = kind is PublicationKinds.Track or PublicationKinds.Story && Priced(Audio)
+        var audio = Priced(Audio) && budget.Allows(Audio.MaxCostMicros)
             ? new MediaOffer(true, Audio.Model, Audio.Disclosure, Hash(new { Endpoint, Audio }), Audio.MaxCostMicros)
             : MediaOffer.Off;
-        var voice = kind == PublicationKinds.Story && Priced(Voice) && Voice.Approved
+        var voice = Priced(Voice) && Voice.Approved && budget.Allows(Voice.MaxCostMicros)
             ? new MediaOffer(true, Voice.Model, Voice.Disclosure, Hash(new { Endpoint, Voice }), Voice.MaxCostMicros,
                 Voice.Voices, Voice.Languages) : MediaOffer.Off;
         return new(image, audio, voice);

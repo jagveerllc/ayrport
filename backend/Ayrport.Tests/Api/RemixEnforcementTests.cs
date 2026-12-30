@@ -151,7 +151,7 @@ public sealed class RemixProviderTests
         await using var api = await GameMediaApi.StartAsync();
         var game = await api.CreateGameAsync(GameAudience.Private, published: false);
         var path = $"/api/workspaces/{api.WorkspaceId}/games/{game}";
-        var suggestions = path + "/draft/suggestions";
+        var suggestions = path + "/draft/assistant";
         var jobs = path + "/media-jobs";
         const string media = "StudioMedia:Jobs:";
         var settings = new Dictionary<string, string?>
@@ -160,15 +160,14 @@ public sealed class RemixProviderTests
             [media + "Enabled"] = "true", [media + "Workspaces:0"] = api.WorkspaceId, [media + "ApiKey"] = "not-used",
             [media + "Model"] = "licensed", [media + "Disclosure"] = "For testing",
             [media + "Endpoint"] = "https://gateway.example.test/render", [media + "MaxCostMicros"] = "100",
-            ["Ai:Provider"] = "OpenAI", ["Ai:Model"] = "fake", ["Ai:BaseUrl"] = "http://127.0.0.1:1",
-            ["Suggestions:Enabled"] = "true", ["Suggestions:Actions:0"] = "starter",
+            ["Suggestions:Enabled"] = "true",
             ["Suggestions:Workspaces:0"] = api.WorkspaceId, ["Suggestions:Disclosure"] = "For testing"
         };
         foreach (var scope in new[] { "Installation", "Workspace", "Person" })
         {
             settings[$"{media}{scope}:Concurrent"] = settings[$"Suggestions:{scope}:Concurrent"] = "1";
             settings[$"{media}{scope}:Requests"] = settings[$"Suggestions:{scope}:Requests"] = "10";
-            settings[$"{media}{scope}:CostMicros"] = "1000";
+            settings[$"ProviderBudget:{scope}Micros"] = settings[$"{media}{scope}:CostMicros"] = "1000";
             settings[$"Suggestions:{scope}:Tokens"] = "65536";
         }
         await using var server = api.KeyServer(settings: settings);
@@ -178,14 +177,14 @@ public sealed class RemixProviderTests
         var image = await client.GetFromJsonAsync<MediaOffers>(jobs);
         Assert.False(text!.Enabled);
         Assert.True(image!.Capability.Enabled);
-        var input = new MediaRequest(Guid.NewGuid(), image.Capability.Notice!, true, "A shore");
+        var input = new MediaRequest(Guid.NewGuid(), image.Capability.Notice!, true, "A shore", Rights: true);
         Assert.Equal(HttpStatusCode.Accepted, (await client.PostAsJsonAsync(jobs, input)).StatusCode);
 
         // Simulate stale capabilities and a queued request from an older service.
         await api.DbAsync(db => AcceptedRemix.AddAsync(db, game, api.WorkspaceId));
         Assert.False((await client.GetFromJsonAsync<Capability>(suggestions))!.Enabled);
         Assert.False((await client.GetFromJsonAsync<MediaOffers>(jobs))!.Capability.Enabled);
-        var prompt = new SuggestionRequest(Guid.NewGuid(), "game", "starter", "A shore", null, null, "1", Notice: text.Notice);
+        var prompt = new SuggestionRequest(Guid.NewGuid(), Guid.NewGuid(), "1", text.Notice ?? "", "A shore", [new Selection("index.html")]);
         Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync(suggestions, prompt)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync(jobs, input)).StatusCode);
         using var upload = new ByteArrayContent([1, 2, 3]);

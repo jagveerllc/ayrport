@@ -78,6 +78,8 @@ public sealed partial class MediaJobTests
         var input = test.Next() with { Image = png, Mask = png };
         Assert.Equal(HttpStatusCode.Conflict, (await test.SendAsync(input with { Notice = "old" })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await test.SendAsync(input with { Approved = false })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await test.SendAsync(input with { Rights = false })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await test.SendAsync(input with { Prompt = "client_secret: abc" })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await test.SendAsync(input with { Mask = null })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest,
             (await test.SendAsync(input with { Mask = TestImages.Png(321, 180) })).StatusCode);
@@ -249,22 +251,23 @@ public sealed partial class MediaJobTests
         private MediaOffers offers = MediaOffers.Off;
         public List<MediaOrder> Orders { get; } = [];
         public Func<MediaOrder, Task<MediaReceipt>> Answer = order => Task.FromResult(Ok(order));
-        public static MediaReceipt Ok(MediaOrder order) => new(order.Id, order.Model, true, 25, TestImages.Png(320, 180));
+        public static MediaReceipt Ok(MediaOrder order) => new(order.Id, order.Model, true, 25, TestImages.Png(320, 180), Licensed: true);
 
         public static async Task<Scenario> OpenAsync(GameMediaApi api, string costLimit = "1000", string concurrency = "1",
             bool clips = false)
         {
-            var test = new Scenario(api, await api.CreateGameAsync(GameAudience.Team, published: false, story: true));
+            var test = new Scenario(api, await api.CreateGameAsync(GameAudience.Team, published: false));
             const string prefix = "StudioMedia:Jobs:";
             var config = new Dictionary<string, string?>
             {
-                ["StudioMedia:Enabled"] = "true", [prefix + "Enabled"] = "true",
+                ["Projects:Enabled"] = "true", ["StudioMedia:Enabled"] = "true", [prefix + "Enabled"] = "true",
                 [prefix + "Workspaces:0"] = api.WorkspaceId, [prefix + "ApiKey"] = "not-used",
                 [prefix + "Model"] = "licensed", [prefix + "Disclosure"] = "For testing",
                 [prefix + "Endpoint"] = "https://gateway.example.test/render", [prefix + "MaxCostMicros"] = "100"
             };
             foreach (var scope in new[] { "Installation", "Workspace", "Person" })
             {
+                config[$"ProviderBudget:{scope}Micros"] = costLimit;
                 config[$"{prefix}{scope}:Concurrent"] = concurrency;
                 config[$"{prefix}{scope}:Requests"] = "10";
                 config[$"{prefix}{scope}:CostMicros"] = costLimit;
@@ -290,10 +293,25 @@ public sealed partial class MediaJobTests
             Assert.NotEmpty(test.offers.Capability.Notice!);
             Assert.Equal(clips, test.offers.Voice.Enabled);
             Assert.Equal(clips, test.offers.Audio.Enabled);
+            if (clips) await test.SaveScriptAsync(test.Narrate().Prompt);
             return test;
         }
 
-        public MediaRequest Next() => new(Guid.NewGuid(), offers.Capability.Notice!, true, "A shore");
+        private Guid? revision;
+        public async Task SaveScriptAsync(string text)
+        {
+            var content = new { kit = "artifact-v1", recipe = "static-v1", files = new[] { new { path = "voice.txt", text } } };
+            using var request = new HttpRequestMessage(HttpMethod.Put, $"/api/workspaces/{api.WorkspaceId}/games/{game}/draft")
+            {
+                Content = JsonContent.Create(new { content, revision, files = Array.Empty<string>() })
+            };
+            request.Headers.Add("If-Ayrport-Release-Revision", "1");
+            using var response = await Client.SendAsync(request);
+            response.EnsureSuccessStatusCode();
+            revision = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("revision").GetGuid();
+        }
+
+        public MediaRequest Next() => new(Guid.NewGuid(), offers.Capability.Notice!, true, "A shore", Rights: true);
         public MediaRequest Narrate() => new(Guid.NewGuid(), offers.Voice.Notice!, true, "The boat sailed home.",
             Operation: "voice", Rights: true, Voice: "voice-1", Language: "en-US", Pace: 1.25);
         public MediaRequest Audio() => new(Guid.NewGuid(), offers.Audio.Notice!, true, "Soft waves on a beach",

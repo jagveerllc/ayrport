@@ -70,14 +70,17 @@ internal sealed class MediaJobRunner(AyrportDbContext db, MediaJobAccess access,
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var grant = await access.LockAsync(Owner(claim), claim.Operation, claim.Notice, ct);
-        var fits = grant != null && await RetainedStorage.FitsAsync(db, claim.WorkspaceId, 0,
-            grant.StorageLimit, ct);
+        var fits = grant != null && await RetainedStorage.FitsAsync(db, claim.WorkspaceId, 0, grant.StorageLimit, ct) &&
+            (claim.Operation != "voice" || await access.HasTranscriptAsync(Owner(claim), claim.TranscriptSha256, ct));
         var now = await budget.LockAsync(ct);
         var job = await LockedAsync(claim, ct);
         if (job is not { State: "running", Dispatched: false }) return null;
         var charge = await db.Set<MediaCharge>().SingleAsync(c => c.Id == job.Id, ct);
-        if (!fits || grant == null || job.Model != grant.Offer.Model ||
+        if (!fits || grant == null || job.Model != grant.Offer.Model || job.RightsApprovedAt == null ||
+            now.UtcDateTime.Date != (now + Lease).UtcDateTime.Date ||
             job.Operation is "audio" or "voice" && !JobAudio.Allowed(job, grant.Offer) ||
+            job.Operation == "voice" && (job.TranscriptSha256 != claim.TranscriptSha256 ||
+                job.TranscriptSha256 != MediaCharge.Hash(job.Prompt!)) ||
             await budget.PendingAsync(charge.Person, now, ct) != null ||
             !await budget.FitsAsync(charge, grant.Offer.MaxCostMicros, now, ct))
         {
@@ -128,10 +131,10 @@ internal sealed class MediaJobRunner(AyrportDbContext db, MediaJobAccess access,
 
     private static byte[]? Candidate(MediaJob job, MediaReceipt receipt)
     {
-        if (!receipt.Safe || receipt.Voice != job.Voice) return null;
+        if (!receipt.Safe || !receipt.Licensed || job.RightsApprovedAt == null || receipt.Voice != job.Voice) return null;
         return job.Operation switch
         {
-            "audio" or "voice" when receipt.Licensed && receipt.Image == null &&
+            "audio" or "voice" when receipt.Image == null &&
                 receipt.Audio is { Length: > 0 and <= JobAudio.Maximum } => receipt.Audio,
             "image" or "edit" when receipt.Audio == null &&
                 receipt.Image is { Length: > 0 and <= JobImage.Maximum } => receipt.Image,
@@ -149,7 +152,8 @@ internal sealed class MediaJobRunner(AyrportDbContext db, MediaJobAccess access,
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var grant = valid ? await access.LockAsync(Owner(claim), claim.Operation, claim.Notice, ct) : null;
         if (await LockedAsync(claim, ct) is not { State: "checking" } job) return;
-        if (grant == null || !await RetainedStorage.FitsAsync(db, job.WorkspaceId, 0, grant.StorageLimit, ct))
+        if (grant == null || job.Operation == "voice" && !await access.HasTranscriptAsync(Owner(job), job.TranscriptSha256, ct) ||
+            !await RetainedStorage.FitsAsync(db, job.WorkspaceId, 0, grant.StorageLimit, ct))
             job.Discard("failed");
         else
         {

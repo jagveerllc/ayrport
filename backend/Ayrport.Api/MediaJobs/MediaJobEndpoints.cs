@@ -1,10 +1,10 @@
-using System.Security.Cryptography;
+using System.Text.RegularExpressions;
 using System.Text;
 using System.Text.Json.Serialization;
 using Ayrport.Api.Auth;
 using Ayrport.Api.Endpoints;
 using Ayrport.Api.Startup;
-using Ayrport.Api.Suggestions;
+using Ayrport.Application.Common;
 using Ayrport.Infrastructure.Database;
 using Jagveer.Platform.Runtime.SignIn;
 using Microsoft.AspNetCore.Mvc;
@@ -129,14 +129,21 @@ internal sealed class MediaJobEndpoints(AyrportDbContext db, MediaJobAccess acce
         {
             var row = await owned.Where(j => j.Id == id && j.ExpiresAt > DateTimeOffset.UtcNow &&
                 (j.State == "ready" || j.State == "accepted"))
-                .Select(j => new { j.Operation, j.Notice, j.Candidate }).SingleOrDefaultAsync(ct);
+                .Select(j => new { j.Operation, j.Notice, j.Candidate, j.TranscriptSha256 }).SingleOrDefaultAsync(ct);
             if (row?.Candidate == null || offers.For(row.Operation) is not { Enabled: true } offer ||
-                row.Notice != offer.Notice) return ApiProblems.NotFound();
+                row.Notice != offer.Notice ||
+                row.Operation == "voice" && !await access.HasTranscriptAsync(owner, row.TranscriptSha256, ct)) return ApiProblems.NotFound();
             return Results.Bytes(row.Candidate, row.Operation is "audio" or "voice" ? "audio/wav" : "image/png");
         }
         var status = await Statuses(owned.Where(j => j.Id == id)).SingleOrDefaultAsync(ct);
         return status == null ? ApiProblems.NotFound() : Results.Ok(status);
     }
+
+    private static bool SafePrompt(string text) =>
+        PlainText.Fits(text, 800) && !ProviderInputs.Sensitive(text) &&
+        text.IndexOfAny(['<', '>', '\u202d', '\u202e']) < 0 &&
+        !Regex.IsMatch(text, @"https?://|javascript:|data:|\]\(|```|\b(?:pornography|pornographic|explicit sex|gore|impersonate)\b",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
 
     private async Task<IResult> QueueAsync(JobOwner owner, MediaRequest input, CancellationToken ct)
     {
@@ -145,8 +152,8 @@ internal sealed class MediaJobEndpoints(AyrportDbContext db, MediaJobAccess acce
         if ((await access.OfferAsync(owner, ct))?.For(operation) is not { Enabled: true } offer)
             return ApiProblems.NotFound();
         if (input.Notice != offer.Notice) return Conflict();
-        if (!input.Approved || input.RequestId == Guid.Empty || string.IsNullOrWhiteSpace(input.Prompt) ||
-            input.Prompt.Length > 800 || !SuggestionTask.Safe(input.Prompt))
+        if (!input.Approved || !input.Rights || input.RequestId == Guid.Empty || string.IsNullOrWhiteSpace(input.Prompt) ||
+            !SafePrompt(input.Prompt))
             return ApiProblems.Invalid("Approve a short general-audience prompt.");
         var clip = operation is "audio" or "voice";
         if (clip && !JobAudio.Allowed(input, offer))
@@ -160,6 +167,9 @@ internal sealed class MediaJobEndpoints(AyrportDbContext db, MediaJobAccess acce
             (input.Image?.Length ?? 0) + (input.Mask?.Length ?? 0));
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         if (await access.LockAsync(owner, operation, input.Notice, ct) is not { } grant) return ApiProblems.NotFound();
+        var transcript = operation == "voice" ? MediaCharge.Hash(input.Prompt) : null;
+        if (transcript != null && !await access.HasTranscriptAsync(owner, transcript, ct))
+            return ApiProblems.Invalid("Choose a line from a saved .txt or .md file.");
         if (!await RetainedStorage.FitsAsync(db, owner.Workspace, bytes, grant.StorageLimit, ct))
             return ApiProblems.Problem(402, "storage-quota-exceeded", "The workspace storage limit has been reached.");
 
@@ -179,10 +189,9 @@ internal sealed class MediaJobEndpoints(AyrportDbContext db, MediaJobAccess acce
         var job = new MediaJob
         {
             Id = charge.Id, Subject = owner.Actor, WorkspaceId = owner.Workspace, GameId = owner.Game,
-            Operation = operation, Model = offer.Model!, Notice = input.Notice, RightsApprovedAt = clip ? now : null,
+            Operation = operation, Model = offer.Model!, Notice = input.Notice, RightsApprovedAt = now,
             Voice = input.Voice, Language = input.Language, Pace = input.Pace,
-            TranscriptSha256 = operation == "voice"
-                ? Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(input.Prompt))) : null,
+            TranscriptSha256 = transcript,
             Prompt = input.Prompt, Source = input.Image, Mask = input.Mask, Width = size?.Width, Height = size?.Height,
             Bytes = bytes, CreatedAt = now, ExpiresAt = charge.Until.Value
         };
@@ -211,7 +220,8 @@ internal sealed class MediaJobEndpoints(AyrportDbContext db, MediaJobAccess acce
         if (job == null) return ApiProblems.NotFound();
         if (accept)
         {
-            if (job.State != "ready" || job.Notice != offers.For(job.Operation).Notice || job.ExpiresAt <= DateTimeOffset.UtcNow)
+            if (job.State != "ready" || job.Notice != offers.For(job.Operation).Notice || job.ExpiresAt <= DateTimeOffset.UtcNow ||
+                job.Operation == "voice" && !await access.HasTranscriptAsync(owner, job.TranscriptSha256, ct))
                 return Conflict();
             job.State = "accepted";
             job.AcceptedAt = DateTimeOffset.UtcNow;

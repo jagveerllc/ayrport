@@ -6,7 +6,7 @@ import { inlineErrors } from '@jagveerllc/platform/http';
 import { trackUnsavedChanges } from '@jagveerllc/platform/ui';
 import { firstValueFrom } from 'rxjs';
 import { WorkspaceService } from '@/core/workspaces/workspace.service';
-import { DraftAutosave } from '../studio/draft-autosave';
+import { DraftAutosave, type DraftSnapshot } from '../studio/draft-autosave';
 import type { StudioGame } from '../studio/studio-game';
 import type { GameRelease } from '../studio/studio-release-details';
 import { ArtifactCandidate } from './candidate';
@@ -174,7 +174,25 @@ export class ProjectSession {
     await this.draft.flush();
     if (this.draft.state() !== 'saved') throw new Error('Save the updated project before testing.');
   }
-  private edit({ project, attachments }: Change) {
+  async apply(snapshot: DraftSnapshot, project: ArtifactProject) {
+    this.check();
+    if (!isSource(project) || !isProject(project)) return false;
+    return this.draft.accept(
+      snapshot,
+      () => '',
+      (original) => ({
+        content: project,
+        releaseId: original.releaseId,
+        retained: new Set(projectHashes(project)),
+      }),
+      () => this.install({ project })
+    );
+  }
+  private edit(change: Change) {
+    this.install(change);
+    this.draft.changed();
+  }
+  private install({ project, attachments }: Change) {
     this.check();
     if (!isProject(project)) throw new Error('Check the project paths and file sizes.');
     if (this.candidate.preview()) void this.candidate.cancel();
@@ -184,7 +202,6 @@ export class ProjectSession {
     );
     this.project.set(project);
     this.comparison.set(null);
-    this.draft.changed();
   }
   async compare() {
     const comparison = await this.draft.compare();

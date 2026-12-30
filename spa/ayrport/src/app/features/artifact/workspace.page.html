@@ -63,9 +63,17 @@
     @if (session.project(); as project) {
       @if (brief()) {
         <aside class="card mt-5">
-          <span class="eyebrow">Your idea · private to this tab</span>
+          <span class="eyebrow">Your idea · private until shared</span>
           <p class="mt-2 wrap-anywhere">{{ brief() }}</p>
-          <button class="btn btn-secondary mt-3" (click)="brief.set('')">Dismiss</button>
+          <div class="flex flex-wrap gap-2 mt-3">
+            <button
+              class="btn btn-secondary"
+              (click)="show('assistant'); assistant.open(undefined, brief())"
+            >
+              Use idea in Assistant
+            </button>
+            <button class="btn btn-ghost" (click)="brief.set('')">Dismiss</button>
+          </div>
         </aside>
       }
       @if (draft.state() === 'conflict') {
@@ -97,6 +105,13 @@
         <div class="flex flex-wrap gap-1" role="group" aria-label="Workspace">
           <button class="view" [attr.aria-pressed]="pane() === 'files'" (click)="show('files')">
             Files &amp; code
+          </button>
+          <button
+            class="view"
+            [attr.aria-pressed]="pane() === 'assistant'"
+            (click)="show('assistant'); assistant.open()"
+          >
+            Assistant
           </button>
           <button class="view" [attr.aria-pressed]="pane() === 'preview'" (click)="show('preview')">
             Preview
@@ -193,7 +208,21 @@
           [read]="session.read"
           [disabled]="!!busy() || !!pending()"
           (changed)="session.update($event)"
+          (ask)="show('assistant'); assistant.open($event)"
         />
+      </div>
+      <div [hidden]="pane() !== 'assistant'">
+        <app-artifact-assistant
+          #assistant
+          [session]="session"
+          [disabled]="!!busy() || !!pending()"
+          (back)="show('files')"
+          (test)="preview()"
+          (applying)="applying.set($event)"
+        />
+        @if (pane() === 'assistant') {
+          <ayrport-media-jobs [session]="session" [disabled]="!!busy() || !!pending()" />
+        }
       </div>
       @if (pane() === 'preview' && !testUrl()) {
         <div class="card py-16 text-center">

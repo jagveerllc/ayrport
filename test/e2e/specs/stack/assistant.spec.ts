@@ -1,6 +1,4 @@
-// What someone makes in a chat goes onto Ayrport (docs/agents.md): an assistant saves a game, a story, a poem, graphics
-// and a track with its tools and publishes them when it is asked. The files it can't hand over come from the person, on
-// the link's page without signing in or in the box that the chat shows, or from the assistant's shell.
+// An assistant edits private source, hands off attachments and publishes reviewed multimedia releases.
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -13,7 +11,6 @@ import { movingCircle, screenshot } from '../../lib/images.ts';
 import { spend } from '../../lib/pace.ts';
 import { play } from '../../lib/player.ts';
 import { signIn, visitor } from '../../lib/session.ts';
-import { wav } from '../../lib/works.ts';
 
 const publisher = new Api('publisher');
 let workspaceId = '';
@@ -31,57 +28,45 @@ test.beforeAll(async () => {
   assistant = await Assistant.of(publisher);
 });
 
-test('a poem goes from the chat to its public page', async ({ browser }) => {
-  const title = `Low water ${RUN}`;
-  const saved = await assistant.tool('ayrport_save_poem', { title, text: 'The tide goes out\n  and takes its time.', details: { author: 'A. Poet' } });
-  expect(saved.status).toBe('Ready');
-  expect((await publisher.game(workspaceId, saved.titleId)).isPublished).toBe(false);
-  await assistant.publish(saved);
-  const page = await publicPage(browser, `/poetry/${saved.titleId}`, title);
-  await expect(page.getByText('and takes its time.')).toBeVisible();
-  await page.context().close();
-});
-
-test('a story of scenes and choices is read in its preview', async ({ browser }) => {
-  await spend('upload');
-  const saved = await assistant.ready(await assistant.tool('ayrport_save_story', {
-    title: `The lamp ${RUN}`, description: 'A night at the lighthouse.',
-    scenes: [
-      { title: 'The stairs', text: 'The lamp is out.\n\nSomebody has to climb.', svg: movingCircle.toString(), altText: 'A lamp that swings.',
-        choices: [{ label: 'Climb', next: 'top' }, { label: 'Wait', next: 'morning' }] },
-      { id: 'top', title: 'At the top', text: 'The light comes on.' },
-      { id: 'morning', title: 'Morning', text: 'The ships went another way.' },
-    ],
-  }));
-  const { context, page } = await signIn(browser, 'publisher');
-  await spend('launch', 2);
-  await page.goto(saved.previewUrl!);
-  const reader = page.frameLocator('[data-testid="story-frame"]');
-  await expect(reader.locator('#passage p')).toHaveText(['The lamp is out.', 'Somebody has to climb.'], { timeout: 30_000 });
-  await expect.poll(() => reader.locator('#figure img').evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(400);
-  await reader.getByRole('button', { name: 'Climb' }).click();
-  await expect(reader.locator('#passage')).toHaveText('The light comes on.');
+test('an assistant edits an approved project and the creator opens the exact revision in Studio', async ({ browser }) => {
+  const editor = await Assistant.of(publisher, ['ayrport.read', 'ayrport.write', 'ayrport.project']);
+  const project = (text: string) => ({
+    kit: 'artifact-v1', recipe: 'static-v1', files: [{ path: 'index.html', text }],
+  });
+  const { titleId } = await editor.tool<{ titleId: string }>('ayrport_create_project', {
+    title: `A crossing ${RUN}`, project: project('<p>First light</p>'), requestId: crypto.randomUUID(),
+  });
+  const { revision, releaseRevision } = await editor.tool<{ revision: string; releaseRevision: string }>(
+    'ayrport_read_project', { titleId });
+  const update = { titleId, revision, releaseRevision, project: project('<p>Last light</p>') };
+  const saved = await editor.tool<{ revision: string }>('ayrport_save_project', update);
+  await expect(editor.tool('ayrport_save_project', update)).rejects.toThrow(/draft-conflict/);
+  const { url } = await editor.tool<{ url: string }>('ayrport_prepare_preview', {
+    titleId, releaseRevision, revision: saved.revision,
+  });
+  expect(url).not.toContain('ticket');
+  const { page, context } = await signIn(browser, 'publisher', { path: new URL(url).pathname + new URL(url).search });
+  await expect(page.getByLabel('Edit index.html', { exact: true })).toHaveValue('<p>Last light</p>');
   await context.close();
 });
 
 test('a small game is played, and a larger one comes from the assistant’s shell', async ({ browser }) => {
   await spend('upload', 2);
   const title = `Gates ${RUN}`;
-  // It uses the game SDK without having it, so Ayrport adds it.
-  const first = await assistant.tool('ayrport_save_game', {
+  const first = await assistant.tool('ayrport_save_artifact', {
     title, files: [
-      { path: 'index.html', content: '<!doctype html><title>Gates</title><script src="ayrport.v2.js"></script><script src="game.js" defer></script><p id="boat"></p>' },
-      { path: 'game.js', content: 'Ayrport.capabilities().then(({ canAutosaveLocally }) => { document.querySelector("#boat").textContent = `The boat floats. ${canAutosaveLocally}` })' },
+      { path: 'index.html', content: '<!doctype html><title>Gates</title><script src="game.js" defer></script><p id="boat"></p>' },
+      { path: 'game.js', content: 'document.querySelector("#boat").textContent = "The boat floats."' },
     ],
   });
   await assistant.publish(await assistant.ready(first));
   const { context, page } = await visitor(browser);
   await spend('launch', 2);
   await page.goto(`${APP}/games/${first.titleId}/play`);
-  await expect(page.frameLocator('iframe[data-testid="game-frame"]').locator('#boat')).toHaveText('The boat floats. true', { timeout: 30_000 });
+  await expect(page.frameLocator('iframe[data-testid="game-frame"]').locator('#boat')).toHaveText('The boat floats.', { timeout: 30_000 });
 
   // Without files the tool asks for a ZIP. The published version stays until the new one is published.
-  const second = await assistant.tool('ayrport_save_game', { titleId: first.titleId, version: '2.0' });
+  const second = await assistant.tool('ayrport_save_artifact', { titleId: first.titleId, version: '2.0' });
   expect(second.missingFiles).toMatchObject([{ index: 0, kind: 'build' }]);
   const { address, key: link, command } = second.upload!;
   expect(command).toBe(`curl -X POST -T FILE -H 'X-Upload-Link: ${link}' ${address}/files/0`);
@@ -94,35 +79,10 @@ test('a small game is played, and a larger one comes from the assistant’s shel
   await context.close();
 });
 
-test('the recording and cover of a track come over the link, without signing in', async ({ browser }) => {
-  const title = `Night bus ${RUN}`;
-  const saved = await assistant.tool('ayrport_save_track', {
-    title, coverAltText: 'A bus in the rain.', lyrics: 'Last stop, last light.', sampleStartSeconds: 1, sampleSeconds: 5, details: { author: 'The Band' },
-  });
-  expect([saved.status, saved.previewUrl]).toEqual(['Waiting', null]);
-  await spend('media', 2);
-  const { page } = await visitor(browser, new URL(saved.upload!.page).pathname + new URL(saved.upload!.page).hash);
-  await expect(page.getByText(title)).toBeVisible();
-  // What isn't a recording is refused, and the place stays free.
-  await page.getByLabel('Recording').setInputFiles({ name: 'song.mp3', mimeType: 'audio/mpeg', buffer: Buffer.from('not a song, whatever its name says') });
-  await expect(page.getByText('Choose an MP3 or PCM WAV file.')).toBeVisible();
-  await page.getByLabel('Recording').setInputFiles({ name: 'song.wav', mimeType: 'audio/wav', buffer: wav(8) });
-  await page.getByLabel('A bus in the rain.').setInputFiles({ name: 'cover.png', mimeType: 'image/png', buffer: screenshot() });
-  await expect(page.getByTestId('send-done')).toBeVisible({ timeout: 30_000 });
-
-  await assistant.publish(await assistant.ready(saved));
-  await page.reload();
-  await expect(page.getByTestId('send-ended')).toBeVisible();
-  await page.context().close();
-  const track = await publicPage(browser, `/music/${saved.titleId}`, title);
-  await expect(track.getByText('Last stop, last light.')).toBeAttached();
-  await track.context().close();
-});
-
 test('the logo, cover and screenshot of a game go to its page', async ({ browser }) => {
   const title = `Night ferry ${RUN}`;
   await spend('upload', 2);
-  const game = await assistant.ready(await assistant.tool('ayrport_save_game', { title, files: [{ path: 'index.html', content: '<!doctype html><title>Ferry</title><p>All aboard.</p>' }] }));
+  const game = await assistant.ready(await assistant.tool('ayrport_save_artifact', { title, files: [{ path: 'index.html', content: '<!doctype html><title>Ferry</title><p>All aboard.</p>' }] }));
   // The cover is drawn, and the person drops the rest on the link's page.
   await spend('media', 3);
   const saved = await assistant.tool('ayrport_save_artwork', {
@@ -153,8 +113,11 @@ test('the logo, cover and screenshot of a game go to its page', async ({ browser
 test('a picture goes into the box that the chat shows', async ({ page }) => {
   const title = `Two suns ${RUN}`;
   await spend('upload');
-  const result = await assistant.call('ayrport_save_graphic', {
-    title, details: { author: 'A. Painter' }, pictures: [{ altText: 'A sun that moves.', svg: movingCircle.toString() }, { altText: 'A blue field.' }],
+  const { titleId } = await assistant.ready(await assistant.tool('ayrport_save_artifact', {
+    title, files: [{ path: 'index.html', content: '<p>Two suns</p>' }],
+  }));
+  const result = await assistant.call('ayrport_save_artwork', {
+    titleId, pictures: [{ altText: 'A sun that moves.', svg: movingCircle.toString() }, { altText: 'A blue field.' }],
   });
   const saved = result.structuredContent;
   expect(saved.missingFiles).toMatchObject([{ index: 1, description: 'A blue field.' }]);
@@ -189,8 +152,7 @@ test('a picture goes into the box that the chat shows', async ({ page }) => {
 
   chatServer.close();
 
-  const { previewUrl } = await assistant.ready(saved);
-  expect(previewUrl).toContain(`/graphics/${saved.titleId}?preview=true`);
+  expect((await assistant.ready(saved)).titleId).toBe(titleId);
 });
 
 test('a link that never was one opens nothing', async ({ browser }) => {

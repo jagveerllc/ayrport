@@ -4,17 +4,13 @@ using Microsoft.EntityFrameworkCore;
 namespace Ayrport.Api.MediaJobs;
 
 /// <summary>
-/// Dollars and text tokens have different budgets. Check all three media scopes under one PostgreSQL lock.
+/// Apply both the shared USD cap and the narrower media-specific caps under one PostgreSQL lock.
 /// No network I/O while holding it. Admission and the reserved job commit in the same transaction.
 /// </summary>
-internal sealed class MediaBudget(AyrportDbContext db, MediaJobOptions options)
+internal sealed class MediaBudget(AyrportDbContext db, MediaJobOptions options, ProviderBudget budget,
+    ILogger<MediaBudget> logger)
 {
-    public async Task<DateTimeOffset> LockAsync(CancellationToken ct)
-    {
-        if (db.Database.CurrentTransaction == null) throw new InvalidOperationException("Media admission needs a transaction.");
-        await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended('ayrport:media-spend', 0))", ct);
-        return await db.Database.SqlQuery<DateTimeOffset>($"SELECT clock_timestamp() AS \"Value\"").SingleAsync(ct);
-    }
+    public Task<DateTimeOffset> LockAsync(CancellationToken ct) => ProviderBudget.LockAsync(db, ct);
 
     // Even an erased job can have an outstanding bill. Return only the opaque reference for this
     // person, across workspaces, so an old unresolved charge cannot become an unexplained rate limit.
@@ -27,10 +23,11 @@ internal sealed class MediaBudget(AyrportDbContext db, MediaJobOptions options)
     {
         var day = new DateTimeOffset(now.UtcDateTime.Date, TimeSpan.Zero);
         var ledger = db.Set<MediaCharge>();
-        if (charge.CreatedAt < day || charge.Until == null || charge.Until <= now ||
+        if (now.AddMinutes(2) >= day.AddDays(1) || charge.CreatedAt < day || charge.Until == null || charge.Until <= now ||
             charge.CostMicros != maximum) return false;
         var others = ledger.Where(c => c.Id != charge.Id && (c.CreatedAt >= day || c.Until > now));
-        return await Fits(others, options.Installation) &&
+        return await budget.FitsAsync(db, charge.Person, charge.Workspace, maximum, now, logger, ct, charge.Id) &&
+            await Fits(others, options.Installation) &&
             await Fits(others.Where(c => c.Workspace == charge.Workspace), options.Workspace) &&
             await Fits(others.Where(c => c.Person == charge.Person), options.Person);
 
