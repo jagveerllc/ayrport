@@ -29,6 +29,8 @@ internal sealed record JobStatus(Guid Id, string Operation, string State, string
             job.Notice, job.Voice, job.Language, job.Pace, job.RightsApprovedAt, job.AcceptedAt, job.CandidateSha256, job.TranscriptSha256);
 }
 
+internal sealed record JobPage(MediaOffer Capability, MediaOffer Audio, MediaOffer Voice, JobStatus[] Jobs, bool HasMore);
+
 internal sealed class MediaJobEndpoints(AyrportDbContext db, MediaJobAccess access, MediaBudget budget)
 {
     public static void Register(IServiceCollection services, IConfiguration config)
@@ -59,8 +61,9 @@ internal sealed class MediaJobEndpoints(AyrportDbContext db, MediaJobAccess acce
                 return ApiProblems.NotFound();
             return await next(context);
         });
-        jobs.MapGet("", (string workspaceId, Guid gameId, HttpContext http, MediaJobEndpoints api, CancellationToken ct) =>
-            api.ReadAsync(new(workspaceId, gameId, http.User.Subject()!), null, false, ct)).LimitEdits();
+        jobs.MapGet("", (string workspaceId, Guid gameId, string? scope, int? page, HttpContext http,
+            MediaJobEndpoints api, CancellationToken ct) =>
+            api.ListAsync(new(workspaceId, gameId, http.User.Subject()!), scope, page ?? 1, ct)).LimitEdits();
         jobs.MapPost("", (string workspaceId, Guid gameId, MediaRequest request, HttpContext http,
             MediaJobEndpoints api, CancellationToken ct) =>
             api.QueueAsync(new(workspaceId, gameId, http.User.Subject()!), request, ct))
@@ -85,7 +88,40 @@ internal sealed class MediaJobEndpoints(AyrportDbContext db, MediaJobAccess acce
     private IQueryable<MediaJob> Owned(JobOwner owner) => db.Set<MediaJob>().Where(j =>
         j.GameId == owner.Game && j.WorkspaceId == owner.Workspace && j.Subject == owner.Actor);
 
-    private async Task<IResult> ReadAsync(JobOwner owner, Guid? id, bool result, CancellationToken ct)
+    // Read only metadata. The sweep may run a few minutes after access to the bytes ends.
+    private IQueryable<JobStatus> Statuses(IQueryable<MediaJob> jobs) =>
+        jobs.Select(j => new JobStatus(j.Id, j.Operation,
+            j.ExpiresAt > DateTimeOffset.UtcNow || j.Bytes == 0 ? j.State :
+            j.State == "running" && j.Dispatched ? "uncertain" : "expired", j.Model, j.CreatedAt, j.ExpiresAt,
+            db.Set<MediaCharge>().Any(c => c.Id == j.Id && c.Unconfirmed &&
+                (j.State != "running" || c.Until <= DateTimeOffset.UtcNow)),
+            j.Notice, j.Voice, j.Language, j.Pace, j.RightsApprovedAt, j.AcceptedAt, j.CandidateSha256, j.TranscriptSha256));
+
+    private async Task<IResult> ListAsync(JobOwner owner, string? scope, int page, CancellationToken ct)
+    {
+        const int size = 50;
+        if (await access.OfferAsync(owner, ct) is not { } offers) return ApiProblems.NotFound();
+        if (page < 1 || page > int.MaxValue / size || scope is not (null or "image" or "audio" or "voice"))
+            return ApiProblems.Invalid("Choose a valid media scope and page.");
+
+        var jobs = Owned(owner).AsNoTracking();
+        if (scope != null)
+            jobs = jobs.Where(j => j.Operation == scope || scope == "image" && j.Operation == "edit");
+
+        // Keep the original recent-history order for unscoped callers. In editors, keep work in progress
+        // and retained candidates ahead of terminal history, even after a burst of failed requests.
+        var ordered = scope == null ? jobs.OrderByDescending(j => j.CreatedAt) :
+            jobs.OrderBy(j => j.ExpiresAt <= DateTimeOffset.UtcNow ? 3 :
+                    j.State == "reserved" || j.State == "running" || j.State == "checking" ? 0 :
+                    j.State == "ready" ? 1 : j.State == "accepted" ? 2 : 3)
+                .ThenByDescending(j => j.CreatedAt);
+        var rows = await Statuses(ordered.ThenByDescending(j => j.Id).Skip((page - 1) * size).Take(size + 1))
+            .ToArrayAsync(ct);
+        return Results.Ok(new JobPage(offers.Capability, offers.Audio, offers.Voice,
+            rows.Length > size ? rows[..size] : rows, rows.Length > size));
+    }
+
+    private async Task<IResult> ReadAsync(JobOwner owner, Guid id, bool result, CancellationToken ct)
     {
         if (await access.OfferAsync(owner, ct) is not { } offers) return ApiProblems.NotFound();
         var owned = Owned(owner).AsNoTracking();
@@ -98,19 +134,7 @@ internal sealed class MediaJobEndpoints(AyrportDbContext db, MediaJobAccess acce
                 row.Notice != offer.Notice) return ApiProblems.NotFound();
             return Results.Bytes(row.Candidate, row.Operation is "audio" or "voice" ? "audio/wav" : "image/png");
         }
-        // Read only metadata. The sweep may run a few minutes after access to the bytes ends.
-        if (id != null) owned = owned.Where(j => j.Id == id);
-        var statuses = owned.OrderByDescending(j => j.CreatedAt).Select(j => new JobStatus(j.Id, j.Operation,
-            j.ExpiresAt > DateTimeOffset.UtcNow || j.Bytes == 0 ? j.State :
-            j.State == "running" && j.Dispatched ? "uncertain" : "expired", j.Model, j.CreatedAt, j.ExpiresAt,
-            db.Set<MediaCharge>().Any(c => c.Id == j.Id && c.Unconfirmed &&
-                (j.State != "running" || c.Until <= DateTimeOffset.UtcNow)),
-            j.Notice, j.Voice, j.Language, j.Pace, j.RightsApprovedAt, j.AcceptedAt, j.CandidateSha256, j.TranscriptSha256));
-        if (id == null) return Results.Ok(new
-        {
-            offers.Capability, offers.Audio, offers.Voice, jobs = await statuses.Take(50).ToArrayAsync(ct)
-        });
-        var status = await statuses.SingleOrDefaultAsync(ct);
+        var status = await Statuses(owned.Where(j => j.Id == id)).SingleOrDefaultAsync(ct);
         return status == null ? ApiProblems.NotFound() : Results.Ok(status);
     }
 
