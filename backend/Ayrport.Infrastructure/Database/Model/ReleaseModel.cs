@@ -61,6 +61,13 @@ internal static class ReleaseModel
             b.HasIndex(x => new { x.CreatedAt, x.Id }).HasFilter("\"State\" = 'Checking'");
             b.HasIndex(x => x.ExpiresAt);
         });
+        model.Entity<ReleaseRevisionRecord>(b =>
+        {
+            b.ToTable("ReleaseRevisions");
+            b.HasKey(x => x.GameId);
+            b.Property(x => x.GameId).ValueGeneratedNever();
+            b.HasOne<GameRecord>().WithMany().HasForeignKey(x => x.GameId).OnDelete(DeleteBehavior.Cascade);
+        });
         model.Entity<WorkDraftRecord>(b =>
         {
             b.ToTable("WorkDrafts");

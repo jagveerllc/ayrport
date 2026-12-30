@@ -12,6 +12,9 @@ public sealed class WorkDraftRecord
     /// <summary>The version it started from. It may be deleted since.</summary>
     public Guid? ReleaseId { get; set; }
 
+    /// <summary>The title's release counter when saved. Absent on older drafts.</summary>
+    public long? ReleaseRevision { get; set; }
+
     /// <summary>A new one with every change.</summary>
     public Guid Revision { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
@@ -30,4 +33,11 @@ public sealed class WorkDraftFileRecord
 
     /// <summary>When it is removed, unless a draft names it by then. Null while one does.</summary>
     public DateTimeOffset? ExpiresAt { get; set; }
+}
+
+/// <summary>Advanced by the database in each release transaction. No row means zero.</summary>
+public sealed class ReleaseRevisionRecord
+{
+    public Guid GameId { get; set; }
+    public long Revision { get; set; }
 }

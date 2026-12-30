@@ -89,6 +89,92 @@ public sealed class WorkDraftsPostgresTests
     }
 
     [PostgresFact]
+    public async Task A_title_without_versions_starts_at_zero_and_can_save_conditionally()
+    {
+        await using var api = await StartAsync();
+        var story = Guid.NewGuid();
+        await api.DbAsync(async db =>
+        {
+            db.Games.Add(new GameRecord
+            {
+                Id = story, WorkspaceId = api.WorkspaceId, Title = "New story", Slug = "new-story",
+                Description = "", Kind = "story", CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow
+            });
+            await db.SaveChangesAsync();
+        });
+        var path = Draft(api, story);
+        using var read = await api.GetAsync(path, Owner);
+        Assert.Equal(HttpStatusCode.NoContent, read.StatusCode);
+        Assert.Equal("0", Assert.Single(read.Headers.GetValues("X-Ayrport-Release-Revision")));
+        await Revision(await api.SendAsync(HttpMethod.Put, path, Owner,
+            JsonContent.Create(new { content = new { text = "Opening" } }),
+            request => request.Headers.Add("If-Ayrport-Release-Revision", "0")));
+    }
+
+    [PostgresTheory]
+    [InlineData(-1)]
+    [InlineData(1)]
+    public async Task The_release_guard_follows_commit_order_even_when_the_earlier_upload_finishes_last(int days)
+    {
+        await using var api = await StartAsync();
+        var story = await api.CreateGameAsync(GameAudience.Team, published: false, story: true);
+        var path = Draft(api, story);
+        const string header = "If-Ayrport-Release-Revision";
+        Task<HttpResponseMessage> Write(string counter, string text, Guid? revision = null) =>
+            api.SendAsync(HttpMethod.Put, path, Owner, JsonContent.Create(new { content = new { text }, revision }),
+                request => request.Headers.Add(header, counter));
+        Task<HttpResponseMessage> Delete(string counter, Guid revision) =>
+            api.SendAsync(HttpMethod.Delete, $"{path}?revision={revision}", Owner,
+                configure: request => request.Headers.Add(header, counter));
+
+        var now = DateTimeOffset.UtcNow;
+        var previous = now.AddDays(-2);
+        await api.DbAsync(db => db.GameReleases.Where(r => r.GameId == story)
+            .ExecuteUpdateAsync(set => set.SetProperty(r => r.CreatedAt, previous)));
+        using var initial = await api.GetAsync(path, Owner);
+        Assert.Equal(HttpStatusCode.NoContent, initial.StatusCode);
+        Assert.Equal("1", Assert.Single(initial.Headers.GetValues("X-Ayrport-Release-Revision")));
+        await Refused(await Write("-1", "invalid"), HttpStatusCode.BadRequest, "invalid-request");
+        await Refused(await Write("0", "stale"), HttpStatusCode.Conflict, "draft-conflict");
+        var first = await Revision(await Write("1", "keep"));
+
+        // An upload can start on either side of the existing version and commit after the editor read it.
+        var upload = Guid.NewGuid();
+        await api.DbAsync(async db =>
+        {
+            db.GameReleases.Add(new GameReleaseRecord
+            {
+                Id = upload, GameId = story, Sha256 = new string('b', 64), StorageKey = "releases/late",
+                CreatedAt = previous.AddDays(days), IsValidated = true, ValidatedAt = now, InactiveSince = now
+            });
+            await db.SaveChangesAsync();
+        });
+        await Refused(await Write("1", "lost", first), HttpStatusCode.Conflict, "draft-conflict");
+        await Refused(await Delete("1", first), HttpStatusCode.Conflict, "draft-conflict");
+        using var read = await api.GetAsync(path, Owner);
+        Assert.Equal("2", Assert.Single(read.Headers.GetValues("X-Ayrport-Release-Revision")));
+        var draft = await read.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("1", draft.GetProperty("releaseRevision").GetString());
+        Assert.Equal("keep", draft.GetProperty("content").GetProperty("text").GetString());
+
+        // Two tabs reconcile against the same pair. Only one may change it.
+        var writes = await Task.WhenAll(Write("2", "one", first), Write("2", "two", first));
+        await Refused(Assert.Single(writes, r => !r.IsSuccessStatusCode), HttpStatusCode.Conflict, "draft-conflict");
+        var second = await Revision(Assert.Single(writes, r => r.IsSuccessStatusCode));
+
+        // The bulk retention path, revalidation, and physical removal also invalidate an open editor.
+        Assert.Equal(1, await api.DbAsync(db => new RetentionRepository(db).RemoveInactiveReleasesAsync(now, default)));
+        await Refused(await Delete("2", second), HttpStatusCode.Conflict, "draft-conflict");
+        await api.DbAsync(db => db.GameReleases.Where(r => r.Id == upload)
+            .ExecuteUpdateAsync(set => set.SetProperty(r => r.IsValidated, true)));
+        await Refused(await Write("3", "stale", second), HttpStatusCode.Conflict, "draft-conflict");
+        await api.DbAsync(db => db.GameReleases.Where(r => r.Id == upload).ExecuteDeleteAsync());
+        await Refused(await Delete("4", second), HttpStatusCode.Conflict, "draft-conflict");
+        using var deleted = await Delete("5", second);
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+    }
+
+    [PostgresFact]
     public async Task A_story_keeps_the_files_that_its_draft_names()
     {
         await using var api = await StartAsync();
@@ -147,10 +233,14 @@ public sealed class WorkDraftsPostgresTests
 
         var revision = await Revision(await Save(api, story, "a", null, releaseId: older));
         await Refused(await api.SendAsync(HttpMethod.Delete, path, Owner), HttpStatusCode.Conflict, "draft-needs-version");
+        using (var unchanged = await api.GetAsync(Draft(api, story), Owner))
+            Assert.Equal("2", Assert.Single(unchanged.Headers.GetValues("X-Ayrport-Release-Revision")));
         revision = await Revision(await Save(api, story, "a", revision));
         using (var deleted = await api.SendAsync(HttpMethod.Delete, path, Owner))
             Assert.True(deleted.IsSuccessStatusCode, await deleted.Content.ReadAsStringAsync());
 
+        using (var changed = await api.GetAsync(Draft(api, story), Owner))
+            Assert.Equal("3", Assert.Single(changed.Headers.GetValues("X-Ayrport-Release-Revision")));
         // It is gone, so the editor that still has it open sends all the files itself.
         await Refused(await Save(api, story, "b", revision, releaseId: older), HttpStatusCode.Conflict, "draft-files-missing");
         await Refused(await Save(api, story, "b", revision, releaseId: Guid.NewGuid()), HttpStatusCode.Conflict, "draft-files-missing");
