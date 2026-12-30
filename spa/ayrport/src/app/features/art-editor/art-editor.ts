@@ -3,8 +3,8 @@ import { ArtInspector } from './art-inspector';
 import { ArtNumber } from './art-number';
 import { ArtSession } from './art-session';
 import { ArtStage } from './art-stage';
-import { type LinkImage, stored } from './art-files';
-import { type Artwork, check } from './art-project';
+import { type ImageSources, type LegacyImages, filename, projectFile } from './art-files';
+import { check } from './art-project';
 import { png } from './art-render';
 import { vector, vectorIssue } from './art-svg';
 
@@ -19,10 +19,6 @@ export interface ArtExport {
 }
 
 type Project = File | { name: string; template: string };
-
-function filename(doc: Artwork) {
-  return doc.name.replace(/[^\p{L}\p{N}_ -]+/gu, '').trim() || 'Artwork';
-}
 
 @Component({
   selector: 'app-art-editor',
@@ -72,14 +68,11 @@ export class ArtEditor {
   reset() {
     this.s.reset();
   }
-  importProject(file: File, sources?: { image: LinkImage }) {
-    return this.s.open(file, sources?.image);
+  importProject(file: File, sources?: ImageSources) {
+    return this.s.open(file, sources);
   }
-  projectFile(references?: Map<string, string>) {
-    const doc = this.s.doc();
-    return new File([stored(doc, references)], filename(doc) + '.ayr-art.json', {
-      type: 'application/json',
-    });
+  projectFile(references?: Map<string, string>, legacy?: LegacyImages) {
+    return projectFile(this.s.doc(), references, legacy);
   }
   addImage(file: File, credit = ''): Promise<string> {
     return this.s.picture(file, credit);
