@@ -459,7 +459,8 @@ export class StorySceneForm {
 
   protected removeToolParts(): void {
     this.patch({
-      reviewParagraphs: undefined,
+      reviewParagraphs:
+        this.scene().audio || this.scene().narration ? this.scene().reviewParagraphs : undefined,
       ...Object.fromEntries(Object.keys(TOOL_PARTS).map((part) => [part, undefined])),
     });
   }

@@ -461,6 +461,26 @@ describe('StoryEditorPage', () => {
     await saved();
   });
 
+  it('keeps transcript review required when removing cues from a rewritten audio scene', async () => {
+    const { http, settle, type, click, button, saved } = await render([{ id: 'r' }]);
+    const audio = 'audio/door.mp3';
+    await answer(
+      http,
+      `${base}/releases/r/package`,
+      build(
+        { scenes: [{ ...writtenScenes[0], audio, paragraphCueSeconds: [0] }, writtenScenes[1]] },
+        { [audio]: new Uint8Array([1]) }
+      )
+    );
+    await settle('#scene-text');
+    type('#scene-text', 'Light rain.');
+    click('Remove them');
+    expect(button('Save version').disabled).toBe(true);
+    click('I checked the paragraph matches');
+    expect(button('Save version').disabled).toBe(false);
+    await saved();
+  });
+
   it('adds a picture and asks what it shows', async () => {
     const { settle, click, type, find, page, fixture, saved } = await render();
     await settle('[data-testid=story-start]');

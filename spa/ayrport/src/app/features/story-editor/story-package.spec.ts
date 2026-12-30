@@ -63,6 +63,7 @@ describe('a build of a story', () => {
     for (const path of [
       'reader/reader.js',
       'reader/reader.css',
+      'reader/fonts/custom.woff2',
       'index.html',
       'custom.js',
       'art/art.js',

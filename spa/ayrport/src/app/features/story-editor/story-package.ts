@@ -78,7 +78,9 @@ export async function importStory(
   const used = storyFiles(story);
   const code = unzipSync(zip, {
     filter: ({ name }) =>
-      /\.(?:html?|[cm]?js|css|wasm)$/i.test(name) && !(used.has(name) && ASSET.test(name)),
+      !name.endsWith('/') &&
+      (/(?:^|\/)reader\//.test(name) || /\.(?:html?|[cm]?js|css|wasm)$/i.test(name)) &&
+      !(used.has(name) && ASSET.test(name)),
   });
   const paths = Object.keys(code);
   if (!paths.length) return { ...project, changesReader: false };
