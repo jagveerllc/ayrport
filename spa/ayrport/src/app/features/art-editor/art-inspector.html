@@ -19,7 +19,7 @@
           maxlength="500"
           rows="2"
           [value]="c.text"
-          (change)="content(c, 'text', text.value)"
+          (input)="content(c, 'text', text.value)"
         ></textarea>
       </label>
       <div class="row">

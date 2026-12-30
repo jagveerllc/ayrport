@@ -73,9 +73,11 @@ export class ArtEditor {
     return this.s.picture(file, credit);
   }
   currentPng() {
+    this.s.playing.set(false);
     return png(this.s.doc(), this.s.at(), filename(this.s.doc()));
   }
   async currentMask() {
+    this.s.playing.set(false);
     check(
       this.s.selected().some((l) => !l.hidden),
       'Select at least one visible layer for the mask.'
@@ -96,8 +98,7 @@ export class ArtEditor {
       if (project) {
         await this.importProject(file);
         this.replaced.emit();
-      }
-      else await this.addImage(file);
+      } else await this.addImage(file);
     } catch (err) {
       this.s.fail(err);
     } finally {

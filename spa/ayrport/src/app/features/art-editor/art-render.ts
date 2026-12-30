@@ -102,7 +102,7 @@ export function render(ctx: Context, doc: Artwork, at: number, mask?: string[]) 
   }
 }
 
-export function handles(ctx: Context, l: Layer, unit: number) {
+export function handles(ctx: Context, l: Layer, unit: number, grips: boolean) {
   ctx.save();
   transform(ctx, l);
   ctx.strokeStyle = '#172039';
@@ -113,11 +113,12 @@ export function handles(ctx: Context, l: Layer, unit: number) {
   ctx.strokeRect(0, 0, l.width, l.height);
   ctx.fillStyle = 'white';
   ctx.strokeStyle = '#172039';
-  for (const x of [0, l.width])
-    for (const y of [0, l.height]) {
-      ctx.fillRect(x - 3 * unit, y - 3 * unit, 6 * unit, 6 * unit);
-      ctx.strokeRect(x - 3 * unit, y - 3 * unit, 6 * unit, 6 * unit);
-    }
+  if (grips)
+    for (const x of [0, l.width])
+      for (const y of [0, l.height]) {
+        ctx.fillRect(x - 3 * unit, y - 3 * unit, 6 * unit, 6 * unit);
+        ctx.strokeRect(x - 3 * unit, y - 3 * unit, 6 * unit, 6 * unit);
+      }
   ctx.restore();
 }
 

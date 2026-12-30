@@ -16,7 +16,7 @@
       aria-label="Start a new project"
       (change)="s.template(start.value); replaced.emit(); start.value = ''"
     >
-      <option value="" disabled>New…</option>
+      <option value="" selected disabled>New…</option>
       <option value="blank">Blank canvas</option>
       <option value="tide">Afterglow · landscape</option>
       <option value="orbit">Transit · animated square</option>
@@ -165,7 +165,11 @@
               [attr.aria-pressed]="s.ids().includes(item.id)"
               (click)="s.select(item, $event.shiftKey)"
             >
-              <span class="chip" aria-hidden="true" [style.background-color]="item.fill"></span>
+              <span
+                class="art-color"
+                aria-hidden="true"
+                [style.background-color]="item.fill"
+              ></span>
               <span class="truncate">{{ item.name || item.content.kind }}</span>
               @if (item.group) {
                 <span class="text-xs">Group</span>
@@ -257,7 +261,7 @@
       </div>
       <p class="hint">
         PNG uses the current frame. Use raster for logos and track covers. Logos need 128 × 128 px,
-        raster galleries 320 × 180 px or taller in portrait.
+        raster galleries at least 320 px on the long side and 180 on the short side.
       </p>
       @if (sizeWarning()) {
         <p class="text-danger-fg text-xs">{{ sizeWarning() }}</p>

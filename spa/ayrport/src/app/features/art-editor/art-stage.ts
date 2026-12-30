@@ -1,6 +1,7 @@
 import { Component, type ElementRef, effect, inject, signal, viewChild } from '@angular/core';
-import { type Artwork, type Point, sample } from './art-project';
+import { type Artwork, type Point, edit, sample } from './art-project';
 import { handles, hitTest, render } from './art-render';
+import { corner, sizeFrom } from './art-resize';
 import { ArtSession } from './art-session';
 
 interface Drag {
@@ -8,6 +9,8 @@ interface Drag {
   start: Point;
   doc: Artwork;
   delta?: Point;
+  corner?: Point;
+  size?: ReturnType<typeof sizeFrom>;
   guideX?: number;
   guideY?: number;
 }
@@ -88,7 +91,18 @@ export class ArtStage {
       if (typeof CanvasRenderingContext2D === 'undefined') return;
       const ctx = (this.ctx = canvas.getContext('2d')!);
       const drag = this.drag();
-      const doc = drag?.delta && this.s.doc() === drag.doc ? this.s.move(drag.delta) : this.s.doc();
+      let doc = this.s.doc();
+      if (drag && drag.doc === doc) {
+        const size = drag.size;
+        if (size)
+          doc = {
+            ...doc,
+            layers: doc.layers.map((l) =>
+              l.id === this.s.active()?.id ? edit(l, size, this.s.at()) : l
+            ),
+          };
+        else if (drag.delta) doc = this.s.move(drag.delta);
+      }
       const ratio = Math.min(2000 / Math.max(doc.width, doc.height), 8);
       const w = Math.max(1, Math.round(doc.width * ratio)),
         h = Math.max(1, Math.round(doc.height * ratio));
@@ -103,7 +117,7 @@ export class ArtStage {
       if (this.s.playing()) return;
       for (const item of doc.layers) {
         if (!item.hidden && this.s.ids().includes(item.id))
-          handles(ctx, sample(item, this.s.at()), unit);
+          handles(ctx, sample(item, this.s.at()), unit, this.s.ids().length === 1);
       }
       ctx.strokeStyle = '#02efed';
       ctx.lineWidth = unit;
@@ -153,7 +167,18 @@ export class ArtStage {
     this.s.playing.set(false);
     const canvas = this.board().nativeElement;
     const tolerance = (10 * this.s.doc().width) / canvas.clientWidth;
-    const item = [...this.s.layers()].reverse().find((l) => !l.hidden && hitTest(this.ctx!, l, p, tolerance));
+    const selected = this.s.active();
+    if (selected && !selected.hidden && this.s.ids().length === 1 && !e.shiftKey) {
+      const grip = corner(selected, p, tolerance * 0.72);
+      if (grip) {
+        this.drag.set({ pointer: e.pointerId, start: p, doc: this.s.doc(), corner: grip });
+        canvas.setPointerCapture(e.pointerId);
+        return;
+      }
+    }
+    const item = [...this.s.layers()]
+      .reverse()
+      .find((l) => !l.hidden && hitTest(this.ctx!, l, p, tolerance));
     if (!item || e.shiftKey || !this.s.ids().includes(item.id)) this.s.select(item, e.shiftKey);
     if (!item || !this.s.ids().includes(item.id)) return;
     this.drag.set({ pointer: e.pointerId, start: p, doc: this.s.doc() });
@@ -166,6 +191,10 @@ export class ArtStage {
     if (!d || !active || e.pointerId !== d.pointer || d.doc !== this.s.doc()) return;
     const p = this.position(e);
     const delta = { x: p.x - d.start.x, y: p.y - d.start.y };
+    if (d.corner) {
+      this.drag.set({ ...d, size: sizeFrom(active, d.corner, delta, e.shiftKey) });
+      return;
+    }
     const threshold = (5 * d.doc.width) / this.board().nativeElement.clientWidth;
     const snap = (axis: 'x' | 'y') => {
       if (e.altKey) return;
@@ -191,7 +220,8 @@ export class ArtStage {
   finish(e: PointerEvent) {
     const d = this.drag();
     this.drag.set(null);
-    if (d?.delta && d.pointer === e.pointerId && d.doc === this.s.doc())
-      this.s.nudge(d.delta.x, d.delta.y);
+    if (!d || d.pointer !== e.pointerId || d.doc !== this.s.doc()) return;
+    if (d.size) this.s.patch(d.size);
+    else if (d.delta) this.s.nudge(d.delta.x, d.delta.y);
   }
 }

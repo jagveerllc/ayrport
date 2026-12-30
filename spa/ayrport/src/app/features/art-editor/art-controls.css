@@ -49,7 +49,7 @@ button {
   font-weight: 600;
   line-height: 1.2;
 }
-button:enabled:hover,
+button:enabled:hover:not([aria-pressed='true']):not(.strong):not(.primary),
 summary:hover {
   color: var(--accent-fg);
 }
