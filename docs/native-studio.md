@@ -108,6 +108,9 @@ Compare before applying. The reply itself is private to this session. Applying i
 change to the shared draft. Undo is available for the last accepted change while its content
 is still current. If another editor saves, reopen the latest draft and make a fresh request.
 If the provider is unavailable or you run out of requests, you can still write, preview and publish.
+When a rewrite changes narrated text, play the recording and check the paragraph times and
+alternatives in the scene editor. Confirm the matches before saving a version. If the new
+paragraphs no longer fit the cues, adjust the rewrite or update the scene manually.
 Check any excerpt after revising its source and review each selected scene and its complete
 media files before making a free preview of a paid story.
 
@@ -145,7 +148,9 @@ are needed for playback.
 
 A configured provider can propose an original non-vocal clip or read one approved paragraph.
 Review the exact material and permission before sending. Listen to pronunciation and pace,
-then accept or reject the result. The recording is a single clip. Always keep your own rights
+then accept or reject the result. If you edit the text while waiting, you can still cancel the
+job or discard the recording. Use a voice result only with the paragraph it matches.
+The recording is a single clip. Always keep your own rights
 records and include required disclosures in the listing. Cloning and impersonation are excluded.
 
 ## Make your own
