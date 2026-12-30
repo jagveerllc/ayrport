@@ -67,6 +67,7 @@
         finished = false;
         state = null;
         session.restart();
+        send("restarted");
         canvas.focus();
       }
     } catch {

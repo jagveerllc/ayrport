@@ -1,6 +1,9 @@
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
+using Ayrport.Api.Storage;
+using Ayrport.Application.Works;
+using Microsoft.Extensions.Options;
 
 namespace Ayrport.Api.Delivery;
 
@@ -27,15 +30,14 @@ internal static class PracticeHost
 
     private static Kit? Find(string id) => id == "lantern-v1" ? Lantern.Value : null;
     private static bool Enabled(HttpContext context, GameDeliverySettings delivery) =>
-        delivery.Enabled && context.RequestServices.GetRequiredService<IConfiguration>().GetValue<bool>("Projects:Enabled") &&
-        !context.RequestServices.GetRequiredService<IConfiguration>().GetValue<bool>("Processing:WorkerEnabled");
+        delivery.Enabled && context.RequestServices.GetService<ProjectOptions>()?.Enabled == true &&
+        !context.RequestServices.GetRequiredService<IOptions<ProcessingOptions>>().Value.WorkerEnabled;
 
     public static IResult Describe(HttpContext context, GameDeliverySettings delivery, string kit)
     {
         context.Response.Headers.CacheControl = "private, no-store";
         if (!Enabled(context, delivery) || Find(kit) is not { } entry) return Results.NotFound();
-        var origin = $"{delivery.Scheme}://practice.{delivery.RootDomain}" + (delivery.Port is { } p ? $":{p}" : "");
-        return Results.Ok(new { origin, kit, entry.Hash });
+        return Results.Ok(new { origin = delivery.PracticeOrigin, kit, entry.Hash });
     }
 
     public static async Task ServeAsync(HttpContext context, GameDeliverySettings delivery)

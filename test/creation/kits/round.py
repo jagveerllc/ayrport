@@ -33,8 +33,8 @@ def smoke(directory):
         requests, faults = [], []
         page.on('request',lambda r: requests.append(r.url))
         page.on('pageerror',lambda e: faults.append(str(e)))
-        page.route(host+'/parent',lambda r: r.fulfill(content_type='text/html',body='<title>Host</title><body></body>'))
-        page.goto(host+'/parent')
+        page.goto(host + '/NOTICE.txt')
+        page.set_content('<!doctype html><title>Gamelet host</title><body></body>')
         # Drive the actual RAF callback with exact input ticks even on a CPU-only CI machine.
         page.add_init_script("""(()=>{
           let n=0, t=0;
@@ -47,7 +47,7 @@ def smoke(directory):
         page.evaluate("""([origin,slug,nonce])=>{
           const type='ayrport.gamelet.v1', f=document.createElement('iframe');
           window.events=[];
-          window.send=(event,payload={},token=nonce)=>f.contentWindow.postMessage({type,nonce,event,payload},origin);
+          window.send=(event,payload={},token=nonce)=>f.contentWindow.postMessage({type,nonce:token,event,payload},origin);
           addEventListener('message', e=>{
             if(e.source===f.contentWindow&&e.origin===origin&&e.data.type===type&&e.data.nonce===nonce)
               events.push(e.data);
@@ -62,7 +62,8 @@ def smoke(directory):
         page.wait_for_timeout(80)
         assert not page.evaluate('events')
         page.evaluate("send('initialize',{paused:true,muted:true})")
-        page.wait_for_function("events.some(m=>m.event==='ready')")
+        page.wait_for_timeout(700)
+        page.wait_for_function("events.some(m=>m.event==='ready')",timeout=5000)
         assert not page.evaluate("events.some(m=>m.event==='started')")
         page.evaluate("send('resume');send('mute',{muted:false});send('pause');send('resume')")
         page.wait_for_function("events.some(m=>m.event==='started')")

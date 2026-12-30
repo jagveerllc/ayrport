@@ -305,3 +305,16 @@ test("a preloaded slice never reads progress, clears inputs on pause and complet
   assert.equal(pending.size, 0);
   assert.equal(results.length, 20);
 });
+
+test("the API, editor and runtime share project validation fixtures", () => {
+  const cases = new URL("../../fixtures/lantern-invalid.json", import.meta.url);
+  for (const { at, value } of JSON.parse(readFileSync(cases, "utf8"))) {
+    const project = starter();
+    const path = at.split(".");
+    const field = path.pop();
+    const target = path.reduce((parent, k) => parent[k], project);
+    target[field] = value;
+    assert.ok(problems(project).length, at);
+    assert.equal(runtime.valid(project), false, at);
+  }
+});

@@ -10,6 +10,8 @@ public sealed class GameDeliverySettings
     public string Scheme { get; }
     public int? Port { get; }
     public string AppOrigin { get; }
+    internal string PracticeHost => "practice." + RootDomain;
+    internal string PracticeOrigin => $"{Scheme}://{PracticeHost}" + (Port is { } port ? $":{port}" : "");
     internal string SharedHost => "shared." + RootDomain;
     internal string SharedOrigin => $"{Scheme}://{SharedHost}" + (Port is { } port ? $":{port}" : "");
     internal IReadOnlyDictionary<string, SharedLibraryOptions> SharedLibraries { get; }

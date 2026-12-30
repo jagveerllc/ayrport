@@ -191,6 +191,7 @@
       paused = !paused;
       game.pause(paused);
       e.target.textContent = paused ? 'Resume' : 'Pause';
+      if (!paused) canvas.focus();
     };
     document.querySelector('#restart').onclick = () => {
       game.restart();
@@ -201,6 +202,7 @@
       muted = !muted;
       game.mute(muted);
       e.target.textContent = muted ? 'Sound on' : 'Mute';
+      canvas.focus();
     };
     menu.hidden = false;
     play();

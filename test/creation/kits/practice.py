@@ -19,10 +19,9 @@ def smoke(archive, app):
         faults, writes, requests = [], [], []
         page.on('pageerror', lambda e: faults.append(str(e)))
         page.on('request', lambda req: (requests.append(req.url), writes.append(req.url) if req.method != 'GET' else None))
-        # Supply only the embedding document. Practice HTML, code and headers come from the API.
-        page.route(app + '/local-kit-test', lambda route: route.fulfill(
-            content_type='text/html', body='<!doctype html><meta charset=utf-8><title>Test Studio</title>'))
-        page.goto(app + '/local-kit-test')
+        page.goto(app + '/api/config')
+        page.set_content('<!doctype html><title>Studio</title><body></body>')
+        requests.clear()
         response = page.request.get(app + '/api/studio/kits/' + project['kit'])
         assert response.ok, response.status
         host = response.json()
@@ -64,8 +63,10 @@ def smoke(archive, app):
         for _ in range(20):
             page.evaluate("""()=>{send('pause',true);send('mute',true);send('restart');send('pause',false)}""")
             page.wait_for_timeout(40)
-        page.evaluate("send('dispose')")
-        assert page.evaluate('events') == ['ready', 'playing'], page.evaluate('events')
+        page.wait_for_function("events.filter(e=>e==='restarted').length===20", timeout=5000)
+        page.evaluate("send('dispose');send('restart')")
+        page.wait_for_timeout(100)
+        assert page.evaluate('events') == ['ready', 'playing'] + ['restarted'] * 20, page.evaluate('events')
         assert not writes and not faults, (writes, faults)
         assert not [r for r in requests if '/api/' in r or '/__launch' in r], requests
         print('Practice host, no cookie, forged nonce rejected, 20 restarts, no API writes, disposal passed')
