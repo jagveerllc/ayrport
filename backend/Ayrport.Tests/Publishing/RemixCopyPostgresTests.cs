@@ -105,9 +105,9 @@ public sealed class RemixCopyPostgresTests
             {
                 await eraser.Database.OpenConnectionAsync();
                 await eraser.Database.ExecuteSqlRawAsync("SET lock_timeout = '200ms'");
-                var error = await Assert.ThrowsAsync<PostgresException>(() =>
+                var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
                     new PlayerDataEraser(eraser).EraseAsync(deletion));
-                Assert.Equal(PostgresErrorCodes.LockNotAvailable, error.SqlState);
+                Assert.Equal(PostgresErrorCodes.LockNotAvailable, Assert.IsType<PostgresException>(error.InnerException).SqlState);
             });
             await transaction.CommitAsync();
         }
