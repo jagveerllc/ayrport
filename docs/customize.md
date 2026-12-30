@@ -178,7 +178,7 @@ field, translations and what happens when you change one later.
 For a private Ayrport set both of the last two. With `publicAccess` alone, anyone can make an account and look.
 
 Publishers decide for each title whether it is for everyone, for people with the link, for their team or for people they invite
-([audiences](publishing.md#6-choose-who-can-play)). To choose what stands at the top of Home, name yourself as an
+([audiences](publishing.md#6-set-the-price-and-who-can-open-it)). To choose what stands at the top of Home, name yourself as an
 [operator](workspaces.md#operators).
 
 ## Decide what to charge for

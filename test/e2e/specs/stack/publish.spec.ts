@@ -137,7 +137,7 @@ test('another site can frame the card of the public game, which opens it here, a
   blog.close();
 });
 
-test('the creator activates a replacement release without interrupting existing sessions', async ({ browser }) => {
+test('the creator publishes a newer version without interrupting existing sessions', async ({ browser }) => {
   const upload = await publisher.upload(workspaceId, gameId, markedZip(`second-${RUN}`));
   expect(upload.status).toBe('Ready');
   const second = upload.releaseId!;
@@ -150,8 +150,15 @@ test('the creator activates a replacement release without interrupting existing 
   expect(served.text).not.toContain('data-build=');
   expect((await anonymous.catalog()).map((g) => g.id)).toContain(gameId);
 
-  expect((await publisher.activate(workspaceId, gameId, second)).status).toBe(200);
-  expect((await publisher.game(workspaceId, gameId)).isPublished).toBe(true);
+  // The game's page in the studio says that it waits, and puts it live in one step.
+  const { context, page } = await signIn(browser, 'publisher', { path: `/w/${workspaceSlug}/games/${gameId}` });
+  const waiting = page.getByTestId('newer-version');
+  await expect(waiting).toContainText('Players still get the one you published.');
+  await waiting.getByRole('button', { name: 'Publish this version' }).click();
+  await expect(page.getByText('This version is live.')).toBeVisible();
+  await expect(waiting).toHaveCount(0);
+  await context.close();
+  expect(await publisher.game(workspaceId, gameId)).toMatchObject({ isPublished: true, activeReleaseId: second });
 
   // A session keeps the release it launched, so a game in progress isn't broken; new launches run the new one.
   const kept = await gameFile(old.host, '/index.html', { cookie: old.cookie });
