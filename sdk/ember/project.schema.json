@@ -67,6 +67,7 @@
           "$ref": "#/$defs/id"
         },
         "objective": {
+          "type": "string",
           "$ref": "#/$defs/line",
           "pattern": "\\S",
           "maxLength": 200
@@ -111,11 +112,13 @@
           "$ref": "#/$defs/id"
         },
         "name": {
+          "type": "string",
           "$ref": "#/$defs/line",
           "pattern": "\\S",
           "maxLength": 40
         },
         "hint": {
+          "type": "string",
           "$ref": "#/$defs/line",
           "maxLength": 140
         },

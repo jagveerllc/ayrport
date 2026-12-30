@@ -67,6 +67,8 @@ Left, right and brake use bits 1, 2 and 4. Bit 8 sets an absolute target, encode
 course index, x, z, score and route (−1 high, 1 low, 0 undivided). The challenge uses
 the same inputs through the first finish. A full replay clears all three gold targets.
 
+Check the starter and each challenge with `python3 test/creation/ember/schema.py`
+using the JSON Schema validator pinned in [the SDK requirements](../stories/requirements.txt).
 Run `node --test test/creation/ember/*.test.mjs` from the repository root on Node 24.
 With the SPA and end-to-end test dependencies installed, run
 `node test/creation/ember/validation.mjs` to compare the isolated checks against the editor
