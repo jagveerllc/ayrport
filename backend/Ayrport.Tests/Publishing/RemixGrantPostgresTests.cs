@@ -36,14 +36,16 @@ public sealed class RemixGrantPostgresTests
     }) { Accounts = api.Accounts };
 
     private static string Sha(string text) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
-    private static string PathFor(GameMediaApi api, Guid id) => $"/api/workspaces/{api.WorkspaceId}/games/{id}/remix";
+    private static string PathFor(GameMediaApi api, Guid id, string? workspace = null) =>
+        $"/api/workspaces/{workspace ?? api.WorkspaceId}/games/{id}/remix";
 
-    internal static Task<Guid> SeedAsync(GameMediaApi api, string kit = "poem") => api.DbAsync(async db =>
+    internal static Task<Guid> SeedAsync(GameMediaApi api, string kit = "poem", string? workspace = null) => api.DbAsync(async db =>
     {
+        workspace ??= api.WorkspaceId;
         var id = kit == "poem"
-            ? await PlayableGames.PoemAsync(db, api.WorkspaceId, GameAudience.Public, "River",
+            ? await PlayableGames.PoemAsync(db, workspace, GameAudience.Public, "River",
                 new EditionInput { Text = Text, Excerpt = "Rain" })
-            : await PlayableGames.SeedAsync(db, api.WorkspaceId, GameAudience.Public);
+            : await PlayableGames.SeedAsync(db, workspace, GameAudience.Public);
         var release = await db.GameReleases.SingleAsync(r => r.GameId == id);
         if (kit == "poem")
         {
@@ -84,9 +86,9 @@ public sealed class RemixGrantPostgresTests
     private static object Approval(RemixOffer offer, bool rightsConfirmed = true, string credit = Credit) =>
         new { offer.ReleaseId, offer.Digest, offer.TermsVersion, offer.Terms, credit, rightsConfirmed };
 
-    internal static async Task<RemixOffer> GrantAsync(HttpClient owner, GameMediaApi api, Guid id)
+    internal static async Task<RemixOffer> GrantAsync(HttpClient owner, GameMediaApi api, Guid id, string? workspace = null)
     {
-        var path = PathFor(api, id);
+        var path = PathFor(api, id, workspace);
         var preview = await owner.GetFromJsonAsync<Status>(path);
         Assert.Null(preview!.ActiveGrantId);
         var offer = Assert.IsType<RemixOffer>(preview.Offer);
@@ -154,6 +156,37 @@ public sealed class RemixGrantPostgresTests
         Assert.NotEqual(grant.GrantId, renewed.GrantId);
         Assert.Equal(HttpStatusCode.NoContent, (await owner.DeleteAsync(withdraw)).StatusCode);
         Assert.Equal(renewed.GrantId, Assert.Single((await guest.GetFromJsonAsync<RemixOffer[]>("/api/remixes"))!).GrantId);
+    }
+
+    [PostgresFact]
+    public async Task Discovery_can_continue_past_a_full_page_of_lapsed_offers()
+    {
+        await using var api = await StartAsync();
+        await using var server = Server(api);
+        await using var host = server.WithWebHostBuilder(b => b.UseTestSubject(Owner));
+        using var owner = host.CreateClient();
+        using var guest = server.CreateClient();
+        var active = api.Accounts.Team("active", Owner);
+        api.Accounts.Publish(active);
+        var older = await GrantAsync(owner, api, await SeedAsync(api, workspace: active), active);
+        for (var i = 0; i < 24; i++) await GrantAsync(owner, api, await SeedAsync(api));
+
+        const string path = "/api/remixes";
+        const string header = "X-Ayrport-Next-Cursor";
+        Assert.Equal(24, (await guest.GetFromJsonAsync<RemixOffer[]>(path))!.Length);
+        api.Accounts.Publish(api.WorkspaceId, DateTimeOffset.UtcNow.AddDays(-1));
+        using var first = await guest.GetAsync(path);
+        Assert.Empty((await first.Content.ReadFromJsonAsync<RemixOffer[]>())!);
+        var cursor = Assert.Single(first.Headers.GetValues(header));
+        Assert.DoesNotContain(api.WorkspaceId, cursor);
+        Assert.Equal(HttpStatusCode.OK, (await guest.GetAsync(path + "/" + older.GrantId)).StatusCode);
+
+        // A new grant must not move the page boundary.
+        await GrantAsync(owner, api, await SeedAsync(api, workspace: active), active);
+        using var last = await guest.GetAsync(path + "?cursor=" + cursor);
+        Assert.False(last.Headers.Contains(header));
+        Assert.Equal(older.GrantId, Assert.Single((await last.Content.ReadFromJsonAsync<RemixOffer[]>())!).GrantId);
+        Assert.Equal(HttpStatusCode.BadRequest, (await guest.GetAsync(path + "?cursor=bad")).StatusCode);
     }
 
     [PostgresFact]

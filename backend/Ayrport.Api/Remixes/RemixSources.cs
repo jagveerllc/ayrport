@@ -3,8 +3,10 @@ using Ayrport.Api.Startup;
 using Ayrport.Application.Access;
 using Ayrport.Application.Delivery;
 using Ayrport.Application.Publishing;
+using Ayrport.Application.Works;
 using Ayrport.Domain.Access;
 using Ayrport.Infrastructure.Database;
+using Jagveer.Platform.Contracts;
 using Jagveer.Platform.Runtime.Accounts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -24,6 +26,8 @@ public sealed class RemixSources(AyrportDbContext db, IOptionsMonitor<RemixOptio
     IMakers makers, FoundingCatalogOptions founding, IGameDeliveryConfig delivery, TimeProvider clock,
     IHttpContextAccessor http, Purchases? purchases = null)
 {
+    private const int PageSize = 24;
+
     internal sealed record Selection(RemixOffer Offer, RemixGrant? Grant, string Content);
 
     internal async Task<bool> OwnsAsync(string workspaceId, string? subject, CancellationToken ct) =>
@@ -44,22 +48,31 @@ public sealed class RemixSources(AyrportDbContext db, IOptionsMonitor<RemixOptio
                 ) FOR UPDATE
                 """, ct);
         }
-        var found = (await SelectAsync(null, null, grantId, ct)).SingleOrDefault();
+        var found = (await SelectAsync(ct, grantId: grantId)).Items.SingleOrDefault();
         return found?.Grant is { } grant ? new(grant, found.Offer.Title, found.Content) : null;
     }
 
-    internal async Task<RemixOffer[]> OffersAsync(Guid? grantId, CancellationToken ct) =>
-        [.. (await SelectAsync(null, null, grantId, ct)).Select(row => row.Offer)];
+    internal async Task<ListPage<RemixOffer>?> OffersAsync(string? cursor, CancellationToken ct)
+    {
+        if (WorkCursor.Parse(cursor, clock.GetUtcNow()) is not { } position) return null;
+        var page = await SelectAsync(ct, cursor: position);
+        return new([.. page.Items.Select(row => row.Offer)], page.NextCursor);
+    }
+
+    internal async Task<RemixOffer?> OfferAsync(Guid grantId, CancellationToken ct) =>
+        (await SelectAsync(ct, grantId: grantId)).Items.SingleOrDefault()?.Offer;
 
     internal async Task<Selection?> PreviewAsync(string workspaceId, Guid gameId, CancellationToken ct) =>
-        (await SelectAsync(workspaceId, gameId, null, ct)).SingleOrDefault();
+        (await SelectAsync(ct, workspaceId: workspaceId, gameId: gameId)).Items.SingleOrDefault();
 
-    private async Task<List<Selection>> SelectAsync(string? workspaceId, Guid? gameId, Guid? grantId, CancellationToken ct)
+    private async Task<ListPage<Selection>> SelectAsync(CancellationToken ct, Guid? grantId = null,
+        string? workspaceId = null, Guid? gameId = null, WorkCursor? cursor = null)
     {
-        if (!options.CurrentValue.Enabled) return [];
+        if (!options.CurrentValue.Enabled) return new([], null);
         var settings = WebSettings.Read(services);
         var kinds = settings.Catalog.Discoverable.Intersect(settings.Catalog.Publishable).ToArray();
         var games = settings.ProjectsEnabled && delivery.Enabled && delivery.CanServeFiles;
+        var through = cursor?.At;
         var rows = await (
             from game in db.Games.AsNoTracking()
             join release in db.GameReleases on game.ActiveReleaseId equals release.Id
@@ -69,6 +82,7 @@ public sealed class RemixSources(AyrportDbContext db, IOptionsMonitor<RemixOptio
             from source in projects.DefaultIfEmpty()
             where (workspaceId == null ? grant != null : game.WorkspaceId == workspaceId && game.Id == gameId)
                 && (grantId == null || grant.Id == grantId)
+                && (through == null || grant.CreatedAt <= through)
                 && (grant == null || grant.ReleaseId == release.Id && grant.WorkspaceId == game.WorkspaceId &&
                     grant.Kind == game.Kind && !db.DeletedAccounts.Any(a => a.Subject == grant.Grantor))
                 && game.IsPublished && game.Audience == GameAudience.Public && game.LiveSuitability == ContentRating.General
@@ -82,8 +96,17 @@ public sealed class RemixSources(AyrportDbContext db, IOptionsMonitor<RemixOptio
             select new { game.Id, game.Kind, game.WorkspaceId, game.Slug, game.LiveTitle, game.LiveWork, release, grant, source,
                 files = db.ReleaseFiles.Where(file => file.ReleaseId == release.Id).Take(8)
                     .Select(file => new ProcessedFile(file.Path, file.Bytes, file.Sha256)).ToArray() })
-            .AsNoTracking().Take(24).ToArrayAsync(ct);
-        if (rows.Length == 0) return [];
+            .AsNoTracking().Skip((cursor?.Page ?? 0) * PageSize).Take(PageSize + 1).ToListAsync(ct);
+        if (rows.Count == 0) return new([], null);
+
+        // Advance over candidates even if every offer fails the live checks below. The cursor
+        // contains only the page and request time, never the identity of a hidden source.
+        string? next = null;
+        if (rows.Count > PageSize)
+        {
+            rows.RemoveAt(PageSize);
+            next = cursor?.Next();
+        }
 
         // No purchase, operator bypass, private preview or team download allowance confers permission.
         var viewer = http.HttpContext?.User.Subject();
@@ -116,6 +139,6 @@ public sealed class RemixSources(AyrportDbContext db, IOptionsMonitor<RemixOptio
             result.Add(new(new RemixOffer(grant?.Id, row.Id, row.release.Id, row.Kind, row.LiveTitle, row.Slug,
                 credit, RemixManifest.Version, RemixManifest.Terms, manifest.Components, digest), grant, manifest.Content));
         }
-        return result;
+        return new(result, next);
     }
 }

@@ -37,31 +37,36 @@
     Only the listed releases have permission to remix. Buying or downloading a work gives no such
     permission.
   </p>
-  @if (loading()) {
+  @if (offers.loading()) {
     <p class="mt-4 text-fg-2" role="status" i18n>Checking offers…</p>
-  } @else if (failed()) {
+  } @else if (offers.error()) {
     <p role="alert" class="mt-4 text-danger-fg" i18n>Community offers couldn’t load.</p>
     <button type="button" class="btn btn-secondary mt-2 min-h-11" (click)="load()" i18n>
       Try again
     </button>
   } @else {
-    <div class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      @for (item of offers(); track item.grantId) {
-        <button
-          type="button"
-          class="card grid min-w-0 gap-2 text-start hover:border-line-strong"
-          aria-haspopup="dialog"
-          (click)="review(item)"
-        >
-          <span class="eyebrow">{{ kind(item.kind) }}</span>
-          <strong class="card-title" dir="auto">{{ item.title }}</strong>
-          <span class="text-sm text-fg-2" dir="auto">{{ item.credit }}</span>
-          <span class="mt-2 text-sm font-medium text-accent-fg" i18n>Review offer</span>
-        </button>
+    <ul #list class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      @for (item of offers.items(); track item.grantId) {
+        <li class="grid min-w-0">
+          <button
+            type="button"
+            class="card grid min-w-0 gap-2 text-start hover:border-line-strong"
+            aria-haspopup="dialog"
+            (click)="review(item)"
+          >
+            <span class="eyebrow">{{ kind(item.kind) }}</span>
+            <strong class="card-title" dir="auto">{{ item.title }}</strong>
+            <span class="text-sm text-fg-2" dir="auto">{{ item.credit }}</span>
+            <span class="mt-2 text-sm font-medium text-accent-fg" i18n>Review offer</span>
+          </button>
+        </li>
       } @empty {
-        <p class="text-sm text-fg-2" i18n>No community offers are available right now.</p>
+        @if (!offers.cursor()) {
+          <li class="text-sm text-fg-2" i18n>No community offers are available right now.</li>
+        }
       }
-    </div>
+    </ul>
+    <app-load-more [list]="offers" [within]="list" />
   }
 </section>
 @if (selection(); as item) {
