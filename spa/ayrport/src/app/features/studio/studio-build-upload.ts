@@ -13,12 +13,15 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { Router } from '@angular/router';
+import { AuthService } from '@jagveerllc/platform/auth';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter, firstValueFrom, tap } from 'rxjs';
 import { UPLOAD_HTTP, errorMessage, inlineErrors } from '@jagveerllc/platform/http';
 import { Instance } from '@/core/instance';
 import { formatSize } from '@/shared/utils/format-size';
 import { poll } from '@/shared/utils/poll';
+import { StudioStart, zipProblem } from './studio-start';
 import { packageGuideUrl } from './package-guide';
 import { MAX_RELEASE_VERSION } from './studio-release-details';
 
@@ -34,8 +37,6 @@ export interface GameUpload {
   /** Why it failed and what to change. */
   detail: string | null;
 }
-
-const MAX_ARCHIVE_BYTES = 256 * 1024 * 1024;
 
 /**
  * The studio's browser build card: choose a ZIP, upload it, follow its processing, and show why it was refused.
@@ -220,7 +221,15 @@ export class StudioBuildUploadComponent implements OnInit, OnDestroy {
   });
   private destroyed = false;
 
+  private readonly router = inject(Router);
+  private readonly auth = inject(AuthService);
+
   ngOnInit(): void {
+    const info = this.router.lastSuccessfulNavigation()?.extras.info;
+    if (!this.make() && info instanceof StudioStart) {
+      const file = info.takeZip(this.auth.userId(), this.base());
+      if (file) this.selectFile(file);
+    }
     try {
       const pendingId = this.document.defaultView?.sessionStorage.getItem(this.resumeKey());
       if (pendingId && /^[0-9a-f-]{36}$/i.test(pendingId)) void this.follow(pendingId);
@@ -239,19 +248,13 @@ export class StudioBuildUploadComponent implements OnInit, OnDestroy {
   }
 
   protected chooseFile(event: Event): void {
-    const file = (event.target as HTMLInputElement).files?.[0] ?? null;
-    this.error.set('');
-    if (
-      file &&
-      (!file.name.toLowerCase().endsWith('.zip') ||
-        file.size === 0 ||
-        file.size > MAX_ARCHIVE_BYTES)
-    ) {
-      this.selectedFile.set(null);
-      this.error.set('Choose a nonempty ZIP under 256 MiB. Your workspace may have a lower limit.');
-      return;
-    }
-    this.selectedFile.set(file);
+    this.selectFile((event.target as HTMLInputElement).files?.[0] ?? null);
+  }
+
+  private selectFile(file: File | null): void {
+    const problem = file && zipProblem(file);
+    this.error.set(problem || '');
+    this.selectedFile.set(problem ? null : file);
   }
 
   protected async uploadBuild(): Promise<void> {
