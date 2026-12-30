@@ -1,10 +1,10 @@
 :host {
   container: art / inline-size;
 }
-.name {
+input[type='text'].name {
   flex: 1 1 9rem;
   max-width: 18rem;
-  font-weight: 700 !important;
+  font-weight: 700;
 }
 .workspace,
 .output {
@@ -62,7 +62,7 @@
   padding-inline: 0.125rem;
   font-size: 0.75rem;
 }
-.chip {
+.art-color {
   width: 0.75rem;
   height: 0.75rem;
   flex: none;
