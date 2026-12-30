@@ -14,9 +14,12 @@ import {
 } from './sound-project';
 
 export { RATE };
-export const maxProjectBytes = 32 * 1024 * 1024;
+export const maxProjectBytes = 130 * 1024 * 1024;
+const libraryLimit = 32 * 1024 * 1024;
+const libraryIssue =
+  'The Library project exceeds 32 MiB. Save recordings in Library first or download a local project.';
 export const sizeIssue =
-  'The editable project exceeds 32 MiB. Download a mix or individual stems, or use smaller originals.';
+  'The editable project exceeds 130 MiB. Download a mix or individual stems, or use smaller originals.';
 
 async function decode(bytes: Uint8Array<ArrayBuffer>): Promise<AudioBuffer> {
   check(bytes.length > 0 && bytes.length <= maxBytes, 'Choose a recording up to 96 MiB.');
@@ -39,6 +42,12 @@ export async function decodeAudio(file: File) {
   return decode(new Uint8Array(await file.arrayBuffer()));
 }
 
+// Compute once at intake so building a Library manifest remains synchronous.
+async function digest(bytes: Uint8Array<ArrayBuffer>) {
+  const hash = await crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 export async function readOriginal(
   file: File,
   credit: string,
@@ -51,6 +60,7 @@ export async function readOriginal(
   const audio = await decode(bytes);
   return {
     id: crypto.randomUUID(),
+    sha256: await digest(bytes),
     name: file.name.slice(0, 100),
     credit,
     provenance,
@@ -59,28 +69,51 @@ export async function readOriginal(
   };
 }
 
-function base64(bytes: Uint8Array) {
-  const chunks: string[] = [];
+// Keep temporary strings small for long recordings. Each chunk before the last
+// contains a whole number of base64 groups, so padding only occurs at the end.
+function encode(bytes: Uint8Array) {
+  const parts: string[] = [];
   for (let i = 0; i < bytes.length; i += 24576)
-    chunks.push(btoa(String.fromCharCode(...bytes.subarray(i, i + 24576))));
-  return chunks.join('');
+    parts.push(btoa(String.fromCharCode(...bytes.subarray(i, i + 24576))));
+  return parts;
+}
+function embeddedSize(encoded: string) {
+  return (encoded.length / 4) * 3 - (encoded.endsWith('==') ? 2 : encoded.endsWith('=') ? 1 : 0);
+}
+function unpack(encoded: string) {
+  const bytes = new Uint8Array(embeddedSize(encoded));
+  let offset = 0;
+  for (let i = 0; i < encoded.length; i += 32768) {
+    const segment = atob(encoded.slice(i, i + 32768));
+    for (let j = 0; j < segment.length; j++) bytes[offset++] = segment.charCodeAt(j);
+  }
+  return bytes;
 }
 
 export function filename(doc: Score) {
   return doc.name.replace(/[^\p{L}\p{N}_ -]+/gu, '').trim() || 'Track';
 }
 
-export function fitsProject(doc: SoundProject) {
-  // Include the exact JSON overhead without materializing base64 on every edit.
-  const { originals, ...score } = doc;
-  const sources = originals.map(({ id, name, credit, provenance, audio }) => ({
-    id,
-    name,
-    credit,
-    provenance,
-    length: audio.length,
-    bytes: '',
-  }));
+export type LoadSource = (versionId: string) => Promise<File>;
+type SourceInfo = Pick<Original, 'id' | 'name' | 'credit' | 'provenance'> & { length: number };
+interface Reference {
+  versionId: string;
+  sha256: string;
+  size: number;
+}
+type StoredSource = SourceInfo & ({ bytes: string } | Reference);
+interface StoredProject {
+  score: Score;
+  sources: StoredSource[];
+}
+const versionIdPattern = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
+
+function info({ id, name, credit, provenance, audio }: Original): SourceInfo {
+  return { id, name, credit, provenance, length: audio.length };
+}
+
+export function fitsProject({ originals, ...score }: SoundProject) {
+  const sources = originals.map((o) => ({ ...info(o), bytes: '' }));
   const metadata = new TextEncoder().encode(JSON.stringify({ score, sources })).length;
   return (
     originals.reduce((sum, o) => sum + 4 * Math.ceil(o.bytes.length / 3), metadata) <=
@@ -88,51 +121,49 @@ export function fitsProject(doc: SoundProject) {
   );
 }
 
-export function projectFile(doc: SoundProject) {
+/** Disk files always embed originals. Only an explicit Library save can pin a
+ * version. Keep version IDs out of the editable score and decoded sources. */
+export function projectFile(doc: SoundProject, references?: Map<string, string>) {
   const { originals, ...score } = doc;
-  check(fitsProject(doc), sizeIssue);
-  const sources = originals.map(({ id, name, credit, provenance, bytes, audio }) => ({
-    id,
-    name,
-    credit,
-    provenance,
-    length: audio.length,
-    bytes: base64(bytes),
-  }));
-  const file = new File([JSON.stringify({ score, sources })], filename(doc) + '.ayr-sound.json', {
-    type: 'application/json',
-  });
-  check(file.size <= maxProjectBytes, sizeIssue);
+  const parts: BlobPart[] = ['{"score":', JSON.stringify(score), ',"sources":['];
+  let embedded = 0;
+  for (const [index, o] of originals.entries()) {
+    if (index) parts.push(',');
+    const versionId = references?.get(o.id);
+    if (versionId !== undefined) {
+      check(
+        versionIdPattern.test(versionId) && o.bytes.length <= libraryLimit,
+        'Choose a saved Library recording.'
+      );
+      parts.push(JSON.stringify({ ...info(o), versionId, sha256: o.sha256, size: o.bytes.length }));
+    } else {
+      embedded += 4 * Math.ceil(o.bytes.length / 3);
+      if (references) check(embedded <= libraryLimit, libraryIssue);
+      // Base64 contains no JSON metacharacters. Build the file from parts so
+      // large originals never require a second contiguous JSON string.
+      parts.push(JSON.stringify(info(o)).slice(0, -1), ',"bytes":"', ...encode(o.bytes), '"}');
+    }
+  }
+  parts.push(']}');
+  const file = new File(parts, filename(doc) + '.ayr-sound.json', { type: 'application/json' });
+  check(
+    file.size <= (references ? libraryLimit : maxProjectBytes),
+    references ? libraryIssue : sizeIssue
+  );
   return file;
 }
 
-interface Portable {
-  score: Score;
-  sources: {
-    id: string;
-    name: string;
-    credit: string;
-    provenance: string;
-    length: number;
-    bytes: string;
-  }[];
-}
-
-export async function readProject(file: File): Promise<SoundProject> {
-  check(file.size <= maxProjectBytes, 'Choose a project up to 32 MiB.');
-  let content: Portable;
-  try {
-    content = JSON.parse(await file.text());
-  } catch {
-    throw new Error('Open an .ayr-sound.json project.');
-  }
-  fields(content, 'score sources');
-  const { score, sources } = content;
+function validateSources(sources: StoredSource[], load?: LoadSource) {
   check(Array.isArray(sources) && sources.length <= 64);
   const ids = new Set<string>();
-  let total = 0;
+  let frames = 0,
+    bytes = 0;
   for (const s of sources) {
-    fields(s, 'id name credit provenance length bytes');
+    check(s && typeof s === 'object');
+    fields(
+      s,
+      'id name credit provenance length ' + ('bytes' in s ? 'bytes' : 'versionId sha256 size')
+    );
     check(
       validId(s.id) &&
         !ids.has(s.id) &&
@@ -142,26 +173,67 @@ export async function readProject(file: File): Promise<SoundProject> {
     );
     ids.add(s.id);
     check(Number.isInteger(s.length) && s.length > 0);
-    total += s.length;
-    check(total <= maxFrames);
-    check(
-      label(s.bytes, maxProjectBytes) &&
-        s.bytes.length % 4 === 0 &&
-        !/[^A-Za-z0-9+/=]/.test(s.bytes)
-    );
+    frames += s.length;
+    check(frames <= maxFrames);
+    if ('bytes' in s) {
+      check(
+        label(s.bytes, maxProjectBytes) &&
+          s.bytes.length > 0 &&
+          s.bytes.length % 4 === 0 &&
+          /^[A-Za-z0-9+/]+={0,2}$/.test(s.bytes)
+      );
+      bytes += embeddedSize(s.bytes);
+    } else {
+      check(load, 'Open the linked project from Library or choose a self-contained local project.');
+      check(
+        typeof s.versionId === 'string' &&
+          versionIdPattern.test(s.versionId) &&
+          typeof s.sha256 === 'string' &&
+          /^[a-f0-9]{64}$/.test(s.sha256)
+      );
+      check(Number.isInteger(s.size) && s.size > 0 && s.size <= libraryLimit);
+      bytes += s.size;
+    }
+    check(bytes <= maxBytes, 'Use up to 96 MiB of original audio.');
   }
+}
+
+async function sourceBytes(source: StoredSource, load?: LoadSource) {
+  if ('bytes' in source) return unpack(source.bytes);
+  check(load);
+  const file = await load(source.versionId);
+  check(file.size === source.size, 'The saved recording size changed.');
+  return new Uint8Array(await file.arrayBuffer());
+}
+
+export async function readProject(file: File, load?: LoadSource): Promise<SoundProject> {
+  check(
+    file.size <= (load ? libraryLimit : maxProjectBytes),
+    load ? libraryIssue : 'Choose a project up to 130 MiB.'
+  );
+  let content: StoredProject;
+  try {
+    content = JSON.parse(await file.text());
+  } catch {
+    throw new Error('Open an .ayr-sound.json project.');
+  }
+  fields(content, 'score sources');
+  const { score, sources } = content;
+  validateSources(sources, load);
   validate(score, sources);
   const originals: Original[] = [];
-  for (const { id, name, credit, provenance, bytes: encoded, length } of sources) {
-    const raw = atob(encoded);
-    const bytes = new Uint8Array(raw.length);
-    for (let i = 0; i < bytes.length; i++) bytes[i] = raw.charCodeAt(i);
+  for (const source of sources) {
+    const { id, name, credit, provenance, length } = source;
+    const bytes = await sourceBytes(source, load);
+    const sha256 = await digest(bytes);
+    if ('versionId' in source)
+      check(sha256 === source.sha256, 'The saved recording could not be verified.');
     const audio = await decode(bytes);
     check(
       audio.length === length,
       'The recording duration changed. Try reopening with the original browser.'
     );
-    originals.push({ id, name, credit, provenance, bytes, audio });
+    originals.push({ id, name, credit, provenance, sha256, bytes, audio });
   }
   const doc = { ...score, originals };
   validateProject(doc);

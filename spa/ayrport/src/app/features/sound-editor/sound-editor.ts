@@ -2,7 +2,7 @@ import { Component, computed, inject, input, output, signal, type OnDestroy } fr
 import { mp3 } from '../studio-media/mp3';
 import { SoundClip } from './sound-clip';
 import { SoundNumber } from './sound-controls';
-import { fitsProject, projectFile, sizeIssue } from './sound-files';
+import { type LoadSource, fitsProject, projectFile, sizeIssue } from './sound-files';
 import {
   type SoundNote,
   type SoundSelection,
@@ -82,11 +82,11 @@ export class SoundEditor implements OnDestroy {
   stop() {
     this.s.stop();
   }
-  importProject(file: File) {
-    return this.s.open(file);
+  importProject(file: File, load?: LoadSource) {
+    return this.s.open(file, load);
   }
-  projectFile() {
-    return projectFile(this.s.doc());
+  projectFile(references?: Map<string, string>) {
+    return projectFile(this.s.doc(), references);
   }
   clipBytes(id: string) {
     return this.s.original(id).bytes.slice();

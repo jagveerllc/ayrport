@@ -64,6 +64,7 @@ export interface Original {
   name: string;
   credit: string;
   provenance: string;
+  sha256: string;
   bytes: Uint8Array<ArrayBuffer>;
   audio: AudioBuffer;
 }
