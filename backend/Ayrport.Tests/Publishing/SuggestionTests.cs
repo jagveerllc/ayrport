@@ -66,8 +66,8 @@ public sealed class SuggestionTests
             new ProviderAdmission(db, NullLogger<ProviderAdmission>.Instance)
                 .ReserveAsync(actor, workspace, "draft", id, 100, wide, wide, last, default));
         var results = await Task.WhenAll(Reserve("one", "a", Guid.NewGuid()), Reserve("one", "b", Guid.NewGuid()));
-        var admitted = Assert.Single(results.Where(r => r.Receipt != null));
-        Assert.Single(results.Where(r => r.RetryAfter > 0));
+        var admitted = Assert.Single(results, r => r.Receipt != null);
+        Assert.Single(results, r => r.RetryAfter > 0);
         await api.DbAsync(db => new PlayerDataEraser(db).EraseAsync(new PlayerDataScope("one", null)));
         Assert.True((await Reserve("one", "b", Guid.NewGuid())).RetryAfter > 0);
         await api.DbAsync(db => new ProviderAdmission(db, NullLogger<ProviderAdmission>.Instance)
