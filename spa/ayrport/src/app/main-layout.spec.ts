@@ -47,6 +47,17 @@ describe('MainLayout', () => {
     expect(bell(open(without, new StubAuthProvider().signIn()))).toBeNull();
   });
 
+  it('has what a visitor saved in its place, and in the menu of people who signed in', () => {
+    const saved = (page: HTMLElement) => page.querySelector('.appbar [data-testid="to-saved"]');
+    expect(saved(open())?.textContent).toContain('Saved');
+    expect(saved(open())?.getAttribute('href')).toBe('/saved');
+    expect(saved(open({}, new StubAuthProvider().signIn()))).toBeNull();
+    const without = { customization: { navigation: { hidden: ['saved'] } } };
+    expect(saved(open(without))).toBeNull();
+    const closed = { customization: { features: { publicAccess: false } } };
+    expect(saved(open(closed))).toBeNull();
+  });
+
   it('names each kind, or one catalog for more than games and stories', () => {
     expect(nav({ kinds: ['game', 'story'] }).map(([label]) => label)).toEqual([
       'Home',

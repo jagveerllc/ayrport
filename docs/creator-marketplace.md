@@ -4,7 +4,7 @@ description: "Choose Free or Paid while you draft a title, name a price and publ
 ---
 
 With the creator marketplace on, an owner of a workspace can sell a game, story, music track, graphics set or poem.
-People pay once and keep it. A free title can ask for a tip, which never opens anything. Accounts handles sellers' applications,
+People pay once and keep it, and find it on their page [Saved](catalog.md#save-for-later). A free title can ask for a tip, which never opens anything. Accounts handles sellers' applications,
 checkout, receipts and refunds, and gives Studio the currency, the allowed prices and the fee.
 
 ## Put a title on sale
@@ -175,7 +175,7 @@ sales and its tips, over the last 1 to 30 UTC days and altogether, the `count`, 
 the creator). Another owner gets an empty list, and anybody else 404. It never says who bought or when.
 
 Ayrport uses the authenticated Accounts service routes under `/v1/commerce/`. Listings use `listings/status`
-and `listings`, and what a title sold comes from `sales`. Withdrawal targets the prior release through `listings/withdraw` with a stable `receipt` UUID for each notice. The `quote` response supplies
+and `listings`, what a title sold comes from `sales`, and what a person bought from `purchases`. Withdrawal targets the prior release through `listings/withdraw` with a stable `receipt` UUID for each notice. The `quote` response supplies
 a current grant and available offers. After sales close, the `access` check can still verify a purchase.
 Title responses keep the existing `purchase` field and can include a separate `tip`. An empty purchase URL and
 no offers indicate closed sales. The return from checkout conveys no grant. A refund takes effect on the next

@@ -54,8 +54,11 @@ Open one to see everything in it, with its maker's notes. **Surprise me** opens 
 
 ## Save for later
 
-Select the save button on the cover or the page of a work or a collection. You find both under **Saved**, on the **Collections**
-page and in your menu.
+Select the save button on the cover or the page of a work or a collection. You find both on the page **Saved**, which is in your menu,
+or behind the bookmark at the top before you sign in.
+
+What you [bought](creator-marketplace.md) is there too, under **Purchased**, without saving it. When you save it as well, it also appears
+under **Saved titles**. A refund takes it off **Purchased**. For receipts and refunds, follow the link beside it.
 
 Without an account, up to 100 works and 100 collections stay in your browser. After you sign in, choose **Import saves from this
 browser** on the same page to copy them into your account, which holds up to 500 works and 100 collections. If that fails, they stay
@@ -108,7 +111,11 @@ in windows of 4,096 titles of each kind, the newest first.
 
 **Bookmarks** are `GET /api/bookmarks`, `PUT /api/bookmarks/{id}` and `DELETE /api/bookmarks/{id}`, and for collections the same
 under `/api/bookmarks/collections`. To check up to 100 references that you keep elsewhere, post a JSON array of their UUIDs to
-`/api/works/resolve` or `/api/collections/resolve`. What the caller can't open is left out.
+`/api/works/resolve` or `/api/collections/resolve`. What the caller can't open is left out. A bookmark can also be an unlisted work or one
+with mature themes, which has only its title and its notes in the list. The public lists leave out both.
+
+**Purchases** are `GET /api/purchases`: the works that the signed-in person bought and can open now, the latest purchase first. While Accounts
+can't say what they bought, the answer is `503` `accounts-unavailable`.
 
 `GET /api/collections` returns up to 24 public collections in `items`, with a `nextCursor` as above. `total` counts what matches on
 all pages, and `colors` names the families of colors that would find something. Visitors without an account share the first

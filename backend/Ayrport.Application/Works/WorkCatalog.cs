@@ -83,6 +83,16 @@ public interface IWorkCatalog
     Task<IReadOnlyDictionary<Guid, WorkCard>> ResolveAsync(IReadOnlyCollection<Guid> ids, string? viewer,
         CancellationToken ct = default);
 
+    /// <summary>
+    /// The given works for a list that only this person sees: what they can open with its link, so unlisted ones too, and
+    /// each whatever its content rating.
+    /// </summary>
+    /// <param name="bought">
+    /// They bought all of these. So no card says what one costs, and one stays while its workspace has no downloads left this month.
+    /// </param>
+    Task<IReadOnlyDictionary<Guid, WorkCard>> ResolveOwnAsync(IReadOnlyCollection<Guid> ids, string viewer, bool bought = false,
+        CancellationToken ct = default);
+
     /// <summary>The kinds of those works that <see cref="ResolveAsync"/> would show, without their cards.</summary>
     Task<IReadOnlyDictionary<Guid, string>> KindsAsync(IReadOnlyCollection<Guid> ids, string? viewer, CancellationToken ct = default);
 

@@ -162,7 +162,7 @@ body {
 }
 .appbar-inner {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(2.5rem, 1fr) auto;
   height: var(--appbar);
   gap: 0.75rem;
   padding-inline: var(--gutter);
@@ -330,6 +330,14 @@ app-shell:not(.managing) .appbar-inner > :not(.appbar-brand, nav, div) {
   .appbar-brand > app-logo {
     width: 2.25rem;
     height: 2.25rem;
+  }
+  /* The button to sign in needs the room on a small phone, in some languages more than in others. Then the name wraps below
+     the logo, out of sight. */
+  app-shell:not(.managing) .appbar-brand {
+    flex-wrap: wrap;
+    align-content: start;
+    max-height: 2.25rem;
+    overflow: hidden;
   }
   .appbar-inner > div {
     gap: 0;

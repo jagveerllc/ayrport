@@ -34,7 +34,7 @@ public sealed class ListBookmarksQueryHandler(IBookmarkStore store, IWorkCatalog
     {
         if (request.Subject is not { } owner) return [];
         var ids = await store.ListAsync(owner, SaveBookmarkCommandHandler.MaxBookmarks, cancellationToken);
-        var cards = await works.ResolveAsync(ids, owner, cancellationToken);
+        var cards = await works.ResolveOwnAsync(ids, owner, ct: cancellationToken);
         return ids.Where(cards.ContainsKey).Select(id => cards[id]).ToArray();
     }
 }
@@ -52,7 +52,7 @@ public sealed class SaveBookmarkCommandHandler(IBookmarkStore store, IWorkCatalo
     public async Task<BookmarkOutcome> Handle(SaveBookmarkCommand request, CancellationToken cancellationToken)
     {
         if (request.Subject is not { } owner ||
-            !(await works.ResolveAsync([request.WorkId], owner, cancellationToken)).ContainsKey(request.WorkId))
+            !(await works.ResolveOwnAsync([request.WorkId], owner, ct: cancellationToken)).ContainsKey(request.WorkId))
             return BookmarkOutcome.NotFound;
         return await store.AddAsync(owner, request.WorkId, MaxBookmarks, clock.GetUtcNow(), cancellationToken)
             ? BookmarkOutcome.Ok : BookmarkOutcome.LimitReached;

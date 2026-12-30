@@ -151,6 +151,15 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog, Sto
         return (await PricedAsync(await CardsAsync(rows, viewer, ct), viewer, ct)).ToDictionary(x => x.Id);
     }
 
+    public async Task<IReadOnlyDictionary<Guid, WorkCard>> ResolveOwnAsync(IReadOnlyCollection<Guid> ids, string viewer, bool bought = false,
+        CancellationToken ct = default)
+    {
+        if (ids.Count == 0 || !On) return new Dictionary<Guid, WorkCard>();
+        var rows = await LoadAsync(Open().Where(g => ids.Contains(g.Id)), ct);
+        var cards = await CardsAsync(rows, viewer, ct, paused: bought, own: true);
+        return (bought ? cards : await PricedAsync(cards, viewer, ct)).ToDictionary(x => x.Id);
+    }
+
     public async Task<IReadOnlyDictionary<Guid, string>> KindsAsync(IReadOnlyCollection<Guid> ids, string? viewer,
         CancellationToken ct = default) => (await AdmittedAsync(ids, viewer, ct)).Kinds;
 
@@ -199,8 +208,7 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog, Sto
     public async Task<OpenTitle?> FindOpenAsync(Guid id, CancellationToken ct = default)
     {
         if (!On) return null;
-        var rows = await LoadAsync(Published().Where(g => g.Id == id &&
-            (g.Audience == GameAudience.Public || g.Audience == GameAudience.Unlisted)), ct);
+        var rows = await LoadAsync(Open().Where(g => g.Id == id), ct);
         return (await PricedAsync(await CardsAsync(rows, subject: null, ct, paused: true), viewer: null, ct, maySell: false)).SingleOrDefault() is { } card
             ? new(card, rows[0].Audience == GameAudience.Public) : null;
     }
@@ -230,15 +238,15 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog, Sto
 
     /// <summary>
     /// A public list shows titles for a general audience only; the page of another one asks first. A Team sees all of its
-    /// own, each with its notice.
+    /// own, and a person all that they saved or bought, each with its notice.
     /// </summary>
     private static bool Suits(string kind, WorkMetadata? work, string suitability, bool own = false) =>
         (own || suitability == ContentRating.General) && PublicationKinds.Valid(kind, work);
 
     /// <summary>Whether a list for this viewer, who sees its maker, has it now.</summary>
     private bool Admits(Guid id, string kind, string workspace, WorkMetadata? story, string suitability, PublishingEntitlement? grant,
-        long used, string? subject, bool paused = false, WorkspaceMembership? team = null) =>
-        catalog.Discoverable(kind, stories) && Suits(kind, story, suitability, team is not null) &&
+        long used, string? subject, bool paused = false, WorkspaceMembership? team = null, bool own = false) =>
+        catalog.Discoverable(kind, stories) && Suits(kind, story, suitability, own || team is not null) &&
         (paused || grant?.HasDeliveryLeft(used, team is null ? 1 : DownloadMeter.MemberFactor) == true) &&
         IsServed(id, workspace, grant, subject, team);
 
@@ -257,6 +265,8 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog, Sto
 
     private IQueryable<GameRecord> Eligible() => Published().Where(g => g.Audience == GameAudience.Public);
 
+    private IQueryable<GameRecord> Open() => Published().Where(g => g.Audience == GameAudience.Public || g.Audience == GameAudience.Unlisted);
+
     private IQueryable<GameRecord> Published() => db.Games.AsNoTracking().Where(g =>
         g.IsPublished && g.HiddenAt == null && g.RetiredAt == null &&
         db.GameReleases.Any(r => r.GameId == g.Id && r.Id == g.ActiveReleaseId && r.IsValidated));
@@ -272,9 +282,10 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog, Sto
 
     /// <param name="paused">Also the works whose workspace has no downloads left this month.</param>
     /// <param name="team">The Team whose own works these are.</param>
+    /// <param name="own">The list is only for the viewer.</param>
     /// <param name="publishers">What this request knows about their publishers already.</param>
     private async Task<List<WorkCard>> CardsAsync(Listing[] rows, string? subject, CancellationToken ct, bool paused = false,
-        WorkspaceMembership? team = null, Publishers? publishers = null)
+        WorkspaceMembership? team = null, Publishers? publishers = null, bool own = false)
     {
         if (rows.Length == 0) return [];
         var (grants, seen, used) = publishers ?? await PublishersAsync(rows.Select(r => r.Workspace), subject, ct);
@@ -285,7 +296,7 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog, Sto
             var grant = grants.GetValueOrDefault(row.Workspace);
             // A Team's members see its works also while its profile is hidden or it has none.
             if (!seen.TryGetValue(row.Workspace, out var maker) && team is null || !Admits(row.Id, row.Kind, row.Workspace, row.Work,
-                    row.Rating.Suitability, grant, used.GetValueOrDefault(row.Workspace), subject, paused, team)) continue;
+                    row.Rating.Suitability, grant, used.GetValueOrDefault(row.Workspace), subject, paused, team, own)) continue;
             var native = NativeEdition.Read(row.NativeJson);
             if (PublicationKinds.IsNative(row.Kind) && native == null) continue;
             // Paid editions contribute only public preview fields, even to unpriced

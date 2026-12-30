@@ -182,3 +182,41 @@ test('the sample of a track plays in place of the track', async ({ page }) => {
   await sample;
   expect(asked.filter(url => url.includes('/audio/')).every(url => url.endsWith('/clip'))).toBe(true);
 });
+
+test('Saved has what a person bought without saving it, and again among the titles once they save it', async ({ page }) => {
+  await signedIn(page);
+  await open(page);
+  const bought = [...games.map(({ media: _, purchase: __, ...game }) => ({ ...game, coverUrl: picture.renditions['w640'].url })),
+    ...works.slice(1).map(({ images, edition: _, work, purchase: __, ...title }) => ({ ...title, author: work.author, coverUrl: images[0]?.previewUrl }))];
+  const saved: typeof bought = [];
+  await page.route('**/api/purchases', (route) => route.fulfill({ json: bought }));
+  await page.route('**/api/bookmarks', (route) => route.fulfill({ json: saved }));
+  await page.route('**/api/bookmarks/waves', (route) => {
+    saved.push(bought[0]);
+    return route.fulfill({ status: 204 });
+  });
+  await page.goto('/saved');
+  const names = (within = page.getByRole('main')) => within.locator('app-work-card').getByRole('heading');
+  const purchased = page.getByRole('region', { name: 'Purchased' });
+  await expect(names(purchased)).toHaveText(['Waves', 'Prints', 'Low tide']);
+  await expect(names()).toHaveCount(3);
+  await expect(page.getByRole('heading', { level: 2 })).toHaveText(['Purchased', 'Saved collections', 'Saved titles']);
+  // They are theirs, so nothing says what one costs.
+  await expect(page.getByText('$')).toHaveCount(0);
+  const receipts = new URL((await page.getByRole('link', { name: 'Receipts and refunds' }).getAttribute('href'))!);
+  expect(receipts.origin + receipts.pathname).toBe('https://accounts.example.test/marketplace');
+  expect(receipts.searchParams.get('app')).toBe('ayrport');
+  expect(receipts.searchParams.has('product')).toBe(false);
+
+  await purchased.getByRole('button', { name: 'Save Waves' }).click();
+  await expect(names()).toHaveText(['Waves', 'Prints', 'Low tide', 'Waves']);
+  await page.reload();
+  await expect(names()).toHaveText(['Waves', 'Prints', 'Low tide', 'Waves']);
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate((name) => { document.documentElement.dataset['theme'] = name; }, theme);
+    await page.waitForFunction(() => document.getAnimations().every(({ playState }) => playState !== 'running'));
+    await passesAxe(page);
+  }
+  await page.setViewportSize({ width: 320, height: 640 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
