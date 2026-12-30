@@ -186,7 +186,8 @@ instructions in the text and copying protected music. Use the same receipt contr
 `licensed: true` and base64 `audio` instead of image data. Speech adds `voice`, `language` and
 `pace` (0.5–2) to the request and requires the same voice ID in the receipt. Audio must be
 canonical PCM16 WAV, mono or stereo, 16, 22.05, 24, 32, 44.1 or 48 kHz, 0.1–90 seconds and
-at most 4 MiB. Review terms and test with a private workspace before admitting real material.
+at most 4 MiB. A hash of the exact paragraph binds a voice take to its transcript. This hash
+remains with the private job and the accepted take in the editable draft. Review terms and test with a private workspace before admitting real material.
 
 ## Optional Studio suggestions
 

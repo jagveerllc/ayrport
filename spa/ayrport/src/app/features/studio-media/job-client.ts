@@ -12,6 +12,7 @@ export interface MediaJob {
   acceptedAt?: string;
   rightsApprovedAt?: string;
   candidateSha256?: string;
+  transcriptSha256?: string;
   id: string;
   operation: string;
   state: string;

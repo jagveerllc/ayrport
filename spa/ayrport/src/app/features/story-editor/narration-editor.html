@@ -30,6 +30,9 @@
         />
       }
     }
+    @if (target() === 'effect') {
+      <app-generated-sound [base]="base()" mode="audio" (accepted)="stage($event)" />
+    }
     @for (scope of [target()]; track scope) {
       <app-recorder (recorded)="stage({ file: $event, credit: '' })" />
       <label

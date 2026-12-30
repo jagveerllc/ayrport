@@ -298,6 +298,7 @@ public sealed class WorkspaceErasurePostgresTests
         ["ProjectSourceFiles"] = "0",
         ["MediaJobs"] = "0",
         ["MediaCharges"] = "0",
+        ["AudioAssetOrigins"] = "0",
         ["MediaAssetOrigins"] = "0",
         ["WorkspaceAssets"] = "0",
         ["WorkspaceBlobs"] = "1",
@@ -368,6 +369,8 @@ public sealed class WorkspaceErasurePostgresTests
             db.WorkDraftFiles.Any(f => f.Id == link.FileId && f.GameId == game))),
         ["MediaJobs"] = (db, workspace, _) => Count(db.Set<MediaJob>().Where(j => j.WorkspaceId == workspace)),
         ["MediaCharges"] = (db, workspace, _) => Count(db.Set<MediaCharge>().Where(c => c.Workspace == MediaCharge.Hash(workspace))),
+        ["AudioAssetOrigins"] = (db, _, game) => Count(db.Set<AudioAssetOrigin>().Where(o =>
+            db.AudioAssets.Any(a => a.GameId == game && a.Id == o.AudioId))),
         ["MediaAssetOrigins"] = (db, _, game) => Count(db.Set<MediaAssetOrigin>().Where(o =>
             db.GameMedia.Any(m => m.GameId == game && m.Id == o.MediaId))),
         ["WorkspaceAssets"] = (db, workspace, _) => Count(db.WorkspaceAssets.Where(a => a.WorkspaceId == workspace)),
@@ -618,11 +621,16 @@ public sealed class WorkspaceErasurePostgresTests
             Id = attachment, GameId = game, Sha256 = new string('d', 64), Bytes = 1, Stored = true
         });
         foreach (var status in new[] { "Uploading", "Pending", "Processing", "Ready" })
+        {
+            var track = Guid.NewGuid();
             db.AudioAssets.Add(new AudioAsset
             {
-                Id = Guid.NewGuid(), GameId = game, Status = status, CreatedAt = Start,
+                Id = track, GameId = game, Status = status, CreatedAt = Start,
                 Format = "wav", CompletedAt = status == "Ready" ? Start : null
             });
+            if (status == "Ready")
+                db.Set<AudioAssetOrigin>().Add(new AudioAssetOrigin { VersionId = assetVersion, AudioId = track });
+        }
         db.Set<BookmarkRecord>().Add(new BookmarkRecord
         {
             Owner = Player, GameId = game, SavedAt = Start

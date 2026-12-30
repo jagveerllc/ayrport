@@ -1,4 +1,5 @@
 import { Component, computed, input, output, signal } from '@angular/core';
+import { sha256 } from '@/shared/utils/sha256';
 import { FormsModule } from '@angular/forms';
 import { CandidateList } from './candidate-list';
 import { CandidateReview } from './candidate-review';
@@ -27,6 +28,7 @@ export class GeneratedSound extends CandidateReview {
   readonly mode = input<'voice' | 'audio'>('audio');
   readonly text = input('');
   readonly accepted = output<GeneratedTake>();
+  private transcript = '';
   protected readonly format = 'audio/wav';
   protected readonly service = computed(() => this.offer()?.[this.mode()]);
   protected readonly voiceOffer = computed(() => this.offer()?.voice);
@@ -37,8 +39,20 @@ export class GeneratedSound extends CandidateReview {
   protected pace = 1;
   protected rights = false;
 
+  protected override async refresh() {
+    if (this.mode() === 'voice') {
+      const text = this.text();
+      const digest = await sha256(new Blob([text]));
+      if (!this.active || text !== this.text()) return;
+      this.transcript = digest;
+    }
+    await super.refresh();
+  }
   protected matches(job: MediaJob) {
-    return job.operation === this.mode();
+    return (
+      job.operation === this.mode() &&
+      (job.operation !== 'voice' || job.transcriptSha256 === this.transcript)
+    );
   }
   protected review() {
     this.rights = false;
@@ -73,6 +87,12 @@ export class GeneratedSound extends CandidateReview {
   }
   protected accept(job: MediaJob, file: File) {
     void this.run(async () => {
+      if (
+        job.operation === 'voice' &&
+        job.transcriptSha256 !== (await sha256(new Blob([this.text()])))
+      ) {
+        throw new Error('The paragraph changed. Review a matching take.');
+      }
       const evidence =
         job.state === 'accepted' ? job : await this.client.decide(this.base(), job, 'accept');
       if (

@@ -128,6 +128,8 @@ public sealed partial class MediaJobTests
         Assert.True(receipt is { State: "accepted", Voice: "voice-1", Language: "en-US", Pace: 1.25,
             RightsApprovedAt: not null, AcceptedAt: not null });
         Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(Clip())), receipt!.CandidateSha256);
+        Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(input.Prompt))),
+            receipt.TranscriptSha256);
         await api.DbAsync(db => MediaJob.SweepAsync(db, DateTimeOffset.UtcNow.AddHours(25), default));
         var row = await api.DbAsync(db => db.Set<MediaJob>().SingleAsync(j => j.Id == id));
         Assert.Null(row.Prompt);

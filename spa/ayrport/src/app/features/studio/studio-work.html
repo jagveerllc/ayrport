@@ -94,9 +94,20 @@
     @if (kind() === 'track') {
       @if (canRelease()) {
         <div class="grid gap-3">
+          @if (work().pending && !recording()) {
+            <div role="status">
+              The replacement recording still needs verification.
+              <button type="button" class="btn btn-secondary" (click)="retryMaster()">
+                Check recording
+              </button>
+              <button type="button" class="btn btn-secondary" (click)="forgetMaster()">
+                Forget replacement
+              </button>
+            </div>
+          }
           <app-sound-button
             [base]="base()"
-            [disabled]="!!recording() || !!busy()"
+            [disabled]="!!recording() || !!busy() || !!work().pending"
             (placed)="useRecording($event)"
           />
           @if (trackCredit(); as credit) {
@@ -115,7 +126,7 @@
               type="file"
               accept=".mp3,.wav,audio/mpeg,audio/wav"
               aria-describedby="recording-help"
-              [disabled]="!!recording()"
+              [disabled]="!!recording() || !!work().pending || !!busy()"
               (change)="chooseRecording(sound)"
               class="mt-2 block w-full text-sm font-normal text-fg-2 file:mr-4 file:rounded-full file:border-0 file:bg-surface-2 file:px-4 file:py-2 file:text-fg"
             />

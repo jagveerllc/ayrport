@@ -20,7 +20,7 @@ async function encode(file: File) {
     throw new Error('Expected a PCM mix between 0.1 and 900 seconds.');
   }
   const encoder = new Mp3Encoder(channels, rate, 192);
-  const chunks: BlobPart[] = [];
+  const chunks: Uint8Array<ArrayBuffer>[] = [];
   // Read in blocks so a long mix doesn't need a second full copy of the PCM.
   const block = 1152 * 32;
   for (let start = 0; start < frames; start += block) {
@@ -39,13 +39,20 @@ async function encode(file: File) {
     chunks.push(new Uint8Array(encoder.encodeBuffer(left, right)));
   }
   chunks.push(new Uint8Array(encoder.flush()));
+  // Constant-rate frames include trailing encoder padding. The processor counts it too.
+  if (chunks.reduce((total, chunk) => total + chunk.byteLength, 0) > (192000 / 8) * 900)
+    throw new RangeError('Shorten the mix slightly to fit 900 seconds including MP3 padding.');
   return new File(chunks, file.name.replace(/\.wav$/i, '') + '.mp3', { type: 'audio/mpeg' });
 }
 
 self.onmessage = ({ data }: MessageEvent<File>) => {
   void encode(data)
     .then((file) => self.postMessage(file))
-    .catch(() =>
-      self.postMessage('Could not encode this mix. Use 44.1 or 48 kHz PCM, 0.1–900 seconds.')
+    .catch((error) =>
+      self.postMessage(
+        error instanceof RangeError
+          ? error.message
+          : 'Could not encode this mix. Use 44.1 or 48 kHz PCM, 0.1–900 seconds.'
+      )
     );
 };

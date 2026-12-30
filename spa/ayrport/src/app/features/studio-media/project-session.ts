@@ -15,8 +15,8 @@ import { trackUnsavedChanges } from '@jagveerllc/platform/ui';
 import { Library, type Asset, type SelectedAsset } from './library';
 
 interface PortableProject {
-  projectFile(): File;
-  importProject(file: File): Promise<void>;
+  projectFile(references?: Map<string, string>): File;
+  importProject(file: File, load?: (id: string) => Promise<File>): Promise<void>;
   sourceName(): string;
 }
 
@@ -51,7 +51,14 @@ export abstract class ProjectSession implements OnDestroy {
     Array.from(new Set(this.sourceIds().flatMap((id) => this.origins().get(id) ?? [])))
   );
   protected readonly project = computed(() => ({
-    build: () => this.editor().projectFile(),
+    build: () => {
+      const sources = new Map<string, string>();
+      for (const id of this.sourceIds()) {
+        const pinned = this.origins().get(id)?.[0];
+        if (pinned) sources.set(id, pinned.id);
+      }
+      return this.editor().projectFile(sources);
+    },
     dependencies: this.dependencies().map((asset) => asset.id),
     previous: this.parent(),
     name: this.editor().sourceName() || 'Untitled project',
@@ -101,12 +108,16 @@ export abstract class ProjectSession implements OnDestroy {
     this.replace.set(null);
     await this.attempt(async () => {
       if (asset.kind === this.projectKind) {
-        await this.editor().importProject(file);
+        const references = this.library.all().filter((a) => asset.dependencies.includes(a.id));
+        await this.editor().importProject(file, async (id) => {
+          const pinned = references.find((a) => a.id === id && a.kind === 'audio');
+          if (!pinned) throw new Error('The saved recording is missing from this project.');
+          return (await this.library.read(this.base(), pinned)).file;
+        });
         this.parent.set(asset);
         this.dirty.set(false);
         this.clearPreview();
         // Reconnect private library references by content. Portable projects contain no workspace IDs.
-        const references = this.library.all().filter((a) => asset.dependencies.includes(a.id));
         const origins = new Map<string, Asset[]>();
         for (const id of this.sourceIds()) {
           const digest = await sha256(new Blob([this.bytes(id)]));

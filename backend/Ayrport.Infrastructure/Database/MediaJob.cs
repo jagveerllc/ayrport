@@ -23,6 +23,7 @@ public sealed class MediaJob
     public double? Pace { get; init; }
     public DateTimeOffset? RightsApprovedAt { get; init; }
     public DateTimeOffset? AcceptedAt { get; set; }
+    public string? TranscriptSha256 { get; set; }
     public string? CandidateSha256 { get; set; }
     public string State { get; set; } = "reserved";
     public DateTimeOffset CreatedAt { get; init; }
@@ -56,6 +57,7 @@ public sealed class MediaJob
             b.HasKey(x => x.Id);
             b.Property(x => x.Voice).HasMaxLength(64);
             b.Property(x => x.Language).HasMaxLength(35);
+            b.Property(x => x.TranscriptSha256).HasMaxLength(64);
             b.Property(x => x.CandidateSha256).HasMaxLength(64);
             b.HasIndex(x => new { x.Subject, x.GameId, x.CreatedAt });
             b.HasIndex(x => new { x.WorkspaceId, x.Bytes });

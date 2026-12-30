@@ -1,7 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { strFromU8, unzipSync } from 'fflate';
 import { describe, expect, it, vi } from 'vitest';
-import { duck, orderedVoices, replaceTake, verifyNarration, type Take } from './narration';
+import {
+  editTakes,
+  duck,
+  orderedVoices,
+  replaceTake,
+  verifyNarration,
+  type Take,
+} from './narration';
 import { draftFiles, edit, problems, revisedScene, write, type Story } from './story';
 import { makeBuild, STORY_TOOLS } from './story-package';
 
@@ -124,4 +131,16 @@ describe('story narration', () => {
     expect(zip['excerpts/start/audio/right.mp3']).toBeUndefined();
     expect(zip['excerpts/start/reader/narration.js']).toBeDefined();
   });
+});
+
+it('retires the rendered mix and its cues even when the final take is removed', () => {
+  const before = {
+    ...edit(project).scenes[0],
+    text: 'Opening',
+    narration: { takes: [voice], mixedSeconds: 2 },
+  };
+  const after = { ...before, ...editTakes(before, []) };
+  expect(after.audio).toBeUndefined();
+  expect(after.paragraphCueSeconds).toBeUndefined();
+  expect(after.narration).toBeUndefined();
 });

@@ -115,8 +115,9 @@ Use time fields to trim, split, pan and fade clips. Listen to a part on its own 
 
 Save your editable project to Library or download a copy. The project includes the pinned
 instrument bank version, notes, mix, source recordings, credits and private provenance.
-Keep it private. A project must fit in 32 MiB including embedded audio. For a larger session,
-keep your originals and export stems and a master locally before leaving.
+Keep it private. Library projects reference imported library recordings by version. The project
+and each source must fit separately in 32 MiB. Other takes are embedded, so add large originals
+through Library first. A portable download includes the audio and can be up to 130 MiB.
 
 Use **Review mix** for PCM WAV or **Review MP3** for a smaller file. The recording can be
 0.1 to 900 seconds and must fit both the workspace limit and 96 MiB. The separate MP3 worker

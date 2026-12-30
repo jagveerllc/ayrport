@@ -476,6 +476,27 @@ describe('A poem, graphic or track in the Studio', () => {
     expect(button('Use Graphic 0')).toBeUndefined();
   });
 
+  it('recovers a pending recording and keeps the prior recording and credit when processing fails', async () => {
+    const { answer, button, tick, el, http } = await render({ ...draft, kind: 'track' }, [], [], {
+      revision: 'd0',
+      releaseId: null,
+      content: {
+        edition: { ...edition, audioId: 'first', clipAudioId: 'preview' },
+        pictures: {},
+        master: { id: 'first', credit: 'Old credit' },
+        pending: { id: 'replacement', credit: 'New credit' },
+      },
+    });
+    await tick(2000);
+    await answer('GET', base + '/audio/replacement', { id: 'replacement', status: 'Failed' });
+    expect(el.querySelector<HTMLTextAreaElement>('textarea[readonly]')?.value).toBe('Old credit');
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:song');
+    vi.spyOn(URL, 'revokeObjectURL').mockReturnValue();
+    button('Listen to the recording').click();
+    await answer('GET', base + '/audio/first/stream', new Blob(['song']));
+    http.expectNone(base + '/audio/replacement/stream');
+  });
+
   it('uploads a recording at once, and cuts a sample from it afterwards', async () => {
     const page = await render({ ...draft, kind: 'track', audience: 'Unlisted' });
     const { answer, button, choose, el, field, http, save, state, tick, write } = page;

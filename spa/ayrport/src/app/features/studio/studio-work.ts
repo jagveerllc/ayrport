@@ -65,7 +65,14 @@ const EMPTY: Edition = {
   lyrics: null,
 };
 /** All of it that is in the editor. */
+interface Master {
+  id: string;
+  credit: string;
+}
 interface Work {
+  /** Private recovery data, never sent to edition or listing APIs. */
+  pending?: Master;
+  master?: Master;
   edition: Edition;
   /** By the picture's ID. */
   pictures: Record<string, PictureText>;
@@ -81,12 +88,20 @@ interface Recording {
 const isSvg = (file: File): boolean => file.type === 'image/svg+xml' || /[.]svg$/i.test(file.name);
 
 /** A version or a draft as the editor holds it, with each of its pictures described or not. */
-function work(edition: Partial<Edition>, pictures: Record<string, PictureText>): Work {
+function work(
+  edition: Partial<Edition>,
+  pictures: Record<string, PictureText>,
+  meta?: Partial<Work>
+): Work {
   const kept = Object.fromEntries(
     (Object.keys(EMPTY) as (keyof Edition)[]).map((key) => [key, edition[key] ?? EMPTY[key]])
   ) as unknown as Edition;
   return {
     edition: kept,
+    ...(meta?.pending && /^[a-zA-Z0-9-]{1,64}$/.test(meta.pending.id)
+      ? { pending: meta.pending }
+      : {}),
+    ...(meta?.master && meta.master.id === kept.audioId ? { master: meta.master } : {}),
     pictures: Object.fromEntries(
       kept.mediaIds.map((id) => [
         id,
@@ -202,13 +217,16 @@ export class StudioWorkComponent implements OnDestroy {
       this.edition().mediaIds.some((id) => this.isChecked(id))
   );
   /** Something would be lost by leaving. */
-  readonly unsaved = computed(() => this.draft.unsaved() || !!this.sending().length || !!this.recording());
+  readonly unsaved = computed(
+    () => this.draft.unsaved() || !!this.sending().length || !!this.recording()
+  );
   /** Why it can't be saved, or nothing. */
   readonly issue = computed(() => {
     const { text, audioId, mediaIds } = this.edition();
     if (this.draft.state() === 'conflict')
       return 'Resolve the draft conflict before saving a version.';
     if (this.uploading()) return 'Wait until your files are here.';
+    if (this.work().pending) return 'Check or forget the pending recording first.';
     if (mediaIds.some((id) => !this.described(id).altText.trim())) return 'Describe each picture.';
     switch (this.kind()) {
       case 'poem':
@@ -293,7 +311,7 @@ export class StudioWorkComponent implements OnDestroy {
       if (!this.alive) return;
       if (draft) {
         const { edition, pictures } = draft.content as Partial<Work>;
-        this.work.set(work(edition ?? {}, pictures ?? {}));
+        this.work.set(work(edition ?? {}, pictures ?? {}, draft.content as Partial<Work>));
         this.open.set(draft.releaseId);
       }
       this.newer.set(!!draft && draft.releaseId !== newest);
@@ -306,12 +324,14 @@ export class StudioWorkComponent implements OnDestroy {
 
   /** Reads the title again, after somebody else changed its draft or made a version of it. */
   protected async openOther(): Promise<void> {
+    if (this.recording()) return;
     await this.releases().refreshAll();
     await this.load();
   }
 
   /** Lets go of the draft, for the newest version or an empty page. */
   protected async discard(): Promise<void> {
+    if (this.recording()) return;
     this.writingDraft = false;
     const newest = this.newest();
     if (newest) await this.show(newest);
@@ -323,11 +343,12 @@ export class StudioWorkComponent implements OnDestroy {
   }
 
   protected patch(change: Partial<Edition>): void {
-    this.work.update(({ edition, pictures }) => work({ ...edition, ...change }, pictures));
+    this.work.update((state) => work({ ...state.edition, ...change }, state.pictures, state));
   }
 
   /** Puts a version in the editor, over what is there. */
   show(release: string): Promise<boolean> {
+    if (this.recording()) return Promise.resolve(false);
     return this.run('Opening…', async () => {
       await this.read(release);
       if (this.alive && this.draft.state() === 'conflict') await this.draft.replaceWithVersion();
@@ -443,8 +464,8 @@ export class StudioWorkComponent implements OnDestroy {
     return this.work().pictures[id];
   }
   protected describe(id: string, change: Partial<PictureText>): void {
-    this.work.update(({ edition, pictures }) =>
-      work(edition, { ...pictures, [id]: { ...pictures[id], ...change } })
+    this.work.update((state) =>
+      work(state.edition, { ...state.pictures, [id]: { ...state.pictures[id], ...change } }, state)
     );
   }
   /** A version freezes what the pictures say, so the server has to know it first. */
@@ -478,10 +499,11 @@ export class StudioWorkComponent implements OnDestroy {
     if (mediaIds.includes(asset.id)) return;
     const ids = this.kind() === 'track' ? [asset.id] : [...mediaIds, asset.id];
     if (ids.length > this.limits().maxGalleryImages) return;
-    this.work.update(({ edition, pictures }) =>
+    this.work.update((state) =>
       work(
-        { ...edition, mediaIds: ids },
-        { ...pictures, [asset.id]: { altText: asset.altText, caption: asset.caption ?? '' } }
+        { ...state.edition, mediaIds: ids },
+        { ...state.pictures, [asset.id]: { altText: asset.altText, caption: asset.caption ?? '' } },
+        state
       )
     );
   }
@@ -642,7 +664,7 @@ export class StudioWorkComponent implements OnDestroy {
     if (index >= 0) this.move(index, 0);
   }
 
-  protected readonly trackCredit = signal('');
+  protected readonly trackCredit = computed(() => this.work().master?.credit ?? '');
   protected chooseRecording(field: HTMLInputElement): void {
     const file = field.files?.item(0);
     field.value = '';
@@ -657,7 +679,8 @@ export class StudioWorkComponent implements OnDestroy {
     sources?: string[];
     credit?: string;
   }) {
-    if (this.recording()) return;
+    if (this.recording() || this.busy() || this.work().pending) return;
+    const version = this.open();
     void this.record('Uploading the recording…', async () => {
       const { id } = await firstValueFrom(
         this.http.post<Recording>(this.base() + '/audio', file, {
@@ -668,21 +691,42 @@ export class StudioWorkComponent implements OnDestroy {
           },
         })
       );
-      const ready = await this.follow<Recording>('/audio/' + id);
-      if (!ready || !this.alive) return;
-      if (ready.status !== 'Ready')
-        throw new Error(processingErrorMessage(ready.errorCode ?? null, this.limits()));
-      this.patch({ audioId: id, clipAudioId: null });
-      this.trackCredit.set(credit);
-      this.heard.set(0);
-      this.start.set(0);
+      if (!this.alive || version !== this.open()) return;
+      const pending = { id, credit };
+      this.work.update((state) => ({ ...state, pending }));
+      await this.finishMaster(pending);
     });
+  }
+  protected forgetMaster() {
+    this.work.update((state) => work(state.edition, state.pictures, { master: state.master }));
+  }
+  protected retryMaster() {
+    const pending = this.work().pending;
+    if (pending && !this.recording() && !this.busy())
+      void this.record('Checking the recording…', () => this.finishMaster(pending));
+  }
+  private async finishMaster(pending: Master) {
+    const ready = await this.follow<Recording>('/audio/' + pending.id);
+    if (!ready || !this.alive || pending !== this.work().pending) return;
+    if (ready.status !== 'Ready' || ready.id !== pending.id) {
+      this.forgetMaster();
+      throw new Error(processingErrorMessage(ready.errorCode ?? null, this.limits()));
+    }
+    this.work.update((state) =>
+      work({ ...state.edition, audioId: pending.id, clipAudioId: null }, state.pictures, {
+        master: pending,
+      })
+    );
+    this.heard.set(0);
+    this.start.set(0);
   }
   /** The sample starts where the recording plays now. */
   protected startHere(): void {
     this.start.set(Math.floor(this.heard()));
   }
   protected cutSample(): void {
+    if (this.recording() || this.busy() || this.work().pending) return;
+    const version = this.open();
     const [startSeconds, durationSeconds] = [this.start(), this.length()];
     if (
       !Number.isInteger(startSeconds) ||
@@ -701,7 +745,8 @@ export class StudioWorkComponent implements OnDestroy {
           inlineErrors()
         )
       );
-      if (this.alive) this.patch({ clipAudioId });
+      if (this.alive && version === this.open() && this.edition().audioId === audioId)
+        this.patch({ clipAudioId });
     });
   }
   /** Waits until the recording is checked. One that isn't accepted leaves the version. */
@@ -728,7 +773,8 @@ export class StudioWorkComponent implements OnDestroy {
   private followUploads(): void {
     const { mediaIds, audioId } = this.edition();
     for (const id of mediaIds) if (this.isChecked(id)) void this.followPicture(this.image(id)!);
-    if (audioId && audioId !== this.before().edition.audioId)
+    if (this.work().pending) this.retryMaster();
+    else if (audioId && audioId !== this.before().edition.audioId)
       void this.record('Checking the recording…', () => this.followRecording());
   }
   /** Asks until a file is checked. Null when the page was left in the meantime. */

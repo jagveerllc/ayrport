@@ -10,6 +10,7 @@ export interface Take {
   credit: string;
   consentAt: string;
   evidence?: MediaJob;
+  versionId?: string;
   transcript: string;
   /** Stable paragraph bookmark. Absent for a whole scene or sound effect. */
   paragraph?: string;
@@ -20,6 +21,16 @@ export interface Narration {
   takes: Take[];
   /** Editing a take clears this. A new reviewed mix must then be attached. */
   mixedSeconds?: number;
+}
+
+/** Editing a take retires the previously rendered audio, including after the final removal. */
+export function editTakes(scene: EditedScene, takes: Take[]): Partial<EditedScene> {
+  return {
+    narration: takes.length ? { takes } : undefined,
+    ...(scene.narration?.mixedSeconds
+      ? { audio: undefined, paragraphCueSeconds: undefined, captions: '' }
+      : {}),
+  };
 }
 
 export function transcript(scene: EditedScene) {

@@ -7,7 +7,7 @@ import { GeneratedSound } from '../studio-media/generated-sound';
 import type { MediaJob } from '../studio-media/job-client';
 import { Library, type SelectedAsset } from '../studio-media/library';
 import { mp3 } from '../studio-media/mp3';
-import { mixScene, replaceTake, transcript, type Take } from './narration';
+import { editTakes, mixScene, replaceTake, transcript, type Take } from './narration';
 import type { EditedScene } from './story';
 import { assetPath, sha256 } from './story-files';
 
@@ -23,6 +23,7 @@ interface Candidate {
   file: File;
   credit: string;
   evidence?: MediaJob;
+  versionId?: string;
 }
 
 @Component({
@@ -76,7 +77,7 @@ export class NarrationEditor {
       return;
     }
     this.library.set(false);
-    this.stage({ file: asset.file, credit: asset.asset.rights });
+    this.stage({ file: asset.file, credit: asset.asset.rights, versionId: asset.asset.id });
   }
 
   protected stage(candidate: Candidate) {
@@ -88,7 +89,7 @@ export class NarrationEditor {
     this.preview.set(URL.createObjectURL(candidate.file));
   }
 
-  protected async saveTake({ file, evidence }: Candidate) {
+  protected async saveTake({ file, evidence, versionId }: Candidate) {
     const source = this.scene();
     const line = this.line();
     const effect = this.target() === 'effect';
@@ -100,6 +101,11 @@ export class NarrationEditor {
         throw new Error('The transcript changed. Choose the recording again.');
       if (this.target() !== 'scene' && !effect && !line)
         throw new Error('Select the paragraph again.');
+      if (
+        evidence?.operation === 'voice' &&
+        (!line || evidence.transcriptSha256 !== (await sha256(new Blob([line.text]))))
+      )
+        throw new Error('This take belongs to different text. Review this paragraph again.');
       // Browser captures may be WebM or MP4. Keep them playable in other
       // browsers and within the existing 32 MiB private draft-file limit.
       const audio = await decodeAudio(file);
@@ -114,6 +120,7 @@ export class NarrationEditor {
         credit,
         consentAt: new Date().toISOString(),
         evidence,
+        versionId,
         transcript: effect ? '' : (line?.text ?? source.text),
         paragraph: line?.id,
         ...(effect ? { effect: { caption, start: 0, level: 0.4 } } : {}),
@@ -122,7 +129,7 @@ export class NarrationEditor {
       if (takes.length > 100) throw new Error('Keep up to 100 takes per scene.');
       const hash = await sha256(file);
       this.check(source);
-      this.attached.emit({ source, path: take.path, file, hash, change: { narration: { takes } } });
+      this.attached.emit({ source, path: take.path, file, hash, change: editTakes(source, takes) });
       this.clear();
     });
   }
@@ -139,7 +146,7 @@ export class NarrationEditor {
 
   private update(takes: Take[]) {
     this.clear();
-    this.changed.emit({ narration: takes.length ? { takes } : undefined });
+    this.changed.emit(editTakes(this.scene(), takes));
   }
 
   protected async render() {

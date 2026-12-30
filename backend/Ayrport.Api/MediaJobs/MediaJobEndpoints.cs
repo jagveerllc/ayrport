@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Serialization;
 using Ayrport.Api.Auth;
@@ -21,11 +22,11 @@ internal sealed record MediaRequest(Guid RequestId, string Notice, bool Approved
 
 internal sealed record JobStatus(Guid Id, string Operation, string State, string Model,
     DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, bool ChargePending, string Notice, string? Voice,
-    string? Language, double? Pace, DateTimeOffset? RightsApprovedAt, DateTimeOffset? AcceptedAt, string? CandidateSha256)
+    string? Language, double? Pace, DateTimeOffset? RightsApprovedAt, DateTimeOffset? AcceptedAt, string? CandidateSha256, string? TranscriptSha256)
 {
     public static JobStatus From(MediaJob job, bool chargePending = false) =>
         new(job.Id, job.Operation, job.State, job.Model, job.CreatedAt, job.ExpiresAt, chargePending,
-            job.Notice, job.Voice, job.Language, job.Pace, job.RightsApprovedAt, job.AcceptedAt, job.CandidateSha256);
+            job.Notice, job.Voice, job.Language, job.Pace, job.RightsApprovedAt, job.AcceptedAt, job.CandidateSha256, job.TranscriptSha256);
 }
 
 internal sealed class MediaJobEndpoints(AyrportDbContext db, MediaJobAccess access, MediaBudget budget)
@@ -104,7 +105,7 @@ internal sealed class MediaJobEndpoints(AyrportDbContext db, MediaJobAccess acce
             j.State == "running" && j.Dispatched ? "uncertain" : "expired", j.Model, j.CreatedAt, j.ExpiresAt,
             db.Set<MediaCharge>().Any(c => c.Id == j.Id && c.Unconfirmed &&
                 (j.State != "running" || c.Until <= DateTimeOffset.UtcNow)),
-            j.Notice, j.Voice, j.Language, j.Pace, j.RightsApprovedAt, j.AcceptedAt, j.CandidateSha256));
+            j.Notice, j.Voice, j.Language, j.Pace, j.RightsApprovedAt, j.AcceptedAt, j.CandidateSha256, j.TranscriptSha256));
         if (id == null) return Results.Ok(new
         {
             offers.Capability, offers.Audio, offers.Voice, jobs = await statuses.Take(50).ToArrayAsync(ct)
@@ -156,6 +157,8 @@ internal sealed class MediaJobEndpoints(AyrportDbContext db, MediaJobAccess acce
             Id = charge.Id, Subject = owner.Actor, WorkspaceId = owner.Workspace, GameId = owner.Game,
             Operation = operation, Model = offer.Model!, Notice = input.Notice, RightsApprovedAt = clip ? now : null,
             Voice = input.Voice, Language = input.Language, Pace = input.Pace,
+            TranscriptSha256 = operation == "voice"
+                ? Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(input.Prompt))) : null,
             Prompt = input.Prompt, Source = input.Image, Mask = input.Mask, Width = size?.Width, Height = size?.Height,
             Bytes = bytes, CreatedAt = now, ExpiresAt = charge.Until.Value
         };

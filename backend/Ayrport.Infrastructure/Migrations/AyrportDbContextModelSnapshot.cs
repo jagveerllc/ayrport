@@ -93,6 +93,21 @@ namespace Ayrport.Infrastructure.Migrations
                     b.ToTable("AudioAssets", (string)null);
                 });
 
+            modelBuilder.Entity("Ayrport.Infrastructure.Database.AudioAssetOrigin", b =>
+                {
+                    b.Property<Guid>("AudioId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("VersionId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("AudioId", "VersionId");
+
+                    b.HasIndex("VersionId");
+
+                    b.ToTable("AudioAssetOrigins", (string)null);
+                });
+
             modelBuilder.Entity("Ayrport.Infrastructure.Database.BookmarkRecord", b =>
                 {
                     b.Property<string>("Owner")
@@ -1925,6 +1940,10 @@ namespace Ayrport.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("TranscriptSha256")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<string>("Voice")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
@@ -2745,6 +2764,21 @@ namespace Ayrport.Infrastructure.Migrations
                     b.HasOne("Ayrport.Infrastructure.Database.GameRecord", null)
                         .WithMany()
                         .HasForeignKey("GameId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Ayrport.Infrastructure.Database.AudioAssetOrigin", b =>
+                {
+                    b.HasOne("Ayrport.Infrastructure.Database.AudioAsset", null)
+                        .WithMany()
+                        .HasForeignKey("AudioId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Ayrport.Infrastructure.Database.WorkspaceAsset", null)
+                        .WithMany()
+                        .HasForeignKey("VersionId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
