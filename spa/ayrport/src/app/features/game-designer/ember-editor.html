@@ -1,0 +1,358 @@
+@let course = level();
+<div class="flex flex-wrap items-center gap-3">
+  <label class="flex min-w-0 items-center gap-2 font-medium">
+    Course
+    <select class="select min-h-11 min-w-0" [ngModel]="course.id" (ngModelChange)="choose($event)">
+      @for (l of project().levels; track l.id) {
+        <option [value]="l.id">{{ $index + 1 }} · {{ l.name }}</option>
+      }
+    </select>
+  </label>
+  <span class="text-sm tabular-nums text-fg-2">{{ finish() }} m · Gold {{ course.gold }} s</span>
+  <label class="ms-auto flex min-h-11 items-center gap-2 text-sm">
+    <input type="checkbox" [checked]="lowDetail()" (change)="lowDetail.set(!lowDetail())" /> Low
+    detail
+  </label>
+  <button
+    type="button"
+    class="btn btn-primary min-h-11"
+    [disabled]="blocked()"
+    (click)="test.emit({ level: course.id })"
+  >
+    <app-icon name="play" [size]="16" />Playtest
+  </button>
+</div>
+
+<div class="mt-4 grid items-start gap-5 md:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
+  <app-course-map
+    class="min-w-0"
+    [level]="course"
+    [selected]="selection()"
+    [bends]="bends()"
+    (select)="select($event)"
+    (move)="move($event)"
+  />
+  <section class="box min-w-0 space-y-3 p-4">
+    <h2 class="section-title">Course map</h2>
+    <div class="flex flex-wrap gap-2" role="group" aria-label="Course tools">
+      <button
+        type="button"
+        class="chip min-h-11"
+        [attr.aria-pressed]="!bends()"
+        (click)="bends.set(false)"
+      >
+        Objects
+      </button>
+      <button
+        type="button"
+        class="chip min-h-11"
+        [attr.aria-pressed]="bends()"
+        (click)="bends.set(true)"
+      >
+        Bends & elevation
+      </button>
+    </div>
+    @if (bends()) {
+      @let p = point();
+      <label class="label"
+        >Spline point
+        <select class="select min-h-11" [ngModel]="p" (ngModelChange)="select($event)">
+          @for (item of course.points; track item.id) {
+            <option [ngValue]="item">{{ $index + 1 }} · {{ item.id }} · {{ item.z }} m</option>
+          }
+        </select>
+      </label>
+      <div class="grid grid-cols-2 gap-3">
+        <app-course-number
+          label="Distance (m)"
+          [value]="p.z"
+          [min]="0"
+          [max]="1000"
+          (edit)="updatePoint(p, { z: $event })"
+        />
+        <app-course-number
+          label="Bend (m)"
+          [value]="p.x"
+          [min]="-24"
+          [max]="24"
+          (edit)="updatePoint(p, { x: $event })"
+        />
+        <app-course-number
+          label="Elevation (m)"
+          [value]="p.y"
+          [min]="-200"
+          [max]="0"
+          (edit)="updatePoint(p, { y: $event })"
+        />
+      </div>
+      <p class="text-sm text-fg-2">
+        Start at 0 m. Leave at least 20 m between points. The last point marks the finish.
+      </p>
+      <div class="flex flex-wrap gap-3">
+        <button
+          class="btn btn-secondary min-h-11"
+          type="button"
+          [disabled]="course.points.length >= 32"
+          (click)="addBend()"
+        >
+          Insert bend
+        </button>
+        <button
+          class="link min-h-11"
+          type="button"
+          [disabled]="course.points.length <= 2"
+          (click)="remove()"
+        >
+          Remove point
+        </button>
+      </div>
+    } @else {
+      @if (marker(); as m) {
+        <label class="label"
+          >Object
+          <select class="select min-h-11" [ngModel]="m" (ngModelChange)="select($event)">
+            @for (item of course.markers; track item.id) {
+              <option [ngValue]="item">{{ item.kind }} · {{ item.id }} · {{ item.z }} m</option>
+            }
+          </select>
+        </label>
+        <div class="grid grid-cols-2 gap-3">
+          <app-course-number
+            label="Distance (m)"
+            [value]="m.z"
+            [min]="5"
+            [max]="finish() - 5"
+            (edit)="updateMarker(m, { z: $event })"
+          />
+          <app-course-number
+            label="Offset (dm)"
+            [value]="m.x"
+            [min]="-40"
+            [max]="40"
+            (edit)="updateMarker(m, { x: $event })"
+          />
+          <app-course-number
+            label="Width (dm)"
+            [value]="m.width"
+            [min]="8"
+            [max]="m.kind === 'hazard' ? 40 : 80"
+            (edit)="updateMarker(m, { width: $event })"
+          />
+          @if (m.kind === 'hazard') {
+            <app-course-number
+              label="Swing (dm)"
+              [value]="m.swing"
+              [min]="0"
+              [max]="36"
+              (edit)="updateMarker(m, { swing: $event })"
+            />
+            <app-course-number
+              label="Cycle (ticks)"
+              [value]="m.period"
+              [min]="60"
+              [max]="360"
+              (edit)="updateMarker(m, { period: $event })"
+            />
+          }
+        </div>
+        <p class="text-sm text-fg-2">
+          Track edges sit 40 dm left (−) and right (+) of centre. 10 dm = 1 m.
+          @if (m.kind === 'hazard') {
+            Set swing to 0 for a fixed barrier. 60 ticks = 1 second.
+          }
+        </p>
+        <div class="flex flex-wrap gap-3">
+          @if (m.kind === 'gate') {
+            <button
+              class="btn btn-secondary min-h-11"
+              type="button"
+              [disabled]="blocked()"
+              (click)="test.emit({ level: course.id, spawn: { x: m.x, y: m.z } })"
+            >
+              Test from gate
+            </button>
+          }
+          <button class="link min-h-11" type="button" (click)="remove()">Remove object</button>
+        </div>
+      }
+      <div
+        role="group"
+        aria-label="Place object"
+        class="flex flex-wrap gap-2 border-t border-line pt-3"
+      >
+        @for (kind of kinds; track kind) {
+          <button
+            type="button"
+            class="chip min-h-11"
+            [disabled]="course.markers.length >= 48"
+            (click)="addMarker(kind)"
+          >
+            Add {{ kind }}
+          </button>
+        }
+      </div>
+      <p class="text-sm text-fg-2" aria-live="polite">
+        Recovery · Start{{ recovery() ? ', ' + recovery() : '' }}. Cross a checkpoint to return
+        there after a miss.
+      </p>
+    }
+  </section>
+</div>
+
+<div class="mt-5 grid items-start gap-5 md:grid-cols-2">
+  <section class="box min-w-0 space-y-3 p-4">
+    <h2 class="section-title">Progression · {{ index() + 1 }} of {{ project().levels.length }}</h2>
+    <label class="label"
+      >Course name
+      <input
+        class="input min-h-11"
+        maxlength="40"
+        [ngModel]="course.name"
+        (ngModelChange)="edit({ name: $event })"
+      />
+    </label>
+    <label class="label"
+      >Rider hint
+      <input
+        class="input min-h-11"
+        maxlength="140"
+        [ngModel]="course.hint"
+        (ngModelChange)="edit({ hint: $event })"
+      />
+    </label>
+    <div class="grid grid-cols-2 gap-3">
+      <app-course-number
+        label="Gold time (s)"
+        [min]="5"
+        [max]="120"
+        [value]="course.gold"
+        (edit)="edit({ gold: $event })"
+      />
+      <label class="flex min-h-11 items-center gap-2 text-sm">
+        <input type="checkbox" [checked]="course.clean" (change)="edit({ clean: !course.clean })" />
+        Require a clean run
+      </label>
+    </div>
+    <div class="flex flex-wrap gap-2">
+      <button
+        type="button"
+        class="btn btn-secondary min-h-11"
+        [disabled]="project().levels.length >= 8"
+        (click)="arrange('duplicate')"
+      >
+        Duplicate
+      </button>
+      <button type="button" class="link min-h-11" [disabled]="!index()" (click)="arrange(-1)">
+        Earlier
+      </button>
+      <button
+        type="button"
+        class="link min-h-11"
+        [disabled]="index() === project().levels.length - 1"
+        (click)="arrange(1)"
+      >
+        Later
+      </button>
+      <button
+        type="button"
+        class="link min-h-11"
+        [disabled]="project().levels.length === 1 || course.id === project().challenge.level"
+        (click)="arrange('delete')"
+      >
+        Delete course
+      </button>
+    </div>
+    @if (course.id === project().challenge.level) {
+      <p class="text-sm text-fg-2">
+        This course is the timed gamelet. Choose another before deleting it.
+      </p>
+    }
+  </section>
+  <section class="box min-w-0 space-y-3 p-4">
+    <h2 class="section-title">Handling & routes</h2>
+    <div class="grid grid-cols-2 gap-3">
+      <app-course-number
+        label="Grip (1–10)"
+        [min]="1"
+        [max]="10"
+        [value]="course.grip"
+        (edit)="edit({ grip: $event })"
+      />
+      <app-course-number
+        label="Acceleration (1–10)"
+        [min]="1"
+        [max]="10"
+        [value]="course.acceleration"
+        (edit)="edit({ acceleration: $event })"
+      />
+      <label class="label"
+        >Camera
+        <select
+          class="select min-h-11"
+          [ngModel]="course.camera"
+          (ngModelChange)="edit({ camera: $event })"
+        >
+          <option value="steady">Steady</option>
+          <option value="chase">Chase</option>
+        </select>
+      </label>
+      <label class="label"
+        >Touch controls
+        <select
+          class="select min-h-11"
+          [ngModel]="course.controls"
+          (ngModelChange)="edit({ controls: $event })"
+        >
+          <option value="one-thumb">One thumb</option>
+          <option value="buttons">Buttons</option>
+        </select>
+      </label>
+    </div>
+    <div class="flex flex-wrap gap-x-5">
+      <label class="flex min-h-11 items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          [checked]="course.assist"
+          (change)="edit({ assist: !course.assist })"
+        />
+        Assist steering
+      </label>
+      <label class="flex min-h-11 items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          [checked]="!!course.fork"
+          (change)="course.fork ? edit({ fork: null }) : fork({})"
+        />
+        Split route
+      </label>
+    </div>
+    @if (course.fork; as f) {
+      <p class="text-sm text-fg-2">
+        The left lane climbs. Keep gates outside the fork and each object within one lane.
+      </p>
+      <div class="grid grid-cols-2 gap-3">
+        <app-course-number
+          label="Fork start (m)"
+          [value]="f.start"
+          [min]="20"
+          [max]="finish() - 60"
+          (edit)="fork({ start: $event })"
+        />
+        <app-course-number
+          label="Fork end (m)"
+          [value]="f.end"
+          [min]="60"
+          [max]="finish() - 20"
+          (edit)="fork({ end: $event })"
+        />
+        <app-course-number
+          label="Rise (m)"
+          [value]="f.rise"
+          [min]="1"
+          [max]="8"
+          (edit)="fork({ rise: $event })"
+        />
+      </div>
+    }
+  </section>
+</div>

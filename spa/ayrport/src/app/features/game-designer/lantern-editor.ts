@@ -13,22 +13,11 @@ import {
   type Point,
   type Rule,
 } from './lantern';
-
-export interface TestStart {
-  level?: string;
-  spawn?: Point;
-  challenge?: boolean;
-}
+import { arrange, nextId, type Arrangement, type TestStart } from './project';
 
 type Tool = Kind | 'inspect' | 'solid' | 'erase';
 const same = (a: Point, b: Point) => a.x === b.x && a.y === b.y;
 const at = (room: Level, point: Point) => room.entities.find((e) => same(e, point));
-function nextId(items: { id: string }[], prefix: string) {
-  let n = 1;
-  while (items.some((item) => item.id === prefix + '-' + n)) n++;
-  return prefix + '-' + n;
-}
-
 const tools: { id: Tool; label: string; hint: string }[] = [
   {
     id: 'inspect',
@@ -143,35 +132,13 @@ export class LanternEditor {
     });
   }
 
-  protected challenge(fields: Partial<LanternProject['challenge']>) {
-    this.edit({ challenge: { ...this.project().challenge, ...fields } });
-  }
-
-  protected arrange(action: 'duplicate' | 'delete' | 1 | -1) {
-    const levels = [...this.project().levels];
-    const pos = this.index();
-    const current = this.room();
-    if (action === 'duplicate') {
-      if (levels.length >= 8) return;
-      const copy = {
-        ...structuredClone(current),
-        id: nextId(levels, 'room'),
-        name: current.name.slice(0, 33) + ' · Copy',
-      };
-      levels.splice(pos + 1, 0, copy);
-      this.selected.set(copy.id);
-    } else if (action === 'delete') {
-      if (levels.length === 1 || this.project().challenge.level === current.id) return;
-      levels.splice(pos, 1);
-      this.selected.set(levels[Math.min(pos, levels.length - 1)].id);
-    } else {
-      if (!levels[pos + action]) return;
-      levels.splice(pos, 1);
-      levels.splice(pos + action, 0, current);
-      this.selected.set(current.id);
-    }
+  protected arrange(action: Arrangement) {
+    const { levels, challenge } = this.project();
+    const next = arrange(this.room(), levels, challenge.level, action);
+    if (!next) return;
+    this.selected.set(next.id);
     this.reset();
-    this.edit({ levels });
+    this.edit({ levels: next.levels });
   }
 
   protected arrows(event: KeyboardEvent, cell: Point) {

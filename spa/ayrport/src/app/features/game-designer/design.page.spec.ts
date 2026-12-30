@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { HttpClient } from '@angular/common/http';
 import { HttpTestingController } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { UPLOAD_HTTP } from '@jagveerllc/platform/http';
 import { StubAuthProvider, provideStubAuth, provideTestApi } from '@jagveerllc/platform/testing';
@@ -9,12 +10,15 @@ import { provideTestInstance } from '@/core/instance.testing';
 import { WorkspaceService } from '@/core/workspaces/workspace.service';
 import { provideTestWorkspaces, testWorkspace } from '@/core/workspaces/workspace.testing';
 import { DesignPage } from './design.page';
+import { starter as downhill } from './ember';
+import { KitPlay } from './kit-play';
 import { starter, type LanternProject } from './lantern';
+import type { GameProject } from './project';
 
 const base = '/api/workspaces/ws_1/games/g-1';
 const game = { id: 'g-1', kind: 'game', title: 'My game', activeReleaseId: 'other' };
 const release = { id: 'r-1', createdAt: '2026-02-02T10:00:00Z', version: '1' };
-const saved = (content: LanternProject) => ({
+const saved = (content: GameProject) => ({
   content,
   revision: 'd-1',
   releaseId: null,
@@ -22,9 +26,10 @@ const saved = (content: LanternProject) => ({
 });
 
 async function render(
-  content?: LanternProject,
+  content?: GameProject,
   versions: (typeof release)[] = [],
-  files: string[] = []
+  files: string[] = [],
+  options: { paid?: boolean; standalonePreviews?: boolean; kit?: string } = {}
 ) {
   TestBed.configureTestingModule({
     imports: [DesignPage],
@@ -37,7 +42,12 @@ async function render(
       provideTestWorkspaces([testWorkspace({ id: 'ws_1', slug: 'mine' })]),
       {
         provide: ActivatedRoute,
-        useValue: { snapshot: { paramMap: convertToParamMap({ gameId: 'g-1' }) } },
+        useValue: {
+          snapshot: {
+            paramMap: convertToParamMap({ gameId: 'g-1' }),
+            queryParamMap: convertToParamMap({ kit: options.kit }),
+          },
+        },
       },
     ],
   });
@@ -49,12 +59,10 @@ async function render(
     fixture.detectChanges();
   };
   fixture.detectChanges();
-  http.expectOne(base).flush(game);
-  http
-    .expectOne(base + '/draft')
-    .flush(content ? { ...saved(content), files } : null, {
-      headers: { 'X-Ayrport-Release-Revision': '3' },
-    });
+  http.expectOne(base).flush({ ...game, ...options });
+  http.expectOne(base + '/draft').flush(content ? { ...saved(content), files } : null, {
+    headers: { 'X-Ayrport-Release-Revision': '3' },
+  });
   http.expectOne(base + '/releases').flush(versions);
   await tick();
   const find = <T extends HTMLElement>(selector: string) => page.querySelector<T>(selector)!;
@@ -88,6 +96,86 @@ describe('Game design', () => {
     TestBed.inject(HttpTestingController).verify();
     sessionStorage.clear();
     vi.restoreAllMocks();
+  });
+
+  it('selects a starter only before editing and moves a checkpoint with the keyboard', async () => {
+    const { click, find, fixture, page, save } = await render(undefined, [], [], {
+      kit: 'ember-v1',
+    });
+    expect(page.querySelector('app-ember-editor')).toBeTruthy();
+    click('Lantern · 2D platformer');
+    expect(page.querySelector('.board')).toBeTruthy();
+    click('Ember · 3D downhill');
+    const checkpoint = find<HTMLButtonElement>('button[aria-label*="flag-1"]');
+    checkpoint.focus();
+    checkpoint.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', shiftKey: true }));
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(checkpoint);
+    expect(checkpoint.getAttribute('aria-label')).toContain('115 m');
+    expect(page.querySelector('[aria-label="Starter kit"]')).toBeNull();
+    const { content } = await save();
+    expect(content.kit).toBe('ember-v1');
+    expect(content.levels[0].markers).toContainEqual(
+      expect.objectContaining({ id: 'flag-1', z: 115 })
+    );
+  });
+
+  it('marks an unreachable gate and tests from the corrected position in low detail', async () => {
+    const project = downhill();
+    const first = project.levels[0].markers[0];
+    Object.assign(first, { z: 5, x: 36, width: 8 });
+    const { page, button, find, click, fixture, http } = await render(project);
+    expect(page.textContent).toContain('Unreachable gate');
+    expect(button('Test from gate').disabled).toBe(true);
+    const g = find<HTMLButtonElement>('button[aria-label*="gate-1"]');
+    g.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+    find<HTMLInputElement>('app-ember-editor input[type=checkbox]').click();
+    fixture.detectChanges();
+    expect(button('Test from gate').disabled).toBe(false);
+    click('Test from gate');
+    const practice = fixture.debugElement.query(By.directive(KitPlay)).injector.get(KitPlay);
+    expect(practice.spawn()).toEqual({ x: 36, y: 6 });
+    expect(practice.detail()).toBe('low');
+    http.expectOne('/api/studio/kits/ember-v1');
+    click('Back to design');
+    click('Undo');
+    expect(button('Test from gate').disabled).toBe(true);
+  });
+
+  it('requires a gamelet win and explicit consent for a paid demo, then revokes it on edit', async () => {
+    const { click, fixture, http, find } = await render(downhill(), [], [], { paid: true });
+    const check = find<HTMLInputElement>('app-gamelet-editor input[type=checkbox]');
+    expect(check.disabled).toBe(true);
+    const run = (action: string, won: boolean) => {
+      click(action);
+      const practice = fixture.debugElement.query(By.directive(KitPlay)).injector.get(KitPlay);
+      http.expectOne('/api/studio/kits/ember-v1');
+      practice.finished.emit({ won, score: 100 });
+      click('Back to design');
+    };
+    run('Playtest', true);
+    expect(check.disabled).toBe(true);
+    run('Test gamelet', false);
+    expect(check.disabled).toBe(true);
+    run('Test gamelet', true);
+    expect(check.disabled).toBe(false);
+    expect(check.checked).toBe(false);
+    check.click();
+    fixture.detectChanges();
+    expect(check.checked).toBe(true);
+    click('Add hazard');
+    expect(check.disabled).toBe(true);
+    expect(check.checked).toBe(false);
+    click('Undo');
+    expect(check.disabled).toBe(true);
+  });
+
+  it('never offers a standalone build exposing every level', async () => {
+    const game = starter();
+    game.levels.pop();
+    const { page, find } = await render(game, [], [], { standalonePreviews: true });
+    expect(page.textContent).toContain('Keep at least one other level');
+    expect(find<HTMLInputElement>('app-gamelet-editor input[type=checkbox]').disabled).toBe(true);
   });
 
   it('moves a pressure plate and its linked door, navigates by keyboard and saves only the draft', async () => {
@@ -171,24 +259,38 @@ describe('Game design', () => {
     http.expectNone(() => true);
   });
 
-  it('uploads the compiled ZIP against the exact draft, release counter and gamelet mode', async () => {
-    const { click, http } = await render(starter());
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
-      const path = String(url);
-      if (!/^\/(studio-kit\/v1|sdk)\/[a-zA-Z0-9.-]+$/.test(path)) throw new Error(path);
-      return new Response(readFileSync('public' + path, 'utf8'));
-    });
-    click('Save version');
-    const post = await vi.waitFor(
-      () => http.expectOne({ method: 'POST', url: base + '/uploads' }),
-      { timeout: 3000 }
-    );
-    expect(post.request.headers.get('Ayrport-Project-Mode')).toBe('free');
-    expect(post.request.headers.get('If-Ayrport-Draft-Revision')).toBe('d-1');
-    expect(post.request.headers.get('If-Ayrport-Release-Revision')).toBe('3');
-    expect(post.request.body.type).toBe('application/zip');
-    post.flush(null, { status: 409, statusText: 'Conflict' });
-  });
+  it.each(['free', 'full', 'standalone'])(
+    'binds the %s ZIP to the exact draft and release counter',
+    async (mode) => {
+      const { click, http, find, fixture } = await render(starter(), [], [], {
+        paid: mode !== 'free',
+      });
+      if (mode === 'standalone') {
+        click('Test gamelet');
+        const practice = fixture.debugElement.query(By.directive(KitPlay)).injector.get(KitPlay);
+        http.expectOne('/api/studio/kits/lantern-v1');
+        practice.finished.emit({ won: true, score: 100 });
+        click('Back to design');
+        find<HTMLInputElement>('app-gamelet-editor input[type=checkbox]').click();
+        fixture.detectChanges();
+      }
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+        const path = String(url);
+        if (!/^\/(studio-kit\/v1|sdk)\/[a-zA-Z0-9.-]+$/.test(path)) throw new Error(path);
+        return new Response(readFileSync('public' + path, 'utf8'));
+      });
+      click('Save version');
+      const post = await vi.waitFor(
+        () => http.expectOne({ method: 'POST', url: base + '/uploads' }),
+        { timeout: 3000 }
+      );
+      expect(post.request.headers.get('Ayrport-Project-Mode')).toBe(mode);
+      expect(post.request.headers.get('If-Ayrport-Draft-Revision')).toBe('d-1');
+      expect(post.request.headers.get('If-Ayrport-Release-Revision')).toBe('3');
+      expect(post.request.body.type).toBe('application/zip');
+      post.flush(null, { status: 409, statusText: 'Conflict' });
+    }
+  );
 
   it('retains existing draft attachments on edit without moving the bytes', async () => {
     const hashes = ['a'.repeat(64), 'b'.repeat(64)];

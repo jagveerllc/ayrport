@@ -57,6 +57,7 @@ export class StudioDraftComponent implements OnDestroy {
   protected readonly imported = signal('');
   protected readonly examples = examples;
   protected mode: Mode = 'blank';
+  protected downhill = false;
   private chosen?: PublicationKind;
   protected get kind(): PublicationKind {
     return this.chosen ?? this.kinds()[0];
@@ -114,9 +115,8 @@ export class StudioDraftComponent implements OnDestroy {
     this.error.set('');
     this.search = '';
     this.example = undefined;
-    this.suggest(
-      mode === 'design' ? 'Lantern Run' : mode === 'idea' ? workingTitle(this.idea) : ''
-    );
+    const gameTitle = this.downhill ? 'Ember Pass' : 'Lantern Run';
+    this.suggest(mode === 'design' ? gameTitle : mode === 'idea' ? workingTitle(this.idea) : '');
   }
 
   protected choose(example: Starter): void {
@@ -210,6 +210,8 @@ export class StudioDraftComponent implements OnDestroy {
           this.zip
         );
         await this.router.navigate(path, { info, ...(this.zip && { fragment: 'upload' }) });
+      } else if (this.kind === 'game' && this.mode === 'design' && this.downhill) {
+        await this.router.navigate(path, { queryParams: { kit: 'ember-v1' } });
       } else {
         await this.router.navigate(path);
       }
