@@ -55,9 +55,6 @@ export class SoundStudio extends ProjectSession implements OnInit {
   protected sourceIds() {
     return this.editor().clipIds();
   }
-  protected bytes(id: string) {
-    return this.editor().clipBytes(id);
-  }
   protected async add(asset: Asset, file: File) {
     this.remember(await this.editor().addClip(file), asset);
   }

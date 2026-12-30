@@ -1,3 +1,4 @@
+import { sha256 } from '@/shared/utils/sha256';
 import {
   type Artwork,
   type Original,
@@ -94,8 +95,11 @@ export function pixelCount(images: Original[]) {
   return images.reduce((sum, i) => sum + bitmap(i).width * bitmap(i).height, 0);
 }
 
-export function stored(project: Artwork) {
-  const bytes = new TextEncoder().encode(JSON.stringify(project));
+export function stored(project: Artwork, references?: Map<string, string>) {
+  const content = references?.size
+    ? { ...project, references: Object.fromEntries(references) }
+    : project;
+  const bytes = new TextEncoder().encode(JSON.stringify(content));
   check(
     bytes.length <= maxProjectBytes,
     'Keep the project under 32 MiB. Try smaller source images.'
@@ -114,22 +118,37 @@ export function originalBytes(image: Original): Uint8Array<ArrayBuffer> {
   return bytes;
 }
 
-export async function readProject(file: File): Promise<Artwork> {
+export type LinkImage = (versionId: string, sourceId: string, digest: string) => void;
+
+export async function readProject(file: File, link?: LinkImage): Promise<Artwork> {
   check(file.size <= maxProjectBytes, 'Choose a project up to 32 MiB.');
-  let doc: Artwork;
+  let content: Artwork & { references?: Record<string, string> };
   try {
-    doc = JSON.parse(await file.text());
+    content = JSON.parse(await file.text());
   } catch {
     throw new Error('Choose an .ayr-art.json project.');
   }
+  // Keep Library identifiers outside the editable document and portable downloads.
+  check(content && typeof content === 'object');
+  const { references, ...doc } = content;
   validate(doc);
+  if (references !== undefined) {
+    check(link, 'Open the linked project from Library or choose a self-contained local project.');
+    check(references && typeof references === 'object' && !Array.isArray(references));
+    const ids = new Set(doc.images.map((image) => image.id));
+    for (const [id, version] of Object.entries(references))
+      check(ids.has(id) && typeof version === 'string' && version.length > 0);
+  }
   const decoded: Original[] = [];
   for (const image of doc.images) {
     check(
       image.bytes.length % 4 === 0 && !/[^A-Za-z0-9+/=]/.test(image.bytes),
       'A stored picture is invalid.'
     );
-    await decode(image, originalBytes(image));
+    const bytes = originalBytes(image);
+    if (link && references && Object.hasOwn(references, image.id))
+      link(references[image.id], image.id, await sha256(new Blob([bytes])));
+    await decode(image, bytes);
     decoded.push(image);
     checkImages(decoded);
   }

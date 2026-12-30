@@ -139,7 +139,7 @@ describe('Sound editor', () => {
     expect(decode).toHaveBeenCalledTimes(2);
     const load = vi.fn(async () => file);
     await session.open(linked, load);
-    expect(load).toHaveBeenCalledExactlyOnceWith(versionId);
+    expect(load).toHaveBeenCalledExactlyOnceWith(versionId, id);
     expect(session.canUndo()).toBe(false);
     const disk = projectFile(session.doc());
     expect(await disk.text()).not.toContain(versionId);

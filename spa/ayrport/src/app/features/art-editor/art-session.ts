@@ -1,5 +1,6 @@
 import { Injectable, computed, signal } from '@angular/core';
 import {
+  type LinkImage,
   originalBytes,
   checkImages,
   pixelCount,
@@ -88,9 +89,9 @@ export class ArtSession {
     this.replace(blank());
   }
 
-  async open(file: File) {
+  async open(file: File, link?: LinkImage) {
     const version = this.revision;
-    const doc = await readProject(file);
+    const doc = await readProject(file, link);
     this.assertCurrent(version);
     this.replace(doc);
   }
