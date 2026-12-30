@@ -4,7 +4,18 @@ import { Labels, labelKeys, titleLabels, withLabel } from './labels';
 
 describe('labels', () => {
   const games = new Labels(testLabels.game);
-  const stories = new Labels(testLabels.story);
+  const stories = new Labels([
+    {
+      key: 'style',
+      name: 'Style',
+      boolean: false,
+      values: [
+        { key: 'illustrated', name: 'Illustrated' },
+        { key: 'motion-comic', name: 'Motion comic' },
+      ],
+    },
+    { key: 'participation', name: 'Participation', boolean: true, values: [] },
+  ]);
 
   it('names a title’s labels in the operator’s order, a yes by its type and a no not at all', () => {
     expect(games.named(['multiplayer:true', 'genre:word', 'pace:slow'])).toEqual([

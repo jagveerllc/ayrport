@@ -1,5 +1,9 @@
 config_version=5
 
+[ayrport]
+
+capabilities=["progress", "scores", "rooms"]
+
 [application]
 
 config/name="Ayrport Cloud Save Demo"

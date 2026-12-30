@@ -16,8 +16,6 @@ export interface Settings {
     publishable: Kinds;
     labels: Partial<Record<PublicationKind, readonly ConfiguredLabelType[]>>;
   };
-  /** Whether a story's page shows how it starts. */
-  storyExcerpts: boolean;
   /** Addresses of public files that most games start with, such as their engine. */
   gameLibraries: readonly string[];
   /** The operator accepts editable game projects alongside uploaded builds. */
@@ -39,10 +37,9 @@ export class Instance {
   /** Names what a browser keeps for this instance only. */
   readonly id = this.config.customization.instance.id;
   /** The kinds its workspaces may work on. */
-  readonly kinds = this.catalog.enabledKinds;
+  readonly kinds = this.catalog.enabledKinds.filter((kind) => kind === 'game');
   /** The kinds that a new title or a new version can have. */
-  readonly publishable = this.catalog.publishable;
-  readonly storyExcerpts = this.config.settings.storyExcerpts;
+  readonly publishable = this.catalog.publishable.filter((kind) => kind === 'game');
   readonly studioMediaEnabled = this.config.settings.studioMediaEnabled === true;
   readonly managedBuilds = this.config.settings.managedBuilds === true;
   readonly artifactStudioEnabled = this.config.settings.artifactStudioEnabled === true;
@@ -54,8 +51,7 @@ export class Instance {
   private readonly sorted = new Map<PublicationKind, Labels>();
   /** The kinds it lists. */
   readonly listed = media.filter(({ kind }) => this.lists(kind));
-  /** The kinds that Explore can show. A story is there with the scenes that its publisher chose. */
-  readonly explored = this.listed.filter(({ kind }) => kind !== 'story' || this.storyExcerpts);
+  readonly explored = this.listed;
   readonly showsStarters = this.explored.some(({ kind }) => this.canRemix(kind));
 
   canRemix(kind: PublicationKind): boolean {
@@ -64,16 +60,11 @@ export class Instance {
       this.lists(kind) &&
       this.opens(kind) &&
       this.publishes(kind) &&
-      (kind === 'poem' ||
-        (kind === 'game' && this.projectsEnabled) ||
-        (kind === 'story' && this.storyExcerpts))
+      kind === 'game' &&
+      this.projectsEnabled
     );
   }
 
-  /** It lists poems, graphics or music, which people save and collect. */
-  readonly listsWorks = this.lists('poem') || this.lists('image') || this.lists('track');
-  /** They are not all it lists, so there is one catalog of everything. */
-  readonly mixedCatalog = this.listsWorks && this.listed.length > 1;
   /** Without it, only people who have signed in can look at titles. */
   readonly publicAccess = this.has('publicAccess');
   /** The guides. */

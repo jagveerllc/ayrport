@@ -112,22 +112,7 @@ export interface AcceptedShare {
   expiresAt: string | null;
 }
 
-export type PublicationKind = 'game' | 'story' | 'poem' | 'image' | 'track';
+export type PublicationKind = 'game';
 
 /** Who a title is for, as its publisher says. */
 export type Suitability = 'general' | 'mature';
-
-/** Who made a story, poem, graphic or track, and how. A game has none. */
-export interface WorkMetadata {
-  author: string;
-  language: string;
-  credits: string;
-  license: string;
-  /** How it was made. */
-  process: string;
-  accessibility: string[];
-  /** How long a story takes to read. 0 for the other kinds. */
-  minutes: number;
-  /** A story that is read aloud. */
-  narrated: boolean;
-}

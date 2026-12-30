@@ -122,7 +122,7 @@ test('uploads the ZIP, waits for the check and activates the release', async () 
   assert.deepEqual(JSON.parse(requests.at(-1).body), { releaseId: RELEASE, stateToken: 'state-1' });
 });
 
-test('without --activate the command distinguishes the request from automatic activation', async () => {
+test('without --activate the command leaves the release inactive', async () => {
   const { io, requests } = fakeAyrport([
     workspace(),
     json(202, { id: UPLOAD, status: 'Ready', releaseId: RELEASE }),
@@ -137,7 +137,7 @@ test('without --activate the command distinguishes the request from automatic ac
   assert.equal(status, 0);
   assert.deepEqual(requests.map((r) => r.method), ['GET', 'POST']);
   assert.deepEqual(out.map((line) => JSON.parse(line)), [{ uploadId: UPLOAD, releaseId: RELEASE, activated: false }]);
-  assert.match(logs.join('\n'), /No activation requested.*automatically/);
+  assert.match(logs.join('\n'), /No activation requested.*inactive/);
 });
 
 test('reports a refused key, a refused upload, a failed check and a timeout', async () => {

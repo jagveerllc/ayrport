@@ -36,12 +36,16 @@ CODE = "C" * 43
 TOKEN = "jgmcp_" + "T" * 43
 
 
+MANIFEST = '{"schemaVersion":3,"runtime":"web","entrypoint":"index.html","action":"play","categories":["game"]}'
+
+
 class DesktopUploadTests(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.build = Path(folder.name) / "dist"
         self.build.mkdir()
+        (self.build / "ayrport-game.json").write_text(MANIFEST)
         (self.build / "index.html").write_bytes(b"original")
         self.out, self.err = io.StringIO(), io.StringIO()
 
@@ -57,7 +61,7 @@ class DesktopUploadTests(unittest.TestCase):
         with patch.object(uploader, "request", side_effect=AssertionError("unexpected network request")):
             self.cli("--check", self.build)
         result = json.loads(self.out.getvalue())
-        self.assertEqual((result["files"], result["bytes"]), (2, 15))
+        self.assertEqual((result["files"], result["bytes"]), (3, 15 + len(MANIFEST)))
         self.assertGreater(result["archiveBytes"], 0)
 
     def test_misnamed_story_manifest_is_not_silently_skipped(self):
@@ -70,7 +74,7 @@ class DesktopUploadTests(unittest.TestCase):
 
     def test_package_contract_cases_match_the_processor(self):
         fixture = SCRIPT.parents[3] / "test/fixtures/package-validation.json"
-        manifest = '{"schemaVersion":2,"runtime":"web","entrypoint":"index.html","engine":"godot"}'
+        manifest = MANIFEST
         cases = json.loads(fixture.read_text())
         for bad in ("{", "[]" + " " * 32768, '{"schemaVersion":3,"entrypoint":"index.html"}'):
             cases.append(dict(name="invalid", valid=False, extraFiles=[], manifest=bad))
@@ -90,17 +94,20 @@ class DesktopUploadTests(unittest.TestCase):
 
     def test_gamelet_preflight_boundaries(self):
         entry = dict(slug="a" * 64, title="x" * 80, objective="y" * 200,
-                     durationSeconds=5, achievementId="z" * 32)
-        uploader.check_gamelets([entry])
+                     durationSeconds=5, mode="challenge")
+        def check_previews(previews):
+            uploader.check_artifact(dict(json.loads(MANIFEST), previews=previews),
+                                    {"previews/" + p["slug"] + "/index.html" for p in previews})
+        check_previews([entry])
         entries = [dict(entry, slug=f"route-{i}") for i in range(21)]
-        uploader.check_gamelets(entries[:20])
+        check_previews(entries[:20])
         with self.assertRaises(uploader.Refused):
-            uploader.check_gamelets(entries)
+            check_previews(entries)
         for key, bad in (("slug", "a" * 65), ("title", "a" * 81), ("objective", "x" * 201),
                          ("durationSeconds", True), ("durationSeconds", 121),
                          ("achievementId", "z" * 33), ("achievementId", None)):
             with self.subTest(key=key), self.assertRaises(uploader.Refused):
-                uploader.check_gamelets([dict(entry, **{key: bad})])
+                check_previews([dict(entry, **{key: bad})])
 
     def test_bad_args_do_not_attempt_authorization(self):
         with patch.object(uploader, "sign_in", side_effect=AssertionError("unexpected login")):
@@ -149,19 +156,21 @@ class DesktopUploadTests(unittest.TestCase):
         with zipfile.ZipFile(source, "w") as archive:
             archive.writestr("output/", b"")
             archive.writestr("output/game/index.html", b"ok")
+            archive.writestr("output/game/ayrport-game.json", MANIFEST)
         data = io.BytesIO()
-        self.assertEqual(uploader.prepare(source, data)["files"], 1)
+        self.assertEqual(uploader.prepare(source, data)["files"], 2)
         self.assertEqual(data.read(), source.read_bytes())
 
     def test_finder_metadata_does_not_change_the_game_root_but_still_counts(self):
         source = self.build.parent / "export.zip"
         with zipfile.ZipFile(source, "w") as archive:
             archive.writestr("build/index.html", b"game")
+            archive.writestr("build/ayrport-game.json", MANIFEST)
             archive.writestr("__MACOSX/", b"")
             archive.writestr("__MACOSX/build/._index.html", b"metadata")
         data = io.BytesIO()
         report = uploader.prepare(source, data)
-        self.assertEqual((report["files"], report["bytes"]), (2, 12))
+        self.assertEqual((report["files"], report["bytes"]), (3, 12 + len(MANIFEST)))
         self.assertEqual(data.read(), source.read_bytes())
         for setting, limit in (("MAX_FILES", 1), ("MAX_BYTES", 11)):
             with self.subTest(setting=setting), patch.object(uploader, setting, limit):
@@ -176,6 +185,7 @@ class DesktopUploadTests(unittest.TestCase):
             data = io.BytesIO()
             with zipfile.ZipFile(data, "w") as archive:
                 archive.writestr("build/index.html", b"game")
+                archive.writestr("build/ayrport-game.json", MANIFEST)
                 archive.writestr(entry, b"x")
             with self.subTest(entry=entry), self.assertRaises(uploader.Refused):
                 uploader.inspect(data)
@@ -252,6 +262,7 @@ class DesktopUploadTests(unittest.TestCase):
         visit("/callback?" + urlencode(params | {"state": "wrong"}), 400)
         visit("/callback?" + urlencode(params) + "&state=duplicate", 400)
         visit("/different?" + urlencode(params), 404)
+        (self.build / "ayrport-game.json").write_text(MANIFEST)
         (self.build / "index.html").write_bytes(b"changed after authorization started")
         visit("/callback?" + urlencode(params), 200)
 
@@ -320,6 +331,7 @@ class DesktopUploadTests(unittest.TestCase):
 
     def execute(self, scenario):
         self.scenario, self.calls = scenario, []
+        (self.build / "ayrport-game.json").write_text(MANIFEST)
         (self.build / "index.html").write_bytes(b"original")
         with patch.object(urllib.request.OpenerDirector, "open", side_effect=self.exchange), \
                 patch.object(uploader.webbrowser, "open", side_effect=self.browser), patch.object(uploader.time, "sleep"):

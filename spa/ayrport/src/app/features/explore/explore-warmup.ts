@@ -127,17 +127,12 @@ export class ExploreWarmup {
           if (cached !== this.warm || !this.current(cached) || !this.eligible()) return;
           const ready = items.filter((card) => card.warmupAllowed !== false);
           const first = items[0];
-          if (
-            (first?.kind === 'game' || first?.kind === 'story') &&
-            first.cover?.public &&
-            ready.includes(first)
-          ) {
+          if (first?.kind === 'game' && first.cover?.public && ready.includes(first)) {
             const art = this.document.createElement('img');
             art.fetchPriority = 'low';
             art.src = (first.cover.renditions.preview ?? thumbnail(first.cover)).url;
             cached.artwork = art;
           }
-          // Also when a poem comes before it: the feed is there sooner than a game has loaded.
           const next = ready.find(isGame);
           if (next && this.canWarmPackage()) this.pool.prepare([next], cached.owner);
         },

@@ -226,60 +226,6 @@ public sealed class WorkspaceAssetsPostgresTests
         Assert.Equal(HttpStatusCode.Conflict, (await Delete(api, source)).StatusCode);
     }
 
-    [AudioPublicationTests.AudioFact(database: true)]
-    public async Task Track_sources_are_private_and_pinned_during_processing_in_drafts_and_in_retained_releases()
-    {
-        await using var api = await StartAsync(track: true, studioMedia: true);
-        var games = $"/api/workspaces/{api.WorkspaceId}/games";
-        var title = new { title = "Waves", slug = "waves", kind = "track", description = "Field recordings" };
-        var game = (await Read<JsonElement>(await api.SendAsync(HttpMethod.Post, games, Owner, JsonContent.Create(title))))
-            .GetProperty("id").GetGuid();
-        var studio = $"{games}/{game}";
-        var wav = AudioPublicationTests.Tone();
-        var source = await Save(api, Project(wav) with { Kind = "audio", ContentType = "audio/wav" }, wav);
-        var data = "{}"u8.ToArray();
-        var project = await Save(api, Project(data) with { Kind = "sound" }, data);
-        var picture = await Save(api, Project(data), data);
-        async Task<HttpResponseMessage> Place(string ids, string actor = Owner)
-        {
-            using var content = new ByteArrayContent(wav);
-            content.Headers.ContentType = new("audio/wav");
-            return await api.SendAsync(HttpMethod.Post, $"{studio}/audio", actor, content,
-                request => request.Headers.Add("X-Ayrport-Asset-Versions", ids));
-        }
-        async Task<AssetTitleUse[]> Uses() =>
-            (await Read<AssetVersion[]>(await api.GetAsync(PathFor(api), Owner))).Single(v => v.Id == source.Id).TitleUses;
-
-        Assert.Equal(HttpStatusCode.BadRequest, (await Place("invalid")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await Place(source.Id.ToString(), Viewer)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await Place($"{source.Id},{picture.Id}")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await Place(Guid.NewGuid().ToString())).StatusCode);
-        var master = await Read<UploadedTrack>(await Place($"{source.Id},{project.Id},{source.Id}"));
-        Assert.Equal(master.Id, Assert.Single(await Uses()).MediaId);
-        Assert.Equal(HttpStatusCode.Conflict, (await Delete(api, source)).StatusCode);
-        Assert.Equal(HttpStatusCode.Conflict, (await Delete(api, project)).StatusCode);
-        using var processor = ActivatorUtilities.CreateInstance<AudioProcessing>(api.Services);
-        await processor.ProcessAsync(master.Id, default);
-        var edition = new { audioId = master.Id };
-        await Read<JsonElement>(await api.SendAsync(HttpMethod.Put, $"{studio}/draft", Owner,
-            JsonContent.Create(new { content = new { edition } })));
-        Assert.True(Assert.Single(await Uses()).Draft);
-        var release = (await Read<JsonElement>(await api.SendAsync(HttpMethod.Post, $"{studio}/editions", Owner,
-            JsonContent.Create(edition)))).GetProperty("releaseId").GetGuid();
-        using var export = await api.GetAsync($"{studio}/editions/{release}/export", Owner);
-        export.EnsureSuccessStatusCode();
-        Assert.DoesNotContain(source.Id.ToString(), await export.Content.ReadAsStringAsync());
-
-        var unused = await Read<UploadedTrack>(await Place(source.Id.ToString()));
-        await processor.ProcessAsync(unused.Id, default);
-        Assert.Equal(2, (await Uses()).Length);
-        await api.DbAsync(db => processor.SweepAsync(db, DateTimeOffset.UtcNow.AddDays(2), default));
-        var retained = Assert.Single(await Uses());
-        Assert.Equal(master.Id, retained.MediaId);
-        Assert.Equal(release, Assert.Single(retained.ReleaseIds));
-        Assert.False(await api.DbAsync(db => db.Set<AudioAssetOrigin>().AnyAsync(o => o.AudioId == unused.Id)));
-    }
-
     [PostgresFact]
     public async Task Story_pictures_pin_private_sources_until_the_last_scene_releases_them()
     {

@@ -13,8 +13,8 @@ public static class LaunchPages
     private static readonly string GamePage = Read("game");
     private static readonly string GameletPage = Read("gamelet");
 
-    public static IResult Game(HttpContext http, GameDeliverySettings delivery, bool story) =>
-        Show(http, delivery, GamePage.Replace("__STATUS__", story ? "Opening your story…" : "Starting your game…",
+    public static IResult Game(HttpContext http, GameDeliverySettings delivery) =>
+        Show(http, delivery, GamePage.Replace("__STATUS__", "Opening artifact…",
             StringComparison.Ordinal));
 
     public static IResult Gamelet(HttpContext http, GameDeliverySettings delivery) => Show(http, delivery, GameletPage);

@@ -1,6 +1,8 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "runtime": "web",
   "entrypoint": "index.html",
-  "engine": "vanilla-js"
+  "action": "play",
+  "categories": ["game"],
+  "capabilities": ["progress", "scores", "rooms"]
 }

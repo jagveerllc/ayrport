@@ -1,6 +1,6 @@
 import type { PublicArtifact } from '@/core/artifact';
 import { type ProfileSummary, profileName } from '@jagveerllc/platform/profiles';
-import type { PublicationKind, WorkMetadata, Suitability } from '@/api/types';
+import type { PublicationKind, Suitability } from '@/api/types';
 import type { TitleLabels } from '@/core/labels';
 import type { Purchase } from '@/shared/titles/buy';
 import type { GameMedia } from './game-media';
@@ -47,7 +47,6 @@ export interface GameCard {
   artifact?: PublicArtifact | null;
   remixCredit?: string | null;
   kind: PublicationKind;
-  work?: WorkMetadata | null;
   suitability?: Suitability;
   /** What to know before opening it, as its publisher wrote it. */
   contentNotes?: string;

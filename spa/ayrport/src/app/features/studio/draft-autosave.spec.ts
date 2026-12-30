@@ -60,6 +60,21 @@ describe('DraftAutosave', () => {
     return request.request.body as Draft & { revision: string | null; files: string[] };
   };
 
+  it('recognizes the exact draft and release pair in a Studio link', async () => {
+    const opening = draft.open();
+    http.expectOne(url).flush(
+      { ...text('saved'), revision: 'rev1', releaseRevision: '4' },
+      {
+        headers: { 'X-Ayrport-Release-Revision': '4' },
+      }
+    );
+    await opening;
+    expect(draft.matches('rev1', '4')).toBe(true);
+    expect(draft.matches('rev1', '5')).toBe(false);
+    expect(draft.matches('rev2', '4')).toBe(false);
+    expect(draft.matches(null, '4')).toBe(false);
+  });
+
   it('saves the latest words, one request at a time, each after the one before it', async () => {
     write(text('a'));
     write(text('ab'));

@@ -13,14 +13,16 @@ public sealed class CatalogOptions
     public CatalogOptions(string[]? kinds = null, CatalogLabels? labels = null)
     {
         Labels = labels ?? new CatalogLabels();
-        EnabledKinds = kinds?.ToArray() ?? ["game", "story"];
-        if (EnabledKinds.Length == 0 || EnabledKinds.Any(k => !Known(k)) ||
-            EnabledKinds.Distinct().Count() != EnabledKinds.Length)
+        var configured = kinds ?? [PublicationKinds.Game];
+        if (configured.Length == 0 || configured.Any(k => !Known(k)) ||
+            configured.Distinct().Count() != configured.Length)
             throw new InvalidOperationException("Catalog:EnabledKinds must contain distinct, supported publication kinds.");
+        // Deployments may still contain retired switches. They never register a reader or writer.
+        EnabledKinds = [.. configured.Where(kind => kind == PublicationKinds.Game)];
     }
 
     public bool Enabled(string kind) => EnabledKinds.Contains(kind, StringComparer.Ordinal);
 
     public bool Discoverable(string kind, StoryOptions stories) =>
-        Enabled(kind) && (kind != "story" || (stories.Reading && stories.Discovery));
+        Enabled(kind);
 }

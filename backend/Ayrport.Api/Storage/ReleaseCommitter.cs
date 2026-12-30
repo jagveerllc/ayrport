@@ -52,10 +52,10 @@ public sealed class ReleaseCommitter(AyrportDbContext db, IWorkspaceEntitlements
         IReadOnlyDictionary<string, long> brotli, string storageKey, PublisherRights rights, CancellationToken ct)
     {
         var profile = package.Declarations.Artifact;
-        if (upload.ReleaseSchema != (profile is null ? (int?)null : 3))
+        if (profile is null || upload.ReleaseSchema != GamePackageManifest.ArtifactSchemaVersion)
             throw new PackageRejectedException(PackageRejections.InvalidManifest,
                 "The requested release schema does not match the verified output.");
-        if (profile is not null && (!rights.CanActivate || upload.ArchiveSha256 != package.ArchiveSha256))
+        if (!rights.CanActivate || upload.ArchiveSha256 != package.ArchiveSha256)
             throw new InvalidDataException("The upload changed or the publisher no longer has publishing access.");
         await WorkspaceQuotaLock.AcquireAsync(db, upload.WorkspaceId, ct);
         await RetainedStorageQuota.EnsureFitsAsync(db, upload.WorkspaceId, package.TotalBytes, rights.RetainedLimitMb, ct);
@@ -66,34 +66,24 @@ public sealed class ReleaseCommitter(AyrportDbContext db, IWorkspaceEntitlements
         var game = await db.Games.SingleOrDefaultAsync(g => g.Id == upload.GameId &&
                 g.WorkspaceId == upload.WorkspaceId && g.RetiredAt == null, ct)
             ?? throw new InvalidDataException("The upload's game is unavailable.");
-        if (profile is not null && (game.HiddenAt is not null || game.Kind != PublicationKinds.Game))
+        if (game.HiddenAt is not null || game.Kind != PublicationKinds.Game)
             throw new InvalidDataException("This title cannot receive a multimedia release.");
-        var pinned = profile is null ? null : await db.ProjectSources.AsNoTracking()
+        var pinned = await db.ProjectSources.AsNoTracking()
             .SingleOrDefaultAsync(s => s.Id == upload.Id, ct);
         if (pinned is not null &&
             (pinned.GameId != game.Id || pinned.OutputSha256 != package.ArchiveSha256 ||
              !ArtifactOutput.Matches(pinned.Compiler, pinned.Content, package.Files)))
             throw new PackageRejectedException(PackageRejections.InvalidManifest,
                 "The uploaded files differ from the private project.");
-        if (await db.RemixCopies.AnyAsync(copy => copy.GameId == game.Id, ct))
-        {
-            var source = await db.ProjectSources.AsNoTracking()
-                .SingleOrDefaultAsync(s => s.Id == upload.Id && s.GameId == game.Id, ct);
-            if (source is null || source.OutputSha256 != package.ArchiveSha256 ||
-                !FreeKitOutput.Matches(source, package.Files))
-                throw new InvalidDataException("Rebuild this adaptation in the game designer.");
-        }
-        // A published release stays active until the publisher activates the new one, and a title that a moderator hid never gets
-        // one that no moderator has seen.
-        // People may have bought a paid title that was published once: they get only what a review approved.
-        // Uploading an artifact creates a version. Only an explicit activation can change the live version.
-        var activate = profile is null && rights.CanActivate && !game.IsPublished && game.HiddenAt == null &&
-            !(game.CreatorSale && game.FirstPublishedAt != null);
+        if (pinned is null && await db.RemixCopies.AnyAsync(copy => copy.GameId == game.Id, ct))
+            throw new InvalidDataException("Rebuild this adaptation from its saved project.");
+
+        // Only an explicit activation can change the live version.
         db.GameReleases.Add(new GameReleaseRecord
         {
             Id = upload.Id, GameId = game.Id, Sha256 = package.ArchiveSha256,
-            ArtifactJson = profile?.ToJson(), StoryManifestJson = package.Declarations.Story?.Write(), StorageKey = storageKey, IsValidated = true,
-            CreatedAt = upload.CreatedAt, ValidatedAt = now, InactiveSince = activate ? null : now,
+            ArtifactJson = profile.ToJson(), StorageKey = storageKey, IsValidated = true,
+            CreatedAt = upload.CreatedAt, ValidatedAt = now, InactiveSince = now,
             Version = upload.Version
         });
         db.Set<ReleaseGameletRecord>().AddRange(package.Declarations.Samples.Select((sample, index) =>
@@ -103,12 +93,6 @@ public sealed class ReleaseCommitter(AyrportDbContext db, IWorkspaceEntitlements
             ReleaseId = upload.Id, Path = file.Path, Bytes = file.Bytes, Sha256 = file.Sha256,
             BrotliBytes = brotli.TryGetValue(file.Path, out var encoded) ? encoded : null
         }));
-        if (activate)
-        {
-            await ReleaseActivity.DeactivateAsync(db, game.ActiveReleaseId, now, ct);
-            game.ActiveReleaseId = upload.Id;
-            game.UpdatedAt = now;
-        }
         await db.SaveChangesAsync(ct);
         // The release trigger increments the counter. Only advance the draft if the creator
         // has not edited it or received a competing release while processing was in flight.

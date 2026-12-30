@@ -12,8 +12,6 @@ COPY backend/Ayrport.Processor/Ayrport.Processor.csproj backend/Ayrport.Processo
 RUN dotnet restore Ayrport.Api/Ayrport.Api.csproj --locked-mode
 RUN dotnet restore Ayrport.Processor/Ayrport.Processor.csproj --locked-mode
 COPY backend/ ./
-COPY spa/ayrport/public/sdk/ayrport-stories.zip spa/ayrport/public/sdk/ayrport.v2.js /spa/ayrport/public/sdk/
-COPY spa/ayrport/public/studio-kit/v1/ /spa/ayrport/public/studio-kit/v1/
 ARG VERSION=0.0.0-dev
 RUN dotnet publish Ayrport.Api/Ayrport.Api.csproj \
       --configuration Release --self-contained false --no-restore \

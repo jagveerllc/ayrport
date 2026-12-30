@@ -8,10 +8,10 @@ namespace Ayrport.Tests.Publishing;
 public sealed class ProcessedOutputVerifierTests
 {
     [Fact]
-    public async Task Reads_story_destinations_from_verified_bytes_only()
+    public async Task Reads_the_profile_from_verified_bytes_only()
     {
         var root = Output(("index.html", "<main>Good night</main>"),
-            (GamePackageManifest.FileName, StoryManifestTests.Manifest));
+            (GamePackageManifest.FileName, GamePackageInspectorTests.WebManifest));
         try
         {
             var inventory = Path.Combine(root, "release-inventory.json");
@@ -21,22 +21,7 @@ public sealed class ProcessedOutputVerifierTests
                 """ "Declarations":{"RequiredKind":"game","Gamelets":[],"Story":null},"Gamelets":[{}], """));
             var package = await ProcessedOutputVerifier.VerifyAsync(root, ArchiveHash);
             Assert.Empty(package.Gamelets);
-            Assert.Equal("postcard", Assert.Single(package.Declarations.Samples).RouteId);
-            Assert.Equal(PublicationKinds.Story, package.Declarations.RequiredKind);
-        }
-        finally { Directory.Delete(root, recursive: true); }
-    }
-
-    [Fact]
-    public async Task An_undeclared_story_destination_fails_even_with_an_accurate_inventory()
-    {
-        var root = Output(("index.html", "<main>Good night</main>"), (GamePackageManifest.FileName,
-            StoryManifestTests.Manifest.Replace("\"routeId\":\"postcard\"", "\"routeId\":\"missing\"")));
-        try
-        {
-            var rejected = await Assert.ThrowsAsync<PackageRejectedException>(() =>
-                ProcessedOutputVerifier.VerifyAsync(root, ArchiveHash));
-            Assert.Equal(PackageRejections.InvalidManifest, rejected.Code);
+            Assert.Equal("play", package.Declarations.Artifact!.Action);
         }
         finally { Directory.Delete(root, recursive: true); }
     }
@@ -71,15 +56,10 @@ public sealed class ProcessedOutputVerifierTests
     }
 
     [Fact]
-    public async Task Accepts_an_output_without_a_manifest_but_not_without_index_html()
+    public async Task Rejects_output_without_a_manifest_or_root_index()
     {
         var root = Output(("index.html", "<canvas></canvas>"), ("game.js", "run()"));
-        try { Assert.Equal(2, (await ProcessedOutputVerifier.VerifyAsync(root, ArchiveHash)).Files.Count); }
-        finally { Directory.Delete(root, recursive: true); }
-
-        // A page with everything inline is a whole game.
-        root = Output(("index.html", "<script>run()</script>"));
-        try { Assert.Single((await ProcessedOutputVerifier.VerifyAsync(root, ArchiveHash)).Files); }
+        try { await Assert.ThrowsAsync<PackageRejectedException>(() => ProcessedOutputVerifier.VerifyAsync(root, ArchiveHash)); }
         finally { Directory.Delete(root, recursive: true); }
 
         root = Output(("game.js", "run()"), ("other.js", "run()"));

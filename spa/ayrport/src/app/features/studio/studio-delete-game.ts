@@ -31,11 +31,7 @@ const asTyped = (title: string) =>
       <h2 id="delete-game-title" class="section-title">Delete {{ name() }}</h2>
       <p class="mt-2 text-sm text-fg-2">
         This takes the {{ name() }} offline for everyone at once and removes its versions and
-        pictures.
-        @if (kind() === 'game' || kind() === 'story') {
-          {{ kind() === 'story' ? 'Readers' : 'Players' }} keep their saves.
-        }
-        It can’t be undone.
+        pictures. Visitors keep their saves. It can’t be undone.
       </p>
       @if (sold()) {
         <p class="mt-2 text-sm font-semibold text-fg">

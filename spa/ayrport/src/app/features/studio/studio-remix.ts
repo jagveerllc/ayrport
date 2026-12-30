@@ -98,8 +98,8 @@ interface OwnerPreview {
           }
         } @else if (!data.activeGrantId) {
           <p class="text-sm text-fg-2">
-            This release is ineligible. Use a free, public, general-audience poem or a verified
-            Studio game project with eligible components.
+            This release cannot be offered for remix. Only free public artifacts for general
+            audiences with eligible source files may be shared.
           </p>
         }
         @if (data.activeGrantId) {

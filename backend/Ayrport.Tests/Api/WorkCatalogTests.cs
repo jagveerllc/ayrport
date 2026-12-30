@@ -12,9 +12,9 @@ namespace Ayrport.Tests.Api;
 public sealed class WorkCatalogTests
 {
     [Fact]
-    public void Defaults_are_legacy_and_invalid_catalogs_fail_closed()
+    public void Defaults_are_multimedia_only_and_invalid_catalogs_fail_closed()
     {
-        Assert.Equal(["game", "story"], new CatalogOptions().EnabledKinds);
+        Assert.Equal(["game"], new CatalogOptions().EnabledKinds);
         Assert.False(new CatalogOptions().Discoverable("story", new StoryOptions()));
         Assert.Throws<InvalidOperationException>(() => new CatalogOptions([]));
         Assert.Throws<InvalidOperationException>(() => new CatalogOptions(["game", "game"]));
@@ -38,8 +38,9 @@ public sealed class WorkCatalogTests
         people.Accounts.Publish(workspace);
         var hidden = await PlayableGames.SeedAsync(db, workspace, GameAudience.Private, title: "Secret");
         var game = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "Waves");
-        var input = new EditionInput { Text = "The sea\n   turns.", Excerpt = "The sea" };
-        var id = await PlayableGames.PoemAsync(db, workspace, GameAudience.Public, "Tides", input, "form:free-verse", "theme:nature");
+        var id = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "Tides");
+        db.GameReleases.Local.Single(r => r.GameId == id).ArtifactJson =
+            new ArtifactProfile("read", ["poem"], [], [], []).ToJson();
         var tides = await db.Games.SingleAsync(g => g.Id == id);
         tides.Tags = ["shore"];
         tides.GoLive();
@@ -47,27 +48,15 @@ public sealed class WorkCatalogTests
         var cards = (await guest.GetFromJsonAsync<JsonElement>("/api/works")).GetProperty("items");
         Assert.Equal([id, game], cards.EnumerateArray().Select(c => c.GetProperty("id").GetGuid()).ToArray());
         Assert.DoesNotContain("turns", cards.GetRawText());
-        var poems = await guest.GetFromJsonAsync<JsonElement>("/api/works?q=shore&language=en");
+        var poems = await guest.GetFromJsonAsync<JsonElement>("/api/works?q=shore");
         Assert.Equal(1, poems.GetProperty("items").GetArrayLength());
-        foreach (var close in new[] { "tidse", "poetry" })
-            Assert.Equal(id, (await guest.GetFromJsonAsync<JsonElement>($"/api/works?q={close}")).GetProperty("items")
-                .EnumerateArray().Single().GetProperty("id").GetGuid());
-        Assert.Equal("""{"form":"free-verse","theme":"nature"}""", cards[0].GetProperty("labels").GetRawText());
-        foreach (var (labels, found) in new[]
-                 {
-                     ("label=form:free-verse&label=theme:nature", 1), ("label=form:sonnet&label=form:free-verse", 1),
-                     ("label=form:sonnet", 0), ("label=rhyme:false&q=nature", 1)
-                 })
-            Assert.Equal(found, (await guest.GetFromJsonAsync<JsonElement>("/api/works?kind=poem&" + labels))
-                .GetProperty("items").GetArrayLength());
-        // A label belongs to a kind, and only the kind's own are known.
-        foreach (var query in new[] { "label=form:sonnet", "kind=poem&label=genre:puzzle", "kind=poem&label=form:limerick" })
-            await TeamPeople.AssertProblemAsync(await guest.GetAsync("/api/works?" + query), HttpStatusCode.BadRequest, "invalid-request");
+        var category = await guest.GetFromJsonAsync<JsonElement>("/api/works?category=poem");
+        Assert.Equal(id, category.GetProperty("items").EnumerateArray().Single().GetProperty("id").GetGuid());
         Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync("/api/works?kind=image")).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await guest.GetAsync("/api/works?cursor=v1.games")).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await guest.GetAsync("/api/works?sort=other")).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await guest.GetAsync("/api/works?sort=popular&cursor=v2.1.0")).StatusCode);
-        var surprise = await guest.GetFromJsonAsync<JsonElement>("/api/works?sort=surprise&q=shore&language=en");
+        var surprise = await guest.GetFromJsonAsync<JsonElement>("/api/works?sort=surprise&q=shore");
         Assert.Equal(id, surprise.GetProperty("items").EnumerateArray().Single().GetProperty("id").GetGuid());
         Assert.Equal(JsonValueKind.Null, surprise.GetProperty("nextCursor").ValueKind);
         var collection = $"/api/collections/{Guid.NewGuid()}";
@@ -115,12 +104,12 @@ public sealed class WorkCatalogTests
         people.Accounts.Publish(team);
         people.Accounts.Publish(other);
         await using var db = people.Db();
-        var text = new EditionInput { Text = "The sea", Excerpt = "The sea" };
         var game = await PlayableGames.SeedAsync(db, team, GameAudience.Team, title: "Waves");
-        var story = await PlayableGames.SeedAsync(db, team, GameAudience.Team, title: "Winter",
-            story: new WorkMetadata { Author = "B", Language = "en", Minutes = 4 }, rating: new("mature", "Bereavement"));
-        var poem = await PlayableGames.PoemAsync(db, team, GameAudience.Team, "Tides", text);
-        var open = await PlayableGames.PoemAsync(db, team, GameAudience.Public, "Dawn", text);
+        var story = await PlayableGames.SeedAsync(db, team, GameAudience.Team, title: "Winter", rating: new("mature", "Bereavement"));
+        var poem = await PlayableGames.SeedAsync(db, team, GameAudience.Team, title: "Tides");
+        db.GameReleases.Local.Single(r => r.GameId == poem).ArtifactJson =
+            new ArtifactProfile("read", ["poem"], [], [], []).ToJson();
+        var open = await PlayableGames.SeedAsync(db, team, GameAudience.Public, title: "Dawn");
         await PlayableGames.SeedAsync(db, team, GameAudience.Private, title: "Draft");
         await PlayableGames.SeedAsync(db, team, GameAudience.Team, published: false, title: "Offline");
         await PlayableGames.SeedAsync(db, other, GameAudience.Team, title: "Of another Team");
@@ -135,12 +124,12 @@ public sealed class WorkCatalogTests
         var notice = all.Single(c => c.GetProperty("id").GetGuid() == story);
         Assert.Equal(("Winter", "", "Bereavement"), (notice.GetProperty("title").GetString(),
             notice.GetProperty("description").GetString(), notice.GetProperty("contentNotes").GetString()));
-        Assert.Equal([poem], await Ids("?kind=poem"));
+        Assert.Equal([poem], await Ids("?category=poem"));
         Assert.Equal([game], await Ids("?q=wav"));
         Assert.Empty(await Ids("?mobile=true"));
         await db.Games.Where(g => g.Id == game).ExecuteUpdateAsync(s => s.SetProperty(g => g.LiveMobileFriendly, true));
         Assert.Equal([game], await Ids("?mobile=true"));
-        (await viewer.GetAsync($"/api/works/{poem}")).EnsureSuccessStatusCode();
+        (await viewer.GetAsync($"/api/games/{poem}")).EnsureSuccessStatusCode();
         Assert.Equal(HttpStatusCode.NotFound, (await viewer.GetAsync(path + "?kind=image")).StatusCode);
 
         // No public list has them, and the Team's list is only for its members.

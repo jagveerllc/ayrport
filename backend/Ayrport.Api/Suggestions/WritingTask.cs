@@ -41,8 +41,7 @@ internal sealed record WritingTask(SuggestionRequest Input, AiRequest Question, 
     public static WritingTask? Prepare(SuggestionRequest request, JsonElement content)
     {
         var action = request.Action;
-        if (!Valid(request) || request.Kind == PublicationKinds.Game || request.LevelId != null ||
-            request.Settings != null) return null;
+        if (!Valid(request) || request.Kind == PublicationKinds.Game) return null;
         string selected = "", poem = "";
         string? excerpt = null;
         if (content.ValueKind == JsonValueKind.Object && content.TryGetProperty("edition", out var edition))

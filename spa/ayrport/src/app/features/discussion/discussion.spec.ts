@@ -104,14 +104,11 @@ describe('Shared discussion', () => {
     expect(scroll).toHaveBeenCalledOnce();
   });
 
-  it('names the related gamelets or excerpts without opening a different discussion', async () => {
+  it('names the related previews without opening a different discussion', async () => {
     const { http, componentRef, element, update } = setup();
     http.expectOne(url).flush(page);
     await update();
-    expect(element.textContent).toContain('Shared by Long Orbit and all its gamelets.');
-    componentRef.setInput('story', true);
-    await update();
-    expect(element.textContent).toContain('Shared by Long Orbit and all its excerpts.');
+    expect(element.textContent).toContain('Shared by Long Orbit and all its previews.');
     expect(element.textContent).toContain(root.text);
   });
 

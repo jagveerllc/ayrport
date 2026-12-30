@@ -27,7 +27,6 @@ export interface LaunchTarget {
   /** Who was signed in when the page asked for the launch. */
   owner: string | null;
   preview: boolean;
-  story?: boolean;
   /** Whether the page still shows this launch. */
   current: () => boolean;
   /** Whether leaving now must not save: the person's own bookmark stays as it is. */
@@ -40,7 +39,7 @@ const FLUSH = 350;
 const LAST_SAVE = 3500;
 
 /**
- * One play of a game or a story in its isolated frame, for the page that provides it: the checks before the frame
+ * One play of an artifact in its isolated frame, for the page that provides it: the checks before the frame
  * opens, the save store and bridge that belong to the launch's owner, the report for the studio, and leaving without
  * losing progress. Leaving takes no time: the page goes at once, and its frame stays in the document, out of sight,
  * until the last save is confirmed. The page keeps it there with `(animate.leave)` and `finished`.
@@ -148,8 +147,7 @@ export class LaunchSession implements OnDestroy {
         },
         failed: (error) => this.report?.failed(error),
       },
-      store,
-      target.story
+      store
     );
     // Replace the blank frame instead of adding a joint session-history entry. Otherwise browser Back can show an
     // empty player before returning to the previous app page. prepareEmbedUrl checked the isolated content origin.
@@ -177,8 +175,7 @@ export class LaunchSession implements OnDestroy {
     this.report?.close();
     this.report = undefined;
     if (this.host) putAway(this.host.nativeElement);
-    if (target.story) bridge.storyControl('pause');
-    else target.frame.blur();
+    target.frame.blur();
     this.finished = new Promise((finish) => {
       const deadline = Date.now() + LAST_SAVE;
       const check = () => {

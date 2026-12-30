@@ -9,7 +9,7 @@ import { provideTestWorkspaces, testWorkspace } from '@/core/workspaces/workspac
 import { TeamWorks } from './team-works';
 
 describe('What a Team shares with its members', () => {
-  const card = (id: string, kind = 'poem') => ({ id, kind, title: `Title ${id}`, description: '' });
+  const card = (id: string, kind = 'game') => ({ id, kind, title: `Title ${id}`, description: '' });
 
   function render(inputs: Record<string, unknown> = {}) {
     TestBed.configureTestingModule({
@@ -38,16 +38,23 @@ describe('What a Team shares with its members', () => {
 
   it('links to each title by its kind, and opens the rest of the list on request', async () => {
     const { element, settle, http } = render();
-    const kinds = ['game', 'story', 'poem', 'image', 'track', 'game', 'game'];
+    const kinds = ['game', 'game', 'game', 'game', 'game', 'game', 'game'];
     http
       .expectOne('/api/workspaces/ws-1/team-works')
       .flush({ items: kinds.map((kind, i) => card(String(i), kind)), nextCursor: 'p2' });
     await settle();
     const links = () => [...element.querySelectorAll('a')].map((a) => a.getAttribute('href'));
     expect(element.querySelector('h2')?.textContent).toContain('Shared with Arcade');
-    const first = ['/games/0', '/stories/1', '/poetry/2', '/graphics/3', '/music/4', '/games/5'];
+    const first = [
+      '/artifacts/0',
+      '/artifacts/1',
+      '/artifacts/2',
+      '/artifacts/3',
+      '/artifacts/4',
+      '/artifacts/5',
+    ];
     expect(links()).toEqual(first);
-    expect(element.textContent).toContain('Poem');
+    expect(element.textContent).toContain('Artifact');
     element.querySelector('button')!.click();
     await settle();
     expect(links()).toHaveLength(7);
@@ -61,9 +68,9 @@ describe('What a Team shares with its members', () => {
   });
 
   it('takes the page’s kind and search, and shows nothing without a match or a Team', async () => {
-    const { fixture, element, settle, http } = render({ kind: 'poem', query: { q: 'sea' } });
+    const { fixture, element, settle, http } = render({ kind: 'game', query: { q: 'sea' } });
     http
-      .expectOne('/api/workspaces/ws-1/team-works?q=sea&kind=poem')
+      .expectOne('/api/workspaces/ws-1/team-works?q=sea&kind=game')
       .flush({ items: [], nextCursor: null });
     await settle();
     expect(element.querySelector('section')).toBeNull();
@@ -74,7 +81,7 @@ describe('What a Team shares with its members', () => {
     fixture.componentRef.setInput('query', {});
     fixture.detectChanges();
     http
-      .expectOne('/api/workspaces/ws-1/team-works?kind=poem')
+      .expectOne('/api/workspaces/ws-1/team-works?kind=game')
       .flush({ items: [card('a')], nextCursor: null });
     await settle();
     expect(element.querySelectorAll('a')).toHaveLength(1);

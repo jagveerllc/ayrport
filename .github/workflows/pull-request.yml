@@ -71,13 +71,13 @@ jobs:
             [ ! -d "$package" ] || (cd "$package" && npm ci --no-audit --no-fund && npm test && npm run build)
           done
       - run: npm ci --no-audit --no-fund
-      - name: Studio starters, game replays, ZIPs and schemas
+      - name: Multimedia starters, ZIPs and schemas
         working-directory: .
         run: |
           test/creation/check.sh
           python3 -m venv "$RUNNER_TEMP/schemas"
-          "$RUNNER_TEMP/schemas/bin/python" -m pip install --no-cache-dir --no-deps --only-binary=:all: --require-hashes -r cloudbuild/stories-requirements.txt
-          "$RUNNER_TEMP/schemas/bin/python" -B test/creation/kits/schema.py
+          "$RUNNER_TEMP/schemas/bin/python" -m pip install --no-cache-dir --no-deps --only-binary=:all: --require-hashes -r spec/artifacts/requirements.txt
+          "$RUNNER_TEMP/schemas/bin/python" -B spec/artifacts/test_contract.py
       - run: npm run lint
       - run: npm run format:check
       - run: npm run typecheck

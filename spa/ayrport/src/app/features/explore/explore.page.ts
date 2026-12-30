@@ -24,23 +24,19 @@ import { ReportButton, ReportDialogComponent } from '@jagveerllc/platform/accoun
 import { DiscussionComponent } from '../discussion/discussion';
 import { ContentNoticeComponent } from '../games/content-notice';
 import { MediaSrcDirective, type MediaImage, thumbnail } from '../games/game-media';
-import { Player } from '../works/player';
 import { cardId, cardsUrl, type ExploreCard, type ExplorePageResult, isGame } from './explore-card';
 import type { GameletState } from './card-frame';
 import { beatOf, cardLink, cardParams, challenge } from './challenge';
 import { DailyStreak, type DailyChallenge } from './daily-streak';
 import { ExploreWarmup, feedWarmCount, FIRST_PAGE } from './explore-warmup';
-import { ExcerptFrame } from './excerpt-frame';
 import { FeedCaption } from './feed-caption';
 import { FeedChoice } from './feed-choice';
-import { FeedWorks } from './feed-works';
 import { formatCount } from '../games/game-card';
 import { GameletFrameComponent, GameletWin, GameletRound, GameletSound } from './gamelet-frame';
 import { canStartAhead, type Device, GameletLaunchService } from './gamelet-launch';
 import { FeedSlide } from './feed-slide';
 import { RoundResult } from './round-result';
 import { SwipeDirective } from './swipe.directive';
-import { WorkFrame } from './work-frame';
 import { formatNumber } from '@jagveerllc/platform/i18n';
 import { SingleKeys } from '@jagveerllc/platform/palette';
 import { Preferences } from '@jagveerllc/platform/preferences';
@@ -60,8 +56,6 @@ const SEEN_AFTER = 1000;
     FeedCaption,
     GameletFrameComponent,
     Icon,
-    ExcerptFrame,
-    WorkFrame,
     RoundResult,
     ReportButton,
     ReportDialogComponent,
@@ -70,7 +64,6 @@ const SEEN_AFTER = 1000;
     MediaSrcDirective,
     SwipeDirective,
   ],
-  providers: [FeedWorks],
   host: {
     class: 'relative block overflow-clip',
     '(document:keydown)': 'key($event)',
@@ -87,32 +80,14 @@ export class ExplorePage implements OnDestroy {
   private readonly instance = inject(Instance);
   protected readonly starters = this.instance.showsStarters;
   protected readonly choice = inject(FeedChoice);
-  protected readonly works = inject(FeedWorks);
-  private readonly player = inject(Player);
   /** The card's title has mature themes, and it waits for the person to say that they want to see it. */
   protected readonly asks = computed(() => this.current()?.requiresAcknowledgement === true);
-  protected readonly isStory = computed(() => this.current()?.kind === 'story');
-  /** What is over when it ends, and then waits for the person. After a game the feed goes on by itself. */
-  protected readonly stays = computed(() => this.isStory() || this.current()?.kind === 'track');
-  /** There is something to pause: a poem and a still picture have nothing. */
-  protected readonly plays = computed(() => {
-    const card = this.current();
-    if (this.asks()) return false;
-    if (card?.kind === 'image')
-      return (
-        this.works.of(card)?.images.some((image) => image.animated) ??
-        !!card.cover?.renditions.full.animated
-      );
-    return !!card && card.kind !== 'poem';
+  protected readonly stays = computed(() => {
+    const mode = this.current()?.mode;
+    return !!mode && mode !== 'challenge';
   });
-  protected readonly reportLabel = computed(() => {
-    const kind = this.current()?.kind;
-    return kind === 'story'
-      ? $localize`Report this story`
-      : kind === 'game'
-        ? $localize`Report this game`
-        : $localize`Report this work`;
-  });
+  protected readonly plays = computed(() => !!this.current() && !this.asks());
+  protected readonly reportLabel = $localize`Report this artifact`;
   protected readonly like = $localize`Like`;
   protected readonly unlike = $localize`Unlike`;
   private readonly document = inject(DOCUMENT);
@@ -139,9 +114,6 @@ export class ExplorePage implements OnDestroy {
   protected readonly swiped = signal(false);
   private hintTimer?: ReturnType<typeof setTimeout>;
   private readonly frame = viewChild(GameletFrameComponent);
-  private readonly excerpt = viewChild(ExcerptFrame);
-  private readonly work = viewChild(WorkFrame);
-  private readonly stage = computed(() => this.frame() ?? this.excerpt() ?? this.work());
   protected readonly status = signal<GameletState>('loading');
   protected readonly paused = signal(false);
   private readonly soundOn = this.preferences.value(EXPLORE_SOUND);
@@ -152,9 +124,7 @@ export class ExplorePage implements OnDestroy {
     this.muted()
       ? $localize`Turn sound on`
       : this.blocked()
-        ? this.current()?.kind === 'track'
-          ? $localize`Mute. Tap Play to allow sound.`
-          : $localize`Mute. Tap the game to allow sound.`
+        ? $localize`Mute. Tap the preview to allow sound.`
         : $localize`Mute`
   );
   protected readonly audio = signal(false);
@@ -186,9 +156,8 @@ export class ExplorePage implements OnDestroy {
     if (card?.beat) return $localize`Beat ${formatDuration(card.beat, 'second')}:time:`;
     if (card?.daily) return $localize`Today’s challenge`;
     if (this.blocked() && card?.kind === 'game') return $localize`Tap game for sound`;
-    if (this.isStory() && this.status() === 'completed') return $localize`End of excerpt`;
     if (!this.swiped() && this.canAdvance()) return $localize`Swipe ↑ for next`;
-    return this.isStory() ? $localize`Excerpt` : '';
+    return '';
   });
   protected readonly index = signal(0);
   protected readonly cards = signal<ExploreCard[]>([]);
@@ -221,11 +190,10 @@ export class ExplorePage implements OnDestroy {
   protected readonly nextImage = computed(() => {
     const next = this.next();
     // A work's images are metered and served with no-store. A preload would count twice.
-    if (next?.kind !== 'game' && next?.kind !== 'story') return null;
+    if (next?.kind !== 'game') return null;
     const cover = next.cover;
     return this.instance.publicAccess && cover?.public ? this.artwork(cover).url : null;
   });
-  protected readonly sharp = computed(() => this.warmLimit() > 0);
   protected artwork(image: MediaImage) {
     return this.warmLimit() && image.renditions.preview
       ? image.renditions.preview
@@ -246,12 +214,6 @@ export class ExplorePage implements OnDestroy {
       this.auth.userId();
       this.choice.query();
       untracked(() => this.open());
-    });
-    effect(() => {
-      const next = this.next();
-      // The one before too, for the way back.
-      const near = this.cards().slice(Math.max(0, this.index() - 1), this.index() + 1);
-      untracked(() => this.works.keep(next ? [...near, next] : near));
     });
     effect((cleanup) => {
       const card = this.current();
@@ -395,7 +357,7 @@ export class ExplorePage implements OnDestroy {
 
   /** Someone who asked for less motion starts an animation themselves. */
   private still(card: ExploreCard): boolean {
-    return card.kind === 'image' && this.reducedMotion();
+    return card.mode === 'view' && this.reducedMotion();
   }
 
   /** The card that the page's address asks for, and what to say when it isn't there. */
@@ -412,10 +374,7 @@ export class ExplorePage implements OnDestroy {
     // Where the cards of the title are, and which of them it is.
     const find = (kind: ExploreCard['kind'], gameId: string | null, id: string | null) =>
       gameId && id ? { url: cardsUrl({ kind, gameId }), id } : null;
-    const link =
-      find('poem', query.get('work'), query.get('work')) ??
-      find('story', query.get('story'), query.get('excerpt')) ??
-      find('game', query.get('game'), query.get('gamelet'));
+    const link = find('game', query.get('game'), query.get('gamelet'));
     if (!link) return null;
     const beat = beatOf(query.get('beat'));
     return {
@@ -626,7 +585,7 @@ export class ExplorePage implements OnDestroy {
     if (this.status() === 'completed') this.replay();
     else {
       this.paused.update((value) => !value);
-      if (!this.paused()) this.stage()?.focus();
+      if (!this.paused()) this.frame()?.focus();
     }
   }
 
@@ -635,7 +594,7 @@ export class ExplorePage implements OnDestroy {
     this.pendingEnd.set(null);
     this.result.set(null);
     this.paused.set(false);
-    this.stage()?.restart();
+    this.frame()?.restart();
   }
 
   protected key(event: KeyboardEvent): void {
@@ -731,11 +690,5 @@ export class ExplorePage implements OnDestroy {
 
   protected won(win: GameletWin): void {
     this.updateCard(win.gameletId, { completed: true });
-  }
-
-  /** All of the track goes on playing while its page opens. */
-  protected leave(card: ExploreCard): void {
-    const work = card.kind === 'track' && this.works.of(card);
-    if (work && !work.purchase && !card.purchase) this.player.start(work);
   }
 }

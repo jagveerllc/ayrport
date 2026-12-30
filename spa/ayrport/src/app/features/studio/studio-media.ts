@@ -71,11 +71,6 @@ export function processingErrorMessage(
         `${limits.minLogoSide} pixels, gallery images at least ${limits.minGalleryLongSide} × ` +
         `${limits.minGalleryShortSide}, and no image may be over ${limits.maxSide} pixels on a side.`
       );
-    case 'invalid-audio':
-      return (
-        'This file can’t be read as one MP3 or PCM WAV recording of up to 15 minutes, or the ' +
-        'excerpt ends after it. Export it again, or choose another excerpt.'
-      );
     case 'retained-quota-exceeded':
       return (
         'This workspace’s storage allowance is used up. Delete an old version or picture, ' +

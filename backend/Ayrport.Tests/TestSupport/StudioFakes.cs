@@ -84,6 +84,7 @@ public sealed class FakeWorkspaceDirectory : IWorkspaceDirectory
 
 public sealed class EditableRelease(Guid gameId, bool validated = true) : IEditableRelease
 {
+    public string? ArtifactJson { get; init; } = Ayrport.Application.Works.ArtifactOutput.DefaultManifest;
     public Guid Id { get; init; } = Guid.NewGuid();
     public Guid GameId { get; } = gameId;
     public string Sha256 { get; init; } = new('a', 64);

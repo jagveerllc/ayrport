@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Ayrport.Infrastructure.Database;
 
-public sealed class TitleBindings(AyrportDbContext db, StoryOptions stories, IGameDeliveryConfig delivery) : ITitleBindings
+public sealed class TitleBindings(AyrportDbContext db, IGameDeliveryConfig delivery) : ITitleBindings
 {
     public async Task<IReadOnlyList<ListingWithdrawal>> ClaimAsync(string product, Guid? id, CancellationToken ct) =>
         await db.Database.SqlQuery<ListingWithdrawal>($"""
@@ -20,17 +20,14 @@ public sealed class TitleBindings(AyrportDbContext db, StoryOptions stories, IGa
             RETURNING "Id", "Title", "Release"
             """).ToListAsync(ct);
 
-    private bool OffersExcerpts => stories.Reading && stories.Discovery && stories.Excerpts;
-
     public Task WithdrawDisabledAsync(string product, bool unavailable, CancellationToken ct)
     {
-        if (!unavailable && OffersExcerpts) return Task.CompletedTask;
+        if (!unavailable) return Task.CompletedTask;
         // Enqueue once at startup. Existing outbox receipts survive a restart or a failed Accounts call.
         return db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO "CreatorWithdrawals" ("Product", "Title", "Release")
             SELECT g."CreatorProduct",g."Id",g."ActiveReleaseId"
             FROM "Games" g WHERE g."CreatorProduct"={product} AND g."ActiveReleaseId" IS NOT NULL
-              AND ({unavailable} OR (g."Kind"='story' AND g."CreatorSale"))
               AND g."IsPublished" AND g."RetiredAt" IS NULL AND g."HiddenAt" IS NULL
               AND NOT EXISTS (SELECT FROM "CreatorWithdrawals" w WHERE w."Title"=g."Id"
                 AND w."Product"=g."CreatorProduct" AND w."Release"=g."ActiveReleaseId")
@@ -54,56 +51,55 @@ public sealed class TitleBindings(AyrportDbContext db, StoryOptions stories, IGa
             FROM "Games" g WHERE g."Id"=ANY({ids}) AND (g."CreatorSale" OR g."CreatorTips")
             """).ToDictionaryAsync(g => g.Id, ct);
 
-    private async Task<string?> ArtifactIssueAsync(Guid id, Guid release, string json, bool live, CancellationToken ct)
+    private async Task<ArtifactProfile?> ProfileAsync(Guid id, Guid release, CancellationToken ct)
     {
-        ArtifactProfile? profile;
-        try { profile = ArtifactProfile.Read(json); }
-        catch (PackageRejectedException) { return "This release has an invalid artifact declaration."; }
-        return profile is null ? "This release has no artifact declaration." :
-            await ArtifactSalePolicy.IssueAsync(db, delivery, id, release, profile, live, ct);
+        var json = await db.GameReleases.AsNoTracking()
+            .Where(r => r.Id == release && r.GameId == id && r.IsValidated)
+            .Select(r => r.ArtifactJson).SingleOrDefaultAsync(ct);
+        try { return ArtifactProfile.Read(json); }
+        catch (PackageRejectedException) { return null; }
     }
+
+    // Only a proposal for review in Accounts. The storage kind and presentation action alone
+    // cannot identify the product. An operator must approve this exact immutable version.
+    public static string? ProposedType(ArtifactProfile profile)
+    {
+        string? selected = null;
+        foreach (var category in profile.Categories)
+        {
+            var candidate = category switch
+            {
+                "game" or "games" => PublicationKinds.Game,
+                "story" or "stories" or "book" or "fiction" => PublicationKinds.Story,
+                "poem" or "poetry" => PublicationKinds.Poem,
+                "music" or "track" or "audio" or "song" => PublicationKinds.Track,
+                "graphic" or "graphics" or "gallery" or "image" or "illustration" => PublicationKinds.Image,
+                "video" or "film" or "movie" or "animation" => "unsupported",
+                _ => null
+            };
+            if (candidate is null) continue;
+            if (candidate == "unsupported" || selected != null && selected != candidate) return null;
+            selected = candidate;
+        }
+        return profile.Action switch
+        {
+            "explore" => selected,
+            "play" when selected == PublicationKinds.Game => selected,
+            "read" when selected is PublicationKinds.Poem or PublicationKinds.Story => selected,
+            "listen" when selected == PublicationKinds.Track => selected,
+            "view" when selected == PublicationKinds.Image => selected,
+            _ => null
+        };
+    }
+
+    public async Task<string?> CommercialTypeAsync(Guid id, Guid release, CancellationToken ct) =>
+        await ProfileAsync(id, release, ct) is { } profile ? ProposedType(profile) : null;
 
     public async Task<string?> SampleIssueAsync(Guid id, Guid release, string kind, bool live, CancellationToken ct)
     {
-        if (PublicationKinds.IsNative(kind))
-        {
-            var json = await db.GameReleases.AsNoTracking().Where(r => r.Id == release && r.GameId == id && r.IsValidated)
-                .Select(r => r.NativeJson).SingleOrDefaultAsync(ct);
-            return NativeEdition.Read(json) is { } edition ? edition.SaleIssue(kind) : "Save a version first.";
-        }
-        if (kind == PublicationKinds.Game)
-        {
-            var candidate = await db.GameReleases.AsNoTracking()
-                .Where(r => r.Id == release && r.GameId == id && r.IsValidated)
-                .Select(r => new { r.ArtifactJson }).SingleOrDefaultAsync(ct);
-            if (candidate is null) return "Choose a validated release of this title.";
-            if (candidate.ArtifactJson is { } json)
-                return await ArtifactIssueAsync(id, release, json, live, ct);
-        }
-        var story = kind == PublicationKinds.Story;
-        var slugs = await db.Set<ReleaseGameletRecord>().AsNoTracking().Where(r => r.ReleaseId == release)
-            .Select(r => r.Slug).ToListAsync(ct);
-        if (story && (!OffersExcerpts || slugs.Count == 0))
-            return "Declare a story excerpt and enable excerpts on this instance.";
-        if (slugs.Count > 0)
-        {
-            var indexes = slugs.Select(slug => PaidTitles.SampleRoot(story, slug) + "index.html").ToArray();
-            var found = await db.ReleaseFiles.Where(f => f.ReleaseId == release && indexes.Contains(f.Path) && f.Bytes > 0)
-                .Select(f => f.Path).ToListAsync(ct);
-            if (indexes.FirstOrDefault(i => !found.Contains(i) || !delivery.HasFile(release, i)) is { } index)
-                return $"Include {index} and all the files for this free sample in its own folder.";
-        }
-        if (story && live && !await HasExcerptAsync(db, id, release, ct))
-            return "Publish a free excerpt of this version first.";
-        return null;
+        if (kind != PublicationKinds.Game || await ProfileAsync(id, release, ct) is not { } profile)
+            return "Choose a validated multimedia release of this title.";
+        if (ProposedType(profile) is null) return ITitleBindings.ClassificationIssue;
+        return await ArtifactSalePolicy.IssueAsync(db, delivery, id, release, profile, live, ct);
     }
-
-    internal static Task<bool> HasExcerptAsync(AyrportDbContext db, Guid id, Guid release, CancellationToken ct) =>
-        (from t in db.Gamelets
-            join r in db.GameletRevisions on t.ActiveRevisionId equals r.Id
-            join g in db.Games on t.GameId equals g.Id
-            where t.GameId == id && g.ActiveReleaseId == release && t.RetiredAt == null && r.GameletId == t.Id && r.ReleaseId == release &&
-                db.Set<ReleaseGameletRecord>().Any(d => d.ReleaseId == release && d.Slug == t.Slug && d.Sha256 == r.Sha256 &&
-                    d.RouteId != null && (d.Suitability == ContentRating.General || g.LiveSuitability != ContentRating.General))
-            select t.Id).AnyAsync(ct);
 }

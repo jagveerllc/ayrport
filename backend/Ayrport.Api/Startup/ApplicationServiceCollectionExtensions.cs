@@ -124,8 +124,7 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped<ICollectionCoverStore, CollectionCoverStore>();
         services.AddScoped<CollectionCards>();
         services.AddScoped<IBookmarkStore, BookmarkStore>();
-        services.AddScoped<IEditionStore, EditionStore>();
-        services.AddScoped<ITrackStore, TrackStore>();
+        services.AddScoped<IProjectQuota, ProjectQuota>();
         services.AddScoped<IPendingWorkStore, PendingWorkStore>();
         services.AddScoped<IDraftStore, DraftStore>();
         services.AddScoped<IWorkspaceAssetStore, WorkspaceAssetStore>();
@@ -135,7 +134,6 @@ public static class ApplicationServiceCollectionExtensions
         services.AddSingleton(new StudioMediaOptions(configuration.GetValue<bool>("StudioMedia:Enabled")));
         services.AddScoped<IProjectSources, ProjectSources>();
         services.AddScoped<WorkFiles>();
-        services.AddScoped<WorkReader>();
         return services;
     }
 }

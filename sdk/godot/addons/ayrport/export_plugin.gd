@@ -53,14 +53,13 @@ func _export_end() -> void:
 		file.store_string(page.replace("</head>", tags + "\n</head>"))
 		file.close()
 	var data := {
-		"schemaVersion": 2,
+		"schemaVersion": 3,
 		"runtime": "web",
 		"entrypoint": "index.html",
-		"engine": "godot",
+		"action": "play",
+		"categories": ["game"],
+		"capabilities": ProjectSettings.get_setting("ayrport/capabilities", []),
 	}
-	# Keep declarations explicit. Never discover or execute level scripts during export.
-	if ProjectSettings.has_setting("ayrport/gamelets"):
-		data["gamelets"] = ProjectSettings.get_setting("ayrport/gamelets")
 	var manifest := FileAccess.open(directory.path_join("ayrport-game.json"), FileAccess.WRITE)
 	if not manifest:
 		push_error("Ayrport: could not write ayrport-game.json.")

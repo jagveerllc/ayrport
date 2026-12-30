@@ -31,23 +31,13 @@ godot --headless --path my-game --export-release Web ../build/index.html
 Godot's own files stay as Godot wrote them: don't compress them yourself (Ayrport serves Brotli copies of large
 files by itself).
 
-## Declare optional gamelets
+## Export for Ayrport
 
-In `project.godot`, put an array of challenge declarations under the `[ayrport]`
-section. The export plugin copies this setting into the web manifest. Leaving the
-setting out preserves the existing export.
-
-```ini
-[ayrport]
-
-gamelets=[{"slug": "short-hop", "title": "Short hop", "objective": "Clear the first room.", "durationSeconds": 25}]
-```
-
-Read `Ayrport.gamelet_slug` when your scene starts. An empty string means ordinary
-play. For a challenge, select the corresponding level in this project, keep progress
-separate and implement the [gamelet lifecycle](../../docs/gamelets.md) in your web shell.
-The export plugin declares the levels. Your game owns the rules and completion signal.
-The add-on keeps full-game services disabled during Explore play.
+The add-on writes a schema 3 declaration. Set the project setting
+`ayrport/capabilities` to an array of requested services such as
+`["progress", "scores"]`. The default is empty. Package each optional
+challenge as an [independent preview](../README.md#include-gamelets-in-a-release)
+after export. A project setting cannot expose the full game as a preview.
 
 ## Updating the add-on
 

@@ -45,6 +45,7 @@ describe('StudioKeysPage', () => {
     const name = find<HTMLInputElement>('api-key-name');
     name.value = 'Build pipeline';
     name.dispatchEvent(new Event('input'));
+    expect(find<HTMLInputElement>('api-key-permission-ayrport.project').checked).toBe(false);
     find('api-key-permission-ayrport.write').click();
     find('create-api-key').click();
     const create = http.expectOne({ method: 'POST', url: '/api/workspaces/arcade/api-keys' });
@@ -67,6 +68,7 @@ describe('StudioKeysPage', () => {
     const { page, find } = await render(workspace);
     expect(page.textContent).toContain('require editor access and a workspace that can publish');
     expect(find<HTMLInputElement>('api-key-permission-ayrport.write').disabled).toBe(true);
+    expect(find<HTMLInputElement>('api-key-permission-ayrport.project').disabled).toBe(true);
     expect(find<HTMLInputElement>('api-key-permission-ayrport.publish').disabled).toBe(true);
   });
 });

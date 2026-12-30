@@ -6,7 +6,7 @@ export interface Offer {
   grantId: string | null;
   sourceGameId: string;
   releaseId: string;
-  kind: 'poem' | 'game';
+  kind: 'game';
   title: string;
   slug: string;
   credit: string;
@@ -26,7 +26,7 @@ export interface Offer {
     <div>
       <a
         class="link inline-flex min-h-11 items-center"
-        [routerLink]="[item.kind === 'poem' ? '/poetry' : '/games', item.sourceGameId]"
+        [routerLink]="['/artifacts', item.sourceGameId]"
         target="_blank"
         rel="noopener"
         i18n

@@ -11,11 +11,7 @@
           }
         </h2>
         <p class="mt-1 text-sm text-fg-2">
-          @if (story()) {
-            <ng-container i18n>Shared by {{ gameTitle() }} and all its excerpts.</ng-container>
-          } @else {
-            <ng-container i18n>Shared by {{ gameTitle() }} and all its gamelets.</ng-container>
-          }
+          <ng-container i18n>Shared by {{ gameTitle() }} and all its previews.</ng-container>
         </p>
       </div>
       <button

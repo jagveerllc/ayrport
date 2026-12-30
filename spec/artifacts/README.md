@@ -20,4 +20,4 @@ The maximum manifest size is 32 KiB and eight levels of JSON nesting. Reject dup
 
 ## Verification
 
-Run `python3 spec/artifacts/test_contract.py` with the repository's pinned JSON Schema dependencies from sdk/stories/requirements.txt. The schemas describe JSON structure. Additional tests cover unique preview names and known routes. The package processor and verifier must additionally verify paths, sizes, inventory and media access. Keep the test vectors shared between implementations.
+Run `python3 spec/artifacts/test_contract.py` with the repository's pinned JSON Schema dependencies from spec/artifacts/requirements.txt. The schemas describe JSON structure. Additional tests cover unique preview names and known routes. The package processor and verifier must additionally verify paths, sizes, inventory and media access. Keep the test vectors shared between implementations.

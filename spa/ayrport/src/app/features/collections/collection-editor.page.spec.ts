@@ -33,7 +33,7 @@ describe('CollectionEditorPage', () => {
           { path: 'collections/:id/edit', component: CollectionEditorPage },
           { path: '**', children: [] },
         ]),
-        provideTestInstance({ kinds: ['poem'] }),
+        provideTestInstance({ kinds: ['game'] }),
       ],
     });
     const harness = await RouterTestingHarness.create();
@@ -71,8 +71,8 @@ describe('CollectionEditorPage', () => {
   const names = (element: HTMLElement) =>
     [...element.querySelectorAll('.rows h3')].map((h) => h.textContent.trim());
 
-  it('credits the original creator beside the excerpt of a newly added poem', async () => {
-    const work = testWork('p', { excerpt: 'A quiet sea', remixCredit: 'Harbor Press' });
+  it('credits the original creator beside the title of a newly added artifact', async () => {
+    const work = testWork('p', { title: 'A quiet sea', remixCredit: 'Harbor Press' });
     const { element, settle, press } = await open('/collections/new', [work]);
     await settle();
     await press(work.title);

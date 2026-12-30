@@ -10,11 +10,7 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16" PrivateAssets="all" />
     <EmbeddedResource Include="Mcp/Games.html" />
     <EmbeddedResource Include="Mcp/mcp-icon.jpg" LogicalName="mcp-icon.jpg" />
-    <!-- The story reader, for the stories that an assistant writes. `sdk/downloads.py` makes this file. -->
-    <EmbeddedResource Include="../../spa/ayrport/public/sdk/ayrport-stories.zip" LogicalName="ayrport-stories.zip" />
     <EmbeddedResource Include="Delivery/Pages/*.html" />
-    <EmbeddedResource Include="../../spa/ayrport/public/studio-kit/v1/*.js" LogicalName="studio-kit.%(Filename).js" />
-    <EmbeddedResource Include="Delivery/Practice.js" LogicalName="studio-practice.js" />
     <PackageReference Include="Google.Cloud.Storage.V1" Version="4.16.0" />
   </ItemGroup>
 

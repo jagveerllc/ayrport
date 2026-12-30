@@ -13,8 +13,6 @@ export interface PlayWords {
   rule: string;
 }
 
-const READ = { title: 'Reads', one: 'read', many: 'reads', people: 'readers' };
-
 export const PLAY_WORDS: Record<PublicationKind, PlayWords> = {
   game: {
     title: 'Plays',
@@ -22,27 +20,7 @@ export const PLAY_WORDS: Record<PublicationKind, PlayWords> = {
     many: 'plays',
     people: 'players',
     time: 'Time played',
-    rule: 'A play counts when someone starts the published game.',
-  },
-  story: {
-    ...READ,
-    time: 'Time read',
-    rule: 'A read counts when someone opens the published story.',
-  },
-  poem: { ...READ, rule: 'A read counts when the published poem was open for three seconds.' },
-  image: {
-    title: 'Views',
-    one: 'view',
-    many: 'views',
-    people: 'visitors',
-    rule: 'A view counts when the published graphic was open for three seconds.',
-  },
-  track: {
-    title: 'Listens',
-    one: 'listen',
-    many: 'listens',
-    people: 'listeners',
-    rule: 'A listen counts when someone plays the published track. Its sample doesn’t count.',
+    rule: 'A play counts when someone opens the published artifact.',
   },
 };
 

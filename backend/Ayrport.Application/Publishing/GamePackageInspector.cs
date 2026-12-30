@@ -13,7 +13,7 @@ public sealed record PackageFile(string Path, long Bytes);
 public sealed record PackageInspection(string EntryPoint, IReadOnlyList<PackageFile> Files, long TotalBytes,
     string Root = "")
 {
-    public PackageDeclarations Declarations { get; init; } = PackageDeclarations.Web;
+    public PackageDeclarations Declarations { get; init; } = PackageDeclarations.Unverified;
 }
 
 /// <summary>

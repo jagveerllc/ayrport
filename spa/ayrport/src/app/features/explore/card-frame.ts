@@ -24,7 +24,7 @@ export interface FrameSession {
 }
 
 /**
- * One gamelet or story sample in an isolated frame of its own. The page and the frame only exchange lifecycle
+ * One artifact preview in an isolated frame of its own. The page and the frame only exchange lifecycle
  * messages: none of the full player's saves, scores, social features or navigation reach this content.
  */
 @Directive({

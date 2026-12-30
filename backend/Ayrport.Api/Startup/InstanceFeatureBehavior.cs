@@ -32,8 +32,7 @@ internal sealed class InstanceFeatureBehavior<TRequest, TResponse>(InstanceConfi
         {
             // Switching off new media work preserves export and removal of existing private sources.
             ReserveWorkspaceAsset or StoreWorkspaceAsset => studioMedia.Enabled,
-            UploadGameMediaCommand { AssetVersionIds.Length: > 0 } or
-                UploadTrackCommand { AssetVersionIds.Length: > 0 } when !studioMedia.Enabled => false,
+            UploadGameMediaCommand { AssetVersionIds.Length: > 0 } when !studioMedia.Enabled => false,
             ListWorkspaceAssets or ReadWorkspaceAsset or DeleteWorkspaceAsset => true,
             // Closing a sale and checking status must remain possible when publishing is suspended.
             GetListing or GetTitleSales or ChangeListing { Offer: false } => true,
@@ -51,10 +50,10 @@ internal sealed class InstanceFeatureBehavior<TRequest, TResponse>(InstanceConfi
                 or ContinueReadingQuery or ListRecentGamesQuery or CallGameServiceCommand
                 or FindLaunchTicketQuery or RedeemLaunchCommand or FindGameFileSessionQuery or GetGameFileQuery
                 or RenewGameSessionCommand or ReserveDeliveryCommand or LaunchGamelet or FindGameletTicket or RedeemGamelet
-                or FindProjectFileSession or GetWorkQuery or ReadWorkImageQuery or OpenTrackQuery => configuration.Enabled("delivery"),
-            UploadPackageCommand or StoreUploadPartCommand or UploadGameMediaCommand or UploadCollectionCoverCommand or UploadTrackCommand or StartWorkCommand =>
+                or FindProjectFileSession => configuration.Enabled("delivery"),
+            UploadPackageCommand or StoreUploadPartCommand or UploadGameMediaCommand or UploadCollectionCoverCommand or StartWorkCommand =>
                 configuration.Enabled("publishing") && configuration.Enabled("processing"),
-            CreateGameCommand or CreateEditionCommand or GetTrackStatusQuery or UpdateGameCommand or ActivateReleaseCommand or UpdateReleaseDetailsCommand
+            CreateGameCommand or UpdateGameCommand or ActivateReleaseCommand or UpdateReleaseDetailsCommand
                 or UpdateGameMediaCommand or ReorderGameMediaCommand or SaveBoardCommand or SaveAchievementsCommand
                 or CreateShareInvitationCommand or RenewShareInvitationCommand or AcceptShareInvitationCommand
                 or SetPublicationCommand { Published: true } or ChangeGamelet { Action: GameletChange.Create or GameletChange.Revise }
@@ -63,7 +62,7 @@ internal sealed class InstanceFeatureBehavior<TRequest, TResponse>(InstanceConfi
         };
         if (!allowed || request is CreateGameCommand { InitialDraft: not null } && !configuration.Enabled("authoring")) throw Unavailable();
         if (request is CreateGameCommand create && CatalogOptions.Known(create.Kind) &&
-            (!catalog.Enabled(create.Kind) || create.Kind != "poem" && !configuration.Enabled("processing")))
+            (!catalog.Enabled(create.Kind) || !configuration.Enabled("processing")))
             throw Unavailable();
 
         // Resolve persisted kinds here, including for assistants and API keys. A request

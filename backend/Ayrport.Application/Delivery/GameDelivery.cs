@@ -166,14 +166,13 @@ public sealed class LaunchGameCommandHandler(
     {
         if (!delivery.Enabled)
             return DeliveryOutcome.Unavailable;
-        if (request.ReleaseId is not null && !request.Preview ||
+        if (request.Story || request.KeyWorkspace != null || request.ReleaseId is not null && !request.Preview ||
             request.ExcerptId.HasValue != request.RevisionId.HasValue ||
-            request.ExcerptId != null && !request.Story && request.Preview ||
-            request.KeyWorkspace != null && (!request.Story || !request.Preview))
+            request.ExcerptId != null && request.Preview)
             return DeliveryOutcome.NotFound;
         var read = await access.ReadToPlayAsync(request.GameId, request.Subject, request.Preview, cancellationToken,
             offer: OfferWanted.Sale);
-        if (read.Unbought?.Kind == (request.Story ? "story" : "game"))
+        if (read.Unbought?.Kind == PublicationKinds.Game)
         {
             if (read.Unbought.Binding?.Sale == true &&
                 !await meter.MayStartAsync(read.Unbought.Access.WorkspaceId, read.Entitlement?.DeliveryLimitMb,
@@ -186,27 +185,17 @@ public sealed class LaunchGameCommandHandler(
             return read.Decision == AccessDecision.DownloadLimit
                 ? DeliveryOutcome.DownloadLimit
                 : DeliveryOutcome.NotFound;
-        if (read.Game.Kind != (request.Story ? "story" : "game") ||
-            request.KeyWorkspace != null && request.KeyWorkspace != read.Game.Access.WorkspaceId)
+        if (read.Game.Kind != PublicationKinds.Game)
             return DeliveryOutcome.NotFound;
         if (!await meter.MayStartAsync(read.Game.Access.WorkspaceId, read.Entitlement?.DeliveryLimitMb, request.Subject, cancellationToken))
             return DeliveryOutcome.VisitorDownloadLimit;
-        Guid releaseId;
-        if (request.ReleaseId is { } chosen)
-        {
-            // The editors' preview of another release: any validated one of this game, active or not.
-            if (await releases.FindReleaseAsync(request.GameId, chosen, validatedOnly: true, edit: false,
-                    cancellationToken) is null)
-                return DeliveryOutcome.NotFound;
-            releaseId = chosen;
-        }
-        else
-        {
-            var game = await games.FindAsync(request.GameId, edit: false, cancellationToken);
-            if (game?.ActiveReleaseId is not { } active)
-                return DeliveryOutcome.NotFound;
-            releaseId = active;
-        }
+        var selected = request.ReleaseId ??
+            (await games.FindAsync(request.GameId, edit: false, cancellationToken))?.ActiveReleaseId;
+        // Resolve the exact selected release, including inactive editor previews, before issuing a ticket.
+        if (selected is not { } releaseId ||
+            await releases.FindReleaseAsync(request.GameId, releaseId, validatedOnly: true, edit: false,
+                cancellationToken) is not { ArtifactJson: not null })
+            return DeliveryOutcome.NotFound;
         if (request.RevisionId is { } revision && (samples == null ||
             await samples.ContinuationAsync(request.GameId, releaseId, request.ExcerptId, revision,
                 request.Preview, cancellationToken) == null))
@@ -282,22 +271,16 @@ public sealed class RedeemLaunchCommandHandler(
             approvedNotice: launch.ApprovedNotice);
         if (read.Game is null)
             return DeliveryOutcome.NotFound;
-        if (launch.Preview)
-        {
-            if (await releases.FindReleaseAsync(launch.GameId, launch.ReleaseId, validatedOnly: true, edit: false,
-                    cancellationToken) is null)
-                return DeliveryOutcome.ReleaseChanged;
-        }
-        else
-        {
-            var game = await games.FindAsync(launch.GameId, edit: false, cancellationToken);
-            if (game?.ActiveReleaseId != launch.ReleaseId)
-                return DeliveryOutcome.ReleaseChanged;
-        }
+        if (read.Game.Kind != PublicationKinds.Game) return DeliveryOutcome.NotFound;
+        if (!launch.Preview && (await games.FindAsync(launch.GameId, edit: false, cancellationToken))?.ActiveReleaseId != launch.ReleaseId)
+            return DeliveryOutcome.ReleaseChanged;
+        if (await releases.FindReleaseAsync(launch.GameId, launch.ReleaseId, validatedOnly: true, edit: false,
+                cancellationToken) is not { ArtifactJson: not null })
+            return DeliveryOutcome.ReleaseChanged;
         string? slug = null;
         if (launch.ContinueRevisionId is { } revision)
         {
-            if (samples == null || read.Game.Kind is not ("game" or "story"))
+            if (samples == null)
                 return DeliveryOutcome.NotFound;
             slug = await samples.ContinuationAsync(launch.GameId, launch.ReleaseId, null, revision,
                 launch.Preview, cancellationToken);
@@ -310,7 +293,7 @@ public sealed class RedeemLaunchCommandHandler(
         if (!launch.Preview)
             await plays.RecordAsync(new StartedPlay(launch.Id, launch.GameId, launch.ReleaseId, launch.Subject, now),
                 cancellationToken);
-        return DeliveryResult<GameSession>.Ok(new GameSession(session, expiresAt, slug, read.Game.Kind == "story"));
+        return DeliveryResult<GameSession>.Ok(new GameSession(session, expiresAt, slug));
     }
 }
 
@@ -389,14 +372,13 @@ public sealed class GetGameFileQueryHandler(
             (path.StartsWith("previews/", StringComparison.OrdinalIgnoreCase) ||
              path.Equals(GamePackageManifest.FileName, StringComparison.OrdinalIgnoreCase)))
             return DeliveryOutcome.NotFound;
-        if (sample is not null && (sample.Mode != null || access.Paid(read.Game)))
+        if (sample is not null)
         {
-            if (!sample.Available || sample.ReleaseId != launch.ReleaseId || !GameletDeclaration.IsSlug(sample.Slug) ||
+            if (sample.Mode == null || !sample.Available || sample.ReleaseId != launch.ReleaseId || !GameletDeclaration.IsSlug(sample.Slug) ||
                 !await access.OpensPartAsync(read.Game, sample.Standalone, launch.Subject, launch.Preview, cancellationToken, launch.ApprovedNotice))
                 return DeliveryOutcome.NotFound;
             // A free preview is isolated just like a paid one, including when the viewer owns the title.
-            if (sample.Mode != null) path = $"previews/{sample.Slug}/" + path;
-            else if (sample.Standalone) path = PaidTitles.SampleRoot(sample.Excerpt, sample.Slug) + path;
+            path = $"previews/{sample.Slug}/" + path;
             if (!PackagePath.IsSafe(path)) return DeliveryOutcome.NotFound;
         }
         var file = await launches.FindFileAsync(launch.GameId, launch.ReleaseId, path, cancellationToken);

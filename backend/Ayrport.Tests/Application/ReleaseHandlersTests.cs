@@ -217,7 +217,7 @@ public sealed class ReleaseHandlersTests
         Assert.Equal(UpdateReleaseDetailsCommandValidator.InvalidNotes,
             Validators.MessageOf(validator, Command("1.0", new string('n', ReleaseDetails.MaxNotes + 1))));
 
-        var upload = new UploadPackageCommand("editor", Workspace, Guid.NewGuid(), 1, "application/zip", Stream.Null);
+        var upload = new UploadPackageCommand("editor", Workspace, Guid.NewGuid(), 1, "application/zip", Stream.Null, ReleaseSchema: 3);
         var uploads = new UploadPackageCommandValidator();
         Assert.Null(Validators.MessageOf(uploads, upload));
         Assert.Null(Validators.MessageOf(uploads, upload with { Version = "2.0" }));

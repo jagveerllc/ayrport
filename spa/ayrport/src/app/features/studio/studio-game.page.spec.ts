@@ -324,8 +324,8 @@ describe('StudioGamePage', () => {
   });
 
   it.each([
-    ['Copy link', true, '/games/g-1'],
-    ['Copy preview link', false, '/games/g-1/play?preview=true'],
+    ['Copy link', true, '/artifacts/g-1'],
+    ['Copy preview link', false, '/artifacts/g-1/open?preview=true'],
   ])('offers a selectable URL if "%s" can’t copy it', async (label, isPublished, suffix) => {
     const { fixture } = await render(
       true,
@@ -924,8 +924,8 @@ describe('StudioGamePage', () => {
 
     // The link to the live one names no release, so the player shows no note about another version.
     expect(links.map((link) => link.getAttribute('href'))).toEqual([
-      '/games/g-1/play?preview=true&release=rel-2',
-      '/games/g-1/play?preview=true',
+      '/artifacts/g-1/open?preview=true&release=rel-2',
+      '/artifacts/g-1/open?preview=true',
     ]);
     expect(links[0].textContent?.trim()).toBe('Private preview');
   });
@@ -1039,7 +1039,7 @@ describe('StudioGamePage', () => {
     const preview = Array.from(element.querySelectorAll('a')).find((a) =>
       a.textContent?.includes('Open private preview')
     );
-    expect(preview?.getAttribute('href')).toBe('/games/g-1/play?preview=true');
+    expect(preview?.getAttribute('href')).toBe('/artifacts/g-1/open?preview=true');
     expect(sessionStorage.getItem('ayrport.pendingUpload.ws_1.g-1')).toBeNull();
   });
 
@@ -1258,7 +1258,7 @@ describe('StudioGamePage', () => {
     const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     try {
-      expect(element.querySelector('a[href="/games/g-1"]')?.textContent).toContain(
+      expect(element.querySelector('a[href="/artifacts/g-1"]')?.textContent).toContain(
         'View live artifact'
       );
       for (const label of ['Copy Invitation link', 'Copy link']) {
@@ -1269,7 +1269,7 @@ describe('StudioGamePage', () => {
       }
       expect(writeText.mock.calls).toEqual([
         ['http://app.example.test/shares/inv-2#token=secret'],
-        [document.location.origin + '/games/g-1'],
+        [document.location.origin + '/artifacts/g-1'],
       ]);
     } finally {
       if (clipboard) Object.defineProperty(navigator, 'clipboard', clipboard);

@@ -118,9 +118,9 @@ public sealed class ApiKeyTests
         var tools = await mcp.ListToolsAsync();
         Assert.Contains(tools, tool => tool.Name == "ayrport_titles");
         Assert.All(tools, tool => Assert.Null(tool.ProtocolTool.Meta?["securitySchemes"]));
-        Assert.DoesNotContain(tools, tool => tool.Name is "ayrport_publish" or "ayrport_save_game");
+        Assert.DoesNotContain(tools, tool => tool.Name is "ayrport_publish" or "ayrport_save_artifact");
         Assert.False((await mcp.CallToolAsync("ayrport_titles")).IsError == true);
-        Assert.True((await mcp.CallToolAsync("ayrport_save_game")).IsError);
+        Assert.True((await mcp.CallToolAsync("ayrport_save_artifact")).IsError);
         Assert.Equal(HttpStatusCode.NoContent, (await owner.DeleteAsync($"{keys}/{key.Key.Id}")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync($"{root}/games")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsync("/mcp", null)).StatusCode);

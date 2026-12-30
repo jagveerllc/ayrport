@@ -34,8 +34,7 @@ public sealed class ProjectSources(AyrportDbContext db, DraftAccess access, IDra
             var now = clock.GetUtcNow();
             if (!await access.LockForEditAsync(request.WorkspaceId, request.GameId, request.Subject, ct))
                 return StudioOutcome.NotFound;
-            if (request.ReleaseSchema is not null &&
-                !(await drafts.StateAsync(request.GameId, ct)).Matches(revision.Draft, revision.Releases))
+            if (!(await drafts.StateAsync(request.GameId, ct)).Matches(revision.Draft, revision.Releases))
                 return StudioOutcome.DraftConflict;
             // Claim the same redeemed test only once. Cancellation or an edit wins before this transaction.
             if (revision.BuildId is { } buildId && await db.ArtifactTests.Where(r =>
@@ -89,13 +88,9 @@ public sealed class ProjectSources(AyrportDbContext db, DraftAccess access, IDra
             return StudioOutcome.DraftConflict;
         var draft = await db.WorkDrafts.AsNoTracking().SingleAsync(d => d.GameId == gameId, ct);
         var project = JsonSerializer.Deserialize<JsonElement>(draft.Content);
-        var kit = GameProject.CompilerFor(project);
-        var artifact = ArtifactProject.IsArtifact(project);
-        if (artifact != (request.ReleaseSchema == GamePackageManifest.ArtifactSchemaVersion) ||
-            artifact && (revision.Mode != "full" || !ArtifactOutput.Ready(project)))
-            return StudioOutcome.DraftConflict;
-        if (draft.ReleaseRevision != revision.Releases || kit == null ||
-            revision.Mode == "standalone" && project.GetProperty("levels").GetArrayLength() < 2)
+        var kit = ArtifactProject.CompilerFor(project);
+        if (request.ReleaseSchema != GamePackageManifest.ArtifactSchemaVersion || revision.Mode != "full" ||
+            draft.ReleaseRevision != revision.Releases || kit is null || !ArtifactOutput.Ready(project))
             return StudioOutcome.DraftConflict;
         var limits = await entitlements.GetAsync(request.WorkspaceId, ct);
         if (!await RetainedStorage.FitsAsync(db, request.WorkspaceId, draft.Bytes, limits?.Limit("retained_bytes_mb"), ct))
@@ -105,7 +100,7 @@ public sealed class ProjectSources(AyrportDbContext db, DraftAccess access, IDra
         var held = await db.WorkDraftFiles.AsNoTracking().Where(f => f.GameId == gameId && f.Stored && f.ExpiresAt == null)
             .Select(f => new { f.Id, f.Sha256 }).ToArrayAsync(ct);
         var files = held.DistinctBy(f => f.Sha256).OrderBy(f => f.Sha256, StringComparer.Ordinal).ToArray();
-        if (artifact && !ArtifactProject.MatchesFiles(project, files.Select(f => f.Sha256).ToArray()))
+        if (!ArtifactProject.MatchesFiles(project, files.Select(f => f.Sha256).ToArray()))
             return StudioOutcome.DraftConflict;
         var input = string.Join('\n', new[] { draft.Content }.Concat(files.Select(f => f.Sha256)));
         db.ProjectSources.Add(new ProjectSourceRecord

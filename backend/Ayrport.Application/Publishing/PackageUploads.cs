@@ -73,7 +73,7 @@ public sealed class UploadPackageCommandValidator : AbstractValidator<UploadPack
     {
         RuleFor(x => x.Version).Must(ReleaseDetails.IsValidVersion)
             .WithMessage(UpdateReleaseDetailsCommandValidator.InvalidVersion);
-        RuleFor(x => x.ReleaseSchema).Must(schema => schema is null or 3)
+        RuleFor(x => x.ReleaseSchema).Equal(GamePackageManifest.ArtifactSchemaVersion)
             .WithMessage("Only release schema 3 is supported for multimedia artifacts.");
         RuleFor(x => x.Parts).Must(p => p is null || p.Valid)
             .WithMessage("Supply ordered, distinct part IDs and the ZIP's lowercase SHA-256.");

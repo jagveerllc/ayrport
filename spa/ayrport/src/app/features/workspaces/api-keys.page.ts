@@ -42,6 +42,12 @@ export class StudioKeysPage {
         disabled,
       },
       {
+        id: 'ayrport.project',
+        label: $localize`Project files`,
+        description: $localize`Read and edit private Studio project files. Also select Write to grant this access.`,
+        disabled,
+      },
+      {
         id: 'ayrport.publish',
         label: $localize`Publish`,
         description: $localize`Activate releases, change who can open titles and take them online or offline.`,

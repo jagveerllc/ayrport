@@ -185,49 +185,8 @@ describe('StudioPlaysComponent', () => {
     ]);
   });
 
-  it.each([
-    ['story', 'Reads', 'readers', true],
-    ['poem', 'Reads', 'readers', false],
-    ['image', 'Views', 'visitors', false],
-    ['track', 'Listens', 'listeners', false],
-  ] as const)(
-    'counts a %s as %s, without what only a game has',
-    async (kind, title, people, timed) => {
-      const { fixture, http, element } = await render(kind);
-      const version = {
-        releaseId: 'r-1',
-        version: null,
-        createdAt: '2026-12-08T09:00:00Z',
-        plays: 60,
-      };
-      await flush(
-        fixture,
-        http.expectOne((r) => r.url === url),
-        {
-          ...stats(30, () => 2),
-          sources: [{ name: 'explore', plays: 60 }],
-          releases: [
-            { ...version, medianSeconds: null, medianLoadMilliseconds: null, playsWithErrors: 0 },
-          ],
-        }
-      );
-      const text = element.textContent!.replace(/\s+/g, ' ');
-      const headers = [...element.querySelectorAll('[data-testid="plays-builds"] thead th')];
-      expect(element.querySelector('h2')?.textContent).toBe(title);
-      expect(headers.map((th) => th.textContent)).toEqual([
-        'Version',
-        title,
-        ...(timed ? ['Time read'] : []),
-      ]);
-      expect(text).toContain(`Signed-in ${people}`);
-      expect(text).toContain(`Where ${people} came from`);
-      expect(text.includes('Time read, median')).toBe(timed);
-      expect(text).not.toMatch(/Load time|errors|Plays|[Pp]layers/);
-    }
-  );
-
   it('says what the title sold over the same days, to the owner who sells it', async () => {
-    const { fixture, http, element } = await render('story', true);
+    const { fixture, http, element } = await render('game', true);
     const plays = (days: number) =>
       http.expectOne((r) => r.url === url && r.params.get('days') === `${days}`);
     const sales = (days: number) =>
@@ -268,7 +227,7 @@ describe('StudioPlaysComponent', () => {
   });
 
   it('says nothing about sales of a free title, and says so when Accounts does not answer', async () => {
-    const { fixture, http, element } = await render('poem', true, 0);
+    const { fixture, http, element } = await render('game', true, 0);
     await flush(
       fixture,
       http.expectOne((r) => r.url === url),

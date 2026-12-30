@@ -29,6 +29,6 @@ describe('KindLine', () => {
   });
 
   it('has no links to a list that this instance doesn’t have', () => {
-    expect(render(['story'], game)).toEqual({ text: 'Artifact, Racing, 5 min', links: [] });
+    expect(render([], game)).toEqual({ text: 'Artifact, Racing, 5 min', links: [] });
   });
 });

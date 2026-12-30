@@ -84,6 +84,8 @@ public sealed class ConnectorApi
             ["ConnectionStrings:Database"] = connection ?? AyrportApiFactory.UnusedDatabase,
             ["Database:Migrate"] = connection == null ? "skip" : "startup",
             ["App:PublicUrl"] = Origin,
+            ["Projects:Enabled"] = "true",
+            ["Features:authoring"] = "true",
             ["Storage:Mode"] = storage == null ? "disabled" : "local",
             ["Storage:Root"] = storage,
             ["Commerce:CreatorSales"] = (Sale is not null).ToString(),
@@ -91,7 +93,7 @@ public sealed class ConnectorApi
             ["Processing:Mode"] = storage == null ? "disabled" : "local",
             ["Processing:ProcessorPath"] = storage == null ? null : Path.Combine(AppContext.BaseDirectory, "Ayrport.Processor.dll")
         };
-        foreach (var (i, kind) in (kinds.Length > 0 ? kinds : ["game", "story", "poem", "image", "track"]).Index()) settings[$"Catalog:EnabledKinds:{i}"] = kind;
+        foreach (var (i, kind) in (kinds.Length > 0 ? kinds : ["game"]).Index()) settings[$"Catalog:EnabledKinds:{i}"] = kind;
         return new(settings, configure: builder => builder.ConfigureTestServices(services =>
         {
             var accounts = new StubAccounts(Introspect).Transport;

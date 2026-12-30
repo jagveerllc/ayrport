@@ -10,7 +10,7 @@ import { StudioSale, StudioSaleComponent, priceCents, priceText, type Offer } fr
 const url = '/api/games/title/listing';
 const item = {
   id: 'title',
-  kind: 'poem',
+  kind: 'game',
   paid: true,
   price: 300,
   activeReleaseId: 'release',
@@ -84,7 +84,7 @@ describe('The sale of a title', () => {
   it('leaves nothing to do while it is in review', () => {
     const { page, button } = render({ state: 'pending', approved: null });
     expect(page.textContent).toContain('The sale starts by itself once it is approved');
-    expect(page.textContent).toContain('nobody can open the full poem');
+    expect(page.textContent).toContain('nobody can open the full artifact');
     expect(button()).toBeNull();
   });
 

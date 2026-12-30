@@ -54,7 +54,7 @@ import { formatNumber } from '@jagveerllc/platform/i18n';
         @if (games) {
           <app-player-name-card class="mb-6 block" />
         }
-        @if (games || stories) {
+        @if (games) {
           <section class="card mb-6">
             <h2 class="section-title" i18n>Your saves</h2>
             <p class="mt-2 text-sm text-fg-2" i18n>
@@ -69,7 +69,7 @@ import { formatNumber } from '@jagveerllc/platform/i18n';
           <h2 id="delete-data-title" class="section-title" i18n>Delete my {{ appName }} data</h2>
           <p class="mt-2 text-sm text-fg-2" i18n>This deletes, at once and for good:</p>
           <ul class="mt-2 list-disc space-y-1 pl-5 text-sm text-fg-2">
-            @if (games || stories) {
+            @if (games) {
               <li i18n>
                 your cloud saves, game preferences, scores and achievements, your likes, and the
                 games you recently played
@@ -158,9 +158,7 @@ export class MyDataPage {
   protected readonly workspaces = inject(WorkspaceService);
   private readonly api = inject(PlayerDataApi);
   private readonly instance = inject(Instance);
-  /** Games and stories keep saves, and only games the rest. */
   protected readonly games = this.instance.opens('game');
-  protected readonly stories = this.instance.opens('story');
   private readonly toast = inject(ToastService);
 
   protected readonly appName = inject(APP_CONFIG).app.name;

@@ -124,7 +124,7 @@ public sealed class GameletPublishingTests
         var publicPath = $"/api/games/{game}/gamelets";
         var profile = new ArtifactProfile("read", ["story"], [], ["next"],
             [new("ferry", "continue", "The ferry", 20, RouteId: "next")]);
-        var declarations = new PackageDeclarations("game", [], null, profile);
+        var declarations = new PackageDeclarations(profile);
         var package = new ProcessedPackage("index.html", new string('c', 64),
             [new("index.html", 8, new string('a', 64)), new("previews/ferry/index.html", 5, new string('b', 64))], 13);
 

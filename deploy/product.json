@@ -16,11 +16,11 @@
   "marketplace": {
     "sellAt": "/studio",
     "items": [
-      { "type": "game", "name": "Game", "page": "/games/{id}", "taxCode": "txcd_10201000" },
-      { "type": "story", "name": "Story", "page": "/stories/{id}", "taxCode": "txcd_10302000" },
-      { "type": "poem", "name": "Poem", "page": "/poetry/{id}", "taxCode": "txcd_10302000" },
-      { "type": "track", "name": "Music", "page": "/music/{id}", "taxCode": "txcd_10401100" },
-      { "type": "image", "name": "Graphic", "page": "/graphics/{id}", "taxCode": "txcd_10501000" }
+      { "type": "game", "name": "Game", "page": "/artifacts/{id}", "taxCode": "txcd_10201000" },
+      { "type": "story", "name": "Story", "page": "/artifacts/{id}", "taxCode": "txcd_10302000" },
+      { "type": "poem", "name": "Poem", "page": "/artifacts/{id}", "taxCode": "txcd_10302000" },
+      { "type": "track", "name": "Music", "page": "/artifacts/{id}", "taxCode": "txcd_10401100" },
+      { "type": "image", "name": "Graphic", "page": "/artifacts/{id}", "taxCode": "txcd_10501000" }
     ]
   },
   "connectorScopes": [
@@ -32,8 +32,14 @@
     },
     {
       "scope": "ayrport.write",
-      "label": "Create and edit games, stories, poems, graphics and tracks",
+      "label": "Create and edit multimedia artifacts",
       "detail": "Reads what is in your titles, also the files of your games, to change them. New titles are private drafts. For an owner of the workspace it can name a draft's price, and nothing goes on sale before the owner publishes it. Uploads count toward your workspace storage limits.",
+      "feature": "publish_games"
+    },
+    {
+      "scope": "ayrport.project",
+      "label": "Read and change private Studio projects",
+      "detail": "Allows access to draft source and assets with editing permission. Saving a project does not publish it.",
       "feature": "publish_games"
     },
     {

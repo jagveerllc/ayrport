@@ -23,7 +23,7 @@ describe('CollectionPage', () => {
           { path: 'collections/:id', component: CollectionPage },
           { path: '**', children: [] },
         ]),
-        provideTestInstance({ kinds: ['game', 'poem'] }),
+        provideTestInstance({ kinds: ['game'] }),
       ],
     });
     const harness = await RouterTestingHarness.create();
@@ -81,9 +81,7 @@ describe('CollectionPage', () => {
       'Collection 4',
       'Collection 5',
     ]);
-    button('Artifacts')!.click();
-    await settle();
-    expect(element.querySelectorAll('app-work-card')).toHaveLength(1);
+    expect(button('Artifacts')).toBeUndefined();
     expect(element.querySelector('a[href$="/edit"]')).toBeNull();
     expect(button('Report this collection')).toBeDefined();
   });
@@ -95,12 +93,12 @@ describe('CollectionPage', () => {
     button('Surprise me')!.click();
     await settle();
     vi.restoreAllMocks();
-    expect(TestBed.inject(Router).url).toBe('/poetry/1');
+    expect(TestBed.inject(Router).url).toBe('/artifacts/1');
   });
 
-  it('shows the required credit with a collected poem excerpt and the curator’s note', async () => {
+  it('shows the required credit with a collected title and the curator’s note', async () => {
     const { element, show } = await open();
-    const work = testWork('p', { excerpt: 'A quiet sea', remixCredit: 'Harbor Press' });
+    const work = testWork('p', { title: 'A quiet sea', remixCredit: 'Harbor Press' });
     await show(ours({ items: [{ work, note: 'Read at dusk' }] }));
     const card = element.querySelector('app-work-card')!;
     expect(card.textContent).toContain('A quiet sea');

@@ -25,13 +25,6 @@ public static class GameHostIsolation
                 await ArtifactTests.ServeAsync(context, delivery, testId);
                 return;
             }
-            if (delivery.Enabled && string.Equals(context.Request.Host.Host.TrimEnd('.'), delivery.PracticeHost,
-                StringComparison.OrdinalIgnoreCase))
-            {
-                // This origin never reaches auth, route fallbacks, files, launch tickets, or app cookies.
-                await PracticeHost.ServeAsync(context, delivery);
-                return;
-            }
             if (delivery.IsGameHost(context.Request.Host.Host) &&
                 (context.Request.Path.StartsWithSegments("/api") ||
                  context.Request.Path.StartsWithSegments("/mcp") ||

@@ -73,7 +73,7 @@ public static class UploadEndpoints
     private static bool ReadSchema(HttpContext http, out int? schema)
     {
         schema = null;
-        if (!http.Request.Headers.TryGetValue("Ayrport-Release-Schema", out var values)) return true;
+        if (!http.Request.Headers.TryGetValue("Ayrport-Release-Schema", out var values)) return false;
         if (values.Count != 1 || values[0] != "3") return false;
         schema = 3;
         return true;
@@ -94,15 +94,10 @@ public static class UploadEndpoints
                 !Guid.TryParseExact(http.Request.Headers["If-Ayrport-Draft-Revision"], "D", out var draft))
                 return ApiProblems.Invalid("Send the current draft and release revisions together.");
             var mode = http.Request.Headers.TryGetValue("Ayrport-Project-Mode", out var values) ? values.ToString() : "full";
-            if (mode is not ("full" or "free" or "standalone")) return ApiProblems.Invalid("Choose a project build mode.");
-            Guid? tested = null;
-            if (hasBuild)
-            {
-                if (schema != 3 || !Guid.TryParseExact(build, "D", out var id))
-                    return ApiProblems.Invalid("Send the build you tested.");
-                tested = id;
-            }
-            project = new ProjectRevision(draft, releases.Value, mode, tested);
+            if (mode != "full" || !hasBuild) return ApiProblems.Invalid("Test the current project before saving a version.");
+            if (!Guid.TryParseExact(build, "D", out var id))
+                return ApiProblems.Invalid("Send the build you tested.");
+            project = new ProjectRevision(draft, releases.Value, mode, id);
         }
         var result = await mediator.Send(new UploadPackageCommand(http.User.Subject(), workspaceId, gameId,
             http.Request.ContentLength, http.Request.ContentType, http.Request.Body,

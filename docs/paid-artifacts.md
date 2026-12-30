@@ -2,11 +2,35 @@
 
 Setting an action or category never authorizes a sale or selects tax treatment. A reviewed listing and an approved release are separate from the editable project. Keep the commercial descriptor, the preview approvals and the source manifest in agreement. Changing a category cannot turn a purchased title into a free one.
 
+## Eligibility for seller review
+
+For a new sale or tip, declare one supported commercial category in the exact
+release being submitted. Ayrport proposes that category to Accounts for review.
+The reviewer must inspect the delivered work and confirm the descriptor and its
+configured tax treatment before approval. The underlying storage kind is shared
+by every artifact and cannot identify what a customer buys.
+
+| Category examples | Matching action | Proposed Accounts descriptor |
+| --- | --- | --- |
+| `game`, `games` | `play` | `game` |
+| `story`, `stories`, `book`, `fiction` | `read` | `story` |
+| `poem`, `poetry` | `read` | `poem` |
+| `music`, `track`, `audio`, `song` | `listen` | `track` |
+| `graphic`, `graphics`, `gallery`, `image`, `illustration` | `view` | `image` |
+
+The neutral `explore` action is also valid. Multiple labels for one class are fine.
+Genre labels cannot establish a class on their own. Films, animations, mixed
+commercial classes and conflicting actions remain free until a suitable
+commercial descriptor and review procedure exist. Do not omit a category to
+bypass review. Existing purchase grants survive closure. Changing a category
+does not change the original listing's binding. An owner may pause a listing
+even when the release is unavailable.
+
 ## Preparing a release
 
 Keep assets for buyers outside `previews/`. Each preview is an independent website at `previews/{slug}/index.html` with local relative URLs. Only the files below that one folder are served on its preview origin. Never ship a full recording and hide it with a seek limit or crop. Generate a separate file for the public clip. See [the artifact guide](artifacts.md) for the manifest and publication steps.
 
-The following minimum checks apply together. A paid illustrated story with a soundtrack may need a free cover, an excerpt and a music clip. Declare all of the relevant categories.
+The inventory checks below apply together. The checker also validates previews of proposed films and mixed releases. Passing those checks alone does not make a release eligible for sale.
 
 | Offering | Free material | Kept for buyers |
 | --- | --- | --- |

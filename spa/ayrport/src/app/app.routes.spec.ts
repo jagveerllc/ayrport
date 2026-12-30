@@ -113,11 +113,6 @@ describe('routes', () => {
   });
 
   it('opens the starter gallery only for an enabled and editable medium', () => {
-    const poetry: TestInstance = { kinds: ['poem'], remixesEnabled: true };
-    expect(matches('explore/remixes', { kinds: ['poem'] })).toBe(false);
-    expect(matches('explore/remixes', poetry)).toBe(true);
-    expect(matches('explore/remixes', { ...poetry, catalog: { publishable: [] } })).toBe(false);
-    expect(matches('explore/remixes', { ...poetry, catalog: { discoverable: [] } })).toBe(false);
     expect(matches('explore/remixes', { kinds: ['game'], remixesEnabled: true })).toBe(false);
     expect(
       matches('explore/remixes', { kinds: ['game'], remixesEnabled: true, projectsEnabled: true })
@@ -125,13 +120,12 @@ describe('routes', () => {
   });
 
   it('only exposes the feed when artifact discovery is enabled', () => {
-    expect(listing('story').unavailable).toContain('explore');
-    expect(listing('story').unavailable).toContain('settings/explore');
+    expect(listing().unavailable).toContain('explore');
+    expect(listing().unavailable).toContain('settings/explore');
     expect(listing('game').features?.['settings/explore']).toBe('discovery');
     for (const path of ['settings/explore', 'explore']) {
       expect(matches(path, { kinds: [] })).toBe(false);
       expect(matches(path, { kinds: ['game'] })).toBe(true);
-      expect(matches(path, { kinds: ['story'], storyExcerpts: true })).toBe(false);
     }
   });
 
@@ -154,7 +148,7 @@ describe('routes', () => {
 /** The pages of an instance that lists these. */
 function listing(...discoverable: PublicationKind[]) {
   const catalog = { enabledKinds: [], readable: [], publishable: [], labels: {}, discoverable };
-  return pages({ catalog, storyExcerpts: false, gameLibraries: [] });
+  return pages({ catalog, gameLibraries: [] });
 }
 
 it('keeps a project mounted only for the same workspace and title', () => {

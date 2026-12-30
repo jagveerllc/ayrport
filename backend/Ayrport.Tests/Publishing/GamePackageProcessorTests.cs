@@ -21,7 +21,7 @@ public sealed class GamePackageProcessorTests
             await using (var archiveStream = File.Create(archivePath))
             using (var archive = new ZipArchive(archiveStream, ZipArchiveMode.Create, leaveOpen: true))
             {
-                Write(archive, "ayrport-game.json", "{\"schemaVersion\":2,\"runtime\":\"web\",\"entrypoint\":\"index.html\"}");
+                Write(archive, "ayrport-game.json", GamePackageInspectorTests.WebManifest);
                 Write(archive, "index.html", "<html><button>Play</button></html>");
                 if (!pageAlone)
                 {
@@ -46,7 +46,7 @@ public sealed class GamePackageProcessorTests
     }
 
     [Fact]
-    public async Task Extracts_a_package_from_inside_its_single_folder_without_a_manifest()
+    public async Task Extracts_a_package_from_inside_its_single_folder_with_a_manifest()
     {
         var root = Path.Combine(Path.GetTempPath(), "ayrport-processor-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -58,6 +58,7 @@ public sealed class GamePackageProcessorTests
             using (var archive = new ZipArchive(archiveStream, ZipArchiveMode.Create, leaveOpen: true))
             {
                 archive.CreateEntry("Export/");
+                Write(archive, "Export/ayrport-game.json", GamePackageInspectorTests.WebManifest);
                 Write(archive, "Export/index.html", "<canvas></canvas>");
                 Write(archive, "Export/js/game.js", "run()");
                 Write(archive, "__MACOSX/Export/._index.html", "resource fork");
@@ -65,7 +66,7 @@ public sealed class GamePackageProcessorTests
 
             var result = await GamePackageProcessor.ProcessOrRejectAsync(archivePath, output);
             Assert.Null(result.RejectionCode);
-            Assert.Equal(["index.html", "js/game.js"], result.Package!.Files.Select(f => f.Path));
+            Assert.Equal(["ayrport-game.json", "index.html", "js/game.js"], result.Package!.Files.Select(f => f.Path));
             await Ayrport.Application.Publishing.ProcessedOutputVerifier.VerifyAsync(output,
                 result.Package.ArchiveSha256);
             Assert.Equal("run()", await File.ReadAllTextAsync(Path.Combine(output, "js", "game.js")));
@@ -116,6 +117,7 @@ public sealed class GamePackageProcessorTests
             {
                 Write(archive, "index.html", "<canvas></canvas>");
                 Write(archive, "data.txt", string.Concat(Enumerable.Repeat("level data ", 500)));
+                Write(archive, "ayrport-game.json", GamePackageInspectorTests.WebManifest);
             }
             // Make data.txt's deflate stream start with an invalid block type, keeping the ZIP's directory intact.
             var bytes = await File.ReadAllBytesAsync(archivePath);
@@ -131,51 +133,15 @@ public sealed class GamePackageProcessorTests
         finally { Directory.Delete(root, recursive: true); }
     }
 
-    private const string Loads = """<!doctype html><script src="ayrport.v2.js"></script><script src="game.js"></script>""";
-
-    [Theory]
-    [InlineData(Loads, "ayrport.v2.js")]
-    [InlineData("<SCRIPT defer SRC = './lib/ayrport.v2.js?v=2'></SCRIPT>", "lib/ayrport.v2.js")]
-    [InlineData("<script\n  type=text/javascript src=/sdk/ayrport.v2.js></script>", "sdk/ayrport.v2.js")]
-    [InlineData("<script src='js/../my%20files/ayrport.v2.js'></script>", "my files/ayrport.v2.js")]
-    public async Task A_page_that_loads_the_game_SDK_gets_it_where_it_looks(string page, string path)
-    {
-        var files = await ReleaseAsync(("index.html", page), ("game.js", "run()"));
-
-        Assert.Equal(["game.js", "index.html", path], files.Keys.Order(StringComparer.Ordinal).OrderBy(name => name == path));
-        Assert.Equal(await File.ReadAllTextAsync(Path.Combine(Repository.Root, "sdk", "javascript", "ayrport.v2.js")), files[path]);
-        Assert.Equal(page, files["index.html"]);
-    }
-
     [Fact]
-    public async Task A_copy_of_the_game_SDK_in_the_package_stays()
+    public async Task The_processor_does_not_inject_a_missing_sdk()
     {
-        Assert.Equal("mine", (await ReleaseAsync(("Export/index.html", Loads), ("Export/ayrport.v2.js", "mine")))["ayrport.v2.js"]);
-        Assert.Equal(2, (await ReleaseAsync(("index.html", Loads), ("Ayrport.v2.js", "mine"))).Count);
+        const string page = """<script src="ayrport.v2.js"></script>""";
+        var built = await ReleaseAsync(("index.html", page), ("ayrport-game.json", GamePackageInspectorTests.WebManifest));
+        Assert.Equal(page, built["index.html"]);
+        Assert.DoesNotContain("ayrport.v2.js", built.Keys);
     }
 
-    [Theory]
-    [InlineData("<canvas></canvas><p>ayrport.v2.js</p>")]
-    [InlineData("<script data-src='ayrport.v2.js' src='game.js'></script>")]
-    [InlineData("<script src='not-ayrport.v2.js'></script><script src='ayrport.v2.js/more.js'></script>")]
-    [InlineData("<script src='https://example.com/ayrport.v2.js'></script><script src='//example.com/ayrport.v2.js'></script>")]
-    [InlineData("<script src='data:text/javascript,ayrport.v2.js'></script><script src=''></script><script src='https://'></script>")]
-    // Paths a release can't have: outside it, never served, and inside a file.
-    [InlineData("<script src='%2e%2e%2f%2e%2e%2fayrport.v2.js'></script>")]
-    [InlineData("<script src='lib%5Cayrport.v2.js'></script><script src='lib//ayrport.v2.js'></script>")]
-    [InlineData("<script src='api/ayrport.v2.js'></script>")]
-    [InlineData("<script src='game.js/ayrport.v2.js'></script>")]
-    public async Task Any_other_page_leaves_the_package_as_it_is(string page) =>
-        Assert.Equal(["game.js", "index.html"], (await ReleaseAsync(("index.html", page), ("game.js", "run()"))).Keys.Order());
-
-    [Fact]
-    public async Task A_package_without_room_for_the_game_SDK_is_accepted_without_it()
-    {
-        var full = Enumerable.Range(1, GamePackageInspector.MaxFiles - 1).Select(i => ($"levels/{i}.txt", "")).Prepend(("index.html", Loads));
-        Assert.DoesNotContain("ayrport.v2.js", (await ReleaseAsync([.. full])).Keys);
-    }
-
-    /// <summary>The files of the release that a package becomes, after the checks of the trusted side.</summary>
     private static async Task<Dictionary<string, string>> ReleaseAsync(params (string Path, string Text)[] files)
     {
         var root = Directory.CreateTempSubdirectory("ayrport-processor-").FullName;

@@ -7,8 +7,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Ayrport.Application/Ayrport.Application.csproj" />
-    <!-- The game SDK, for games that load it without having it (GameSdk). -->
-    <EmbeddedResource Include="../../spa/ayrport/public/sdk/ayrport.v2.js" LogicalName="ayrport.v2.js" />
   </ItemGroup>
   <ItemGroup>
     <!-- Image decoding and WebP encoding for game media (MIT). Only this isolated process loads the native codecs;

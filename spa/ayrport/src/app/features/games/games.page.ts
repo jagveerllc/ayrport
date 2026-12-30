@@ -29,7 +29,7 @@ import { DailyChallengePanel } from '../explore/daily-challenge';
 import { Icon } from '@/shared/components/icon';
 import { Shelf } from '@/shared/titles/shelf';
 import { TitleTile } from '@/shared/titles/title-tile';
-import { CoverComponent } from '../stories/cover';
+import { CoverComponent } from './cover';
 import { JamBanner } from '../jams/jam-banner';
 import { TeamWorks } from '../works/team-works';
 import { GameTile } from './game-tile';

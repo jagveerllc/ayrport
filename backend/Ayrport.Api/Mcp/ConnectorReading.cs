@@ -23,9 +23,9 @@ public sealed partial class ConnectorTools
 
     [McpServerTool(Name = "ayrport_read_version", Title = "Read what is in a version", ReadOnly = true, Destructive = false, OpenWorld = false)]
     [McpMeta("securitySchemes", JsonValue = Write)]
-    [Description("Read the contents of one of the workspace's own titles, to make its next version from them: the text of a poem, the pictures of a graphic, the lyrics of a track, the scenes of a story in the form in which they are saved, or the files of a game, with the text of those that fit. Name files in paths to read them. Pictures, sound and other binary files are only listed.")]
+    [Description("Read an immutable release. Select text files by paths. Binary files are only listed. For private Studio source, request project access separately.")]
     public Task<CallToolResult> ReadVersion(Guid titleId, [Description("A release from ayrport_title. The newest, unless given.")] Guid? releaseId = null,
-        [Description("Up to 20 files of a game or story to read")] string[]? paths = null,
+        [Description("Up to 20 files of an artifact to read")] string[]? paths = null,
         [Description("With one path: where to go on in a long file, from its nextOffset")] int offset = 0,
         CancellationToken ct = default) => Execute(async grant =>
     {
@@ -35,46 +35,19 @@ public sealed partial class ConnectorTools
         var title = await FindAsync(grant, titleId, ct);
         var release = releaseId ?? (Value(await sender.Send(new ListReleasesQuery(grant.Subject, grant.WorkspaceId, titleId, 0, 1), ct)) is [{ } newest]
             ? newest.Id : throw new McpException("The title has no version yet."));
-        object? edition = null, package = null;
-        if (PublicationKinds.IsNative(title.Kind))
-            edition = await ReadEditionAsync(title, await sender.Send(new ExportEditionQuery(grant.Subject, grant.WorkspaceId, titleId, release), ct), ct);
-        else
-        {
-            var found = await sender.Send(new GetReleasePackageQuery(grant.Subject, grant.WorkspaceId, titleId, release), ct);
-            package = found is { Outcome: RetentionOutcome.Ok, Value: { } files }
-                ? await ReadPackageAsync(title.Kind, files, paths ?? [], offset, ct) : throw NoVersion();
-        }
+        var found = await sender.Send(new GetReleasePackageQuery(grant.Subject, grant.WorkspaceId, titleId, release), ct);
+        var package = found is { Outcome: RetentionOutcome.Ok, Value: { } files }
+            ? await ReadPackageAsync(files, paths ?? [], offset, ct) : throw NoVersion();
         return Result(new
         {
-            titleId, kind = KindName(title.Kind), title = title.Title, releaseId = release, active = release == title.ActiveReleaseId,
-            previewUrl = PreviewUrl(titleId, title.Kind, release), edition, package
+            titleId, kind = "artifact", title = title.Title, releaseId = release, active = release == title.ActiveReleaseId,
+            previewUrl = PreviewUrl(titleId, release), package
         });
     });
 
     private static McpException NoVersion() => new("The title has no such version. ayrport_title lists them.");
 
-    private async Task<object> ReadEditionAsync(StudioGameView title, EditionExport? export, CancellationToken ct)
-    {
-        if (export?.Edition is not { } edition) throw NoVersion();
-        var room = MaxText;
-        var pictures = new List<object>();
-        foreach (var image in edition.Images)
-        {
-            var svg = image.MediaType == "image/svg+xml" && !title.IsHidden ? await ReadTextAsync(
-                stream => media.CopyRenditionAsync(image.Id, "full", stream, ct, svg: true)) : null;
-            if (svg?.Length > room) svg = null;
-            room -= svg?.Length ?? 0;
-            pictures.Add(new { image.Id, image.AltText, image.Caption, type = image.MediaType, svg });
-        }
-        return new
-        {
-            edition.Text, edition.Excerpt, pictures = pictures.Count > 0 ? pictures : null,
-            allowDownload = title.Kind == PublicationKinds.Image ? edition.AllowDownload : (bool?)null,
-            edition.Lyrics, edition.DurationSeconds, sampleStartSeconds = edition.ClipStartSeconds, sampleSeconds = edition.ClipDurationSeconds
-        };
-    }
-
-    private async Task<object> ReadPackageAsync(string kind, ReleasePackageFiles package, string[] paths, int offset, CancellationToken ct)
+    private async Task<object> ReadPackageAsync(ReleasePackageFiles package, string[] paths, int offset, CancellationToken ct)
     {
         // Recorded paths passed the package checks when the release was made; refuse anything else regardless.
         var files = package.Files.Where(file => PackagePath.IsSafe(file.Path)).ToDictionary(file => file.Path);
@@ -84,7 +57,6 @@ public sealed partial class ConnectorTools
             throw new McpException($"{binary} isn't a text file of up to {MaxFileBytes / (1024 * 1024)} MiB.");
         if (!releases.CanRead(package.ReleaseId, files.Keys)) throw new McpException("This version can't be read right now. Try again later.");
 
-        if (paths.Length == 0 && kind == PublicationKinds.Story && await ReadScenesAsync(package.ReleaseId, files, ct) is { } story) return story;
         if (paths.Length == 0)
         {
             var all = files.Values.Where(IsText).ToArray();
@@ -118,39 +90,6 @@ public sealed partial class ConnectorTools
         {
             fileCount = files.Count, files = files.Values.Take(MaxListed).Select(file => new { file.Path, file.Bytes }), contents,
             notRead = left.Count > 0 ? left : null
-        };
-    }
-
-    /// <summary>
-    /// The scenes of a story that was made from scenes; null for one that was built another way, or is more than one answer or
-    /// <c>ayrport_save_story</c> takes. Its files can still be read one by one.
-    /// </summary>
-    private async Task<object?> ReadScenesAsync(Guid releaseId, Dictionary<string, PackageFile> files, CancellationToken ct)
-    {
-        var art = files.Values.Where(file => file.Path.StartsWith("art/", StringComparison.Ordinal) && IsText(file)).ToArray();
-        if (!files.TryGetValue("story.json", out var data) || !IsText(data) || art.Sum(file => file.Bytes) > StoryBuild.MaxBytes) return null;
-        using var story = new MemoryStream();
-        await releases.CopyAsync(releaseId, data.Path, story, ct);
-        var drawings = new Dictionary<string, string>();
-        foreach (var file in art)
-            if (await ReadTextAsync(stream => releases.CopyAsync(releaseId, file.Path, stream, ct)) is { } svg) drawings[file.Path] = svg;
-        if (StoryBuild.Read(story.ToArray(), drawings) is not { } scenes) return null;
-        var room = MaxText - scenes.Sum(scene => scene.Text.Length);
-        if (room < 0) return null;
-        return new
-        {
-            scenes = scenes.Select(scene =>
-            {
-                var fits = scene.Svg is null || scene.Svg.Length <= room;
-                if (fits) room -= scene.Svg?.Length ?? 0;
-                return new
-                {
-                    scene.Id, scene.Title, scene.Text, scene.Choices, scene.Next, Svg = fits ? scene.Svg : null, scene.AltText,
-                    // Its drawing would be too much for one answer.
-                    svgPath = fits ? null : $"art/{scene.Id}.svg"
-                };
-            }).ToArray(),
-            note = "ayrport_save_story takes these scenes with titleId. Where there is an svgPath, read that file with paths first, or the drawing is lost."
         };
     }
 

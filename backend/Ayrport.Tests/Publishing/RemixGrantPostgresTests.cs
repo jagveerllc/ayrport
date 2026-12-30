@@ -39,41 +39,39 @@ public sealed class RemixGrantPostgresTests
     private static string PathFor(GameMediaApi api, Guid id, string? workspace = null) =>
         $"/api/workspaces/{workspace ?? api.WorkspaceId}/games/{id}/remix";
 
-    internal static Task<Guid> SeedAsync(GameMediaApi api, string kit = "poem", string? workspace = null) => api.DbAsync(async db =>
+    internal static Task<Guid> SeedAsync(GameMediaApi api, string kit = "artifact-v1", string? workspace = null) => api.DbAsync(async db =>
     {
         workspace ??= api.WorkspaceId;
-        var id = kit == "poem"
-            ? await PlayableGames.PoemAsync(db, workspace, GameAudience.Public, "River",
-                new EditionInput { Text = Text, Excerpt = "Rain" })
-            : await PlayableGames.SeedAsync(db, workspace, GameAudience.Public);
+        var id = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "River");
         var release = await db.GameReleases.SingleAsync(r => r.GameId == id);
-        if (kit == "poem")
-        {
-            release.Sha256 = Sha(release.NativeJson!);
-            release.NativeBytes = Encoding.UTF8.GetByteCount(release.NativeJson!);
-        }
-        else
-        {
-            var content = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, kit[..^3] + "-starter.json"));
-            db.ProjectSources.Add(new ProjectSourceRecord
+        release.ArtifactJson = new ArtifactProfile("read", ["poem"], [], [], []).ToJson();
+        // Eligible artifacts routinely exceed the eight-file limit of the retired kits.
+        var extra = Enumerable.Range(1, 9).Select(i => new { path = $"chapter-{i}.txt", text = $"Chapter {i}" }).ToArray();
+        var files = new[] { new { path = "index.html", text = Text },
+            new { path = "ayrport-game.json", text = release.ArtifactJson! } }.Concat(extra);
+        var content = JsonSerializer.Serialize(new { kit, recipe = "static-v1", files });
+        foreach (var file in extra)
+            db.ReleaseFiles.Add(new ReleaseFileRecord
             {
-                Id = release.Id, ReleaseId = release.Id, GameId = id, Revision = Guid.NewGuid(), Compiler = kit + "/free",
-                Content = content, Bytes = Encoding.UTF8.GetByteCount(content), InputSha256 = Sha(content),
-                OutputSha256 = release.Sha256
+                ReleaseId = release.Id, Path = file.path, Sha256 = Sha(file.text), Bytes = Encoding.UTF8.GetByteCount(file.text)
             });
-            var files = JsonSerializer.Deserialize<Dictionary<string, string>>(await File.ReadAllTextAsync(
-                Path.Combine(AppContext.BaseDirectory, kit[..^3] + "-files.json")))!;
-            var home = await db.ReleaseFiles.SingleAsync(f => f.ReleaseId == release.Id && f.Path == "index.html");
-            home.Sha256 = files["index.html"];
-            files.Remove("index.html");
-            db.ReleaseFiles.AddRange(files.Select(f => new ReleaseFileRecord
-            {
-                ReleaseId = release.Id, Path = f.Key, Sha256 = f.Value, Bytes = 1
-            }));
-            var index = GameDeliveryConfig.LocalPath(api.Services, release.Id, "index.html");
-            Directory.CreateDirectory(Path.GetDirectoryName(index)!);
-            await File.WriteAllTextAsync(index, "local availability marker");
-        }
+        db.ProjectSources.Add(new ProjectSourceRecord
+        {
+            Id = release.Id, ReleaseId = release.Id, GameId = id, Revision = Guid.NewGuid(), Compiler = "static-v1/full",
+            Content = content, Bytes = Encoding.UTF8.GetByteCount(content), InputSha256 = Sha(content),
+            OutputSha256 = release.Sha256
+        });
+        var home = await db.ReleaseFiles.SingleAsync(f => f.ReleaseId == release.Id && f.Path == "index.html");
+        home.Sha256 = Sha(Text);
+        home.Bytes = Encoding.UTF8.GetByteCount(Text);
+        db.ReleaseFiles.Add(new ReleaseFileRecord
+        {
+            ReleaseId = release.Id, Path = "ayrport-game.json", Sha256 = Sha(release.ArtifactJson),
+            Bytes = Encoding.UTF8.GetByteCount(release.ArtifactJson)
+        });
+        var index = GameDeliveryConfig.LocalPath(api.Services, release.Id, "index.html");
+        Directory.CreateDirectory(Path.GetDirectoryName(index)!);
+        await File.WriteAllTextAsync(index, Text);
         const string secret = """{"secret":"unsent draft"}""";
         db.WorkDrafts.Add(new WorkDraftRecord
         {
@@ -117,9 +115,9 @@ public sealed class RemixGrantPostgresTests
         Assert.False((await key.GetAsync(path)).IsSuccessStatusCode);
         Assert.Empty((await guest.GetFromJsonAsync<RemixOffer[]>("/api/remixes"))!);
         var preview = (await owner.GetFromJsonAsync<Status>(path))!;
-        Assert.Equal(Text, preview.SourcePreview);
+        Assert.Contains("Rain on the sill", preview.SourcePreview);
         var offer = preview.Offer!;
-        Assert.Equal("Poem text", Assert.Single(offer.Components));
+        Assert.Equal("All 11 text files of this web artifact", Assert.Single(offer.Components));
         Assert.False((await key.PostAsJsonAsync(path, Approval(offer))).IsSuccessStatusCode);
         api.Accounts.Join(api.WorkspaceId, Owner, WorkspaceRole.Admin);
         Assert.Equal(HttpStatusCode.NotFound, (await owner.GetAsync(path)).StatusCode);
@@ -248,13 +246,25 @@ public sealed class RemixGrantPostgresTests
         var next = Guid.NewGuid();
         await api.DbAsync(async db =>
         {
-            var json = NativeEdition.Create(new EditionInput { Text = "Another version" }, []).Serialize();
+            var prior = await db.ProjectSources.SingleAsync(p => p.GameId == id);
+            var stored = await db.GameReleases.SingleAsync(r => r.Id == prior.ReleaseId);
             var now = DateTimeOffset.UtcNow;
+            var digest = Sha(prior.Content + "/repack");
             db.GameReleases.Add(new GameReleaseRecord
             {
-                Id = next, GameId = id, IsValidated = true, ValidatedAt = now, CreatedAt = now, Sha256 = Sha(json),
-                StorageKey = $"native/{next:N}", NativeJson = json, NativeBytes = Encoding.UTF8.GetByteCount(json)
+                Id = next, GameId = id, IsValidated = true, ValidatedAt = now, CreatedAt = now, Sha256 = digest,
+                StorageKey = $"releases/{next:N}", ArtifactJson = stored.ArtifactJson
             });
+            db.ProjectSources.Add(new ProjectSourceRecord
+            {
+                Id = next, ReleaseId = next, GameId = id, Revision = Guid.NewGuid(), Compiler = prior.Compiler,
+                Content = prior.Content, Bytes = prior.Bytes, InputSha256 = prior.InputSha256, OutputSha256 = digest
+            });
+            foreach (var file in await db.ReleaseFiles.Where(f => f.ReleaseId == stored.Id).ToArrayAsync())
+                db.ReleaseFiles.Add(new ReleaseFileRecord { ReleaseId = next, Path = file.Path, Sha256 = file.Sha256, Bytes = file.Bytes });
+            var index = GameDeliveryConfig.LocalPath(api.Services, next, "index.html");
+            Directory.CreateDirectory(Path.GetDirectoryName(index)!);
+            await File.WriteAllTextAsync(index, Text);
             await db.SaveChangesAsync();
         });
         await Change(g => g.ActiveReleaseId = next);
@@ -296,7 +306,7 @@ public sealed class RemixGrantPostgresTests
 
         var upload = await api.CreateGameAsync(GameAudience.Public, published: true);
         Assert.Null((await owner.GetFromJsonAsync<Status>(PathFor(api, upload)))!.Offer);
-        foreach (var kit in new[] { "lantern-v1", "ember-v1" })
+        foreach (var kit in new[] { "artifact-v1" })
         {
             var id = await SeedAsync(api, kit);
             var grant = await GrantAsync(owner, api, id);
@@ -312,11 +322,11 @@ public sealed class RemixGrantPostgresTests
                 db.ProjectSources.Where(s => s.GameId == id).ExecuteUpdateAsync(set => set
                     .SetProperty(s => s.Content, content).SetProperty(s => s.InputSha256, input).SetProperty(s => s.Compiler, compiler)));
             var unrelated = JsonSerializer.Deserialize<System.Text.Json.Nodes.JsonObject>(project.Content)!;
-            unrelated["seed"] = 2048;
+            unrelated["files"]![0]!["text"] = "Mutated";
             await Replace(unrelated.ToJsonString(), project.Compiler, Sha(unrelated.ToJsonString()));
             Assert.Null((await owner.GetFromJsonAsync<Status>(PathFor(api, id)))!.Offer);
             Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync(review)).StatusCode);
-            await Replace(project.Content, kit + "/standalone", project.InputSha256);
+            await Replace(project.Content, "web-v1/full", project.InputSha256);
             Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync(review)).StatusCode);
             await Replace(project.Content, project.Compiler, new string('a', 64));
             Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync(review)).StatusCode);

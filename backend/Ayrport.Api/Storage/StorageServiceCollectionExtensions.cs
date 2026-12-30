@@ -50,16 +50,6 @@ public static class StorageServiceCollectionExtensions
         services.AddSingleton<DraftFileStorage>();
         services.AddSingleton<IDraftFiles>(sp => sp.GetRequiredService<DraftFileStorage>());
         services.AddSingleton<ITrackFiles>(sp => sp.GetRequiredService<AudioStorage>());
-        if (processUploads && instance.Enabled("publishing") &&
-            (processing.WorkerEnabled || processing.Mode == ProcessingMode.Local && environment.IsDevelopment()))
-        {
-            if (CatalogSettings.Read(configuration).Enabled(PublicationKinds.Track))
-            {
-                services.AddSingleton<AudioProcessing>();
-                services.AddHostedService(sp => sp.GetRequiredService<AudioProcessing>());
-            }
-            services.AddHostedService<PendingWorkProcessing>();
-        }
         if (processing.WorkerEnabled)
         {
             // A disabled worker retains its health-only role. Never fall through to the API workers.

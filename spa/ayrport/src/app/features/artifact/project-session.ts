@@ -115,11 +115,16 @@ export class ProjectSession {
   private check() {
     if (this.expired() || !this.active()) throw new Error('Reopen this project from Studio.');
   }
+  readonly staleLink = signal(false);
+
   async open() {
     this.check();
     const title = await firstValueFrom(this.http.get<StudioGame>(this.base, inlineErrors()));
     if (title.isHidden || title.kind !== 'game') throw new Error('This project is unavailable.');
     const stored = await this.draft.open();
+    const link = this.route.snapshot.queryParamMap;
+    if (link?.has('revision') || link?.has('releaseRevision'))
+      this.staleLink.set(!this.draft.matches(link.get('revision'), link.get('releaseRevision')));
     this.check();
     if (stored && !isProject(stored.content))
       throw new Error('This draft cannot be opened. Download a saved version from Manage.');

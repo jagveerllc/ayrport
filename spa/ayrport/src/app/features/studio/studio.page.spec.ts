@@ -145,7 +145,7 @@ describe('StudioPage', () => {
 
     http.expectNone((request) => request.url === '/api/workspaces/ws_1/games');
     expect(element.textContent).not.toContain('Your titles');
-    expect(element.querySelector('a[href="/games"]')?.textContent).toContain('Games');
+    expect(element.querySelector('a[href="/artifacts"]')?.textContent).toContain('Artifacts');
     expect(element.querySelector('[data-testid="cannot-publish"]')).toBeNull();
     expect(element.querySelector('#game-title')).toBeNull();
   });

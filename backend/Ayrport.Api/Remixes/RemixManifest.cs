@@ -34,27 +34,16 @@ internal sealed record RemixManifest(string Content, string[] Components)
     internal static RemixManifest? From(string kind, GameReleaseRecord release, ProjectSourceRecord? project,
         ProcessedFile[] files)
     {
-        if (kind == PublicationKinds.Poem)
-        {
-            if (release.NativeJson is not { } json || Sha256(json) != release.Sha256 ||
-                NativeEdition.Read(json) is not { Text: { } text, Images.Length: 0, AudioId: null }) return null;
-            var draft = JsonSerializer.SerializeToElement(new { edition = new { text }, pictures = new { } });
-            return StarterContent.Valid(kind, draft) ? new(draft.GetRawText(), ["Poem text"]) : null;
-        }
-
-        // The verifier binds the reservation with the same ID to this exact validated output.
-        // Only a file-free project has SHA256(content) as its complete input digest.
-        if (kind != PublicationKinds.Game || project is null || project.Id != release.Id ||
-            project.GameId != release.GameId || project.ReleaseId != release.Id || project.ExpiresAt != null ||
-            project.OutputSha256 != release.Sha256 || !WorkDrafts.IsSha256(release.Sha256) ||
-            !FreeKitOutput.Matches(project, files)) return null;
-
-        var settings = JsonSerializer.Deserialize<JsonElement>(project.Content);
-        var kit = settings.GetProperty("kit").GetString();
-        var count = settings.GetProperty("levels").GetArrayLength();
-        string[] components = kit == "lantern-v1"
-            ? ["Lantern v1 settings, seed and jump", $"{count} {(count == 1 ? "level" : "levels")} with names, hints, tiles, entities and rules", "Timed challenge"]
-            : ["Ember v1 settings and seed", $"{count} {(count == 1 ? "course" : "courses")} with names, hints, routes, markers and handling", "Timed challenge"];
-        return new(JsonSerializer.Serialize(settings), components);
+        // Only a fully public text project may be offered. No build-only files, draft attachments,
+        // hidden sources, or generated outputs can become part of a remix.
+        if (kind != PublicationKinds.Game || release.ArtifactJson is null || project is null ||
+            project.Id != release.Id || project.GameId != release.GameId || project.ReleaseId != release.Id ||
+            project.ExpiresAt != null || project.Compiler != "static-v1/full" ||
+            project.InputSha256 != Sha256(project.Content) || project.OutputSha256 != release.Sha256 ||
+            !WorkDrafts.IsSha256(release.Sha256) || !ArtifactOutput.Matches(project.Compiler, project.Content, files))
+            return null;
+        using var source = JsonDocument.Parse(project.Content);
+        if (!StarterContent.Valid(kind, source.RootElement)) return null;
+        return new(project.Content, [$"All {source.RootElement.GetProperty("files").GetArrayLength()} text files of this web artifact"]);
     }
 }

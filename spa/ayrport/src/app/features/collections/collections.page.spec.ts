@@ -19,7 +19,7 @@ describe('CollectionsPage', () => {
       providers: [
         provideTestApp({ auth }),
         provideRouter([{ path: 'collections', component: CollectionsPage }]),
-        provideTestInstance({ kinds: ['game', 'poem'] }),
+        provideTestInstance({ kinds: ['game'] }),
       ],
     });
     const harness = await RouterTestingHarness.create();
@@ -64,8 +64,8 @@ describe('CollectionsPage', () => {
   });
 
   it('asks for what is in the address, and offers the colors that find something', async () => {
-    const { element, answer, link } = await open('/collections?q=sea&kind=poem&color=blue&add=');
-    expect(await answer(['1', '2', '3'])).toEqual({ q: 'sea', kind: 'poem', color: 'blue' });
+    const { element, answer, link } = await open('/collections?q=sea&kind=game&color=blue&add=');
+    expect(await answer(['1', '2', '3'])).toEqual({ q: 'sea', kind: 'game', color: 'blue' });
     expect(element.querySelector('.lead')).toBeNull();
     const swatches = [...element.querySelectorAll('.color-row a')];
     expect(swatches.map((a) => a.textContent.trim())).toEqual(['Red', 'Blue']);
@@ -73,7 +73,7 @@ describe('CollectionsPage', () => {
     // The chosen one is pressed again to leave it.
     expect(link('Blue').getAttribute('href')).not.toContain('color');
     expect(link('Red').getAttribute('href')).toContain('color=red');
-    expect(link('Poetry').getAttribute('href')).not.toContain('kind');
+    expect(element.textContent).not.toContain('Poetry');
   });
 
   it('searches when typing pauses', async () => {

@@ -2,9 +2,9 @@
 #
 #   scripts    shellcheck, yamllint, and no secrets in the repository's history
 #   backend    restore, build, missing-migration check and every test, against PostgreSQL 17 and with FFmpeg
-#   frontend   Studio starters, game replays and ZIPs, lint, format, typecheck, unit tests and production build of the SPA
+#   frontend   Multimedia starters and ZIPs, lint, format, typecheck, unit tests and production build of the SPA
 #   sdk        the SDK and its types, the uploaders, creators' downloads, and the end-to-end suite's lint and typecheck
-#   browser    game schemas, Ember input and WebGL recovery, the built SPA with API fixtures, and the story tools and reader
+#   browser    artifact schemas and the built SPA with API fixtures
 #   chart      helm lint, Kubernetes' schemas and template assertions for every ci/*-values.yaml
 #   images     the images of images.txt, then the compose stack from them with a stand-in for Accounts:
 #              scripts/compose-smoke.sh, and test/e2e's scenarios
@@ -87,7 +87,7 @@ steps:
         frontend() {
           npm --prefix spa/ayrport ci --no-audit --no-fund
           # Keep the exact checked ZIPs and sources for creation-project.spec.ts in the stack step.
-          test/creation/check.sh test/e2e/.build/kit.zip
+          test/creation/check.sh
           cd spa/ayrport
           npm audit --omit=dev --audit-level=high
           npm run lint
@@ -108,7 +108,7 @@ steps:
       - |
         . cloudbuild/lib.sh
         sdk() {
-          node --test sdk/javascript/*.test.mjs sdk/upload/*.test.mjs sdk/stories/bridge/*.test.mjs
+          node --test sdk/javascript/*.test.mjs sdk/upload/*.test.mjs
           npx --yes --package typescript@5.9.3 tsc -p sdk/javascript
           python3 -I -B sdk/upload/test_desktop_upload.py
           python3 -I -B sdk/downloads.py --check
@@ -131,13 +131,11 @@ steps:
         browser() {
           apt-get update -qq
           apt-get install -qq --no-install-recommends -y python3-venv
-          python3 -m venv /tmp/stories
-          . /tmp/stories/bin/activate
-          python3 -m pip install --quiet --no-deps --only-binary=:all: --require-hashes -r cloudbuild/stories-requirements.txt
-          python3 -B test/creation/kits/schema.py
-          node test/creation/ember/browser.mjs
+          python3 -m venv /tmp/artifact-schema
+          . /tmp/artifact-schema/bin/activate
+          python3 -m pip install --quiet --no-deps --only-binary=:all: --require-hashes -r spec/artifacts/requirements.txt
+          python3 -B spec/artifacts/test_contract.py
           python3 -B -m unittest discover -s sdk/stories -v
-          node --test --test-concurrency=1 sdk/stories/reader/*.test.mjs sdk/stories/test/*.test.mjs
           cd test/e2e
           CI=true npm run browser -- --output=../../ci-reports/browser
         }

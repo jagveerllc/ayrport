@@ -3,7 +3,7 @@ import { INPUT_DEVICES, DISPLAY_MODES, chosenOf } from '@/features/games/game-ca
 import { audienceOf, type StudioGame } from './studio-game';
 import { priceCents, priceText } from './studio-sale';
 
-/** The listing details a publisher edits, besides a story's own. Tags and the price are the text of their box, labels as an address has them. */
+/** The listing details a publisher edits. Tags and the price are the text of their box, labels as an address has them. */
 export type ListingForm = Required<
   Pick<
     StudioGame,

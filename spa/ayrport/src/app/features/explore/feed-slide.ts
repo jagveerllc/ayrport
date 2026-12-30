@@ -57,8 +57,7 @@ export class FeedSlide {
   private slidePoster(deck: HTMLElement, step: number, commit: () => void): void {
     if (!deck.animate) return commit();
     const poster = deck.cloneNode(true) as HTMLElement;
-    for (const frame of poster.querySelectorAll('app-gamelet-frame,app-excerpt-frame,iframe'))
-      frame.remove();
+    for (const frame of poster.querySelectorAll('app-gamelet-frame,iframe')) frame.remove();
     for (const node of [poster, ...poster.querySelectorAll('[data-testid]')])
       node.removeAttribute('data-testid');
     poster.inert = true;

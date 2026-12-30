@@ -10,9 +10,14 @@ using MediatR;
 
 namespace Ayrport.Application.Works;
 
+public interface IProjectQuota
+{
+    Task<bool> FitsAsync(string workspaceId, long bytes, int? limitMb, CancellationToken ct = default);
+}
+
 public static class WorkDrafts
 {
-    /// <summary>The text of a long story with all its scenes is far smaller.</summary>
+    /// <summary>Upper bound on the serialized project document.</summary>
     public const int MaxBytes = 2 * 1024 * 1024;
     public const int MaxFiles = 1000;
     public const long MaxFileBytes = 64 * 1024 * 1024;
@@ -27,7 +32,7 @@ public static class WorkDrafts
         value is { Length: 64 } && value.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f');
 
     /// <summary>Game projects are an explicit server capability.</summary>
-    public static bool Has(string kind, bool projects) => kind == PublicationKinds.Game ? projects : PublicationKinds.IsKind(kind);
+    public static bool Has(string kind, bool projects) => kind == PublicationKinds.Game && projects;
 }
 
 /// <summary>
@@ -53,7 +58,7 @@ public sealed record SavedDraft(Guid Revision, DateTimeOffset UpdatedAt);
 public sealed record NewDraft(Guid GameId, string Content, int Bytes, Guid? ReleaseId, Guid Revision,
     DateTimeOffset UpdatedAt, long ReleaseRevision);
 
-/// <summary>A picture or sound of a story's draft.</summary>
+/// <summary>An immutable binary file of a project.</summary>
 public sealed record DraftFile(Guid Id, long Bytes);
 
 public interface IDraftStore
@@ -152,7 +157,7 @@ public sealed class GetDraftQueryHandler(DraftAccess access, IDraftStore drafts)
 /// <summary>
 /// <c>PUT /api/workspaces/{workspaceId}/games/{gameId}/draft</c>: keeps what is being written.
 /// <paramref name="Revision"/> is the one that the editor read or saved last, or null when there was no draft, so nobody
-/// writes over somebody else's words. A story names the pictures and sounds that <paramref name="ReleaseId"/> doesn't have in
+/// writes over somebody else's words. A project names all uploaded assets in
 /// <paramref name="Files"/>, by their SHA-256.
 /// </summary>
 public sealed record SaveDraftCommand(string? Subject, string WorkspaceId, Guid GameId, JsonElement Content,
@@ -171,7 +176,7 @@ public sealed class SaveDraftCommandValidator : AbstractValidator<SaveDraftComma
     }
 }
 
-public sealed class SaveDraftCommandHandler(DraftAccess access, IDraftStore drafts, IEditionStore editions, IWorkspaceAssetStore assets,
+public sealed class SaveDraftCommandHandler(DraftAccess access, IDraftStore drafts, IProjectQuota quota,
     IWorkspaceEntitlements entitlements, IUnitOfWork unitOfWork, TimeProvider clock)
     : IRequestHandler<SaveDraftCommand, DraftResult<SavedDraft>>
 {
@@ -189,33 +194,23 @@ public sealed class SaveDraftCommandHandler(DraftAccess access, IDraftStore draf
         var current = await drafts.StateAsync(request.GameId, cancellationToken);
         if (!current.Matches(request.Revision, request.ReleaseRevision)) return DraftOutcome.Conflict;
         var files = request.Files;
-        if (title.Kind == PublicationKinds.Game)
+        if (request.ReleaseRevision is null || !ArtifactProject.Valid(request.Content)) return DraftOutcome.Invalid;
+        if (current.Revision != null && (await drafts.FindAsync(request.GameId, cancellationToken))?.Draft is { } previous)
         {
-            if (request.ReleaseRevision is null || !GameProject.Valid(request.Content)) return DraftOutcome.Invalid;
-            if (current.Revision != null && (await drafts.FindAsync(request.GameId, cancellationToken))?.Draft is { } previous)
-            {
-                if (!GameProject.Valid(previous.Content)) return DraftOutcome.Conflict;
-                if (ArtifactProject.IsArtifact(previous.Content) != ArtifactProject.IsArtifact(request.Content))
-                    return DraftOutcome.Conflict;
-                // An older project editor may omit the field. Only an explicit empty list removes all attachments.
-                files ??= previous.Files;
-            }
-            if (ArtifactProject.IsArtifact(request.Content) && !ArtifactProject.MatchesFiles(request.Content, files ?? []))
-                return DraftOutcome.Invalid;
+            if (!ArtifactProject.Valid(previous.Content)) return DraftOutcome.Conflict;
+            // Omitting the field preserves attachments. Only an explicit empty list removes all of them.
+            files ??= previous.Files;
         }
-        // Library deletion takes this same workspace lock. Reject a missing or substituted source
-        // before committing any of the draft's files, including on a retry after a competing deletion.
-        if (title.Kind == PublicationKinds.Story && !await assets.StorySourcesAvailableAsync(request.WorkspaceId,
-                request.Content, files ?? [], cancellationToken)) return DraftOutcome.FilesMissing;
+        if (!ArtifactProject.MatchesFiles(request.Content, files ?? [])) return DraftOutcome.Invalid;
         // A workspace that is full can still correct and shorten what it has.
         var growth = bytes - current.Bytes;
         if (growth > 0)
         {
             var limits = await entitlements.GetAsync(request.WorkspaceId, cancellationToken);
-            if (!await editions.FitsAsync(request.WorkspaceId, growth, limits?.Limit("retained_bytes_mb"), cancellationToken))
+            if (!await quota.FitsAsync(request.WorkspaceId, growth, limits?.Limit("retained_bytes_mb"), cancellationToken))
                 return DraftOutcome.StorageFull;
         }
-        // A story's draft takes the pictures and sounds that it doesn't name from the version it started from.
+        // The optional base version must still belong to this title.
         if (request.ReleaseId is { } version && !await drafts.HasVersionAsync(request.GameId, version, cancellationToken))
             return DraftOutcome.FilesMissing;
         var now = clock.GetUtcNow();
@@ -246,11 +241,7 @@ public sealed class DeleteDraftCommandHandler(DraftAccess access, IDraftStore dr
         if (!await access.LockForEditAsync(request.WorkspaceId, request.GameId, request.Subject, cancellationToken))
             return DraftOutcome.NotFound;
         var current = await drafts.StateAsync(request.GameId, cancellationToken);
-        if (title.Kind == PublicationKinds.Game && (request.ReleaseRevision is null ||
-            (await drafts.FindAsync(request.GameId, cancellationToken))?.Draft is { } previous && !GameProject.Valid(previous.Content)))
-            return DraftOutcome.Conflict;
-        // Older clients can repeat a delete after losing its response.
-        if (current.Revision is null && request.ReleaseRevision is null) return DraftOutcome.Ok;
+        if (request.ReleaseRevision is null) return DraftOutcome.Conflict;
         if (!current.Matches(request.Revision, request.ReleaseRevision)) return DraftOutcome.Conflict;
         if (current.Revision is null) return DraftOutcome.Ok;
         var now = clock.GetUtcNow();
@@ -262,20 +253,20 @@ public sealed class DeleteDraftCommandHandler(DraftAccess access, IDraftStore dr
 }
 
 /// <summary>
-/// <c>PUT /api/workspaces/{workspaceId}/games/{gameId}/draft/files/{sha256}</c>: a picture or sound of a story's draft, before
+/// <c>PUT /api/workspaces/{workspaceId}/games/{gameId}/draft/files/{sha256}</c>: a binary asset, before
 /// the draft names it. Sending one again that is still here changes nothing.
 /// </summary>
 public sealed record SaveDraftFileCommand(string? Subject, string WorkspaceId, Guid GameId, string Sha256,
     long? Bytes, Stream Content) : IRequest<DraftOutcome>;
 
 public sealed class SaveDraftFileCommandHandler(DraftAccess access, IDraftStore drafts, IDraftFiles files,
-    IEditionStore editions, IWorkspaceEntitlements entitlements, IUnitOfWork unitOfWork, TimeProvider clock)
+    IProjectQuota quota, IWorkspaceEntitlements entitlements, IUnitOfWork unitOfWork, TimeProvider clock)
     : IRequestHandler<SaveDraftFileCommand, DraftOutcome>
 {
     public async Task<DraftOutcome> Handle(SaveDraftFileCommand request, CancellationToken cancellationToken)
     {
         if (await access.OpenAsync(request.WorkspaceId, request.GameId, request.Subject, cancellationToken)
-            is not { Kind: PublicationKinds.Story or PublicationKinds.Game }) return DraftOutcome.NotFound;
+            is not { Kind: PublicationKinds.Game }) return DraftOutcome.NotFound;
         if (!files.Enabled) return DraftOutcome.Unavailable;
         if (request.Bytes is not > 0 || !WorkDrafts.IsSha256(request.Sha256)) return DraftOutcome.Invalid;
         if (request.Bytes > WorkDrafts.MaxFileBytes) return DraftOutcome.TooLarge;
@@ -291,7 +282,7 @@ public sealed class SaveDraftFileCommandHandler(DraftAccess access, IDraftStore 
                 return DraftOutcome.Ok;
             }
             var limits = await entitlements.GetAsync(request.WorkspaceId, cancellationToken);
-            if (!await editions.FitsAsync(request.WorkspaceId, file.Bytes, limits?.Limit("retained_bytes_mb"), cancellationToken))
+            if (!await quota.FitsAsync(request.WorkspaceId, file.Bytes, limits?.Limit("retained_bytes_mb"), cancellationToken))
                 return DraftOutcome.StorageFull;
             await drafts.AddFileAsync(request.GameId, request.Sha256, file, now + WorkDrafts.FileGrace, cancellationToken);
             await transaction.CommitAsync(SaveConflict.None, cancellationToken);

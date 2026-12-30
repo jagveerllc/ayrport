@@ -95,60 +95,6 @@ def valid_slug(value):
             re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", value) is not None)
 
 
-def check_story(story):
-    """Validate the public destinations. The scene graph belongs to the reader."""
-    if (not isinstance(story, dict) or set(story) - {"version", "routes", "excerpts"}
-            or type(story.get("version")) is not int or story["version"] != 1):
-        raise Refused("Use a version 1 story declaration with named routes and optional excerpts.")
-    routes = story.get("routes")
-    if (not isinstance(routes, list) or not 1 <= len(routes) <= 256
-            or not all(map(valid_slug, routes)) or len(set(routes)) != len(routes)):
-        raise Refused("Provide 1 to 256 distinct story route slugs.")
-    excerpts = story.get("excerpts", [])
-    if not isinstance(excerpts, list) or len(excerpts) > 20:
-        raise Refused("Provide an array of up to 20 story excerpts.")
-    seen = set()
-    for index, sample in enumerate(excerpts, 1):
-        if not isinstance(sample, dict) or set(sample) - {
-                "slug", "title", "durationSeconds", "routeId", "suitability", "contentNotes"}:
-            raise Refused(f"Excerpt {index} contains invalid fields.")
-        slug = sample.get("slug")
-        if not valid_slug(slug) or slug in seen or sample.get("routeId") not in routes:
-            raise Refused(f"Excerpt {index} needs a unique slug and a declared story destination.")
-        seen.add(slug)
-        seconds = sample.get("durationSeconds")
-        if not display(sample.get("title"), 80) or type(seconds) is not int or not 1 <= seconds <= 120:
-            raise Refused(f"Excerpt {index} needs a single-line title and an integer duration of 1 to 120 seconds.")
-        rating = sample.get("suitability", "general")
-        if (rating not in ("general", "mature") or
-                (rating == "mature" or "contentNotes" in sample) and not display(sample.get("contentNotes"), 500)):
-            raise Refused(f"Excerpt {index} needs general or mature suitability and notes for mature themes.")
-
-
-def check_gamelets(entries):
-    """Gamelets select levels in this package's index.html. They cannot supply a second entrypoint."""
-    if not isinstance(entries, list) or len(entries) > 20:
-        raise Refused("Provide an array of up to 20 gamelets.")
-    seen = set()
-
-    for index, entry in enumerate(entries, 1):
-        if not isinstance(entry, dict) or set(entry) - {
-                "slug", "title", "objective", "durationSeconds", "achievementId"}:
-            raise Refused(f"Gamelet {index} contains invalid fields.")
-        slug = entry.get("slug")
-        if not valid_slug(slug) or slug in seen:
-            raise Refused(f"Gamelet {index} needs a unique lowercase slug of up to 64 letters, digits and hyphens.")
-        seen.add(slug)
-        if not display(entry.get("title"), 80) or not display(entry.get("objective"), 200):
-            raise Refused(f"Gamelet {index} needs a single-line title and objective of up to 80 and 200 characters.")
-        seconds = entry.get("durationSeconds")
-        if type(seconds) is not int or not 5 <= seconds <= 120:
-            raise Refused(f"Gamelet {index} needs a durationSeconds integer between 5 and 120.")
-        if "achievementId" in entry and (not isinstance(entry["achievementId"], str)
-                                         or not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", entry["achievementId"])):
-            raise Refused(f"Gamelet {index} has an invalid achievementId.")
-
-
 def check_artifact(data, paths):
     """Mirror the version 3 declaration and the release inventory rules without dependencies."""
     if (set(data) - {"schemaVersion", "runtime", "entrypoint", "action", "categories", "routes",
@@ -219,12 +165,12 @@ def check_artifact(data, paths):
 
 
 def check_manifest(archive, prefix, paths):
-    """Validate the optional manifest with the processor's size and shape limits."""
+    """Validate the release manifest with the processor's size and shape limits."""
     manifest = prefix + "ayrport-game.json"
     if manifest not in paths:
         if any(path.casefold() == manifest.casefold() for path in paths):
             raise Refused("Use the exact filename ayrport-game.json.")
-        return
+        raise Refused("Add ayrport-game.json to the release root.")
     if archive.getinfo(manifest).file_size > 32768:
         raise Refused("The game manifest exceeds 32 KiB.")
 
@@ -253,23 +199,11 @@ def check_manifest(archive, prefix, paths):
     if isinstance(data, dict) and type(data.get("schemaVersion")) is int and data["schemaVersion"] == 3:
         check_artifact(data, {path.removeprefix(prefix) for path in paths})
         return 3
-    if (not isinstance(data, dict) or type(data.get("schemaVersion")) is not int or data["schemaVersion"] != 2
-            or data.get("entrypoint") != "index.html" or data.get("runtime") != "web"):
-        raise Refused("The game manifest must declare schemaVersion 3, the web runtime and the entrypoint index.html.")
-    if "engine" in data and (not isinstance(data["engine"], str) or not data["engine"].strip()):
-        raise Refused("Optional engine metadata must be a non-empty string.")
-    if "excerpts" in data:
-        raise Refused("Declare excerpts inside the story extension.")
-    if "story" in data:
-        if "gamelets" in data:
-            raise Refused("A story can't have gamelets.")
-        check_story(data["story"])
-    if "gamelets" in data:
-        check_gamelets(data["gamelets"])
+    raise Refused("A multimedia release needs schemaVersion 3.")
 
 
 def inspect(package, allowed=()):
-    """Check ZIP structure and the optional manifest without extracting or running the game."""
+    """Check ZIP structure and the release manifest without extracting or running the game."""
     size = package.tell()
     if not 0 < size <= MAX_ZIP:
         raise Refused("Provide a nonempty ZIP of at most 256 MiB.")

@@ -59,30 +59,15 @@ public sealed class PendingWorkStore(AyrportDbContext db) : IPendingWorkStore
     public Task RemoveAsync(Guid id, CancellationToken ct = default) =>
         db.PendingWorks.Where(w => w.Id == id).ExecuteDeleteAsync(ct);
 
-    public async Task<IReadOnlyList<PendingWorkCursor>> CheckingAsync(PendingWorkCursor? after, int limit, CancellationToken ct = default)
-    {
-        var rows = db.PendingWorks.Where(w => w.State == PendingWorkState.Checking);
-        if (after != null)
-            rows = rows.Where(w => w.CreatedAt > after.CreatedAt ||
-                w.CreatedAt == after.CreatedAt && w.Id.CompareTo(after.Id) > 0);
-        return await rows.OrderBy(w => w.CreatedAt).ThenBy(w => w.Id).Take(limit)
-            .Select(w => new PendingWorkCursor(w.CreatedAt, w.Id)).ToListAsync(ct);
-    }
-
     public async Task<WorkFilesState> FilesStateAsync(PendingWork work, CancellationToken ct = default)
     {
-        Guid?[] pictures = Ids(work, WorkFileKinds.Picture), recordings = Ids(work, WorkFileKinds.Recording);
+        Guid?[] pictures = Ids(work, WorkFileKinds.Picture);
         var states = pictures.Length == 0 ? [] : await db.GameMedia.Where(m => m.GameId == work.GameId &&
                 m.DeletedAt == null && pictures.Contains(m.Id))
             .Select(m => m.Status == GameMediaStatus.Ready ? WorkFilesState.Ready
                 : m.Status == GameMediaStatus.Failed ? WorkFilesState.Failed : WorkFilesState.Checking).ToListAsync(ct);
-        if (recordings.Length > 0)
-            states.AddRange(await db.AudioAssets.Where(a => a.GameId == work.GameId && recordings.Contains(a.Id))
-                .Select(a => a.Status == "Ready" ? WorkFilesState.Ready
-                    : a.Status == "Failed" || a.Status == "Deleting" ? WorkFilesState.Failed : WorkFilesState.Checking)
-                .ToListAsync(ct));
         // One that an editor deleted meanwhile can't come any more.
-        if (states.Count < pictures.Length + recordings.Length || states.Contains(WorkFilesState.Failed))
+        if (states.Count < pictures.Length || states.Contains(WorkFilesState.Failed))
             return WorkFilesState.Failed;
         return states.Contains(WorkFilesState.Checking) ? WorkFilesState.Checking : WorkFilesState.Ready;
     }

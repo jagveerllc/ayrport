@@ -18,7 +18,7 @@ public sealed class RemotePackageProcessorTests
         {
             using (var zip = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
             {
-                Write(zip, "ayrport-game.json", "{\"schemaVersion\":2,\"runtime\":\"web\",\"entrypoint\":\"index.html\"}");
+                Write(zip, "ayrport-game.json", "{\"schemaVersion\":3,\"runtime\":\"web\",\"entrypoint\":\"index.html\"}");
                 Write(zip, "index.html", "<html>game</html>");
                 if (!pageAlone)
                 {
@@ -67,7 +67,8 @@ public sealed class RemotePackageProcessorTests
         using (var zip = new ZipArchive(archive, ZipArchiveMode.Create, leaveOpen: true))
         {
             Write(zip, "index.html", "x");
-            for (var i = 1; i < GamePackageInspector.MaxFiles; i++)
+            Write(zip, "ayrport-game.json", GamePackageInspectorTests.WebManifest);
+            for (var i = 2; i < GamePackageInspector.MaxFiles; i++)
                 Write(zip, LongestPath(i), "x");
         }
         long uploaded = 0;

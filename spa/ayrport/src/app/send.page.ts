@@ -8,7 +8,7 @@ import { LoadErrorComponent } from '@jagveerllc/platform/ui';
 
 /** A file that a work from a chat still needs, and what became of it on this page. */
 interface WorkFile {
-  kind: 'picture' | 'recording' | 'build';
+  kind: 'picture' | 'build';
   /** What a picture of a title's listing is for. */
   role?: 'logo' | 'illustration' | 'screenshot' | null;
   /** What the assistant says the picture shows. */
@@ -36,13 +36,12 @@ const DRAWINGS = {
   accept: PHOTOS + ',image/svg+xml,.svg',
 };
 
-const KINDS: Record<WorkFile['kind'] | 'graphic' | NonNullable<WorkFile['role']>, FileKind> = {
+const KINDS: Record<WorkFile['kind'] | NonNullable<WorkFile['role']>, FileKind> = {
   picture: {
     name: $localize`Picture`,
     types: $localize`PNG, JPEG or WebP, up to 16 MiB.`,
     accept: PHOTOS,
   },
-  graphic: { name: $localize`Picture`, ...DRAWINGS },
   logo: {
     name: $localize`Logo`,
     types: $localize`PNG, JPEG or WebP, up to 16 MiB. The middle is cut to a square.`,
@@ -50,14 +49,9 @@ const KINDS: Record<WorkFile['kind'] | 'graphic' | NonNullable<WorkFile['role']>
   },
   illustration: { name: $localize`Illustration`, ...DRAWINGS },
   screenshot: { name: $localize`Screenshot`, ...DRAWINGS },
-  recording: {
-    name: $localize`Recording`,
-    types: $localize`MP3 or WAV, up to 15 minutes and 96 MiB.`,
-    accept: '.mp3,.wav,audio/mpeg,audio/wav',
-  },
   build: {
     name: $localize`Build`,
-    types: $localize`A ZIP with index.html at the top, up to 256 MiB.`,
+    types: $localize`A version 3 ZIP with index.html and ayrport-game.json at the top, up to 256 MiB.`,
     accept: '.zip,application/zip',
   },
 };
@@ -99,7 +93,7 @@ const KINDS: Record<WorkFile['kind'] | 'graphic' | NonNullable<WorkFile['role']>
         } @else if (work(); as work) {
           <ul class="space-y-4">
             @for (file of work.files; track $index) {
-              @let kind = kindOf(file, work);
+              @let kind = kindOf(file);
               @let sending = progress()[$index];
               <li
                 class="card"
@@ -213,9 +207,8 @@ export class SendPage {
       });
   }
 
-  protected kindOf(file: WorkFile, work: PendingWork): FileKind {
-    const graphic = file.kind === 'picture' && work.kind === 'image';
-    return KINDS[file.role ?? (graphic ? 'graphic' : file.kind)];
+  protected kindOf(file: WorkFile): FileKind {
+    return KINDS[file.role ?? file.kind];
   }
 
   protected choose(event: Event, index: number): void {
@@ -241,7 +234,11 @@ export class SendPage {
     this.uploads
       .post<PendingWork>(`/api/upload-links/files/${index}`, file, {
         ...inlineErrors(),
-        headers: { ...this.headers, 'Content-Type': 'application/octet-stream' },
+        headers: {
+          ...this.headers,
+          'Content-Type': 'application/octet-stream',
+          ...(this.work()?.files[index]?.kind === 'build' ? { 'Ayrport-Release-Schema': '3' } : {}),
+        },
         observe: 'events',
         reportProgress: true,
       })

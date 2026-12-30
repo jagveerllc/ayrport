@@ -4,6 +4,8 @@ using Ayrport.Api.Auth;
 using Ayrport.Api.Endpoints;
 using Ayrport.Api.Startup;
 using Ayrport.Application.Publishing;
+using Ayrport.Application.Access;
+using Ayrport.Application.Workspaces;
 using Jagveer.Platform.Contracts;
 using Jagveer.Platform.Runtime;
 using Jagveer.Platform.Runtime.Outbound;
@@ -32,26 +34,21 @@ internal static class ConnectorServer
         // The same check on a call from a tool list that an assistant kept.
         bool Available(AgentGrant grant, string name, IServiceProvider? services)
         {
-            var catalog = services!.GetRequiredService<CatalogOptions>();
+            if (services is null) return false;
+            var catalog = services.GetRequiredService<CatalogOptions>();
             return Allowed(grant, name) && name switch
             {
                 "ayrport_catalog" => catalog.Enabled(PublicationKinds.Game) && instance.Enabled("discovery") && delivery,
                 "ayrport_play" => catalog.Enabled(PublicationKinds.Game) && delivery,
-                "ayrport_save_game" => catalog.Enabled(PublicationKinds.Game) && acceptsFiles,
-                "ayrport_save_story" => catalog.Enabled(PublicationKinds.Story) && acceptsFiles &&
-                    services!.GetRequiredService<StoryOptions>().Uploads,
-                "ayrport_save_poem" => catalog.Enabled(PublicationKinds.Poem) && publishing,
-                "ayrport_save_graphic" => catalog.Enabled(PublicationKinds.Image) && acceptsFiles,
-                "ayrport_save_track" => catalog.Enabled(PublicationKinds.Track) && acceptsFiles,
-                "ayrport_save_artwork" => acceptsFiles && HasGallery(catalog, services!),
-                "ayrport_edit_artwork" => publishing && HasGallery(catalog, services!),
+                "ayrport_create_project" or "ayrport_read_project" or "ayrport_save_project" or "ayrport_prepare_preview" =>
+                    MayEditProject(grant, services),
+                "ayrport_save_artifact" or "ayrport_save_artwork" => catalog.Enabled(PublicationKinds.Game) && acceptsFiles,
+                "ayrport_edit_artwork" => publishing && catalog.Enabled(PublicationKinds.Game),
                 "ayrport_edit_scoring" => publishing && catalog.Enabled(PublicationKinds.Game),
                 "ayrport_edit_title" or "ayrport_edit_release" or "ayrport_read_version" or "ayrport_publish" => publishing,
                 _ => true
             };
         }
-        static bool HasGallery(CatalogOptions catalog, IServiceProvider services) => catalog.Enabled(PublicationKinds.Game) ||
-            catalog.Enabled(PublicationKinds.Story) && services.GetRequiredService<StoryOptions>().Uploads;
         services.AddHttpContextAccessor();
         services.AddServerInfo("Ayrport", instance).AddMcpServer()
             .WithHttpTransport(o => o.SessionMode = HttpServerSessionMode.Stateless)
@@ -143,12 +140,20 @@ internal static class ConnectorServer
             ? grant
             : throw new McpException("Sign in to Ayrport.");
 
+    internal static bool MayEditProject(AgentGrant grant, IServiceProvider services) =>
+        grant.Editor && grant.CanWrite && grant.Scopes.Contains(AgentScopes.Project) &&
+        WebSettings.Read(services).ArtifactStudioEnabled &&
+        services.GetRequiredService<FoundingCatalogOptions>().Allows(grant.Subject, grant.WorkspaceId,
+            services.GetRequiredService<IHttpContextAccessor>().HttpContext?.User.AgentId());
+
     // The grant is checked on each request, independently of a client's cached tool list.
     internal static bool Allowed(AgentGrant grant, string name) => name switch
     {
         "ayrport_context" or "ayrport_catalog" or "ayrport_play" => true,
         "ayrport_titles" or "ayrport_title" or "ayrport_stats" or "ayrport_upload_status" => grant.Editor,
-        "ayrport_save_game" or "ayrport_save_story" or "ayrport_save_poem" or "ayrport_save_graphic" or "ayrport_save_track"
+        "ayrport_create_project" or "ayrport_read_project" or "ayrport_save_project" or "ayrport_prepare_preview" =>
+            grant.Editor && grant.CanWrite && grant.Scopes.Contains(AgentScopes.Project),
+        "ayrport_save_artifact"
             or "ayrport_save_artwork" or "ayrport_edit_artwork" or "ayrport_edit_scoring" or "ayrport_edit_title" or "ayrport_edit_release"
             // What is in a title's versions is for those who make them, so this asks for more than the other tools that read.
             or "ayrport_read_version" => grant.CanWrite,

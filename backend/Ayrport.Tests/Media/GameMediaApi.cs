@@ -40,7 +40,7 @@ public sealed class GameMediaApi : IAsyncDisposable
     public string WorkspaceId { get; }
     public HttpClient Client { get; }
 
-    private GameMediaApi(TemporaryDatabase database, string storageMode, bool native, bool studioMedia, bool track)
+    private GameMediaApi(TemporaryDatabase database, string storageMode, bool native, bool studioMedia, bool track, bool projects)
     {
         this.database = database;
         WorkspaceId = Accounts.Team("media", Owner, (Viewer, WorkspaceRole.Viewer));
@@ -51,7 +51,7 @@ public sealed class GameMediaApi : IAsyncDisposable
             ["ConnectionStrings:Database"] = database.ConnectionString,
             ["Catalog:EnabledKinds:0"] = track ? "track" : native ? "image" : "game",
             ["Catalog:EnabledKinds:1"] = "story",
-            ["StudioMedia:Enabled"] = studioMedia.ToString(),
+            ["StudioMedia:Enabled"] = studioMedia.ToString(), ["Projects:Enabled"] = projects.ToString(),
             ["Storage:Mode"] = storageMode,
             ["Storage:Root"] = Root,
             ["Processing:Mode"] = storageMode == "local" ? "local" : "disabled",
@@ -72,14 +72,14 @@ public sealed class GameMediaApi : IAsyncDisposable
     }
 
     public static async Task<GameMediaApi> StartAsync(string storageMode = "local", bool native = false,
-        bool studioMedia = false, bool track = false)
+        bool studioMedia = false, bool track = false, bool projects = false)
     {
         var connection = PostgresFactAttribute.ServerConnectionString;
         var database = await TemporaryDatabase.CreateAsync(connection);
         await using (var migration = new AyrportDbContext(
             new DbContextOptionsBuilder<AyrportDbContext>().UseNpgsql(database.ConnectionString).Options))
             await migration.Database.MigrateAsync();
-        var api = new GameMediaApi(database, storageMode, native, studioMedia, track);
+        var api = new GameMediaApi(database, storageMode, native, studioMedia, track, projects);
         await api.DbAsync(db => db.KnowAsync(api.WorkspaceId));
         return api;
     }
@@ -129,6 +129,7 @@ public sealed class GameMediaApi : IAsyncDisposable
         db.GameReleases.Add(new GameReleaseRecord
         {
             Id = releaseId, GameId = gameId, Sha256 = sha, StorageKey = "releases/test", IsValidated = true,
+            ArtifactJson = story ? null : Ayrport.Application.Works.ArtifactOutput.DefaultManifest,
             CreatedAt = now, ValidatedAt = now
         });
         await db.SaveChangesAsync();

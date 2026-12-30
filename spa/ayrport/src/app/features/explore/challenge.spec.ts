@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { beatOf, cardLink, challenge } from './challenge';
-import type { GameCard, StoryCard, WorkCard } from './explore-card';
+import type { GameCard } from './explore-card';
 
 const card = {
   kind: 'game',
@@ -37,20 +37,7 @@ describe('Challenge links', () => {
     expect(challenge(daily).url).toBe('/explore?game=orbit&gamelet=moon');
   });
 
-  it('open a story at its scene', () => {
-    expect(challenge({ ...card, kind: 'story' } satisfies StoryCard).url).toBe(
-      '/explore?story=orbit&excerpt=moon'
-    );
-  });
-
-  it('come back to a poem’s card, and share its page', () => {
-    const poem = {
-      ...card,
-      kind: 'poem' as const,
-      gameletId: null,
-      title: 'Tides',
-    } satisfies WorkCard;
-    expect(cardLink(poem)).toBe('/explore?work=orbit');
-    expect(challenge(poem)).toEqual({ title: 'Tides', url: '/poetry/orbit' });
+  it('uses the same share link for non-challenge previews', () => {
+    expect(challenge({ ...card, mode: 'continue' }).url).toBe('/explore?game=orbit&gamelet=moon');
   });
 });

@@ -12,14 +12,13 @@ interface Card {
   purchase?: Purchase | null;
   gameId: string;
   revisionId: string;
-  entry?: 'project' | 'excerpt' | null;
   slug: string;
   title: string;
   objective: string;
   durationSeconds: number;
   gameTitle: string;
   gameSlug: string;
-  /** Whom a poem, graphic or track names itself. */
+  /** Credited creator. */
   author?: string | null;
   cover: MediaImage | null;
   forEveryone?: boolean;
@@ -40,25 +39,13 @@ interface Card {
   daily?: string;
 }
 
-/** A challenge from a game. */
+/** An approved, isolated preview of a published artifact. */
 export interface GameCard extends Card {
   kind: 'game';
   gameletId: string;
 }
 
-/** A scene from a story. */
-export interface StoryCard extends Card {
-  kind: 'story';
-  gameletId: string;
-}
-
-/** A poem, graphic or track itself. */
-export interface WorkCard extends Card {
-  kind: 'poem' | 'image' | 'track';
-  gameletId: null;
-}
-
-export type ExploreCard = GameCard | StoryCard | WorkCard;
+export type ExploreCard = GameCard;
 
 export interface ExplorePageResult {
   items: ExploreCard[];
@@ -66,18 +53,10 @@ export interface ExplorePageResult {
 }
 
 /** Every card of the title that this one is from. */
-export function cardsUrl({ kind, gameId }: Pick<ExploreCard, 'kind' | 'gameId'>): string {
-  const [list, cards] =
-    kind === 'game'
-      ? ['games', 'gamelets']
-      : kind === 'story'
-        ? ['stories', 'excerpts']
-        : ['works', 'cards'];
-  return `/api/${list}/${encodeURIComponent(gameId)}/${cards}`;
+export function cardsUrl({ gameId }: Pick<ExploreCard, 'kind' | 'gameId'>): string {
+  return `/api/games/${encodeURIComponent(gameId)}/gamelets`;
 }
 
-/** What tells two cards apart: a title can have several scenes, and is itself only one. */
-export const cardId = (card: ExploreCard): string => card.gameletId ?? card.gameId;
+export const cardId = (card: ExploreCard): string => card.gameletId;
 
 export const isGame = (card: ExploreCard): card is GameCard => card.kind === 'game';
-export const isWork = (card: ExploreCard): card is WorkCard => card.gameletId === null;

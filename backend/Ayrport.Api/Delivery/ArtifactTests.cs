@@ -65,7 +65,7 @@ internal static class ArtifactTests
         return Results.Ok(new { run.Id, embedUrl = origin + "/__launch#ticket=" + ticket, run.ExpiresAt });
     }
 
-    private static bool CanTest(WorkDraft draft)
+    internal static bool CanTest(WorkDraft draft)
     {
         var files = ArtifactOutput.Files(draft.Content)
             .ToDictionary(entry => entry.Path, entry => entry.File, StringComparer.Ordinal);

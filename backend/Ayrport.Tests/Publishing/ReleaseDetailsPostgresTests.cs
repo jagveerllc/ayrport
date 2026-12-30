@@ -155,7 +155,9 @@ public sealed class ReleaseDetailsPostgresTests
         {
             var content = new ByteArrayContent(Package());
             content.Headers.ContentType = new MediaTypeHeaderValue("application/zip");
-            return Client.PostAsync(url, content);
+            var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = content };
+            request.Headers.Add("Ayrport-Release-Schema", "3");
+            return Client.SendAsync(request);
         }
 
         /// <summary>Runs the local processing worker until the upload has its result.</summary>
@@ -179,8 +181,11 @@ public sealed class ReleaseDetailsPostgresTests
         {
             using var stream = new MemoryStream();
             using (var zip = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
-            using (var writer = new StreamWriter(zip.CreateEntry("index.html").Open()))
-                writer.Write("<html>game</html>");
+            {
+                using (var writer = new StreamWriter(zip.CreateEntry("index.html").Open())) writer.Write("<html>game</html>");
+                using var manifest = new StreamWriter(zip.CreateEntry("ayrport-game.json").Open());
+                manifest.Write(Ayrport.Application.Works.ArtifactOutput.DefaultManifest);
+            }
             return stream.ToArray();
         }
 

@@ -12,15 +12,10 @@ import type { GameCard } from './game-card';
   host: { class: 'block' },
   imports: [RouterLink],
   template: `
-    @let story = card().kind === 'story';
     <div class="max-w-xl" [class.card]="!inFeed()">
       <p class="eyebrow mb-3" i18n>Mature themes</p>
       <p class="section-title" role="heading" [attr.aria-level]="level()">
-        @if (story) {
-          <ng-container i18n>Before you read</ng-container>
-        } @else {
-          <ng-container i18n>Before you open</ng-container>
-        }
+        <ng-container i18n>Before you open</ng-container>
       </p>
       <p class="mt-3 text-base whitespace-pre-line">{{ card().contentNotes }}</p>
       @if (problem()) {
@@ -33,11 +28,7 @@ import type { GameCard } from './game-card';
           [disabled]="busy()"
           (click)="confirm()"
         >
-          @if (story) {
-            <ng-container i18n>Show this story</ng-container>
-          } @else {
-            <ng-container i18n>Show this artifact</ng-container>
-          }
+          <ng-container i18n>Show this artifact</ng-container>
         </button>
         @if (inFeed()) {
           <button
@@ -50,10 +41,7 @@ import type { GameCard } from './game-card';
             Skip
           </button>
         } @else {
-          <a
-            class="btn btn-secondary min-h-11"
-            [routerLink]="instance.listPath(story ? 'story' : 'game')"
-            i18n
+          <a class="btn btn-secondary min-h-11" [routerLink]="instance.listPath('game')" i18n
             >Go back</a
           >
         }

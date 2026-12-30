@@ -30,7 +30,7 @@ public sealed class ActivateReleaseCommandValidator : AbstractValidator<Activate
 
 public sealed class ActivateReleaseCommandHandler(
     IStudioGameStore store, IGameReleaseStore releases, IWorkspaceMemberships memberships,
-    IWorkspaceEntitlements entitlements, IGameLiveDetails live, IUnitOfWork unitOfWork, TimeProvider clock, StoryOptions? stories = null,
+    IWorkspaceEntitlements entitlements, IGameLiveDetails live, IUnitOfWork unitOfWork, TimeProvider clock,
     CreatorMarket? market = null, TitleSales? sales = null)
     : IRequestHandler<ActivateReleaseCommand, StudioResult<ActiveReleaseView>>
 {
@@ -39,7 +39,7 @@ public sealed class ActivateReleaseCommandHandler(
     {
         var game = await store.FindAsync(request.GameId, edit: true, cancellationToken);
         if (game is null || game.WorkspaceId != request.WorkspaceId || request.Subject is null ||
-            game.Kind == PublicationKinds.Story && stories?.Uploads != true)
+            game.Kind != PublicationKinds.Game)
             return StudioOutcome.NotFound;
         if (request.Expected is { } expected && !expected.Matches(game))
             return StudioOutcome.Conflict;
@@ -57,7 +57,7 @@ public sealed class ActivateReleaseCommandHandler(
 
         var release = await releases.FindReleaseAsync(game.Id, request.ReleaseId!.Value, validatedOnly: true,
             edit: false, cancellationToken);
-        if (release is null)
+        if (release?.ArtifactJson is null)
             return StudioOutcome.ReleaseNotFound;
 
         // What people bought follows the title. Once a review approved a release, they get no other that it hasn't
@@ -72,8 +72,8 @@ public sealed class ActivateReleaseCommandHandler(
                 live: false, cancellationToken) is { } issue)
                 throw new RuleException(400, issue);
             var approved = (await sales.ReadAsync(game, request.Subject, cancellationToken)).Approved;
-            activatePreviews = release.ArtifactJson is not null;
-            if ((activatePreviews || approved is not null) && approved != release.Id.ToString())
+            activatePreviews = true;
+            if (approved != release.Id.ToString())
                 throw new RuleException(409,
                     "People may have bought this title, so a new version needs a review first. Send it for review, and publish it once it is approved.");
         }

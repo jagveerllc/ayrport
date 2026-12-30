@@ -157,7 +157,7 @@ public sealed class GameletStudioStore(AyrportDbContext db) : IGameletStudio
         if (game.CreatorSale && game.CreatorProduct is { } product &&
             game.ActiveReleaseId is { } activeRelease && slot.ActiveRevisionId is null &&
             change.Action is GameletChange.Retire or GameletChange.Publish &&
-            (hadApprovedPreview || change.Story && !await TitleBindings.HasExcerptAsync(db, game.Id, activeRelease, ct)))
+            hadApprovedPreview)
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO "CreatorWithdrawals" ("Product", "Title", "Release")
                 VALUES ({product}, {game.Id}, {activeRelease})

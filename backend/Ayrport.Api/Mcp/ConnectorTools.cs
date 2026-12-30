@@ -28,14 +28,12 @@ using ModelContextProtocol.Server;
 namespace Ayrport.Api.Mcp;
 
 /// <summary>
-/// What an assistant can do in the workspace that a person connected it to: find games, read the studio, save works of
-/// every kind as private drafts, and publish them when the person asks. Each tool sends the commands of the studio, so the
-/// same access, limits and rules apply. "Title" means a game, story, poem, graphic or track.
+/// Each workspace operation sends Studio commands under the connection's current permissions.
 /// </summary>
 [McpServerToolType]
 public sealed partial class ConnectorTools(ISender sender, IHttpContextAccessor accessor, AppInstance app,
-    IOptions<ProcessingOptions> processing, CatalogOptions catalog, InstanceConfiguration instance, IMakers makers,
-    WorkFiles workFiles, ChatFiles chatFiles, SubjectRateLimits limits, IGameMediaStorage media, ReleaseStorage releases,
+    IOptions<ProcessingOptions> processing, CatalogOptions catalog, InstanceConfiguration instance,
+    WorkFiles workFiles, ChatFiles chatFiles, SubjectRateLimits limits, ReleaseStorage releases,
     FoundingCatalogOptions founding)
 {
     private const string Read = """[{"type":"oauth2","scopes":["ayrport.read"]}]""";
@@ -94,20 +92,12 @@ public sealed partial class ConnectorTools(ISender sender, IHttpContextAccessor 
 
     private const string Changed = "The title changed meanwhile. Read ayrport_title again before you retry.";
 
-    // The words of the site: what the database calls an image is a graphic there.
-    private static string KindName(string kind) => kind == PublicationKinds.Image ? "graphic" : kind;
-
     private string StudioUrl(AgentGrant grant, Guid id) => $"{app.PublicUrl}/w/{grant.Slug}/games/{id}";
 
-    private string PublicUrl(Guid id, string kind) =>
-        $"{app.PublicUrl}/{PublicationKinds.PagePath(kind)}/{id}" + (kind == PublicationKinds.Game ? "/play" : "");
+    private string PublicUrl(Guid id) => $"{app.PublicUrl}/artifacts/{id}";
 
-    private string PreviewUrl(Guid id, string kind, Guid releaseId) => PublicUrl(id, kind) + kind switch
-    {
-        PublicationKinds.Game => $"?preview=true&release={releaseId}",
-        PublicationKinds.Story => $"/read?preview=true&release={releaseId}",
-        _ => $"?preview=true&releaseId={releaseId}"
-    };
+    private string PreviewUrl(Guid id, Guid releaseId) =>
+        $"{PublicUrl(id)}/open?preview=true&release={releaseId}";
 
     private static string Summary(string text) => text.Length <= 200 ? text : text[..200] + "…";
 
@@ -140,25 +130,24 @@ public sealed partial class ConnectorTools(ISender sender, IHttpContextAccessor 
 
     private object Title(AgentGrant grant, StudioGameView title) => new
     {
-        title.Id, kind = KindName(title.Kind), title.Title, title.Description, labels = LabelsJson.Write(title.Labels),
+        title.Id, kind = "artifact", title.Title, title.Description, labels = LabelsJson.Write(title.Labels),
         tags = title.Tags is { Count: > 0 } ? title.Tags : null, title.Audience, price = Cost(title.Paid, title.Price), title.IsPublished, title.IsHidden, title.StateToken, title.ActiveReleaseId,
-        title.Suitability, title.ContentNotes, title.SupportUrl, title.Color, title.Work,
-        play = title.Kind != PublicationKinds.Game ? null
-            : new { title.Controls, title.InputDevices, title.MobileFriendly, title.DisplayMode },
+        title.Suitability, title.ContentNotes, title.SupportUrl, title.Color,
+        play = new { title.Controls, title.InputDevices, title.MobileFriendly, title.DisplayMode },
         url = StudioUrl(grant, title.Id),
-        previewUrl = title.ActiveReleaseId is { } active ? PreviewUrl(title.Id, title.Kind, active) : null,
-        publicUrl = title.IsPublished && !title.IsHidden ? PublicUrl(title.Id, title.Kind) : null
+        previewUrl = title.ActiveReleaseId is { } active ? PreviewUrl(title.Id, active) : null,
+        publicUrl = title.IsPublished && !title.IsHidden ? PublicUrl(title.Id) : null
     };
 
     private object Release(StudioGameView title, GameReleaseView release) => new
     {
         release.Id, release.Version, release.Notes, release.Bytes, release.CreatedAt, active = release.Id == title.ActiveReleaseId,
-        previewUrl = PreviewUrl(title.Id, title.Kind, release.Id)
+        previewUrl = PreviewUrl(title.Id, release.Id)
     };
 
     [McpServerTool(Name = "ayrport_context", Title = "Check the workspace and its limits", ReadOnly = true, Destructive = false, OpenWorld = false)]
     [McpMeta("securitySchemes", JsonValue = Read)]
-    [Description("Check the connected workspace, what this connection may do, its limits and use, and the labels that each kind of title can have.")]
+    [Description("Check the connected workspace, what this connection may do, its limits and use, and which release schema and private project tools are available.")]
     public Task<CallToolResult> Context(CancellationToken ct) => Execute(async grant =>
     {
         var usage = grant.Editor ? await sender.Send(new GetWorkspaceUsageQuery(grant.Subject, grant.WorkspaceId), ct) : null;
@@ -170,9 +159,15 @@ public sealed partial class ConnectorTools(ISender sender, IHttpContextAccessor 
             workspace = grant.Name, grant.Slug, grant.Kind, grant.Role, grant.Scopes, studio = usage != null,
             canUploadFiles = takesFiles, canPublish = publishing && grant.CanPublish,
             usage = usage == null ? null : new { titles = usage.Games, publishedTitles = usage.PublishedGames, usage.RetainedBytes, usage.DeliveredBytesThisMonth, usage.Limits },
-            kinds = catalog.EnabledKinds.Select(kind => new
+            artifact = new
             {
-                kind = KindName(kind), labelTypes = catalog.Labels.Of(kind).Select(type => new
+                releaseSchema = GamePackageManifest.ArtifactSchemaVersion, projectFormat = ArtifactProject.Kit,
+                canEditProject = ConnectorServer.MayEditProject(grant, accessor.HttpContext!.RequestServices),
+                releaseTool = "ayrport_save_artifact"
+            },
+            kinds = catalog.EnabledKinds.Where(kind => kind == PublicationKinds.Game).Select(kind => new
+            {
+                kind = "artifact", labelTypes = catalog.Labels.Of(kind).Select(type => new
                 {
                     type.Key, type.Name, type.Boolean, values = type.Values.Select(value => new { value.Key, value.Name })
                 })
@@ -190,14 +185,14 @@ public sealed partial class ConnectorTools(ISender sender, IHttpContextAccessor 
     {
         card.Id, card.Title, description = detailed ? card.Description : Summary(card.Description),
         labels = LabelsJson.Write(card.Labels), card.InputDevices, card.Tags, card.MobileFriendly, card.DisplayMode, maker = card.Maker.Byline(), card.Plays, card.Likes,
-        card.Controls, card.Release, subtitle = string.Join(" · ", LabelNames(card.Labels).Concat(card.InputDevices)),
+        card.Controls, card.Release, card.Artifact, subtitle = string.Join(" · ", LabelNames(card.Labels).Concat(card.InputDevices)),
         // A game for sale opens on its page, which has the price and the way to buy it.
-        needsPurchase = card.Purchase is not null, url = $"{app.PublicUrl}/games/{card.Id}{(card.Purchase is null ? "/play" : "")}"
+        needsPurchase = card.Purchase is not null, url = $"{PublicUrl(card.Id)}{(card.Purchase is null ? "/open" : "")}"
     };
 
-    [McpServerTool(Name = "ayrport_catalog", Title = "Find games to play", ReadOnly = true, Destructive = false, OpenWorld = true)]
+    [McpServerTool(Name = "ayrport_catalog", Title = "Find multimedia artifacts", ReadOnly = true, Destructive = false, OpenWorld = true)]
     [McpMeta("securitySchemes", JsonValue = Read), McpMeta("ui", JsonValue = Ui), McpMeta("openai/outputTemplate", GamesResource.Uri)]
-    [Description("Search public playable games. Sort by popular, top, new or updated. Filter by labels from ayrport_context as type:value, such as genre:puzzle or multiplayer:true. Use nextCursor for the next page.")]
+    [Description("Search public multimedia artifacts. Sort by popular, top, new or updated. Filter by labels from ayrport_context as type:value, such as genre:puzzle or multiplayer:true. Use nextCursor for the next page.")]
     public Task<CallToolResult> Catalog(string? query = null, string[]? labels = null, string? sort = null,
         bool mobile = false, string? cursor = null, CancellationToken ct = default) => Execute(async grant =>
     {
@@ -205,42 +200,41 @@ public sealed partial class ConnectorTools(ISender sender, IHttpContextAccessor 
             ?? throw new McpException("The catalog is temporarily unavailable.");
         return Result(new
         {
-            title = "Games to play", items = page.Items.Select(game => Card(game)), page.NextCursor
+            title = "Multimedia artifacts", items = page.Items.Select(game => Card(game)), page.NextCursor
         });
     });
 
-    [McpServerTool(Name = "ayrport_play", Title = "Get instructions and a play link", ReadOnly = true, Destructive = false, OpenWorld = true)]
+    [McpServerTool(Name = "ayrport_play", Title = "Get instructions and an open link", ReadOnly = true, Destructive = false, OpenWorld = true)]
     [McpMeta("securitySchemes", JsonValue = Read), McpMeta("ui", JsonValue = Ui), McpMeta("openai/outputTemplate", GamesResource.Uri)]
-    [Description("Show how to play a public game and open its Ayrport player. No game runs in this chat.")]
+    [Description("Show instructions and an Ayrport link for a public artifact. Nothing runs in this chat.")]
     public Task<CallToolResult> Play(Guid gameId, CancellationToken ct) => Execute(async _ =>
     {
         var result = await sender.Send(new GetGameDetailsQuery(null, gameId, false), ct);
         if (result.Game is not { PlayReturnsAt: null, Purchase: null })
-            throw new McpException("This game is unavailable for public play.");
-        return Result(new { title = "How to play", items = new[] { Card(result.Game, true) } });
+            throw new McpException("This artifact is unavailable.");
+        return Result(new { title = "Open on Ayrport", items = new[] { Card(result.Game, true) } });
     });
 
     [McpServerTool(Name = "ayrport_titles", Title = "List the workspace's titles", ReadOnly = true, Destructive = false, OpenWorld = false)]
     [McpMeta("securitySchemes", JsonValue = Read), McpMeta("ui", JsonValue = Ui), McpMeta("openai/outputTemplate", GamesResource.Uri)]
-    [Description("List the games, stories, poems, graphics and tracks of the connected workspace, private drafts included, the last changed first. Search them by name, or by kind and state. Use nextOffset for the next page.")]
+    [Description("List the artifacts of the connected workspace, private drafts included, the last changed first. Search them by name, or by state. Use nextOffset for the next page.")]
     public Task<CallToolResult> Titles(int offset = 0, [Description("Words of the name")] string? query = null,
-        [Description("game, story, poem, graphic or track")] string? kind = null,
         [Description("Draft, Published, Offline (it went offline with the workspace's plan) or Hidden (by a moderator)")] string? state = null,
         CancellationToken ct = default) => Execute(async grant =>
     {
         const int size = 20;
         if (offset < 0) throw new McpException("Use a non-negative offset.");
         var titles = await sender.Send(new PageWorkspaceGamesQuery(grant.Subject, grant.WorkspaceId, query,
-            kind == "graphic" ? PublicationKinds.Image : kind, Enum.TryParse<TitleState>(state, true, out var known) ? known.ToString() : state,
+            PublicationKinds.Game, Enum.TryParse<TitleState>(state, true, out var known) ? known.ToString() : state,
             Page: offset / size + 1, Limit: size), ct) ?? throw new McpException("Studio access is unavailable.");
         var next = (offset / size + 1) * size;
         return Result(new
         {
             title = "Your titles", titles.Total, items = titles.Items.Skip(offset % size).Select(title => new
             {
-                title.Id, kind = KindName(title.Kind), title.Title, description = Summary(title.Description), title.Audience,
+                title.Id, kind = "artifact", title.Title, description = Summary(title.Description), title.Audience,
                 price = Cost(title.Paid, title.Price), title.IsPublished, title.HasValidatedRelease,
-                subtitle = $"{KindName(title.Kind)} · {title.Audience} · {(title.IsHidden ? "Hidden" : title.IsPublished ? "Published" : title.CanReturn ? "Offline" : "Draft")}",
+                subtitle = $"Artifact · {title.Audience} · {(title.IsHidden ? "Hidden" : title.IsPublished ? "Published" : title.CanReturn ? "Offline" : "Draft")}",
                 url = StudioUrl(grant, title.Id)
             }),
             nextOffset = next < titles.Total ? next : (int?)null
@@ -258,8 +252,8 @@ public sealed partial class ConnectorTools(ISender sender, IHttpContextAccessor 
         return Result(new
         {
             title = Title(grant, title), sale = await SaleAsync(grant, title, ct),
-            artwork = PublicationKinds.IsNative(title.Kind) ? null : Artwork((await ArtworkAsync(grant, titleId, ct)).Items),
-            scoring = title.Kind == PublicationKinds.Game ? await ScoringAsync(grant, titleId, ct) : null,
+            artwork = Artwork((await ArtworkAsync(grant, titleId, ct)).Items),
+            scoring = await ScoringAsync(grant, titleId, ct),
             releases = releases.Take(8).Select(release => Release(title, release)),
             nextOffset = releases.Count > 8 ? offset + 8 : (int?)null
         });
@@ -267,7 +261,7 @@ public sealed partial class ConnectorTools(ISender sender, IHttpContextAccessor 
 
     [McpServerTool(Name = "ayrport_stats", Title = "Check a title's activity", ReadOnly = true, Destructive = false, OpenWorld = false)]
     [McpMeta("securitySchemes", JsonValue = Read)]
-    [Description("Get how often a title was played, read, seen or heard over 1 to 30 days, all called plays: signed-in people, where they came from, devices and versions. Games and stories also have the time people spent, and games load times and script errors.")]
+    [Description("Get how often a title was played, read, seen or heard over 1 to 30 days, all called plays: signed-in people, where they came from, devices and versions. Includes time spent, load times and script errors.")]
     public Task<CallToolResult> Stats(Guid titleId, int days = 30, CancellationToken ct = default) => Execute(async grant =>
         Result(Value(await sender.Send(new GetGamePlayStatsQuery(grant.Subject, grant.WorkspaceId, titleId, days), ct))));
 

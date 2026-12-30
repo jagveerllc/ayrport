@@ -18,6 +18,6 @@ public sealed class LayoutSuggestionTests
         Assert.Null(Review(0, "url(x)"));
         Assert.Null(Review(2, ""));
         Assert.Null(SuggestionTask.Create(request with { Boxes = [null!] }, default));
-        Assert.Null(SuggestionTask.Create(request with { Settings = [] }, default));
+        Assert.Null(SuggestionTask.Create(request with { SceneId = "extra" }, default));
     }
 }

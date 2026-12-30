@@ -47,8 +47,6 @@ internal sealed class FoundingCatalogBehavior<TRequest, TResponse>(FoundingCatal
             SaveBoardCommand x => Publishes(x.Subject, x.WorkspaceId),
             SaveAchievementsCommand x => Publishes(x.Subject, x.WorkspaceId),
             StartWorkCommand x => Publishes(x.Subject, x.WorkspaceId),
-            CreateEditionCommand x => Publishes(x.Subject, x.WorkspaceId),
-            UploadTrackCommand x => Publishes(x.Subject, x.WorkspaceId),
             ChangeGamelet { Action: GameletChange.Create or GameletChange.Revise } x => Publishes(x.Subject, x.WorkspaceId),
             ChangeGamelet { Action: GameletChange.Publish, RevisionId: not null } x => Publishes(x.Subject, x.WorkspaceId),
             CreateShareInvitationCommand x => Publishes(x.Caller.Subject, x.WorkspaceId),

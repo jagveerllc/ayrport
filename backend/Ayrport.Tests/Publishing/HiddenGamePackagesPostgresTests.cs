@@ -54,19 +54,12 @@ public sealed class HiddenGamePackagesPostgresTests
         await fixture.ProcessAsync(upload);
 
         var processed = await fixture.Db.GameUploads.AsNoTracking().SingleAsync(u => u.Id == upload);
-        Assert.Equal(GameUploadStatus.Ready, processed.Status);
+        var accepted = !hidden && kind == PublicationKinds.Game;
+        Assert.Equal(accepted ? GameUploadStatus.Ready : GameUploadStatus.Failed, processed.Status);
         var row = await fixture.Db.Games.AsNoTracking().SingleAsync(g => g.Id == game);
-        // The release is kept either way; only a game that isn't hidden gets it as its active release.
-        var release = await fixture.Db.GameReleases.SingleAsync(r => r.Id == upload && r.IsValidated);
-        if (kind == PublicationKinds.Story)
-        {
-            var story = StoryDeclaration.Read(release.StoryManifestJson);
-            Assert.NotNull(story);
-            var entry = await fixture.Db.Set<ReleaseGameletRecord>().SingleAsync(r => r.ReleaseId == upload);
-            Assert.Equal(Assert.Single(story.Excerpts).AsDeclaration(), entry.Declaration());
-        }
-        else Assert.Null(release.StoryManifestJson);
-        Assert.Equal(hidden ? null : upload, row.ActiveReleaseId);
+        Assert.Null(row.ActiveReleaseId);
+        Assert.Equal(accepted, await fixture.Db.GameReleases.AnyAsync(r =>
+            r.Id == upload && r.IsValidated && r.ArtifactJson != null));
     }
 
     [PostgresFact]
@@ -115,7 +108,6 @@ public sealed class HiddenGamePackagesPostgresTests
 
     [PostgresTheory]
     [InlineData("game")]
-    [InlineData("story")]
     public async Task A_hidden_publication_retains_its_inactive_release(string kind)
     {
         await using var fixture = await Fixture.CreateAsync();
@@ -192,7 +184,7 @@ public sealed class HiddenGamePackagesPostgresTests
             Db.GameReleases.Add(new GameReleaseRecord
             {
                 Id = id, GameId = gameId, Sha256 = new string('c', 64), StorageKey = "releases/" + id.ToString("N"),
-                IsValidated = true, CreatedAt = now, ValidatedAt = now
+                ArtifactJson = GamePackageInspectorTests.WebManifest, IsValidated = true, CreatedAt = now, ValidatedAt = now
             });
             await Db.SaveChangesAsync();
             return id;
@@ -209,7 +201,7 @@ public sealed class HiddenGamePackagesPostgresTests
             Db.GameUploads.Add(new GameUploadRecord
             {
                 Id = id, GameId = gameId, WorkspaceId = WorkspaceId, CreatedBySubject = "hidden-publisher",
-                Status = GameUploadStatus.Pending, ArchiveBytes = package.Length,
+                Status = GameUploadStatus.Pending, ArchiveBytes = package.Length, ReleaseSchema = 3,
                 ArchiveSha256 = Convert.ToHexStringLower(SHA256.HashData(package)),
                 ArchivePath = Path.GetRelativePath(paths.Root, paths.Upload(id)), CreatedAt = DateTimeOffset.UtcNow
             });
@@ -236,8 +228,7 @@ public sealed class HiddenGamePackagesPostgresTests
             using var stream = new MemoryStream();
             using (var zip = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
             {
-                Write(zip, "ayrport-game.json", story ? StoryManifestTests.Manifest :
-                    "{\"schemaVersion\":2,\"runtime\":\"web\",\"entrypoint\":\"index.html\"}");
+                Write(zip, "ayrport-game.json", story ? """{"schemaVersion":2,"runtime":"web","entrypoint":"index.html"}""" : GamePackageInspectorTests.WebManifest);
                 Write(zip, "index.html", "<html>game</html>");
             }
             return stream.ToArray();

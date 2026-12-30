@@ -54,9 +54,6 @@ public static class RemixEndpoints
     private static IResult Status(Guid? activeGrantId, RemixSources.Selection? selection)
     {
         string? sourcePreview = selection?.Content;
-        if (selection?.Offer.Kind == PublicationKinds.Poem)
-            sourcePreview = JsonSerializer.Deserialize<JsonElement>(selection.Content)
-                .GetProperty("edition").GetProperty("text").GetString();
         return Results.Ok(new { activeGrantId, offer = selection?.Offer, sourcePreview });
     }
 

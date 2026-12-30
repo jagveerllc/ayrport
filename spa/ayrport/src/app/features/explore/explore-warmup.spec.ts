@@ -6,7 +6,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { provideStubAuth, StubAuthProvider } from '@jagveerllc/platform/testing';
 import { provideTestInstance } from '@/core/instance.testing';
 import { ExploreWarmup, feedWarmCount, FIRST_PAGE } from './explore-warmup';
-import { FeedChoice } from './feed-choice';
 import { GameletLaunchService, MAX_AGE } from './gamelet-launch';
 
 function setup(mixed = false) {
@@ -17,7 +16,7 @@ function setup(mixed = false) {
       provideHttpClientTesting(),
       provideRouter([]),
       provideStubAuth(auth),
-      provideTestInstance(mixed ? { kinds: ['game', 'story'], storyExcerpts: true } : {}),
+      provideTestInstance(),
       ExploreWarmup,
     ],
   });
@@ -52,15 +51,6 @@ describe('Explore preparation on Home and Games', () => {
     TestBed.inject(HttpTestingController).verify();
   });
 
-  it('never launches a queued story', () => {
-    const { http, warmup, feed } = setup(true);
-    const cover = { public: true, renditions: { full: { url: '/cover.webp' } } };
-    const first = { kind: 'story', entry: 'excerpt', gameletId: 'ok', cover };
-    feed.flush({ items: [first], nextCursor: null });
-    http.expectNone((r) => r.url.endsWith('/launch'));
-    warmup.take()?.subscribe();
-  });
-
   it('respects the publisher delivery cutoff without removing the playable card', () => {
     const { http, warmup, feed } = setup(true);
     const cover = { public: true, renditions: { full: { url: '/project.webp' } } };
@@ -82,22 +72,23 @@ describe('Explore preparation on Home and Games', () => {
     expect(receive).toHaveBeenCalledWith(page);
   });
 
-  it('gets the first game ready behind the cards before it, and takes the choice of kinds into account', () => {
+  it('only warms the first preview', () => {
     const { http, warmup, feed } = setup(true);
     Object.assign(document.body, { moveBefore: () => undefined });
     try {
       const prepare = vi.spyOn(TestBed.inject(GameletLaunchService), 'prepare').mockReturnValue();
-      const poem = { kind: 'poem', gameId: 'tides', gameletId: null, cover: null };
-      const [moon, sun] = ['moon', 'sun'].map((id) => ({ ...poem, kind: 'game', gameletId: id }));
-      feed.flush({ items: [poem, moon, sun], nextCursor: null });
+      const [moon, sun] = ['moon', 'sun'].map((id) => ({
+        gameId: 'tides',
+        kind: 'game',
+        gameletId: id,
+        cover: null,
+      }));
+      feed.flush({ items: [moon, sun], nextCursor: null });
       expect(prepare).toHaveBeenCalledExactlyOnceWith([moon], null);
     } finally {
       Reflect.deleteProperty(document.body, 'moveBefore');
     }
-    TestBed.inject(FeedChoice).show('game', false);
-    expect(warmup.take()).toBeNull();
-    warmup.navigate('/');
-    http.expectOne(FIRST_PAGE + '&kinds=story');
+    warmup.take()?.subscribe();
   });
 
   it('preserves a pending shuffle across filters and cancels on leaving for another page', () => {

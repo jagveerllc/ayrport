@@ -41,6 +41,17 @@
         }
       </div>
     </header>
+    @if (session.staleLink()) {
+      <aside class="card my-4" role="alert">
+        <p>
+          The project changed since this link was created. Review the current files before testing
+          or saving a version.
+        </p>
+        <button class="btn btn-secondary mt-3" (click)="session.staleLink.set(false)">
+          Dismiss
+        </button>
+      </aside>
+    }
     @if (problem() || draft.problem()) {
       <p class="my-4 wrap-anywhere text-danger-fg" role="alert">
         {{ problem() || draft.problem() }}

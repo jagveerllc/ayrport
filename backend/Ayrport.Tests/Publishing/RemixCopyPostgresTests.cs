@@ -32,7 +32,7 @@ public sealed class RemixCopyPostgresTests
         using var owner = original.CreateClient();
         using var recipient = other.CreateClient();
         var path = $"/api/workspaces/{workspace}/remixes";
-        foreach (var kit in new[] { "poem", "lantern-v1", "ember-v1" })
+        foreach (var kit in new[] { "artifact-v1" })
         {
             var source = await SeedAsync(api, kit);
             var offer = await GrantAsync(owner, api, source);
@@ -68,8 +68,7 @@ public sealed class RemixCopyPostgresTests
                 Assert.DoesNotContain(api.WorkspaceId, draft.Content);
                 Assert.DoesNotContain(source.ToString(), draft.Content);
                 var document = JsonSerializer.Deserialize<JsonElement>(draft.Content);
-                if (kit == "poem") Assert.True(StarterContent.Valid(copy.Kind, document));
-                else Assert.True(GameProject.Buildable(document));
+                Assert.True(StarterContent.Valid(copy.Kind, document));
                 Assert.False(await db.GameReleases.AnyAsync(r => r.GameId == copy.Id));
             });
             Assert.Equal(HttpStatusCode.Conflict,

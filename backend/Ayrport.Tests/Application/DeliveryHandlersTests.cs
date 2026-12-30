@@ -62,6 +62,19 @@ public sealed class DeliveryHandlersTests
     }
 
     [Fact]
+    public async Task A_release_without_an_artifact_profile_cannot_launch_or_preview()
+    {
+        var game = PlayableGame();
+        var legacy = new EditableRelease(game.Id) { ArtifactJson = null };
+        releases.Releases.Add(legacy);
+        game.ActiveReleaseId = legacy.Id;
+        Assert.Equal(DeliveryOutcome.NotFound, (await Launch().Handle(
+            new LaunchGameCommand("player", game.Id, false), CancellationToken.None)).Outcome);
+        Assert.Equal(DeliveryOutcome.NotFound, (await Launch().Handle(
+            new LaunchGameCommand("editor", game.Id, true, legacy.Id), CancellationToken.None)).Outcome);
+    }
+
+    [Fact]
     public async Task A_launch_is_a_one_use_one_minute_ticket_for_the_active_release()
     {
         var game = PlayableGame();

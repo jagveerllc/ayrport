@@ -30,7 +30,7 @@ internal sealed record LayoutTask(SuggestionRequest Input, AiRequest Question) :
     public static LayoutTask? Prepare(SuggestionRequest request)
     {
         if (!Valid(request) || string.IsNullOrWhiteSpace(request.Brief) || request.Start != null ||
-            request.End != null || request.SceneId != null || request.LevelId != null || request.Settings != null ||
+            request.End != null || request.SceneId != null ||
             request.Boxes is not {Length: > 0 and <= 16} boxes || boxes.Any(b => b is not { Valid: true })) return null;
         var question = Ask(Instructions, request.Brief + "\n" + JsonSerializer.Serialize(boxes), "layout", Schema);
         return question == null ? null : new(request, question);

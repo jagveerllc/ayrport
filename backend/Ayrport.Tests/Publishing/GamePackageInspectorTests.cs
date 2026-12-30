@@ -15,7 +15,7 @@ public sealed class GamePackageInspectorTests
         foreach (var item in cases.RootElement.EnumerateArray())
         {
             var manifest = item.TryGetProperty("manifest", out var text) ? text.GetString()! :
-                """{"schemaVersion":2,"runtime":"web","entrypoint":"index.html","engine":"godot"}""";
+                WebManifest;
             var files = new List<(string, string)> { ("index.html", "game"), ("ayrport-game.json", manifest) };
             files.AddRange(item.GetProperty("extraFiles").EnumerateArray().Select(file => (file.GetString()!, "x")));
             using var zip = Package(files.ToArray());
@@ -29,7 +29,7 @@ public sealed class GamePackageInspectorTests
     [Fact]
     public void Rejects_a_misnamed_manifest_before_extraction()
     {
-        using var zip = Package(("Book/Ayrport-Game.json", StoryManifestTests.Manifest), ("Book/index.html", "story"));
+        using var zip = Package(("Book/Ayrport-Game.json", WebManifest), ("Book/index.html", "story"));
         Assert.Equal(PackageRejections.InvalidManifest, Refusal(zip));
     }
 
@@ -86,22 +86,8 @@ public sealed class GamePackageInspectorTests
         Assert.Equal(PackageRejections.TooManyFiles, Refusal(zip));
     }
 
-    [Theory]
-    [InlineData("")]
-    [InlineData(",\"engine\":\"phaser\"")]
-    [InlineData(",\"engine\":\"godot\"")]
-    public void Accepts_v2_html_only_games_with_optional_engine_metadata(string metadata)
-    {
-        using var zip = Package(("ayrport-game.json",
-            "{\"schemaVersion\":2,\"runtime\":\"web\",\"entrypoint\":\"index.html\"" + metadata + "}"),
-            ("index.html", "<button onclick='this.textContent=42'>Play</button>"));
-        var result = GamePackageInspector.Inspect(zip);
-        Assert.Equal(2, result.Files.Count);
-        Assert.Equal("index.html", result.EntryPoint);
-    }
-
     [Fact]
-    public void Accepts_v2_modules_and_nested_assets_without_godot_files()
+    public void Accepts_v3_modules_and_nested_assets_without_godot_files()
     {
         using var zip = Package(("ayrport-game.json", WebManifest),
             ("index.html", "<script type='module' src='./assets/game.mjs'></script>"),
@@ -114,7 +100,7 @@ public sealed class GamePackageInspectorTests
     [InlineData("[]")]
     [InlineData("not JSON")]
     [InlineData("{\"schemaVersion\":1,\"engine\":\"godot\",\"entrypoint\":\"index.html\"}")]
-    [InlineData("{\"schemaVersion\":3,\"runtime\":\"web\",\"entrypoint\":\"index.html\"}")]
+    [InlineData("{\"schemaVersion\":2,\"runtime\":\"web\",\"entrypoint\":\"index.html\"}")]
     [InlineData("{\"schemaVersion\":2,\"entrypoint\":\"index.html\"}")]
     [InlineData("{\"schemaVersion\":2,\"runtime\":\"native\",\"entrypoint\":\"index.html\"}")]
     [InlineData("{\"schemaVersion\":2,\"runtime\":\"web\",\"entrypoint\":\"../index.html\"}")]
@@ -137,12 +123,10 @@ public sealed class GamePackageInspectorTests
     }
 
     [Fact]
-    public void Without_a_manifest_a_package_is_a_plain_web_build()
+    public void Rejects_a_package_without_a_manifest()
     {
         using var zip = Package(("index.html", "<canvas></canvas>"), ("game.js", "run()"));
-        var result = GamePackageInspector.Inspect(zip);
-        Assert.Equal("", result.Root);
-        Assert.Equal(["index.html", "game.js"], result.Files.Select(file => file.Path));
+        Assert.Equal(PackageRejections.InvalidManifest, Refusal(zip));
     }
 
     [Theory]
@@ -201,7 +185,12 @@ public sealed class GamePackageInspectorTests
     {
         using var zip = Package(("index.html", "game"), (reserved, "{}"));
         Assert.Equal(PackageRejections.ReservedName, Refusal(zip));
-        using var nested = Package(("index.html", "game"), ("data/" + reserved, "{}"));
+        using var nested = Package(("index.html", "game"), ("ayrport-game.json", WebManifest), ("data/" + reserved, "{}"));
+        if (reserved.StartsWith('.'))
+        {
+            Assert.Equal(PackageRejections.UnsafePath, Refusal(nested));
+            return;
+        }
         Assert.Single(GamePackageInspector.Inspect(nested).Files, file => file.Path == "data/" + reserved);
     }
 
@@ -228,11 +217,13 @@ public sealed class GamePackageInspectorTests
         {
             using (var writer = new StreamWriter(archive.CreateEntry("index.html").Open()))
                 writer.Write("game");
+            using (var writer = new StreamWriter(archive.CreateEntry("ayrport-game.json").Open()))
+                writer.Write(WebManifest);
             using var zeros = archive.CreateEntry("zeros.bin", CompressionLevel.SmallestSize).Open();
             zeros.Write(new byte[4 * 1024 * 1024]);
         }
         zip.Position = 0;
-        Assert.Equal(4 * 1024 * 1024 + 4, GamePackageInspector.Inspect(zip).TotalBytes);
+        Assert.Equal(4 * 1024 * 1024 + 4 + WebManifest.Length, GamePackageInspector.Inspect(zip).TotalBytes);
     }
 
     [Fact]
@@ -247,7 +238,7 @@ public sealed class GamePackageInspectorTests
     private static string Refusal(Stream zip) =>
         Assert.Throws<PackageRejectedException>(() => GamePackageInspector.Inspect(zip)).Code;
 
-    private const string WebManifest = "{\"schemaVersion\":2,\"runtime\":\"web\",\"entrypoint\":\"index.html\"}";
+    internal const string WebManifest = """{"schemaVersion":3,"runtime":"web","entrypoint":"index.html","action":"play","categories":["game"]}""";
 
     private static MemoryStream Package(params (string Path, string Data)[] entries)
     {

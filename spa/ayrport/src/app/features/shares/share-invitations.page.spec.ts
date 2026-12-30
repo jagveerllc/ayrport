@@ -143,17 +143,17 @@ describe('ShareInvitationsPage', () => {
     expect(sessionStorage.getItem('ayrport.share.share-1')).toBeNull();
   });
 
-  it('opens an accepted poem on its own page', async () => {
+  it('opens an accepted artifact on its own page', async () => {
     sessionStorage.setItem('ayrport.share.share-1', 'secret-token');
     const { http, settle, element, lists, opened } = await render({ invitationId: 'share-1' });
-    await lists([{ ...invitation, kind: 'poem' }]);
+    await lists([{ ...invitation, kind: 'game' }]);
     element.querySelector<HTMLButtonElement>('[data-testid="accept"]')!.click();
     await settle();
     http
       .expectOne('/api/share-invitations/share-1/accept')
-      .flush({ gameId: 's', kind: 'poem', expiresAt: null });
+      .flush({ gameId: 's', kind: 'game', expiresAt: null });
     await settle();
-    expect(opened).toHaveBeenCalledWith('/poetry/s');
+    expect(opened).toHaveBeenCalledWith('/artifacts/s');
   });
 
   it('asks once for a new invitation in place of an expired one', async () => {
@@ -215,7 +215,7 @@ describe('ShareInvitationsPage', () => {
           sharedBy: 'Grace',
           expiresAt: '2027-01-15T12:00:00Z',
         },
-        { gameId: 'p-1', gameTitle: 'Tide', kind: 'poem', sharedBy: null, expiresAt: null },
+        { gameId: 'p-1', gameTitle: 'Tide', kind: 'game', sharedBy: null, expiresAt: null },
       ]
     );
 
@@ -223,7 +223,7 @@ describe('ShareInvitationsPage', () => {
     expect(rows[0].textContent).toMatch(/From Grace ·\s+Access until Jan 15, 2027/);
     expect(rows[0].querySelector('a')?.getAttribute('href')).toBe('/artifacts/g-1');
     expect(rows[1].textContent).toContain('No end date');
-    expect(rows[1].querySelector('a')?.getAttribute('href')).toBe('/poetry/p-1');
+    expect(rows[1].querySelector('a')?.getAttribute('href')).toBe('/artifacts/p-1');
     expect(element.querySelector('[data-testid="no-shares"]')).toBeNull();
   });
 

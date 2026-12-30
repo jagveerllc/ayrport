@@ -29,10 +29,9 @@ namespace Ayrport.Tests.Publishing;
 public sealed class HostedPackageProcessingPostgresTests
 {
     [PostgresTheory]
-    [InlineData("story", "declared", true)]
-    [InlineData("story", "custom", true)]
-    [InlineData("story", "gamelets", false)]
-    [InlineData("game", "declared", false)]
+    [InlineData("story", "declared", false)]
+    [InlineData("game", "custom", false)]
+    [InlineData("game", "declared", true)]
     public async Task A_release_only_stores_declarations_compatible_with_its_parent(string kind, string build,
         bool accepted)
     {
@@ -44,12 +43,7 @@ public sealed class HostedPackageProcessingPostgresTests
             ("lantern.svg", "<svg xmlns='http://www.w3.org/2000/svg'/>")
         };
         if (build == "declared")
-            files.Add(("ayrport-game.json", StoryManifestTests.Manifest));
-        else if (build == "gamelets")
-            files.Add(("ayrport-game.json", """
-                {"schemaVersion":2,"runtime":"web","entrypoint":"index.html",
-                 "gamelets":[{"slug":"five","title":"Five","objective":"Find five","durationSeconds":15}]}
-                """));
+            files.Add(("ayrport-game.json", GamePackageInspectorTests.WebManifest));
         var package = Fixture.Zip(files.ToArray());
         var upload = await fixture.AddUploadAsync(parent, package: package);
         fixture.Kubernetes.State = "succeeded";
@@ -73,20 +67,10 @@ public sealed class HostedPackageProcessingPostgresTests
         }
         Assert.Equal(GameUploadStatus.Ready, result.Status);
         Assert.NotNull(release);
-        if (build == "custom")
-        {
-            Assert.Null(release.StoryManifestJson);
-            Assert.Empty(samples);
-            return;
-        }
-        var story = StoryDeclaration.Read(release.StoryManifestJson);
-        Assert.NotNull(story);
-        Assert.Equal(["logbook", "postcard"], story.Routes);
-        var sample = Assert.Single(samples);
-        Assert.Equal(Assert.Single(story.Excerpts).AsDeclaration(), sample.Declaration());
-        Assert.Equal(sample.Declaration().Digest(), sample.Sha256);
-        Assert.Equal("postcard", sample.RouteId);
-        Assert.Null(sample.AchievementId);
+        Assert.NotNull(release.ArtifactJson);
+        Assert.Null(release.StoryManifestJson);
+        Assert.Empty(samples);
+        Assert.Null((await fixture.GameAsync(parent)).ActiveReleaseId);
         Assert.False(await db.Gamelets.AnyAsync(slot => slot.GameId == parent)); // Never auto-publish a slot.
     }
 
@@ -210,7 +194,7 @@ public sealed class HostedPackageProcessingPostgresTests
         switch (outcome)
         {
             case "ready":
-                Assert.Equal((GameUploadStatus.Ready, (Guid?)upload), (recorded.Status, active));
+                Assert.Equal((GameUploadStatus.Ready, (Guid?)null), (recorded.Status, active));
                 // The release takes the label given with the upload.
                 Assert.Equal("1.0", (await fixture.ReleaseVersionAsync(upload)));
                 Assert.Contains(fixture.Storage.Keys, key => key.EndsWith($"releases/{upload:N}/index.html"));
@@ -224,7 +208,8 @@ public sealed class HostedPackageProcessingPostgresTests
                     var declaration = await scope.ServiceProvider.GetRequiredService<AyrportDbContext>()
                         .Set<ReleaseGameletRecord>().AsNoTracking().SingleAsync(d => d.ReleaseId == upload);
                     Assert.Equal("five", declaration.Slug);
-                    Assert.Equal(declaration.Declaration().Digest(), declaration.Sha256);
+                    Assert.Equal("challenge", declaration.Mode);
+                    Assert.Equal(64, declaration.Sha256.Length);
                     Assert.Null(files["index.html"].BrotliBytes);
                     Assert.Null(files["cover.png"].BrotliBytes);
                     Assert.InRange(files["game.js"].BrotliBytes!.Value, 1, files["game.js"].Bytes / 10);
@@ -234,8 +219,9 @@ public sealed class HostedPackageProcessingPostgresTests
                 }
                 break;
             case "hidden-game":
-                // Kept as a release, but a hidden game never gets new bytes activated.
-                Assert.Equal((GameUploadStatus.Ready, (Guid?)null), (recorded.Status, active));
+                // A moderator can hide the title while an upload is queued.
+                Assert.Null(active);
+                Assert.Equal(GameUploadStatus.Failed, recorded.Status);
                 break;
             default:
                 Assert.Equal((GameUploadStatus.Failed, outcome switch
@@ -399,7 +385,7 @@ public sealed class HostedPackageProcessingPostgresTests
 
         Assert.DoesNotContain(upload, expired);
         Assert.Equal(GameUploadStatus.Ready, (await fixture.UploadAsync(upload)).Status);
-        Assert.Equal((Guid?)upload, (await fixture.GameAsync(game)).ActiveReleaseId);
+        Assert.Null((await fixture.GameAsync(game)).ActiveReleaseId);
     }
 
     [PostgresFact]
@@ -619,7 +605,7 @@ public sealed class HostedPackageProcessingPostgresTests
             db.GameUploads.Add(new GameUploadRecord
             {
                 Id = id, GameId = gameId, WorkspaceId = WorkspaceId, CreatedBySubject = Publisher,
-                Status = GameUploadStatus.Pending, ArchiveBytes = package.Length,
+                Status = GameUploadStatus.Pending, ArchiveBytes = package.Length, ReleaseSchema = 3,
                 ArchiveSha256 = Convert.ToHexStringLower(SHA256.HashData(package)),
                 ArchivePath = GcsGameStorage.SourceKey(id), CreatedAt = createdAt ?? DateTimeOffset.UtcNow,
                 Version = version
@@ -697,10 +683,11 @@ public sealed class HostedPackageProcessingPostgresTests
 
         private static readonly byte[] Package = Zip(
             ("ayrport-game.json", """
-                {"schemaVersion":2,"runtime":"web","entrypoint":"index.html",
-                 "gamelets":[{"slug":"five","title":"Five","objective":"Find five","durationSeconds":15}]}
+                {"schemaVersion":3,"runtime":"web","entrypoint":"index.html",
+                 "previews":[{"mode":"challenge","slug":"five","title":"Five","objective":"Find five","durationSeconds":15}]}
                 """),
             ("index.html", "<html>hosted</html>"),
+            ("previews/five/index.html", "<html>Free challenge</html>"),
             // Worth a Brotli copy; the image, and the page (too small), aren't.
             ("game.js", string.Concat(Enumerable.Repeat("player.update(dt); ", 400))),
             ("cover.png", string.Concat(Enumerable.Repeat("not really a png ", 200))));

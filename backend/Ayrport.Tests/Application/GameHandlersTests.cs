@@ -45,8 +45,7 @@ public sealed class GameHandlersTests
         var memberships = new FakeMemberships().With(Workspace, "editor", WorkspaceRole.Member);
         var entitlements = new FakeEntitlements().With(new PublishingEntitlement(Workspace, true, Now.AddDays(1),
             Limits: new Dictionary<string, int?> { ["games"] = 7 }));
-        var handler = new CreateGameCommandHandler(drafts, entitlements, memberships, new FakeMakers(), new FakeWorkspaceDirectory(),
-            new FixedClock(Now), ExampleLabels.Catalog);
+        var handler = new CreateGameCommandHandler(drafts, entitlements, memberships, new FixedClock(Now), ExampleLabels.Catalog);
 
         var result = await handler.Handle(Create(title: "  Orbit  ", description: "  Fly.  ") with
         {
@@ -73,8 +72,7 @@ public sealed class GameHandlersTests
     {
         var handler = new CreateGameCommandHandler(new FakeDrafts { Answer = decision },
             new FakeEntitlements().With(new PublishingEntitlement(Workspace, true, Now.AddDays(1))),
-            new FakeMemberships().With(Workspace, "editor", WorkspaceRole.Owner), new FakeMakers(), new FakeWorkspaceDirectory(),
-            new FixedClock(Now), ExampleLabels.Catalog);
+            new FakeMemberships().With(Workspace, "editor", WorkspaceRole.Owner), new FixedClock(Now), ExampleLabels.Catalog);
 
         var result = await handler.Handle(Create(), CancellationToken.None);
 
@@ -89,8 +87,7 @@ public sealed class GameHandlersTests
         var memberships = new FakeMemberships().With(Workspace, "viewer", WorkspaceRole.Viewer)
             .With(Workspace, "editor", WorkspaceRole.Admin);
         var entitlements = new FakeEntitlements().With(new PublishingEntitlement(Workspace, true, Now));
-        var handler = new CreateGameCommandHandler(drafts, entitlements, memberships, new FakeMakers(), new FakeWorkspaceDirectory(),
-            new FixedClock(Now), ExampleLabels.Catalog);
+        var handler = new CreateGameCommandHandler(drafts, entitlements, memberships, new FixedClock(Now), ExampleLabels.Catalog);
 
         Assert.Equal(DraftCreationDecision.SignInRequired,
             (await handler.Handle(Create() with { Subject = null }, CancellationToken.None)).Decision);

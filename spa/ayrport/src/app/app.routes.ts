@@ -204,7 +204,7 @@ export const routes: Routes = [
           canMatch: [() => inject(Instance).lists('game')],
           canActivate: [audienceGuard],
           title: $localize`Feed and playback`,
-          data: { keywords: 'types kinds sound mute story speed' },
+          data: { keywords: 'order sound mute previews' },
           loadComponent: () =>
             import('./features/explore/explore-settings').then((m) => m.ExploreSettings),
         },

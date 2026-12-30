@@ -36,14 +36,13 @@ public sealed record WebSettings(CatalogKinds Catalog, bool StoryExcerpts, IRead
         var uploads = instance.Enabled("processing") &&
             services.GetRequiredService<IOptions<ProcessingOptions>>().Value.PublishingAvailable;
 
-        var readable = Kinds(kind => instance.Enabled("delivery") && (kind != "story" || stories.Reading));
+        var readable = Kinds(_ => instance.Enabled("delivery"));
         return new WebSettings(
             new CatalogKinds(catalog.EnabledKinds, readable,
                 [.. readable.Where(kind => instance.Enabled("discovery") && catalog.Discoverable(kind, stories))],
-                // A poem is written here, so it needs no processor.
-                Kinds(kind => instance.Enabled("publishing") && (kind == "poem" || uploads && (kind != "story" || stories.Uploads))),
+                Kinds(_ => instance.Enabled("publishing") && uploads),
                 catalog.EnabledKinds.ToDictionary(kind => kind, catalog.Labels.Of)),
-            readable.Contains("story") && stories.Excerpts,
+            false,
             readable.Contains("game") ? services.GetRequiredService<GameDeliverySettings>().LibrariesAhead : [],
             services.GetRequiredService<ProjectOptions>().Enabled,
             services.GetRequiredService<StudioMediaOptions>().Enabled,

@@ -2,6 +2,8 @@
 
 A title has one identity, one workspace and one set of permissions. A version of the title can offer text, sound, video, images and interactive scenes together. The [project and release specifications](../spec/artifacts/README.md) define the files a creator can exchange with Studio.
 
+See [API v1 and the cutover checklist](artifact-api.md) for deployment and client integration.
+
 ## Deployment boundary
 
 Use a coordinated upgrade for this cutover. Stop intake and drain outstanding uploads before switching versions. Take a matched backup of the database and the private and release files. Start from an empty content catalog on new installations. There is no automatic deletion or conversion of existing content. Keep financial, customer, moderation and account records under their normal retention policies.

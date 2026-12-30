@@ -162,10 +162,10 @@ fi
 run_tests "Frontend (Angular)" "spa/ayrport" bash -c \
     'npm run lint && npm run format:check && npm run typecheck && npm run i18n:check && npm test -- --watch=false'
 
-run_tests "Studio starters, game replays and ZIPs" "." test/creation/check.sh
+run_tests "Multimedia starters and ZIPs" "." test/creation/check.sh
 
 # SDK and desktop helper
-run_tests "SDK (Node)" "." bash -c 'node --test sdk/javascript/*.test.mjs sdk/upload/*.test.mjs sdk/stories/bridge/*.test.mjs'
+run_tests "SDK (Node)" "." bash -c 'node --test sdk/javascript/*.test.mjs sdk/upload/*.test.mjs'
 run_tests "Desktop uploads (Python)" "." python3 -I -B sdk/upload/test_desktop_upload.py
 run_tests "Creators' downloads" "." python3 -I -B sdk/downloads.py --check
 run_tests "SDK types" "." npx --yes --package typescript@5.9.3 tsc -p sdk/javascript
@@ -176,25 +176,10 @@ if [[ ! -d "$SCRIPT_DIR/test/e2e/node_modules" ]]; then
 fi
 run_tests "End-to-end tooling (lint, typecheck)" "test/e2e" bash -c 'npm run lint && npm run typecheck'
 
-# CI requires the schema validator and Chromium. Local authors can install either independently.
-has_jsonschema=false
 if python3 -c 'from jsonschema import Draft202012Validator' >/dev/null 2>&1; then
-    has_jsonschema=true
-    run_tests "Studio game schemas" "." python3 -B test/creation/kits/schema.py
-    run_tests "Stories authoring and templates" "." python3 -B -m unittest discover -s sdk/stories -v
+    run_tests "Multimedia schemas" "." python3 -B spec/artifacts/test_contract.py
 else
-    skip "Studio game schemas, Stories authoring and reader" "Activate a virtual environment and run python3 -m pip install -r sdk/stories/requirements.txt."
-fi
-
-if [[ -n "${BROWSER_EXECUTABLE:-}" ]] || (cd "$SCRIPT_DIR/test/e2e" && node -e \
-    'process.exit(require("node:fs").existsSync(require("@playwright/test").chromium.executablePath()) ? 0 : 1)'); then
-    run_tests "Ember input and WebGL recovery (Chromium)" "." node test/creation/ember/browser.mjs
-    if [[ "$has_jsonschema" == true ]]; then
-        run_tests "Stories reader (Chromium)" "." bash -c \
-            'node --test --test-concurrency=1 sdk/stories/reader/*.test.mjs sdk/stories/test/*.test.mjs'
-    fi
-else
-    skip "Chromium checks" "Set BROWSER_EXECUTABLE or run (cd test/e2e && npx playwright install chromium)."
+    skip "Multimedia schemas" "Install spec/artifacts/requirements.txt in a virtual environment."
 fi
 
 # Helm chart: lint every ci/ values file, then the behaviour checks.

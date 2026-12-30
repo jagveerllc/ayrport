@@ -7,30 +7,25 @@ using Ayrport.Application.Publishing;
 
 namespace Ayrport.Infrastructure.Database;
 
-public sealed class GameletLaunchStore(AyrportDbContext db, IGameAchievementStore achievements, StoryOptions stories) : IGameletLaunchStore
+public sealed class GameletLaunchStore(AyrportDbContext db, IGameAchievementStore achievements) : IGameletLaunchStore
 {
     // A release switch immediately hides removed or changed challenges without erasing progression.
     // The feed filters by the same rule before drawing a shuffle round.
-    private IQueryable<GameletRevisionRecord> Eligible(bool preview = false, bool challenge = false) =>
+    private IQueryable<GameletRevisionRecord> Eligible(bool challenge = false) =>
         from r in db.GameletRevisions.AsNoTracking()
         join t in db.Gamelets on r.GameletId equals t.Id
         join g in db.Games on t.GameId equals g.Id
         join b in db.GameReleases on g.ActiveReleaseId equals b.Id
         where b.GameId == g.Id && b.IsValidated && db.Set<ReleaseGameletRecord>().Any(d =>
             d.ReleaseId == b.Id && d.Slug == t.Slug && d.Sha256 == r.Sha256 &&
-            (!challenge || d.Mode == null || d.Mode == "challenge") &&
-            (g.Kind == "game" && (b.ArtifactJson != null
-                ? d.Mode != null && r.ReleaseId == b.Id
-                : d.Mode == null && r.ReleaseId == null && d.RouteId == null) ||
-             g.Kind == "story" && stories.Reading && stories.Excerpts && r.ReleaseId == b.Id &&
-             d.RouteId != null && (preview || stories.Discovery &&
-                 (d.Suitability == ContentRating.General || g.LiveSuitability != ContentRating.General))))
+            g.Kind == PublicationKinds.Game && b.ArtifactJson != null && r.ReleaseId == b.Id &&
+            d.Mode != null && (!challenge || d.Mode == "challenge"))
         select r;
 
     // The exact revision must still belong to the requested gamelet, even for a Studio preview.
     private IQueryable<GameletEntry> Visible(Guid gameId, Guid? cardId, Guid revisionId,
         bool preview, string? keyWorkspace) =>
-        from r in Eligible(preview)
+        from r in Eligible()
         join t in db.Gamelets on r.GameletId equals t.Id
         join g in db.Games on t.GameId equals g.Id
         join d in db.Set<ReleaseGameletRecord>()
@@ -40,13 +35,8 @@ public sealed class GameletLaunchStore(AyrportDbContext db, IGameAchievementStor
               (keyWorkspace == null || g.WorkspaceId == keyWorkspace) &&
               (preview || t.ActiveRevisionId == r.Id && g.IsPublished && g.Audience == GameAudience.Public)
         select new GameletEntry(t.Slug, g.ActiveReleaseId!.Value,
-            d.Mode == null && g.Kind == "game" ? db.ReleaseFiles
-                .Where(f => f.ReleaseId == g.ActiveReleaseId && f.Path == "index.pck")
-                .Select(f => (long?)f.Bytes).FirstOrDefault() : null, g.Kind == "story",
-            db.ReleaseFiles.Any(f => f.ReleaseId == g.ActiveReleaseId && f.Bytes > 0 &&
-                f.Path == (d.Mode != null ? "previews/" : g.Kind == "story" ? "excerpts/" : "gamelets/") + t.Slug + "/index.html"),
-            d.Mode == null ? db.ReleaseFiles.Where(f => f.ReleaseId == g.ActiveReleaseId && f.Path == "gamelets/" + t.Slug + "/index.pck")
-                .Select(f => (long?)f.Bytes).FirstOrDefault() : null, d.Mode, d.RouteId);
+            null, false, db.ReleaseFiles.Any(f => f.ReleaseId == g.ActiveReleaseId && f.Bytes > 0 &&
+                f.Path == "previews/" + t.Slug + "/index.html"), null, d.Mode, d.RouteId);
 
     public Task<GameletEntry?> ResolveAsync(GameletAttempt attempt, string? keyWorkspace, CancellationToken ct) =>
         Visible(attempt.GameId, attempt.GameletId, attempt.RevisionId, attempt.Preview, keyWorkspace)
@@ -59,7 +49,6 @@ public sealed class GameletLaunchStore(AyrportDbContext db, IGameAchievementStor
     {
         var entry = await Visible(storyId, excerptId, revisionId, preview, null).SingleOrDefaultAsync(ct);
         if (entry == null || entry.ReleaseId != releaseId) return null;
-        if (entry.Excerpt) return entry.Slug;
         return entry is { Mode: "continue", Available: true } ? entry.RouteId : null;
     }
 

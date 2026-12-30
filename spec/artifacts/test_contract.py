@@ -1,4 +1,4 @@
-"""Schema conformance. Use the pinned dependencies from sdk/stories/requirements.txt."""
+"""Schema conformance. Use the pinned dependencies from spec/artifacts/requirements.txt."""
 import json
 from pathlib import Path
 import unittest

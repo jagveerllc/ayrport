@@ -55,11 +55,7 @@ export interface GameLifecycle {
   redeemed?(): void;
   /** Only the host observes storage, including completion after IndexedDB commits or the API replies. */
   saveStarted?(slot: string, method: string, local: boolean): (result: SaveOutcome) => void;
-  /** Continuing a sample may test a new path while the real bookmark stays protected. */
-  allowStoryWrite?(slot: string, method: string, expectedRevision: unknown): Promise<boolean>;
   loadingProgress?(fraction: number): void;
-  /** An isolated story reader can opt into the host's playback speed control before ready. */
-  storySpeedSupported?(): void;
   ready?(): void;
   /** A script of the game failed at a place in its files. The text of the error stays in the game. */
   failed?(error: { type: string; file: string; line: number; column: number }): void;
@@ -75,7 +71,6 @@ export type SaveOutcome = { code: string } | { updatedAt: string; revision: stri
 
 type LifecycleSignal =
   | { event: 'loading'; progress: number }
-  | { event: 'storySpeed' }
   | { event: 'ready' }
   | { event: 'error'; error: { type: string; file: string; line: number; column: number } }
   | { event: 'gameletWon'; slug: string };
@@ -96,10 +91,7 @@ export function parseLifecycle(value: unknown, nonce: string): LifecycleSignal |
   )
     return null;
   const keys = Object.keys(message).sort().join(',');
-  if (
-    (message['event'] === 'ready' || message['event'] === 'storySpeed') &&
-    keys === 'event,nonce,protocol,type,version'
-  )
+  if (message['event'] === 'ready' && keys === 'event,nonce,protocol,type,version')
     return { event: message['event'] };
   const { errorType: type, file, line, column } = message;
   if (
@@ -288,15 +280,6 @@ export class PlayerBridge {
   private progress = -1;
   private gameReady = false;
   private readonly wins = new Set<string>();
-  // A preview can exercise the autosave API without ever opening a real device or account slot.
-  private temporary: {
-    data: unknown;
-    revision: string;
-    updatedAt: string;
-    requestKey: unknown;
-    expected: unknown;
-  } | null = null;
-  private previewRevision = 0;
   private redeemed = false;
   private checkedPending = false;
   private replayUndecided = false;
@@ -310,28 +293,17 @@ export class PlayerBridge {
     private readonly sameSession: () => boolean,
     private readonly preview = false,
     private readonly lifecycle: GameLifecycle = {},
-    private readonly storage?: AutosaveStore,
-    private readonly story = false
+    private readonly storage?: AutosaveStore
   ) {
     appWindow.addEventListener('message', this.listener);
   }
 
   dispose(): void {
     if (!this.active) return;
-    if (this.story) this.storyControl('dispose');
-    this.temporary = null;
     this.send({ type: 'invalidate' });
     this.services?.dispose();
     this.active = false;
     this.appWindow.removeEventListener('message', this.listener);
-  }
-
-  storyControl(
-    command: 'pause' | 'resume' | 'listen' | 'restart' | 'dispose' | { type: 'speed'; rate: number }
-  ): void {
-    if (!this.active || !this.story) return;
-    const data = typeof command === 'string' ? { type: command } : command;
-    this.send({ type: 'event', event: 'story.control', data });
   }
 
   private send(body: Record<string, unknown>): void {
@@ -413,7 +385,7 @@ export class PlayerBridge {
 
   private signal(signal: LifecycleSignal): void {
     if (signal.event === 'gameletWon') {
-      if (!this.story) this.recordWin(signal.slug);
+      this.recordWin(signal.slug);
       return;
     }
     if (signal.event === 'error') {
@@ -421,9 +393,7 @@ export class PlayerBridge {
       return;
     }
     if (this.gameReady) return;
-    if (signal.event === 'storySpeed') {
-      if (this.story && this.sameSession()) this.lifecycle.storySpeedSupported?.();
-    } else if (signal.event === 'ready') {
+    if (signal.event === 'ready') {
       this.gameReady = true;
       this.lifecycle.ready?.();
     } else if (signal.progress > this.progress) {
@@ -477,94 +447,20 @@ export class PlayerBridge {
       : undefined;
   }
 
-  private storyPreview(request: BridgeRequest) {
-    if (request.method === 'capabilities')
-      return {
-        preview: true,
-        canSave: false,
-        canAutosaveLocally: true,
-        canPreferences: false,
-        canSubmitScores: false,
-        canMultiplayer: false,
-        canAchievements: false,
-        maxSlots: 1,
-        multiplayer: MULTIPLAYER,
-      };
-    const { slot, data, requestKey, expectedRevision } = request.payload;
-    if (slot !== AUTOSAVE || !['loadSave', 'save', 'deleteSave'].includes(request.method))
-      throw { code: 'forbidden', message: 'Preview has one temporary bookmark.' };
-    const last = this.temporary;
-    if (request.method === 'loadSave')
-      return last && { data: last.data, updatedAt: last.updatedAt, revision: last.revision };
-    if (request.method === 'save' && requestKey && last?.requestKey === requestKey) {
-      if (last.expected !== expectedRevision || JSON.stringify(last.data) !== JSON.stringify(data))
-        throw { code: 'request-key-reused', message: 'Retry with identical data.' };
-      return { slot, revision: last.revision, updatedAt: last.updatedAt };
-    }
-    if (expectedRevision !== (last?.revision ?? null))
-      throw { code: 'conflict', message: 'Preview bookmark changed.' };
-    if (request.method === 'deleteSave') {
-      this.temporary = null;
-      return { deleted: true };
-    }
-    const revision = 'preview-' + ++this.previewRevision;
-    const updatedAt = new Date().toISOString();
-    this.temporary = { data, revision, updatedAt, requestKey, expected: expectedRevision };
-    return { slot, revision, updatedAt };
-  }
-
   private async respond(request: BridgeRequest): Promise<void> {
     const initialSession = this.sameSession();
     const isSlot = ['save', 'loadSave', 'deleteSave'].includes(request.method);
     const slot = request.payload['slot'] as string;
     const device = isSlot && slot === AUTOSAVE ? this.guestStorage : undefined;
-    // A guest's settings stay in this browser, beside the guest autosave. A reader has none.
-    const settings =
-      !this.story && ['loadPreferences', 'updatePreferences'].includes(request.method)
-        ? this.guestStorage
-        : undefined;
-    // Enforce consent in the host. A custom package can omit the reference reader's UI,
-    // request a deletion, or send another write while the first decision is pending.
-    if (
-      this.story &&
-      !this.preview &&
-      this.lifecycle.allowStoryWrite &&
-      (request.method === 'save' || request.method === 'deleteSave')
-    ) {
-      if (!initialSession) return;
-      const accepted = await this.lifecycle.allowStoryWrite(
-        slot,
-        request.method,
-        request.payload['expectedRevision']
-      );
-      if (!this.active || !this.sameSession()) return;
-      if (!accepted) {
-        this.send({
-          type: 'response',
-          id: request.id,
-          ok: false,
-          error: { code: 'forbidden', message: 'Your existing bookmark is protected.' },
-        });
-        return;
-      }
-    }
+    // A guest's settings stay in this browser, beside the guest autosave.
+    const settings = ['loadPreferences', 'updatePreferences'].includes(request.method)
+      ? this.guestStorage
+      : undefined;
     const finish =
       isSlot && (this.launch.canSave || device)
         ? this.lifecycle.saveStarted?.(slot, request.method, !!device)
         : undefined;
     try {
-      if (this.story && this.preview) {
-        if (initialSession)
-          this.send({
-            type: 'response',
-            id: request.id,
-            ok: true,
-            result: this.storyPreview(request),
-          });
-        return;
-      }
-      if (this.story && Object.hasOwn(SERVICE_FIELDS, request.method))
-        throw { code: 'forbidden', message: 'Game services are unavailable in the reader.' };
       if (!device && !settings && (!this.launch.canSave || !this.sameSession())) {
         if (request.method !== 'capabilities')
           throw { code: 'sign-in-required', message: 'Sign in to use game services.' };
@@ -631,11 +527,11 @@ export class PlayerBridge {
       return {
         canSave: enabled,
         canAutosaveLocally: guest,
-        canPreferences: enabled && !this.story,
-        canPreferencesLocally: guest && !this.story,
-        canSubmitScores: enabled && !this.story,
-        canMultiplayer: enabled && !this.story,
-        canAchievements: enabled && !this.story,
+        canPreferences: enabled,
+        canPreferencesLocally: guest,
+        canSubmitScores: enabled,
+        canMultiplayer: enabled,
+        canAchievements: enabled,
         maxSlots: 10,
         multiplayer: MULTIPLAYER,
       };
@@ -679,7 +575,7 @@ export class PlayerBridge {
       const save = await this.readSlot(url, deadline);
       // Retry just the interrupted autosave on the first load. Read access and the exact
       // revision come from the server first. A newer save or a deletion always wins.
-      if (autosave && !this.checkedPending && !this.lifecycle.allowStoryWrite) {
+      if (autosave && !this.checkedPending) {
         const pending = await autosave.pending();
         this.checkSession();
         if (pending) {

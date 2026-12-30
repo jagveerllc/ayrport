@@ -64,12 +64,7 @@ internal sealed class RemixAdmission(RemixSources sources, IOptionsMonitor<Remix
             grant.Kind != draft.Kind || grant.WithdrawnAt != null || Encoding.UTF8.GetByteCount(source.Content) > WorkDrafts.MaxBytes)
             return null;
         using var json = JsonDocument.Parse(source.Content);
-        var valid = draft.Kind switch
-        {
-            PublicationKinds.Poem => StarterContent.Valid(draft.Kind, json.RootElement),
-            PublicationKinds.Game => GameProject.Buildable(json.RootElement),
-            _ => false
-        };
+        var valid = StarterContent.Valid(draft.Kind, json.RootElement);
         if (!valid || !options.CurrentValue.Enabled) return null;
         var copy = new RemixCopy
         {

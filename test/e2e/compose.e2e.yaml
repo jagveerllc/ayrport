@@ -39,10 +39,6 @@ services:
       Accounts__ClientSecret: test-only
       # Every kind of title (specs/stack/accessibility.spec.ts).
       Catalog__EnabledKinds__0: game
-      Catalog__EnabledKinds__1: story
-      Catalog__EnabledKinds__2: poem
-      Catalog__EnabledKinds__3: image
-      Catalog__EnabledKinds__4: track
       # Save native game drafts and retain their source with processed releases.
       Projects__Enabled: "true"
       # Stories can be written, uploaded and read (specs/stack/stories.spec.ts).

@@ -14,48 +14,18 @@ namespace Ayrport.Application.Works;
 /// <summary>What a file of a <see cref="PendingWork"/> is.</summary>
 public static class WorkFileKinds
 {
-    /// <summary>A graphic, the cover of a track, or artwork of a game or story.</summary>
     public const string Picture = "picture";
-
-    /// <summary>The recording of a track.</summary>
-    public const string Recording = "recording";
-
-    /// <summary>A ZIP with a web build of a game or story.</summary>
     public const string Build = "build";
 }
 
-/// <summary>
-/// A file that a work needs. <see cref="Id"/> is the picture, recording or upload it became, once it arrived.
-/// <see cref="Role"/> is what a picture is on the page of a game or story: <c>logo</c>, <c>illustration</c> or
-/// <c>screenshot</c>.
-/// </summary>
+/// <summary>One listing picture or the complete artifact ZIP.</summary>
 public sealed record WorkFile(string Kind, string? AltText = null, string? Caption = null, Guid? Id = null,
-    Guid? ClipId = null, int? ClipStartSeconds = null, int? ClipDurationSeconds = null, string? Role = null);
+    string? Role = null);
 
-/// <summary>
-/// What an assistant wrote about a work and the files it still needs. <see cref="Edition"/> is null for a build and for
-/// <see cref="Artwork"/>, the logo and gallery of a game or story, which belong to its listing and make no version.
-/// <see cref="DraftOnly"/>: the assistant may not change a title that is published.
-/// </summary>
-public sealed record WorkPlan(EditionInput? Edition, WorkFile[] Files, string? Version = null, bool DraftOnly = false,
-    bool Artwork = false)
+public sealed record WorkPlan(WorkFile[] Files, string? Version = null, bool DraftOnly = false, bool Artwork = false)
 {
-    /// <summary>Nothing is on its way any more. A new version can keep every file of the one before it.</summary>
     [JsonIgnore]
     public bool Complete => Files.All(file => file.Id is not null);
-
-    /// <summary>The edition with its files, or with stand-ins for those that are missing.</summary>
-    public EditionInput? WithFiles()
-    {
-        var pictures = Files.Where(file => file.Kind == WorkFileKinds.Picture).Select(file => file.Id ?? Guid.NewGuid());
-        var recording = Files.FirstOrDefault(file => file.Kind == WorkFileKinds.Recording);
-        return Edition is null ? null : Edition with
-        {
-            MediaIds = [.. pictures],
-            AudioId = recording is null ? null : recording.Id ?? Guid.NewGuid(),
-            ClipAudioId = recording?.ClipId
-        };
-    }
 }
 
 public enum PendingWorkState
@@ -83,8 +53,6 @@ public sealed record PendingWork(Guid Id, Guid GameId, string WorkspaceId, strin
 /// <summary>How the processor got on with a work's pictures and recording.</summary>
 public enum WorkFilesState { Checking, Ready, Failed }
 
-public sealed record PendingWorkCursor(DateTimeOffset CreatedAt, Guid Id);
-
 public interface IPendingWorkStore
 {
     /// <summary>
@@ -104,9 +72,6 @@ public interface IPendingWorkStore
     Task UpdateAsync(PendingWork work, CancellationToken ct = default);
 
     Task RemoveAsync(Guid id, CancellationToken ct = default);
-
-    /// <summary>The IDs of those in <see cref="PendingWorkState.Checking"/>, oldest first.</summary>
-    Task<IReadOnlyList<PendingWorkCursor>> CheckingAsync(PendingWorkCursor? after, int limit, CancellationToken ct = default);
 
     Task<WorkFilesState> FilesStateAsync(PendingWork work, CancellationToken ct = default);
 
@@ -137,19 +102,22 @@ public sealed class StartWorkCommandHandler(IStudioGameStore games, IPendingWork
     {
         var (subject, workspaceId, gameId, plan) = request;
         var game = await games.FindAsync(gameId, edit: false, cancellationToken);
-        if (game is null || game.WorkspaceId != workspaceId || PublicationKinds.IsNative(game.Kind) != plan.Edition is not null)
+        if (game is null || game.WorkspaceId != workspaceId || game.Kind != PublicationKinds.Game)
             return StudioOutcome.NotFound;
         var decision = await StudioAccess.CanPublishAsync(memberships, entitlements, clock, workspaceId, subject, cancellationToken);
         if (decision != AccessDecision.Allowed) return StudioAccess.Refusal(decision);
         if (game.IsHidden) return StudioOutcome.Hidden;
         // The build of a published title waits until somebody puts it in place.
-        if (game.IsPublished && plan.DraftOnly && (plan.Edition is not null || plan.Artwork)) return StudioOutcome.PublishedGameEditForbidden;
-        if (plan.WithFiles()?.Validate(game.Kind) is { } wrong) throw new RuleException(400, wrong);
+        if (game.IsPublished && plan.DraftOnly && plan.Artwork) return StudioOutcome.PublishedGameEditForbidden;
+        if (plan.Files.Length == 0 || plan.Files.Any(file => file.Id is not null) ||
+            (plan.Artwork ? plan.Files.Any(file => file.Kind != WorkFileKinds.Picture)
+                : plan.Files is not [{ Kind: WorkFileKinds.Build }]))
+            throw new RuleException(400, "Send one artifact ZIP or listing pictures.");
 
         var now = clock.GetUtcNow();
         var link = SecretTokens.Create(WorkLinks.Prefix);
         var work = new PendingWork(Guid.CreateVersion7(now), gameId, workspaceId, game.Kind, game.Title, subject,
-            plan.Complete ? PendingWorkState.Checking : PendingWorkState.Waiting, plan, null, now + WorkLinks.Lifetime);
+            PendingWorkState.Waiting, plan, null, now + WorkLinks.Lifetime);
         if (!await works.TryAddAsync(work, SecretTokens.Hash(link), now, cancellationToken)) return StudioOutcome.UploadsBusy;
         return StudioResult<StartedWork>.Ok(new(work, link));
     }
@@ -185,7 +153,7 @@ public sealed class FindWorkByLinkQueryHandler(IPendingWorkStore works, TimeProv
 /// Records what a file of the work became. Null when another one took its place, or the work is gone. With the last file
 /// the work waits for the processor.
 /// </summary>
-public sealed record AttachWorkFileCommand(Guid WorkId, int Index, Guid Id, Guid? ClipId = null) : IRequest<PendingWork?>;
+public sealed record AttachWorkFileCommand(Guid WorkId, int Index, Guid Id) : IRequest<PendingWork?>;
 
 public sealed class AttachWorkFileCommandHandler(IPendingWorkStore works, IUnitOfWork unitOfWork)
     : IRequestHandler<AttachWorkFileCommand, PendingWork?>
@@ -196,69 +164,17 @@ public sealed class AttachWorkFileCommandHandler(IPendingWorkStore works, IUnitO
         if (await works.LockAsync(request.WorkId, cancellationToken) is not { State: PendingWorkState.Waiting } work ||
             work.Plan.Files[request.Index].Id is not null) return null;
         WorkFile[] files = [.. work.Plan.Files];
-        files[request.Index] = files[request.Index] with { Id = request.Id, ClipId = request.ClipId };
+        files[request.Index] = files[request.Index] with { Id = request.Id };
         var plan = work.Plan with { Files = files };
         work = work with
         {
             Plan = plan,
-            State = !plan.Complete ? PendingWorkState.Waiting
-                : plan.Edition is null ? PendingWorkState.Uploaded : PendingWorkState.Checking
+            State = plan.Complete ? PendingWorkState.Uploaded : PendingWorkState.Waiting
         };
         await works.UpdateAsync(work, cancellationToken);
         await transaction.CommitAsync(SaveConflict.None, cancellationToken);
         return work;
     }
-}
-
-/// <summary>
-/// Makes a release of a work whose pictures and recording are ready, or notes why it can't become one. The person who
-/// asked for it needs the right to publish at that moment too. It can run twice at once: the release has the work's ID.
-/// </summary>
-public sealed record FinishWorkCommand(Guid WorkId) : IRequest;
-
-public sealed class FinishWorkCommandHandler(IPendingWorkStore works, ISender sender) : IRequestHandler<FinishWorkCommand>
-{
-    public async Task Handle(FinishWorkCommand request, CancellationToken cancellationToken)
-    {
-        if (await works.FindAsync(request.WorkId, cancellationToken) is not { State: PendingWorkState.Checking } work) return;
-        if (await works.IsReleasedAsync(work.GameId, work.Id, cancellationToken))
-        {
-            await works.RemoveAsync(work.Id, cancellationToken);
-            return;
-        }
-        switch (await works.FilesStateAsync(work, cancellationToken))
-        {
-            case WorkFilesState.Checking: return;
-            case WorkFilesState.Failed:
-                await FailAsync(work, "A file couldn't be used. Check its format and send it again.", cancellationToken);
-                return;
-        }
-        var made = await sender.Send(new CreateEditionCommand(work.Subject, work.WorkspaceId, work.GameId,
-            work.Plan.WithFiles()!, work.Plan.DraftOnly, new DraftedEdition(work.Id, work.Plan.Version)),
-            cancellationToken);
-        switch (made.Outcome)
-        {
-            // Somebody changed the title at that moment. The next round tries again.
-            case EditionOutcome.Conflict: return;
-            case EditionOutcome.Ok:
-                await works.RemoveAsync(work.Id, cancellationToken);
-                return;
-            default:
-                await FailAsync(work, made.Outcome switch
-                {
-                    EditionOutcome.Invalid => made.Message!,
-                    EditionOutcome.StorageFull => "The workspace storage limit has been reached.",
-                    EditionOutcome.PublishedGameEditForbidden =>
-                        "The title was published meanwhile. Changing it needs publishing permission.",
-                    EditionOutcome.Hidden => "A moderator has hidden this title, so it can't change.",
-                    _ => "This workspace can't publish the title now."
-                }, cancellationToken);
-                return;
-        }
-    }
-
-    private Task FailAsync(PendingWork work, string problem, CancellationToken ct) =>
-        works.UpdateAsync(work with { State = PendingWorkState.Failed, Problem = problem }, ct);
 }
 
 /// <summary>

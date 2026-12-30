@@ -94,12 +94,12 @@ public sealed class RemixSources(AyrportDbContext db, IOptionsMonitor<RemixOptio
                 && game.RetiredAt == null && game.HiddenAt == null && !game.CreatorSale && !game.CreatorTips && game.CreatorPrice == 0
                 && !db.RemixCopies.Any(c => c.GameId == game.Id) && kinds.Contains(game.Kind)
                 && release.IsValidated && release.InactiveSince == null && release.GameId == game.Id
-                && (game.Kind == PublicationKinds.Poem || games && game.Kind == PublicationKinds.Game && source != null &&
+                && (games && game.Kind == PublicationKinds.Game && release.ArtifactJson != null && source != null &&
                     !db.ProjectSourceFiles.Any(f => f.SourceId == source.Id) &&
                     db.ReleaseFiles.Any(f => f.ReleaseId == release.Id && f.Path == "index.html" && f.Bytes > 0))
             orderby grant.CreatedAt descending, game.Id
             select new { game.Id, game.Kind, game.WorkspaceId, game.Slug, game.LiveTitle, game.LiveWork, release, grant, source,
-                files = db.ReleaseFiles.Where(file => file.ReleaseId == release.Id).Take(8)
+                files = db.ReleaseFiles.Where(file => file.ReleaseId == release.Id)
                     .Select(file => new ProcessedFile(file.Path, file.Bytes, file.Sha256)).ToArray() })
             .AsNoTracking().Skip((cursor?.Page ?? 0) * PageSize).Take(PageSize + 1).ToListAsync(ct);
         if (rows.Count == 0) return new([], null);

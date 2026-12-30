@@ -33,6 +33,7 @@ public static class PlayableGames
         db.GameReleases.Add(new GameReleaseRecord
         {
             Id = releaseId, GameId = gameId, Sha256 = sha, StorageKey = "releases/" + releaseId.ToString("N"),
+            ArtifactJson = story == null ? Ayrport.Application.Works.ArtifactOutput.DefaultManifest : null,
             IsValidated = true, CreatedAt = now, ValidatedAt = now
         });
         db.ReleaseFiles.Add(new ReleaseFileRecord

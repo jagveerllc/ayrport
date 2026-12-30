@@ -26,7 +26,7 @@ public sealed class ArtifactCommitTests
         var verified = new ProcessedPackage("index.html", digest,
             [new ProcessedFile("index.html", 24, digest), new ProcessedFile("ayrport-game.json", 65, digest)], 89)
         {
-            Declarations = new PackageDeclarations(PublicationKinds.Game, [], null, Artifact: profile)
+            Declarations = new PackageDeclarations(profile)
         };
 
         async Task<GameUploadRecord> StartAsync(int? schema)
@@ -54,7 +54,7 @@ public sealed class ArtifactCommitTests
         var requested = await StartAsync(3);
         await Assert.ThrowsAsync<PackageRejectedException>(() => CommitAsync(plain, verified));
         await Assert.ThrowsAsync<PackageRejectedException>(() =>
-            CommitAsync(requested, verified with { Declarations = PackageDeclarations.Web }));
+            CommitAsync(requested, verified with { Declarations = PackageDeclarations.Unverified }));
         await Assert.ThrowsAsync<InvalidDataException>(() => CommitAsync(requested, verified, canActivate: false));
         await Assert.ThrowsAsync<InvalidDataException>(() =>
             CommitAsync(requested, verified with { ArchiveSha256 = new string('b', 64) }));

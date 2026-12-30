@@ -35,6 +35,8 @@ public interface ITitleBindings
     Task WithdrawDisabledAsync(string product, bool unavailable, CancellationToken ct);
     Task<bool> WaitingAsync(Guid id, CancellationToken ct);
     Task<IReadOnlyDictionary<Guid, TitleBinding>> FindAsync(Guid[] ids, CancellationToken ct);
+    const string ClassificationIssue = "For seller review, declare one supported commercial category and a matching release action. Mixed or unclassified titles must stay free.";
+    Task<string?> CommercialTypeAsync(Guid id, Guid release, CancellationToken ct);
     Task<string?> SampleIssueAsync(Guid id, Guid release, string kind, bool live, CancellationToken ct);
 }
 
@@ -55,7 +57,7 @@ public sealed record TitlePrice(PartForSale? Purchase, PartForSale? Tip)
 /// <summary>The signed service connection and product identity are the same ones used for workspace rights.</summary>
 public sealed class CreatorMarket(ITitleBindings bindings, AppInstance app, AccountLinks links,
     InstanceConfiguration instance, CreatorSalesOptions settings, Purchases legacy, CommerceClient commerce, ILogger<CreatorMarket> logger, IGameDeliveryConfig delivery,
-    ILaunchStore launches, IEditionStore editions, IDeliveryMeter meter, IWorkspaceEntitlements entitlements, IMemoryCache cache, TimeProvider clock,
+    ILaunchStore launches, IDeliveryMeter meter, IWorkspaceEntitlements entitlements, IMemoryCache cache, TimeProvider clock,
     OperatorPasses passes, IStudioGameStore games)
 {
     public bool OperatorSale(Guid id) => legacy.Sells(id);
@@ -96,13 +98,8 @@ public sealed class CreatorMarket(ITitleBindings bindings, AppInstance app, Acco
     }
 
     public bool Enabled(Guid id) => settings.CreatorSales && !OperatorSale(id);
-    public bool CanDeliver(string kind) => kind switch
-    {
-        PublicationKinds.Poem => true,
-        PublicationKinds.Game or PublicationKinds.Story => delivery.Enabled && delivery.CanServeFiles,
-        PublicationKinds.Track or PublicationKinds.Image => delivery.CanServeFiles,
-        _ => false
-    };
+    public bool CanDeliver(string kind) =>
+        kind == PublicationKinds.Game && delivery.Enabled && delivery.CanServeFiles;
 
     private bool DeliveryAvailable => instance.Enabled("publishing") &&
         instance.Enabled("discovery") && instance.Enabled("delivery");
@@ -112,9 +109,10 @@ public sealed class CreatorMarket(ITitleBindings bindings, AppInstance app, Acco
     public Task WithdrawDisabledAsync(CancellationToken ct) => bindings.WithdrawDisabledAsync(app.Id, !SalesAvailable, ct);
 
     public async Task<bool> IsSampleEligibleAsync(TitleBinding title, CancellationToken ct) =>
-        !title.Sale || title.Kind is not (PublicationKinds.Game or PublicationKinds.Story) ||
-        title.Version is { } release &&
-        await bindings.SampleIssueAsync(title.Id, release, title.Kind, live: true, ct) is null;
+        title.Kind == PublicationKinds.Game && title.Version is { } release &&
+        (title.Sale
+            ? await bindings.SampleIssueAsync(title.Id, release, title.Kind, live: true, ct) is null
+            : title.Tips && await bindings.CommercialTypeAsync(title.Id, release, ct) is not null);
 
     public string Product => app.Id;
     public ITitleBindings Bindings => bindings;
@@ -135,25 +133,8 @@ public sealed class CreatorMarket(ITitleBindings bindings, AppInstance app, Acco
             grant is null || grant.WorkspaceId != title.WorkspaceId || !grant.IsActiveAt(clock.GetUtcNow()) ||
             !await meter.MayStartAsync(grant.WorkspaceId, grant.DeliveryLimitMb, subject, ct)) return false;
         // Use the same validated inventory and local storage check as delivery.
-        if (title.Kind is PublicationKinds.Game or PublicationKinds.Story)
-            return delivery.HasFile(release, "index.html") &&
-                await launches.FindFileAsync(title.Id, release, "index.html", ct) is { Bytes: > 0 };
-
-        var stored = await editions.FindAsync(title.Id, release, preview: false, ct);
-        if (NativeEdition.Read(stored?.Json) is not { } edition ||
-            title.Sale && edition.SaleIssue(title.Kind) != null) return false;
-        if (title.Kind == PublicationKinds.Track)
-        {
-            if (edition.AudioId is not { } audio || !delivery.HasTrack(audio) ||
-                await editions.TrackAsync(title.Id, audio, ct) == null) return false;
-            if (edition.ClipAudioId is { } clip && (!delivery.HasTrack(clip) ||
-                await editions.ClipAsync(title.Id, audio, clip, ct) == null)) return false;
-        }
-        if (edition.Images.Length == 0) return title.Kind != PublicationKinds.Image;
-        var ids = edition.Images.Select(image => image.Id).Distinct().ToArray();
-        var ready = await editions.ImagesAsync(title.Id, ids, ct);
-        return ready.Count == ids.Length &&
-            ready.Values.All(image => delivery.HasGraphic(image.Id, image.MediaType == "image/svg+xml"));
+        return delivery.HasFile(release, "index.html") &&
+            await launches.FindFileAsync(title.Id, release, "index.html", ct) is { Bytes: > 0 };
     }
 
     /// <param name="tips">Whether the answer needs the title's tip too, or only what it costs.</param>
@@ -233,16 +214,28 @@ public sealed class CreatorMarket(ITitleBindings bindings, AppInstance app, Acco
     }
 
     /// <param name="action">offer, price or pause, on what <paramref name="status"/> says; null to ask for that.</param>
-    public Task<CommerceListing> SendAsync(IEditableGame title, string subject, string? action, CommerceListing? status,
+    public async Task<CommerceListing> SendAsync(IEditableGame title, string subject, string? action, CommerceListing? status,
         CancellationToken ct, Guid? replacement = null)
     {
         // A draft can ask for the limits of a price before it has a release.
         var listing = new CommerceListingRequest(TitleBinding.Resource(title.Id), title.CreatorSale ? "sale" : "tip", subject,
             title.WorkspaceId, (replacement ?? title.ActiveReleaseId)?.ToString() ?? "none");
-        return action is null ? commerce.ReadListingAsync(listing, ct) : commerce.ChangeListingAsync(listing with
+        if (action is null) return await commerce.ReadListingAsync(listing, ct);
+
+        // A price change follows the existing listing, even while another version is in review.
+        // Accounts pauses by its original binding, including after retention removed the files.
+        string? proposed = null;
+        if (action != "pause")
         {
-            Action = action, Label = title.Title, ArtifactType = title.Kind, Amount = title.CreatorPrice, Revision = status!.Revision,
-            Rating = PublicationKinds.IsNative(title.Kind) ? null : title.Rating.Suitability, PolicyRevision = status.Policy.Revision
+            var version = action == "price" ? status!.Version : listing.Version;
+            if (!Guid.TryParse(version, out var release) ||
+                (proposed = await bindings.CommercialTypeAsync(title.Id, release, ct)) is null)
+                throw new RuleException(409, ITitleBindings.ClassificationIssue);
+        }
+        return await commerce.ChangeListingAsync(listing with
+        {
+            Action = action, Label = title.Title, ArtifactType = proposed, Amount = title.CreatorPrice, Revision = status!.Revision,
+            Rating = title.Rating.Suitability, PolicyRevision = status.Policy.Revision
         }, ct);
     }
 

@@ -78,7 +78,7 @@ type PendingDelete =
           <div class="panel empty-state mt-6" data-testid="no-saves">
             <p class="empty-title" i18n>No cloud saves yet</p>
             <p class="empty-text" i18n>
-              Your progress shows up here once you play a game or read a story that saves it.
+              Your progress appears here when an artifact saves it.
             </p>
           </div>
         } @else {
@@ -95,9 +95,6 @@ type PendingDelete =
                   <div class="min-w-0">
                     <h3 class="card-title" [id]="'game-' + game.gameId">{{ game.gameTitle }}</h3>
                     <p class="mt-1 text-sm text-fg-3">
-                      @if (game.saves[0].kind === 'story') {
-                        <ng-container i18n>Story</ng-container> ·
-                      }
                       <ng-container i18n
                         >Last saved {{ game.updatedAt | regionDate: 'dateTime' }}</ng-container
                       >
@@ -360,7 +357,7 @@ export class MySavesPage implements OnInit {
         );
       case 'all':
         return this.withOlder(
-          $localize`Every game save and story bookmark in your account will be deleted permanently. Download them first if you might want them back.`
+          $localize`Every artifact save in your account will be deleted permanently. Download them first if you might want them back.`
         );
     }
   }

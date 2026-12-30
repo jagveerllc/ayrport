@@ -9,7 +9,6 @@ export type TestInstance = Omit<TestSettings, 'settings'> & {
   kinds?: PublicationKind[];
   catalog?: Partial<Settings['catalog']>;
   labels?: Settings['catalog']['labels'];
-  storyExcerpts?: boolean;
   gameLibraries?: string[];
   projectsEnabled?: boolean;
   artifactStudioEnabled?: boolean;
@@ -36,8 +35,6 @@ export const testLabels: Settings['catalog']['labels'] = {
     labelType('Genre', ['Action', 'Arcade', 'Puzzle', 'Racing', 'Sports', 'Word']),
     labelType('Multiplayer'),
   ],
-  story: [labelType('Style', ['Illustrated', 'Motion comic']), labelType('Participation')],
-  poem: [labelType('Form', ['Free verse', 'Haiku']), labelType('Rhymes')],
 };
 
 /** An instance with games and nothing else, and no labels, unless the test says so. */
@@ -46,7 +43,6 @@ export function provideTestInstance(options: TestInstance = {}): Provider {
     kinds = ['game'],
     catalog,
     labels = {},
-    storyExcerpts = false,
     studioMediaEnabled = false,
     projectsEnabled = false,
     artifactStudioEnabled = false,
@@ -63,7 +59,6 @@ export function provideTestInstance(options: TestInstance = {}): Provider {
       labels,
       ...catalog,
     },
-    storyExcerpts,
     projectsEnabled,
     artifactStudioEnabled,
     remixesEnabled,

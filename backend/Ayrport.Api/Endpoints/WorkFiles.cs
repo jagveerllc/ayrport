@@ -1,4 +1,3 @@
-using System.IO.Pipelines;
 using Ayrport.Api.Startup;
 using Ayrport.Application.Media;
 using Ayrport.Application.Publishing;
@@ -20,15 +19,15 @@ public sealed class WorkFiles(ISender sender, SubjectRateLimits limits)
         if (index < 0 || index >= work.Plan.Files.Length) throw new RuleException(404);
         var file = work.Plan.Files[index];
         if (work.State != PendingWorkState.Waiting || file.Id is not null) throw Received();
-        var (id, clip) = file.Kind switch
+        var id = file.Kind switch
         {
-            WorkFileKinds.Picture => (await PictureAsync(work, file, body, length, ct), null),
-            WorkFileKinds.Recording => await RecordingAsync(work, file, body, length, ct),
-            _ => (await BuildAsync(work, body, length, ct), (Guid?)null)
+            WorkFileKinds.Picture => await PictureAsync(work, file, body, length, ct),
+            WorkFileKinds.Build => await BuildAsync(work, body, length, ct),
+            _ => throw new RuleException(400, "Use an artifact archive or listing artwork.")
         };
-        if (await sender.Send(new AttachWorkFileCommand(work.Id, index, id, clip), CancellationToken.None) is { } changed)
+        if (await sender.Send(new AttachWorkFileCommand(work.Id, index, id), CancellationToken.None) is { } changed)
             return changed;
-        // The same file came twice at once. A build stays as another release, a recording goes after a day.
+        // The same file came twice at once. A build stays as an inactive release.
         if (file.Kind == WorkFileKinds.Picture)
             await sender.Send(new DeleteGameMediaCommand(work.Subject, work.WorkspaceId, work.GameId, id), CancellationToken.None);
         throw Received();
@@ -55,29 +54,11 @@ public sealed class WorkFiles(ISender sender, SubjectRateLimits limits)
         static ProblemException TooLarge() => ApiProblems.Of(GameMediaEndpoints.TooLarge());
     }
 
-    private async Task<(Guid, Guid?)> RecordingAsync(PendingWork work, WorkFile file, Stream body, long? length,
-        CancellationToken ct)
-    {
-        // The name and type that a browser or a chatbot gives a recording vary. Its first bytes don't.
-        var reader = PipeReader.Create(body, new StreamPipeReaderOptions(leaveOpen: true));
-        try
-        {
-            var start = (await reader.ReadAtLeastAsync(12, ct)).Buffer;
-            var type = AudioArtifact.RecordingType(System.Buffers.BuffersExtensions.ToArray(start.Slice(0, Math.Min(12, start.Length))));
-            if (start.IsEmpty) length = 0;
-            reader.AdvanceTo(start.Start);
-            var result = await sender.Send(new UploadTrackCommand(work.Subject, work.WorkspaceId, work.GameId, type, length,
-                reader.AsStream(leaveOpen: true), file.ClipStartSeconds, file.ClipDurationSeconds, work.Plan.DraftOnly), ct);
-            return result.Value is { } track ? (track.Id, track.ClipAudioId) : throw ApiProblems.Of(AudioEndpoints.Problem(result.Outcome));
-        }
-        finally { await reader.CompleteAsync(); }
-    }
-
     private async Task<Guid> BuildAsync(PendingWork work, Stream body, long? length, CancellationToken ct)
     {
         if (!limits.TryUpload("sub:" + work.Subject)) throw new RateLimitedException(TimeSpan.FromMinutes(1));
         var result = await sender.Send(new UploadPackageCommand(work.Subject, work.WorkspaceId, work.GameId, length,
-            "application/zip", body, work.Plan.Version), ct);
+            "application/zip", body, work.Plan.Version, ReleaseSchema: GamePackageManifest.ArtifactSchemaVersion), ct);
         return result.Outcome == StudioOutcome.Ok ? result.Value!.Id : throw ApiProblems.Of(StudioProblems.For(result.Outcome));
     }
 }

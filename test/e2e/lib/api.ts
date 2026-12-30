@@ -211,6 +211,7 @@ export class Api {
 
   /** Uploads a ZIP and waits for the processor to finish with it; returns the upload as it ended. */
   async upload(workspaceId: string, gameId: string, zip: Buffer, headers?: Record<string, string>): Promise<Upload> {
+    headers = { 'Ayrport-Release-Schema': '3', ...headers };
     let upload = await this.ok<Upload>('POST', `/workspaces/${workspaceId}/games/${gameId}/uploads`, zip, headers);
     const until = Date.now() + 120_000;
     while (upload.status === 'Pending' || upload.status === 'Processing') {

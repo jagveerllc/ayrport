@@ -62,7 +62,7 @@ function append(older: Comment[], page: Comment[]): Comment[] {
   return [...older, ...page.filter((item) => !ids.has(item.id))];
 }
 
-/** Gamelets and story excerpts share their parent publication's discussion. */
+/** Previews share their parent publication's discussion. */
 @Component({
   selector: 'app-discussion',
   imports: [FormsModule, NgTemplateOutlet, CommentBox, CommentRow, CoveredPipe],
@@ -72,7 +72,6 @@ function append(older: Comment[], page: Comment[]): Comment[] {
 export class DiscussionComponent {
   readonly gameId = input.required<string>();
   readonly gameTitle = input.required<string>();
-  readonly story = input(false);
   readonly management = input(false);
   readonly countChange = output<number>();
   protected readonly auth = inject(AuthService);

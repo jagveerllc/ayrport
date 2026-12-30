@@ -100,7 +100,7 @@ public sealed class ArtifactSalePolicyTests
         var profile = new ArtifactProfile("read", ["story"], [], ["opening", "end"], [Start]);
         var files = new[] { Entry, File("previews/start/index.html", 'd'), File("previews/start/light.js", 'e') };
         var package = new ProcessedPackage("index.html", release.Sha256, files, files.Sum(f => f.Bytes));
-        var sample = new PackageDeclarations("game", [], null, profile).Samples.Single();
+        var sample = new PackageDeclarations(profile).Samples.Single();
         var declaration = ReleaseGameletRecord.From(release.Id, sample, 0, package);
         db.Set<ReleaseGameletRecord>().Add(declaration);
         release.ArtifactJson = profile.ToJson();

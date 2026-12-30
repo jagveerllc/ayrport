@@ -10,11 +10,11 @@ import { provideTestInstance } from '@/core/instance.testing';
 import { SendPage } from './send.page';
 
 const work = {
-  kind: 'track',
+  kind: 'game',
   title: 'Harbour',
   state: 'Waiting',
   files: [
-    { kind: 'recording', description: null, received: false },
+    { kind: 'build', description: null, received: false },
     { kind: 'picture', description: 'Boats at night', received: false },
   ],
 };
@@ -74,20 +74,22 @@ describe('SendPage', () => {
     expect(page.textContent).toContain('Harbour');
     expect(page.querySelector<HTMLInputElement>('#file-1')?.accept).not.toContain('svg');
     expect([...page.querySelectorAll('label')].map((label) => label.textContent?.trim())).toEqual([
-      'Recording',
+      'Build',
       'Boats at night',
     ]);
 
     // Both at once: the second answer doesn't know of the first.
     choose(page, 0);
     choose(page, 1);
-    const recording = http.expectOne('/api/upload-links/files/0');
+    const build = http.expectOne('/api/upload-links/files/0');
     const cover = http.expectOne('/api/upload-links/files/1');
-    expect(recording.request.headers.get('X-Upload-Link')).toBe('ayrport_send_key');
-    recording.event({ type: HttpEventType.UploadProgress, loaded: 1, total: 4 });
+    expect(build.request.headers.get('X-Upload-Link')).toBe('ayrport_send_key');
+    expect(build.request.headers.get('Ayrport-Release-Schema')).toBe('3');
+    expect(cover.request.headers.has('Ayrport-Release-Schema')).toBe(false);
+    build.event({ type: HttpEventType.UploadProgress, loaded: 1, total: 4 });
     fixture.detectChanges();
     expect(page.querySelector('progress')!.value).toBe(25);
-    recording.flush(work);
+    build.flush(work);
     fixture.detectChanges();
     expect(page.querySelector('[data-testid="send-done"]')).toBeNull();
     cover.flush(work);

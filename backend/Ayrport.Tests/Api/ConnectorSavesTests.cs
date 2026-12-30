@@ -26,246 +26,26 @@ public sealed class ConnectorSavesTests : ConnectorWorkshop
     {
         using var stream = new MemoryStream();
         using (var zip = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
-        using (var writer = new StreamWriter(zip.CreateEntry("index.html").Open()))
-            writer.Write("<!doctype html><title>Tide</title>");
+        {
+            using (var writer = new StreamWriter(zip.CreateEntry("index.html").Open()))
+                writer.Write("<!doctype html><title>Tide</title>");
+            using (var manifest = new StreamWriter(zip.CreateEntry("ayrport-game.json").Open()))
+                manifest.Write(ArtifactOutput.DefaultManifest);
+        }
         return stream.ToArray();
-    }
-
-    [PostgresFact]
-    public async Task A_story_goes_from_scenes_to_its_public_page()
-    {
-        var saved = await Call("ayrport_save_story", new
-        {
-            title = "The door", author = "Ada", version = "1.0", scenes = new object[]
-            {
-                new { id = "door", title = "The door", text = "Rain.\n\nA bell.", svg = Drawing, altText = "A door at night",
-                    choices = new[] { new { label = "Go in", next = "hall" }, new { label = "Wait", next = "porch" } } },
-                new { id = "hall", title = "The hall", text = "Dust and coats." },
-                new { id = "porch", title = "The porch", text = "The rain stops." }
-            }
-        });
-        Assert.Equal("Pending", saved.GetProperty("status").GetString());
-
-        var ready = await ReadyAsync(saved);
-
-        var (titleId, releaseId) = (ready.GetProperty("titleId").GetGuid(), ready.GetProperty("releaseId").GetGuid());
-        Assert.Equal($"{ConnectorApi.Origin}/stories/{titleId}/read?preview=true&release={releaseId}", ready.GetProperty("previewUrl").GetString());
-        await DbAsync(async db =>
-        {
-            var story = (await db.Games.AsNoTracking().SingleAsync()).Work!;
-            Assert.Equal(("Ada", 1), (story.Author, story.Minutes));
-            Assert.Equal("1.0", await db.GameReleases.Select(r => r.Version).SingleAsync());
-            Assert.Contains("art/door.svg", await db.ReleaseFiles.Select(f => f.Path).ToListAsync());
-        });
-        Assert.Equal($"{ConnectorApi.Origin}/stories/{titleId}", (await PublishAsync(ready)).GetProperty("publicUrl").GetString());
-        Assert.Equal(HttpStatusCode.OK, (await visitor.GetAsync($"/api/stories/{titleId}")).StatusCode);
-
-        // A new version waits beside the published one, under the title's own name.
-        var second = await ReadyAsync(await Call("ayrport_save_story", new { titleId, scenes = new[] { new { title = "Morning", text = "Light." } } }));
-        Assert.Contains("published version stays", second.GetProperty("next").GetString());
-        await DbAsync(async db =>
-        {
-            Assert.Equal(releaseId, await db.Games.Select(g => g.ActiveReleaseId).SingleAsync());
-            var build = await db.GameReleases.Where(r => r.Id != releaseId).Select(r => r.StorageKey).SingleAsync();
-            Assert.Contains("\"title\":\"The door\"", await File.ReadAllTextAsync(
-                Directory.GetFiles(Path.Combine(storage.FullName, build), "story.json", SearchOption.AllDirectories).Single()));
-        });
-    }
-
-    [PostgresFact]
-    public async Task A_poem_is_ready_at_once_and_its_next_version_waits_until_it_is_published()
-    {
-        const string text = "The sea\n   turns.\n\nIt turns again.";
-        var ready = await Call("ayrport_save_poem", new
-        {
-            title = "Sea", description = "A short one", text, excerpt = "The sea", version = "1",
-            details = new { author = "Ada", tags = new[] { "shore" }, process = "Written with an assistant" }
-        });
-        Assert.Equal("Ready", ready.GetProperty("status").GetString());
-        var (titleId, releaseId) = (ready.GetProperty("titleId").GetGuid(), ready.GetProperty("releaseId").GetGuid());
-        Assert.Equal($"{ConnectorApi.Origin}/poetry/{titleId}?preview=true&releaseId={releaseId}", ready.GetProperty("previewUrl").GetString());
-        Assert.Equal($"{ConnectorApi.Origin}/w/team/games/{titleId}", ready.GetProperty("url").GetString());
-        Assert.Equal(HttpStatusCode.NotFound, (await visitor.GetAsync($"/api/works/{titleId}")).StatusCode);
-
-        // A draft's newest version is the one that its preview shows. Some assistants send null for what they leave out.
-        var better = await Call("ayrport_save_poem", new
-        {
-            titleId, text = text + "\n", version = "2", title = (string?)null, details = new { author = "Bea", language = (string?)null }
-        });
-        var title = (await Call("ayrport_title", new { titleId })).GetProperty("title");
-        Assert.Equal(("Ada", "shore"), (title.GetProperty("work").GetProperty("author").GetString(), title.GetProperty("tags")[0].GetString()));
-        Assert.Equal(better.GetProperty("releaseId").GetGuid(), title.GetProperty("activeReleaseId").GetGuid());
-        Assert.True((await PublishAsync(better)).GetProperty("isPublished").GetBoolean());
-        async Task<string?> Read() => (await visitor.GetFromJsonAsync<JsonElement>($"/api/works/{titleId}")).GetProperty("edition").GetProperty("text").GetString();
-        Assert.Equal(text + "\n", await Read());
-
-        var third = await Call("ayrport_save_poem", new { titleId, text = "The land" });
-        Assert.Equal(text + "\n", await Read());
-        // An assistant that may only write can't touch what is published. The refusal names the title, so that no second one is made.
-        api.Scopes = "ayrport.read ayrport.write";
-        Assert.Contains(titleId.ToString(), await ConnectorApi.RefusalAsync(mcp, "ayrport_save_poem", new { titleId, text = "Mine" }));
-        api.Scopes = "ayrport.read ayrport.publish";
-        await PublishAsync(third);
-        Assert.Equal("The land", await Read());
-        Assert.Contains("ayrport_save_poem", await Kind());
-
-        async Task<string> Kind()
-        {
-            api.Scopes = "ayrport.read ayrport.write";
-            return await ConnectorApi.RefusalAsync(mcp, "ayrport_save_game", new { titleId, files = new[] { new { path = "index.html", content = "x" } } });
-        }
-    }
-
-    [PostgresFact]
-    public async Task A_name_that_another_title_has_is_no_obstacle_and_a_new_poem_was_never_opened()
-    {
-        foreach (var address in new[] { "evening-tide", "evening-tide-2", "evening-tide-3" })
-        {
-            var titleId = (await Call("ayrport_save_poem", new { title = "Evening tide", text = "The sea turns." })).GetProperty("titleId").GetGuid();
-            await DbAsync(async db => Assert.Equal(address, await db.Games.Where(g => g.Id == titleId).Select(g => g.Slug).SingleAsync()));
-            Assert.Equal(0, (await Call("ayrport_stats", new { titleId })).GetProperty("allTimePlays").GetInt32());
-        }
-    }
-
-    [PostgresFact]
-    public async Task A_graphic_takes_a_drawing_from_the_tool_a_file_from_the_chat_and_one_over_the_link()
-    {
-        api.Chat = request => new(HttpStatusCode.OK)
-        {
-            Content = new ByteArrayContent(request.RequestUri!.AbsolutePath == "/dunes" ? TestImages.Png(640, 480) : [])
-        };
-        var saved = await Call("ayrport_save_graphic", new
-        {
-            title = "Three nights", allowDownload = true, files = new[] { ChatFile("dunes") },
-            pictures = new object[]
-            {
-                new { altText = "Stars", svg = Drawing }, new { altText = "Dunes", caption = "By the sea" }, new { altText = "A lamp" }
-            }
-        });
-        Assert.Equal("Waiting", saved.GetProperty("status").GetString());
-        var missing = Assert.Single(saved.GetProperty("missingFiles").EnumerateArray());
-        Assert.Equal((2, "picture", "A lamp"), (missing.GetProperty("index").GetInt32(), missing.GetProperty("kind").GetString(), missing.GetProperty("description").GetString()));
-        var link = Link(saved);
-        Assert.Contains("/api/upload-links/files/2", saved.GetProperty("upload").GetProperty("command").GetString());
-        // Only the one who asked for the work gets its link.
-        var status = await Call("ayrport_upload_status", new { titleId = saved.GetProperty("titleId").GetGuid(), uploadId = saved.GetProperty("uploadId").GetGuid() });
-        Assert.DoesNotContain(link, status.GetRawText());
-
-        using (var shown = await SendAsync(link))
-        {
-            Assert.True(shown.Headers.CacheControl!.NoStore);
-            var work = await shown.Content.ReadFromJsonAsync<JsonElement>();
-            Assert.Equal(["artwork", "endsAt", "files", "kind", "problem", "state", "title"], work.EnumerateObject().Select(field => field.Name).Order());
-            Assert.Equal([true, true, false], work.GetProperty("files").EnumerateArray().Select(file => file.GetProperty("received").GetBoolean()));
-        }
-        using (var wrong = await SendAsync(link, 2, "not a picture"u8.ToArray()))
-            Assert.Equal(HttpStatusCode.UnsupportedMediaType, wrong.StatusCode);
-        Assert.Equal("Checking", (await SentAsync(link, 2, TestImages.Jpeg(640, 480))).GetProperty("state").GetString());
-        using (var again = await SendAsync(link, 2, TestImages.Jpeg(640, 480))) Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
-
-        var published = await PublishAsync(await ReadyAsync(saved));
-
-        var titleId = published.GetProperty("id").GetGuid();
-        Assert.Equal($"{ConnectorApi.Origin}/graphics/{titleId}", published.GetProperty("publicUrl").GetString());
-        var page = await visitor.GetFromJsonAsync<JsonElement>($"/api/works/{titleId}");
-        Assert.Equal(["Stars", "Dunes", "A lamp"], page.GetProperty("images").EnumerateArray().Select(image => image.GetProperty("altText").GetString()));
-        Assert.Equal(0, await CountAsync(db => db.PendingWorks));
-        await DbAsync(async db => Assert.Equal(0, await new GameMediaRepository(db).DiscardAbandonedAsync(DateTimeOffset.UtcNow, default)));
-        // Its link opens nothing any more.
-        using var ended = await SendAsync(link);
-        await TeamPeople.AssertProblemAsync(ended, HttpStatusCode.NotFound, "upload-link-ended");
-    }
-
-    [PostgresFact]
-    public async Task Replacing_a_work_reclaims_only_its_own_unused_pictures()
-    {
-        var old = await Call("ayrport_save_graphic", new
-        {
-            title = "Night", pictures = new object[] { new { altText = "Stars", svg = Drawing }, new { altText = "A lamp" } }
-        });
-        var titleId = old.GetProperty("titleId").GetGuid();
-        await DbAsync(async db => Assert.Equal(0, await new GameMediaRepository(db).DiscardAbandonedAsync(DateTimeOffset.UtcNow, default)));
-        await Call("ayrport_save_graphic", new { titleId, pictures = new[] { new { altText = "Dawn" } } });
-        await DbAsync(async db =>
-        {
-            var repository = new GameMediaRepository(db);
-            Assert.Equal(1, await repository.DiscardAbandonedAsync(DateTimeOffset.UtcNow, default));
-            Assert.Equal(0, await repository.DiscardAbandonedAsync(DateTimeOffset.UtcNow, default));
-            Assert.NotNull((await db.GameMedia.AsNoTracking().SingleAsync()).DeletedAt);
-        });
-    }
-
-    [PostgresFact]
-    public async Task Checking_advances_past_a_full_page_even_with_equal_timestamps()
-    {
-        var work = await Call("ayrport_save_track", new { title = "Night" });
-        var title = work.GetProperty("titleId").GetGuid();
-        await DbAsync(async db =>
-        {
-            var now = DateTimeOffset.UtcNow;
-            for (var i = 0; i < 33; i++)
-                db.PendingWorks.Add(new PendingWorkRecord
-                {
-                    Id = Guid.NewGuid(), GameId = title, CreatedAt = now, State = PendingWorkState.Checking,
-                    Subject = ConnectorApi.Subject, LinkHash = Guid.NewGuid().ToString("N"), PlanJson = "{}",
-                    LinkEndsAt = now, ExpiresAt = now.AddHours(1)
-                });
-            await db.SaveChangesAsync();
-            var store = new Ayrport.Infrastructure.Works.PendingWorkStore(db);
-            var first = await store.CheckingAsync(null, 32);
-            Assert.Equal(32, first.Count);
-            var last = Assert.Single(await store.CheckingAsync(first[^1], 32));
-            Assert.DoesNotContain(last, first);
-            Assert.Empty(await store.CheckingAsync(last, 32));
-            var waiting = await store.FindAsync(work.GetProperty("uploadId").GetGuid());
-            Assert.False(await store.TryAddAsync(waiting! with { Id = Guid.NewGuid() }, "replacement", now));
-            Assert.NotNull(await store.FindAsync(waiting!.Id));
-        });
-    }
-
-    [AudioPublicationTests.AudioFact(database: true)]
-    public async Task A_track_takes_its_recording_from_the_chat_and_its_cover_over_the_link()
-    {
-        api.Chat = _ => new(HttpStatusCode.OK) { Content = new ByteArrayContent(AudioPublicationTests.Tone(7)) };
-        var saved = await Call("ayrport_save_track", new
-        {
-            title = "Harbour", recording = ChatFile("harbour.wav"), coverAltText = "Boats", lyrics = "La la", sampleStartSeconds = 1, sampleSeconds = 5
-        });
-        Assert.Equal("picture", Assert.Single(saved.GetProperty("missingFiles").EnumerateArray()).GetProperty("kind").GetString());
-        await SentAsync(Link(saved), 1, TestImages.Png(600, 600));
-
-        var published = await PublishAsync(await ReadyAsync(saved));
-
-        var titleId = published.GetProperty("id").GetGuid();
-        Assert.Equal($"{ConnectorApi.Origin}/music/{titleId}", published.GetProperty("publicUrl").GetString());
-        var page = await visitor.GetFromJsonAsync<JsonElement>($"/api/works/{titleId}");
-        Assert.Equal("La la", page.GetProperty("edition").GetProperty("lyrics").GetString());
-        Assert.Equal(1, await CountAsync(db => db.AudioAssets.Where(audio => audio.Status == "Ready" && audio.ClipBytes > 0)));
-    }
-
-    [PostgresFact]
-    public async Task A_recording_that_cannot_be_played_says_so()
-    {
-        var saved = await Call("ayrport_save_track", new { title = "Noise" });
-        await SentAsync(Link(saved), 0, [.. AudioPublicationTests.Tone().Take(30)]);
-
-        var failed = await CheckedAsync(saved);
-
-        Assert.Equal("Failed", failed.GetProperty("status").GetString());
-        Assert.Contains("couldn't be used", failed.GetProperty("problem").GetString());
     }
 
     [PostgresFact]
     public async Task A_build_of_a_game_comes_from_the_chat_or_over_the_link()
     {
         api.Chat = _ => new(HttpStatusCode.OK) { Content = new ByteArrayContent(Zip()) };
-        var first = await Call("ayrport_save_game", new { title = "Tide", zip = ChatFile("tide.zip"), version = "1.0" });
+        var first = await Call("ayrport_save_artifact", new { title = "Tide", zip = ChatFile("tide.zip"), version = "1.0" });
         Assert.Equal("Pending", first.GetProperty("status").GetString());
         var titleId = (await ReadyAsync(first)).GetProperty("titleId").GetGuid();
 
         // The chat's file is gone, so the person adds it.
         api.Chat = _ => new(HttpStatusCode.Gone);
-        var second = await Call("ayrport_save_game", new { titleId, zip = ChatFile("tide.zip"), version = "1.1" });
+        var second = await Call("ayrport_save_artifact", new { titleId, zip = ChatFile("tide.zip"), version = "1.1" });
         Assert.Contains("couldn't be read from this chat", second.GetProperty("problem").GetString());
         Assert.Equal("Uploaded", (await SentAsync(Link(second), 0, Zip())).GetProperty("state").GetString());
         var ready = await ReadyAsync(second);
@@ -284,19 +64,19 @@ public sealed class ConnectorSavesTests : ConnectorWorkshop
             await TeamPeople.AssertProblemAsync(unknown, HttpStatusCode.NotFound, "upload-link-ended");
         }
 
-        var first = await Call("ayrport_save_track", new { title = "Song" });
+        var first = await Call("ayrport_save_artifact", new { title = "Song" });
         var titleId = first.GetProperty("titleId").GetGuid();
-        var second = Link(await Call("ayrport_save_track", new { titleId }));
-        using (var replaced = await SendAsync(Link(first), 0, AudioPublicationTests.Tone())) Assert.Equal(HttpStatusCode.NotFound, replaced.StatusCode);
+        var second = Link(await Call("ayrport_save_artifact", new { titleId }));
+        using (var replaced = await SendAsync(Link(first), 0, Zip())) Assert.Equal(HttpStatusCode.NotFound, replaced.StatusCode);
         using (var outside = await SendAsync(second, 1, [1])) Assert.Equal(HttpStatusCode.NotFound, outside.StatusCode);
 
         api.Memberships.With(ConnectorApi.Team, ConnectorApi.Subject, WorkspaceRole.Viewer);
-        using (var refused = await SendAsync(second, 0, AudioPublicationTests.Tone())) Assert.False(refused.IsSuccessStatusCode);
-        Assert.Equal(0, await CountAsync(db => db.AudioAssets));
+        using (var refused = await SendAsync(second, 0, Zip())) Assert.False(refused.IsSuccessStatusCode);
+        Assert.Equal(0, await CountAsync(db => db.GameUploads));
         api.Memberships.With(ConnectorApi.Team, ConnectorApi.Subject, WorkspaceRole.Member);
 
         await DbAsync(db => db.PendingWorks.ExecuteUpdateAsync(set => set.SetProperty(work => work.LinkEndsAt, DateTimeOffset.UtcNow)));
-        using (var ended = await SendAsync(second, 0, AudioPublicationTests.Tone())) Assert.Equal(HttpStatusCode.NotFound, ended.StatusCode);
+        using (var ended = await SendAsync(second, 0, Zip())) Assert.Equal(HttpStatusCode.NotFound, ended.StatusCode);
 
         // The database keeps a hash of the link.
         await DbAsync(async db => Assert.DoesNotContain(second, await db.PendingWorks.Select(work => work.LinkHash).ToListAsync()));

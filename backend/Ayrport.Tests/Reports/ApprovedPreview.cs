@@ -19,7 +19,7 @@ internal static class ApprovedPreview
         {
             ReleaseId = release.Id, Path = f.Path, Bytes = f.Bytes, Sha256 = f.Sha256
         }));
-        var samples = new PackageDeclarations("game", [], null, profile).Samples
+        var samples = new PackageDeclarations(profile).Samples
             .Select((s, i) => ReleaseGameletRecord.From(release.Id, s, i, package)).ToArray();
         db.Set<ReleaseGameletRecord>().AddRange(samples);
         var slot = new GameletRecord

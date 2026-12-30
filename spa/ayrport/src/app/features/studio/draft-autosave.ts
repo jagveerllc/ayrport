@@ -118,6 +118,10 @@ export class DraftAutosave {
     return { draft: response.body, releaseRevision: value };
   }
 
+  matches(revision: string | null, releaseRevision: string | null): boolean {
+    return this.revision === revision && this.releaseRevision === releaseRevision;
+  }
+
   get tracksReleases(): boolean {
     return this.releaseRevision !== null;
   }
@@ -129,9 +133,7 @@ export class DraftAutosave {
     this.revision = draft?.revision ?? null;
     this.releaseRevision = releaseRevision;
     this.sent.clear();
-    // Older story drafts carry the digest list inside the content, keyed by path.
-    const paths = (draft?.content as { files?: Record<string, string> } | null)?.files;
-    const hashes = Array.isArray(draft?.files) ? draft.files : Object.values(paths ?? {});
+    const hashes = draft?.files ?? [];
     this.kept = draft
       ? JSON.stringify([draft.content, draft.releaseId, [...new Set(hashes)].sort()])
       : '';

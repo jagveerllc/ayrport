@@ -132,7 +132,7 @@ gcloud builds submit --config=cloudbuild/ci.yaml --substitutions=_TEST_COMMIT=$(
 
 ### Shared files
 
-`cloudbuild/` except `ci.yaml`, `images.txt` and `stories-requirements.txt`, the lint and editor rules, three chart
+`cloudbuild/` except `ci.yaml` and `images.txt`, the lint and editor rules, three chart
 templates, `docs/shared-settings.md` and every image digest are copies. Their originals are in the shared packages'
 repository, which also says how to upgrade the packages. Change them there: a change here is overwritten.
 

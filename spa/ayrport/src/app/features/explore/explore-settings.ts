@@ -1,11 +1,8 @@
 import { Component, computed, effect, inject, signal } from '@angular/core';
 import { AuthService } from '@jagveerllc/platform/auth';
-import { formatNumber } from '@jagveerllc/platform/i18n';
 import { Preferences } from '@jagveerllc/platform/preferences';
-import { SettingSelect, SettingSwitch } from '@jagveerllc/platform/settings';
+import { SettingSwitch } from '@jagveerllc/platform/settings';
 import { ToastService } from '@jagveerllc/platform/ui';
-import type { PublicationKind } from '@/api/types';
-import { Instance } from '@/core/instance';
 import {
   EXPLORE_SOUND,
   FEED_ORDER,
@@ -14,15 +11,13 @@ import {
   SHOW_MATURE,
   SHOW_SEEN,
   SHOW_WON,
-  STORY_SPEED,
-  STORY_SPEEDS,
 } from '@/core/preferences';
 import { FeedChoice } from './feed-choice';
 
 /** `/settings/explore`: how Explore picks its titles, what it leaves out, and how titles play. */
 @Component({
   selector: 'app-explore-settings',
-  imports: [SettingSelect, SettingSwitch],
+  imports: [SettingSwitch],
   template: `
     <div class="page">
       <div class="page-header">
@@ -58,32 +53,6 @@ import { FeedChoice } from './feed-choice';
                 </div>
               }
             </div>
-          </section>
-        }
-        @if (choice.all.length > 1) {
-          <section class="card" aria-labelledby="feed-kinds-title" data-testid="feed-kinds">
-            <h2 id="feed-kinds-title" class="card-title" i18n>Types of titles</h2>
-            <p id="feed-kinds-hint" class="mt-1 mb-4 text-sm text-fg-2" i18n>
-              Turn off what you’d rather not see. One type always stays on.
-            </p>
-            @for (medium of choice.all; track medium.kind) {
-              @let on = choice.shown().includes(medium.kind);
-              <div class="setting setting-inline">
-                <label class="text-sm font-medium text-fg" [for]="'feed-' + medium.kind">{{
-                  medium.label
-                }}</label>
-                <input
-                  type="checkbox"
-                  role="switch"
-                  class="switch"
-                  [id]="'feed-' + medium.kind"
-                  aria-describedby="feed-kinds-hint"
-                  [checked]="on"
-                  [attr.aria-disabled]="(on && choice.shown().length === 1) || null"
-                  (click)="$event.preventDefault(); show(medium.kind, !on)"
-                />
-              </div>
-            }
           </section>
         }
         @if (choice.all.length) {
@@ -161,16 +130,6 @@ import { FeedChoice } from './feed-choice';
               [preference]="sound"
             />
           }
-          @if (stories) {
-            <app-setting-select
-              label="Speed of stories"
-              i18n-label
-              hint="You can also change it while a story plays."
-              i18n-hint
-              [options]="speeds"
-              [preference]="speed"
-            />
-          }
         </section>
       </div>
     </div>
@@ -183,7 +142,6 @@ export class ExploreSettings {
   protected readonly signedIn = this.auth.isAuthenticated;
   protected readonly choice = inject(FeedChoice);
   protected readonly games = this.choice.all.some(({ kind }) => kind === 'game');
-  protected readonly stories = inject(Instance).opens('story');
   protected readonly orders = computed(() =>
     this.choice.orders().map((value) => ({ value, ...ORDER_TEXTS[value]() }))
   );
@@ -193,8 +151,6 @@ export class ExploreSettings {
   protected readonly won = SHOW_WON;
   protected readonly mature = SHOW_MATURE;
   protected readonly sound = EXPLORE_SOUND;
-  protected readonly speed = STORY_SPEED;
-  protected readonly speeds = STORY_SPEEDS.map((value) => ({ value, name: speedName(value) }));
 
   constructor() {
     let kept = this.choice.hidesSeen();
@@ -211,10 +167,6 @@ export class ExploreSettings {
     void this.preferences.set(FEED_ORDER, order);
   }
 
-  protected show(kind: PublicationKind, on: boolean): void {
-    this.choice.show(kind, on);
-  }
-
   protected startOver(): void {
     this.startingOver.set(true);
     this.choice.startOver().subscribe({
@@ -229,8 +181,6 @@ export class ExploreSettings {
     });
   }
 }
-
-const speedName = (rate: number) => formatNumber(rate) + '×';
 
 const ORDER_TEXTS: Record<FeedOrder, () => { name: string; about: string }> = {
   random: () => ({

@@ -71,8 +71,6 @@ public abstract class ConnectorWorkshop : IAsyncLifetime
         BackgroundService[] workers =
         [
             ActivatorUtilities.CreateInstance<LocalProcessingWorker>(app.Services),
-            ActivatorUtilities.CreateInstance<AudioProcessing>(app.Services),
-            ActivatorUtilities.CreateInstance<PendingWorkProcessing>(app.Services)
         ];
         foreach (var worker in workers) await worker.StartAsync(default);
         try

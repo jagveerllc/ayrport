@@ -26,7 +26,7 @@ public sealed class ApprovedPreviewsTests
         release.ArtifactJson = profile.ToJson();
         var package = new ProcessedPackage("index.html", release.Sha256,
             [new("previews/sail/index.html", 10, new string('b', 64))], 10);
-        var declaration = new PackageDeclarations("game", [], null, profile).Samples.Single();
+        var declaration = new PackageDeclarations(profile).Samples.Single();
         var slot = ReleaseGameletRecord.From(release.Id, declaration, 0, package);
         db.Set<ReleaseGameletRecord>().Add(slot);
         await db.SaveChangesAsync();

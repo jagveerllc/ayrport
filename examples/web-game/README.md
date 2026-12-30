@@ -39,7 +39,7 @@ Run `python3 examples/web-game/package.py --gamelets` to build
 `examples/web-game/dist/rocket-run-gamelets.zip`. The optional package declares
 `quick-catch` in its release manifest. Preview the challenge in Studio after uploading.
 The same rocket and click handler now ask for three catches in 20 seconds.
-The default package keeps the regular ten-catch game and service panel.
+The default package keeps the regular ten-catch game and service panel. This is a free example. For paid versions, supply a separate challenge with no protected code or assets.
 
 [game.mjs](game.mjs) reads `Ayrport.game.gamelet` before connecting services.
 [gamelet.mjs](gamelet.mjs) checks the host window, exact origin, protocol and launch

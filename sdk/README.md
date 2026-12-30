@@ -1,7 +1,7 @@
-# Ayrport game SDK
+# Ayrport multimedia SDK
 
-- The [**Stories reader and creator tools**](stories/README.md) include six illustrated templates,
-  local preview, narration, branching choices and an excerpt simulator.
+The [release format](../spec/artifacts/README.md) uses schema 3. The optional browser bridge has its own version, v2. Include it with your files and declare the capabilities you use.
+
 - **JavaScript**: [`javascript/ayrport.v2.js`](javascript/ayrport.v2.js) is Ayrport game services v2, a
   browser API for cloud saves, preferences, scores, leaderboards, achievements, rooms, live events, the
   loading and ready signals of Ayrport's player, and `Ayrport.storage`, which keeps a game's `localStorage` in a
@@ -26,20 +26,9 @@ rest of Ayrport: include it in your game whatever the game's own license, and ke
 
 ## Include gamelets in a release
 
-The optional `gamelets` array in `ayrport-game.json` declares up to 20 challenges in
-the same `index.html`. Give each one a stable `slug`, `title`, `objective` and
-`durationSeconds` from 5 to 120. You can include an `achievementId` defined by the game.
-The [Godot exporter](godot/README.md#declare-optional-gamelets) can write these declarations.
-Run the desktop helper's `--check` before uploading the package.
-
-In an embedded gamelet launch, `Ayrport.game.gamelet` contains the slug and the
-regular save, score and room services are unavailable. It is `null` during full play.
-Use the separate `ayrport.gamelet.v1` lifecycle and verify the sender, origin and nonce.
-The [web example](../examples/web-game/README.md#try-the-same-game-in-explore)
-shows the message checks, pause handling and outcome in a playable timed round.
-For a challenge won in your ordinary game menu, report the
-[`gameletWon` lifecycle signal](../docs/contracts.md#winning-a-gamelet-from-the-full-game)
-to share progress with Explore. See [Gamelets](../docs/gamelets.md) for field limits and publishing.
+Each gamelet is a `challenge` in the release's `previews` array. Ship an independent build
+under `previews/{slug}/index.html` with every file it needs. The full package is not visible
+inside that preview. See [the API](../docs/artifact-api.md) and [paid previews](../docs/paid-artifacts.md).
 
 ## Uploading a local build
 
@@ -109,12 +98,8 @@ The key is read only from `AYRPORT_API_KEY`, never from an argument. `--url` and
 use HTTPS (plain HTTP only for local development hosts such as `*.localhost`), and the script never
 follows a redirect with the key. Progress goes to stderr. On success, stdout has one JSON line with
 `uploadId`, `releaseId` and `activated`. The last field records whether the script received confirmation
-for an explicit `--activate` request. A value of `false` can still mean the release is active.
-
-Even without `--activate`, Ayrport automatically selects **every** validated release of an unpublished
-game if no moderator hides it and the uploader still has publishing rights. This replaces the previous
-active build and keeps the game unpublished. Check the active release in the studio. A published game
-keeps its existing release until you explicitly switch it.
+for an explicit `--activate` request. Without this flag the upload creates an inactive version.
+It leaves the previously active version and the audience unchanged.
 
 The script exits with 0 for success, 2 for usage errors and 1 for a refusal, processing failure or timeout
 (`--timeout` defaults to 600 seconds). A refused package names its [failure reason](../docs/contracts.md#upload-failure-reasons).

@@ -52,7 +52,7 @@ internal sealed record NoteTask(SuggestionRequest Input, AiRequest Question) : S
     public static NoteTask? Prepare(SuggestionRequest request)
     {
         if (!Valid(request) || string.IsNullOrWhiteSpace(request.Brief) || request.Start != null ||
-            request.End != null || request.SceneId != null || request.LevelId != null || request.Settings != null ||
+            request.End != null || request.SceneId != null ||
             request.Boxes != null || request.Score?.Valid() != true) return null;
         var question = Ask(Instructions, request.Brief + "\n" + JsonSerializer.Serialize(request.Score), "notes", Schema);
         return question == null ? null : new(request, question);

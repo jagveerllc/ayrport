@@ -42,8 +42,7 @@ public sealed partial class CreatorMarketPostgresTests
         await using var db = people.Db();
         using var owner = people.As("owner");
         using var guest = people.Anonymous();
-        var id = await PlayableGames.PoemAsync(db, workspace, GameAudience.Public, "Evening",
-            new EditionInput { Text = "Private text\nSea", Excerpt = "Sea" });
+        var id = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "Evening");
         var original = db.Games.Local.Single().ActiveReleaseId!.Value;
         await AcceptedRemix.AddAsync(db, id, workspace);
         var titles = $"/api/workspaces/{workspace}/games";
@@ -55,25 +54,27 @@ public sealed partial class CreatorMarketPostgresTests
         var details = new
         {
             title = "Evening", description = "New", stateToken = studio.GetProperty("stateToken").GetString(),
-            audience = "Public", work = new { author = "New editor", language = "en", credits = "", license = "" },
+            audience = "Public",
             remixCredit = "Fake", supportUrl = ""
         };
         Assert.Equal(HttpStatusCode.Forbidden, (await owner.PutAsJsonAsync(path,
             details with { supportUrl = "https://support.example.org" })).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await owner.PutAsJsonAsync(path,
-            details with { work = details.work with { license = "Public domain" } })).StatusCode);
         var updated = await Read(await owner.PutAsJsonAsync(path, details));
         Assert.Equal(AcceptedRemix.Credit, updated.GetProperty("remixCredit").GetString());
-        var second = (await Read(await owner.PostAsJsonAsync(path + "/editions", new { text = "New version" })))
-            .GetProperty("releaseId").GetGuid();
+        var second = Guid.NewGuid();
+        db.GameReleases.Add(new GameReleaseRecord
+        {
+            Id = second, GameId = id, CreatedAt = DateTimeOffset.UtcNow, ValidatedAt = DateTimeOffset.UtcNow,
+            Sha256 = new string('a', 64), IsValidated = true, StorageKey = $"releases/{second:N}",
+            ArtifactJson = Ayrport.Application.Works.ArtifactOutput.DefaultManifest
+        });
+        await db.SaveChangesAsync();
         foreach (var releaseId in new[] { second, original })
         {
             await Read(await owner.PutAsJsonAsync(path + "/active-release", new { releaseId }));
-            var page = await Read(await guest.GetAsync($"/api/works/{id}"));
-            Assert.Equal(releaseId, page.GetProperty("releaseId").GetGuid());
+            var page = await Read(await guest.GetAsync($"/api/games/{id}"));
             Assert.Equal(AcceptedRemix.Credit, page.GetProperty("remixCredit").GetString());
-            var edition = await Read(await owner.GetAsync($"{path}/editions/{releaseId}/export"));
-            Assert.Equal(AcceptedRemix.Credit, edition.GetProperty("remixCredit").GetString());
+            Assert.Equal(HttpStatusCode.NotFound, (await owner.GetAsync($"{path}/releases/{releaseId}/package")).StatusCode);
             foreach (var paid in new[] { true, false })
                 Assert.Equal(HttpStatusCode.Forbidden, (await PriceAsync(owner, workspace, id, paid)).StatusCode);
         }
@@ -119,10 +120,11 @@ public sealed class RemixEnforcementTests : ConnectorWorkshop
     [PostgresFact]
     public async Task An_assistant_cannot_inspect_replace_or_read_any_version_even_if_it_knows_the_ids()
     {
-        var saved = await Call("ayrport_save_poem", new { title = "Evening", text = "The moon", excerpt = "moon" });
+        static object[] Files(string text) => [new { path = "index.html", content = $"<p>{text}</p>" }];
+        var saved = await ReadyAsync(await Call("ayrport_save_artifact", new { title = "Evening", files = Files("The moon") }));
         var titleId = saved.GetProperty("titleId").GetGuid();
         var releaseId = saved.GetProperty("releaseId").GetGuid();
-        await Call("ayrport_save_poem", new { titleId, text = "The sun" });
+        await ReadyAsync(await Call("ayrport_save_artifact", new { titleId, files = Files("The sun") }));
         var gameId = Guid.Empty;
         await DbAsync(async db =>
         {
@@ -134,7 +136,7 @@ public sealed class RemixEnforcementTests : ConnectorWorkshop
         await ConnectorApi.RefusalAsync(mcp, "ayrport_title", new { titleId });
         await ConnectorApi.RefusalAsync(mcp, "ayrport_read_version", new { titleId });
         await ConnectorApi.RefusalAsync(mcp, "ayrport_read_version", new { titleId, releaseId });
-        await ConnectorApi.RefusalAsync(mcp, "ayrport_save_poem", new { titleId, text = "A change" });
+        await ConnectorApi.RefusalAsync(mcp, "ayrport_save_artifact", new { titleId, files = Files("A change") });
         await ConnectorApi.RefusalAsync(mcp, "ayrport_play", new { gameId });
         await ConnectorApi.RefusalAsync(mcp, "ayrport_read_version", new { titleId = gameId, paths = new[] { "index.html" } });
         Assert.Equal(2, await CountAsync(db => db.GameReleases.Where(r => r.GameId == titleId)));
@@ -174,7 +176,7 @@ public sealed class RemixProviderTests
         using var client = host.CreateClient();
         var text = await client.GetFromJsonAsync<Capability>(suggestions);
         var image = await client.GetFromJsonAsync<MediaOffers>(jobs);
-        Assert.True(text!.Enabled);
+        Assert.False(text!.Enabled);
         Assert.True(image!.Capability.Enabled);
         var input = new MediaRequest(Guid.NewGuid(), image.Capability.Notice!, true, "A shore");
         Assert.Equal(HttpStatusCode.Accepted, (await client.PostAsJsonAsync(jobs, input)).StatusCode);
@@ -188,6 +190,7 @@ public sealed class RemixProviderTests
         Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync(jobs, input)).StatusCode);
         using var upload = new ByteArrayContent([1, 2, 3]);
         upload.Headers.ContentType = new("application/zip");
+        client.DefaultRequestHeaders.Add("Ayrport-Release-Schema", "3");
         Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync(path + "/uploads", upload)).StatusCode);
         await using var scopeForWorker = host.Services.CreateAsyncScope();
         var worker = scopeForWorker.ServiceProvider.GetRequiredService<MediaJobRunner>();

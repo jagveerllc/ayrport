@@ -86,8 +86,7 @@ public interface IGameDraftStore
 
 /// <summary>
 /// <c>POST /api/workspaces/{workspaceId}/games</c>: a private, unpublished draft, after current owning-workspace
-/// checks (an editor of a workspace that may publish, within its <c>games</c> limit). Missing details are empty, and
-/// a story, poem, graphic or track has the workspace's name as its byline.
+/// checks (an editor of a workspace that may publish, within its <c>games</c> limit).
 /// </summary>
 /// <param name="Slug">A name of its own for scripts to find it by. Without one it has a free one like its title.</param>
 public sealed record CreateGameCommand(string? Subject, string WorkspaceId, string? Slug, string Title,
@@ -102,13 +101,13 @@ public sealed partial class CreateGameCommandValidator : AbstractValidator<Creat
     public CreateGameCommandValidator()
     {
         ClassLevelCascadeMode = CascadeMode.Stop;
-        RuleFor(x => x).Must(x => PublicationKinds.IsKind(x.Kind) && (x.Work is null || PublicationKinds.Valid(x.Kind, x.Work)))
-            .WithMessage("Choose what kind of title it is. " + WorkMetadata.Invalid);
+        RuleFor(x => x).Must(x => x.Kind == PublicationKinds.Game && x.Work is null)
+            .WithMessage("Create a multimedia artifact without format-specific metadata.");
         RuleFor(x => x).Must(x => x.InitialDraft is null ||
             x.RequestId is not null && x.InitialDraft is { ValueKind: JsonValueKind.Object } initial &&
             Encoding.UTF8.GetByteCount(initial.GetRawText()) <= WorkDrafts.MaxBytes &&
             StarterContent.Valid(x.Kind, initial))
-            .WithMessage("Start with a buildable game project, a text-only story or a poem and a unique request ID.");
+            .WithMessage("Start with an artifact project and a unique request ID.");
         RuleFor(x => x).Must(x => x.Remix is not { } remix ||
             x.InitialDraft is null && x.Subject == remix.Recipient && x.RequestId == remix.RequestId &&
             remix.RequestId != Guid.Empty && remix.GrantId != Guid.Empty)
@@ -134,7 +133,7 @@ public sealed partial class CreateGameCommandValidator : AbstractValidator<Creat
 
 public sealed class CreateGameCommandHandler(
     IGameDraftStore drafts, IWorkspaceEntitlements entitlements, IWorkspaceMemberships memberships,
-    IMakers makers, IWorkspaceDirectory directory, TimeProvider clock, CatalogOptions catalog, StoryOptions? stories = null,
+    TimeProvider clock, CatalogOptions catalog,
     ProjectOptions? projects = null)
     : IRequestHandler<CreateGameCommand, DraftCreationResult>
 {
@@ -143,9 +142,9 @@ public sealed class CreateGameCommandHandler(
         if (request.Subject is not { } subject)
             return new(DraftCreationDecision.SignInRequired);
 
-        if (request.Kind == PublicationKinds.Story && stories?.Uploads != true)
+        if (request.Kind != PublicationKinds.Game || request.Work != null)
             return new(DraftCreationDecision.NotFound);
-        if (request.Kind == PublicationKinds.Game && request.InitialDraft is not null && projects?.Enabled != true)
+        if ((request.InitialDraft is not null || request.Remix is not null) && projects?.Enabled != true)
             return new(DraftCreationDecision.NotFound);
 
         var membership = await memberships.GetAsync(request.WorkspaceId, subject, cancellationToken);
@@ -159,9 +158,6 @@ public sealed class CreateGameCommandHandler(
                 _ => DraftCreationDecision.PublisherOffline
             });
 
-        var work = request.Work ?? (request.Kind == PublicationKinds.Game ? null : WorkMetadata.Of(request.Kind,
-            await makers.BylineAsync(request.WorkspaceId, subject, cancellationToken) ??
-            (await directory.FindAsync(subject, request.WorkspaceId, cancellationToken))?.Name ?? ""));
         var labels = catalog.Labels.Accept(request.Kind, request.Labels ?? []);
         async Task<CreationAccess> Recheck()
         {
@@ -180,7 +176,7 @@ public sealed class CreateGameCommandHandler(
         foreach (var slug in request.Slug is { } given ? [given] : TitleSlug.Choices(request.Title, request.Kind))
         {
             var draft = new GameDraft(Guid.NewGuid(), request.WorkspaceId, slug, request.Title.Trim(),
-                request.Description.Trim(), GameAudience.Private, clock.GetUtcNow(), Kind: request.Kind, Work: work,
+                request.Description.Trim(), GameAudience.Private, clock.GetUtcNow(), Kind: PublicationKinds.Game,
                 Labels: labels, Tags: GameTags.Normalize(request.Tags ?? []), ContentNotes: request.ContentNotes?.Trim() ?? "");
             var result = await drafts.CreateWithinLimitAsync(draft, entitlement?.Limit("games"), receipt, Recheck, cancellationToken);
             if (result.Decision != DraftCreationDecision.SlugConflict) return result;

@@ -28,28 +28,16 @@ public static class GameDeliveryEndpoints
     public static void MapGameDeliveryEndpoints(this WebApplication app)
     {
         var settings = app.Services.GetRequiredService<GameDeliverySettings>();
-        app.MapGet("/api/studio/kits/{kit}", (string kit, HttpContext http) => PracticeHost.Describe(http, settings, kit));
         if (settings.Enabled && settings.SharedLibraries.Count != 0)
             app.MapMethods("/_shared/{sha256}/{filename}", ["GET", "HEAD"], SharedLibraryAsync)
                 .RequireHost(settings.SharedHost).OnGameHosts().LimitSharedLibraries();
 
         app.MapPost("/api/games/{gameId:guid}/launch", (Guid gameId, HttpContext http, IMediator mediator,
             GameDeliverySettings delivery, CancellationToken ct) =>
-            LaunchAsync(gameId, http, mediator, delivery, false, ct)).LimitLaunches();
-        app.MapPost("/api/stories/{gameId:guid}/launch", (Guid gameId, HttpContext http, JsonElement? body,
-            IMediator mediator, GameDeliverySettings delivery, CancellationToken ct) =>
-        {
-            // The server accepts only paired identifiers. A frame cannot submit a target URL, path or save.
-            if (body is { ValueKind: not (JsonValueKind.Null or JsonValueKind.Undefined) } json &&
-                (json.ValueKind != JsonValueKind.Object || json.EnumerateObject().Any()))
-                return Task.FromResult(ApiProblems.Invalid("Unexpected reader state."));
-            return LaunchAsync(gameId, http, mediator, delivery, true, ct);
-        }).AllowKeys(AgentScopes.Read).LimitLaunches()
-            .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(1024));
-
+            LaunchAsync(gameId, http, mediator, delivery, ct)).LimitLaunches();
         app.MapGet("/__launch", (HttpContext http, GameDeliverySettings delivery) =>
             delivery.TryGameHost(http.Request.Host.Host, out _)
-                ? LaunchPages.Game(http, delivery, story: http.Request.Query["story"] == "1")
+                ? LaunchPages.Game(http, delivery)
                 : ApiProblems.NotFound()).OnGameHosts();
 
         app.MapPost("/__session", async (RedeemLaunchBody? body, HttpContext http, GameDeliverySettings delivery,
@@ -78,8 +66,7 @@ public static class GameDeliveryEndpoints
                 default:
                     return ApiProblems.NotFound();
             }
-            if (redeemed.Value!.Story) http.Response.Headers["X-Ayrport-Story"] = "1";
-            if (redeemed.Value.ContinueSlug is { } slug) http.Response.Headers["X-Ayrport-Continue"] = slug;
+            if (redeemed.Value!.ContinueSlug is { } slug) http.Response.Headers["X-Ayrport-Continue"] = slug;
             http.Response.Cookies.Append(CookieName(delivery), redeemed.Value.Token,
                 SessionCookieOptions(delivery, redeemed.Value.ExpiresAt));
             http.Response.Headers.CacheControl = "no-store";
@@ -91,35 +78,24 @@ public static class GameDeliveryEndpoints
     }
 
     private static async Task<IResult> LaunchAsync(Guid gameId, HttpContext http, IMediator mediator,
-        GameDeliverySettings delivery, bool story, CancellationToken ct)
+        GameDeliverySettings delivery, CancellationToken ct)
     {
         var query = http.Request.Query;
         var preview = query["preview"] == "true";
-        string? workspace = null;
-        if (http.User.IsKey())
-        {
-            if (!story || !preview ||
-                AgentGrant.Of(http.User) is not { IsApiKey: true, Editor: true } grant)
-                return ApiProblems.Problem(403, "insufficient-scope", "A key can only preview its own workspace.");
-            workspace = grant.WorkspaceId;
-        }
-        if (story && query.Any(q => q.Key is not ("release" or "preview" or "excerpt" or "revision") ||
-            q.Value.Count != 1 || q.Key == "preview" && q.Value.ToString() is not ("true" or "false")))
-            return ApiProblems.Invalid("Unexpected reader parameters.");
+        if (http.User.IsKey()) return ApiProblems.NotFound();
         Guid? Id(string key) => query.TryGetValue(key, out var value)
             ? Guid.TryParse(value, out var id) ? id : Guid.Empty : null;
         var release = Id("release");
-        var excerpt = Id(story ? "excerpt" : "slot");
+        var excerpt = Id("slot");
         var revision = Id("revision");
         if (release == Guid.Empty || excerpt == Guid.Empty || revision == Guid.Empty)
             return ApiProblems.NotFound();
-        DeliveryHealth.Track(http, preview ? DeliveryAction.Preview : !story ? DeliveryAction.Game :
-            excerpt is null ? DeliveryAction.Story : DeliveryAction.Continue);
+        DeliveryHealth.Track(http, preview ? DeliveryAction.Preview : excerpt is null ? DeliveryAction.Game : DeliveryAction.Continue);
         var result = await mediator.Send(new LaunchGameCommand(http.User.Subject(), gameId,
-            preview, release, story, excerpt, revision, workspace), ct);
+            preview, release, false, excerpt, revision, null), ct);
         return result.Outcome switch
         {
-            DeliveryOutcome.Ok => Launched(http, delivery, result.Value!, story),
+            DeliveryOutcome.Ok => Launched(http, delivery, result.Value!),
             DeliveryOutcome.Unavailable =>
                 ApiProblems.Problem(503, "delivery-unavailable", "Playing is unavailable right now. Try again later."),
             DeliveryOutcome.DownloadLimit => ApiProblems.DownloadLimitReached(),
@@ -158,11 +134,11 @@ public static class GameDeliveryEndpoints
     }
 
     /// <summary>A launch's answer: its embed URL on its own origin, with the ticket only in the fragment.</summary>
-    private static IResult Launched(HttpContext http, GameDeliverySettings delivery, IssuedLaunch launch, bool story)
+    private static IResult Launched(HttpContext http, GameDeliverySettings delivery, IssuedLaunch launch)
     {
         http.Response.Headers.CacheControl = "no-store";
         var origin = delivery.Origin(launch.LaunchId);
-        var bootstrap = story ? "/__launch?story=1" : "/__launch";
+        const string bootstrap = "/__launch";
         return Results.Ok(new GameLaunchDto(origin + bootstrap + "#ticket=" + Uri.EscapeDataString(launch.Ticket), origin,
             launch.BridgeNonce, launch.ExpiresAt, launch.CanSave));
     }

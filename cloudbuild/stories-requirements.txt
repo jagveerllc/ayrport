@@ -1,2 +1,0 @@
-# CI and the standalone SDK install the same hash-locked validator.
--r ../sdk/stories/requirements.txt

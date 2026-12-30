@@ -21,7 +21,7 @@
       aria-label="Explore feed"
       i18n-aria-label
       data-testid="explore-feed"
-      [class.wide]="item.kind === 'game' || item.kind === 'image'"
+      [class.wide]="true"
     >
       @if (nextImage(); as source) {
         <img hidden [src]="source" alt="" fetchpriority="low" />
@@ -30,7 +30,7 @@
         @let card = item;
         <article class="card-stage" [attr.aria-label]="card.gameTitle + ' • ' + card.title">
           <div #surface class="surface relative min-h-0 overflow-hidden">
-            @if (card.cover && (card.kind === 'game' || card.kind === 'story')) {
+            @if (card.cover) {
               <img
                 class="absolute inset-0 h-full w-full object-cover"
                 alt=""
@@ -52,18 +52,7 @@
                   (skipped)="move(1)"
                 />
               </div>
-            } @else if (card.kind === 'story') {
-              <app-excerpt-frame
-                [gameId]="card.gameId"
-                [gameletId]="card.gameletId"
-                [revisionId]="card.revisionId"
-                [slug]="card.slug"
-                [title]="card.title"
-                [paused]="paused() || discussing() || menuOpen()"
-                [muted]="muted()"
-                (stateChange)="status.set($event)"
-              />
-            } @else if (card.kind === 'game') {
+            } @else {
               <app-gamelet-frame
                 [gameId]="card.gameId"
                 [gameletId]="card.gameletId"
@@ -79,23 +68,11 @@
                 (pauseRequest)="togglePause()"
                 (win)="won($event)"
               />
-            } @else {
-              <app-work-frame
-                [card]="card"
-                [work]="works.of(card)"
-                [paused]="paused() || discussing() || menuOpen()"
-                [muted]="muted()"
-                [sharp]="sharp()"
-                (stateChange)="status.set($event)"
-                (soundChange)="audioState($event)"
-                (pauseRequest)="paused.set(true)"
-                (retry)="works.retry(card)"
-              />
             }
             @if (status() === 'completed' && result(); as round) {
               <app-round-result [card]="card" [round]="round" (again)="replay()" (next)="move(1)" />
             }
-            @if (paused() && card.kind !== 'image' && status() !== 'error' && !discussing()) {
+            @if (paused() && status() !== 'error' && !discussing()) {
               <div class="absolute inset-0 grid place-items-center bg-black/50">
                 <button class="resume" type="button" (click)="togglePause()">
                   <app-icon name="play" [size]="34" />
@@ -110,7 +87,6 @@
             [failed]="status() === 'error'"
             [won]="justWon()"
             (challenge)="share($event)"
-            (opened)="leave(card)"
           />
         </article>
         <nav class="rail" aria-label="Controls" i18n-aria-label data-testid="explore-controls">
@@ -148,8 +124,8 @@
               type="button"
               (click)="discuss(item)"
               aria-haspopup="dialog"
-              [attr.aria-label]="reportLabel()"
-              [title]="reportLabel()"
+              [attr.aria-label]="reportLabel"
+              [title]="reportLabel"
             >
               <app-icon name="flag" [size]="25" />
             </button>
@@ -167,7 +143,7 @@
               <app-icon name="share" [size]="25" />
             </button>
           }
-          @if (audio() || (isStory() && !asks())) {
+          @if (audio()) {
             <button
               type="button"
               data-testid="explore-sound"
@@ -235,7 +211,7 @@
   </div>
   @if (discussing() && !item.discussionEnabled) {
     <app-report-dialog
-      [heading]="reportLabel()"
+      [heading]="reportLabel"
       kind="title"
       [itemId]="item.gameId"
       (closed)="discussing.set(false)"
@@ -249,12 +225,11 @@
     >
       <div class="dialog-body min-h-0 overflow-y-auto overscroll-contain" tabindex="-1" autofocus>
         <div class="-ml-3">
-          <app-report-button [heading]="reportLabel()" kind="title" [itemId]="item.gameId" />
+          <app-report-button [heading]="reportLabel" kind="title" [itemId]="item.gameId" />
         </div>
         <app-discussion
           [gameId]="item.gameId"
           [gameTitle]="item.gameTitle"
-          [story]="isStory()"
           (countChange)="updateGame(item.gameId, { comments: $event })"
         />
       </div>
@@ -289,8 +264,6 @@
         } @else if (choice.query()) {
           @if (choice.hidesSeen()) {
             <ng-container i18n>Explore leaves out what you’ve already seen.</ng-container>
-          } @else if (choice.narrowed()) {
-            <ng-container i18n>You turned off some types of titles.</ng-container>
           }
           <a routerLink="/settings/explore" class="link mt-2 block" i18n
             >Change what Explore shows</a

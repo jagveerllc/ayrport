@@ -23,7 +23,7 @@ public sealed class ConnectorSalesTests : ConnectorWorkshop
     [PostgresFact]
     public async Task An_assistant_reads_what_a_title_costs_and_its_owner_also_where_the_sale_stands()
     {
-        var titleId = (await Call("ayrport_save_poem", new { title = "Tide", text = "The sea turns." })).GetProperty("titleId").GetGuid();
+        var titleId = (await Call("ayrport_save_artifact", new { title = "Tide", files = new[] { new { path = "index.html", content = "<p>The sea turns.</p>" } } })).GetProperty("titleId").GetGuid();
         Task<JsonElement> Read() => Call("ayrport_title", new { titleId });
         Task Costs(bool paid, long cents) => DbAsync(db => db.Games.Where(g => g.Id == titleId).ExecuteUpdateAsync(set => set
             .SetProperty(g => g.CreatorSale, paid).SetProperty(g => g.CreatorPrice, cents).SetProperty(g => g.CreatorProduct, "ayrport")));
@@ -55,7 +55,7 @@ public sealed class ConnectorSalesTests : ConnectorWorkshop
     [PostgresFact]
     public async Task An_owners_assistant_sets_the_price_of_a_draft_that_was_never_public_and_makes_nothing_free()
     {
-        var titleId = (await Call("ayrport_save_poem", new { title = "Tide", text = "The sea turns." })).GetProperty("titleId").GetGuid();
+        var titleId = (await Call("ayrport_save_artifact", new { title = "Tide", files = new[] { new { path = "index.html", content = "<p>The sea turns.</p>" } } })).GetProperty("titleId").GetGuid();
         async Task<string?> Token() => (await Call("ayrport_title", new { titleId })).GetProperty("title").GetProperty("stateToken").GetString();
         async Task<string?> Price(decimal price) =>
             (await Call("ayrport_edit_title", new { titleId, stateToken = await Token(), price })).GetProperty("price").GetString();

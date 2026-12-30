@@ -24,7 +24,7 @@ export const USAGE = `Usage: AYRPORT_API_KEY=ayrport_pat_... ayrport-upload --ur
                game page when the release is active.
   --activate   Explicitly select the new release. New launches of a published game switch immediately.
                The key needs the Publish permission for this, besides Read and Write.
-               For unpublished games, eligible uploads activate automatically even without this flag.
+               Without this flag the new version stays inactive, even on a private draft.
                The JSON field "activated" records confirmation of the explicit request only.
   --timeout    Seconds to wait for the package to be checked (default 600).`;
 
@@ -175,6 +175,7 @@ export async function upload(options, io = {}) {
       headers: {
         Authorization: `Bearer ${options.key}`,
         Accept: 'application/json',
+        ...(contentType === 'application/zip' ? { 'Ayrport-Release-Schema': '3' } : {}),
         ...(contentType ? { 'Content-Type': contentType } : {}),
       },
       body,
@@ -299,7 +300,7 @@ export async function upload(options, io = {}) {
   }
 
   if (!options.activate) {
-    log('No activation requested. Unpublished games can activate uploads automatically. Check the studio for details.');
+    log('No activation requested. The version stays inactive until you activate it in Studio or through the API.');
     return unconfirmed;
   }
   await change('Activation refused', 'PUT', '/active-release', { releaseId });

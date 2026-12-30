@@ -91,8 +91,8 @@ public sealed class ArtifactSourcePostgresTests
     public void Invalid_kit_cannot_bypass_validation()
     {
         using var input = JsonDocument.Parse("""{"kit":"\uDFFF"}""");
-        Assert.False(GameProject.Valid(input.RootElement));
-        Assert.Null(GameProject.CompilerFor(input.RootElement));
+        Assert.False(ArtifactProject.Valid(input.RootElement));
+        Assert.Null(ArtifactProject.CompilerFor(input.RootElement));
     }
 
     [PostgresFact]
@@ -145,8 +145,10 @@ public sealed class ArtifactSourcePostgresTests
             return await client.SendAsync(request);
         }
 
-        Assert.Equal(HttpStatusCode.Conflict, (await Upload("free")).StatusCode);
-        Assert.Equal(HttpStatusCode.Conflict, (await Upload(schema: false)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Upload()).StatusCode);
+        await ProjectSourcesPostgresTests.Tested(api, client, id, edit.Revision, 0);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Upload("free")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Upload(schema: false)).StatusCode);
         Assert.False(await api.DbAsync(db => db.ProjectSources.AnyAsync()));
         var upload = await Read<UploadView>(await Upload());
         Assert.Equal(upload.Id, (await Read<UploadView>(await Upload())).Id);

@@ -43,7 +43,7 @@ public sealed class LaunchStore(AyrportDbContext db) : ILaunchStore
         CancellationToken ct = default) =>
         await db.ReleaseFiles.AsNoTracking()
             .Where(f => f.ReleaseId == releaseId && f.Path == path &&
-                        db.GameReleases.Any(r => r.Id == releaseId && r.GameId == gameId && r.IsValidated))
+                        db.GameReleases.Any(r => r.Id == releaseId && r.GameId == gameId && r.IsValidated && r.ArtifactJson != null))
             .Select(f => new ReleaseFile(f.Bytes, f.Sha256, f.BrotliBytes))
             .SingleOrDefaultAsync(ct);
 

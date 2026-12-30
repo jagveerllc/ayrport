@@ -70,6 +70,9 @@ public sealed class UploadPartTests
             var good = new { partIds = new[] { left, right }, sha256 = Hash(archive), version = "1.2.3" };
             Assert.False(await db.GameUploads.AnyAsync());
             var complete = path + "/complete";
+            Assert.Equal(HttpStatusCode.BadRequest, (await writer.PostAsJsonAsync(complete, good)).StatusCode);
+            foreach (var client in new[] { writer, peer, reader })
+                client.DefaultRequestHeaders.Add("Ayrport-Release-Schema", "3");
             Assert.Equal(HttpStatusCode.Forbidden, (await reader.PostAsJsonAsync(complete, good)).StatusCode);
             Assert.Equal(HttpStatusCode.BadRequest, (await writer.PostAsJsonAsync(
                 $"{root}/games/{other}/upload-parts/complete", good)).StatusCode);
@@ -95,6 +98,7 @@ public sealed class UploadPartTests
             Assert.Equal(upload, await replay.Content.ReadFromJsonAsync<UploadView>());
             var row = await db.GameUploads.SingleAsync();
             Assert.Equal("1.2.3", row.Version);
+            Assert.Equal(3, row.ReleaseSchema);
             Assert.Equal(good.sha256, row.ArchiveSha256);
         }
         finally { directory.Delete(true); }

@@ -120,8 +120,11 @@ public sealed class TitleSales(CreatorMarket market, IWorkspaceMemberships membe
                 : await access.ReadAsync(game.Id, subject, preview: true, cancellationToken: ct)).Game is null)
             return "This title can’t be opened right now, so it can’t be sold.";
         if (game.Title.Length > 120) return "Shorten the title to 120 characters.";
-        return game.CreatorSale ? await market.Bindings.SampleIssueAsync(game.Id, release, game.Kind,
-            live: game.IsPublished && release == game.ActiveReleaseId, ct) : null;
+        if (game.CreatorSale)
+            return await market.Bindings.SampleIssueAsync(game.Id, release, game.Kind,
+                live: game.IsPublished && release == game.ActiveReleaseId, ct);
+        return await market.Bindings.CommercialTypeAsync(game.Id, release, ct) is null
+            ? ITitleBindings.ClassificationIssue : null;
     }
 
     /// <summary>Refuses what Accounts wouldn't take, before a change that would lock the title or show it.</summary>

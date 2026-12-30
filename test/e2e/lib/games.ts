@@ -28,18 +28,18 @@ export function markedZip(marker: string): Buffer {
   return pack(readFileSync(`${SAMPLE}ayrport-game.json`), index);
 }
 
-/** The sample with its challenge, as `package.py --gamelets` packs it: `quick-catch`, called Quick Catch. */
+/** The free sample challenge has an independent preview folder. */
 export function challengeZip(): Buffer {
-  const manifest = JSON.parse(readFileSync(`${SAMPLE}ayrport-game.json`, 'utf8')) as object;
-  const gamelets = [{ slug: 'quick-catch', title: 'Quick Catch', objective: 'Catch three rockets in 20 seconds.', durationSeconds: 20 }];
-  return pack(JSON.stringify({ ...manifest, gamelets }), readFileSync(`${SAMPLE}index.html`),
-    [{ name: 'gamelet.mjs', data: readFileSync(`${SAMPLE}gamelet.mjs`) }]);
+  const path = `${SAMPLE}dist/rocket-run-gamelets.zip`;
+  execFileSync('python3', [`${SAMPLE}package.py`, '--gamelets'], { stdio: 'ignore' });
+  return readFileSync(path);
 }
 
 const pack = (manifest: string | Buffer, index: string | Buffer, more: Parameters<typeof zip>[0] = []) => zip([
   { name: 'ayrport-game.json', data: manifest },
   { name: 'index.html', data: index },
   { name: 'game.mjs', data: readFileSync(`${SAMPLE}game.mjs`) },
+  { name: 'gamelet.mjs', data: readFileSync(`${SAMPLE}gamelet.mjs`) },
   { name: 'style.css', data: readFileSync(`${SAMPLE}style.css`) },
   { name: 'ayrport.v2.js', data: readFileSync(`${ROOT}sdk/javascript/ayrport.v2.js`) },
   ...more,
@@ -56,6 +56,7 @@ export async function readyGame(publisher: Api, workspaceId: string, base: strin
   const game = await publisher.createGame(workspaceId, unique(base), `${base.replace(/-/g, ' ')} ${RUN}`);
   const upload = await publisher.upload(workspaceId, game.id, zipBytes);
   if (upload.status !== 'Ready') throw new Error(`upload for ${game.slug} ended ${upload.status}: ${upload.errorCode}`);
+  await publisher.activate(workspaceId, game.id, upload.releaseId!);
   const ready = await publisher.game(workspaceId, game.id);
   if (ready.activeReleaseId !== upload.releaseId) throw new Error(`${game.slug}: the upload's release is not active`);
   return ready;

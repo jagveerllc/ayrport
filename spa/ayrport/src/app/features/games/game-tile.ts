@@ -2,7 +2,7 @@ import { artifactLine } from '@/core/artifact';
 import { Component, computed, inject, input } from '@angular/core';
 import { Instance } from '@/core/instance';
 import { TitleTile } from '@/shared/titles/title-tile';
-import { CoverComponent } from '../stories/cover';
+import { CoverComponent } from './cover';
 import { type GameCard, needsNotice } from './game-card';
 
 /** A game in a list of games. What a list adds to each game goes inside: `<app-game-tile …><button …></app-game-tile>`. */

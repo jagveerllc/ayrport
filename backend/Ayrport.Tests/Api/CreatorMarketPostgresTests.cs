@@ -394,7 +394,7 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
             var slot = new GameletRecord { Id = Guid.NewGuid(), GameId = id, Slug = "tide", Slot = 1,
                 CreatedAt = now, StateToken = Guid.NewGuid() };
             var declaration = ReleaseGameletRecord.From(release, story
-                ? new ExcerptDeclaration("tide", "Tide", 30, "start").AsDeclaration()
+                ? new GameletDeclaration("tide", "Tide", "", 30, null, RouteId: "start")
                 : new GameletDeclaration("tide", "Tide", "Ride a wave", 30, null), 0);
             var revision = new GameletRevisionRecord { Id = Guid.NewGuid(), GameletId = slot.Id, Title = "Tide",
                 Objective = declaration.Objective, DurationSeconds = 30, Sha256 = declaration.Sha256,

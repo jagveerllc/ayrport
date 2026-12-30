@@ -91,11 +91,7 @@ export const WORDS: Record<
   PublicationKind,
   { name: string; people: string; use: string; page: string }
 > = {
-  game: { name: 'artifact', people: 'Visitors', use: 'open it', page: '/games' },
-  story: { name: 'story', people: 'Readers', use: 'read', page: '/stories' },
-  poem: { name: 'poem', people: 'Readers', use: 'read', page: '/poetry' },
-  image: { name: 'graphic', people: 'Visitors', use: 'see it', page: '/graphics' },
-  track: { name: 'track', people: 'Listeners', use: 'listen', page: '/music' },
+  game: { name: 'artifact', people: 'Visitors', use: 'open it', page: '/artifacts' },
 };
 
 /** Who can open a title once it is published for this audience. */
@@ -161,7 +157,7 @@ export function previewOf(
 ): { path: string[]; query: Params } {
   const { page } = WORDS[kind];
   return {
-    path: [page, id, 'play'],
+    path: [page, id, 'open'],
     query: { preview: true, ...(release !== activeReleaseId && { release }) },
   };
 }

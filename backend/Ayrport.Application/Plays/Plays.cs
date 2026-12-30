@@ -5,7 +5,7 @@ using MediatR;
 
 namespace Ayrport.Application.Plays;
 
-/// <summary>A player's launch that was just redeemed, or a poem, graphic or track that was opened (<see cref="CountOpenCommand"/>).</summary>
+/// <summary>A player's launch that was just redeemed.</summary>
 /// <param name="LaunchId">A new id where there is no launch.</param>
 public sealed record StartedPlay(Guid LaunchId, Guid GameId, Guid ReleaseId, string? Subject, DateTimeOffset At)
 {

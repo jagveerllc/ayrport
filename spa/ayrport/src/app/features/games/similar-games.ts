@@ -6,7 +6,7 @@ import { firstValueFrom } from 'rxjs';
 import { Instance } from '@/core/instance';
 import { Shelf } from '@/shared/titles/shelf';
 import { TitleTile } from '@/shared/titles/title-tile';
-import { CoverComponent } from '../stories/cover';
+import { CoverComponent } from './cover';
 import type { GameCard } from './game-card';
 
 /** "More like this": other public games that share a label of the main type. Shows nothing when there are none or they can't load. */
