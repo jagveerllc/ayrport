@@ -70,9 +70,6 @@ export class ArtStudio extends ProjectSession {
   protected sourceIds() {
     return this.editor().originalIds();
   }
-  protected bytes(id: string) {
-    return this.editor().originalBytes(id);
-  }
   protected hidePanel() {
     this.panel.set(null);
   }

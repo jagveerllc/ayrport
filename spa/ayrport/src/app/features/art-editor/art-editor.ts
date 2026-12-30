@@ -3,7 +3,7 @@ import { ArtInspector } from './art-inspector';
 import { ArtNumber } from './art-number';
 import { ArtSession } from './art-session';
 import { ArtStage } from './art-stage';
-import { stored } from './art-files';
+import { type LinkImage, stored } from './art-files';
 import { type Artwork, check } from './art-project';
 import { png } from './art-render';
 import { vector, vectorIssue } from './art-svg';
@@ -72,15 +72,14 @@ export class ArtEditor {
   reset() {
     this.s.reset();
   }
-  importProject(file: File) {
-    return this.s.open(file);
+  importProject(file: File, sources?: { image: LinkImage }) {
+    return this.s.open(file, sources?.image);
   }
-  projectFile() {
+  projectFile(references?: Map<string, string>) {
     const doc = this.s.doc();
-    return new File([stored(doc)], filename(doc) + '.ayr-art.json', { type: 'application/json' });
-  }
-  originalBytes(id: string): Uint8Array<ArrayBuffer> {
-    return this.s.originalBytes(id);
+    return new File([stored(doc, references)], filename(doc) + '.ayr-art.json', {
+      type: 'application/json',
+    });
   }
   addImage(file: File, credit = ''): Promise<string> {
     return this.s.picture(file, credit);

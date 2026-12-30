@@ -1,0 +1,178 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { type Type } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { Blob as NodeBlob, File as NodeFile } from 'node:buffer';
+import { sha256 } from '@/shared/utils/sha256';
+import { ArtEditor } from '../art-editor/art-editor';
+import { SoundEditor } from '../sound-editor/sound-editor';
+import { RATE } from '../sound-editor/sound-project';
+import { ArtStudio } from './art-studio';
+import { Library, type Asset } from './library';
+import { SoundStudio } from './sound-studio';
+
+const png =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+
+async function setup<T extends ArtStudio | SoundStudio>(type: Type<T>) {
+  const audio = type === SoundStudio;
+  const file = audio
+    ? new File(['recording'], 'take.wav', { type: 'audio/wav' })
+    : new File([Uint8Array.from(atob(png), (c) => c.charCodeAt(0))], 'art.png', {
+        type: 'image/png',
+      });
+  const first: Asset = {
+    id: crypto.randomUUID(),
+    assetId: crypto.randomUUID(),
+    kind: audio ? 'audio' : 'image',
+    version: 1,
+    name: 'Source',
+    rights: 'First licence',
+    tags: [],
+    contentType: file.type,
+    bytes: file.size,
+    sha256: await sha256(file),
+    createdAt: '',
+    dependencies: [],
+    usedBy: [],
+  };
+  const second = { ...first, id: crypto.randomUUID(), version: 2, rights: 'Second licence' };
+  const project: Asset = {
+    ...first,
+    id: crypto.randomUUID(),
+    assetId: crypto.randomUUID(),
+    kind: audio ? 'sound' : 'graphics',
+    rights: 'Project licence',
+    dependencies: [second.id, first.id],
+  };
+
+  const fixture = TestBed.createComponent(type);
+  fixture.componentRef.setInput('base', '/api/workspaces/arcade/games/sun');
+  const library = fixture.debugElement.injector.get(Library);
+  vi.spyOn(library, 'all').mockReturnValue([first, second, project]);
+  vi.spyOn(library, 'read').mockImplementation(async (_, asset) => ({ asset, file }));
+  fixture.detectChanges();
+  if (audio)
+    TestBed.inject(HttpTestingController).expectOne('/api/workspaces/arcade/usage').flush({});
+  const studio = fixture.componentInstance;
+  await studio['use']({ asset: first, file });
+  await studio['use']({ asset: second, file });
+  expect(studio['project']().dependencies).toEqual([first.id, second.id]);
+  return { studio, first, second, file, project };
+}
+
+describe('Private project references', () => {
+  beforeEach(() => {
+    vi.stubGlobal('File', NodeFile);
+    vi.stubGlobal('Blob', NodeBlob);
+    vi.stubGlobal('createImageBitmap', vi.fn().mockResolvedValue({ width: 1, height: 1 }));
+    vi.stubGlobal(
+      'OfflineAudioContext',
+      class {
+        async decodeAudioData() {
+          return { length: RATE, numberOfChannels: 1, sampleRate: RATE };
+        }
+      }
+    );
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] })
+      .overrideComponent(ArtEditor, { set: { template: '', imports: [] } })
+      .overrideComponent(SoundEditor, { set: { template: '', imports: [] } });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('preserves exact recording versions through reopening, clip deletion, undo and saving', async () => {
+    const { studio, first, second, file, project } = await setup(SoundStudio);
+    const editor = studio['editor']();
+    const local = await editor.addClip(file);
+    const [a, b] = editor.clipIds();
+    const saved = studio['project']().build();
+    await studio['use']({ asset: project, file: saved }, true);
+    expect(studio['error']()).toBe('');
+    const reopened = JSON.parse(await studio['project']().build().text());
+    expect(reopened.sources).toMatchObject([
+      { id: a, versionId: first.id },
+      { id: b, versionId: second.id },
+      { id: local, bytes: btoa('recording') },
+    ]);
+    editor.s.remove(editor.s.doc().clips[0]);
+    expect(studio['project']().dependencies).toEqual([second.id]);
+    expect(studio['credits']()).toEqual([second.rights, project.rights]);
+    const revised = JSON.parse(await studio['project']().build().text());
+    expect(revised.sources[0]).toMatchObject({ id: b, versionId: second.id });
+    editor.s.undo();
+    expect(studio['project']().dependencies).toEqual([first.id, second.id]);
+    const disk = await editor.projectFile().text();
+    expect(disk).not.toContain(first.id);
+    expect(disk).not.toContain(second.id);
+  });
+
+  it('keeps identical pictures linked individually and exports only embedded pixels to disk', async () => {
+    const { studio, first, second, file, project } = await setup(ArtStudio);
+    const editor = studio['editor']();
+    await editor.addImage(file);
+    const [a, b] = editor.originalIds();
+    const saved = studio['project']().build();
+    await studio['use']({ asset: project, file: saved }, true);
+    expect(studio['error']()).toBe('');
+    expect(JSON.parse(await studio['project']().build().text()).references).toEqual({
+      [a]: first.id,
+      [b]: second.id,
+    });
+    const disk = editor.projectFile();
+    expect(await disk.text()).not.toContain(first.id);
+    expect(await disk.text()).not.toContain(second.id);
+    editor.s.select(
+      editor.s.layers().find((l) => l.content.kind === 'image' && l.content.original === a)
+    );
+    editor.s.command('delete');
+    expect(studio['project']().dependencies).toEqual([second.id]);
+    expect(studio['credits']()).toEqual([second.rights, project.rights]);
+    expect(JSON.parse(await studio['project']().build().text()).references).toEqual({
+      [b]: second.id,
+    });
+    editor.s.undo();
+    expect(studio['project']().dependencies).toEqual([first.id, second.id]);
+    await expect(editor.importProject(saved)).rejects.toThrow(/from Library/);
+    await editor.importProject(disk);
+    expect(editor.originalIds()).toHaveLength(3);
+  });
+
+  it('cancels a pending Library replacement when an artwork edit changes the project', async () => {
+    const { studio, project } = await setup(ArtStudio);
+    const editor = studio['editor']();
+    await studio['use']({ asset: project, file: studio['project']().build() });
+    expect(studio['replace']()?.asset).toBe(project);
+    editor.s.add('text');
+    expect(studio['replace']()).toBeNull();
+  });
+
+  it('rejects unknown and mismatched picture versions before replacing the current project', async () => {
+    const { studio, second, project } = await setup(ArtStudio);
+    const editor = studio['editor']();
+    const saved = studio['project']().build();
+    const previous = editor.s.doc();
+    await studio['use']({ asset: { ...project, dependencies: [second.id] }, file: saved }, true);
+    expect(studio['error']()).toContain('missing');
+    second.sha256 = '0'.repeat(64);
+    await studio['use']({ asset: project, file: saved }, true);
+    expect(studio['error']()).toContain('verified');
+    expect(editor.s.doc()).toBe(previous);
+    expect(studio['project']().previous).toBeUndefined();
+  });
+
+  it('retains older artwork permissions without assigning unrecorded links to specific images', async () => {
+    const { studio, project } = await setup(ArtStudio);
+    const editor = studio['editor']();
+    await studio['use']({ asset: project, file: editor.projectFile() }, true);
+    expect(studio['error']()).toBe('');
+    for (const image of editor.s.doc().images) {
+      expect(studio['project']().dependencies).toHaveLength(2);
+      expect(JSON.parse(await studio['project']().build().text()).references).toBeUndefined();
+      editor.s.select(
+        editor.s.layers().find((l) => l.content.kind === 'image' && l.content.original === image.id)
+      );
+      editor.s.command('delete');
+    }
+    expect(studio['project']().dependencies).toEqual([]);
+  });
+});

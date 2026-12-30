@@ -94,7 +94,7 @@ export function filename(doc: Score) {
   return doc.name.replace(/[^\p{L}\p{N}_ -]+/gu, '').trim() || 'Track';
 }
 
-export type LoadSource = (versionId: string) => Promise<File>;
+export type LoadSource = (versionId: string, sourceId: string) => Promise<File>;
 type SourceInfo = Pick<Original, 'id' | 'name' | 'credit' | 'provenance'> & { length: number };
 interface Reference {
   versionId: string;
@@ -201,7 +201,7 @@ function validateSources(sources: StoredSource[], load?: LoadSource) {
 async function sourceBytes(source: StoredSource, load?: LoadSource) {
   if ('bytes' in source) return unpack(source.bytes);
   check(load);
-  const file = await load(source.versionId);
+  const file = await load(source.versionId, source.id);
   check(file.size === source.size, 'The saved recording size changed.');
   return new Uint8Array(await file.arrayBuffer());
 }
