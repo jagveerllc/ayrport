@@ -1,5 +1,5 @@
 import { Injectable, computed, signal, type OnDestroy } from '@angular/core';
-import { readOriginal, readProject } from './sound-files';
+import { type LoadSource, readOriginal, readProject } from './sound-files';
 import {
   type SoundProject,
   type SoundSelection,
@@ -117,9 +117,9 @@ export class SoundSession implements OnDestroy {
   private checkRevision(version: number) {
     check(this.revision === version, 'The project changed. Open the file again.');
   }
-  async open(file: File) {
+  async open(file: File, load?: LoadSource) {
     const version = this.revision;
-    const doc = await readProject(file);
+    const doc = await readProject(file, load);
     this.checkRevision(version);
     this.replace(doc);
   }

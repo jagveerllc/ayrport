@@ -120,6 +120,58 @@ describe('Sound editor', () => {
     expect(renderBlock(reopened, 0, RATE)[0].every((v, i) => v === left[i])).toBe(true);
   });
 
+  it('pins only chosen originals, verifies them on reload and keeps Library identifiers out of disk exports', async () => {
+    const { file, decode } = stubAudio();
+    const session = new SoundSession();
+    const id = await session.addClip(file, 'Singer', 'Evidence');
+    await session.addClip(file, 'Other', '');
+    const versionId = crypto.randomUUID();
+    const linked = projectFile(session.doc(), new Map([[id, versionId]]));
+    const data = JSON.parse(await linked.text());
+    expect(data.sources[0].versionId).toBe(versionId);
+    expect(data.sources[0].bytes).toBeUndefined();
+    expect(data.sources[1].bytes).toBeTruthy();
+    const previous = session.doc();
+    await expect(session.open(linked)).rejects.toThrow(/from Library/);
+    const wrong = new File([new Uint8Array(file.size)], 'changed.wav');
+    await expect(session.open(linked, async () => wrong)).rejects.toThrow(/verified/);
+    expect(session.doc()).toBe(previous);
+    expect(decode).toHaveBeenCalledTimes(2);
+    const load = vi.fn(async () => file);
+    await session.open(linked, load);
+    expect(load).toHaveBeenCalledExactlyOnceWith(versionId);
+    expect(session.canUndo()).toBe(false);
+    const disk = projectFile(session.doc());
+    expect(await disk.text()).not.toContain(versionId);
+    await session.open(disk);
+    expect(session.original(id).sha256).toBe(data.sources[0].sha256);
+    expect(session.original(id).provenance).toBe('Evidence');
+    expect(session.original(id).credit).toBe('Singer');
+    const bad = new File(
+      [JSON.stringify({ ...data, sources: [data.sources[0], { ...data.sources[1], versionId }] })],
+      'bad.json'
+    );
+    await expect(session.open(bad, load)).rejects.toThrow();
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it('retains a 25 MiB original on disk and limits Library saves to 32 MiB', async () => {
+    stubAudio();
+    const bytes = new Uint8Array(25 * 1024 * 1024);
+    bytes[bytes.length - 1] = 71;
+    const file = new File([bytes], 'long.wav');
+    const session = new SoundSession();
+    const id = await session.addClip(file, '', '');
+    expect(() => projectFile(session.doc(), new Map())).toThrow(/32 MiB/);
+    const linked = projectFile(session.doc(), new Map([[id, crypto.randomUUID()]]));
+    expect(linked.size).toBeLessThan(4096);
+    const disk = projectFile(session.doc());
+    expect(disk.size).toBeGreaterThan(32 * 1024 * 1024);
+    await session.open(disk);
+    expect(session.original(id).bytes.length).toBe(bytes.length);
+    expect(session.original(id).bytes.at(-1)).toBe(71);
+  }, 30000);
+
   it('filters muted and soloed notes and their disclosures while keeping stem alignment', async () => {
     const s = new SoundSession();
     s.toggle({ ...event, credit: 'Keys' });
@@ -204,7 +256,7 @@ describe('Sound editor', () => {
     await expect(
       open({ ...stored, sources: [{ ...stored.sources[0], bytes: 'https://example.invalid' }] })
     ).rejects.toThrow();
-    await expect(readProject({ size: maxProjectBytes + 1 } as File)).rejects.toThrow(/32 MiB/);
+    await expect(readProject({ size: maxProjectBytes + 1 } as File)).rejects.toThrow(/130 MiB/);
     expect(s.doc()).toBe(doc);
     expect(decode).toHaveBeenCalledTimes(1);
     expect(s.canUndo()).toBe(true);
