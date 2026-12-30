@@ -50,7 +50,9 @@ describe('Catalog discovery', () => {
       ],
       nextCursor: null,
     });
+    await Promise.resolve();
     await harness.fixture.whenStable();
+    harness.detectChanges();
     const element = harness.routeNativeElement!;
     const [remix, original] = element.querySelectorAll('app-work-card');
     expect(remix.textContent).toContain('A quiet sea');
