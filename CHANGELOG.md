@@ -2,11 +2,28 @@
 
 ## 0.58.0 (2026-12-30)
 
+Studio is where titles are made now, not only where they are uploaded ([Creating in Ayrport Studio](docs/native-studio.md)).
+
+- **Start from an idea, a starter or a file.** A new title begins as a private draft in the workspace, with a preview of each starter before anything is made.
+  Its editors can go on in another browser. Uploading a build and connecting an assistant work as before.
+- **Nobody overwrites anybody.** When another editor, an upload or an assistant saved in the meantime, Studio shows both versions and lets you compare them before
+  you go on. Publishing checks the version, the audience, the free sample and the credit together.
+- **Stories**: branching stories are written, illustrated and narrated in Studio. Changed text asks for a new look at its recording. The free excerpt of a paid
+  story is built from the scenes and files that you approve, and nothing else is in it.
+- **Games, when the operator turns on [game projects](docs/configuration.md#game-projects)**: design a 2D platformer (Lantern Run) or a 3D downhill game (Ember Pass),
+  try it at once on a host of its own, and build it as a normal version. The editable source stays with the version, and can be exported.
+- **Artwork and sound, when the operator turns on [private media](docs/configuration.md#private-media)**: layered and animated graphics, a piano roll, recording,
+  mixing, and a private library that the workspace shares.
+- **Community remixes, when the operator [turns them on](docs/configuration.md#community-remixes)**: the owner of a poem or a free game made in Studio can let others make
+  a free copy of one version. The credit stays with the copy for good.
+- **Suggestions from a model** for writing, games and pictures are a separate pilot that the operator pays for. They are off, and every tool works without them.
 - **Selling a title uses what every app can use.** The calls to Accounts' creator marketplace and its question before a payment come from the shared packages
   0.1.10, instead of code of Ayrport's own. What Ayrport sells is in `marketplace` in `deploy/product.json`: each kind of title with its name, its page and its
   tax code. Nothing changes for creators, for buyers or in the settings.
 - An installation with creator sales needs Accounts 0.42.0 or later, as before. From Accounts 0.45.0 on, a catalog with a `ProductDescriptors` map of its own
   needs the new `marketplace` section: update it together with Accounts.
+- **To do for an operator**: the nine migrations run before the new version answers. The manifest for Administration has changed (a **Remixes** view under Titles): pin
+  the new digest together with this version, and the older one again if you go back. Everything named above as the operator's choice is off by default.
 
 ## 0.57.1 (2026-12-30)
 
