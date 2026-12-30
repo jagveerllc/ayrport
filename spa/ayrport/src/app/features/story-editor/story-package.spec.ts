@@ -216,6 +216,9 @@ describe('a paid story’s standalone readers', () => {
     { ...story, excerpts: [{ ...opening, scenes: ['door', 'door'], durationSeconds: 20 }] },
     { ...story, excerpts: [{ ...opening, durationSeconds: 121 }] },
     { ...story, scenes: [{ ...door, image: 'art/art.js' }, hall, porch, end] },
+    { ...story, scenes: [{ ...door, paragraphCueSeconds: [0, 10] }, hall, porch, end] },
+    { ...story, scenes: [{ ...door, paragraphCueSeconds: [1, 2] }, hall, porch, end] },
+    { ...story, scenes: [{ ...door, paragraphCueSeconds: [0, 0] }, hall, porch, end] },
     {
       ...story,
       scenes: [

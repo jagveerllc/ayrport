@@ -226,7 +226,13 @@ function publicScene(scene: Scene, next: string | undefined): Scene {
     ) ||
     (motion !== undefined && !['none', 'drift', 'rise'].includes(motion)) ||
     (paragraphIds && !paragraphIds.every(slugId)) ||
-    (paragraphCueSeconds && !paragraphCueSeconds.every(Number.isFinite)) ||
+    (paragraphCueSeconds &&
+      (paragraphCueSeconds.length !== text.length ||
+        paragraphCueSeconds[0] !== 0 ||
+        paragraphCueSeconds.some(
+          (cue, i) =>
+            !Number.isFinite(cue) || cue >= (paragraphCueSeconds[i + 1] ?? durationSeconds)
+        ))) ||
     (interaction &&
       (typeof interaction.label !== 'string' ||
         typeof interaction.reveal !== 'string' ||
