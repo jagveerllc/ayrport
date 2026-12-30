@@ -27,6 +27,9 @@ def smoke(directory):
     slug = json.loads((folder/'ayrport-game.json').read_text())['gamelets'][0]['slug']
     # For a paid title, only the isolated folder can be served to the visitor.
     demo = folder/'gamelets'/slug
+    kit = 'ember' if slug == 'ember-pass' else 'lantern'
+    replay = json.loads((pathlib.Path(__file__).resolve().parents[3]/'sdk'/kit/'winning-replay.json').read_text())
+    finish = next(tick for tick, level, *_ in replay['checks'] if level == 1)
     game = serve(demo if demo.is_dir() else folder)
     host = serve(folder)
     with sync_playwright() as tools:
@@ -69,11 +72,11 @@ def smoke(directory):
         assert not page.evaluate("events.some(m=>m.event==='started')")
         page.evaluate("send('resume');send('mute',{muted:false});send('pause');send('resume')")
         page.wait_for_function("events.some(m=>m.event==='started')")
-        frame.evaluate("""ember=>{
+        frame.evaluate("""([inputs,finish])=>{
           tick(0);
-          const changes=ember ? {105:2,117:0,311:1,341:0,463:2,491:0} : {1:2,38:6,39:2,67:0,85:5,86:1,134:0,149:2};
+          const changes=Object.fromEntries(inputs);
           let held=0;
-          for(let i=1;i<=(ember?710:330);i++){
+          for(let i=1;i<=finish;){
             if(i in changes){
               const next=changes[i];
               for(const [mask,code] of [[1,'ArrowLeft'],[2,'ArrowRight'],[4,'Space']]){
@@ -81,9 +84,12 @@ def smoke(directory):
               }
               held=next;
             }
-            tick();
+            let step=1;
+            while(step<5 && i+step<=finish && !(i+step in changes)) step++;
+            tick(step*16.667);
+            i+=step;
           }
-        }""", slug == "ember-pass")
+        }""", [replay['changes'], finish])
         page.wait_for_function("events.some(m=>m.event==='completed')",timeout=4000)
         messages=page.evaluate('events')
         assert [m['payload']['outcome'] for m in messages if m['event']=='completed']==['won'],messages

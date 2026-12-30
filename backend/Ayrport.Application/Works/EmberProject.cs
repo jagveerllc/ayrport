@@ -68,12 +68,25 @@ internal static class EmberProject
         var fork = level.GetProperty("fork");
         if (fork.ValueKind != JsonValueKind.Null && (Number(fork, "start") < 20 || Number(fork, "end") > finish - 20 ||
             Number(fork, "end") - Number(fork, "start") < 40 || !Integer(fork, "rise", 1, 8))) return false;
-        return Route(level.GetProperty("markers"), finish, fork);
+        return Route(level.GetProperty("markers"), finish, fork, Number(level, "grip"));
     }
 
-    private static bool Route(JsonElement markers, long finish, JsonElement fork)
+    // From a stopped start or checkpoint, full braking gives five ticks per metre.
+    // Integrate steering until the lateral speed limit, then coast at that limit.
+    private static long ReachFromRest(long metres, long grip)
     {
-        long prior = 0, gateX = 0, gateZ = 0, gateWidth = 0;
+        const int topSpeed = 72;
+        var acceleration = 6 + 3 * grip;
+        var ticks = metres * 5;
+        var ramp = Math.Min(ticks, topSpeed / acceleration);
+        return acceleration * ramp * (ramp + 1) / 2 + (ticks - ramp) * topSpeed;
+    }
+
+    private static bool Route(JsonElement markers, long finish, JsonElement fork, long grip)
+    {
+        long prior = 0;
+        var checkpoints = new List<(long X, long Z)> { (0, 0) };
+        var gates = new List<(long X, long Z, long Width)>();
         foreach (var marker in markers.EnumerateArray())
         {
             var x = Number(marker, "x");
@@ -86,13 +99,43 @@ internal static class EmberProject
                 (kind == "hazard" ? width > 40 : swing != 0)) return false;
             if (fork.ValueKind != JsonValueKind.Null && z >= Number(fork, "start") && z <= Number(fork, "end") &&
                 (kind == "gate" || 2 * Math.Abs(x) < width + 2 * swing)) return false;
-            if (kind == "gate")
-            {
-                if (2 * Math.Abs(x - gateX) > (z - gateZ) * 12 + gateWidth + width) return false;
-                (gateX, gateZ, gateWidth) = (x, z, width);
-            }
+            if (kind == "checkpoint") checkpoints.Add((x, z));
+            if (kind == "gate") gates.Add((x, z, width));
             prior = z;
         }
-        return gateZ > 0;
+        if (gates.Count == 0) return false;
+        var split = fork.ValueKind == JsonValueKind.Null ? 0 : Number(fork, "start");
+        var merge = fork.ValueKind == JsonValueKind.Null ? 0 : Number(fork, "end");
+        return checkpoints.All(start => Reachable(start, gates, grip, split, merge));
+    }
+
+    // Propagate the reachable interval through every gate. Once on a branch a glider
+    // cannot change sides until the paths merge. Allow a tick of motion on exit.
+    private static bool Reachable((long X, long Z) start, List<(long X, long Z, long Width)> gates,
+        long grip, long split, long merge)
+    {
+        const long speed = 72, limit = speed * 5;
+        var z = start.Z;
+        var left = start.X * 60;
+        var right = left;
+        foreach (var gate in gates)
+        {
+            if (gate.Z <= z) continue;
+            var reach = z == start.Z ? ReachFromRest(gate.Z - z, grip) : limit * (gate.Z - z);
+            var low = left - reach;
+            var high = right + reach;
+            if (z < merge && gate.Z > merge)
+            {
+                var before = limit * Math.Max(0, split - z);
+                var after = limit * (gate.Z - merge) + speed;
+                if (left > before) low = Math.Max(low, -after);
+                if (right < -before) high = Math.Min(high, after);
+            }
+            left = Math.Max(low, 60 * gate.X - 30 * gate.Width);
+            right = Math.Min(high, 60 * gate.X + 30 * gate.Width);
+            if (left > right) return false;
+            z = gate.Z;
+        }
+        return true;
     }
 }

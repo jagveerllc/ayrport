@@ -1,5 +1,5 @@
 import { Component, computed, input, output } from '@angular/core';
-import { unreachable, type Level, type Marker, type Point } from './ember';
+import { sample, unreachable, type Level, type Marker, type Point } from './ember';
 
 export type Selection = Marker | Point;
 export interface Move {
@@ -16,15 +16,7 @@ export function plot(level: Level, bends: boolean) {
   const finish = clamp(level.points.at(-1)!.z, 80, 1000);
   const y = (z: number) => 24 + (clamp(z, 0, finish) * 372) / finish;
   const x = (lateral: number) => 170 + clamp(lateral, -24, 24) * 5;
-  const centre = (z: number) => {
-    const i = level.points.findIndex((p) => p.z >= z);
-    if (i < 0) return x(level.points.at(-1)!.x);
-    if (i === 0) return x(level.points[0].x);
-    const a = level.points[i - 1],
-      b = level.points[i];
-    const t = (z - a.z) / Math.max(1, b.z - a.z);
-    return x(a.x + (b.x - a.x) * t * t * (3 - 2 * t));
-  };
+  const centre = (z: number) => x(sample(level, z).x);
   const line = (start: number, end: number) =>
     Array.from({ length: 161 }, (_, i) => {
       const z = start + (i / 160) * (end - start);

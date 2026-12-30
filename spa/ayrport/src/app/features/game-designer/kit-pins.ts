@@ -5,7 +5,7 @@ export const kitRuntime = {
 } as const;
 export const kitPins = {
   'lantern-v1': '1a83f63bf0bee1c4daec249bf07ea7085c14ffe2b7753fe248189520d45c87b8',
-  'ember-v1': 'ad58f5d4530f4f782622052840363c3aca7309ffd9ffdae3ee2494e9402384e2',
+  'ember-v1': '1f29353f9b9f479c1146b1abbdd045707e85e529ca6f7f6e1eb23204ff2d61b8',
 } as const;
 export const filePins = {
   index: '36cfb816f39babee501cad292943fe48c4392b8d5662dc7d4c9f06dde545db19',

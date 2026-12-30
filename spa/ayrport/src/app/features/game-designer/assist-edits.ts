@@ -1,3 +1,4 @@
+import { sample } from './ember';
 import { arc } from './lantern';
 import { starter, type GameProject } from './project';
 
@@ -157,15 +158,15 @@ export function sketch(project: GameProject, levelId: string) {
   const gates = course.markers
     .filter((m) => m.kind === 'gate')
     .map((m) => {
-      const i = course.points.findIndex((p) => p.z >= m.z);
-      const a = course.points[i - 1],
-        b = course.points[i];
-      const centre = a.x + ((b.x - a.x) * (m.z - a.z)) / (b.z - a.z);
+      const centre = sample(course, m.z).x;
       return { x: distance(m.z), y: 80 + 2.7 * (centre + m.x / 10), span: (m.width * 2.7) / 20 };
     });
   return {
     description: 'Ember · 3D bends and gates',
-    line: course.points.map((p) => [distance(p.z), 80 + 2.7 * p.x]).join(' '),
+    line: Array.from({ length: 115 }, (_, i) => {
+      const z = (course.points.at(-1)!.z * i) / 114;
+      return [distance(z), 80 + 2.7 * sample(course, z).x];
+    }).join(' '),
     gates,
   };
 }

@@ -286,21 +286,64 @@ function reachFromRest(metres: number, grip: number) {
   return (acceleration * ramp * (ramp + 1)) / 2 + (ticks - ramp) * turnLimit;
 }
 
+// Cubic Hermite spans with level tangents at the control points.
+function smooth(value: number) {
+  const t = Math.max(0, Math.min(value, 1));
+  return t * t * (3 - 2 * t);
+}
+export function sample(course: Level, z: number) {
+  const points = course.points;
+  let i = 1;
+  while (i < points.length - 1 && points[i].z < z) i++;
+  const a = points[i - 1],
+    b = points[i];
+  const t = smooth((z - a.z) / Math.max(1, b.z - a.z));
+  const f = course.fork;
+  const branch = f
+    ? smooth((Math.min(z - f.start, f.end - z) * 4) / Math.max(1, f.end - f.start))
+    : 0;
+  return {
+    x: a.x + (b.x - a.x) * t,
+    y: a.y + (b.y - a.y) * t,
+    z,
+    split: branch * 4,
+    rise: f ? f.rise * branch : 0,
+  };
+}
+
+// Follow the reachable lateral interval from the start and every possible checkpoint.
+// Coordinates here use the simulation's 600 units per metre. The split locks the side
+// until the paths rejoin. A single tick of travel is allowed at the merge boundary.
 export function unreachable(l: Level): Marker[] {
   if (!integer(l.grip, 1, 10)) return [];
-  let previous = { x: 0, z: 0, width: 0 };
-  let rest = previous;
-  const result: Marker[] = [];
-  for (const m of l.markers) {
-    if (m.kind === 'checkpoint') rest = m;
-    if (m.kind !== 'gate') continue;
-    const gap = 60 * Math.abs(m.x - previous.x) - 30 * (m.width + previous.width);
-    const fromRest = 60 * Math.abs(m.x - rest.x) - 30 * m.width;
-    if (gap > turnLimit * 5 * (m.z - previous.z) || fromRest > reachFromRest(m.z - rest.z, l.grip))
-      result.push(m);
-    previous = m;
+  const missed = new Set<Marker>();
+  const fork = l.fork;
+  const limit = turnLimit * 5;
+  for (const start of [{ x: 0, z: 0 }, ...l.markers.filter((m) => m.kind === 'checkpoint')]) {
+    let z = start.z;
+    let left = 60 * start.x;
+    let right = left;
+    for (const gate of l.markers) {
+      if (gate.kind !== 'gate' || gate.z <= z) continue;
+      const reach = z === start.z ? reachFromRest(gate.z - z, l.grip) : limit * (gate.z - z);
+      let low = left - reach,
+        high = right + reach;
+      if (fork && z < fork.end && gate.z > fork.end) {
+        const before = limit * Math.max(0, fork.start - z);
+        const after = limit * (gate.z - fork.end) + turnLimit;
+        if (left > before) low = Math.max(low, -after);
+        if (right < -before) high = Math.min(high, after);
+      }
+      left = Math.max(low, 60 * gate.x - 30 * gate.width);
+      right = Math.min(high, 60 * gate.x + 30 * gate.width);
+      if (left > right) {
+        missed.add(gate);
+        break;
+      }
+      z = gate.z;
+    }
   }
-  return result;
+  return [...missed];
 }
 
 export function problems(data: unknown): string[] {
