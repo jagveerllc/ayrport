@@ -112,6 +112,7 @@ public interface IEditableRelease
     string Sha256 { get; }
     DateTimeOffset CreatedAt { get; }
     bool IsValidated { get; set; }
+    string? ArtifactJson => null;
 
     /// <summary>Discard any inline document along with the release.</summary>
     void Invalidate() => IsValidated = false;

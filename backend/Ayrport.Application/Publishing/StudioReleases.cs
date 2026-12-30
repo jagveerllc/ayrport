@@ -7,7 +7,7 @@ using MediatR;
 namespace Ayrport.Application.Publishing;
 
 public sealed record GameReleaseView(Guid Id, DateTimeOffset CreatedAt, string Sha256, long Bytes,
-    string? Version = null, string? Notes = null);
+    string? Version = null, string? Notes = null, ArtifactProfile? Artifact = null);
 
 internal static class ReleaseViews
 {
@@ -16,7 +16,7 @@ internal static class ReleaseViews
     {
         var sizes = await store.ReleaseSizesAsync(releases.Select(r => r.Id).ToList(), ct);
         return releases.Select(release => new GameReleaseView(release.Id, release.CreatedAt, release.Sha256,
-            sizes.GetValueOrDefault(release.Id), release.Version, release.Notes)).ToList();
+            sizes.GetValueOrDefault(release.Id), release.Version, release.Notes, ArtifactProfile.Read(release.ArtifactJson))).ToList();
     }
 }
 

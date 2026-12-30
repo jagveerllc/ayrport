@@ -1120,6 +1120,9 @@ namespace Ayrport.Infrastructure.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("ArtifactJson")
+                        .HasColumnType("jsonb");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -1166,12 +1169,21 @@ namespace Ayrport.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ArtifactJson")
+                        .HasFilter("\"ArtifactJson\" IS NOT NULL");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("ArtifactJson"), "gin");
+                    NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex("ArtifactJson"), new[] { "jsonb_path_ops" });
+
                     b.HasIndex("InactiveSince")
                         .HasFilter("\"IsValidated\" AND \"InactiveSince\" IS NOT NULL");
 
                     b.HasIndex("GameId", "CreatedAt");
 
-                    b.ToTable("GameReleases", (string)null);
+                    b.ToTable("GameReleases", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_GameReleases_OneDeclaration", "\"ArtifactJson\" IS NULL OR (\"NativeJson\" IS NULL AND \"StoryManifestJson\" IS NULL AND jsonb_typeof(\"ArtifactJson\") = 'object')");
+                        });
                 });
 
             modelBuilder.Entity("Ayrport.Infrastructure.Database.GameRoomMessageRecord", b =>

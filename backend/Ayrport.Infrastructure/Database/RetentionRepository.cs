@@ -202,6 +202,7 @@ public sealed class RetentionRepository(AyrportDbContext db)
         if (ids.Length == 0) return 0;
         var releases = await db.GameReleases.Where(r => ids.Contains(r.GameId) && r.IsValidated)
             .ExecuteUpdateAsync(set => set.SetProperty(r => r.IsValidated, false)
+                .SetProperty(r => r.ArtifactJson, (string?)null)
                 .SetProperty(r => r.NativeJson, (string?)null).SetProperty(r => r.NativeBytes, 0L), ct);
         await db.Games.Where(g => ids.Contains(g.Id))
             .ExecuteUpdateAsync(set => set.SetProperty(g => g.ActiveReleaseId, (Guid?)null)
@@ -228,6 +229,7 @@ public sealed class RetentionRepository(AyrportDbContext db)
         if (due.Count == 0) return 0;
         var removed = await Unpinned(db).Where(r => due.Contains(r.Id))
             .ExecuteUpdateAsync(set => set.SetProperty(r => r.IsValidated, false)
+                .SetProperty(r => r.ArtifactJson, (string?)null)
                 .SetProperty(r => r.NativeJson, (string?)null).SetProperty(r => r.NativeBytes, 0L), ct);
         await transaction.CommitAsync(ct);
         return removed;

@@ -35,7 +35,12 @@ internal static class ReleaseModel
         {
             b.Property(x => x.NativeBytes).HasDefaultValue(0L);
             b.Property(x => x.StoryManifestJson).HasColumnType("jsonb");
-            b.ToTable("GameReleases");
+            b.Property(x => x.ArtifactJson).HasColumnType("jsonb");
+            // Catalog lookups join on ActiveReleaseId and test containment of a category in the verified document.
+            b.HasIndex(x => x.ArtifactJson).HasMethod("gin").HasOperators("jsonb_path_ops")
+                .HasFilter("\"ArtifactJson\" IS NOT NULL");
+            b.ToTable("GameReleases", table => table.HasCheckConstraint("CK_GameReleases_OneDeclaration",
+                "\"ArtifactJson\" IS NULL OR (\"NativeJson\" IS NULL AND \"StoryManifestJson\" IS NULL AND jsonb_typeof(\"ArtifactJson\") = 'object')"));
             b.HasKey(x => x.Id);
             b.Property(x => x.Id).ValueGeneratedNever();
             b.Property(x => x.Sha256).HasMaxLength(64).IsRequired();

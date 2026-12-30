@@ -44,6 +44,7 @@ public static class GameTakedown
         await db.GameReleases.Where(r => games.Contains(r.GameId))
             .ExecuteUpdateAsync(set => set.SetProperty(r => r.IsValidated, false)
                 .SetProperty(r => r.NativeJson, (string?)null).SetProperty(r => r.NativeBytes, 0L)
+                .SetProperty(r => r.ArtifactJson, (string?)null)
                 .SetProperty(r => r.StoryManifestJson, (string?)null)
                 .SetProperty(r => r.Version, (string?)null).SetProperty(r => r.Notes, (string?)null), ct);
         await db.Set<ReleaseGameletRecord>()

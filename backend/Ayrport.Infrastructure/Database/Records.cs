@@ -135,10 +135,14 @@ public sealed class GameReleaseRecord : IEditableRelease
     {
         IsValidated = false;
         NativeJson = null;
+        ArtifactJson = null;
         NativeBytes = 0;
     }
 
     public string? StoryManifestJson { get; set; }
+
+    /// <summary>Verified release declaration for a web artifact. Never populated from an editable listing or draft.</summary>
+    public string? ArtifactJson { get; set; }
 
     public Guid Id { get; set; }
     public Guid GameId { get; set; }

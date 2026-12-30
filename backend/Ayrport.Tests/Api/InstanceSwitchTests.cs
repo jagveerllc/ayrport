@@ -121,7 +121,7 @@ public sealed class InstanceSwitchTests
         using var client = app.CreateClient();
         using var config = JsonDocument.Parse(await client.GetStringAsync("/api/config"));
         var settings = config.RootElement.GetProperty("settings");
-        foreach (var tool in new[] { "projectsEnabled", "studioMediaEnabled", "remixesEnabled" })
+        foreach (var tool in new[] { "projectsEnabled", "studioMediaEnabled", "remixesEnabled", "artifactStudioEnabled" })
             Assert.Equal(on, settings.GetProperty(tool).GetBoolean());
 
         await using var scope = app.Services.CreateAsyncScope();
