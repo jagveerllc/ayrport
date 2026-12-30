@@ -30,7 +30,7 @@ public sealed record AssetResult<T>(AssetOutcome Outcome, T? Value = default)
 
 public interface IWorkspaceAssetStore
 {
-    Task<bool> NarrationAvailableAsync(string workspaceId, JsonElement content, IReadOnlyList<string> files, CancellationToken ct);
+    Task<bool> StorySourcesAvailableAsync(string workspaceId, JsonElement content, IReadOnlyList<string> files, CancellationToken ct);
     Task<AssetVersion[]> ListAsync(string workspaceId, CancellationToken ct);
     Task<AssetObject?> FindAsync(string workspaceId, Guid id, DateTimeOffset? pendingAt, CancellationToken ct);
     Task LockAsync(string workspaceId, CancellationToken ct);

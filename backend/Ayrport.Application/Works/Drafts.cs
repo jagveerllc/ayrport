@@ -201,7 +201,7 @@ public sealed class SaveDraftCommandHandler(DraftAccess access, IDraftStore draf
         }
         // Library deletion takes this same workspace lock. Reject a missing or substituted source
         // before committing any of the draft's files, including on a retry after a competing deletion.
-        if (title.Kind == PublicationKinds.Story && !await assets.NarrationAvailableAsync(request.WorkspaceId,
+        if (title.Kind == PublicationKinds.Story && !await assets.StorySourcesAvailableAsync(request.WorkspaceId,
                 request.Content, files ?? [], cancellationToken)) return DraftOutcome.FilesMissing;
         // A workspace that is full can still correct and shorten what it has.
         var growth = bytes - current.Bytes;
