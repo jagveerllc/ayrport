@@ -18,7 +18,7 @@ public sealed class MisfitException(string message) : Exception(message);
 
 /// <summary>
 /// The project of a draft while the model works on it. Each change gives another one and leaves this as it is. The model never gets
-/// to change what isn't text, what a build made, the SDK, or what only the maker says about the work (<see cref="AskContents"/>).
+/// to change what isn't text, what a build made, the SDK, or what only the person may say about the work (<see cref="AskContents"/>).
 /// </summary>
 public sealed class AskProject
 {
@@ -155,7 +155,8 @@ public sealed class AskProject
         if (AskContents.Read(texts.GetValueOrDefault(WorkProject.Contents)) is { } list)
         {
             var print = list.ToJsonString();
-            AskContents.Restore(list, AskContents.Read(before.texts.GetValueOrDefault(WorkProject.Contents)));
+            if (AskContents.Read(before.texts.GetValueOrDefault(WorkProject.Contents)) is { } old && AskContents.Overstep(list, old) is { } member)
+                throw new MisfitException($"\"{member}\" in ayr.json is only for the person to say, in the forms under Publish. Leave it as it is, and say so in \"note\" when the request is about it.");
             AskContents.SayWhoMade(list, written);
             if (sdk) FormatSdk.Describe(list);
             // As it stood where nothing of it had to change.
@@ -191,16 +192,21 @@ public sealed class AskProject
             .Where(file => file.Before != file.After)];
 }
 
-/// <summary><c>ayr.json</c>, where the model may write what the work is, but not who made it, whose it is and which version this is.</summary>
+/// <summary>
+/// <c>ayr.json</c>, where the model writes what the work is and, when it is told, who made it. Which version this is, what others may do with
+/// it and for whom it is stay the person's to say.
+/// </summary>
 internal static class AskContents
 {
     internal static readonly JsonSerializerOptions Readable = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping, WriteIndented = true };
     private static readonly JsonDocumentOptions Strict = new() { AllowDuplicateProperties = false };
 
-    /// <summary>What only the maker says.</summary>
-    private static readonly string[] Makers =
-        ["format", "id", "version", "creators", "copyright", "license", "date", "changes", "homepage", "basedOn", "source", "content"];
-    private static readonly string[] MakersOfFile = ["creators", "copyright", "license", "origin", "digitalSourceType"];
+    /// <summary>What only the person says, about the work and about one of its files.</summary>
+    private static readonly string[] Persons = ["format", "id", "version", "date", "source", "license", "content"];
+    private static readonly string[] PersonsOfFile = ["license", "digitalSourceType"];
+
+    private static readonly string[] Credits = ["creators", "copyright", "homepage", "basedOn", "changes"];
+    private static readonly string[] CreditsOfFile = ["creators", "copyright", "origin"];
 
     /// <summary>What a person reads who chooses a work, and nobody meets while it plays.</summary>
     private static readonly string[] Words = ["title", "description", "translations", "tags", "categories", "action", "color", "accessibility"];
@@ -224,29 +230,21 @@ internal static class AskContents
     internal static string Played(string text)
     {
         if (Read(text) is not { } list) return text;
-        foreach (var name in Makers.Concat(Words)) list.Remove(name);
-        foreach (var file in Files(list)) foreach (var name in MakersOfFile.Append("description")) file.Remove(name);
+        foreach (var name in Persons.Concat(Credits).Concat(Words)) list.Remove(name);
+        foreach (var file in Files(list)) foreach (var name in PersonsOfFile.Concat(CreditsOfFile).Append("description")) file.Remove(name);
         return list.ToJsonString();
     }
 
-    internal static void Restore(JsonObject list, JsonObject? before)
+    /// <summary>What was changed that only the person may change, if anything was.</summary>
+    internal static string? Overstep(JsonObject list, JsonObject before)
     {
-        if (before is null) return;
-        Restore(list, before, Makers);
+        if (Changed(list, before, Persons) is { } member) return member;
+        var now = Files(list).Where(file => Path(file) is not null).DistinctBy(Path).ToDictionary(file => Path(file)!, StringComparer.Ordinal);
         var known = Files(before).Where(file => Path(file) is not null).DistinctBy(Path).ToDictionary(file => Path(file)!, StringComparer.Ordinal);
-        foreach (var file in Files(list)) Restore(file, Path(file) is { } path ? known.GetValueOrDefault(path) : null, MakersOfFile);
-        // An entry that says whose a file is stays, whatever the model left out.
-        var kept = Files(list).Select(Path).ToHashSet(StringComparer.Ordinal);
-        foreach (var (path, file) in known)
-            if (!kept.Contains(path) && MakersOfFile.Any(file.ContainsKey))
-                Entries(list).Add(file.DeepClone());
-    }
+        return now.Keys.Union(known.Keys).Select(path => Changed(now.GetValueOrDefault(path), known.GetValueOrDefault(path), PersonsOfFile)).FirstOrDefault(name => name is not null);
 
-    private static void Restore(JsonObject now, JsonObject? before, string[] names)
-    {
-        foreach (var name in names)
-            if (before is not null && before.TryGetPropertyValue(name, out var value)) now[name] = value?.DeepClone();
-            else now.Remove(name);
+        static string? Changed(JsonObject? now, JsonObject? before, string[] names) =>
+            names.FirstOrDefault(name => !JsonNode.DeepEquals(now?[name], before?[name]));
     }
 
     /// <summary>A tool that knows that a model made something says so in the file (LIST-13), in the words of the IPTC.</summary>

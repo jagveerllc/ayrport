@@ -79,7 +79,7 @@ through the work is in `source/route.json`. Works that have to be [built](#sourc
 of the two stays. The last 50 requests of a title are kept with it, for the editors of your workspace, and go when it is deleted.
 
 - **A request that fails costs nothing**, and neither does an answer that can't be used. When you **Stop** one, you pay only for what the model had answered by then.
-- **The model can't publish, set a price or delete a title.** It never changes who made the work, its license, whom it is for or its version. That is yours to say.
+- **The model can't publish, set a price or delete a title.** It never changes the license of the work, whom it is for or its version. That is yours to say. Who made it changes only when you say so.
 - **What it wrote is marked** in `ayr.json`, file by file, as the format asks. Whoever has the file can read it there.
 - **It reads** your request, your last requests, and the text files of the draft. In a large work it reads the names and first words of all of them, and then the files that it needs. A file that
   looks as if it had a key or a password in it stays out, but that check can't find every secret. Don't write private things into your request or your files.

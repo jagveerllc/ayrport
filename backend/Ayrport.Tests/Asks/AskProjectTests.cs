@@ -59,19 +59,25 @@ public sealed class AskProjectTests
     }
 
     [Fact]
-    public void Who_made_it_whose_it_is_and_which_version_stays_what_the_maker_said()
+    public void Who_made_it_can_change()
     {
-        var after = Shore.With([new("ayr.json", "\"title\": \"A shore\", \"creators\": [{ \"name\": \"Mara\" }]",
-                "\"title\": \"A bay\", \"date\": \"2020-01-01\", \"creators\": [{ \"name\": \"Somebody\" }]"),
-            new("ayr.json", "\"1.2.0\"", "\"9.0.0\""), new("ayr.json", "\"everyone\"", "\"mature\""),
-            new("ayr.json", "[{ \"path\": \"song.mp3\", \"creators\": [{ \"name\": \"Ben\" }] }]", "[]")]);
-        var list = List(after);
-        Assert.Equal(("A bay", "Mara", "1.2.0", "everyone"), (list["title"]!.ToString(), list["creators"]![0]!["name"]!.ToString(), list["version"]!.ToString(),
-            list["content"]!["audience"]!.ToString()));
-        Assert.Null(list["date"]);
-        Assert.Equal("Ben", list["files"]![0]!["creators"]![0]!["name"]!.ToString());
-        Assert.Throws<MisfitException>(() => Shore.With([new("ayr.json", "{ \"name\": \"Mine\" }", "{ // mine")]));
+        var after = Shore.With([new("ayr.json", "\"creators\": [{ \"name\": \"Mara\" }]", "\"creators\": [{ \"name\": \"Mara\", \"role\": \"Words\" }, { \"name\": \"Ben\", \"role\": \"Music\" }]")]);
+        Assert.Equal(["Mara", "Ben"], List(after)["creators"]!.AsArray().Select(one => one!["name"]!.ToString()));
+        Assert.True(Shore.PlaysLike(after));
     }
+
+    [Theory]
+    [InlineData("\"1.2.0\"", "\"9.0.0\"", "version")]
+    [InlineData("\"everyone\"", "\"mature\"", "content")]
+    [InlineData("{ \"name\": \"Mine\" }", "{ \"spdx\": \"CC0-1.0\" }", "license")]
+    [InlineData("\"title\": \"A shore\"", "\"title\": \"A shore\", \"date\": \"2020-01-01\"", "date")]
+    [InlineData("\"path\": \"song.mp3\"", "\"path\": \"song.mp3\", \"digitalSourceType\": \"digitalCreation\"", "digitalSourceType")]
+    public void What_only_the_person_says_is_refused_and_not_quietly_left_out(string find, string replace, string member) =>
+        Assert.Contains($"\"{member}\"", Assert.Throws<MisfitException>(() => Shore.With([new("ayr.json", find, replace)])).Message);
+
+    [Fact]
+    public void The_list_stays_one_that_can_be_read() =>
+        Assert.Throws<MisfitException>(() => Shore.With([new("ayr.json", "{ \"name\": \"Mine\" }", "{ // mine")]));
 
     [Fact]
     public void What_the_model_wrote_is_said_in_the_file()
@@ -83,8 +89,7 @@ public sealed class AskProjectTests
         Assert.Equal("{\"kind\":\"web\"}", JsonNode.Parse(after.Texts["source/source.json"])!.ToJsonString());
         // Its own file, changed again, is still its own.
         Assert.Equal("trainedAlgorithmicMedia", SaidOf(after.With([new("main.js", "1", "2")]), "main.js"));
-        var claimed = after.With([new("ayr.json", "\"trainedAlgorithmicMedia\"", "\"digitalArt\"")]);
-        Assert.Equal("trainedAlgorithmicMedia", SaidOf(claimed, "main.js"));
+        Assert.Throws<MisfitException>(() => after.With([new("ayr.json", "\"trainedAlgorithmicMedia\"", "\"digitalArt\"")]));
     }
 
     [Fact]

@@ -66,7 +66,9 @@ internal static class AskPrompts
         one that is used is. "boards": [{ "id", "title", "order": "highest" or "lowest", "format": "number" or "time" }]. "previews" are
         short samples: [{ "id", "mode": "challenge" (won or lost, needs an "objective" in one sentence) or "excerpt" (ends with completed),
         "title", "seconds": 1 to 120, "entry": "index.html?preview=id" }]. A preview starts without a menu and nothing is saved in it.
-        Titles and descriptions there have to fit what the work does.
+        Titles and descriptions there have to fit what the work does. "creators" is [{ "name", "role" }], and it changes only when the person
+        says who made what. "format", "id", "version", "date", "license" and "content" (for whom it is) are only for the person to say, in the
+        forms under Publish.
 
         SOURCE/ROUTE.JSON is how a test goes through the work to its end, on a computer and on a phone. The test does without it what a visitor
         would: it presses every button that it finds. That finishes a story or a quiz, so a route is only for what takes skill or order, such
@@ -147,9 +149,10 @@ internal static class AskPrompts
         You change a work for the person who makes it. Answer with the smallest "edits" that do what the request says: each has a path,
         "find" (lines that follow each other exactly once in that file, copied with their spaces) and "replace" (the lines that are there
         instead, none to take them away). One item is one line. Edits of one file are done one after the other. For a new file, "find" is
-        empty. Change nothing that the request doesn't ask
-        for, but everything that has to fit with it: numbers, texts, titles and descriptions in other files, both screens, previews, the way
-        to the end. Text that people see stays in the language of the work.
+        empty. Change nothing that the request doesn't ask for, but everything that has to fit with it: numbers, texts, titles and
+        descriptions in other files, both screens, previews, the way to the end. What comes new mustn't take the room of what is there: a
+        phone is 390 pixels wide, so where a row is full, a new control gets a row of its own. Text that people see stays in the language of
+        the work.
         A question is answered in "note", without edits. When the request can mean two things, do the one that is more likely and say so.
         """;
 
