@@ -10,7 +10,7 @@ Only the reviewed release files go to visitors. Never include credentials, a mod
 
 ## Delivery
 
-A ZIP contains index.html at its root with local dependencies. [Pack a single file or a site](../../tools/artifacts/README.md). The [example](../../examples/artifacts/the-last-ferry) works with no SDK and no manifest. Use the JavaScript SDK only for platform services.
+A ZIP contains index.html at its root with local dependencies. [Pack a single file or a site](../../tools/artifacts/README.md).
 
 The [release declaration](release.schema.json) is required in every v3 ZIP. Static projects may omit it and receive the CLI’s default declaration. It lives at ayrport-game.json so older processors refuse a version they do not recognize. Never silently strip a declaration to pass preflight. Version 3 requires support from both the processor and verifier. The runtime loads the same index.html for every action. A launch verb and up to twelve category slugs are display hints. A request for a capability grants no permissions. The server applies audience, operator policy, purchase and launch restrictions independently. Persist versioned metadata at activation.
 

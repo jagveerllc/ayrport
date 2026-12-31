@@ -155,21 +155,18 @@ scripts show it, and the studio links the publishing guide's section named after
 
 The [publishing guide](publishing.md#if-the-upload-fails) explains every code:
 
-- [`package-not-zip`](publishing.md#package-not-zip)
+- [`package-refused`](publishing.md#package-refused)
+- [`package-damaged`](publishing.md#package-damaged)
+- [`package-other-format`](publishing.md#package-other-format)
 - [`package-too-large`](publishing.md#package-too-large)
-- [`package-expands-too-large`](publishing.md#package-expands-too-large)
-- [`package-too-many-files`](publishing.md#package-too-many-files)
-- [`package-unsafe-path`](publishing.md#package-unsafe-path)
 - [`package-private-file`](publishing.md#package-private-file)
-- [`package-duplicate-path`](publishing.md#package-duplicate-path)
-- [`package-link`](publishing.md#package-link)
-- [`package-missing-index`](publishing.md#package-missing-index)
-- [`package-index-in-subfolder`](publishing.md#package-index-in-subfolder)
-- [`package-invalid-manifest`](publishing.md#package-invalid-manifest)
-- [`package-reserved-name`](publishing.md#package-reserved-name)
+- [`package-other-work`](publishing.md#package-other-work)
+- [`package-remix`](publishing.md#package-remix)
+- [`package-version-exists`](publishing.md#package-version-exists)
 - [`invalid-package`](publishing.md#invalid-package)
 - [`processing-failed`](publishing.md#processing-failed)
 - [`retained-quota-exceeded`](publishing.md#retained-quota-exceeded)
+- [`title-limit`](publishing.md#title-limit)
 - [`publishing-ended`](publishing.md#publishing-ended)
 - [`upload-expired`](publishing.md#upload-expired)
 - [`work-retired`](publishing.md#work-retired)
@@ -669,7 +666,7 @@ and the routes below. Relative paths start at `/api/workspaces/{id}` for the sel
 | `ayrport.read` | `GET /api/works` (public catalog), `GET team-works`, `GET usage`, `GET works`, `GET works/{workId}` and its `stats`, `releases` and `uploads/{uploadId}` |
 | `ayrport.read` | Under `works/{workId}/` use `GET media`, `GET media/{mediaId}`, `GET` or `HEAD media/{mediaId}/{rendition}`, `GET boards` and `GET achievements` |
 | `ayrport.write` | `POST works`, `PUT works/{workId}`, `POST works/{workId}/uploads`, `PATCH works/{workId}/releases/{releaseId}` |
-| `ayrport.write` | [Upload a ZIP in parts](publishing.md#upload-a-zip-in-parts) with `POST works/{workId}/upload-parts` and `POST works/{workId}/upload-parts/complete` |
+| `ayrport.write` | [Upload a ZIP in parts](publishing.md#upload-a-file-in-parts) with `POST works/{workId}/upload-parts` and `POST works/{workId}/upload-parts/complete` |
 | `ayrport.write` | Under `works/{workId}/` use `POST media`, `PATCH` or `DELETE media/{mediaId}`, `PUT media/order`, `PUT boards/{board}` and `PUT achievements` |
 | `ayrport.read` | `GET works/{workId}/previews` and `POST /api/works/{workId}/previews/{previewId}/launch` in editor preview mode |
 | `ayrport.write` | `POST works/{workId}/previews` and `POST works/{workId}/previews/{previewId}/revisions` |

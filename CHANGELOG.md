@@ -1265,7 +1265,7 @@ Publishers can add short [gamelets](docs/gamelets.md) to a game, and players swi
 - Scripts can [set up a game](docs/agents.md#set-up-a-game-from-a-script) with a personal API key.
   Use `GET /api/api-keys/current` to find the key's workspace ID. Add logos and gallery images,
   configure scoreboards and define achievements with Write. Editing a published game also requires Publish.
-- If a proxy limits request size, [upload a ZIP in parts](docs/publishing.md#upload-a-zip-in-parts)
+- If a proxy limits request size, [upload a ZIP in parts](docs/publishing.md#upload-a-file-in-parts)
   of up to 8 MiB each. Ayrport checks the assembled ZIP's SHA-256 before processing it. If you lose
   the response, repeat the same completion request to retrieve the original upload.
 

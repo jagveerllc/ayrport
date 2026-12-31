@@ -481,7 +481,7 @@ The ones about access and publishing:
 | 404 | `not-found` | Missing, or not visible to the caller |
 | 503 | `package-unavailable` | A release's package download when storage can't be read |
 | 413 | `upload-too-large` | Over `upload_bytes_mb`, 256 MiB per ZIP or 8 MiB per part |
-| 415 | `part-type-required` | A [ZIP part](publishing.md#upload-a-zip-in-parts) requires `Content-Type: application/octet-stream` |
+| 415 | `part-type-required` | A [ZIP part](publishing.md#upload-a-file-in-parts) requires `Content-Type: application/octet-stream` |
 | 409 | `upload-in-progress` | Another request is assembling the same ZIP. Retry the identical completion request after a short delay |
 | 415 | `zip-required` | An upload whose `Content-Type` isn't `application/zip` |
 | 400 | `empty-upload` | An upload with no bytes |

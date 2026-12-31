@@ -31,7 +31,7 @@ from there.
 | Publish a game or a story, step by step | [Publish your first game or story](publishing.md) |
 | Publish a poem, graphics or music | [Publishing poems, graphics and music](native-studio.md) |
 | Export from Unity, Godot, Phaser, Defold, Construct or GameMaker | [Engine guide](engines.md) |
-| Give a game cloud saves, scores, achievements, rooms and live events | [Game services SDK](game-services.md) |
+| Give a game cloud saves, scores, achievements, rooms and live events | [Game services](game-services.md) |
 | Add a logo and pictures | [Listing artwork and media](media.md) |
 | Save a game, story, poem, picture or track from ChatGPT, Claude or Gemini, or from a script | [Assistants and API keys](agents.md) |
 | Look up roles, audiences, sharing, limits and moderation | [Workspaces, publishing and access](workspaces.md) |
@@ -47,12 +47,12 @@ A workspace publishes while it has a **publishing right**, which comes with limi
 and how much it may upload and deliver each month. It comes from the workspace's plan. The **Creator studio** says so
 when a workspace can't publish yet.
 
-1. Start a private [Studio draft](native-studio.md) and edit an example or blank site.
-2. Test the draft and save a verified version. An external build can also be uploaded
-   as a [release ZIP](publishing.md#2-package-your-build).
-3. Review the listing and audience before publishing. For paid work, read the
+1. Start a private [Studio draft](native-studio.md) from a blank page, test it and save a version. A game that you made with other tools
+   is uploaded as an [`.ayr` file](publishing.md#2-make-the-file).
+2. Try the version in its private preview.
+3. Review its page and audience before publishing. For paid work, read the
    [commercial requirements](paid-artifacts.md) first.
-4. [Publish independent previews](gamelets.md) so people can try the work in Explore.
+4. Add [previews](gamelets.md) so people can try the work in Explore.
 
 ## Run Ayrport yourself
 
@@ -60,7 +60,7 @@ Your own Ayrport can be a poetry journal, an arcade, a gallery, a listening room
 [Make an Ayrport your own](customize.md) has what you can choose: the look, labels, who gets in and
 whether anything costs money.
 
-These guides describe the matching code revision. If you're running a published release, use its matching documentation and SDK.
+These guides describe the matching code revision. If you're running a published release, use its matching documentation.
 
 You can run Ayrport from source on your own machine, together with Accounts, which signs people in and keeps their
 workspaces and plans: [Running on one machine](self-hosting.md#running-on-one-machine). Then

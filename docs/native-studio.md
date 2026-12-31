@@ -3,54 +3,42 @@ title: Create in Ayrport Studio
 description: "Edit a private project, add assets, test it, review changes and publish a verified version."
 ---
 
-Studio keeps an editable project in your workspace. A public artifact is the web build made from
+Studio keeps an editable project in your workspace. A version is one `.ayr` file that Ayrport makes of
 that project. The same title can combine text, animation, images, sound, video and interaction.
-A visitor follows one link. The [release declaration](artifacts.md) sets its launch action and categories.
+A visitor follows one link. Its [contents list](artifacts.md), `ayr.json`, says what it is.
 
 ## Create and return
 
 1. Sign in and open **Studio**. Choose a workspace where you can edit titles and publish.
 2. Choose **Start blank**, enter the title and select **Create draft**.
-3. In **Files & code**, change the greeting in `index.html`. Choose **Save draft** and wait
-   for **Saved**. Alternatively, use **Examples** and confirm replacement to start from a working project.
-   Download your existing source first if you need to keep it.
-4. Choose **Test**. Check the result, including input and sound. The short-lived private test
-   uses an isolated frame without player services. This frame blocks all Web Workers.
-   Use single-threaded output with a main-thread fallback. Keep the link private and start
-   a fresh test after changing a file.
-5. Select **Save version**, review the files and confirm that you checked playback. Wait for package verification.
+3. In **Files & code**, change the greeting in `index.html`, and in `ayr.json` the description, the credits and who it is for (`content`).
+   Choose **Save draft** and wait for **Saved**.
+4. Choose **Test**. Check the result, including input and sound. The [private test](artifacts.md#testing-a-draft) follows the rules of a published title and
+   keeps nothing. Start a fresh one after changing a file.
+5. Select **Save version**, review the files and confirm that you checked playback. Ayrport makes the `.ayr` file and checks it.
    Use **Manage** to check the listing, audience and [public previews](gamelets.md) before
    [publishing](publishing.md). Saving a version alone does not publish the title.
 
-Other starting points on the creation form are **The Last Ferry**, **My idea** and
-**Upload ZIP**. The first copies an original illustrated story and puzzle. The idea
+Other starting points on the creation form are **My idea** and **Upload a file**. The idea
 note stays in this tab until you refresh or leave the editor. Keep a separate copy if
 you need it later. **Use idea in Assistant** can populate a request before review.
-For an existing release, upload the finished ZIP and keep your editable source separately.
+**Upload a file** takes an [`.ayr` file](publishing.md#2-make-the-file) that you made with other tools. Templates for games, stories, poems, galleries and music come with the
+[format's command](https://ayrport.org/docs/).
 
 If the editor is unavailable, check [host setup](configuration.md#game-projects) and your
-[role](workspaces.md#roles). You can also upload a finished ZIP when the host supports publishing.
+[role](workspaces.md#roles). You can also upload a finished `.ayr` file when the host supports publishing.
 
 ## Files and assets
 
 Start with relative paths such as `assets/coast.png`. Add the asset, reference that exact path from
 the HTML and include a useful alternative for non-text content. For a video, add captions and a
-poster, then [test seeking and playback](artifacts.md#a-short-captioned-film). Keep a fallback
+poster, then [test it](artifacts.md#a-short-captioned-film). Keep a fallback
 for keyboard navigation and reduced motion. Let the visitor start sound.
 
 Static projects ship **every file** in the project. Keep private notes, credentials, build caches
 and source material you cannot redistribute outside it. Web and Godot recipes ship the contents
 of `dist/`. Editing their source clears the generated output. Read about [building and exporting](artifacts.md#building-web-and-godot-projects)
 before relying on a managed builder.
-
-| Start with | Try this |
-| --- | --- |
-| The Paper Lighthouse | Edit a branch and follow both choices. Add new narration when the words change. |
-| Tide Lines | Change line breaks and check a narrow screen. |
-| Coast Gallery | Edit an SVG and update the alternative text. |
-| Orbit Studio | Change the timing and try reduced motion. |
-| Pulse Garden | Edit the score and compare the result with the visual cue. |
-| [Godot starters](../examples/godot-starters/README.md) | Change a scene, export single-threaded Web and test the controls. |
 
 ## Ask the Assistant
 
@@ -74,17 +62,17 @@ before inserting it. See [optional media](artifact-api.md#optional-media).
 Your draft is shared with other editors. If the draft or release counter changes, compare with the
 latest revision before saving. In **History**, choose **Restore source** on a retained Studio version
 and confirm **Replace draft**. The public version stays unchanged. Keep an independent download of
-the editable source. A finished upload may contain only the browser output. See
+the editable source. A version that was uploaded has only its file. See
 [project files and limits](artifacts.md#editing-and-recovering-a-project).
 
 ## Make your own
 
-Examples copy into your own draft. A community remix has different conditions. Only an explicit
+A community remix starts from somebody else's project. Only an explicit
 offer for the eligible source release can authorize a copy. Check the credit and terms before
 accepting. Copies keep attribution and remain free. See [community remixes](configuration.md#community-remixes).
 
 ## Troubleshooting
 
-If a test expires, start a new one. If a managed build is unavailable, export locally and submit
-the release ZIP through Manage. A failed upload leaves the public version unchanged.
+If a test expires, start a new one. If a managed build is unavailable, export locally and upload
+the `.ayr` file through Manage. A failed upload leaves the public version unchanged.
 See [upload errors](publishing.md#if-the-upload-fails) and [the API contract](contracts.md#drafts).
