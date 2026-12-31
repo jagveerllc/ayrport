@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Trusted fixtures only. No package installs or external services."""
 import hashlib
+import json
 import os
 from pathlib import Path
 import runpy
@@ -8,6 +9,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 runner = runpy.run_path(str(ROOT / "tools/build/run.py"))
@@ -23,6 +25,76 @@ class Runner(unittest.TestCase):
         self.out = self.path / "output"
         self.out.mkdir()
         shutil.copytree(fixture, self.source)
+
+    def add_preview(self):
+        manifest = self.source / "ayrport-game.json"
+        data = json.loads(manifest.read_bytes())
+        data["previews"] = [{"slug": "intro", "mode": "view", "title": "Sunrise", "durationSeconds": 8}]
+        manifest.write_text(json.dumps(data))
+        preview = self.source / "previews/intro"
+        (preview / "images").mkdir(parents=True)
+        (preview / "index.html").write_text('<img src="./images/dawn.gif" alt="Sunrise">')
+        (preview / "images/dawn.gif").write_bytes(bytes.fromhex(
+            "47494638396101000100800000ff66000000002c00000000010001000002024401003b"))
+        return preview
+
+    def check_preview(self, recipe):
+        preview = self.add_preview()
+        if recipe == "godot-v1":
+            (preview / "export_presets.cfg").write_text("preview data")
+        (self.source / "notes.txt").write_text("private")
+        runner["build"](recipe, self.source, self.out)
+        for name in ("ayrport-game.json", "previews/intro/index.html", "previews/intro/images/dawn.gif"):
+            self.assertEqual((self.out / name).read_bytes(), (self.source / name).read_bytes())
+        self.assertFalse(list(self.out.rglob("notes.txt")))
+
+    def test_web_static_preview(self):
+        self.check_preview("web-v1")
+        self.assertFalse(list(self.out.rglob("*.ts")))
+
+    @unittest.skipUnless(os.environ.get("TEST_GODOT"), "requires the pinned Godot export tools")
+    def test_godot_static_preview(self):
+        self.source = self.path / "godot"
+        shutil.copytree(ROOT / "examples/godot-starters/blank-2d", self.source)
+        # The trusted preset replaces the project-root file only. A static preview is independent.
+        self.check_preview("godot-v1")
+        self.assertEqual((self.out / "previews/intro/export_presets.cfg").read_text(), "preview data")
+        self.assertNotIn(b"res://previews/", (self.out / "index.pck").read_bytes())
+
+    def test_refuses_invalid_previews_before_compilation(self):
+        preview = self.add_preview()
+        with patch.dict(runner["build"].__globals__, run=self.fail):
+            for name in ("other/index.html", "intro/api/unsafe", "intro/Index.html"):
+                with self.subTest(name=name):
+                    extra = preview.parent / name
+                    extra.parent.mkdir(exist_ok=True)
+                    extra.write_text("do not publish")
+                    with self.assertRaises(runner["Refused"]):
+                        runner["build"]("web-v1", self.source, self.out)
+                    extra.unlink()
+            entry = preview / "index.html"
+            entry.write_bytes(b"")
+            with self.assertRaisesRegex(runner["Refused"], "nonempty"):
+                runner["build"]("web-v1", self.source, self.out)
+            entry.unlink()
+            with self.assertRaises(runner["Refused"]):
+                runner["build"]("web-v1", self.source, self.out)
+            entry.symlink_to(self.source / "index.html")
+            with self.assertRaises(runner["Refused"]):
+                runner["build"]("web-v1", self.source, self.out)
+        self.assertFalse(list(self.out.iterdir()))
+
+    def test_rejects_compiler_preview_collision(self):
+        self.add_preview()
+
+        def collide(project, release, scratch, env):
+            self.assertFalse((project / "previews").exists())
+            (release / "previews").symlink_to(project)
+
+        with patch.dict(runner["build"].__globals__, godot=collide):
+            with self.assertRaisesRegex(runner["Refused"], "conflicts"):
+                runner["build"]("godot-v1", self.source, self.out)
+        self.assertFalse(list(self.out.iterdir()))
 
     def test_rejects_unsafe_inputs(self):
         for name in ("vite.config.js", "package.json", ".env", "secrets.json", "addon.gdextension"):

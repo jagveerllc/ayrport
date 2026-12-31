@@ -42,7 +42,19 @@ public sealed class ArtifactPackageTests
         GamePackageInspector.Inspect(archive);
     }
 
-    private static MemoryStream Archive(string manifest, params string[] files)
+    [Theory]
+    [InlineData("index.html")]
+    [InlineData(Preview)]
+    public void Empty_entry_documents_are_rejected_at_intake(string empty)
+    {
+        using var archive = ArchiveWithEmptyFile(Manifest, empty, Preview);
+        Assert.Throws<PackageRejectedException>(() => GamePackageInspector.Inspect(archive));
+    }
+
+    private static MemoryStream Archive(string manifest, params string[] files) =>
+        ArchiveWithEmptyFile(manifest, null, files);
+
+    private static MemoryStream ArchiveWithEmptyFile(string manifest, string? empty, params string[] files)
     {
         var stream = new MemoryStream();
         using (var zip = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
@@ -50,7 +62,7 @@ public sealed class ArtifactPackageTests
             void Add(string name, string text)
             {
                 using var writer = new StreamWriter(zip.CreateEntry(name).Open());
-                writer.Write(text);
+                if (name != empty) writer.Write(text);
             }
 
             Add("index.html", """<script src="ayrport.v2.js"></script>""");

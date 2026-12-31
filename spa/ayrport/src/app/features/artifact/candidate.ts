@@ -27,6 +27,8 @@ export async function buildStatic(
           .map((f) => ({ ...f, path: f.path.slice(5) }));
   if (!files.some((f) => f.path === 'index.html' && 'text' in f && f.text.trim()))
     throw new Error('Add an index.html page to test this project.');
+  if (files.some((f) => /^previews\/[^/]+\/index\.html$/.test(f.path) && 'text' in f && !f.text))
+    throw new Error('Add content to each preview index.html before testing.');
   if (!files.some((f) => f.path === manifest))
     files.push({ path: manifest, text: defaultManifest });
 

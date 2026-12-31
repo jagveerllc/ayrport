@@ -27,6 +27,24 @@ class Artifacts(unittest.TestCase):
         artifact["build"](source, package, label)
         return zipfile.ZipFile(package)
 
+    def test_empty_entry_points_refused(self):
+        manifest = json.loads(artifact["DEFAULT_MANIFEST"])
+        manifest["previews"] = [dict(slug="intro", title="Intro", durationSeconds=10, mode="clip")]
+        (self.root / artifact["MANIFEST"]).write_text(json.dumps(manifest))
+        preview = self.root / "previews" / "intro" / "index.html"
+        preview.parent.mkdir(parents=True)
+        main = self.root / "index.html"
+        for empty in (main, preview):
+            main.write_text("Main")
+            preview.write_text("Preview")
+            empty.write_bytes(b"")
+            with self.subTest(empty=empty), self.assertRaisesRegex(Refused, "nonempty"):
+                self.build(self.root)
+        preview.write_text("Preview")
+        (preview.parent / "optional.txt").touch()
+        with self.build(self.root) as package:
+            self.assertEqual(package.read("previews/intro/optional.txt"), b"")
+
     def test_caption_and_poster_inputs(self):
         for line in ["hello --> world", "00:03.000 --> 00:02.000", "00:61.000 --> 01:30.000"]:
             self.assertFalse(artifact["has_cue"]("WEBVTT\n\n" + line + "\nHello"))

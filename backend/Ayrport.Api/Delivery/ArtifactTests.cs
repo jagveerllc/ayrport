@@ -81,7 +81,11 @@ internal static class ArtifactTests
         try
         {
             using var manifest = new MemoryStream(Encoding.UTF8.GetBytes(content));
-            return GamePackageManifest.Parse(manifest, files.Keys).Artifact != null;
+            var declarations = GamePackageManifest.Parse(manifest, files.Keys);
+            bool Nonempty(string path) =>
+                !files[path].TryGetProperty("text", out var entry) || entry.GetString() is { Length: > 0 };
+            return Nonempty(GamePackageManifest.EntryPoint) &&
+                declarations.Samples.All(sample => Nonempty($"previews/{sample.Slug}/index.html"));
         }
         catch (PackageRejectedException) { return false; }
     }
@@ -96,8 +100,9 @@ internal static class ArtifactTests
         return Results.NoContent();
     }
 
-    private static string Origin(GameDeliverySettings settings, Guid id) =>
-        $"{settings.Scheme}://{HostPrefix}{id:N}.{settings.RootDomain}" + (settings.Port is { } port ? $":{port}" : "");
+    internal static string Origin(GameDeliverySettings settings, Guid id) =>
+        new UriBuilder(settings.Scheme, $"{HostPrefix}{id:N}.{settings.RootDomain}", settings.Port ?? -1)
+            .Uri.GetLeftPart(UriPartial.Authority);
 
     public static bool TryHost(GameDeliverySettings delivery, string host, out Guid id)
     {

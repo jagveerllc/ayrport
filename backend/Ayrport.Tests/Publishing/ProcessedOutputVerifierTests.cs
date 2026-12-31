@@ -55,6 +55,21 @@ public sealed class ProcessedOutputVerifierTests
         finally { Directory.Delete(root, recursive: true); }
     }
 
+    [Theory]
+    [InlineData("index.html")]
+    [InlineData("previews/start/index.html")]
+    public async Task Rejects_empty_entry_documents_even_when_digests_match(string empty)
+    {
+        const string preview = "previews/start/index.html";
+        var root = Output(("index.html", empty == "index.html" ? "" : "full"),
+            (preview, empty == preview ? "" : "free"), (GamePackageManifest.FileName, """
+            {"schemaVersion":3,"runtime":"web","entrypoint":"index.html",
+             "previews":[{"slug":"start","title":"Start","durationSeconds":10,"mode":"clip"}]}
+            """));
+        try { await Assert.ThrowsAsync<PackageRejectedException>(() => ProcessedOutputVerifier.VerifyAsync(root, ArchiveHash)); }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
     [Fact]
     public async Task Rejects_output_without_a_manifest_or_root_index()
     {
@@ -153,6 +168,7 @@ public sealed class ProcessedOutputVerifierTests
         foreach (var (name, content) in entries)
         {
             var bytes = Encoding.UTF8.GetBytes(content);
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(root, name))!);
             File.WriteAllBytes(Path.Combine(root, name), bytes);
             files.Add(new(name, bytes.Length, Convert.ToHexStringLower(SHA256.HashData(bytes))));
         }

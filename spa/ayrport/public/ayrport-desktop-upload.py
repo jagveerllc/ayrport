@@ -198,6 +198,10 @@ def check_manifest(archive, prefix, paths):
     check_depth(data)
     if isinstance(data, dict) and type(data.get("schemaVersion")) is int and data["schemaVersion"] == 3:
         check_artifact(data, {path.removeprefix(prefix) for path in paths})
+        for preview in data.get("previews", []):
+            entry = prefix + f"previews/{preview['slug']}/index.html"
+            if archive.getinfo(entry).file_size == 0:
+                raise Refused(f"Provide a nonempty {entry}.")
         return 3
     raise Refused("A multimedia release needs schemaVersion 3.")
 
@@ -243,6 +247,8 @@ def inspect(package, allowed=()):
                 not (name.startswith(prefix) or prefix.startswith(name))
                 for name in archive.namelist() if not name.startswith(MAC_METADATA)):
             raise Refused("Choose the web export with index.html at its root.")
+        if archive.getinfo(prefix + "index.html").file_size == 0:
+            raise Refused("Provide a nonempty index.html at the release root.")
         if any(reserved_path(name.removeprefix(prefix)) for name in game_paths):
             raise Refused("Move files at paths Ayrport keeps for itself (api/, mcp/, health/, __launch, ...).")
         schema = check_manifest(archive, prefix, game_paths)

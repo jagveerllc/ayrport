@@ -75,6 +75,7 @@ public static class GamePackageInspector
                     throw Rejected(PackageRejections.ExpandsTooLarge, "The expanded game is too large.");
                 expanded += entry.Length;
                 var path = entry.FullName[root.Length..];
+                GamePackageManifest.CheckEntrySize(path, entry.Length);
                 files.Add(new PackageFile(path, entry.Length));
                 if (files.Count > MaxFiles)
                     throw Rejected(PackageRejections.TooManyFiles, "The package has too many files.");

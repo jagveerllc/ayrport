@@ -56,6 +56,7 @@ public static class ProcessedOutputVerifier
                 file.Bytes < 0 || file.Bytes > GamePackageInspector.MaxExpandedBytes - total ||
                 file.Sha256.Length != 64 || !file.Sha256.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f'))
                 throw new InvalidDataException("The processor inventory has an invalid file.");
+            GamePackageManifest.CheckEntrySize(file.Path, file.Bytes);
             var path = Path.GetFullPath(Path.Combine(outputDirectory,
                 file.Path.Replace('/', Path.DirectorySeparatorChar)));
             if (!path.StartsWith(root, StringComparison.Ordinal) || !File.Exists(path) ||
@@ -81,7 +82,7 @@ public static class ProcessedOutputVerifier
             throw new InvalidDataException("The processor output contains unexpected files.");
         if (GamePackageInspector.ReservedPath(paths) is not null)
             throw new InvalidDataException("The processor output has a reserved path.");
-        // The manifest is optional; when there is one it must be the exact file name, as the inspector reads it.
+        // Require the exact root manifest name, as at ZIP intake.
         if (!names.Contains(GamePackageManifest.FileName))
             package = package with { Declarations = GamePackageManifest.Parse(null, paths) };
         else

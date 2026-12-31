@@ -22,6 +22,12 @@ const project = (): ArtifactProject => ({
 });
 
 describe('Static builds', () => {
+  it('rejects an empty preview entry even with a valid main page', async () => {
+    const tree = project();
+    tree.files.push({ path: 'previews/intro/index.html', text: '' });
+    await expect(buildStatic(tree, async () => new Blob())).rejects.toThrow('preview index.html');
+  });
+
   it('keeps exact text and media, inserts only the reviewed default, and rejects changed bytes', async () => {
     const asset = new Blob([new Uint8Array([0, 255, 7])]);
     const hash = await sha256(asset);

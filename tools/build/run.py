@@ -29,7 +29,7 @@ BLOCK = re.compile(r"(?:.*\.config\..*|package\.json|(?:js|ts)config.*\.json|exp
                    r".*\.(?:gdextension|gdnlib|so|dll|dylib|node|py|cmd|sh)|__pycache__)", re.I)
 
 
-def stage(source, dest, recipe):
+def stage(source, dest, recipe, static):
     """Walk a bounded, read-only, single-project mount. Never import project configuration."""
     folders = [source]
     names = set()
@@ -45,10 +45,14 @@ def stage(source, dest, recipe):
                 raise Refused("Only portable project files are supported. Remove configs and build scripts.")
             names.add(key.lower())
             meta = file.lstat()
+            if key.lower() == MANIFEST and (key != MANIFEST or not stat.S_ISREG(meta.st_mode)):
+                raise Refused("Use the exact filename ayrport-game.json at the project root.")
+            preview = path.parts[0].lower() == "previews"
             target = dest / path
             if stat.S_ISDIR(meta.st_mode):
                 folders.append(file)
-                target.mkdir()
+                if not preview:
+                    target.mkdir()
                 continue
             if not stat.S_ISREG(meta.st_mode) or meta.st_nlink != 1:
                 raise Refused("Linked or special files are not supported.")
@@ -56,10 +60,14 @@ def stage(source, dest, recipe):
             count += 1
             if count > 1000 or meta.st_size > 64 * 1024**2 or total > 256 * 1024**2:
                 raise Refused("Project exceeds managed source limits.")
-            if file.name == "export_presets.cfg" and recipe == "godot-v1":
+            if key == "export_presets.cfg" and recipe == "godot-v1":
                 continue  # Always use the recipe's trusted preset.
-            with target.open("xb") as output:
+            # Keep static sites out of Vite's module graph and Godot's resource pack.
+            with (static.open(key, "w") if preview or key == MANIFEST else target.open("xb")) as output:
                 upload["copy_exact"](file, meta, output)
+    if MANIFEST not in names:
+        static.writestr(MANIFEST, packer["DEFAULT_MANIFEST"])
+    upload["check_manifest"](static, "", set(static.namelist()))
 
 
 def run(args, env, scratch, timeout=90):
@@ -111,19 +119,21 @@ def build(recipe, source, output):
         release = scratch / "site"
         project.mkdir()
         release.mkdir()
-        stage(source, project, recipe)
-        declaration = project / MANIFEST
-        manifest = declaration.read_bytes() if declaration.exists() else packer["DEFAULT_MANIFEST"]
-        declaration.unlink(missing_ok=True)
-        if recipe == "web-v1":
-            run(["node", str(TOOLS / "web.mjs"), str(project), str(release)], env, scratch)
-        elif recipe == "godot-v1":
-            godot(project, release, scratch, env)
-        else:
-            raise Refused("Unknown build recipe.")
+        # Snapshot the checked public files before running any project code. Never
+        # merge previews with a directory (or link) supplied by the compiler.
+        with tempfile.TemporaryFile() as snapshot, zipfile.ZipFile(snapshot, "w") as static:
+            stage(source, project, recipe, static)
+            if recipe == "web-v1":
+                run(["node", str(TOOLS / "web.mjs"), str(project), str(release)], env, scratch)
+            elif recipe == "godot-v1":
+                godot(project, release, scratch, env)
+            else:
+                raise Refused("Unknown build recipe.")
+            if (release.is_symlink() or not release.is_dir() or
+                    any(item.name.lower() in (MANIFEST, "previews") for item in release.iterdir())):
+                raise Refused("Compiler output conflicts with the release declaration or previews.")
+            static.extractall(release)
         # Publish only the checked archive bytes. Do not recursively copy arbitrary runner output.
-        with (release / MANIFEST).open("xb") as stream:
-            stream.write(manifest)
         with tempfile.TemporaryFile() as archive:
             result = packer["build"](release, archive)
             with zipfile.ZipFile(archive) as package:

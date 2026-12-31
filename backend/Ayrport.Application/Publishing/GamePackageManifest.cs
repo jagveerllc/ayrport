@@ -63,6 +63,24 @@ public static class GamePackageManifest
         }
     }
 
+    // The size limit applies to the original UTF-8 bytes. The database representation may
+    // escape non-ASCII text, making an otherwise valid profile larger after serialization.
+    public static PackageDeclarations ValidateStored(ArtifactProfile profile, IReadOnlyCollection<ProcessedFile> files)
+    {
+        if (!files.Any(f => f.Path == FileName && f.Bytes is > 0 and <= GamePackageInspector.MaxManifestBytes) ||
+            !files.Any(f => f.Path == EntryPoint))
+            throw Invalid("The release is missing its manifest or entry point.");
+        foreach (var file in files) CheckEntrySize(file.Path, file.Bytes);
+        ArtifactInventory.Validate(profile, files.Select(f => f.Path).ToArray());
+        return new(profile);
+    }
+
+    internal static void CheckEntrySize(string path, long bytes)
+    {
+        if (bytes <= 0 && (path == EntryPoint || path.Split('/') is ["previews", _, EntryPoint]))
+            throw Invalid("Each index.html entry point must be nonempty.");
+    }
+
     private static PackageDeclarations ParseObject(JsonElement root, IReadOnlyCollection<string> files)
     {
         if (root.ValueKind != JsonValueKind.Object ||
