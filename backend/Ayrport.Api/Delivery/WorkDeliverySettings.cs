@@ -29,6 +29,8 @@ public sealed class WorkDeliverySettings
     /// under them too. The app's site can have cookies of other services.
     /// </summary>
     internal IReadOnlyList<string> CookieDomains { get; }
+    /// <summary>Whether works have a site of their own (<see cref="WorkOriginSiteWarning"/>), so that no cookie on it is the app's.</summary>
+    internal bool OwnSite { get; }
     /// <summary>
     /// The Connection-Allowlist of every answer on a work host: the launch's own origin and the approved libraries.
     /// </summary>
@@ -69,6 +71,7 @@ public sealed class WorkDeliverySettings
             $"sandbox {WorkHeaders.Sandbox}");
         WorkerPolicy = $"default-src 'none'; connect-src 'self'{shared}";
         CookieDomains = [.. DomainsApart(RootDomain, AppOrigin)];
+        OwnSite = WorkOriginSiteWarning.SharedSite(RootDomain, AppOrigin) is null;
         // A browser that knows this header refuses redirects unless they are allowed, and then checks only where a request
         // starts. Both origins are ours, and the only redirect on them is the one to a library.
         Connections = SharedLibraries.Count > 0

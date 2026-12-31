@@ -173,6 +173,7 @@ test('what a work leaves on the domain of all works reaches no other start, and 
   const toWork = requests.filter((r) => r.url().startsWith(origin) && (r.serviceWorker() || r.url().includes('/__ayr/')));
   expect(toWork.length).toBeGreaterThan(4);
   for (const request of toWork) expect((await request.allHeaders())['cookie'], request.url()).toBeUndefined();
+  expect(await workFrameOf(page).evaluate(() => document.cookie)).toBe('');
   await context.close();
 });
 

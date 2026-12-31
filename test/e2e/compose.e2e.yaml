@@ -44,6 +44,8 @@ services:
       # The labels that sort each kind of title (specs/stack/labels.spec.ts; docs/labels.md).
       - ./examples/labels.json:/app/config/appsettings.extra.json:ro
     environment:
+      # Works on a site of their own, as the self-hosting guide asks for in production.
+      WorkDelivery__RootDomain: ${WORK_ROOT_DOMAIN:-games.example.localhost}
       Accounts__Url: http://localhost:${ACCOUNTS_PORT:-8081}
       Accounts__ApiUrl: http://accounts:8080
       Accounts__Issuer: http://localhost:${ACCOUNTS_PORT:-8081}
@@ -74,4 +76,6 @@ services:
   frontend:
     image: ${E2E_IMAGE_PREFIX:-ayrport-e2e}-frontend:local
     environment:
+      WORK_DELIVERY_ROOT_DOMAIN: ${WORK_ROOT_DOMAIN:-games.example.localhost}
+      CSP_WORK_SRC: http://*.${WORK_ROOT_DOMAIN:-games.example.localhost}:${HTTP_PORT:-8080}
       CSP_CONNECT_SRC: http://localhost:${ACCOUNTS_PORT:-8081}

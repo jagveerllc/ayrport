@@ -354,7 +354,9 @@ API call for it over `postMessage` and checks each one.
    blocks all storage of other sites is told to allow it.
 
    A game can set a cookie on the whole game domain. Ayrport takes those away
-   before each start, and its own requests don't send them. An entry on the
+   before each start, and its own requests don't send them. When the game
+   domain is a site of its own, a start begins without any cookie on it, so
+   have nothing else there that needs one. An entry on the
    [Public Suffix List](https://publicsuffix.org/submit/), as `github.io` has,
    rules them out. Read the list's guidelines first: they ask for a
    registration that runs more than two years ahead, abuse and security

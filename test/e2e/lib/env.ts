@@ -8,7 +8,7 @@ export const HTTP_PORT = Number(process.env['HTTP_PORT'] || 18061);
 /** The app (the frontend's nginx). The backend frames works only for exactly this origin (WorkDelivery:AppOrigin). */
 export const APP = env('APP', `http://app.ayrport.localhost:${HTTP_PORT}`);
 /** Every launch gets its own host below this domain (WorkDelivery:RootDomain). */
-export const WORK_ROOT = process.env['WORK_ROOT_DOMAIN'] || 'games.ayrport.localhost';
+export const WORK_ROOT = process.env['WORK_ROOT_DOMAIN'] || 'games.example.localhost';
 /** The stand-in for Accounts, which also signs people in (compose.e2e.yaml). */
 export const ACCOUNTS = env('ACCOUNTS', `http://localhost:${process.env['ACCOUNTS_PORT'] || 18063}`);
 /** The compose project, for `docker exec` and `docker pause` on its containers. */
