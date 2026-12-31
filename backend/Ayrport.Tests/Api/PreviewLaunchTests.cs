@@ -266,7 +266,7 @@ public sealed class PreviewLaunchTests
         var asks = Assert.Single(await Feed(guest, "includeMature=true"));
         Assert.Equal((work, "Test game", "Test game", "", "violence"),
             (asks.WorkId, asks.WorkTitle, asks.Title, asks.Objective, Assert.Single(asks.Content.Notes)));
-        Assert.True(asks is { RequiresAcknowledgement: true, Cover: null, WarmupAllowed: false });
+        Assert.True(asks is { RequiresAcknowledgement: true, Cover: null, WarmupAllowed: false, Creators.Count: 0, Accessibility: null });
         Assert.DoesNotContain("Ride a wave", await guest.GetStringAsync("/api/explore?includeMature=true"));
         // The address of the card asks too.
         var alone = Assert.Single((await guest.GetFromJsonAsync<ExploreCard[]>($"/api/works/{work}/previews"))!);

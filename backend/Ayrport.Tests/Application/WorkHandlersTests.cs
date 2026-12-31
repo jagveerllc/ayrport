@@ -376,7 +376,7 @@ public sealed class WorkHandlersTests
         Assert.Equal((true, "", true), (notice.RequiresAcknowledgement, notice.Description, notice.Public));
         Assert.NotEqual(true, notice.Download);
         Assert.Equal(["Violence"], notice.Content.Notes);
-        Assert.False(notice.File!.Value.TryGetProperty("translations", out _));
+        Assert.Null(notice.File);
     }
 
     [Fact]

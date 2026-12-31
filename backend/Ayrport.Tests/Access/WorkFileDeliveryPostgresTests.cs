@@ -24,6 +24,8 @@ public sealed class WorkFileDeliveryPostgresTests
         var work = await hosts.SeedAsync(db, hosts.Publisher(),
         [
             ("index.html", "text/html", "<p>page"), ("a b/é.json", "application/json", "{}"), ("page.txt", "text/html", "<p>text"),
+            // A name that is an address of the app, on the app's own host only.
+            ("api/config", "application/json", "{}"),
             ("art.svg", "image/svg+xml", "<svg/>"),
             ("print.pdf", "application/pdf", "%PDF"), ("song.bin", "audio/mpeg", "song"), ("__ayr/work.ayr", "application/zip", "packed"),
             ("__ayr/source.ayr", "application/zip", "source")
@@ -39,6 +41,7 @@ public sealed class WorkFileDeliveryPostgresTests
         foreach (var (path, type) in new[]
         {
             ("index.html", "text/html; charset=utf-8"), ("a%20b/%C3%A9.json", "application/json; charset=utf-8"),
+            ("api/config", "application/json; charset=utf-8"),
             ("page.txt", "text/html; charset=utf-8"),
             ("art.svg", "image/svg+xml; charset=utf-8"), ("print.pdf", "application/octet-stream"), ("song.bin", "audio/mpeg")
         })
@@ -51,7 +54,7 @@ public sealed class WorkFileDeliveryPostgresTests
             foreach (var rule in new[]
             {
                 "default-src 'none'", "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:", "connect-src 'self' blob: data:",
-                "worker-src 'self'",
+                "worker-src 'self'", "frame-src blob:;",
                 "object-src 'none'", "form-action 'none'", $"frame-ancestors 'self' {App}",
                 "sandbox allow-scripts allow-same-origin allow-forms allow-pointer-lock"
             })
@@ -65,7 +68,7 @@ public sealed class WorkFileDeliveryPostgresTests
         {
             "", "INDEX.html", "a b", "ayr.json", "mimetype", "source/index.html", "META-INF/signatures.json",
             "__ayr/work.ayr", "__ayr/source.ayr",
-            "__ayr/", "api/config", "mcp", "health", "robots.txt"
+            "__ayr/", "api/works", "mcp", "health", "robots.txt"
         })
         {
             using var refused = await launch.SendAsync(frame, path, cookie);
@@ -83,6 +86,9 @@ public sealed class WorkFileDeliveryPostgresTests
             Assert.Equal(HttpStatusCode.NotFound, refused.StatusCode);
             AssertRules(refused);
         }
+        using var written = await launch.SendAsync(frame, "api/config", cookie, HttpMethod.Post);
+        Assert.Equal(HttpStatusCode.NotFound, written.StatusCode);
+        AssertRules(written);
     }
 
     private static string Header(HttpResponseMessage response, string name) => Assert.Single(response.Headers.GetValues(name));

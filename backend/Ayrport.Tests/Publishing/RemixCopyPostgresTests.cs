@@ -106,6 +106,19 @@ public sealed class RemixCopyPostgresTests
         Assert.Equal((copy, "River"), (version.Contents.Id, version.Contents.BasedOn![0].Title));
     }
 
+    [Fact]
+    public void A_copy_names_at_most_50_origins_the_newest_first()
+    {
+        var origins = string.Join(',', Enumerable.Range(1, 50).Select(i => $$"""{ "title": "Work {{i}}", "creators": [{ "name": "Jo" }] }"""));
+        var project = JsonSerializer.Serialize(new
+        {
+            files = new[] { new { path = "ayr.json", text = $$"""{ "title": "River", "basedOn": [{{origins}}] }""" } }
+        });
+        var copy = JsonNode.Parse(RemixManifest.Copy(project, TestVersions.Says("River"), "Delta", "@studio"))!;
+        var titles = JsonNode.Parse((string)copy["files"]![0]!["text"]!)!["basedOn"]!.AsArray().Select(one => (string?)one!["title"]).ToList();
+        Assert.Equal((50, "River", "Work 1", "Work 49"), (titles.Count, titles[0], titles[1], titles[^1]));
+    }
+
     [PostgresFact]
     public async Task Account_erasure_cannot_scrub_an_offer_during_the_destination_recheck()
     {
