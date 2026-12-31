@@ -53,7 +53,7 @@ under `connect-src` and, for JavaScript, `script-src`.
 
 ```text
 default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline';
-connect-src 'self' blob: data:; worker-src 'self' blob:; base-uri 'none'; object-src 'none'; form-action 'none'
+connect-src 'self' blob: data:; frame-src blob: data:; worker-src 'self' blob:; base-uri 'none'; object-src 'none'; form-action 'none'
 ```
 
 | Allowed | Refused |

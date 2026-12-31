@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.59.1 (2026-12-31)
+
+- **A game's origin says which connections it has.** Its answers carry the `Connection-Allowlist` header, which Chrome and Edge know since version 152, with the
+  launch's own origin and the [shared libraries](docs/configuration.md#shared-libraries) you approved. The content policy names `frame-src` too
+  ([Game host and bridge](docs/contracts.md#game-host-and-bridge)). Games that use their own files and Ayrport's services need no change, and there is nothing to
+  do for an operator.
+
 ## 0.59.0 (2026-12-30)
 
 - **An operator can turn the new Studio off** with one setting, `Features:authoring` ([what it turns off](docs/configuration.md#what-people-can-do-here); in Helm

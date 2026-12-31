@@ -62,6 +62,45 @@ public sealed class SharedLibraryDeliveryTests : IDisposable
     private static HttpClient Client(AyrportApiFactory host) =>
         host.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = false });
 
+    [Theory]
+    [InlineData(true, "(response-origin \"http://shared.games.ayrport.localhost:5084/_shared/*\");redirects=allow")]
+    [InlineData(false, "(response-origin)")]
+    public async Task Every_answer_on_a_game_host_carries_the_policies_of_a_game_origin(bool libraries, string connections)
+    {
+        await using var host = Host(enabled: libraries);
+        using var client = Client(host);
+        async Task<string> PolicyAsync(string path, HttpStatusCode status, bool worker = false, string? label = null,
+            string? cookie = null)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get,
+                $"http://{label ?? "g-l" + Guid.NewGuid().ToString("N")}.games.ayrport.localhost:5084{path}");
+            if (worker) request.Headers.Add("Service-Worker", "script");
+            if (cookie is not null) request.Headers.Add("Cookie", cookie);
+            using var response = await client.SendAsync(request);
+            Assert.Equal(status, response.StatusCode);
+            Assert.Equal(connections, Assert.Single(response.Headers.GetValues("Connection-Allowlist")));
+            return Assert.Single(response.Headers.GetValues("Content-Security-Policy"));
+        }
+
+        Assert.Contains("script-src 'nonce-", await PolicyAsync("/__launch", HttpStatusCode.OK));
+        Assert.Contains("script-src 'nonce-", await PolicyAsync("/__gamelet", HttpStatusCode.OK));
+        // No session, an address of the app, a service worker, a host without a launch, and a failure: no database here.
+        const string refusal = "default-src 'none'; frame-ancestors http://app.ayrport.localhost:4200; " +
+            "base-uri 'none'; form-action 'none'; sandbox";
+        Assert.Equal(refusal, await PolicyAsync("/index.html", HttpStatusCode.NotFound));
+        Assert.Equal(refusal, await PolicyAsync("/api/config", HttpStatusCode.NotFound));
+        Assert.Equal(refusal, await PolicyAsync("/robots.txt", HttpStatusCode.NotFound));
+        Assert.Equal(refusal, await PolicyAsync("/index.html", HttpStatusCode.Forbidden, worker: true));
+        Assert.Equal(refusal, await PolicyAsync("/__launch", HttpStatusCode.NotFound, label: "g-x"));
+        Assert.Equal(refusal, await PolicyAsync("/index.html", HttpStatusCode.InternalServerError,
+            cookie: "ayrport-game=" + new string('A', 43)));
+        Assert.Equal(refusal, await PolicyAsync("/kit/none", HttpStatusCode.NotFound, label: "practice"));
+
+        // The app's own pages and API keep theirs.
+        using var app = await client.GetAsync("http://app.ayrport.localhost:4200/api/config");
+        Assert.False(app.Headers.Contains("Connection-Allowlist"));
+    }
+
     [Fact]
     public async Task Object_storage_shares_the_verified_engine_after_one_fill_even_with_concurrent_first_launches()
     {
@@ -262,7 +301,9 @@ public sealed class SharedLibraryDeliveryTests : IDisposable
         var main = await Request("main.js", "script");
         Assert.Equal("main()", await main.Content.ReadAsStringAsync());
         Assert.True(main.Headers.CacheControl?.NoStore);
-        Assert.Contains(Origin, main.Headers.GetValues("Content-Security-Policy").Single());
+        var policy = main.Headers.GetValues("Content-Security-Policy").Single();
+        Assert.Contains($"connect-src 'self' blob: data: {Origin}/_shared/; frame-src blob: data:; ", policy);
+        Assert.Contains($"{Origin}/_shared/*", main.Headers.GetValues("Connection-Allowlist").Single());
         Assert.Equal(HttpStatusCode.OK, (await Request("misnamed.js", "script")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await Request("scene.mjs", "worker")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await Request("engine.wasm", mode: "same-origin")).StatusCode);

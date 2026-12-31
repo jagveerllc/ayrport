@@ -1,4 +1,5 @@
 using Ayrport.Api.Delivery;
+using Microsoft.Extensions.Primitives;
 
 namespace Ayrport.Api.Middleware;
 
@@ -14,12 +15,22 @@ public static class GameHostIsolation
     /// <summary>
     /// On a game content host only its launch, its session and its files exist, and service workers are refused: game
     /// code is untrusted and must never reach the app's API or keep a worker on its origin. A file of the game under the
-    /// name of an API route isn't served either.
+    /// name of an API route isn't served either. Every answer there, a refusal too, carries the policies of a game's origin.
     /// </summary>
     public static IApplicationBuilder UseGameHostIsolation(this IApplicationBuilder app) =>
         app.Use(async (context, next) =>
         {
             var delivery = context.RequestServices.GetRequiredService<GameDeliverySettings>();
+            // At the last moment: a problem clears what was set before it.
+            if (delivery.IsGameHost(context.Request.Host.Host))
+                context.Response.OnStarting(() =>
+                {
+                    var headers = context.Response.Headers;
+                    headers["Connection-Allowlist"] = delivery.Connections;
+                    if (StringValues.IsNullOrEmpty(headers.ContentSecurityPolicy))
+                        headers.ContentSecurityPolicy = delivery.RefusalPolicy;
+                    return Task.CompletedTask;
+                });
             if (delivery.Enabled && string.Equals(context.Request.Host.Host.TrimEnd('.'), delivery.PracticeHost,
                 StringComparison.OrdinalIgnoreCase))
             {

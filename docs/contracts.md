@@ -1015,16 +1015,19 @@ ticket redemption (`/__session`) counts for its launch's player (30 a minute; an
 launch's for its address), under a guard of 300 a minute per address. On a game
 host only the launch, its session and the game's files exist: the app's own routes, such as `/api`,
 `/health`, `/robots.txt` and `/sitemap.xml`, answer 404 there. Service workers are refused. The game's response CSP names
-the app origin as the only frame ancestor. By default it uses `connect-src 'self' blob: data:`:
-a game may fetch its own files and memory, and nothing else.
+the app origin as the only frame ancestor. By default it uses `connect-src 'self' blob: data:` and
+`frame-src blob: data:`: a game may fetch its own files and memory, and nothing else. Every answer on
+a game host, a refusal too, has a CSP and `Connection-Allowlist: (response-origin)`, with which Chrome
+and Edge (152 and later) hold every connection to the launch's own origin.
 
 **Shared libraries.** When an operator [approves libraries](configuration.md#shared-libraries),
-Ayrport adds the shared host's `/_shared/` path to `connect-src` and, if JavaScript is approved,
-`script-src`. With redirects enabled, a whole-file GET matching the approved SHA-256 and file type
-can return `302` with `Cache-Control: no-store` after normal launch and file checks. The request
-must have an absent, `empty` or `script` fetch destination. HEAD, ranges and requests with
-`Sec-Fetch-Mode: same-origin` or `navigate` use normal delivery. So do unmatched files and files
-whose shared copy the API could not verify or prepare.
+Ayrport adds the shared host's `/_shared/` path to `connect-src`, to `Connection-Allowlist` (which
+then also allows redirects) and, if JavaScript is approved, to `script-src`. With redirects enabled,
+a whole-file GET matching the approved SHA-256 and file type can return `302` with
+`Cache-Control: no-store` after normal launch and file checks. The request must have an absent,
+`empty` or `script` fetch destination. HEAD, ranges and requests with `Sec-Fetch-Mode: same-origin`
+or `navigate` use normal delivery. So do unmatched files and files whose shared copy the API could
+not verify or prepare.
 
 The redirect targets `{Scheme}://shared.<RootDomain>[:Port]/_shared/<sha256>/library.wasm`
 (`application/wasm`) or `library.js` (`application/javascript`). This public GET/HEAD route

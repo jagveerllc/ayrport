@@ -362,7 +362,7 @@ test('two readers resolve a bookmark conflict without overwriting the saved scen
 const app = 'http://app.localhost';
 const origins = ['http://first.localhost', 'http://second.localhost'];
 const policy = "default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; " +
-  "style-src 'self' 'unsafe-inline'; connect-src 'self' blob: data:; frame-ancestors " + app +
+  "style-src 'self' 'unsafe-inline'; connect-src 'self' blob: data:; frame-src blob: data:; frame-ancestors " + app +
   "; worker-src 'self' blob:; base-uri 'none'; object-src 'none'; form-action 'none'";
 
 function mockHost({ cloud }) {
