@@ -790,6 +790,7 @@ Development, including default Compose, the cookie is `ayrport-work`, with the s
 
 **Before it.** A work's script can set a cookie with `Domain=<RootDomain>`. So each start begins on a host that all have in common, `start.<RootDomain>`, with the page
 `/__ayr/clean-<version>`: it takes such cookies away and says `{ "ayrport": "clean" }`. Browsers keep it for a year, and its address changes with its content.
+Where works have a site of their own, a start begins without any cookie on it: `open` also has `Clear-Site-Data: "cookies"` there.
 
 **What is there.** The files of the version, each at its exact path and with the type of the contents list, and nothing else: no `ayr.json`, no `source/`, no list of a folder, no
 packed file, and none of the app's own addresses. A work may have a file such as `api/levels.json`. For a preview that lists `files`, only these are there.

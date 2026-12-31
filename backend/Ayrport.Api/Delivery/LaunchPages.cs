@@ -31,12 +31,14 @@ public sealed class LaunchPages
     private readonly (string Html, string Policy) open;
     private readonly Dictionary<string, (string Html, string Policy)> shared = [];
     private readonly string worker, workerPolicy;
+    private readonly bool ownSite;
 
     public LaunchPages(WorkDeliverySettings delivery)
     {
         open = Page("open", delivery, "connect-src 'self'; worker-src 'self'; ");
         worker = Read("worker");
         workerPolicy = delivery.WorkerPolicy;
+        ownSite = delivery.OwnSite;
         CleanAddress = Share("clean", "");
         AheadAddress = delivery.LibrariesAhead.Count > 0 ? Share("ahead", $"connect-src {delivery.SharedOrigin}/_shared/; ") : null;
 
@@ -63,7 +65,12 @@ public sealed class LaunchPages
     internal static bool IsWorker(PathString path) =>
         path.Value!.Split('/') is ["", "__ayr", { Length: > 0 }, "worker.js"];
 
-    public IResult ShowOpen(HttpContext http) => Show(http, open);
+    /// <summary>A start begins without cookies. The header is about the whole site, so only where works have one of their own.</summary>
+    public IResult ShowOpen(HttpContext http)
+    {
+        if (ownSite) http.Response.Headers["Clear-Site-Data"] = "\"cookies\"";
+        return Show(http, open);
+    }
 
     public IResult ShowShared(HttpContext http, string name)
     {
@@ -79,7 +86,7 @@ public sealed class LaunchPages
         return Results.Content(worker, "text/javascript; charset=utf-8");
     }
 
-    /// <summary>Takes the worker and all that the work stored. Not the cookies, which would be those of the whole domain.</summary>
+    /// <summary>Takes the worker and all that the work stored. Not the cookies, which would be those of other works too.</summary>
     public static IResult ShowClose(HttpContext http)
     {
         http.Response.Headers["Clear-Site-Data"] = "\"storage\"";
@@ -97,6 +104,7 @@ public sealed class LaunchPages
         var script = Read(name)
             .Replace("__APP_ORIGIN__", JsonSerializer.Serialize(delivery.AppOrigin), StringComparison.Ordinal)
             .Replace("__DOMAINS__", JsonSerializer.Serialize(delivery.CookieDomains), StringComparison.Ordinal)
+            .Replace("__OWN_SITE__", delivery.OwnSite ? "true" : "false", StringComparison.Ordinal)
             .Replace("__LIBRARIES__", JsonSerializer.Serialize(delivery.LibrariesAhead), StringComparison.Ordinal);
         var hash = Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(script)));
         return ("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">" +

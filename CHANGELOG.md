@@ -26,7 +26,8 @@ title with an editor, an address and rules each.
   as it does in any other player. [What a title can ask for](docs/game-services.md): saves, settings, scores, achievements, the person's name and, as an addition of
   Ayrport's, rooms. A visitor has them too, in this browser, and takes everything along when they sign in. Nothing of a title runs before its frame is let in to its own address.
 - **A start needs no cookies**, so titles also play in browsers that refuse them in a frame of another site. For production, give games a
-  [domain of their own](docs/self-hosting.md#game-delivery). Every start uses the host `start.<root domain>` too, which the wildcard record has.
+  [domain of their own](docs/self-hosting.md#game-delivery) with nothing else on it: a start takes
+  all cookies there away. Every start uses the host `start.<root domain>` too, which the wildcard record has.
 - **A title's page shows what its maker says**: credits, license, languages, how it is played, accessibility and content notes, all from the file and marked as the
   maker's words. Chapters open where they begin. If the browser or the player lacks what a title needs, Ayrport says so before the start.
 - **Addresses name the maker and the title**: `/u/{maker}/{title}`. `/artifacts/{id}` leads there.

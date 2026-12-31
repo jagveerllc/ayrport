@@ -56,7 +56,8 @@ specs can run again on it.
 | Variable | Default | |
 |---|---|---|
 | `COMPOSE_PROJECT_NAME` | `ayrport-e2e` | the stack's containers, volumes and network; specs use it for `docker exec` (psql) and `docker pause` |
-| `HTTP_PORT` | `18061` | the app, `http://app.ayrport.localhost:$HTTP_PORT`, and every game origin, `http://g-l<launch>.games.ayrport.localhost:$HTTP_PORT` |
+| `HTTP_PORT` | `18061` | the app, `http://app.ayrport.localhost:$HTTP_PORT`, and every game origin, `http://g-l<launch>.games.example.localhost:$HTTP_PORT` |
+| `WORK_ROOT_DOMAIN` | `games.example.localhost` | the domain of all works, another site than the app's as in production |
 | `POSTGRES_PORT`, `ACCOUNTS_PORT` | `18062`, `18063` | published on 127.0.0.1 only |
 | `E2E_RUN` | a timestamp suffix | names this run's workspaces and games |
 | `E2E_IMAGE_PREFIX` | `ayrport-e2e` | the test stack's image names (`<prefix>-backend:local`, `<prefix>-frontend:local`), so two test stacks on one machine don't replace each other's |
