@@ -10,7 +10,6 @@ public sealed class RemixGrant
     public Guid ReleaseId { get; init; }
     public required string WorkspaceId { get; init; }
     public required string Grantor { get; set; }
-    public required string Kind { get; init; }
     public required string Credit { get; set; }
     public required string TermsVersion { get; init; }
     public required string Terms { get; init; }
@@ -32,7 +31,6 @@ public sealed class RemixGrant
             b.Property(g => g.Id).ValueGeneratedNever();
             b.Property(g => g.WorkspaceId).HasMaxLength(64);
             b.Property(g => g.Grantor).HasMaxLength(256);
-            b.Property(g => g.Kind).HasMaxLength(8);
             b.Property(g => g.Credit).HasMaxLength(120);
             b.Property(g => g.Digest).HasMaxLength(64);
             b.HasOne<GameRecord>().WithMany().HasForeignKey(g => g.SourceGameId).OnDelete(DeleteBehavior.Cascade);

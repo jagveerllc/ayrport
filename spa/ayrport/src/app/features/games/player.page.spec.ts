@@ -17,7 +17,6 @@ import { stubObjectUrls, testImage } from './media.testing';
 import { PlayPage } from './player.page';
 
 const game: GameCard = {
-  kind: 'game',
   id: 'test-game',
   slug: 'test-game',
   title: 'Test game',

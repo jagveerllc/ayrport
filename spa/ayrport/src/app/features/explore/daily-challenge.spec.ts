@@ -44,13 +44,13 @@ describe('DailyStreak', () => {
 describe('DailyChallengePanel', () => {
   afterEach(() => TestBed.inject(HttpTestingController).verify());
 
-  function render(kinds?: 'game'[]) {
+  function render(titles = true) {
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
         provideRouter([]),
-        provideTestInstance(kinds ? { kinds } : {}),
+        provideTestInstance({ titles }),
       ],
     });
     const fixture = TestBed.createComponent(DailyChallengePanel);
@@ -84,6 +84,6 @@ describe('DailyChallengePanel', () => {
     failed.http.expectOne('/api/explore/daily').flush(null, { status: 503, statusText: 'Busy' });
     expect(failed.text()).toBe('');
     TestBed.resetTestingModule();
-    expect(render([]).text()).toBe('');
+    expect(render(false).text()).toBe('');
   });
 });

@@ -35,7 +35,7 @@ async function openWorkspace(recipe = 'static-v1') {
   };
   const http = TestBed.inject(HttpTestingController);
   const base = '/api/workspaces/studio/games/example';
-  http.expectOne(base).flush({ kind: 'game', title: 'Example' });
+  http.expectOne(base).flush({ title: 'Example' });
   const draft = await vi.waitFor(() => http.expectOne(base + '/draft'));
   draft.flush(
     {

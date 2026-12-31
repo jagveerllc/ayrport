@@ -55,7 +55,6 @@ describe('Explore preparation on the list of titles', () => {
     const { http, warmup, feed } = setup();
     const cover = { public: true, renditions: { full: { url: '/project.webp' } } };
     const first = {
-      kind: 'game',
       mode: 'challenge',
       entry: 'project',
       gameletId: 'direct',
@@ -80,7 +79,6 @@ describe('Explore preparation on the list of titles', () => {
       const prepare = vi.spyOn(TestBed.inject(GameletLaunchService), 'prepare').mockReturnValue();
       const [moon, sun] = ['moon', 'sun'].map((id) => ({
         gameId: 'tides',
-        kind: 'game',
         mode: 'challenge',
         gameletId: id,
         cover: null,

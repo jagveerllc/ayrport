@@ -12,7 +12,7 @@ namespace Ayrport.Application.Access;
 /// </summary>
 public sealed class GameCatalogService(
     IGameRepository games, IWorkspaceEntitlements entitlements, IMakers makers, TimeProvider clock,
-    IWorkspaceDeliveryUsage? deliveryUsage = null, CatalogOptions? catalog = null,
+    IWorkspaceDeliveryUsage? deliveryUsage = null,
     Purchases? purchases = null, CreatorMarket? market = null, GameReadService? access = null)
 {
     public const int PageSize = 24;
@@ -37,7 +37,6 @@ public sealed class GameCatalogService(
     public async Task<IReadOnlyList<CatalogCandidate>> ListAsync(string? viewer, int count, CatalogCursor? after = null,
         CatalogSearch? search = null, string? sort = null, CancellationToken ct = default)
     {
-        if (catalog?.Enabled(PublicationKinds.Game) == false) return [];
         var order = CatalogOrder.For(sort, clock.GetUtcNow());
         var result = new List<CatalogCandidate>(count);
         while (result.Count < count)
@@ -52,7 +51,6 @@ public sealed class GameCatalogService(
             foreach (var candidate in candidates)
             {
                 var game = candidate.Game;
-                if (game.Kind != PublicationKinds.Game || !PublicationKinds.Valid(game.Kind, game.Work)) continue;
                 if (game.Rating.IsMature && search?.IncludeMature != true) continue;
                 // Editors can play many audiences. Never surface drafts or invited games here.
                 if (game.Access.Audience != GameAudience.Public ||

@@ -10,7 +10,6 @@ import { provideTestInstance } from '@/core/instance.testing';
 import { SendPage } from './send.page';
 
 const work = {
-  kind: 'game',
   title: 'Harbour',
   state: 'Waiting',
   files: [
@@ -103,7 +102,6 @@ describe('SendPage', () => {
     const picture = { kind: 'picture', received: false };
     const { fixture, http, page } = open({
       ...work,
-      kind: 'game',
       artwork: true,
       files: [
         { ...picture, role: 'logo', description: 'A wave' },

@@ -123,7 +123,7 @@ public sealed class ConnectorStudioTests : ConnectorWorkshop
         using (var replaced = await SendAsync(Link(waiting), 0, TestImages.Png(256, 256))) Assert.Equal(HttpStatusCode.NotFound, replaced.StatusCode);
         await PublishAsync(ready);
         // Other sites show no SVG, so the picture they get is never the drawing itself, also when its size fits best.
-        Assert.Contains($"/media/{ids[2]}/thumb", await visitor.GetStringAsync("/api/works"));
+        Assert.Contains($"/media/{ids[2]}/thumb", await visitor.GetStringAsync("/api/games"));
         using (var refused = await SendAsync(Link(writing), 0, TestImages.Png(256, 256)))
             await TeamPeople.AssertProblemAsync(refused, HttpStatusCode.Forbidden, "insufficient-scope");
         api.Scopes = "ayrport.read ayrport.write";
@@ -241,7 +241,7 @@ public sealed class ConnectorStudioTests : ConnectorWorkshop
                 db.Games.Add(new GameRecord
                 {
                     Id = Guid.NewGuid(), WorkspaceId = Team, Slug = $"tide-{i}", Title = $"Tide {i}", Description = "",
-                    Kind = "game", CreatedAt = now, UpdatedAt = now.AddMinutes(-i)
+                    CreatedAt = now, UpdatedAt = now.AddMinutes(-i)
                 });
             await db.SaveChangesAsync();
         });

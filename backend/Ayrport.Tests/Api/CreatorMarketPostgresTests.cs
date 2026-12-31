@@ -168,8 +168,8 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
         using var guest = people.Anonymous();
         await using var scope = people.Services.CreateAsyncScope();
         var market = scope.ServiceProvider.GetRequiredService<CreatorMarket>();
-        Assert.False(market.CanDeliver(PublicationKinds.Game));
-        var binding = new TitleBinding(Guid.NewGuid(), Guid.NewGuid(), market.Product, true, false, PublicationKinds.Game);
+        Assert.False(market.CanDeliver);
+        var binding = new TitleBinding(Guid.NewGuid(), Guid.NewGuid(), market.Product, true, false);
         Assert.Equal(TitlePrice.Closed, (await market.PriceAsync(binding, null, true, tips: false, default)).Purchase);
         Assert.Empty(calls);
     }

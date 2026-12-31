@@ -69,16 +69,15 @@ public sealed partial class MediaJobTests
         };
         var settings = Settings("voice-1");
         var budget = new ProviderBudget { InstallationMicros = 100, WorkspaceMicros = 100, PersonMicros = 100 };
-        var project = settings.Offers(PublicationKinds.Game, budget);
+        var project = settings.Offers(budget);
         Assert.True(project.Voice.Enabled);
         Assert.False(project.Audio.Enabled);
         Assert.False(project.Capability.Enabled);
-        Assert.NotEqual(project.Voice.Notice, Settings("voice-2").Offers(PublicationKinds.Game, budget).Voice.Notice);
+        Assert.NotEqual(project.Voice.Notice, Settings("voice-2").Offers(budget).Voice.Notice);
         Assert.False(Settings("https://untrusted.example").Configured);
         var both = Settings("voice-1", audio: true);
-        Assert.False(both.Offers("unknown", budget).Voice.Enabled);
-        Assert.True(both.Offers(PublicationKinds.Game, budget).Audio.Enabled);
-        Assert.False(both.Offers(PublicationKinds.Game, new()).Audio.Enabled);
+        Assert.True(both.Offers(budget).Audio.Enabled);
+        Assert.False(both.Offers(new()).Audio.Enabled);
     }
 
     [Fact]

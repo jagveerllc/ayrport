@@ -102,12 +102,7 @@ export class RemixesPage implements OnInit {
   }
 
   private eligible(item: Offer) {
-    return (
-      !!item.grantId &&
-      item.kind === 'game' &&
-      this.instance.artifactStudioEnabled &&
-      this.instance.canRemix(item.kind)
-    );
+    return !!item.grantId && this.instance.artifactStudioEnabled && this.instance.canRemix;
   }
 
   protected close() {

@@ -87,7 +87,7 @@ can't say what they bought, the answer is `503` `accounts-unavailable`.
 
 `GET /api/collections` returns up to 24 public collections in `items`, with a `nextCursor` as above. `total` counts what matches on
 all pages, and `colors` names the families of colors that would find something. Visitors without an account share the first
-page for 30 seconds, also one of a kind, a color or an order. A collection or work that was withdrawn can still be listed that long, but it
+page for 30 seconds, also one of a color or an order. A collection or work that was withdrawn can still be listed that long, but it
 opens for nobody.
 
 | Parameter | What it does |
@@ -99,7 +99,7 @@ opens for nobody.
 | `mine` | `true` for the signed-in person's own ones, also those that others can't see |
 | `sort` | `new` (the default), or `shuffle`: another order each time, which its cursor continues |
 
-A card has the collection's `cover`, `color`, `maker`, the number of `works` that the caller can open, their `kinds`, and up to three
+A card has the collection's `cover`, `color`, `maker`, the number of `works` that the caller can open, and up to three
 of them with a picture in `peek`.
 
 **One collection** is `GET`, `PUT` or `DELETE` at `/api/collections/{uuid}`. To create one, choose a new UUID and send `revision`

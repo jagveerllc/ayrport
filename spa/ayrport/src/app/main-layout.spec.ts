@@ -60,8 +60,7 @@ describe('MainLayout', () => {
   });
 
   it('keeps navigation independent of old enabled formats', () => {
-    expect(nav({ kinds: ['game'] })).toEqual(nav());
-    expect(nav({ kinds: [] })).toEqual([['Studio', '/studio']]);
+    expect(nav({ titles: false })).toEqual([['Studio', '/studio']]);
   });
 
   it('shows a visitor no catalog that needs sign-in', () => {

@@ -12,14 +12,13 @@ config:
     runtimeClassName: gvisor
   catalog:
     labels:
-      game:
-        - key: genre
-          name: Genre
-          names: { de: Genre }
-          values:
-            - { key: historical-fiction, name: Historical fiction, names: { de: Historische Romane } }
-            - { key: documentaries, name: Documentaries, aliases: [Nonfiction] }
-        - { key: audience-participation, name: Audience participation, boolean: true }
+      - key: genre
+        name: Genre
+        names: { de: Genre }
+        values:
+          - { key: historical-fiction, name: Historical fiction, names: { de: Historische Romane } }
+          - { key: documentaries, name: Documentaries, aliases: [Nonfiction] }
+      - { key: audience-participation, name: Audience participation, boolean: true }
   operator:
     subjects: [5d1f6a3c-8b8e-4c2f-9a57-3f0c2e9b7a01]
   retention:

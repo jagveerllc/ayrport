@@ -361,7 +361,7 @@ describe('GameDetailPage', () => {
     const element = fixture.nativeElement as HTMLElement;
     expect(element.querySelector('app-game-logo [role="img"]')!.textContent).toBe('TG');
     expect(element.querySelector('app-game-gallery section')).toBeNull();
-    const links = [...element.querySelectorAll('app-kind-line a')];
+    const links = [...element.querySelectorAll('app-title-line a')];
     expect(links.map((link) => [link.textContent?.trim(), link.getAttribute('href')])).toEqual([
       ['Artifact', '/artifacts'],
       ['Racing', '/artifacts?label=genre:racing'],

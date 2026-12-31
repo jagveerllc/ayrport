@@ -1,5 +1,5 @@
 import type { Params } from '@angular/router';
-import type { PublicationKind, Suitability } from '@/api/types';
+import type { Suitability } from '@/api/types';
 import type { TitleLabels } from '@/core/labels';
 import type { DisplayMode } from '@/features/games/game-card';
 
@@ -15,7 +15,6 @@ export interface StudioGame {
   remixCredit?: string | null;
   /** An owner may still withdraw an earlier offer, even if new copies have been paused. */
   hasRemixGrant?: boolean;
-  kind: PublicationKind;
   id: string;
   stateToken: string;
   workspaceId: string;
@@ -37,7 +36,7 @@ export interface StudioGame {
   metadataRevision: number;
   liveMetadataRevision: number;
   activeReleaseId: string | null;
-  /** What the operator sorts its kind by: `genre:puzzle`. */
+  /** What the operator sorts titles by: `genre:puzzle`. */
   labels?: TitleLabels;
   /** How to play, shown on the game's page. */
   controls?: string;
@@ -86,30 +85,27 @@ export const publicationChange = (game: StudioGame, published: boolean) => ({
   },
 });
 
-/** How the Studio speaks about each kind: what a title is, who opens it and what they do, and where its page is. */
-export const WORDS: Record<
-  PublicationKind,
-  { name: string; people: string; use: string; page: string }
-> = {
-  game: { name: 'artifact', people: 'Visitors', use: 'open it', page: '/artifacts' },
+/** How the Studio, which is in English, speaks about titles: what one is, who opens it and what they do, and where its page is. */
+export const WORDS = {
+  name: 'artifact',
+  people: 'Visitors',
+  use: 'open it',
+  page: '/artifacts',
 };
 
 /** Who can open a title once it is published for this audience. */
-export const audienceText = (audience: Audience, kind: PublicationKind): string => {
-  const verb = WORDS[kind].use;
-  return {
+export const audienceText = (audience: Audience): string =>
+  ({
     Private: 'Only workspace editors can preview.',
-    People: `Only the people you invite and workspace editors can ${verb}.`,
-    Team: `Only team members can ${verb}.`,
-    Unlisted: `Anyone with the link can ${verb}. It is in no list and no search.`,
-    Public: `Anyone can ${verb}.`,
-  }[audience];
-};
+    People: `Only the people you invite and workspace editors can ${WORDS.use}.`,
+    Team: `Only team members can ${WORDS.use}.`,
+    Unlisted: `Anyone with the link can ${WORDS.use}. It is in no list and no search.`,
+    Public: `Anyone can ${WORDS.use}.`,
+  })[audience];
 
 /** A title as the Studio lists it. */
 export type StudioTitle = Pick<
   StudioGame,
-  | 'kind'
   | 'id'
   | 'slug'
   | 'title'
@@ -139,9 +135,6 @@ export const studioStatus = ({
         ? { name: 'Offline', look: '' }
         : { name: 'Draft', look: 'badge-info' };
 
-/** What a title of this kind is called in the Studio, which is in English. */
-export const studioKind = (kind: PublicationKind): string => WORDS[kind].name;
-
 /** The Studio page of a title. */
 export const studioPath = (workspace: string, title: { id: string }): string[] => [
   '/w',
@@ -152,12 +145,11 @@ export const studioPath = (workspace: string, title: { id: string }): string[] =
 
 /** Where an editor tries a version before anyone else gets it. */
 export function previewOf(
-  { kind, id, activeReleaseId }: Pick<StudioGame, 'kind' | 'id' | 'activeReleaseId'>,
+  { id, activeReleaseId }: Pick<StudioGame, 'id' | 'activeReleaseId'>,
   release: string
 ): { path: string[]; query: Params } {
-  const { page } = WORDS[kind];
   return {
-    path: [page, id, 'open'],
+    path: [WORDS.page, id, 'open'],
     query: { preview: true, ...(release !== activeReleaseId && { release }) },
   };
 }

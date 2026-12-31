@@ -3,7 +3,7 @@ import { config, goBack, signedIn } from '../../lib/browser-app.ts';
 
 const origin = 'https://reader.example.test';
 const book = {
-  id: 'book', slug: 'book', kind: 'game', title: 'Crossings', description: 'Six letters.',
+  id: 'book', slug: 'book', title: 'Crossings', description: 'Six letters.',
   artifact: { action: 'read', categories: ['story'] },
 };
 const launch = {
@@ -126,7 +126,7 @@ test('a last bookmark that is lost after leaving is said on the next page', asyn
 
 test('Back and Forward restore neighboring artifact pages without refetching', async ({ page }) => {
   const requests: string[] = [];
-  const [one, two] = ['One', 'Two'].map((title) => ({ id: title, slug: title, kind: 'game', title, description: 'Play.', artifact: { action: 'play', categories: ['game'] } }));
+  const [one, two] = ['One', 'Two'].map((title) => ({ id: title, slug: title, title, description: 'Play.', artifact: { action: 'play', categories: ['game'] } }));
   await page.route('**/api/**', (route) => {
     const path = new URL(route.request().url()).pathname;
     requests.push(path);

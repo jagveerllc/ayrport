@@ -45,7 +45,7 @@ public sealed partial class ConnectorTools
         return Result(Title(grant, Value(await sender.Send(new UpdateGameCommand(grant.Subject, grant.WorkspaceId, titleId,
             title ?? before.Title, description ?? before.Description, before.Audience, stateToken,
             labels is null ? null : LabelsJson.Read(labels), controls, inputDevices, mobileFriendly, displayMode,
-            Work: before.Work, Tags: tags,
+            Tags: tags,
             Rating: suitability == null && contentNotes == null ? null
                 : new(suitability ?? before.Suitability, contentNotes?.Trim() ?? before.ContentNotes),
             SupportUrl: supportUrl, Color: color, Paid: price == null ? null : true, Price: (long?)(price * 100), Assisted: true), ct))));
@@ -89,7 +89,7 @@ public sealed partial class ConnectorTools
         var release = await ToPublishAsync(grant, title, releaseId, ct);
         if (chosen != title.Audience)
             title = Value(await sender.Send(new UpdateGameCommand(grant.Subject, grant.WorkspaceId, titleId, title.Title,
-                title.Description, chosen, stateToken, Work: title.Work), ct));
+                title.Description, chosen, stateToken), ct));
         if (release != title.ActiveReleaseId)
         {
             Value(await sender.Send(new ActivateReleaseCommand(grant.Subject, grant.WorkspaceId, titleId, release,

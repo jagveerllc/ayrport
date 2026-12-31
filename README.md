@@ -7,9 +7,8 @@ film, music visualizer, game and branching story can share a single title, relea
 
 **[Open Ayrport](https://app.ayrport.com) · [Create in Studio](docs/native-studio.md) · [Publish](docs/publishing.md) · [Self-host](docs/self-hosting.md)**
 
-> **Breaking change for operators.** This branch requires schema 3 releases and a coordinated
-> content cutover. It has no converter for earlier releases. Follow the [cutover checklist](docs/artifact-api.md#cutover)
-> before upgrading. Keep account, financial and moderation records separate from any content reset.
+> **Breaking change for operators.** 0.60.0 needs a new database and empty storage. It has no converter for earlier
+> releases: see [the upgrade](docs/self-hosting.md#upgrade-to-0600).
 
 ## What it does
 

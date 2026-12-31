@@ -5,8 +5,8 @@
 A title is one web page now, with text, pictures, sound, video and play in any mix. Before, a game, a story, a poem, graphics and music were five kinds of
 title with an editor, an address and rules each.
 
-**Titles from before this version can't be opened, and nothing converts them.** An installation that has some starts over with an empty catalog. People, their
-API keys, profiles and settings stay: [Upgrade to 0.60.0](docs/self-hosting.md#upgrade-to-0600) has the steps.
+**Titles from before this version can't be opened, and nothing converts them.** An installation starts over with a new database and empty storage:
+[Upgrade to 0.60.0](docs/self-hosting.md#upgrade-to-0600) has the steps.
 
 - **One format.** Every version is a ZIP with `index.html` and an [`ayrport-game.json` of schema 3](docs/artifacts.md): what people do with it (play, read, watch,
   listen or view), its categories, its sections and its previews. The catalog has one list with these categories. A title is at `/artifacts/{id}`, and the
@@ -34,12 +34,15 @@ What is gone:
 - in the API, `GET /api/works/{id}` with its pictures, sound and `opens`, `/api/stories`, `/api/continue`, and `…/editions` and `…/audio` of a title
 - packages of schema 2, and those without `ayrport-game.json`. Ayrport no longer adds the SDK to a ZIP: ship your copy of `ayrport.v2.js`
 - achievements that a gamelet named in the manifest. A game can still unlock one itself
+- `Catalog:EnabledKinds`. `Catalog:Labels` is one list for all titles
+- in the API, `kind` of a title, and `GET /api/works`: `GET /api/games` is the catalog, and `GET /api/makers/{maker}/works` what one maker shows. The lists of
+  `/api/workspaces/{id}/team-works` and of a maker have the newest first
 - the first version of a new title becoming active by itself. Choose it in Studio, or upload with `--activate`
 - `--allow` of the desktop uploader. Ayrport refused those files anyway
 
-**To do for an operator**: follow [the upgrade](docs/self-hosting.md#upgrade-to-0600). In short: update Accounts to 0.47.0 right before, take the settings of stories and of the old
-suggestions out of your Helm values, empty the catalog, and give publishers the new upload scripts, which send the header `Ayrport-Release-Schema: 3`. The upgrade stops while the
-database has an old title. The manifest for Administration hasn't changed.
+**To do for an operator**: follow [the upgrade](docs/self-hosting.md#upgrade-to-0600). In short: update Accounts to 0.47.0 right before, take the settings of stories, of the kinds of titles and of
+the old suggestions out of your Helm values, create a new database, empty the storage, and give publishers the new upload scripts, which send the header `Ayrport-Release-Schema: 3`.
+The manifest for Administration hasn't changed.
 
 ## 0.59.1 (2026-12-31)
 

@@ -109,7 +109,7 @@ public sealed class ProjectSourcesPostgresTests
         await using var api = await GameMediaApi.StartAsync();
         var path = $"/api/workspaces/{api.WorkspaceId}/games";
         var project = Project(42);
-        var body = new { kind = "game", title = "Snow line", initialDraft = project };
+        var body = new { title = "Snow line", initialDraft = project };
         var requestId = Guid.NewGuid().ToString();
         using var disabled = await api.SendAsync(HttpMethod.Post, path, Owner, JsonContent.Create(body),
             request => request.Headers.Add("Idempotency-Key", requestId));

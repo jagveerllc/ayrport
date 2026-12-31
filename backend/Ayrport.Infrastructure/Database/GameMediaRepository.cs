@@ -12,7 +12,7 @@ public sealed class GameMediaRepository(AyrportDbContext db) : IGameMediaReposit
 {
     // Shared by the catalog, Studio and player byte routes. Old rows may still carry live flags.
     private IQueryable<GameMediaRecord> TitleMedia => db.GameMedia.AsNoTracking().Where(m =>
-        db.Games.Any(g => g.Id == m.GameId && g.Kind == PublicationKinds.Game && g.RetiredAt == null));
+        db.Games.Any(g => g.Id == m.GameId && g.RetiredAt == null));
 
     private IQueryable<GameMediaRecord> LiveMedia => TitleMedia.Where(m =>
         m.IsLive && m.DeletedAt == null && m.Status == GameMediaStatus.Ready);
@@ -51,7 +51,7 @@ public sealed class GameMediaRepository(AyrportDbContext db) : IGameMediaReposit
     // item isn't ready and its mutation won't advance the game's metadata revision.
     private Task<GameRecord?> LockGameAsync(Guid gameId, CancellationToken ct) =>
         db.Games.FromSqlInterpolated($"SELECT *, xmin FROM \"Games\" WHERE \"Id\" = {gameId} FOR NO KEY UPDATE")
-            .AsNoTracking().SingleOrDefaultAsync(g => g.Kind == PublicationKinds.Game, ct);
+            .AsNoTracking().SingleOrDefaultAsync(ct);
 
     public async Task<(MediaAddOutcome Outcome, GameMediaItem? Item)> AddPendingAsync(NewGameMedia media, bool draftOnly,
         CancellationToken ct = default)
@@ -197,7 +197,7 @@ public sealed class GameMediaRepository(AyrportDbContext db) : IGameMediaReposit
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         // Match the lock order of source placement before detaching the copy.
-        var workspace = await db.Games.Where(g => g.Id == gameId && g.Kind == PublicationKinds.Game && g.RetiredAt == null)
+        var workspace = await db.Games.Where(g => g.Id == gameId && g.RetiredAt == null)
             .Select(g => g.WorkspaceId).SingleOrDefaultAsync(ct);
         if (workspace == null) return MediaChangeOutcome.NotFound;
         await WorkspaceQuotaLock.AcquireAsync(db, workspace, ct);
@@ -387,7 +387,7 @@ public sealed class GameMediaPipeline(AyrportDbContext db, FoundingCatalogOption
             {
                 // RefreshListingAsync changes the game's version below, so a
                 // moderator's decision at the same time conflicts, and the retry sees it before replacing a logo.
-                if (game.Kind != PublicationKinds.Game || game.RetiredAt != null || game.HiddenAt != null)
+                if (game.RetiredAt != null || game.HiddenAt != null)
                     return MediaCommitOutcome.Hidden;
                 await WorkspaceQuotaLock.AcquireAsync(db, game.WorkspaceId, ct);
                 if (!await RetainedStorage.FitsAsync(db, game.WorkspaceId, inventory.Renditions.Sum(r => r.Bytes),

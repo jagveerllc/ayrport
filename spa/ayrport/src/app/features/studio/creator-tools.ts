@@ -40,7 +40,7 @@ const TOOLS = [
 @Component({
   selector: 'app-creator-tools',
   template: `
-    @if (instance.publishes('game')) {
+    @if (instance.publishes) {
       <details class="card" data-testid="creator-tools">
         <summary class="cursor-pointer card-title">Build on your computer</summary>
         <h3 class="mt-4 text-sm font-medium">Version 3 release guide</h3>

@@ -213,12 +213,11 @@ pins. Browsers can retain public files they have already cached.
 ## Catalog presets
 
 The [catalog overlays](examples/catalog/README.md) use a single runtime
-for interactive multimedia. Keep `config.catalog.enabledKinds: [game]`
-and put all [labels](../../docs/labels.md) under `config.catalog.labels.game`.
-To prepare a values file from the [example](../../examples/labels.json), run
+for interactive multimedia. Put your [labels](../../docs/labels.md) under
+`config.catalog.labels`. To prepare a values file from the [example](../../examples/labels.json), run
 
 ```bash
-jq '{config: {catalog: {labels: {game: .Catalog.Labels.game}}}}' examples/labels.json > labels-values.json
+jq '{config: {catalog: {labels: .Catalog.Labels}}}' examples/labels.json > labels-values.json
 ```
 
 Edit the file and add `-f labels-values.json` to your Helm command.

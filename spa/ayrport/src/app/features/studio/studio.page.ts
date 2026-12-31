@@ -42,8 +42,8 @@ import { StudioTitles } from './studio-titles';
               admin for editing access to publish.
             </p>
             <div class="mt-6 flex flex-wrap gap-2">
-              @for (medium of instance.listed; track medium.kind) {
-                <a class="btn btn-secondary" [routerLink]="'/' + medium.path">{{ medium.label }}</a>
+              @if (instance.lists) {
+                <a class="btn btn-secondary" [routerLink]="instance.listPath">Artifacts</a>
               }
             </div>
           </div>
@@ -90,7 +90,7 @@ export class StudioPage {
 
   protected readonly instance = inject(Instance);
   /** What can be started here. */
-  protected readonly acceptsUploads = this.instance.publishes('game');
+  protected readonly acceptsUploads = this.instance.publishes;
 
   private readonly http = inject(HttpClient);
   protected readonly workspaces = inject(WorkspaceService);

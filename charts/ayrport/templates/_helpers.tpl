@@ -48,8 +48,8 @@
   {{- include "ayrport.secretKeyRef" (dict "name" $v.config.administration.existingSecret "key" "administration-signing-key" "optional" false) | nindent 2 }}
 {{- end }}
 {{- /* A retention period that isn't set keeps everything. */}}
-{{- range $section := list "catalog" "assistants" "operator" "foundingCatalog" "storage" "retention" }}
-{{- include "ayrport.setting" (dict "name" (title $section) "value" (omit (index $v.config $section) "labels")) }}
+{{- range $section := list "assistants" "operator" "foundingCatalog" "storage" "retention" }}
+{{- include "ayrport.setting" (dict "name" (title $section) "value" (index $v.config $section)) }}
 {{- end }}
 - name: Processing__Mode
   value: {{ $v.config.processing.mode | quote }}

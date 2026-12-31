@@ -21,7 +21,7 @@ public sealed class PublicTitleHtmlTests
         string action, string category, string schema)
     {
         const string title = "Waves & </script><script>alert(1)</script>";
-        var work = new WorkCard(Guid.NewGuid(), PublicationKinds.Game, title, "A <story>", null,
+        var work = new WorkCard(Guid.NewGuid(), title, "A <story>", null,
             [], null, "/cover", "A \"photo\"", null, Artifact: new(action, [category]));
         var data = PublicTitleHtml.StructuredData(work, StubAccounts.App);
         var json = data[(data.IndexOf('>') + 1)..data.IndexOf("</script>", StringComparison.Ordinal)];

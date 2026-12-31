@@ -42,7 +42,7 @@ import { Instance } from '@/core/instance';
   `,
 })
 export class ConnectAssistantPage {
-  protected readonly games = inject(Instance).opens('game');
+  protected readonly games = inject(Instance).opens;
   protected readonly command = `python3 -I ayrport-desktop-upload.py --url ${
     inject(DOCUMENT).location.origin
   } --game TITLE_ID dist`;

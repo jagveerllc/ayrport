@@ -1,6 +1,5 @@
 import { Component, computed, input, output } from '@angular/core';
 import { type Params, RouterLink } from '@angular/router';
-import { kindName } from '@/core/kinds';
 import { priceLine } from '@/shared/titles/buy';
 import { TitleName } from '@/shared/titles/title-name';
 import { formatDuration } from '@/shared/utils/duration';
@@ -91,9 +90,7 @@ export class FeedCaption {
 
   protected readonly byline = computed(() => {
     const card = this.card();
-    return (
-      card.requiresAcknowledgement && [kindName(card.kind), card.author].filter(Boolean).join(', ')
-    );
+    return card.requiresAcknowledgement && card.author;
   });
   protected readonly page = computed(() => '/artifacts/' + this.card().gameId);
   protected readonly whole = computed<{ path: string; params?: Params }>(() => {

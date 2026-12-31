@@ -39,6 +39,6 @@ describe('CreatorTools', () => {
   });
 
   it('hides publishing help where releases are disabled', () => {
-    expect(render({ catalog: { publishable: [] } }).querySelector('details')).toBeNull();
+    expect(render({ catalog: { publishable: false } }).querySelector('details')).toBeNull();
   });
 });

@@ -6,12 +6,12 @@ const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')
 const colors = ['#d7263d', '#2f6fed', '#2fa84f', '#f7cb15'];
 const card = (n: number, more = {}) => ({
   id: id(n), title: `Shelf ${n}`, introduction: 'Things to try.', visibility: 'public', mine: false, hidden: false,
-  maker: null, color: colors[n % 4], cover: null, works: 2, kinds: ['game'], peek: [], ...more,
+  maker: null, color: colors[n % 4], cover: null, works: 2, peek: [], ...more,
 });
 const works = [
   { id: id(901), slug: 'verse', title: 'Verse', artifact: { action: 'read', categories: ['poem'] } },
   { id: id(902), slug: 'seascape', title: 'Seascape', artifact: { action: 'view', categories: ['illustration'] } },
-].map((work) => ({ ...work, kind: 'game', tags: [], description: '' }));
+].map((work) => ({ ...work, tags: [], description: '' }));
 
 /** Sixty collections to look at. The first one is the person's own, which they can change. */
 async function setup(page: Page) {

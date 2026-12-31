@@ -302,7 +302,7 @@ public sealed class ConnectorTests
             async Task<JsonElement> Read() => (await CallAsync(mcp, "ayrport_title", new { titleId })).GetProperty("title");
             async Task<string> Version() => (await Read()).GetProperty("stateToken").GetString()!;
             Assert.Equal(("Private", "tide"), ((await Read()).GetProperty("audience").GetString(), await db.Games.Select(g => g.Slug).SingleAsync()));
-            var labels = (await CallAsync(mcp, "ayrport_context", new { })).GetProperty("kinds")[0].GetProperty("labelTypes").EnumerateArray().ToArray();
+            var labels = (await CallAsync(mcp, "ayrport_context", new { })).GetProperty("labelTypes").EnumerateArray().ToArray();
             Assert.Equal(["Genre", "Style", "Multiplayer"], labels.Select(type => type.GetProperty("name").GetString()));
             Assert.Equal(("genre", """{"key":"action","name":"Action"}""", true), (labels[0].GetProperty("key").GetString(),
                 labels[0].GetProperty("values")[0].GetRawText(), labels[2].GetProperty("boolean").GetBoolean()));

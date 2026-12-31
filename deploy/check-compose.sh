@@ -19,7 +19,7 @@ profiles = sys.argv[1:]
 def require(test, message):
     if not test:
         raise SystemExit(message)
-require(api["Projects__Enabled"] == "true" and api["Catalog__EnabledKinds__0"] == "game", "missing manual Studio")
+require(api["Projects__Enabled"] == "true", "missing manual Studio")
 require(not any(k.startswith("Stories__") for k in api), "retired story settings")
 for mode, key in [("builds", "ArtifactBuilds__Token"), ("media", "StudioMedia__Jobs__ApiKey")]:
     require((mode in profiles) == (key in api), f"wrong {mode} credentials")

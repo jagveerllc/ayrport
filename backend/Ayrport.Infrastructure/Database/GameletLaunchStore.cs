@@ -21,7 +21,7 @@ public sealed class GameletLaunchStore(AyrportDbContext db, IGameAchievementStor
         join b in db.GameReleases on g.ActiveReleaseId equals b.Id
         where b.GameId == g.Id && b.IsValidated && db.Set<ReleaseGameletRecord>().Any(d =>
             d.ReleaseId == b.Id && d.Slug == t.Slug && d.Sha256 == r.Sha256 &&
-            g.Kind == PublicationKinds.Game && b.ArtifactJson != null && r.ReleaseId == b.Id &&
+            b.ArtifactJson != null && r.ReleaseId == b.Id &&
             d.Mode != null && (!challenge || d.Mode == "challenge"))
         select r;
 
@@ -159,8 +159,7 @@ public sealed class GameletLaunchStore(AyrportDbContext db, IGameAchievementStor
         var game = await db.Games.FromSqlInterpolated(
                 $"SELECT *, xmin FROM \"Games\" WHERE \"Id\" = {gameId} FOR SHARE")
             .AsNoTracking().SingleOrDefaultAsync(ct);
-        if (game is not { Kind: "game", IsPublished: true, Audience: GameAudience.Public, RetiredAt: null,
-            HiddenAt: null, ActiveReleaseId: not null }) return null;
+        if (game is not { IsPublished: true, Audience: GameAudience.Public, RetiredAt: null, HiddenAt: null, ActiveReleaseId: not null }) return null;
         var card = await db.Gamelets.FromSqlInterpolated(
                 $"SELECT * FROM \"Gamelets\" WHERE \"Id\" = {gameletId} FOR SHARE")
             .AsNoTracking().SingleOrDefaultAsync(ct);

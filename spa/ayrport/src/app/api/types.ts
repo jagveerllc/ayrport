@@ -17,7 +17,6 @@ export type InvitationStatus = 'Pending' | 'Accepted' | 'Declined' | 'Revoked' |
 
 /** One saved slot of the signed-in player (`GET /api/me/saves`). `revision` is its ETag. */
 export interface MySave {
-  kind: PublicationKind;
   gameId: string;
   gameTitle: string;
   slot: string;
@@ -62,7 +61,6 @@ export interface CreatedShareInvitation extends ShareInvitation {
  * expired in the last 30 days. For an expired one `askedAt` is when they asked for a new one.
  */
 export interface ReceivedShareInvitation {
-  kind: PublicationKind;
   id: string;
   gameId: string;
   gameTitle: string;
@@ -79,7 +77,6 @@ export interface ReceivedShareInvitation {
 export interface SharedTitle {
   gameId: string;
   gameTitle: string;
-  kind: PublicationKind;
   sharedBy: string | null;
   expiresAt: string | null;
 }
@@ -107,12 +104,9 @@ export interface DeletedData {
 
 /** What accepting a share invitation gave the person: play access to the game, until `expiresAt` when set. */
 export interface AcceptedShare {
-  kind: PublicationKind;
   gameId: string;
   expiresAt: string | null;
 }
-
-export type PublicationKind = 'game';
 
 /** Who a title is for, as its publisher says. */
 export type Suitability = 'general' | 'mature';

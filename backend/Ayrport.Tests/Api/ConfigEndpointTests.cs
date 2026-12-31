@@ -31,7 +31,7 @@ public sealed class ConfigEndpointTests
         Assert.False(root.GetProperty("settings").GetProperty("projectsEnabled").GetBoolean());
         Assert.False(root.GetProperty("settings").GetProperty("studioMediaEnabled").GetBoolean());
         Assert.False(root.GetProperty("settings").GetProperty("remixesEnabled").GetBoolean());
-        Assert.Equal(["enabledKinds", "readable", "discoverable", "publishable", "labels"], Names(root.GetProperty("settings").GetProperty("catalog")));
+        Assert.Equal(["readable", "discoverable", "publishable", "labels"], Names(root.GetProperty("settings").GetProperty("catalog")));
         foreach (var hidden in new[] { secret, AyrportApiFactory.UnusedDatabase, TestAccounts.Settings["Accounts:ApiUrl"]!,
                      TestAccounts.Settings["Accounts:ClientSecret"]! })
             Assert.DoesNotContain(hidden, root.GetRawText());
@@ -60,28 +60,15 @@ public sealed class ConfigEndpointTests
     }
 
     [Theory]
-    [InlineData("local", "game")]
-    [InlineData("job", "game")]
-    [InlineData("disabled", "")]
-    public async Task Titles_with_files_can_be_published_where_a_processor_checks_them(string mode, string publishable)
+    [InlineData("local", true)]
+    [InlineData("job", true)]
+    [InlineData("disabled", false)]
+    public async Task Titles_with_files_can_be_published_where_a_processor_checks_them(string mode, bool publishable)
     {
         using var config = await GetConfigAsync(new() { ["Processing:Mode"] = mode, ["Projects:Enabled"] = "true" });
-        Assert.Equal("game", Kinds(config, "readable"));
-        Assert.Equal(publishable, Kinds(config, "publishable"));
+        Assert.True(Allows(config, "readable"));
+        Assert.Equal(publishable, Allows(config, "publishable"));
         Assert.Equal(mode != "disabled", config.RootElement.GetProperty("settings").GetProperty("artifactStudioEnabled").GetBoolean());
-    }
-
-    [Fact]
-    public async Task A_retired_only_catalog_cannot_offer_readers_publishers_or_connectors()
-    {
-        using var config = await GetConfigAsync(new()
-        {
-            ["Catalog:EnabledKinds:0"] = "poem", ["Processing:Mode"] = "local", ["Projects:Enabled"] = "true"
-        });
-        foreach (var key in new[] { "enabledKinds", "readable", "discoverable", "publishable" })
-            Assert.Empty(Kinds(config, key));
-        Assert.False(config.RootElement.GetProperty("settings").GetProperty("artifactStudioEnabled").GetBoolean());
-        Assert.False(config.RootElement.GetProperty("customization").GetProperty("features").GetProperty("connectors").GetBoolean());
     }
 
     [Fact]
@@ -89,19 +76,7 @@ public sealed class ConfigEndpointTests
     {
         await using var factory = new AyrportApiFactory(AyrportApiFactory.Production(), "Production");
         using var config = JsonDocument.Parse(await factory.CreateClient().GetStringAsync("/api/config"));
-        Assert.Equal(("game", "game"), (Kinds(config, "readable"), Kinds(config, "discoverable")));
-    }
-
-    [Fact]
-    public async Task Retired_catalog_switches_cannot_enable_legacy_formats()
-    {
-        using var config = await GetConfigAsync(new()
-        {
-            ["Catalog:EnabledKinds:0"] = "game", ["Catalog:EnabledKinds:1"] = "story", ["Catalog:EnabledKinds:2"] = "image",
-            ["Catalog:EnabledKinds:3"] = "poem", ["Catalog:EnabledKinds:4"] = "track", ["Processing:Mode"] = "local"
-        });
-        foreach (var key in new[] { "enabledKinds", "readable", "discoverable", "publishable" })
-            Assert.Equal("game", Kinds(config, key));
+        Assert.True(Allows(config, "readable") && Allows(config, "discoverable"));
     }
 
     [Theory]
@@ -124,15 +99,14 @@ public sealed class ConfigEndpointTests
     }
 
     [Fact]
-    public async Task The_labels_of_the_kinds_this_instance_has_come_in_the_operators_order()
+    public async Task The_labels_come_in_the_operators_order()
     {
         using var config = await GetConfigAsync(new()
         {
-            ["Catalog:EnabledKinds:0"] = "game", ["Catalog:Labels:game:0:Values:0:Names:de"] = "Aktion"
+            ["Catalog:Labels:0:Values:0:Names:de"] = "Aktion"
         });
         var labels = config.RootElement.GetProperty("settings").GetProperty("catalog").GetProperty("labels");
-        Assert.Equal(["game"], Names(labels));
-        var types = labels.GetProperty("game").EnumerateArray().ToArray();
+        var types = labels.EnumerateArray().ToArray();
         Assert.Equal(["genre", "style", "multiplayer"], types.Select(type => type.GetProperty("key").GetString()));
         Assert.Equal([false, false, true], types.Select(type => type.GetProperty("boolean").GetBoolean()));
         var first = types[0].GetProperty("values")[0];
@@ -167,9 +141,8 @@ public sealed class ConfigEndpointTests
         return JsonDocument.Parse(await response.Content.ReadAsStringAsync());
     }
 
-    private static string Kinds(JsonDocument config, string key) => string.Join(',',
-        config.RootElement.GetProperty("settings").GetProperty("catalog").GetProperty(key).EnumerateArray().Select(kind => kind.GetString()));
-
+    private static bool Allows(JsonDocument config, string key) =>
+        config.RootElement.GetProperty("settings").GetProperty("catalog").GetProperty(key).GetBoolean();
 
     private static string[] Names(JsonElement element) => [.. element.EnumerateObject().Select(property => property.Name)];
 }

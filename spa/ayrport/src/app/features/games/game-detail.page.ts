@@ -39,7 +39,7 @@ import { GameletsComponent } from './gamelets';
 import { SimilarGamesComponent } from './similar-games';
 import { Icon } from '@/shared/components/icon';
 import { Buy } from '@/shared/titles/buy';
-import { KindLine } from '@/shared/titles/kind-line';
+import { TitleLine } from '@/shared/titles/title-line';
 import { MadeBy } from '@/shared/titles/made-by';
 import { opening } from '@/shared/titles/opening';
 import { SaveRound } from '@/shared/titles/save-round';
@@ -59,7 +59,7 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
     Buy,
     Icon,
     GameLogoComponent,
-    KindLine,
+    TitleLine,
     MadeBy,
     RouterLink,
     SaveRound,
@@ -99,7 +99,7 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
       <header class="title-head" [appTitleColor]="item.color">
         <div class="title-words">
           <div class="title-kind">
-            <app-kind-line of="game" [labels]="item.labels" />
+            <app-title-line [labels]="item.labels" />
             @if (item.maker; as maker) {
               <app-made-by class="title-maker" data-testid="game-maker" [maker]="maker" />
             }
@@ -376,17 +376,17 @@ export class GameDetailPage {
   protected readonly isOffline = isOffline;
   private readonly instance = inject(Instance);
   /** Where the list of games is, or the front page where games aren't listed. */
-  protected readonly list = this.instance.listPath('game');
+  protected readonly list = this.instance.listPath;
   /** The labels that the first line doesn't have, then the publisher's own words. Null without any. */
   protected readonly tags = (game: GameCard) => {
-    const known = this.instance.labels('game');
-    const labels = this.instance.lists('game')
+    const known = this.instance.labels;
+    const labels = this.instance.lists
       ? known
           .named(labelKeys(game.labels))
           .filter(({ key }) => !known.main?.labels.some((label) => label.key === key))
           .map(({ key, name }) => ({ name, query: { label: key } }))
       : [];
-    const categories = this.instance.lists('game')
+    const categories = this.instance.lists
       ? (game.artifact?.categories ?? []).map((category) => ({
           name: categoryName(category),
           query: { category },

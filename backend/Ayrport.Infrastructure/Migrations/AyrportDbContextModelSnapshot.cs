@@ -89,90 +89,6 @@ namespace Ayrport.Infrastructure.Migrations
                     b.ToTable("ArtifactTests", (string)null);
                 });
 
-            modelBuilder.Entity("Ayrport.Infrastructure.Database.AudioAsset", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.Property<long>("Bytes")
-                        .HasColumnType("bigint");
-
-                    b.Property<DateTimeOffset?>("CleanedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<Guid?>("ClipAudioId")
-                        .HasColumnType("uuid");
-
-                    b.Property<long>("ClipBytes")
-                        .HasColumnType("bigint");
-
-                    b.Property<int?>("ClipDurationSeconds")
-                        .HasColumnType("integer");
-
-                    b.Property<int?>("ClipStartSeconds")
-                        .HasColumnType("integer");
-
-                    b.Property<DateTimeOffset?>("CompletedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<int>("DurationSeconds")
-                        .HasColumnType("integer");
-
-                    b.Property<string>("ErrorCode")
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
-
-                    b.Property<string>("Format")
-                        .IsRequired()
-                        .HasMaxLength(8)
-                        .HasColumnType("character varying(8)");
-
-                    b.Property<Guid>("GameId")
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid?>("SourceAudioId")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTimeOffset?>("StartedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("Status")
-                        .IsRequired()
-                        .HasMaxLength(16)
-                        .HasColumnType("character varying(16)");
-
-                    b.PrimitiveCollection<int[]>("Waveform")
-                        .IsRequired()
-                        .HasColumnType("integer[]");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("GameId");
-
-                    b.HasIndex("Status", "CreatedAt");
-
-                    b.ToTable("AudioAssets", (string)null);
-                });
-
-            modelBuilder.Entity("Ayrport.Infrastructure.Database.AudioAssetOrigin", b =>
-                {
-                    b.Property<Guid>("AudioId")
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid>("VersionId")
-                        .HasColumnType("uuid");
-
-                    b.HasKey("AudioId", "VersionId");
-
-                    b.HasIndex("VersionId");
-
-                    b.ToTable("AudioAssetOrigins", (string)null);
-                });
-
             modelBuilder.Entity("Ayrport.Infrastructure.Database.BookmarkRecord", b =>
                 {
                     b.Property<string>("Owner")
@@ -248,12 +164,6 @@ namespace Ayrport.Infrastructure.Migrations
                     b.Property<string>("ItemsJson")
                         .IsRequired()
                         .HasColumnType("text");
-
-                    b.PrimitiveCollection<string[]>("Kinds")
-                        .IsRequired()
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("text[]")
-                        .HasDefaultValueSql("'{}'");
 
                     b.Property<string>("Owner")
                         .IsRequired()
@@ -944,13 +854,6 @@ namespace Ayrport.Infrastructure.Migrations
                     b.Property<bool>("IsPublished")
                         .HasColumnType("boolean");
 
-                    b.Property<string>("Kind")
-                        .IsRequired()
-                        .ValueGeneratedOnAdd()
-                        .HasMaxLength(8)
-                        .HasColumnType("character varying(8)")
-                        .HasDefaultValue("game");
-
                     b.PrimitiveCollection<string[]>("Labels")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -1099,70 +1002,15 @@ namespace Ayrport.Infrastructure.Migrations
                         .HasColumnType("xid")
                         .HasColumnName("xmin");
 
-                    b.ComplexProperty(typeof(Dictionary<string, object>), "LiveWork", "Ayrport.Infrastructure.Database.GameRecord.LiveWork#WorkMetadata", b1 =>
-                        {
-                            b1.PrimitiveCollection<string>("Accessibility")
-                                .IsRequired();
-
-                            b1.Property<string>("Author")
-                                .IsRequired();
-
-                            b1.Property<string>("Credits")
-                                .IsRequired();
-
-                            b1.Property<string>("Language")
-                                .IsRequired();
-
-                            b1.Property<string>("License")
-                                .IsRequired();
-
-                            b1.Property<int>("Minutes");
-
-                            b1.Property<bool>("Narrated");
-
-                            b1.Property<string>("Process")
-                                .IsRequired();
-
-                            b1
-                                .ToJson("LiveWork")
-                                .HasColumnType("jsonb");
-                        });
-
-                    b.ComplexProperty(typeof(Dictionary<string, object>), "Work", "Ayrport.Infrastructure.Database.GameRecord.Work#WorkMetadata", b1 =>
-                        {
-                            b1.PrimitiveCollection<string>("Accessibility")
-                                .IsRequired();
-
-                            b1.Property<string>("Author")
-                                .IsRequired();
-
-                            b1.Property<string>("Credits")
-                                .IsRequired();
-
-                            b1.Property<string>("Language")
-                                .IsRequired();
-
-                            b1.Property<string>("License")
-                                .IsRequired();
-
-                            b1.Property<int>("Minutes");
-
-                            b1.Property<bool>("Narrated");
-
-                            b1.Property<string>("Process")
-                                .IsRequired();
-
-                            b1
-                                .ToJson("Work")
-                                .HasColumnType("jsonb");
-                        });
-
                     b.HasKey("Id");
 
                     b.HasIndex("Slug")
                         .IsUnique();
 
                     b.HasIndex("Audience", "IsPublished");
+
+                    b.HasIndex("FirstPublishedAt", "Id")
+                        .HasFilter("\"IsPublished\" AND \"Audience\" = 'Public' AND \"RetiredAt\" IS NULL");
 
                     b.HasIndex("UpdatedAt", "Id")
                         .IsDescending()
@@ -1171,13 +1019,7 @@ namespace Ayrport.Infrastructure.Migrations
 
                     b.HasIndex("WorkspaceId", "UpdatedAt");
 
-                    b.HasIndex("Kind", "FirstPublishedAt", "Id")
-                        .HasFilter("\"IsPublished\" AND \"Audience\" = 'Public' AND \"RetiredAt\" IS NULL");
-
-                    b.ToTable("Games", null, t =>
-                        {
-                            t.HasCheckConstraint("CK_Games_PublicationKind", "(\"Kind\" = 'game' AND \"Work\" IS NULL AND \"LiveWork\" IS NULL) OR \"Kind\" IN ('story', 'poem', 'image', 'track')");
-                        });
+                    b.ToTable("Games", (string)null);
                 });
 
             modelBuilder.Entity("Ayrport.Infrastructure.Database.GameReleaseRecord", b =>
@@ -1200,14 +1042,6 @@ namespace Ayrport.Infrastructure.Migrations
                     b.Property<bool>("IsValidated")
                         .HasColumnType("boolean");
 
-                    b.Property<long>("NativeBytes")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint")
-                        .HasDefaultValue(0L);
-
-                    b.Property<string>("NativeJson")
-                        .HasColumnType("text");
-
                     b.Property<string>("Notes")
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)");
@@ -1221,9 +1055,6 @@ namespace Ayrport.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(512)
                         .HasColumnType("character varying(512)");
-
-                    b.Property<string>("StoryManifestJson")
-                        .HasColumnType("jsonb");
 
                     b.Property<DateTimeOffset?>("ValidatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -1247,7 +1078,7 @@ namespace Ayrport.Infrastructure.Migrations
 
                     b.ToTable("GameReleases", null, t =>
                         {
-                            t.HasCheckConstraint("CK_GameReleases_OneDeclaration", "\"ArtifactJson\" IS NULL OR (\"NativeJson\" IS NULL AND \"StoryManifestJson\" IS NULL AND jsonb_typeof(\"ArtifactJson\") = 'object')");
+                            t.HasCheckConstraint("CK_GameReleases_Declaration", "\"ArtifactJson\" IS NULL OR jsonb_typeof(\"ArtifactJson\") = 'object'");
                         });
                 });
 
@@ -2161,9 +1992,6 @@ namespace Ayrport.Infrastructure.Migrations
                     b.HasIndex("LinkHash")
                         .IsUnique();
 
-                    b.HasIndex("CreatedAt", "Id")
-                        .HasFilter("\"State\" = 'Checking'");
-
                     b.ToTable("PendingWorks", (string)null);
                 });
 
@@ -2304,10 +2132,6 @@ namespace Ayrport.Infrastructure.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");
 
-                    b.Property<string>("ContentNotes")
-                        .HasMaxLength(4000)
-                        .HasColumnType("character varying(4000)");
-
                     b.Property<int>("DurationSeconds")
                         .HasColumnType("integer");
 
@@ -2331,10 +2155,6 @@ namespace Ayrport.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
-
-                    b.Property<string>("Suitability")
-                        .HasMaxLength(16)
-                        .HasColumnType("character varying(16)");
 
                     b.Property<string>("Title")
                         .IsRequired()
@@ -2452,11 +2272,6 @@ namespace Ayrport.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)");
-
-                    b.Property<string>("Kind")
-                        .IsRequired()
-                        .HasMaxLength(8)
-                        .HasColumnType("character varying(8)");
 
                     b.Property<Guid>("ReleaseId")
                         .HasColumnType("uuid");
@@ -2985,30 +2800,6 @@ namespace Ayrport.Infrastructure.Migrations
                     b.HasOne("Ayrport.Infrastructure.Database.GameRecord", null)
                         .WithMany()
                         .HasForeignKey("GameId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Ayrport.Infrastructure.Database.AudioAsset", b =>
-                {
-                    b.HasOne("Ayrport.Infrastructure.Database.GameRecord", null)
-                        .WithMany()
-                        .HasForeignKey("GameId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Ayrport.Infrastructure.Database.AudioAssetOrigin", b =>
-                {
-                    b.HasOne("Ayrport.Infrastructure.Database.AudioAsset", null)
-                        .WithMany()
-                        .HasForeignKey("AudioId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("Ayrport.Infrastructure.Database.WorkspaceAsset", null)
-                        .WithMany()
-                        .HasForeignKey("VersionId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

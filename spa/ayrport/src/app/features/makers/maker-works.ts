@@ -20,7 +20,7 @@ import type { Card } from '../works/works';
     }
     <div #list class="tiles mt-4">
       @for (card of works.items(); track card.id) {
-        <app-work-card [card]="card" [mixed]="true" />
+        <app-work-card [card]="card" />
       }
     </div>
     @if (!works.items().length && !works.loading() && !works.error()) {
@@ -47,12 +47,13 @@ export class MakerWorks {
   readonly maker = input.required<string>();
 
   protected readonly works = pagedList<Card>({
-    fetch: (cursor) => this.read('/api/works', cursor),
+    fetch: (cursor) =>
+      this.read(`/api/makers/${encodeURIComponent(this.maker())}/works`, {}, cursor),
     noun: [$localize`title`, $localize`titles`],
   });
   // Without them the page still says who this is and what they published.
   protected readonly collections = pagedList<CollectionCard>({
-    fetch: (cursor) => this.read('/api/collections', cursor),
+    fetch: (cursor) => this.read('/api/collections', { maker: this.maker() }, cursor),
     noun: [$localize`collection`, $localize`collections`],
   });
 
@@ -66,11 +67,11 @@ export class MakerWorks {
     });
   }
 
-  private read<T>(url: string, cursor?: string): Promise<Page<T>> {
+  private read<T>(url: string, params: Record<string, string>, cursor?: string): Promise<Page<T>> {
     return firstValueFrom(
       this.http.get<Page<T>>(url, {
         ...inlineErrors(),
-        params: { maker: this.maker(), ...(cursor && { cursor }) },
+        params: { ...params, ...(cursor && { cursor }) },
       })
     );
   }

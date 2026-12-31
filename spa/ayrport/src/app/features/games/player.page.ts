@@ -469,7 +469,7 @@ export class PlayPage implements OnInit, OnDestroy {
   protected readonly inviting = signal<string | null>(null);
   protected readonly tabLeft = signal(false);
   /** Where the list of games is, or the front page where games aren't listed. */
-  protected readonly list = inject(Instance).listPath('game');
+  protected readonly list = inject(Instance).listPath;
   protected readonly backLabel = computed(() =>
     this.history.list() || this.list === '/' ? $localize`Back` : $localize`All artifacts`
   );

@@ -120,7 +120,7 @@ export class ProjectSession {
   async open() {
     this.check();
     const title = await firstValueFrom(this.http.get<StudioGame>(this.base, inlineErrors()));
-    if (title.isHidden || title.kind !== 'game') throw new Error('This project is unavailable.');
+    if (title.isHidden) throw new Error('This project is unavailable.');
     const stored = await this.draft.open();
     const link = this.route.snapshot.queryParamMap;
     if (link?.has('revision') || link?.has('releaseRevision'))

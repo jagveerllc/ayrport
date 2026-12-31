@@ -15,18 +15,18 @@ public sealed class ExploreCursorTests
 {
     private sealed class Offline : IExploreSelector, IWorkspaceDeliveryUsage
     {
-        public List<(string Kinds, long Turn)> Queries { get; } = [];
+        public List<long> Queries { get; } = [];
         public List<long> Seeds { get; } = [];
 
         public Task<IReadOnlyList<ExploreCandidate>> SelectAsync(FeedSelection feed, ShuffleCursor cursor, int take,
             CancellationToken ct)
         {
-            Queries.Add((string.Join(',', feed.Kinds), cursor.Turn));
+            Queries.Add(cursor.Turn);
             Seeds.Add(cursor.Seed);
             var count = (int)Math.Min(take, 257 - cursor.Turn);
             return Task.FromResult<IReadOnlyList<ExploreCandidate>>(Enumerable.Range(1, count).Select(offset =>
-                new ExploreCandidate(Guid.NewGuid(), "offline", "game", "Title", "slug", Guid.NewGuid(), Guid.NewGuid(),
-                    "sample", "Sample", "", 15, null, "view", cursor.Turn + offset, 1)).ToArray());
+                new ExploreCandidate(Guid.NewGuid(), "offline", "Title", "slug", Guid.NewGuid(), Guid.NewGuid(),
+                    "sample", "Sample", "", 15, null, "view", cursor.Turn + offset)).ToArray());
         }
 
         public Task<IReadOnlyDictionary<string, long>> GetManyAsync(IReadOnlyCollection<string> workspaceIds,
@@ -49,17 +49,15 @@ public sealed class ExploreCursorTests
         var first = (await client.GetFromJsonAsync<ListPage<ExploreCard>>("/api/explore"))!;
         Assert.Empty(first.Items);
         Assert.NotNull(first.NextCursor);
-        Assert.Equal([("game", 0), ("game", 64), ("game", 128), ("game", 192)], offline.Queries);
-        // The same shuffle goes on when the person explicitly chooses the supported kind.
-        var last = (await client.GetFromJsonAsync<ListPage<ExploreCard>>("/api/explore?kinds=game&cursor=" + first.NextCursor))!;
+        Assert.Equal([0, 64, 128, 192], offline.Queries);
+        // The same shuffle goes on.
+        var last = (await client.GetFromJsonAsync<ListPage<ExploreCard>>("/api/explore?cursor=" + first.NextCursor))!;
         Assert.Empty(last.Items);
         Assert.Null(last.NextCursor);
-        Assert.Equal(("game", 256), offline.Queries[^1]);
+        Assert.Equal(256, offline.Queries[^1]);
         Assert.Single(offline.Seeds.Distinct());
-        // This instance has no music, so asking for it finds nothing.
-        Assert.Empty((await client.GetFromJsonAsync<ListPage<ExploreCard>>("/api/explore?kinds=track"))!.Items);
         Assert.Equal(5, offline.Queries.Count);
-        foreach (var query in new[] { "kinds=unknown", "kinds=", "kinds=game,", "limit=0", "limit=21", "cursor=" + first.NextCursor[..32],
+        foreach (var query in new[] { "limit=0", "limit=21", "cursor=" + first.NextCursor[..32],
             "cursor=" + ShuffleCursor.Start(1, DateTimeOffset.MinValue.AddDays(6)).Encode(), "sort=newest", "sort=", "hide=liked", "hide=seen," })
             Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/api/explore?" + query)).StatusCode);
     }

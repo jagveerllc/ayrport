@@ -46,7 +46,7 @@ internal static class ArtifactTests
         http.Response.Headers.CacheControl = "private, no-store";
         if (http.User.AgentId() != null || http.User.IsKey() || http.User.Subject() is not { } subject ||
             !settings.Enabled || !Allowed(http.RequestServices, workspaceId, subject) ||
-            await access.OpenAsync(workspaceId, gameId, subject, ct) is not { IsHidden: false, Kind: PublicationKinds.Game })
+            await access.OpenAsync(workspaceId, gameId, subject, ct) is not { IsHidden: false })
             return ApiProblems.NotFound();
         var snapshot = await drafts.FindAsync(gameId, ct);
         if (snapshot?.Draft is not { } draft || draft.Revision != body.Revision ||
@@ -165,7 +165,7 @@ internal static class ArtifactTests
         var run = await matches.AsNoTracking().SingleOrDefaultAsync(ct);
         if (run == null || !Allowed(services, run.WorkspaceId, run.Subject) ||
             await services.GetRequiredService<DraftAccess>().OpenAsync(run.WorkspaceId, run.GameId, run.Subject, ct)
-                is not { IsHidden: false, Kind: PublicationKinds.Game }) return;
+                is not { IsHidden: false }) return;
         if (!redeem)
         {
             response.StatusCode = StatusCodes.Status200OK;

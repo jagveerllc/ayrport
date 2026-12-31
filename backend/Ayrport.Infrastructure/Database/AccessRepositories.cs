@@ -10,10 +10,6 @@ namespace Ayrport.Infrastructure.Database;
 
 public sealed class GameRepository(AyrportDbContext db, ProfileDirectory people, CatalogOptions catalog, TitleReader reader) : IGameRepository
 {
-    public Task<string?> GetKindAsync(Guid gameId, CancellationToken cancellationToken) =>
-        reader.Titles(db).AsNoTracking().Where(g => g.Id == gameId && g.RetiredAt == null)
-            .Select(g => g.Kind).SingleOrDefaultAsync(cancellationToken);
-
     public async Task<GameDetails?> GetAsync(Guid gameId, CancellationToken cancellationToken = default,
         bool current = false)
     {
@@ -145,7 +141,7 @@ public sealed class GameRepository(AyrportDbContext db, ProfileDirectory people,
             r.Id == g.ActiveReleaseId && r.GameId == g.Id && r.IsValidated && r.ArtifactJson != null),
         g.LiveControls, g.LiveInputDevices, g.LiveMobileFriendly, g.DisplayMode,
         db.GameReleases.Where(r => r.Id == g.ActiveReleaseId && r.GameId == g.Id && r.IsValidated && r.ArtifactJson != null)
-            .Select(r => (DateTimeOffset?)(r.ValidatedAt ?? r.CreatedAt)).FirstOrDefault(), g.Kind, g.LiveWork,
+            .Select(r => (DateTimeOffset?)(r.ValidatedAt ?? r.CreatedAt)).FirstOrDefault(),
         g.LiveTags, g.FirstPublishedAt != null,
         new ContentRating(g.LiveSuitability, g.LiveContentNotes), g.LiveSupportUrl, g.LiveColor, g.ActiveReleaseId,
         g.CreatorProduct, g.CreatorSale, g.CreatorTips,
@@ -160,7 +156,7 @@ public sealed class GameRepository(AyrportDbContext db, ProfileDirectory people,
         db.GameReleases.Any(r => r.GameId == g.Id && r.IsValidated && r.ArtifactJson != null),
         g.Controls, g.InputDevices, g.MobileFriendly, g.DisplayMode,
         db.GameReleases.Where(r => r.Id == g.ActiveReleaseId && r.GameId == g.Id && r.IsValidated && r.ArtifactJson != null)
-            .Select(r => (DateTimeOffset?)(r.ValidatedAt ?? r.CreatedAt)).FirstOrDefault(), g.Kind, g.Work,
+            .Select(r => (DateTimeOffset?)(r.ValidatedAt ?? r.CreatedAt)).FirstOrDefault(),
         g.Tags, g.FirstPublishedAt != null,
         new ContentRating(g.Suitability, g.ContentNotes), g.SupportUrl, g.Color, g.ActiveReleaseId,
         g.CreatorProduct, g.CreatorSale, g.CreatorTips,
@@ -171,20 +167,20 @@ public sealed class GameRepository(AyrportDbContext db, ProfileDirectory people,
     private GameDetails ToDetails(GameRow row) => new(
         new GameSnapshot(row.Id, row.WorkspaceId, row.Audience, row.IsPublished,
             row.HasValidatedRelease, row.IsHidden, row.WasPublic),
-        row.Slug, row.Title, row.Description, catalog.Labels.Keep(row.Kind, row.Labels), row.Controls, row.InputDevices, row.MobileFriendly,
-        row.DisplayMode, row.ReleasedAt, row.Kind, row.Work, row.Tags, row.Rating,
+        row.Slug, row.Title, row.Description, catalog.Labels.Keep(row.Labels), row.Controls, row.InputDevices, row.MobileFriendly,
+        row.DisplayMode, row.ReleasedAt, row.Tags, row.Rating,
         row.SupportUrl, Color: row.Color)
         {
             RemixCredit = row.RemixCredit,
             Artifact = ArtifactCard.From(row.ArtifactJson),
-            Binding = row.Sale || row.Tips ? new(row.Id, row.Version, row.Product, row.Sale, row.Tips, row.Kind, WorkspaceId: row.WorkspaceId) : null
+            Binding = row.Sale || row.Tips ? new(row.Id, row.Version, row.Product, row.Sale, row.Tips, WorkspaceId: row.WorkspaceId) : null
         };
 
     private sealed record GameRow(Guid Id, string WorkspaceId, string Slug, string Title,
         string Description, string[] Labels, GameAudience Audience, bool IsPublished, DateTimeOffset UpdatedAt,
         bool IsHidden,
         bool HasValidatedRelease, string Controls, string[] InputDevices,
-        bool MobileFriendly, string DisplayMode, DateTimeOffset? ReleasedAt, string Kind, WorkMetadata? Work,
+        bool MobileFriendly, string DisplayMode, DateTimeOffset? ReleasedAt,
         string[] Tags, bool WasPublic, ContentRating Rating, string SupportUrl, string Color,
         Guid? Version, string? Product, bool Sale, bool Tips, string? RemixCredit, string? ArtifactJson);
 }

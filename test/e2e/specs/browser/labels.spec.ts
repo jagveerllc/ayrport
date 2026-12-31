@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { config } from '../../lib/browser-app.ts';
 
 const artifact = (id: string, title: string, labels: Record<string, string | boolean>) => ({
-  id, slug: id, title, description: 'A story.', kind: 'game', labels,
+  id, slug: id, title, description: 'A story.', labels,
   artifact: { action: 'read', categories: ['story'] },
 });
 const artifacts = [

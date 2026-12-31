@@ -38,7 +38,6 @@ public sealed class AyrportDbContext(DbContextOptions<AyrportDbContext> options)
     public DbSet<GameRoomMessageRecord> GameRoomMessages => Set<GameRoomMessageRecord>();
     public DbSet<GameSocketTicketRecord> GameSocketTickets => Set<GameSocketTicketRecord>();
     public DbSet<GamePreferencesRecord> GamePreferences => Set<GamePreferencesRecord>();
-    public DbSet<AudioAsset> AudioAssets => Set<AudioAsset>();
     public DbSet<PendingWorkRecord> PendingWorks => Set<PendingWorkRecord>();
     public DbSet<ReleaseRevisionRecord> ReleaseRevisions => Set<ReleaseRevisionRecord>();
     public DbSet<ProjectSourceRecord> ProjectSources => Set<ProjectSourceRecord>();

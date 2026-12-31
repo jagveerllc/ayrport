@@ -29,7 +29,7 @@ public static class PlayableGames
         db.Games.Add(new GameRecord
         {
             Id = gameId, WorkspaceId = workspaceId, Slug = "game-" + gameId.ToString("N"), Title = title,
-            Kind = PublicationKinds.Game, Rating = rating ?? ContentRating.Everyone,
+            Rating = rating ?? ContentRating.Everyone,
             Description = "A test game.", Audience = audience, IsPublished = published, FirstPublishedAt = published ? now : null, ActiveReleaseId = releaseId,
             MetadataRevision = 1, CreatedAt = now, UpdatedAt = now
         });

@@ -23,7 +23,7 @@ describe('SavedPage', () => {
     TestBed.configureTestingModule({
       providers: [
         provideTestApp({ auth }),
-        provideTestInstance({ kinds: ['game'] }),
+        provideTestInstance(),
         provideTestWorkspaces(auth.isAuthenticated() ? undefined : []),
       ],
     });

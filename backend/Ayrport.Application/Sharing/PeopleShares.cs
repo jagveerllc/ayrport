@@ -38,10 +38,10 @@ public sealed record CreatedShareInvitationView(Guid Id, string Email, Invitatio
 /// </summary>
 public sealed record ReceivedShareInvitationView(Guid Id, Guid GameId, string GameTitle, string Email,
     InvitationStatus Status, string? InvitedBy, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt,
-    DateTimeOffset? AccessExpiresAt, DateTimeOffset? AskedAt, string Kind = Publishing.PublicationKinds.Game);
+    DateTimeOffset? AccessExpiresAt, DateTimeOffset? AskedAt);
 
 /// <summary>What accepting gave the person: play access to the game, until <see cref="ExpiresAt"/> when set.</summary>
-public sealed record AcceptedShareView(Guid GameId, DateTimeOffset? ExpiresAt, string Kind = Publishing.PublicationKinds.Game);
+public sealed record AcceptedShareView(Guid GameId, DateTimeOffset? ExpiresAt);
 
 /// <summary>A named person's play grant, bound to their subject. <see cref="Email"/> is a label only.</summary>
 public sealed record PersonGrant(Guid Id, Guid GameId, string Subject, string Email, DateTimeOffset? ExpiresAt)
@@ -128,14 +128,13 @@ public static class ShareInvitationTokens
 }
 
 /// <summary>A share invitation with its game's title, as its recipient lists it.</summary>
-public sealed record AddressedShareInvitation(ShareInvitation Invitation, string GameTitle,
-    string Kind = Publishing.PublicationKinds.Game);
+public sealed record AddressedShareInvitation(ShareInvitation Invitation, string GameTitle);
 
 /// <summary>
 /// A title a person may open because someone shared it with them. <see cref="SharedBy"/> is the name on the invitation
 /// they accepted; null when it is gone or had none. <see cref="ExpiresAt"/> is when their access ends, if it does.
 /// </summary>
-public sealed record SharedTitleView(Guid GameId, string GameTitle, string Kind, string? SharedBy,
+public sealed record SharedTitleView(Guid GameId, string GameTitle, string? SharedBy,
     DateTimeOffset? ExpiresAt);
 
 /// <summary>
@@ -180,7 +179,6 @@ public interface IGameShareRepository
 public interface IGameShareChange : IAsyncDisposable
 {
     string Title { get; }
-    string Kind { get; }
 
     /// <summary>Active grants plus live pending invitations: what counts toward the game's share limit.</summary>
     Task<int> CountActiveAsync(DateTimeOffset now, CancellationToken ct = default);

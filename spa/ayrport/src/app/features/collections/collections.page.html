@@ -31,23 +31,11 @@
       class="chip"
       routerLink="."
       queryParamsHandling="merge"
-      [queryParams]="{ kind: null, mine: null, following: null, add: null }"
-      [attr.aria-current]="!kind() && !mine() && !following() ? 'page' : null"
+      [queryParams]="{ mine: null, following: null, add: null }"
+      [attr.aria-current]="!mine() && !following() ? 'page' : null"
       i18n="everything|"
       >All</a
     >
-    @if (kinds.length > 1) {
-      @for (medium of kinds; track medium.kind) {
-        <a
-          class="chip"
-          routerLink="."
-          queryParamsHandling="merge"
-          [queryParams]="{ kind: kind() === medium.kind ? null : medium.kind }"
-          [attr.aria-current]="kind() === medium.kind ? 'true' : null"
-          >{{ medium.label }}</a
-        >
-      }
-    }
     @if (auth.userId()) {
       <a
         class="chip"

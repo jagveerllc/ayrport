@@ -672,65 +672,6 @@ public sealed class GameMediaPostgresTests
     }
 
     [PostgresTheory]
-    [InlineData("story")]
-    [InlineData("poem")]
-    [InlineData("image")]
-    [InlineData("track")]
-    public async Task Retired_formats_cannot_show_or_edit_existing_listing_art_or_release_notes(string kind)
-    {
-        await using var api = await StartAsync();
-        var id = await api.CreateGameAsync(GameAudience.Public, published: true);
-        var first = await api.ReadyImageAsync(id, altText: "Keep");
-        var second = await api.ReadyImageAsync(id);
-        var revision = await RevisionAsync(api, id);
-        var release = (await api.GameAsync(id)).ActiveReleaseId;
-        var releaseUrl = $"/api/workspaces/{api.WorkspaceId}/games/{id}/releases/{release}";
-        var path = api.StudioBase(id);
-        var item = $"{path}/{first}";
-        var thumb = GameMediaViews.PlayerUrl(id, first, "thumb", preview: false);
-        using (var before = await api.GetAsync(thumb, null))
-            Assert.Equal(HttpStatusCode.OK, before.StatusCode);
-
-        // Simulate a leftover row with a live gallery, bypassing the normal immutable-kind restriction.
-        await api.DbAsync(db => db.Database.ExecuteSqlInterpolatedAsync(
-            $"UPDATE \"Games\" SET \"Kind\" = {kind} WHERE \"Id\" = {id}"));
-        await using var server = api.KeyServer();
-        using var editor = await WithKey(api, server, Owner, AgentScopes.Read, AgentScopes.Write, AgentScopes.Publish);
-        await AssertProblemAsync(await api.GetAsync(thumb, null), HttpStatusCode.NotFound, "not-found");
-        await AssertProblemAsync(await api.GetAsync($"{thumb}?preview=true", Owner), HttpStatusCode.NotFound, "not-found");
-        await AssertProblemAsync(await api.GetAsync($"{item}/thumb", Owner), HttpStatusCode.NotFound, "not-found");
-        await AssertProblemAsync(await editor.GetAsync(path), HttpStatusCode.NotFound, "not-found");
-        await AssertProblemAsync(await editor.GetAsync(item), HttpStatusCode.NotFound, "not-found");
-        await AssertProblemAsync(await editor.PostAsync(path, Form(TestImages.Png(640, 360), "screenshot", "New")),
-            HttpStatusCode.NotFound, "not-found");
-        await AssertProblemAsync(await editor.PatchAsJsonAsync(item, new { altText = "Edited" }),
-            HttpStatusCode.NotFound, "not-found");
-        await AssertProblemAsync(await editor.PutAsJsonAsync($"{path}/order", new { mediaIds = new[] { second, first } }),
-            HttpStatusCode.NotFound, "not-found");
-        await AssertProblemAsync(await editor.DeleteAsync(item), HttpStatusCode.NotFound, "not-found");
-        await AssertProblemAsync(await editor.PatchAsJsonAsync(releaseUrl, new { notes = "Updated" }),
-            HttpStatusCode.NotFound, "not-found");
-        Assert.Equal(revision, await RevisionAsync(api, id));
-        await api.DbAsync(async db =>
-        {
-            var repository = new GameMediaRepository(db);
-            Assert.Empty((await repository.ListLiveAsync([id]))[id]);
-            Assert.Empty((await repository.ListReadyAsync([id]))[id]);
-            Assert.Equal(MediaChangeOutcome.NotFound, await repository.DeleteAsync(id, first, DateTimeOffset.UtcNow));
-            var rows = await db.GameMedia.Where(m => m.GameId == id && m.DeletedAt == null)
-                .OrderBy(m => m.Position).ToListAsync();
-            Assert.Equal([first, second], rows.Select(m => m.Id));
-            Assert.Equal("Keep", rows[0].AltText);
-        });
-
-        // The same key can still edit an artifact in the same workspace.
-        var game = await api.CreateGameAsync(GameAudience.Private, published: false);
-        var image = await api.ReadyImageAsync(game);
-        using var changed = await editor.PatchAsJsonAsync($"{api.StudioBase(game)}/{image}", new { altText = "Edited" });
-        Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
-    }
-
-    [PostgresTheory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task A_hidden_title_keeps_its_gallery_as_it_was_for_browser_and_key_writes(bool published)

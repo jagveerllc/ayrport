@@ -18,7 +18,7 @@ import { DISPLAY_MODES, INPUT_DEVICES, chosenOf } from '@/features/games/game-ca
 import { type ListingForm, listingBody, listingEdits, listingForm } from './listing-form';
 import { StudioColorComponent } from './studio-color';
 import { StudioContentLabelComponent } from './studio-content-label';
-import { type StudioGame, studioKind } from './studio-game';
+import { type StudioGame, WORDS } from './studio-game';
 import { StudioLabelsComponent } from './studio-labels';
 import { StudioPriceComponent, accessText, priceIssue } from './studio-price';
 import { StudioSale } from './studio-sale';
@@ -80,7 +80,7 @@ import { StudioSale } from './studio-sale';
         }
         @if (form.paid) {
           <p class="text-sm text-fg-2">
-            Everyone can find it. Only people who buy it can open the full {{ label() }}.
+            Everyone can find it. Only people who buy it can open the full {{ label }}.
           </p>
         } @else {
           <div>
@@ -103,16 +103,11 @@ import { StudioSale } from './studio-sale';
         }
       </div>
       <app-studio-content-label
-        [kind]="game().kind"
         [disabled]="saving() || !canWrite()"
         [(suitability)]="form.suitability"
         [(notes)]="form.contentNotes"
       />
-      <app-studio-labels
-        [kind]="game().kind"
-        [disabled]="saving() || !canWrite()"
-        [(labels)]="form.labels"
-      />
+      <app-studio-labels [disabled]="saving() || !canWrite()" [(labels)]="form.labels" />
       <fieldset [disabled]="saving()" data-testid="input-devices">
         <legend class="block text-sm font-medium text-fg">Input devices</legend>
         <div class="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3">
@@ -178,7 +173,7 @@ import { StudioSale } from './studio-sale';
             />
             <p id="tags-help" class="mt-1 text-xs text-fg-3">
               Up to 10, with commas between them. Use words people search for that aren't in the
-              title or description. They appear on the {{ label() }}'s page.
+              title or description. They appear on the {{ label }}'s page.
             </p>
           </div>
           @if (!game().remixCredit) {
@@ -198,7 +193,7 @@ import { StudioSale } from './studio-sale';
                 aria-describedby="support-url-help"
               />
               <p id="support-url-help" class="mt-1 text-xs text-fg-3">
-                A shop or another page of yours. The {{ label() }}'s page links to it and names the
+                A shop or another page of yours. The {{ label }}'s page links to it and names the
                 site.
               </p>
             </div>
@@ -207,7 +202,6 @@ import { StudioSale } from './studio-sale';
             class="block"
             [base]="base()"
             [title]="form.title"
-            [kind]="game().kind"
             [disabled]="saving() || !canWrite()"
             [(color)]="form.color"
           />
@@ -234,7 +228,7 @@ import { StudioSale } from './studio-sale';
       @if (conflict()) {
         <div class="notice notice-info flex-col" role="alert">
           <p>
-            <strong>This {{ label() }} changed.</strong> Your edits are still here.
+            <strong>This {{ label }} changed.</strong> Your edits are still here.
           </p>
           <p>{{ game().title }} · {{ game().isPublished ? 'Published' : 'Draft' }}</p>
           <p>
@@ -310,10 +304,9 @@ export class StudioDetailsComponent implements OnChanges, OnDestroy {
   protected readonly error = signal('');
   protected readonly inputDevices = INPUT_DEVICES;
   protected readonly displayModes = DISPLAY_MODES;
-  protected readonly label = computed(() => studioKind(this.game().kind));
-  private readonly labelsOf = (game: StudioGame | null) =>
-    this.instance.labels(game?.kind ?? 'game');
-  protected form = listingForm(null, this.labelsOf(null));
+  protected readonly label = WORDS.name;
+  private readonly known = this.instance.labels;
+  protected form = listingForm(null, this.known);
   private destroyed = false;
 
   ngOnChanges(): void {
@@ -322,7 +315,7 @@ export class StudioDetailsComponent implements OnChanges, OnDestroy {
     this.answer(false);
     if (!base || (!this.changedFrom(base) && !this.saving())) this.accept(game);
     // A version was saved, or something else that isn't in this form.
-    else if (!this.differs(listingForm(game, this.labelsOf(game)), base)) this.formBase.set(game);
+    else if (!this.differs(listingForm(game, this.known), base)) this.formBase.set(game);
   }
 
   ngOnDestroy(): void {
@@ -339,14 +332,14 @@ export class StudioDetailsComponent implements OnChanges, OnDestroy {
   accept(game: StudioGame): void {
     this.error.set('');
     this.formBase.set(game);
-    this.form = listingForm(game, this.labelsOf(game));
+    this.form = listingForm(game, this.known);
   }
 
   // Carry only fields the editor actually changed. Access always starts from the latest listing.
   protected reviewEdits(game: StudioGame): void {
     const base = this.formBase();
     if (!base) return;
-    const { audience: _, ...edits } = listingEdits(this.form, base, this.labelsOf(base));
+    const { audience: _, ...edits } = listingEdits(this.form, base, this.known);
     this.accept(game);
     this.form = { ...this.form, ...edits };
   }
@@ -383,7 +376,7 @@ export class StudioDetailsComponent implements OnChanges, OnDestroy {
   /** What it costs and who can open it, as the form has it. */
   access(): string {
     const { paid, price, audience } = this.form;
-    return accessText(this.game(), paid, price, audience);
+    return accessText(paid, price, audience);
   }
 
   protected changesAccess(game: StudioGame): boolean {
@@ -424,7 +417,6 @@ export class StudioDetailsComponent implements OnChanges, OnDestroy {
           this.base(),
           {
             stateToken: base.stateToken,
-            kind: base.kind,
             ...listingBody(this.form, base),
           },
           inlineErrors()
@@ -451,7 +443,7 @@ export class StudioDetailsComponent implements OnChanges, OnDestroy {
         }
       } else if (error instanceof HttpErrorResponse && [403, 404].includes(error.status)) {
         this.error.set(
-          `You no longer have access to edit this ${this.label()}. Your changes have not been saved.`
+          `You no longer have access to edit this ${this.label}. Your changes have not been saved.`
         );
       } else {
         this.error.set(errorMessage(error));
@@ -466,6 +458,6 @@ export class StudioDetailsComponent implements OnChanges, OnDestroy {
     return this.differs(this.form, game);
   }
   private differs(form: ListingForm, game: StudioGame): boolean {
-    return Object.keys(listingEdits(form, game, this.labelsOf(game))).length > 0;
+    return Object.keys(listingEdits(form, game, this.known)).length > 0;
   }
 }

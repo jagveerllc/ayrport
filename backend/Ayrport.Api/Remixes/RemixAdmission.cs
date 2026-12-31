@@ -40,18 +40,13 @@ internal sealed class RemixAdmission(RemixSources sources, IOptionsMonitor<Remix
 
         // This lookup determines routing only. A retry after withdrawal can still find the recipient's
         // existing title. The receipt and current workspace access are checked under the quota lock.
-        var kind = await db.RemixGrants.Where(g => g.Id == body.GrantId).Select(g => g.Kind)
-            .SingleOrDefaultAsync(ct) ?? await (
-                from copy in db.RemixCopies
-                join game in db.Games on copy.GameId equals game.Id
-                where copy.WorkspaceId == workspaceId && copy.Recipient == subject &&
-                      copy.RequestId == body.RequestId && copy.GrantId == body.GrantId
-                select game.Kind).SingleOrDefaultAsync(ct);
-        if (kind == null) return ApiProblems.NotFound();
+        if (!await db.RemixGrants.AnyAsync(g => g.Id == body.GrantId, ct) && !await db.RemixCopies.AnyAsync(copy =>
+                copy.WorkspaceId == workspaceId && copy.Recipient == subject &&
+                copy.RequestId == body.RequestId && copy.GrantId == body.GrantId, ct)) return ApiProblems.NotFound();
 
         var claim = new RemixClaim(body.GrantId, body.RequestId, subject, body.TermsVersion, body.Digest);
         var result = await sender.Send(new CreateGameCommand(subject, workspaceId, body.Slug,
-            body.Title ?? "", "", kind, RequestId: body.RequestId, Remix: claim), ct);
+            body.Title ?? "", "", RequestId: body.RequestId, Remix: claim), ct);
         return GameEndpoints.CreationResponse(workspaceId, result);
     }
 
@@ -61,10 +56,10 @@ internal sealed class RemixAdmission(RemixSources sources, IOptionsMonitor<Remix
             return null;
         var grant = source.Grant;
         if (grant.TermsVersion != claim.TermsVersion || grant.Digest != claim.Digest ||
-            grant.Kind != draft.Kind || grant.WithdrawnAt != null || Encoding.UTF8.GetByteCount(source.Content) > WorkDrafts.MaxBytes)
+            grant.WithdrawnAt != null || Encoding.UTF8.GetByteCount(source.Content) > WorkDrafts.MaxBytes)
             return null;
         using var json = JsonDocument.Parse(source.Content);
-        var valid = StarterContent.Valid(draft.Kind, json.RootElement);
+        var valid = StarterContent.Valid(json.RootElement);
         if (!valid || !options.CurrentValue.Enabled) return null;
         var copy = new RemixCopy
         {

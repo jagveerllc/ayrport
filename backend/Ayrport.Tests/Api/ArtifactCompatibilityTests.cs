@@ -38,8 +38,7 @@ public sealed partial class CreatorMarketPostgresTests
 
         var first = await Open(null);
         Assert.Equal(AccessDecision.Allowed, first.Decision);
-        Assert.Equal(PublicationKinds.Game, first.Game!.Kind);
-        var artifact = Assert.IsType<ArtifactCard>(first.Game.Artifact);
+        var artifact = Assert.IsType<ArtifactCard>(first.Game!.Artifact);
         Assert.Equal(action, artifact.Action);
         Assert.Equal(category, Assert.Single(artifact.Categories));
         title.Audience = GameAudience.Team;

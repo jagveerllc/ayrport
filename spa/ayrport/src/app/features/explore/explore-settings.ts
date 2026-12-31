@@ -12,6 +12,7 @@ import {
   SHOW_SEEN,
   SHOW_WON,
 } from '@/core/preferences';
+import { Instance } from '@/core/instance';
 import { FeedChoice } from './feed-choice';
 
 /** `/settings/explore`: how Explore picks its titles, what it leaves out, and how titles play. */
@@ -27,12 +28,11 @@ import { FeedChoice } from './feed-choice';
         </div>
       </div>
       <div class="space-y-6">
-        @if (choice.all.length) {
+        @if (listed) {
           <section class="card" aria-labelledby="feed-order-title" data-testid="feed-order">
             <h2 id="feed-order-title" class="card-title" i18n>How Explore picks titles</h2>
             <p id="feed-order-hint" class="mt-1 mb-4 text-sm text-fg-2" i18n>
-              Every type of title gets its turn in each of these, and about one title in five is
-              picked at random.
+              About one title in five is picked at random in each of these.
             </p>
             <div role="radiogroup" aria-labelledby="feed-order-title">
               @for (order of orders(); track order.value) {
@@ -55,7 +55,7 @@ import { FeedChoice } from './feed-choice';
             </div>
           </section>
         }
-        @if (choice.all.length) {
+        @if (listed) {
           <section class="card" aria-labelledby="feed-shows-title" data-testid="feed-shows">
             <h2 id="feed-shows-title" class="card-title mb-4" i18n>What else Explore shows</h2>
             @if (signedIn()) {
@@ -90,9 +90,7 @@ import { FeedChoice } from './feed-choice';
                   </button>
                 </div>
               }
-              @if (games) {
-                <app-setting-switch label="Challenges you’ve won" i18n-label [preference]="won" />
-              }
+              <app-setting-switch label="Challenges you’ve won" i18n-label [preference]="won" />
             }
             <app-setting-switch
               label="Mature themes"
@@ -121,7 +119,7 @@ import { FeedChoice } from './feed-choice';
         }
         <section class="card" aria-labelledby="playback-title">
           <h2 id="playback-title" class="card-title mb-4" i18n>Playback</h2>
-          @if (choice.all.length) {
+          @if (listed) {
             <app-setting-switch
               label="Sound in Explore"
               i18n-label
@@ -141,7 +139,7 @@ export class ExploreSettings {
   protected readonly auth = inject(AuthService);
   protected readonly signedIn = this.auth.isAuthenticated;
   protected readonly choice = inject(FeedChoice);
-  protected readonly games = this.choice.all.some(({ kind }) => kind === 'game');
+  protected readonly listed = inject(Instance).lists;
   protected readonly orders = computed(() =>
     this.choice.orders().map((value) => ({ value, ...ORDER_TEXTS[value]() }))
   );

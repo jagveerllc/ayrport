@@ -103,7 +103,7 @@ public sealed class ArtifactSourcePostgresTests
         await using var host = server.WithWebHostBuilder(builder => builder.UseTestSubject(Owner));
         using var client = host.CreateClient();
         var games = $"/api/workspaces/{api.WorkspaceId}/games";
-        var body = new { kind = "game", title = "Evening light", initialDraft = Project() };
+        var body = new { title = "Evening light", initialDraft = Project() };
         using var create = new HttpRequestMessage(HttpMethod.Post, games) { Content = JsonContent.Create(body) };
         create.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
         var id = (await Read<JsonElement>(await client.SendAsync(create))).GetProperty("id").GetGuid();

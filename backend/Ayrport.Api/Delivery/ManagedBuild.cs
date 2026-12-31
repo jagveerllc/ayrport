@@ -36,7 +36,7 @@ internal static class ManagedBuild
         http.Response.Headers.ContentSecurityPolicy = "default-src 'none'; sandbox";
         if (Gateway(config) is not { } gateway || http.User.AgentId() != null || http.User.IsKey() ||
             http.User.Subject() is not { } subject || !ArtifactTests.Allowed(http.RequestServices, workspaceId, subject) ||
-            await access.OpenAsync(workspaceId, gameId, subject, ct) is not { IsHidden: false, Kind: PublicationKinds.Game })
+            await access.OpenAsync(workspaceId, gameId, subject, ct) is not { IsHidden: false })
             return ApiProblems.NotFound();
         var snapshot = await drafts.FindAsync(gameId, ct);
         if (snapshot?.Draft is not { } draft || draft.Revision != body.Revision ||

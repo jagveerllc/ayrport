@@ -8,7 +8,7 @@ import { FEED_ORDER, ONLY_FOLLOWED, SHOW_MATURE, SHOW_SEEN, SHOW_WON } from '@/c
 import { ExploreSettings } from './explore-settings';
 import { FeedChoice } from './feed-choice';
 
-function setup(instance: TestInstance, auth?: StubAuthProvider) {
+function setup(instance: TestInstance = {}, auth?: StubAuthProvider) {
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [provideTestApp({ auth }), provideTestInstance(instance)],
@@ -22,14 +22,13 @@ function setup(instance: TestInstance, auth?: StubAuthProvider) {
 describe('Explore settings', () => {
   afterEach(() => localStorage.clear());
 
-  it('offers sound without legacy speed or media selectors', () => {
-    const { element } = setup({ kinds: ['game'] });
+  it('offers sound', () => {
+    const { element } = setup();
     expect(element.querySelector('[data-testid="setting-explore.sound"]')).toBeTruthy();
-    expect(element.querySelector('[data-testid="feed-kinds"]')).toBeNull();
   });
 
   it('says in the address of the feed what the person chose, and nothing while they chose nothing', async () => {
-    const { choice, element } = setup({ kinds: ['game'] });
+    const { choice, element } = setup();
     const preferences = TestBed.inject(Preferences);
     const orders = [
       ...element.querySelectorAll<HTMLInputElement>('[data-testid=feed-order] input'),
@@ -54,7 +53,7 @@ describe('Explore settings', () => {
   });
 
   it('starts over on request, and when the person sees everything again', () => {
-    const { element } = setup({ kinds: ['game'] });
+    const { element } = setup();
     const button = () => element.querySelector<HTMLButtonElement>('[data-testid=start-over]');
     const turn = () => {
       element.querySelector<HTMLInputElement>('[data-testid="setting-explore.seen"]')!.click();
@@ -73,7 +72,7 @@ describe('Explore settings', () => {
   });
 
   it('offers a visitor only what works without an account', () => {
-    const { choice, element } = setup({ kinds: ['game'] }, new StubAuthProvider());
+    const { choice, element } = setup({}, new StubAuthProvider());
     const preferences = TestBed.inject(Preferences);
     expect(element.querySelectorAll('[data-testid=feed-order] input').length).toBe(3);
     const switches = element.querySelectorAll('[data-testid=feed-shows] [role=switch]');

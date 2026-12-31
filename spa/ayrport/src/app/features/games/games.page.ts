@@ -189,7 +189,6 @@ function paramsOf(filter: CatalogFilter): Record<string, string | readonly strin
           </select>
         </label>
         <app-label-selects
-          kind="game"
           [named]="true"
           [chosen]="filter().labels"
           (chosenChange)="show({ labels: $event })"
@@ -220,11 +219,7 @@ function paramsOf(filter: CatalogFilter): Record<string, string | readonly strin
           <ng-container i18n>Include titles with mature themes</ng-container>
         </label>
       </div>
-      <app-label-buttons
-        kind="game"
-        [chosen]="filter().labels"
-        (chosenChange)="show({ labels: $event })"
-      />
+      <app-label-buttons [chosen]="filter().labels" (chosenChange)="show({ labels: $event })" />
       @if (!filtered()) {
         <app-featured-titles />
         @if (recent().length) {
@@ -246,7 +241,7 @@ function paramsOf(filter: CatalogFilter): Record<string, string | readonly strin
         <app-jam-banner class="mb-8" listed />
       }
       @if (team() && !filter().following) {
-        <app-team-works kind="game" [query]="teamQuery()" />
+        <app-team-works [query]="teamQuery()" />
       }
       <h2
         class="section-title mb-4.5 wrap-anywhere"
@@ -317,7 +312,7 @@ export class GamesPage {
     return selected && !CATEGORIES.includes(selected) ? [...CATEGORIES, selected] : CATEGORIES;
   });
   protected readonly maxQuery = MAX_QUERY;
-  private readonly labels = inject(Instance).labels('game');
+  private readonly labels = inject(Instance).labels;
   protected readonly filter = signal(filterOf(this.route.snapshot.queryParamMap, this.labels));
   /** Whether titles with mature themes are listed too: this person's choice, so it stays out of the address. */
   protected readonly mature = signal(false);

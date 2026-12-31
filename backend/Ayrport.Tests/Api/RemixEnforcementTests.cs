@@ -90,8 +90,8 @@ public sealed partial class CreatorMarketPostgresTests
             new { releaseId = second, stateToken })).StatusCode);
         Assert.Equal(original, await db.Games.Where(g => g.Id == id).Select(g => g.ActiveReleaseId).SingleAsync());
         Assert.Empty((await Read(await key.GetAsync(titles))).GetProperty("items").EnumerateArray());
-        Assert.Empty((await Read(await key.GetAsync("/api/works"))).GetProperty("items").EnumerateArray());
-        Assert.Equal(AcceptedRemix.Credit, (await Read(await guest.GetAsync("/api/works")))
+        Assert.Empty((await Read(await key.GetAsync("/api/games"))).GetProperty("items").EnumerateArray());
+        Assert.Equal(AcceptedRemix.Credit, (await Read(await guest.GetAsync("/api/games")))
             .GetProperty("items")[0].GetProperty("remixCredit").GetString());
     }
 

@@ -4,8 +4,6 @@
 config:
   instance:
     name: Arcade
-  catalog:
-    enabledKinds: [game]
   navigation:
     landingPage: artifacts
   features:

@@ -144,9 +144,8 @@ public sealed class ShareInvitationsPostgresTests
 
         // It stays listed for the person it was shared with, and for nobody else, while the game is online.
         var mine = Assert.Single(await ada.GetFromJsonAsync<JsonElement[]>("/api/me/shares") ?? []);
-        Assert.Equal((game.ToString(), "Rocket Run", "Olive Owner", "game"), (mine.GetProperty("gameId").GetString(),
-            mine.GetProperty("gameTitle").GetString(), mine.GetProperty("sharedBy").GetString(),
-            mine.GetProperty("kind").GetString()));
+        Assert.Equal((game.ToString(), "Rocket Run", "Olive Owner"), (mine.GetProperty("gameId").GetString(),
+            mine.GetProperty("gameTitle").GetString(), mine.GetProperty("sharedBy").GetString()));
         Assert.Equal(until, mine.GetProperty("expiresAt").GetDateTimeOffset(), TimeSpan.FromSeconds(1));
         Assert.Empty(await stranger.GetFromJsonAsync<JsonElement[]>("/api/me/shares") ?? []);
         await using (var db = people.Db())

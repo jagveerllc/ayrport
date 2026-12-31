@@ -26,7 +26,7 @@ interface Step {
   template: `
     <section class="card" aria-labelledby="publication-title">
       @if (game().isPublished) {
-        <h2 class="section-title" id="publication-title">This {{ words().name }} is live</h2>
+        <h2 class="section-title" id="publication-title">This {{ words.name }} is live</h2>
         <p class="mt-1 text-sm text-fg-2" data-testid="live-for">{{ audience() }}</p>
         @if (waiting(); as newer) {
           <div
@@ -39,7 +39,7 @@ interface Step {
                   ? 'Version ' + newer.version
                   : 'The version from ' + (newer.createdAt | regionDate: 'dateTime')
               }}</strong>
-              is saved but not live. {{ words().people }} still get the one you published.
+              is saved but not live. {{ words.people }} still get the one you published.
             </p>
             <div class="flex flex-wrap gap-2">
               @if (!releases().awaitsReview(newer.id)) {
@@ -63,7 +63,7 @@ interface Step {
           </div>
         }
       } @else {
-        <h2 class="section-title" id="publication-title">Publish this {{ words().name }}</h2>
+        <h2 class="section-title" id="publication-title">Publish this {{ words.name }}</h2>
         <ol class="mt-4 grid gap-x-8 gap-y-4 sm:grid-cols-2" data-testid="publish-steps">
           @for (step of steps(); track step.section) {
             <li class="flex gap-3">
@@ -125,7 +125,7 @@ interface Step {
             [class]="waiting() ? 'btn-secondary' : 'btn-primary'"
             [routerLink]="livePath()"
           >
-            View live {{ words().name }}
+            View live {{ words.name }}
           </a>
           <button type="button" class="btn btn-secondary min-h-11" (click)="copyLiveLink()">
             Copy link
@@ -143,7 +143,7 @@ interface Step {
             (click)="toggle()"
             [disabled]="publishing() || busy() || !canPublish()"
           >
-            {{ publishing() ? 'Publishing…' : 'Publish ' + words().name }}
+            {{ publishing() ? 'Publishing…' : 'Publish ' + words.name }}
           </button>
         }
         @if (preview(); as private) {
@@ -165,7 +165,7 @@ interface Step {
             (click)="toggle()"
             [disabled]="publishing() || busy()"
           >
-            {{ publishing() ? 'Working…' : 'Take ' + words().name + ' offline' }}
+            {{ publishing() ? 'Working…' : 'Take ' + words.name + ' offline' }}
           </button>
         }
       </div>
@@ -214,7 +214,7 @@ export class StudioPublicationComponent {
   readonly listing = input<ListingReview>();
   readonly base = input.required<string>();
   readonly game = input.required<StudioGame>();
-  /** The workspace may publish, and this kind can be written here. */
+  /** The workspace may publish, and this Ayrport takes new versions. */
   readonly allowed = input.required<boolean>();
   /** Something on the page is being saved. */
   readonly busy = input.required<boolean>();
@@ -240,7 +240,7 @@ export class StudioPublicationComponent {
   private readonly document = inject(DOCUMENT);
   private readonly toast = inject(ToastService);
 
-  protected readonly words = computed(() => WORDS[this.game().kind]);
+  protected readonly words = WORDS;
   /** The newest version, while an earlier one is live. */
   protected readonly waiting = computed(() => {
     const [newest] = this.releases().releases();
@@ -252,10 +252,10 @@ export class StudioPublicationComponent {
       : null;
   });
   protected readonly audience = computed(() => {
-    const { paid, audience, kind } = this.game();
+    const { paid, audience } = this.game();
     return paid
-      ? `Everyone can find it. Only people who buy it can open the full ${this.words().name}.`
-      : audienceText(audience, kind);
+      ? `Everyone can find it. Only people who buy it can open the full ${this.words.name}.`
+      : audienceText(audience);
   });
   private readonly firstStep = computed(() =>
     this.instance.artifactStudioEnabled
@@ -330,7 +330,7 @@ export class StudioPublicationComponent {
     const release = !this.game().isPublished && this.releases().selectedId();
     return release && this.canPreview() ? previewOf(this.game(), release) : null;
   });
-  protected readonly livePath = computed(() => [this.words().page, this.game().id]);
+  protected readonly livePath = computed(() => [this.words.page, this.game().id]);
   /** Other sites may show a card of it: what everyone may open, on a site everyone may browse. */
   protected readonly embeddable = computed(
     () =>

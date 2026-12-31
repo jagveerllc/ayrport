@@ -103,28 +103,22 @@ expect_refused "exact workspace IDs" "/config/foundingCatalog/workspaceIds" --se
 expect_refused "no override in settings" "set it in config.foundingCatalog" --set config.extraAppSettings.FoundingCatalog.Enabled=true
 expect_refused "no override in environment" "set it in config.foundingCatalog" --set 'backend.extraEnv[0].name=FoundingCatalog__Enabled' --set-string 'backend.extraEnv[0].value=true'
 
-echo "# Kinds, labels and what is sold"
+echo "# Labels and what is sold"
 
-expect_has "one runtime" "$(setting Catalog__EnabledKinds__0)" 'value: "game"'
-expect_lacks "no legacy settings" "$api" Catalog__EnabledKinds__1 Stories__
 catalog="$chart/examples/catalog"
 expect_has "arcade uses isolated origins" "$(rendered "${publishing[@]}" -f "$catalog/arcade.yaml")" "GameDelivery__RootDomain"
 expect_has "a private community has no public pages" "$(setting Features__PublicAccess -f "$catalog/private-community.yaml")" 'value: "false"'
 expect_has "Studio's own tools can be off" "$(setting Features__Authoring --set config.features.authoring=false)" 'value: "false"'
-for kinds in story other poem,poem; do
-  expect_refused "kinds can't be $kinds" "enabledKinds" --set "config.catalog.enabledKinds={$kinds}"
-done
 for name in t-ayrport t-ayrport-migrate; do
   expect_has "labels are in the settings file $name" "$(doc ConfigMap "$name" <<<"$published")" '"key": "historical-fiction"' '"de": "Historische Romane"'
 done
 expect_lacks "...and nowhere else" "$published" Catalog__Labels
-expect_refused "...which is their one place" "set it in config.catalog instead" --set 'config.extraAppSettings.Catalog.Labels.game[0].key=style'
-expect_refused "labels are of a kind" "invalid propertyName 'book'" --set-json 'config.catalog.labels={"book":[]}'
-expect_refused "...with values or a yes or no" "/config/catalog/labels/game/0" --set-json 'config.catalog.labels={"game":[{"key":"style","name":"Style"}]}'
-expect_refused "...a key that an address can have" "/config/catalog/labels/game/0/key" \
-  --set-json 'config.catalog.labels={"game":[{"key":"Story type","name":"Story type","boolean":true}]}'
+expect_refused "...which is their one place" "set it in config.catalog instead" --set 'config.extraAppSettings.Catalog.Labels[0].key=style'
+expect_refused "...with values or a yes or no" "/config/catalog/labels/0" --set-json 'config.catalog.labels=[{"key":"style","name":"Style"}]'
+expect_refused "...a key that an address can have" "/config/catalog/labels/0/key" \
+  --set-json 'config.catalog.labels=[{"key":"Story type","name":"Story type","boolean":true}]'
 expect_refused "...and names in the web app's languages" "invalid propertyName 'de-AT'" \
-  --set-json 'config.catalog.labels={"game":[{"key":"calm","name":"Calm","names":{"de-AT":"Ruhig"},"boolean":true}]}'
+  --set-json 'config.catalog.labels=[{"key":"calm","name":"Calm","names":{"de-AT":"Ruhig"},"boolean":true}]'
 expect_has "Studio marketplace opt-in reaches the API" \
   "$(setting Commerce__CreatorSales --set config.commerce.creatorSales=true,secrets.deliveryCheckKey=example)" 'value: "true"'
 expect_secret delivery-check-key Commerce__DeliveryCheckKey --set config.commerce.creatorSales=true

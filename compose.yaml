@@ -34,8 +34,6 @@ x-backend-environment: &backend-environment
   Accounts__Issuer: ${ACCOUNTS_ISSUER:-}
   Accounts__MetadataAddress: ${ACCOUNTS_METADATA_ADDRESS:-}
   Accounts__ClientSecret: ${ACCOUNTS_CLIENT_SECRET:-}
-  # One web runtime for all multimedia titles.
-  Catalog__EnabledKinds__0: game
   ArtifactProtocol__Version: "3"
   # The URL the browser opens. It is also the only origin allowed to frame
   # games (GameDelivery:AppOrigin), so open the app at exactly this address.

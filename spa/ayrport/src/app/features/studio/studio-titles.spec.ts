@@ -24,7 +24,6 @@ class Host {
 class Title {}
 
 const title = (id: string, more: object = {}) => ({
-  kind: 'game',
   id,
   slug: id,
   title: `Title ${id}`,
@@ -277,7 +276,7 @@ describe('StudioTitles', () => {
   });
 
   it('opens with what its address asks for, and leaves out what it does not know', async () => {
-    const { element, answer } = await open('/?q=tide&state=Offline&audience=Nobody&kind=film');
+    const { element, answer } = await open('/?q=tide&state=Offline&audience=Nobody');
     expect(await answer([])).toEqual({ q: 'tide', state: 'Offline', page: '1', limit: '20' });
     expect(element.querySelector<HTMLInputElement>('input[type=search]')!.value).toBe('tide');
     expect(element.querySelector<HTMLSelectElement>('[data-testid="filter-state"]')!.value).toBe(
@@ -317,12 +316,5 @@ describe('StudioTitles', () => {
     expect(shown()).toEqual([]);
     await answer([title('z')]);
     expect(shown()).toEqual(['Title z']);
-  });
-
-  it('has no choice of a type where there is only one', async () => {
-    const { element, answer } = await open('/', { kinds: ['game'] });
-    await answer([title('a')]);
-    expect(element.querySelector('[data-testid="filter-kind"]')).toBeNull();
-    expect(element.querySelector('[data-testid="filter-state"]')).not.toBeNull();
   });
 });

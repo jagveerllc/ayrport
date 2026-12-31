@@ -6,7 +6,6 @@ import type { GameCard } from './explore-card';
 import { canStartAhead, CHANNEL, GameletLaunchService, warmCount } from './gamelet-launch';
 
 const card = {
-  kind: 'game',
   mode: 'challenge' as const,
   gameId: 'orbit',
   gameletId: 'stars',

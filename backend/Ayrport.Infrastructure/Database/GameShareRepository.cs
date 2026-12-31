@@ -39,9 +39,9 @@ public sealed class GameShareRepository(AyrportDbContext db) : IGameShareReposit
                 where invitation.Email == email && invitation.Status == InvitationStatus.Pending &&
                       invitation.ExpiresAt > endAfter && game.RetiredAt == null
                 orderby invitation.CreatedAt
-                select new { invitation, Title = game.LiveTitle, game.Kind })
+                select new { invitation, Title = game.LiveTitle })
             .Take(ShareLimits.MaxActive).ToListAsync(ct);
-        return rows.Select(r => new AddressedShareInvitation(ToInvitation(r.invitation), r.Title, r.Kind)).ToList();
+        return rows.Select(r => new AddressedShareInvitation(ToInvitation(r.invitation), r.Title)).ToList();
     }
 
     public async Task<IReadOnlyList<SharedTitleView>> ListSharedWithAsync(string subject, DateTimeOffset now,
@@ -53,7 +53,7 @@ public sealed class GameShareRepository(AyrportDbContext db) : IGameShareReposit
                       (game.Audience == GameAudience.People || game.Audience == GameAudience.Unlisted ||
                        game.Audience == GameAudience.Public)
                 orderby game.LiveTitle, game.Id
-                select new SharedTitleView(game.Id, game.LiveTitle, game.Kind,
+                select new SharedTitleView(game.Id, game.LiveTitle,
                     db.GameShareInvitations
                         .Where(i => i.GameId == game.Id && i.RespondedBySubject == subject &&
                                     i.Status == InvitationStatus.Accepted)
@@ -75,7 +75,7 @@ public sealed class GameShareRepository(AyrportDbContext db) : IGameShareReposit
                 await transaction.DisposeAsync();
                 return null;
             }
-            return new ShareChange(db, transaction, gameId, game.LiveTitle, game.Kind);
+            return new ShareChange(db, transaction, gameId, game.LiveTitle);
         }
         catch
         {
@@ -90,11 +90,9 @@ public sealed class GameShareRepository(AyrportDbContext db) : IGameShareReposit
         new(i.Id, i.GameId, i.Email, i.Status, i.TokenHash, i.AccessExpiresAt, i.InvitedBySubject, i.InvitedByName,
             i.CreatedAt, i.ExpiresAt, i.RespondedAt, i.AskedAt);
 
-    private sealed class ShareChange(AyrportDbContext db, IDbContextTransaction transaction, Guid gameId, string title,
-        string kind) : IGameShareChange
+    private sealed class ShareChange(AyrportDbContext db, IDbContextTransaction transaction, Guid gameId, string title) : IGameShareChange
     {
         public string Title => title;
-        public string Kind => kind;
         private bool committed;
 
         public async Task<int> CountActiveAsync(DateTimeOffset now, CancellationToken ct = default) =>

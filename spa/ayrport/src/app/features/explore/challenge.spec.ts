@@ -3,7 +3,6 @@ import { beatOf, cardLink, challenge } from './challenge';
 import type { GameCard } from './explore-card';
 
 const card = {
-  kind: 'game',
   gameId: 'orbit',
   gameletId: 'moon',
   title: 'Moon landing',

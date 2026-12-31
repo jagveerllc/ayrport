@@ -41,7 +41,7 @@ public sealed class GetStudioGameQueryHandler(
 public sealed record UpdateGameCommand(string? Subject, string WorkspaceId, Guid GameId, string? Title,
     string? Description, GameAudience? Audience, string? StateToken, IReadOnlyList<string>? Labels = null,
     string? Controls = null, IReadOnlyList<string>? InputDevices = null, bool? MobileFriendly = null,
-    string? DisplayMode = null, bool DraftOnly = false, WorkMetadata? Work = null, string? Kind = null,
+    string? DisplayMode = null, bool DraftOnly = false,
     IReadOnlyList<string>? Tags = null, ContentRating? Rating = null,
     string? SupportUrl = null, string? Color = null, bool? Paid = null, long? Price = null, bool Assisted = false)
     : IRequest<StudioResult<StudioGameView>>;
@@ -106,14 +106,9 @@ public sealed class UpdateGameCommandHandler(
         // Check the tracked row, so publishing between a key's read and update cannot widen its access.
         if (request.DraftOnly && (game.IsPublished || audience != game.Audience))
             return StudioOutcome.PublishedGameEditForbidden;
-        if (game.Kind != PublicationKinds.Game)
-            return StudioOutcome.NotFound;
-        if (request.Kind is not null && game.Kind != request.Kind ||
-            request.Work is not null && !PublicationKinds.Valid(game.Kind, request.Work))
-            return StudioOutcome.InvalidWork;
         var title = request.Title!.Trim();
         var description = request.Description!.Trim();
-        var labels = request.Labels is null ? game.Labels : catalog.Labels.Accept(game.Kind, request.Labels);
+        var labels = request.Labels is null ? game.Labels : catalog.Labels.Accept(request.Labels);
         var controls = request.Controls?.Trim() ?? game.Controls;
         var devices = request.InputDevices is null
             ? game.InputDevices : GameFacts.InputDevices.Normalize(request.InputDevices);
@@ -124,9 +119,8 @@ public sealed class UpdateGameCommandHandler(
         var color = request.Color is null ? game.Color : TitleColor.Read(request.Color)!;
         var paid = request.Paid ?? game.CreatorSale;
         var price = request.Price ?? game.CreatorPrice;
-        if (game.RemixCredit is not null && (paid || price != 0 || support.Length > 0 ||
-            (request.Work ?? game.Work)?.License is { Length: > 0 }))
-            throw new RuleException(403, "A community remix must stay free and keep its grant. Remove the price, tip, support link or separate license.");
+        if (game.RemixCredit is not null && (paid || price != 0 || support.Length > 0))
+            throw new RuleException(403, "A community remix must stay free and keep its grant. Remove the price, tip or support link.");
         var repriced = paid != game.CreatorSale || price != game.CreatorPrice;
         if (repriced)
         {
@@ -146,8 +140,7 @@ public sealed class UpdateGameCommandHandler(
             !game.Labels.SequenceEqual(labels) || game.Controls != controls ||
             !game.InputDevices.SequenceEqual(devices) ||
             !game.Tags.SequenceEqual(tags) || game.MobileFriendly != mobile ||
-            game.Rating != rating || game.SupportUrl != support || game.Color != color || repriced ||
-            request.Work?.Matches(game.Work) == false;
+            game.Rating != rating || game.SupportUrl != support || game.Color != color || repriced;
         var offline = audience == GameAudience.Private;
         // Whoever opens it to everyone is seen by everyone.
         var widened = game.IsPublished && audience.IsOpen() && audience > game.Audience;
@@ -162,7 +155,6 @@ public sealed class UpdateGameCommandHandler(
         if (listingChanged)
         {
             game.Title = title;
-            if (request.Work is not null) game.Work = request.Work;
             game.Rating = rating;
             game.SupportUrl = support;
             game.Color = color;
@@ -270,10 +262,6 @@ public sealed class SetPublicationCommandHandler(
                 clock.GetUtcNow());
             if (permission != AccessDecision.Allowed)
                 return StudioAccess.Refusal(permission);
-            if (game.Kind != PublicationKinds.Game)
-                return StudioOutcome.NotFound;
-            if (!PublicationKinds.Valid(game.Kind, game.Work))
-                return StudioOutcome.InvalidWork;
             if (game.Audience == GameAudience.Private)
                 return StudioOutcome.AudienceRequired;
             if (game.IsHidden)

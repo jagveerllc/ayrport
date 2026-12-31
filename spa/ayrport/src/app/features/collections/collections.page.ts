@@ -6,7 +6,6 @@ import { inlineErrors } from '@jagveerllc/platform/http';
 import { LoadMore, pagedList } from '@jagveerllc/platform/lists';
 import { Announcer, LoadErrorComponent } from '@jagveerllc/platform/ui';
 import { firstValueFrom } from 'rxjs';
-import { Instance } from '@/core/instance';
 import { Icon } from '@/shared/components/icon';
 import { typedSearch, typingPause } from '@/shared/utils/typed-search';
 import type { Card } from '../works/works';
@@ -32,7 +31,7 @@ const COLORS: Record<string, { name: string; shown: string }> = {
 };
 
 /** The parts of the address that are the API's own words. */
-const ASKED = ['q', 'kind', 'color', 'mine', 'following', 'sort'];
+const ASKED = ['q', 'color', 'mine', 'following', 'sort'];
 
 /** Everybody's collections, to search, sort and shuffle, and the person's own ones. */
 @Component({
@@ -45,13 +44,11 @@ export class CollectionsPage {
   private readonly route = inject(ActivatedRoute);
   private readonly announcer = inject(Announcer);
   protected readonly auth = inject(SavedCollections).auth;
-  protected readonly kinds = inject(Instance).listed;
   protected readonly params = toSignal(this.route.queryParamMap, {
     initialValue: this.route.snapshot.queryParamMap,
   });
   protected readonly typed = typedSearch(() => this.params().get('q') ?? '');
   private readonly pause = typingPause();
-  protected readonly kind = computed(() => this.params().get('kind'));
   protected readonly color = computed(() => this.params().get('color'));
   protected readonly mine = computed(() => this.params().get('mine') === 'true');
   protected readonly following = computed(() => this.params().get('following') === 'true');

@@ -23,7 +23,7 @@ namespace Ayrport.Api.Startup;
 /// Removing a publication, withdrawing a share, exporting data and managing a hold remain available.
 /// </summary>
 internal sealed class InstanceFeatureBehavior<TRequest, TResponse>(InstanceConfiguration configuration,
-    CatalogOptions catalog, IGameRepository games, StudioMediaOptions studioMedia)
+    StudioMediaOptions studioMedia)
     : IPipelineBehavior<TRequest, TResponse> where TRequest : notnull
 {
     public async Task<TResponse> Handle(TRequest request, RequestHandlerDelegate<TResponse> next, CancellationToken cancellationToken)
@@ -61,54 +61,7 @@ internal sealed class InstanceFeatureBehavior<TRequest, TResponse>(InstanceConfi
             _ => true
         };
         if (!allowed || request is CreateGameCommand { InitialDraft: not null } && !configuration.Enabled("authoring")) throw Unavailable();
-        if (request is CreateGameCommand create && CatalogOptions.Known(create.Kind) &&
-            (!catalog.Enabled(create.Kind) || !configuration.Enabled("processing")))
-            throw Unavailable();
-
-        // Resolve persisted kinds here, including for assistants and API keys. A request
-        // cannot change the discriminator to bypass policy. Keep withdrawal and export paths open.
-        Guid? writeId = request switch
-        {
-            UpdateGameCommand x => x.GameId,
-            ActivateReleaseCommand { ReleaseId: not null } x => x.GameId,
-            UpdateReleaseDetailsCommand x => x.GameId,
-            UpdateGameMediaCommand x => x.GameId,
-            ReorderGameMediaCommand x => x.GameId,
-            UploadGameMediaCommand x => x.GameId,
-            UploadPackageCommand x => x.GameId,
-            StoreUploadPartCommand x => x.GameId,
-            StartWorkCommand x => x.GameId,
-            SaveBoardCommand x => x.GameId,
-            SaveAchievementsCommand x => x.GameId,
-            CreateShareInvitationCommand x => x.GameId,
-            RenewShareInvitationCommand x => x.GameId,
-            SetPublicationCommand { Published: true } x => x.GameId,
-            ChangeGamelet { Action: GameletChange.Create or GameletChange.Revise } x => x.GameId,
-            ChangeGamelet { Action: GameletChange.Publish, RevisionId: not null } x => x.GameId,
-            _ => null
-        };
-        // Studio reads do not require publishing permission. Unlike public reads, they don't
-        // pass through GameReadService, so apply the same kind boundary here.
-        Guid? id = writeId ?? request switch
-        {
-            GetStudioGameQuery x => x.GameId,
-            ListReleasesQuery x => x.GameId,
-            GetUploadQuery x => x.GameId,
-            GetWorkStatusQuery x => x.GameId,
-            GetGamePlayStatsQuery x => x.GameId,
-            StudioGamelets x => x.GameId,
-            ListStudioMediaQuery x => x.GameId,
-            GetStudioMediaQuery x => x.GameId,
-            ReadGameMediaQuery { Route: MediaReadRoute.Studio } x => x.GameId,
-            ListStudioBoardsQuery x => x.GameId,
-            GetStudioAchievementsQuery x => x.GameId,
-            ListPeopleSharesQuery x => x.GameId,
-            ListShareInvitationsQuery x => x.GameId,
-            _ => null
-        };
-        if (id is { } gameId && await games.GetKindAsync(gameId, cancellationToken) is { } kind &&
-            !catalog.Enabled(kind))
-            throw Unavailable();
+        if (request is CreateGameCommand && !configuration.Enabled("processing")) throw Unavailable();
         return await next(cancellationToken);
     }
 

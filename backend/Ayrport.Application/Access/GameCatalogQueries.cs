@@ -25,7 +25,7 @@ namespace Ayrport.Application.Access;
 public sealed record GameCardView(Guid Id, string Slug, string Title, string Description, GameMediaView Media,
     [property: JsonConverter(typeof(LabelsJson))] IReadOnlyList<string> Labels, IReadOnlyList<string> InputDevices,
     bool MobileFriendly, string DisplayMode, ProfileSummary? Maker, DateTimeOffset? ReleasedAt, long Plays, int Likes, string? Controls = null, bool? Liked = null,
-    GameReleaseNotes? Release = null, string Kind = PublicationKinds.Game, WorkMetadata? Work = null,
+    GameReleaseNotes? Release = null,
     bool RequiresAcknowledgement = false, IReadOnlyList<string>? Tags = null,
     DateTimeOffset? PlayReturnsAt = null, string Suitability = ContentRating.General, string ContentNotes = "",
     string? SupportUrl = null, bool? Featured = null, string? Color = null, PartForSale? Purchase = null, PartForSale? Tip = null,
@@ -34,7 +34,7 @@ public sealed record GameCardView(Guid Id, string Slug, string Title, string Des
     /// <summary>What a title with mature themes shows until someone chooses to see it: its name and its notes.</summary>
     public static GameCardView Notice(GameDetails game) =>
         new(game.Access.Id, game.Slug, game.Title, "", GameMediaView.Empty, [], [], false, game.DisplayMode, null,
-            null, 0, 0, Kind: game.Kind, RequiresAcknowledgement: true, Suitability: game.Rating.Suitability,
+            null, 0, 0, RequiresAcknowledgement: true, Suitability: game.Rating.Suitability,
             ContentNotes: game.Rating.Notes);
 
     /// <summary>
@@ -47,7 +47,7 @@ public sealed record GameCardView(Guid Id, string Slug, string Title, string Des
             game.InputDevices ?? [], game.MobileFriendly, game.DisplayMode,
             game.Maker, game.ReleasedAt,
             (counts ?? GameCounts.None).Plays, (counts ?? GameCounts.None).Likes,
-            page ? game.Controls : null, page ? liked : null, page ? release : null, game.Kind, game.Work,
+            page ? game.Controls : null, page ? liked : null, page ? release : null,
             Tags: page ? game.Tags : null,
             Suitability: game.Rating.Suitability, ContentNotes: game.Rating.Notes,
             SupportUrl: page && game.SupportUrl is { Length: > 0 } support ? support : null,
@@ -78,11 +78,10 @@ public sealed class GetGameDetailsQueryHandler(GameReadService access, IGameMedi
         var title = read.Game ?? read.Unbought;
         if (!request.Preview && title is null &&
             (await access.ReadNoticeAsync(request.GameId, request.Subject, cancellationToken)).Game is
-                { Rating.IsMature: true, Kind: PublicationKinds.Game } mature)
+                { Rating.IsMature: true } mature)
             return new(AccessDecision.Allowed, GameCardView.Notice(mature));
         if (title is null)
             return new(read.Decision);
-        if (title.Kind != PublicationKinds.Game) return new(AccessDecision.NotFound);
         var images = request.Preview
             ? await media.ListReadyAsync([request.GameId], cancellationToken)
             : await media.ListLiveAsync([request.GameId], cancellationToken);
@@ -129,7 +128,7 @@ public sealed class ListCatalogQueryValidator : AbstractValidator<ListCatalogQue
             .WithMessage("Search for at most 100 characters.");
         RuleFor(x => x.Labels).Custom((labels, context) =>
         {
-            if (labels is not null && catalog.Labels.Unknown(PublicationKinds.Game, labels) is { } problem)
+            if (labels is not null && catalog.Labels.Unknown(labels) is { } problem)
                 context.AddFailure(problem);
         });
         RuleFor(x => x.Sort).Must(sort => sort is null || CatalogSorts.IsSort(sort))
@@ -152,7 +151,7 @@ public sealed class ListCatalogQueryHandler(GameCatalogService catalog, IGameMed
         try
         {
             var search = new CatalogSearch(CatalogSearch.WordsOf(request.Query),
-                options.Labels.Filter(PublicationKinds.Game, request.Labels ?? []), request.Mobile == "true",
+                options.Labels.Filter(request.Labels ?? []), request.Mobile == "true",
                 Controller: request.Controller == "true", IncludeMature: request.IncludeMature, Featured: request.Featured,
                 Following: request.Following, Category: request.Category);
             var after = CatalogCursor.Parse(request.Cursor, request.Category, request.Sort);
@@ -191,9 +190,9 @@ public sealed class ListSimilarGamesQueryHandler(GameReadService access, GameCat
     {
         var read = await access.ReadSampleAsync(request.GameId, request.Subject, preview: false, toPlay: false, cancellationToken);
         // The page of a title that went offline suggests others too.
-        if ((read.Game ?? read.Offline) is not { Kind: PublicationKinds.Game } game)
+        if ((read.Game ?? read.Offline) is not { } game)
             return new(AccessDecision.NotFound);
-        if (options.Labels.Similar(PublicationKinds.Game, game.Labels ?? []) is not { } shared)
+        if (options.Labels.Similar(game.Labels ?? []) is not { } shared)
             return new(AccessDecision.Allowed, []);
         using var budget = new CancellationTokenSource(ListCatalogQuery.Budget, clock);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, budget.Token);

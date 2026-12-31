@@ -117,7 +117,7 @@ export class StudioPartDirective {
           <a [appBack]="studioLink()" class="btn btn-secondary mt-6">Back to studio</a>
         </div>
       } @else if (game(); as item) {
-        <p class="eyebrow">{{ workspace()?.name }} · {{ words().name }}</p>
+        <p class="eyebrow">{{ workspace()?.name }} · {{ words.name }}</p>
         <h1 class="page-title page-title-small mt-1">{{ item.title }}</h1>
         <p class="mt-2 text-sm text-fg-3" data-testid="title-status">
           {{ status() }}
@@ -127,8 +127,8 @@ export class StudioPartDirective {
         }
         @if (item.isHidden) {
           <app-hidden-notice class="mt-6">
-            Nobody can open this {{ words().name }}, and it can’t change. If it is shown again, it
-            is as you left it.
+            Nobody can open this {{ words.name }}, and it can’t change. If it is shown again, it is
+            as you left it.
           </app-hidden-notice>
         }
         @if (releases()?.retention()?.builds; as removal) {
@@ -136,19 +136,19 @@ export class StudioPartDirective {
             <h2 class="section-title text-warning-fg">Its versions will be removed</h2>
             <p class="mt-2 text-fg-2">
               @if (removal.reason === 'hidden') {
-                A moderator has hidden this {{ words().name }}.
+                A moderator has hidden this {{ words.name }}.
               } @else {
                 This workspace’s publishing access has ended.
               }
-              Under this Ayrport’s retention policy, every version of this {{ words().name }} will
-              be removed on
+              Under this Ayrport’s retention policy, every version of this {{ words.name }} will be
+              removed on
               <strong class="text-fg" data-testid="retention-date">{{
                 removal.removeAt | regionDate: 'longDate'
               }}</strong>.
               @if (!item.remixCredit) {
                 Download any version you want to keep before then.
               }
-              The {{ words().name }}’s details and images stay.
+              The {{ words.name }}’s details and images stay.
             </p>
           </div>
         }
@@ -168,7 +168,7 @@ export class StudioPartDirective {
             class="mt-6 block"
             [base]="base"
             [game]="item"
-            [allowed]="canChange() && canWrite()"
+            [allowed]="canChange() && canWrite"
             [busy]="busy()"
             [unsaved]="unsaved()"
             [issue]="publishIssue()"
@@ -186,7 +186,7 @@ export class StudioPartDirective {
           }
         }
 
-        <div appTabList class="tabs mt-10" [attr.aria-label]="'Parts of this ' + words().name">
+        <div appTabList class="tabs mt-10" [attr.aria-label]="'Parts of this ' + words.name">
           @for (entry of tabs(); track entry.id) {
             <button
               type="button"
@@ -202,7 +202,7 @@ export class StudioPartDirective {
           }
         </div>
         <div appStudioPart="work" [open]="tab()">
-          @if (instance.artifactStudioEnabled && canWrite() && !item.isHidden) {
+          @if (instance.artifactStudioEnabled && canWrite && !item.isHidden) {
             <section class="card mb-6 flex flex-wrap items-center justify-between gap-4">
               <div>
                 <h2 class="section-title">Private project</h2>
@@ -227,7 +227,7 @@ export class StudioPartDirective {
                 [base]="base"
                 [resumeKey]="pendingUploadKey"
                 [canPublish]="canChange()"
-                [available]="canWrite()"
+                [available]="canWrite"
                 (validated)="buildValidated($event)"
               />
             }
@@ -239,7 +239,7 @@ export class StudioPartDirective {
               [base]="base"
               [game]="item"
               [canPublish]="canChange()"
-              [canWrite]="canWrite()"
+              [canWrite]="canWrite"
               [canPreview]="canPreview()"
               [linkedRelease]="linkedRelease"
               [refreshGame]="reread"
@@ -257,7 +257,7 @@ export class StudioPartDirective {
                 !item.paid &&
                 item.suitability === 'general' &&
                 item.audience === 'Public' &&
-                instance.canRemix(item.kind)))
+                instance.canRemix))
           ) {
             <app-studio-remix
               id="remix"
@@ -275,7 +275,7 @@ export class StudioPartDirective {
               [game]="item"
               [team]="workspace()?.kind === 'Team'"
               [canChange]="canChange()"
-              [canWrite]="canWrite()"
+              [canWrite]="canWrite"
               [freePart]="freePart()"
               [reread]="reread"
               (saved)="display($event)"
@@ -295,8 +295,8 @@ export class StudioPartDirective {
                 tabindex="-1"
                 class="block scroll-mt-24"
                 [base]="base"
-                [canEdit]="canChange() && canWrite()"
-                [canUpload]="canWrite()"
+                [canEdit]="canChange() && canWrite"
+                [canUpload]="canWrite"
                 [isPublic]="isOpen(item.audience)"
                 (changed)="releases()?.refreshAll()"
               />
@@ -308,7 +308,6 @@ export class StudioPartDirective {
               [base]="base"
               [slug]="item.slug"
               [title]="item.title"
-              [kind]="item.kind"
               [sold]="item.paid ?? false"
               (deleted)="gameDeleted(item)"
             />
@@ -424,13 +423,10 @@ export class StudioGamePage implements OnInit, OnDestroy {
   protected readonly workspaces = inject(WorkspaceService);
   protected readonly instance = inject(Instance);
   protected readonly isOpen = isOpen;
-  private readonly kind = computed(() => this.game()?.kind ?? 'game');
-  protected readonly words = computed(() => WORDS[this.kind()]);
+  protected readonly words = WORDS;
   /** This Ayrport takes new versions of it. */
-  protected readonly canWrite = computed(() => this.instance.publishes(this.kind()));
-  protected readonly canPreview = computed(
-    () => this.instance.opens(this.kind()) && !this.game()?.isHidden
-  );
+  protected readonly canWrite = this.instance.publishes;
+  protected readonly canPreview = computed(() => this.instance.opens && !this.game()?.isHidden);
   /** The route's workspace, made current by the `/w/:slug` guard. */
   protected readonly workspace = this.workspaces.current;
   protected readonly canPublish = this.workspaces.canPublish;
@@ -465,7 +461,7 @@ export class StudioGamePage implements OnInit, OnDestroy {
     const game = this.game();
     if (!game) return [];
     const open = game.isPublished && isOpen(game.audience) && !game.isHidden;
-    const { name } = this.words();
+    const { name } = this.words;
     const statistics = { id: 'statistics' as const, label: 'Statistics' };
     return [
       { id: 'work', label: name[0].toUpperCase() + name.slice(1) },
@@ -530,7 +526,7 @@ export class StudioGamePage implements OnInit, OnDestroy {
     try {
       const game = await this.readGame();
       if (!game) return;
-      if (game.kind !== 'game' || !this.instance.kinds.includes(game.kind)) {
+      if (!this.instance.publishes && !this.instance.opens) {
         this.pageError.set('This artifact is unavailable on this Ayrport.');
         return;
       }

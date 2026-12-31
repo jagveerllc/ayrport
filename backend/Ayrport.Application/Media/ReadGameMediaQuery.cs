@@ -38,7 +38,7 @@ public sealed class ReadGameMediaQueryHandler(
         {
             case MediaReadRoute.Player:
                 var read = await reads.ReadSampleAsync(request.GameId, request.Subject, request.Preview, toPlay: false, cancellationToken);
-                if (read.Game is not { Kind: PublicationKinds.Game } title)
+                if (read.Game is not { } title)
                     return MediaOutcome.NotFound;
                 var now = clock.GetUtcNow();
                 isPublic = !request.Preview && !title.Rating.IsMature &&

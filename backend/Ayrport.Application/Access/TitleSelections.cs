@@ -15,7 +15,7 @@ using MediatR;
 namespace Ayrport.Application.Access;
 
 /// <summary>Only live metadata is eligible for a selection. An existing selection can always be withdrawn.</summary>
-public sealed record SelectionCandidate(GameSnapshot Game, string Title, string Kind, WorkMetadata? Work,
+public sealed record SelectionCandidate(GameSnapshot Game, string Title,
     string Suitability, bool Featured, string Revision, Guid? ArtifactRelease = null)
 {
     public string? Evidence { get; init; }
@@ -57,7 +57,7 @@ public interface ITitleSelections
 /// can separately review hidden titles. Check the live gallery in the same way as direct selection.
 /// </summary>
 public sealed class SelectionEligibility(InstanceConfiguration instance, IWorkspaceEntitlements rights, IMakers makers,
-    IGameMediaRepository media, CatalogOptions catalog, TimeProvider clock)
+    IGameMediaRepository media, TimeProvider clock)
 {
     public async Task<IReadOnlyDictionary<Guid, string>> EligibleAsync(
         IReadOnlyList<SelectionCandidate> candidates, string subject, CancellationToken ct)
@@ -66,7 +66,6 @@ public sealed class SelectionEligibility(InstanceConfiguration instance, IWorksp
         if (!instance.Enabled("discovery") || !instance.Enabled("delivery")) return found;
         var published = candidates.Where(c =>
             c.Game is { Audience: GameAudience.Public, IsPublished: true, IsHidden: false, HasValidatedRelease: true } &&
-            c.Kind == PublicationKinds.Game && catalog.Enabled(c.Kind) && PublicationKinds.Valid(c.Kind, c.Work) &&
             c.Suitability == ContentRating.General).ToList();
         if (published.Count == 0) return found;
         var workspaces = published.Select(c => c.Game.WorkspaceId).Distinct().ToArray();

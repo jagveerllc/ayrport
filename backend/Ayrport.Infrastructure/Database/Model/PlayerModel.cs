@@ -81,7 +81,6 @@ internal static class PlayerModel
             b.Property(x => x.Revision).IsConcurrencyToken();
             b.Property(x => x.Color).HasMaxLength(TitleColor.Length).HasDefaultValue("");
             b.Property(x => x.WorkIds).HasDefaultValueSql("'{}'");
-            b.Property(x => x.Kinds).HasDefaultValueSql("'{}'");
         });
         model.Entity<SavedCollectionRecord>(b =>
         {

@@ -137,7 +137,7 @@ export class DailyChallengePanel {
   });
 
   constructor() {
-    if (!inject(Instance).lists('game')) return;
+    if (!inject(Instance).lists) return;
     inject(HttpClient)
       .get<DailyChallenge<ExploreCard>>('/api/explore/daily', inlineErrors())
       .pipe(takeUntilDestroyed())

@@ -20,8 +20,7 @@ namespace Ayrport.Application.Publishing;
 /// </summary>
 public sealed record GameDraft(Guid Id, string WorkspaceId, string Slug, string Title, string Description,
     GameAudience Audience, DateTimeOffset CreatedAt, bool IsPublished = false,
-    bool HasValidatedRelease = false, string Kind = PublicationKinds.Game, WorkMetadata? Work = null,
-    bool IsHidden = false, bool CanReturn = false,
+    bool HasValidatedRelease = false, bool IsHidden = false, bool CanReturn = false,
     [property: JsonConverter(typeof(LabelsJson))] IReadOnlyList<string>? Labels = null, bool Paid = false, long Price = 0,
     IReadOnlyList<string>? Tags = null, string ContentNotes = "");
 
@@ -32,7 +31,7 @@ public sealed record GameDraft(Guid Id, string WorkspaceId, string Slug, string 
 public enum TitleState { Draft, Published, Offline, Hidden }
 
 /// <summary>Which of its titles a workspace is looking for: those with every word in their title or slug.</summary>
-public sealed record TitleFilter(IReadOnlyList<string> Words, string? Kind = null, TitleState? State = null,
+public sealed record TitleFilter(IReadOnlyList<string> Words, TitleState? State = null,
     GameAudience? Audience = null);
 
 /// <summary>
@@ -90,8 +89,7 @@ public interface IGameDraftStore
 /// </summary>
 /// <param name="Slug">A name of its own for scripts to find it by. Without one it has a free one like its title.</param>
 public sealed record CreateGameCommand(string? Subject, string WorkspaceId, string? Slug, string Title,
-    string Description, string Kind = PublicationKinds.Game, WorkMetadata? Work = null,
-    IReadOnlyList<string>? Labels = null, IReadOnlyList<string>? Tags = null, string? ContentNotes = null,
+    string Description, IReadOnlyList<string>? Labels = null, IReadOnlyList<string>? Tags = null, string? ContentNotes = null,
     Guid? RequestId = null, JsonElement? InitialDraft = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RemixClaim? Remix = null)
     : IRequest<DraftCreationResult>;
@@ -101,12 +99,10 @@ public sealed partial class CreateGameCommandValidator : AbstractValidator<Creat
     public CreateGameCommandValidator()
     {
         ClassLevelCascadeMode = CascadeMode.Stop;
-        RuleFor(x => x).Must(x => x.Kind == PublicationKinds.Game && x.Work is null)
-            .WithMessage("Create a multimedia artifact without format-specific metadata.");
         RuleFor(x => x).Must(x => x.InitialDraft is null ||
             x.RequestId is not null && x.InitialDraft is { ValueKind: JsonValueKind.Object } initial &&
             Encoding.UTF8.GetByteCount(initial.GetRawText()) <= WorkDrafts.MaxBytes &&
-            StarterContent.Valid(x.Kind, initial))
+            StarterContent.Valid(initial))
             .WithMessage("Start with an artifact project and a unique request ID.");
         RuleFor(x => x).Must(x => x.Remix is not { } remix ||
             x.InitialDraft is null && x.Subject == remix.Recipient && x.RequestId == remix.RequestId &&
@@ -142,8 +138,6 @@ public sealed class CreateGameCommandHandler(
         if (request.Subject is not { } subject)
             return new(DraftCreationDecision.SignInRequired);
 
-        if (request.Kind != PublicationKinds.Game || request.Work != null)
-            return new(DraftCreationDecision.NotFound);
         if ((request.InitialDraft is not null || request.Remix is not null) && projects?.Enabled != true)
             return new(DraftCreationDecision.NotFound);
 
@@ -158,7 +152,7 @@ public sealed class CreateGameCommandHandler(
                 _ => DraftCreationDecision.PublisherOffline
             });
 
-        var labels = catalog.Labels.Accept(request.Kind, request.Labels ?? []);
+        var labels = catalog.Labels.Accept(request.Labels ?? []);
         async Task<CreationAccess> Recheck()
         {
             var member = await memberships.GetAsync(request.WorkspaceId, subject, cancellationToken);
@@ -176,7 +170,7 @@ public sealed class CreateGameCommandHandler(
         foreach (var slug in request.Slug is { } given ? [given] : TitleSlug.Choices(request.Title))
         {
             var draft = new GameDraft(Guid.NewGuid(), request.WorkspaceId, slug, request.Title.Trim(),
-                request.Description.Trim(), GameAudience.Private, clock.GetUtcNow(), Kind: PublicationKinds.Game,
+                request.Description.Trim(), GameAudience.Private, clock.GetUtcNow(),
                 Labels: labels, Tags: GameTags.Normalize(request.Tags ?? []), ContentNotes: request.ContentNotes?.Trim() ?? "");
             var result = await drafts.CreateWithinLimitAsync(draft, entitlement?.Limit("games"), receipt, Recheck, cancellationToken);
             if (result.Decision != DraftCreationDecision.SlugConflict) return result;
@@ -211,7 +205,7 @@ public static class TitleSlug
 /// <c>GET /api/workspaces/{workspaceId}/games</c>: a page of the workspace's titles, most recently changed first, for its
 /// editors (not Viewers). Null for anyone else.
 /// </summary>
-public sealed record PageWorkspaceGamesQuery(string? Subject, string WorkspaceId, string? Query = null, string? Kind = null,
+public sealed record PageWorkspaceGamesQuery(string? Subject, string WorkspaceId, string? Query = null,
     string? State = null, string? Audience = null, string? Cursor = null, int? Page = null, int? Limit = null)
     : IRequest<TitlePage?>;
 
@@ -223,8 +217,6 @@ public sealed class PageWorkspaceGamesQueryValidator : AbstractValidator<PageWor
     {
         RuleFor(x => x.Query).MaximumLength(CatalogSearch.MaxLength)
             .WithMessage($"Search for at most {CatalogSearch.MaxLength} characters.");
-        RuleFor(x => x.Kind).Must(kind => kind is null || CatalogOptions.Known(kind))
-            .WithMessage("Use the kind game, story, poem, image or track.");
         RuleFor(x => x.State).IsEnumName(typeof(TitleState))
             .WithMessage($"Use the state {string.Join(", ", Enum.GetNames<TitleState>())}.");
         RuleFor(x => x.Audience).IsEnumName(typeof(GameAudience))
@@ -242,7 +234,7 @@ public sealed class PageWorkspaceGamesQueryHandler(IGameDraftStore drafts, IWork
         if (request.Subject is null || await memberships.GetAsync(request.WorkspaceId, request.Subject,
                 cancellationToken) is not { Role: not WorkspaceRole.Viewer })
             return null;
-        var filter = new TitleFilter(CatalogSearch.WordsOf(request.Query), request.Kind,
+        var filter = new TitleFilter(CatalogSearch.WordsOf(request.Query),
             request.State is { } state ? Enum.Parse<TitleState>(state) : null,
             request.Audience is { } audience ? Enum.Parse<GameAudience>(audience) : null);
         return await drafts.PageAsync(request.WorkspaceId, filter, request.Cursor, request.Page, request.Limit,

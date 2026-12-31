@@ -37,7 +37,7 @@ test('Back and Forward show the list as it was left, without loading it again', 
     await route.fulfill({ json: { items, nextCursor: second ? null : 'second' } });
   });
   await page.route('**/team-works*', (route) => route.fulfill({
-    json: { items: Array.from({ length: 8 }, (_, i) => ({ ...card('east-' + i), kind: 'game' })), nextCursor: null },
+    json: { items: Array.from({ length: 8 }, (_, i) => card('east-' + i)), nextCursor: null },
   }));
   await page.goto('/artifacts?q=orbit&mobile=true');
   await page.getByRole('button', { name: 'Show all from this team' }).tap();
@@ -82,7 +82,7 @@ test('a list from before a workspace change never comes back, nor does its query
     const url = new URL(route.request().url());
     const team = url.pathname.includes('/west/') ? 'west' : 'east';
     if (team === 'west') westSearches.push(url.searchParams.get('q'));
-    return route.fulfill({ json: { items: [{ ...card(team + '-1'), kind: 'game' }], nextCursor: null } });
+    return route.fulfill({ json: { items: [card(team + '-1')], nextCursor: null } });
   });
   await page.goto('/artifacts?q=east');
   await page.getByRole('link', { name: /Orbit east-1/ }).tap();

@@ -5,11 +5,9 @@ description: "Build, test and package one web release with optional interactive 
 
 A title has one identity, one workspace and one set of permissions. A version of the title can offer text, sound, video, images and interactive scenes together. The [project and release specifications](../spec/artifacts/README.md) define the files a creator can exchange with Studio.
 
-See [API v1 and the cutover checklist](artifact-api.md) for deployment and client integration.
+See [API v1](artifact-api.md) for client integration.
 
 ## Deployment boundary
-
-Titles from before schema 3 can't be converted. An installation that has some starts over with an empty catalog: follow the [cutover](artifact-api.md#cutover). Accounts, payments and moderation records stay under their normal retention policies.
 
 Run the API, background workers, web application and package processor from the same revision. A processor that understands only version 2 rejects a version 3 declaration.
 

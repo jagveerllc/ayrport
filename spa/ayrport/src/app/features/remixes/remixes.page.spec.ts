@@ -11,7 +11,6 @@ import { RemixesPage } from './remixes.page';
 const offer = {
   grantId: 'a',
   releaseId: 'r1',
-  kind: 'game',
   sourceGameId: 'origin',
   title: 'Harbor lights',
   credit: 'Arcade',
@@ -21,11 +20,7 @@ const offer = {
   digest: '123',
 };
 
-const firstPage = [
-  offer,
-  { ...offer, grantId: null, title: 'Offline' },
-  { ...offer, kind: 'story', title: 'Unsupported' },
-];
+const firstPage = [offer, { ...offer, grantId: null, title: 'Offline' }];
 
 async function render(items = firstPage, cursor?: string) {
   TestBed.configureTestingModule({
@@ -134,7 +129,7 @@ describe('Explore starter gallery', () => {
     await click('Create private draft');
     const post = http.expectOne({ method: 'POST', url: '/api/workspaces/ws-1/remixes' });
     expect(post.request.body).toMatchObject({ grantId: 'a', digest: 'fresh', accepted: true });
-    post.flush({ id: 'g-1', kind: 'game', slug: 'lights' });
+    post.flush({ id: 'g-1', slug: 'lights' });
     await tick();
     expect(navigate).toHaveBeenCalledWith(['/w', 'arcade', 'games', 'g-1', 'edit']);
   });

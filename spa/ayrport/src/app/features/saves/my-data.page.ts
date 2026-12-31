@@ -158,7 +158,7 @@ export class MyDataPage {
   protected readonly workspaces = inject(WorkspaceService);
   private readonly api = inject(PlayerDataApi);
   private readonly instance = inject(Instance);
-  protected readonly games = this.instance.opens('game');
+  protected readonly games = this.instance.opens;
   private readonly toast = inject(ToastService);
 
   protected readonly appName = inject(APP_CONFIG).app.name;

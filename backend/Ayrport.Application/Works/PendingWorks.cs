@@ -44,7 +44,7 @@ public enum PendingWorkState
 /// with its own ID when they are ready, without anyone waiting for them. Until <see cref="LinkEndsAt"/> whoever has its
 /// link may send the files.
 /// </summary>
-public sealed record PendingWork(Guid Id, Guid GameId, string WorkspaceId, string Kind, string Title, string Subject,
+public sealed record PendingWork(Guid Id, Guid GameId, string WorkspaceId, string Title, string Subject,
     PendingWorkState State, WorkPlan Plan, string? Problem, DateTimeOffset LinkEndsAt);
 
 /// <summary>How the processor got on with the pictures of a work.</summary>
@@ -99,7 +99,7 @@ public sealed class StartWorkCommandHandler(IStudioGameStore games, IPendingWork
     {
         var (subject, workspaceId, gameId, plan) = request;
         var game = await games.FindAsync(gameId, edit: false, cancellationToken);
-        if (game is null || game.WorkspaceId != workspaceId || game.Kind != PublicationKinds.Game)
+        if (game is null || game.WorkspaceId != workspaceId)
             return StudioOutcome.NotFound;
         var decision = await StudioAccess.CanPublishAsync(memberships, entitlements, clock, workspaceId, subject, cancellationToken);
         if (decision != AccessDecision.Allowed) return StudioAccess.Refusal(decision);
@@ -113,7 +113,7 @@ public sealed class StartWorkCommandHandler(IStudioGameStore games, IPendingWork
 
         var now = clock.GetUtcNow();
         var link = SecretTokens.Create(WorkLinks.Prefix);
-        var work = new PendingWork(Guid.CreateVersion7(now), gameId, workspaceId, game.Kind, game.Title, subject,
+        var work = new PendingWork(Guid.CreateVersion7(now), gameId, workspaceId, game.Title, subject,
             PendingWorkState.Waiting, plan, null, now + WorkLinks.Lifetime);
         if (!await works.TryAddAsync(work, SecretTokens.Hash(link), now, cancellationToken)) return StudioOutcome.UploadsBusy;
         return StudioResult<StartedWork>.Ok(new(work, link));

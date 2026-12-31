@@ -35,7 +35,7 @@ export class SimilarGamesComponent {
   readonly gameId = input.required<string>();
   protected readonly games = signal<GameCard[]>([]);
   protected readonly line = artifactLine;
-  protected readonly labels = inject(Instance).labels('game');
+  protected readonly labels = inject(Instance).labels;
 
   constructor() {
     effect(() => {

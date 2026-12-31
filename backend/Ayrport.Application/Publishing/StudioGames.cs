@@ -13,7 +13,6 @@ namespace Ayrport.Application.Publishing;
 /// </summary>
 public interface IEditableGame
 {
-    string Kind { get; }
 
     /// <summary>Credit required by the accepted grant, independent of editable credits and the current version.</summary>
     string? RemixCredit { get; }
@@ -30,7 +29,6 @@ public interface IEditableGame
 
     /// <summary>In US cents; 0 for a free title without tips.</summary>
     long CreatorPrice { get; set; }
-    WorkMetadata? Work { get; set; }
     ContentRating Rating { get; set; }
     Guid Id { get; }
     string WorkspaceId { get; }
@@ -161,8 +159,8 @@ public sealed record StudioGameView(Guid Id, string WorkspaceId, string Slug, st
     [property: JsonConverter(typeof(LabelsJson))] IReadOnlyList<string> Labels,
     string Controls = "", IReadOnlyList<string>? InputDevices = null, bool MobileFriendly = false,
     string DisplayMode = GameDisplayModes.Wide, int LiveMetadataRevision = 0,
-    [property: JsonIgnore] DateTimeOffset UpdatedAt = default, string Kind = PublicationKinds.Game,
-    WorkMetadata? Work = null, IReadOnlyList<string>? Tags = null,
+    [property: JsonIgnore] DateTimeOffset UpdatedAt = default,
+    IReadOnlyList<string>? Tags = null,
     string Suitability = ContentRating.General, string ContentNotes = "", string SupportUrl = "", string Color = "")
 {
     public string? RemixCredit { get; init; }
@@ -189,9 +187,9 @@ public sealed record StudioGameView(Guid Id, string WorkspaceId, string Slug, st
         var access = await games.GetAsync(game.Id, ct);
         return new(game.Id, game.WorkspaceId, game.Slug, game.Title, game.Description, game.Audience,
             game.IsPublished, access?.Access.HasValidatedRelease == true,
-            game.IsHidden, game.MetadataRevision, game.ActiveReleaseId, labels.Keep(game.Kind, game.Labels), game.Controls,
+            game.IsHidden, game.MetadataRevision, game.ActiveReleaseId, labels.Keep(game.Labels), game.Controls,
             game.InputDevices, game.MobileFriendly, game.DisplayMode, game.LiveMetadataRevision,
-            game.UpdatedAt, game.Kind, game.Work, game.Tags, game.Rating.Suitability, game.Rating.Notes,
+            game.UpdatedAt, game.Tags, game.Rating.Suitability, game.Rating.Notes,
             game.SupportUrl, game.Color)
         {
             Paid = game.CreatorSale,
@@ -236,7 +234,7 @@ public enum StudioOutcome
     Ok, NotFound, Forbidden, PublisherOffline, Conflict, AudienceRequired, TeamRequired, ReleaseRequired,
     PublishedGameLimit, PublicationConflict, Hidden, ReleaseNotFound, ActiveRelease, UploadsUnavailable,
     PackageTooLarge, ZipRequired, EmptyPackage, PublishedGameEditForbidden, InvalidUploadParts, PartTypeRequired,
-    InvalidWork, UploadsBusy, UploadInProgress, BoardLimit, DraftNeedsRelease, DraftConflict, TestExpired, StorageFull
+    UploadsBusy, UploadInProgress, BoardLimit, DraftNeedsRelease, DraftConflict, TestExpired, StorageFull
 }
 
 /// <summary>A studio handler's answer, which the endpoint maps to a response or a problem.</summary>

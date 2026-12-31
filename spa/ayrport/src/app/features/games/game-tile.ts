@@ -28,7 +28,7 @@ import { type GameCard, needsNotice } from './game-card';
   `,
 })
 export class GameTile {
-  private readonly labels = inject(Instance).labels('game');
+  private readonly labels = inject(Instance).labels;
   readonly game = input.required<GameCard>();
   /** What to know before opening it. */
   protected readonly notes = computed(() => needsNotice(this.game()) && this.game().contentNotes);

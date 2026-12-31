@@ -1,6 +1,6 @@
 import type { PublicArtifact } from '@/core/artifact';
 import { type ProfileSummary, profileName } from '@jagveerllc/platform/profiles';
-import type { PublicationKind, Suitability } from '@/api/types';
+import type { Suitability } from '@/api/types';
 import type { TitleLabels } from '@/core/labels';
 import type { Purchase } from '@/shared/titles/buy';
 import type { GameMedia } from './game-media';
@@ -46,7 +46,6 @@ export function chosenOf<T extends { key: string }>(
 export interface GameCard {
   artifact?: PublicArtifact | null;
   remixCredit?: string | null;
-  kind: PublicationKind;
   suitability?: Suitability;
   /** What to know before opening it, as its publisher wrote it. */
   contentNotes?: string;
@@ -60,7 +59,7 @@ export interface GameCard {
   slug: string;
   title: string;
   description: string;
-  /** What the operator sorts its kind by (`Labels`): `genre:puzzle`. */
+  /** What the operator sorts titles by (`Labels`): `genre:puzzle`. */
   labels?: TitleLabels;
   /** The publisher's ready images; the catalog sends the logo and the cover only. */
   media?: GameMedia;

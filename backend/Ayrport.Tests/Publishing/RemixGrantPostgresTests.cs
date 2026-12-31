@@ -31,8 +31,7 @@ public sealed class RemixGrantPostgresTests
         ["ConnectionStrings:Database"] = api.Services.GetRequiredService<IConfiguration>().GetConnectionString("Database"),
         ["Remixes:Enabled"] = "true", ["Projects:Enabled"] = "true",
         ["Storage:Mode"] = "local", ["Storage:Root"] = api.Root, ["Processing:Mode"] = "local",
-        ["GameDelivery:Enabled"] = "true",
-        ["Catalog:EnabledKinds:0"] = "game", ["Catalog:EnabledKinds:1"] = "poem"
+        ["GameDelivery:Enabled"] = "true"
     }) { Accounts = api.Accounts };
 
     private static string Sha(string text) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));

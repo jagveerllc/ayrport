@@ -176,8 +176,7 @@ public sealed class ArtifactPackageTests
             Assert.Equal("clip", sample.Mode);
             Assert.Equal("ferry", sample.Slug);
             Assert.Equal(64, sample.PreviewDigest(Guid.NewGuid(), verified).Length);
-            verified.Declarations.RequireCompatible(PublicationKinds.Game);
-            Assert.Throws<PackageRejectedException>(() => verified.Declarations.RequireCompatible(PublicationKinds.Story));
+            verified.Declarations.RequireArtifact();
 
             // The processor's file list agrees with disk, but its preview has no entrypoint.
             var missing = package.Files.Single(file => file.Path == Preview);

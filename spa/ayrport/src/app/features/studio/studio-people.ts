@@ -12,14 +12,9 @@ import { FormsModule } from '@angular/forms';
 import { errorMessage } from '@jagveerllc/platform/http';
 import { CopyField, ToastService } from '@jagveerllc/platform/ui';
 import { firstValueFrom, forkJoin } from 'rxjs';
-import type {
-  CreatedShareInvitation,
-  PersonShare,
-  PublicationKind,
-  ShareInvitation,
-} from '@/api/types';
+import type { CreatedShareInvitation, PersonShare, ShareInvitation } from '@/api/types';
 import { SharingApi } from '@/features/shares/sharing-api';
-import { WORDS } from './studio-game';
+import { type StudioGame, WORDS } from './studio-game';
 import { RegionDatePipe } from '@jagveerllc/platform/i18n';
 
 /** Who may open a title for named people, and the invitations they haven't accepted yet. */
@@ -31,9 +26,9 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
       <h2 class="section-title">People with access</h2>
       <p class="mt-2 text-sm text-fg-2">
         Invite people by email. Whoever opens the link in it and signs in with that verified address
-        can {{ words().use }}, with their own free account. A link works once, for seven days.
-        Editors have access through their role. Access for others starts when the
-        {{ words().name }} is published.
+        can {{ words.use }}, with their own free account. A link works once, for seven days. Editors
+        have access through their role. Access for others starts when the {{ words.name }} is
+        published.
       </p>
       <form
         class="mt-6 grid gap-3 sm:grid-cols-[1fr_auto]"
@@ -101,7 +96,7 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
         <p class="mt-5 text-sm text-fg-3">Nobody added yet.</p>
       }
       @if (people().length > 0) {
-        <h3 class="eyebrow mt-6">{{ words().people }}</h3>
+        <h3 class="eyebrow mt-6">{{ words.people }}</h3>
         <ul class="mt-2 divide-y divide-line">
           @for (person of people(); track person.id) {
             <li class="flex flex-wrap items-center justify-between gap-3 py-3">
@@ -176,13 +171,13 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
 export class StudioPeopleComponent implements OnDestroy {
   readonly base = input.required<string>();
   /** The listing as last read. Access is read again with each one. */
-  readonly game = input.required<{ kind: PublicationKind }>();
+  readonly game = input.required<Pick<StudioGame, 'id'>>();
   readonly canEdit = input.required<boolean>();
 
   private readonly toast = inject(ToastService);
   private readonly sharingApi = inject(SharingApi);
 
-  protected readonly words = computed(() => WORDS[this.game().kind]);
+  protected readonly words = WORDS;
   protected readonly people = signal<PersonShare[]>([]);
   protected readonly invitations = signal<ShareInvitation[]>([]);
   /** The invitation just created: its link is shown once. */

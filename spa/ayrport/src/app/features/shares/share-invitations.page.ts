@@ -279,8 +279,8 @@ export class ShareInvitationsPage implements OnInit {
     }
   }
 
-  path(title: Pick<SharedTitle, 'gameId' | 'kind'>): string {
-    return workPath({ id: title.gameId, kind: title.kind });
+  path(title: Pick<SharedTitle, 'gameId'>): string {
+    return workPath({ id: title.gameId });
   }
 
   accept(invitation: ReceivedShareInvitation): void {

@@ -11,7 +11,7 @@ public sealed class GameletStudioStore(AyrportDbContext db) : IGameletStudio
     private async Task<Guid?> ActiveAsync(Guid gameId, CancellationToken ct) =>
         await (from g in db.Games
                join b in db.GameReleases on g.ActiveReleaseId equals b.Id
-               where g.Id == gameId && g.Kind == PublicationKinds.Game && b.GameId == gameId && b.IsValidated && b.ArtifactJson != null
+               where g.Id == gameId && b.GameId == gameId && b.IsValidated && b.ArtifactJson != null
                select g.ActiveReleaseId).SingleOrDefaultAsync(ct);
 
     public async Task<GameletList> ListAsync(Guid gameId, CancellationToken ct)
@@ -56,8 +56,7 @@ public sealed class GameletStudioStore(AyrportDbContext db) : IGameletStudio
         var game = await db.Games.FromSqlInterpolated(
             $"SELECT *, xmin FROM \"Games\" WHERE \"Id\" = {change.GameId} FOR NO KEY UPDATE")
             .AsNoTracking().SingleOrDefaultAsync(ct);
-        if (game?.WorkspaceId != change.WorkspaceId || game.RetiredAt != null ||
-            game.Kind != PublicationKinds.Game) return GameletResult.Missing;
+        if (game?.WorkspaceId != change.WorkspaceId || game.RetiredAt != null) return GameletResult.Missing;
         if (game.HiddenAt != null) return GameletResult.Held;
         var create = change.Action == GameletChange.Create;
         var requested = change.Draft?.Slug;

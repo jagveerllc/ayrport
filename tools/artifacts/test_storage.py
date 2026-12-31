@@ -1,4 +1,4 @@
-"""Regression checks for the offline cutover report."""
+"""Regression checks for the offline storage report."""
 import hashlib
 from pathlib import Path
 import runpy

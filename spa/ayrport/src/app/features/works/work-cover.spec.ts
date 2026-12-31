@@ -13,9 +13,9 @@ describe('WorkCover', () => {
     cover.querySelector<HTMLElement>('.own')!.style.getPropertyValue('--title');
 
   it('shows the title on its page color when no cover is set', () => {
-    const cover = render({ kind: 'game', color: '#4fc7c0' });
+    const cover = render({ color: '#4fc7c0' });
     expect(cover.textContent).toContain('Tide');
     expect(color(cover)).toBe('#4fc7c0');
-    expect(color(render({ kind: 'game' }))).toBe('');
+    expect(color(render({}))).toBe('');
   });
 });

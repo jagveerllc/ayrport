@@ -132,7 +132,7 @@ public sealed partial class ConnectorTools
 
     private async Task<DraftSnapshot> ProjectAsync(AgentGrant grant, Guid titleId, CancellationToken ct)
     {
-        if (await FindAsync(grant, titleId, ct) is { IsHidden: false, Kind: PublicationKinds.Game } &&
+        if (await FindAsync(grant, titleId, ct) is { IsHidden: false } &&
             await sender.Send(new GetDraftQuery(grant.Subject, grant.WorkspaceId, titleId), ct) is { } snapshot &&
             (snapshot.Draft is null || ArtifactProject.MatchesFiles(snapshot.Draft.Content, snapshot.Draft.Files)))
             return snapshot;

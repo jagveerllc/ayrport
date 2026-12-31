@@ -48,7 +48,7 @@ import { SavedCollections } from './collections';
           </div>
           <div class="tiles">
             @for (card of purchased(); track card.id) {
-              <app-work-card [card]="card" [mixed]="true" />
+              <app-work-card [card]="card" />
             }
           </div>
         </section>
@@ -69,7 +69,7 @@ import { SavedCollections } from './collections';
       @if (library.saved().length) {
         <div class="tiles">
           @for (card of library.saved(); track card.id) {
-            <app-work-card [card]="card" [mixed]="true" />
+            <app-work-card [card]="card" />
           }
         </div>
       } @else if (!library.loading()) {
@@ -84,7 +84,7 @@ import { SavedCollections } from './collections';
 export class SavedPage {
   protected readonly library = inject(Library);
   protected readonly collections = inject(SavedCollections);
-  protected readonly lists = inject(Instance).lists('game');
+  protected readonly lists = inject(Instance).lists;
   private readonly workspaces = inject(WorkspaceService);
   protected readonly purchases = httpResource<Card[]>(() =>
     this.library.auth.userId() ? { url: '/api/purchases', ...inlineErrors() } : undefined

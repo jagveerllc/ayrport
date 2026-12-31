@@ -327,8 +327,8 @@ Only a person who may edit the title can ask, in the app. An API key gets 403 `i
 | `GET /api/config` | Anonymous: what the web page needs before it starts. `{app, signIn, account, customization, bugReports, textOnlyBugReports, supportAnswersBugReports, settings}`: the version, where to sign in, the account center's address, the instance's [name, look, links and menus](shared-settings.md), whether somebody takes bug reports, whether to omit screenshots, logs and page details, whether Support answers them, and the features, kinds and limits that are on. Nothing secret |
 | `GET /api/api-keys/current` | The [personal API key](#api-keys)'s workspace ID |
 | `GET /api/workspaces` | The caller's workspaces (`id`, `externalId`, `slug`, `name`, `kind`, `role`, `canPublish`, `paidThrough`, `entitlements`), from Accounts. `externalId` repeats `id`, and `entitlements` is always `included` with no features or limits: the pages every app shares read both |
-| `GET /api/workspaces/{id}/games[?q=&kind=&state=&audience=&page=&cursor=&limit=]` | The workspace's titles for its editors, last changed first: `{items, nextCursor, total}`, 50 to a page or up to 100 with `limit`. `total` counts those on all pages. `page` is the number of a page, from 1, and its answer has no `nextCursor`. To read all titles, follow `cursor` instead: a title that is added meanwhile moves no other to another page. `q` finds words in the title and the slug. `kind` is `game`, `state` is `Draft`, `Published`, `Offline` (it [went offline with the plan](workspaces.md#publishing-rights) and can return) or `Hidden` (by a moderator), and `audience` is `Private`, `People`, `Team`, `Unlisted` or `Public` |
-| `POST /api/workspaces/{id}/games` | Create a private title with `title` and an optional `description` and `slug`. Omit `kind` or send `game`. Requires publishing access |
+| `GET /api/workspaces/{id}/games[?q=&state=&audience=&page=&cursor=&limit=]` | The workspace's titles for its editors, last changed first: `{items, nextCursor, total}`, 50 to a page or up to 100 with `limit`. `total` counts those on all pages. `page` is the number of a page, from 1, and its answer has no `nextCursor`. To read all titles, follow `cursor` instead: a title that is added meanwhile moves no other to another page. `q` finds words in the title and the slug. `state` is `Draft`, `Published`, `Offline` (it [went offline with the plan](workspaces.md#publishing-rights) and can return) or `Hidden` (by a moderator), and `audience` is `Private`, `People`, `Team`, `Unlisted` or `Public` |
+| `POST /api/workspaces/{id}/games` | Create a private title with `title` and an optional `description` and `slug`. Requires publishing access |
 | `GET /api/workspaces/{id}/usage` | Editor-only counts for games, published games, `offlineGames` that went offline with the plan and can return, retained bytes, delivered bytes this UTC month, current limits, paid-through, and `hidden` while a moderator has hidden everything the workspace makes public |
 | `GET\|PUT /api/workspaces/{id}/games/{gameId}` | Studio metadata, audience, [labels](labels.md#label-a-title), the game page's details and its display setting ([below](#game-page-details)) |
 | `POST .../uploads[?version=]`, `GET .../uploads/{uploadId}` | Bounded ZIP upload, with an optional version label for its release, and processing status |
@@ -349,7 +349,7 @@ Only a person who may edit the title can ask, in the app. An API key gets 403 `i
 | `POST /api/reports` | Routes a `title`, `comment` or `collection` report to Administration when configured for that kind, otherwise to Accounts. The request contains `{kind, id, category, reason?}`. `category` is `spam`, `harassment`, `unsafe`, `illegal`, `copyright`, `impersonation`, `malware` or `other`, and `other` needs a reason, which has up to 1,000 characters. 204; 404 for what the person can't see. See [moderation](workspaces.md#moderation) |
 | `GET /api/games` | Public catalog, 24 a page: `{items, nextCursor}`. Send `nextCursor` back as `cursor` for the next page, with the same filters; it is null on the last one. `sort` is one of the [catalog's orders](#catalog-order-plays-and-likes), `q` [searches](#catalog-search) in up to 100 characters, `label` keeps those with a [label](labels.md#filter-by-labels), `mobile=true` the mobile-friendly ones, and `controller=true` those played with a gamepad. `category` keeps one category, and `following=true` the titles of people and Teams that the person follows. `featured=true` keeps those [chosen for the first page](#the-first-page) |
 | `GET /api/games/{gameId}` | Authorized details with the ready `media`, `labels`, [page details](#game-page-details), `plays` and `likes` as players see them ([live details](#live-details)). Use `?preview=true` for an editor preview |
-| `GET /api/workspaces/{workspaceId}/team-works` | Titles published to the team, including for viewers |
+| `GET /api/workspaces/{workspaceId}/team-works` | Titles published to the team, including for viewers, the newest first: `{items, nextCursor}`. `q`, `label`, `category`, `mobile` and `controller` filter them as in the catalog |
 | `GET /api/games/{gameId}/similar` | "More like this", with the access of `GET /api/games/{gameId}`: up to 6 other catalog games sharing one of its [labels](labels.md) of the first type that it has, popular this week first, as catalog cards (`[]` for a game without labels) |
 | `PUT\|DELETE /api/games/{gameId}/featured` | When selection is local, an operator chooses a title [for the first page](#the-first-page), or takes it out (204, both idempotent, 404 for other people, 409 `not-featurable`) |
 | `PUT\|DELETE /api/games/{gameId}/like` | A signed-in player likes the game or takes the like back (both idempotent), with the access of `GET /api/games/{gameId}` (404 otherwise, 401 `sign-in-required` signed out; 30 a minute): `{liked, likes}` |
@@ -390,7 +390,7 @@ public. The routes are the same in every app that uses the same Accounts, where 
 | `GET /api/profiles/{handle}/followers`, `/following` | `{items: [profile], nextCursor}`, the newest first |
 | `PUT\|DELETE /api/profiles/{handle}/follow`, `/block` | The person follows or blocks, or no longer does, in every app (204) |
 
-[`GET /api/works?maker={id}`](catalog.md) has the titles of one of them, and `GET /api/collections?maker={id}` their collections.
+`GET /api/makers/{id}/works?q=&label=&category=&cursor=` has the titles of one of them, the newest first as `{items, nextCursor}`, and `GET /api/collections?maker={id}` their collections.
 
 ### Notifications
 
@@ -997,7 +997,6 @@ of public artifacts on hosts with discovery enabled. Use the current [feed prefe
 
 | Parameter | Values |
 |---|---|
-| `kinds` | Omit or use the shared catalog key `game` |
 | `sort` | `random` (the default), `trending`, `experimental` or `personalized` |
 | `includeMature` | `true` for [titles with mature themes](#mature-themes) too |
 | `following` | `true` for only the titles of people and Teams that the person follows. Empty for a guest |
@@ -1007,7 +1006,7 @@ of public artifacts on hosts with discovery enabled. Use the current [feed prefe
   same across pages. Request again without a cursor for a new shuffle.
 - What the person sees, wins and likes counts from the next shuffle on, so the order stays while they read it.
 - A page may be empty and have a continuation when publishers are offline.
-- A malformed cursor, an unknown kind, `sort` or `hide`, or a limit outside 1–20 is a 400.
+- A malformed cursor, an unknown `sort` or `hide`, or a limit outside 1–20 is a 400.
 
 Every order is a weighted draw: a title with twice the weight comes before another twice as often. Of five cards of a kind, about one
 is drawn as in `random`.

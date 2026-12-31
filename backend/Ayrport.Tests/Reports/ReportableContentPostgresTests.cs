@@ -144,7 +144,7 @@ public sealed class ReportableContentPostgresTests
         Assert.Null(await CopyAsync(api, "title", game));
         Assert.Null(await CopyAsync(api, "comment", reply));
         Assert.Empty(await catalog.ResolveAsync([game], Reader));
-        Assert.Empty(await catalog.KindsAsync([game], Reader));
+        Assert.Empty(await catalog.OpenAsync([game], Reader));
         Assert.Null(await catalog.FindOpenAsync(game));
         Assert.Empty(await catalog.ListPublicAsync(10));
 

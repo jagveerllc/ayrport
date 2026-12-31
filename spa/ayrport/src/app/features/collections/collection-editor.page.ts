@@ -6,7 +6,6 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { errorMessage, inlineErrors, isNotFound } from '@jagveerllc/platform/http';
 import { ConfirmService, LoadErrorComponent, trackUnsavedChanges } from '@jagveerllc/platform/ui';
 import { firstValueFrom } from 'rxjs';
-import { kindName } from '@/core/kinds';
 import { aboutOwnProfile } from '@/core/own-profile';
 import { BackLink, PageHistory } from '@/core/page-history';
 import { Icon } from '@/shared/components/icon';
@@ -52,7 +51,6 @@ export class CollectionEditorPage {
   private readonly choice = viewChild(CoverChoice);
 
   protected readonly audiences = AUDIENCES;
-  protected readonly kindName = kindName;
   protected readonly collectionsLabel = $localize`Collections`;
   /** As it was read. A new one has the revision 0. */
   protected readonly stored = signal<Collection | null>(null);

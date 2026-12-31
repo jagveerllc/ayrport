@@ -131,8 +131,7 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped<IDraftStore, DraftStore>();
         services.AddScoped<IWorkspaceAssetStore, WorkspaceAssetStore>();
         services.AddScoped<DraftAccess>();
-        services.AddSingleton(sp => new ProjectOptions(configuration.GetValue<bool>("Projects:Enabled") &&
-            sp.GetRequiredService<CatalogOptions>().Enabled(PublicationKinds.Game)));
+        services.AddSingleton(new ProjectOptions(configuration.GetValue<bool>("Projects:Enabled")));
         services.AddSingleton(new StudioMediaOptions(configuration.GetValue<bool>("StudioMedia:Enabled")));
         services.AddScoped<IProjectSources, ProjectSources>();
         services.AddOptions<AiLimits>().Bind(configuration.GetSection(AiOptions.SectionName)).ValidateOnStart();

@@ -3,15 +3,12 @@ using Ayrport.Application.Publishing;
 
 namespace Ayrport.Api.Startup;
 
-/// <summary><c>Catalog:*</c>: which kinds of works this instance accepts, and the labels that sort them.</summary>
+/// <summary><c>Catalog:*</c>: the labels that sort this instance's titles.</summary>
 public static class CatalogSettings
 {
     public static CatalogOptions Read(IConfiguration configuration)
     {
-        var kinds = configuration.GetSection("Catalog:EnabledKinds");
-        if (kinds.Value is not null && (kinds.Value != "" || !kinds.GetChildren().Any()))
-            throw new InvalidOperationException("Use an indexed array for Catalog:EnabledKinds.");
-        return new CatalogOptions(kinds.Get<string[]>(), new CatalogLabels(configuration.GetSection("Catalog:Labels")
-            .Get<Dictionary<string, LabelType[]>>(options => options.ErrorOnUnknownConfiguration = true)));
+        return new CatalogOptions(new CatalogLabels(configuration.GetSection("Catalog:Labels")
+            .Get<LabelType[]>(options => options.ErrorOnUnknownConfiguration = true)));
     }
 }

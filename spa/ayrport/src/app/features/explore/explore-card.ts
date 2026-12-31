@@ -41,7 +41,6 @@ interface Card {
 
 /** An approved, isolated preview of a published artifact. */
 export interface GameCard extends Card {
-  kind: 'game';
   gameletId: string;
 }
 
@@ -53,7 +52,7 @@ export interface ExplorePageResult {
 }
 
 /** Every card of the title that this one is from. */
-export function cardsUrl({ gameId }: Pick<ExploreCard, 'kind' | 'gameId'>): string {
+export function cardsUrl({ gameId }: Pick<ExploreCard, 'gameId'>): string {
   return `/api/games/${encodeURIComponent(gameId)}/gamelets`;
 }
 

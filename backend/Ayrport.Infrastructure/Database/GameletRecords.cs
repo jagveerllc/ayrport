@@ -16,9 +16,6 @@ public sealed class ReleaseGameletRecord
     public string? AchievementId { get; init; }
     public string? Mode { get; init; }
     public string? RouteId { get; init; }
-    // Columns of earlier versions, which nothing reads or writes.
-    public string? Suitability { get; init; }
-    public string? ContentNotes { get; init; }
 
     public GameletDeclaration Declaration() => new(Slug, Title, Objective, DurationSeconds, AchievementId,
         RouteId, Mode);
@@ -74,8 +71,6 @@ internal static class GameletModel
             b.Property(d => d.AchievementId).HasMaxLength(32);
             b.Property(d => d.Mode).HasMaxLength(16);
             b.Property(d => d.RouteId).HasMaxLength(64);
-            b.Property(d => d.Suitability).HasMaxLength(16);
-            b.Property(d => d.ContentNotes).HasMaxLength(4000);
             b.HasOne<GameReleaseRecord>().WithMany().HasForeignKey(d => d.ReleaseId).OnDelete(DeleteBehavior.Cascade);
         });
         model.Entity<GameletRecord>(b =>

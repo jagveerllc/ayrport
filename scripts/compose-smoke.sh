@@ -30,7 +30,7 @@ expect_status "the API's own checks aren't public" 404 "$base/health/ready"
 
 request -f "$base/api/config" >"$work/config.json"
 if ! jq -e '(.signIn.authority | length > 0) and .signIn.clientId == "ayrport"
-    and (.settings.catalog.publishable | index("game"))' "$work/config.json" >/dev/null; then
+    and .settings.catalog.publishable' "$work/config.json" >/dev/null; then
   echo "FAIL  /api/config: no sign-in through Accounts, or no publishing" >&2
   jq . "$work/config.json" >&2
   exit 1

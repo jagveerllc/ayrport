@@ -29,20 +29,18 @@ namespace Ayrport.Tests.Publishing;
 public sealed class HostedPackageProcessingPostgresTests
 {
     [PostgresTheory]
-    [InlineData("story", "declared", false)]
-    [InlineData("game", "custom", false)]
-    [InlineData("game", "declared", true)]
-    public async Task A_release_only_stores_declarations_compatible_with_its_parent(string kind, string build,
-        bool accepted)
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_release_is_only_stored_with_a_declaration(bool declared)
     {
         await using var fixture = await Fixture.CreateAsync();
-        var parent = await fixture.AddGameAsync(kind: kind);
+        var parent = await fixture.AddGameAsync();
         var files = new List<(string, string)>
         {
             ("index.html", "<html><img src='lantern.svg'></html>"),
             ("lantern.svg", "<svg xmlns='http://www.w3.org/2000/svg'/>")
         };
-        if (build == "declared")
+        if (declared)
             files.Add(("ayrport-game.json", GamePackageInspectorTests.WebManifest));
         var package = Fixture.Zip(files.ToArray());
         var upload = await fixture.AddUploadAsync(parent, package: package);
@@ -56,7 +54,7 @@ public sealed class HostedPackageProcessingPostgresTests
         var db = scope.ServiceProvider.GetRequiredService<AyrportDbContext>();
         var release = await db.GameReleases.SingleOrDefaultAsync(r => r.Id == upload);
         var samples = await db.Set<ReleaseGameletRecord>().Where(r => r.ReleaseId == upload).ToListAsync();
-        if (!accepted)
+        if (!declared)
         {
             Assert.Equal(GameUploadStatus.Failed, result.Status);
             Assert.Equal(PackageRejections.InvalidManifest, result.ErrorCode);
@@ -68,7 +66,6 @@ public sealed class HostedPackageProcessingPostgresTests
         Assert.Equal(GameUploadStatus.Ready, result.Status);
         Assert.NotNull(release);
         Assert.NotNull(release.ArtifactJson);
-        Assert.Null(release.StoryManifestJson);
         Assert.Empty(samples);
         Assert.Null((await fixture.GameAsync(parent)).ActiveReleaseId);
         Assert.False(await db.Gamelets.AnyAsync(slot => slot.GameId == parent)); // Never auto-publish a slot.
@@ -561,19 +558,14 @@ public sealed class HostedPackageProcessingPostgresTests
             };
         }
 
-        public async Task<Guid> AddGameAsync(bool hidden = false, string kind = PublicationKinds.Game)
+        public async Task<Guid> AddGameAsync(bool hidden = false)
         {
             using var scope = Services.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AyrportDbContext>();
             var id = Guid.NewGuid();
             var now = DateTimeOffset.UtcNow;
-            var story = kind == PublicationKinds.Story ? new WorkMetadata
-            {
-                Author = "Harbour", Language = "en", Minutes = 3
-            } : null;
             db.Games.Add(new GameRecord
             {
-                Kind = kind, Work = story, LiveWork = story,
                 Id = id, WorkspaceId = WorkspaceId, Slug = "hosted-" + id.ToString("N"), Title = "Hosted",
                 Description = "Test", Audience = GameAudience.Team, HiddenAt = hidden ? now : null,
                 CreatedAt = now, UpdatedAt = now

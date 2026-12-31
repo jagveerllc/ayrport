@@ -12,9 +12,9 @@ public sealed record PackageDeclarations(ArtifactProfile? Artifact)
             preview.Objective ?? "", preview.DurationSeconds, null, RouteId: preview.RouteId, Mode: preview.Mode,
             Shared: preview.Shared)) ?? [];
 
-    public void RequireCompatible(string kind)
+    public void RequireArtifact()
     {
-        if (kind != PublicationKinds.Game || Artifact is null)
+        if (Artifact is null)
             throw new PackageRejectedException(PackageRejections.InvalidManifest,
                 "Only verified multimedia packages can be released.");
     }

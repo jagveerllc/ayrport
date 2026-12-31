@@ -103,7 +103,7 @@ public sealed partial class ConnectorTools
         if (titleId is { } id) return await FindAsync(grant, id, ct);
         if (string.IsNullOrWhiteSpace(title)) throw new McpException("Give the new title a name, or titleId to add a version to one.");
         var made = await sender.Send(new CreateGameCommand(grant.Subject, grant.WorkspaceId, null, title,
-            description ?? "", PublicationKinds.Game), ct);
+            description ?? ""), ct);
         if (made.Game is { } game) return await FindAsync(grant, game.Id, ct);
         throw new McpException(made.Decision switch
         {

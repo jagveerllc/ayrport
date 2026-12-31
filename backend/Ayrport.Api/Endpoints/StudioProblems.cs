@@ -29,7 +29,6 @@ internal static class StudioProblems
             "A moderator has hidden this title, so it can't change.", links: AccountPages.Decisions),
         StudioOutcome.Conflict => ApiProblems.Problem(409, "game-conflict",
             "This title changed in another session. Reload the page and try again."),
-        StudioOutcome.InvalidWork => ApiProblems.Invalid("A title keeps its kind. " + WorkMetadata.Invalid),
         StudioOutcome.TeamRequired =>
             ApiProblems.Problem(400, "team-required", "Only a Team's titles can be shared with a team."),
         StudioOutcome.AudienceRequired =>

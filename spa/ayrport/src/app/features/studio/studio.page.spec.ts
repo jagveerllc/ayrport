@@ -12,7 +12,6 @@ import { StudioPage } from './studio.page';
 const unsaved = () => TestBed.inject(UnsavedChanges).any();
 
 const game = {
-  kind: 'game',
   id: 'g-1',
   slug: 'space-rocks',
   title: 'Space Rocks',
@@ -200,7 +199,7 @@ describe('StudioPage', () => {
     await settle();
 
     const request = http.expectOne({ method: 'POST', url: '/api/workspaces/ws_1/games' });
-    expect(request.request.body).toEqual({ kind: 'game', title: 'Space Rocks' });
+    expect(request.request.body).toEqual({ title: 'Space Rocks' });
     request.flush(game);
     await settle();
 
@@ -274,7 +273,7 @@ describe('StudioPage', () => {
   });
 
   it('hides creation when the web release pipeline is disabled', async () => {
-    const { http, element, settle } = await render({}, { catalog: { publishable: [] } });
+    const { http, element, settle } = await render({}, { catalog: { publishable: false } });
     titles(http).flush(page([]));
     http.expectOne('/api/workspaces/ws_1/usage').flush(usage);
     await settle();

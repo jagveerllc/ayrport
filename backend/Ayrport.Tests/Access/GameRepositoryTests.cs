@@ -40,11 +40,9 @@ public sealed class GameRepositoryTests
         var live = await repository.GetAsync(gameId);
         Assert.NotNull(live);
         Assert.True(live.Access.HasValidatedRelease);
-        Assert.Equal(PublicationKinds.Game, live.Kind);
         Assert.NotNull(live.Artifact);
         Assert.Equal(action, live.Artifact.Action);
         Assert.Equal(category, Assert.Single(live.Artifact.Categories));
-        Assert.Null(live.Work);
         game.Title = "Draft title";
         release.IsValidated = false;
         await db.SaveChangesAsync();

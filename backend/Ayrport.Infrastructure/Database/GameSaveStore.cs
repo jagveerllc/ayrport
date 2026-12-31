@@ -111,6 +111,6 @@ public sealed class GameSaveStore(AyrportDbContext db) : IGameSaveStore
                join game in db.Games.AsNoTracking() on save.GameId equals game.Id
                where save.Subject == subject
                orderby save.UpdatedAt descending
-               select new MySaveRow(save.GameId, game.LiveTitle, save.Slot, save.Revision, save.UpdatedAt, game.Kind))
+               select new MySaveRow(save.GameId, game.LiveTitle, save.Slot, save.Revision, save.UpdatedAt))
             .Take(take).ToListAsync(ct);
 }

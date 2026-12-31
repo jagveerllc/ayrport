@@ -1,6 +1,5 @@
 import { Injectable, inject, signal } from '@angular/core';
 import type { ProfileSummary } from '@jagveerllc/platform/profiles';
-import type { PublicationKind } from '@/api/types';
 import { Saves } from '@/core/saves';
 import type { Card } from '@/features/works/works';
 
@@ -38,7 +37,6 @@ interface Summary {
 /** A small picture of a title that is inside. */
 export interface Peek {
   id: string;
-  kind: PublicationKind;
   title: string;
   imageUrl: string;
   color?: string | null;
@@ -48,8 +46,6 @@ export interface Peek {
 export interface CollectionCard extends Summary {
   /** How many titles this person can open in it. */
   works: number;
-  /** The kinds of those titles, the most frequent first. */
-  kinds: PublicationKind[];
   peek: Peek[];
 }
 
@@ -104,13 +100,11 @@ export function cardOf(collection: Collection): CollectionCard {
   return {
     ...summary,
     works: works.length,
-    kinds: [...new Set(works.map(({ kind }) => kind))],
     peek: works
       .filter(({ id, coverUrl }) => coverUrl && coverUrl !== summary.cover?.url && id !== coverId)
       .slice(0, 3)
-      .map(({ id, kind, title, coverUrl, color }) => ({
+      .map(({ id, title, coverUrl, color }) => ({
         id,
-        kind,
         title,
         imageUrl: coverUrl!,
         color,

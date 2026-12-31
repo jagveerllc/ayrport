@@ -9,7 +9,6 @@ import { ShareInvitationsPage } from './share-invitations.page';
 
 const invitation: ReceivedShareInvitation = {
   id: 'share-1',
-  kind: 'game',
   gameId: 'g-1',
   gameTitle: 'Rocket Run',
   email: 'ada@example.com',
@@ -135,7 +134,7 @@ describe('ShareInvitationsPage', () => {
       url: '/api/share-invitations/share-1/accept',
     });
     expect(request.request.body).toEqual({ token: 'secret-token' });
-    request.flush({ gameId: 'g-1', kind: 'game', expiresAt: null });
+    request.flush({ gameId: 'g-1', expiresAt: null });
     await settle();
 
     expect(success).toHaveBeenCalledWith('You can now open Rocket Run.');
@@ -146,12 +145,10 @@ describe('ShareInvitationsPage', () => {
   it('opens an accepted artifact on its own page', async () => {
     sessionStorage.setItem('ayrport.share.share-1', 'secret-token');
     const { http, settle, element, lists, opened } = await render({ invitationId: 'share-1' });
-    await lists([{ ...invitation, kind: 'game' }]);
+    await lists([{ ...invitation }]);
     element.querySelector<HTMLButtonElement>('[data-testid="accept"]')!.click();
     await settle();
-    http
-      .expectOne('/api/share-invitations/share-1/accept')
-      .flush({ gameId: 's', kind: 'game', expiresAt: null });
+    http.expectOne('/api/share-invitations/share-1/accept').flush({ gameId: 's', expiresAt: null });
     await settle();
     expect(opened).toHaveBeenCalledWith('/artifacts/s');
   });
@@ -211,11 +208,10 @@ describe('ShareInvitationsPage', () => {
         {
           gameId: 'g-1',
           gameTitle: 'Rocket Run',
-          kind: 'game',
           sharedBy: 'Grace',
           expiresAt: '2027-01-15T12:00:00Z',
         },
-        { gameId: 'p-1', gameTitle: 'Tide', kind: 'game', sharedBy: null, expiresAt: null },
+        { gameId: 'p-1', gameTitle: 'Tide', sharedBy: null, expiresAt: null },
       ]
     );
 

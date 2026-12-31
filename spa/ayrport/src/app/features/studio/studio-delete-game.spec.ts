@@ -17,7 +17,6 @@ describe('StudioDeleteGameComponent', () => {
     const fixture = TestBed.createComponent(StudioDeleteGameComponent);
     fixture.componentRef.setInput('base', base);
     fixture.componentRef.setInput('title', 'Mara’s Space Rocks');
-    fixture.componentRef.setInput('kind', 'game');
     fixture.componentRef.setInput('slug', 'space-rocks');
     let deleted = 0;
     fixture.componentInstance.deleted.subscribe(() => deleted++);

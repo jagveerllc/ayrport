@@ -10,7 +10,6 @@ import { StudioSale, StudioSaleComponent, priceCents, priceText, type Offer } fr
 const url = '/api/games/title/listing';
 const item = {
   id: 'title',
-  kind: 'game',
   paid: true,
   price: 300,
   activeReleaseId: 'release',

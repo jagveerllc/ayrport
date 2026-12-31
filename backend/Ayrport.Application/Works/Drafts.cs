@@ -32,7 +32,6 @@ public static class WorkDrafts
         value is { Length: 64 } && value.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f');
 
     /// <summary>Game projects are an explicit server capability.</summary>
-    public static bool Has(string kind, bool projects) => kind == PublicationKinds.Game && projects;
 }
 
 /// <summary>
@@ -134,7 +133,7 @@ public sealed class DraftAccess(IStudioGameStore games, IWorkspaceMemberships me
     public async Task<IEditableGame?> OpenAsync(string workspaceId, Guid gameId, string? subject, CancellationToken ct) =>
         await StudioAccess.IsEditorAsync(memberships, workspaceId, subject, ct) &&
         await games.FindAsync(gameId, edit: false, ct) is { } game && game.WorkspaceId == workspaceId &&
-        WorkDrafts.Has(game.Kind, projects.Enabled) ? game : null;
+        projects.Enabled ? game : null;
 
     // OpenAsync keeps strangers out of the lock queue. The title lock rechecks ownership and retirement,
     // but an editor may also have lost their role while waiting for either lock.
@@ -267,7 +266,7 @@ public sealed class SaveDraftFileCommandHandler(DraftAccess access, IDraftStore 
     public async Task<DraftOutcome> Handle(SaveDraftFileCommand request, CancellationToken cancellationToken)
     {
         if (await access.OpenAsync(request.WorkspaceId, request.GameId, request.Subject, cancellationToken)
-            is not { Kind: PublicationKinds.Game }) return DraftOutcome.NotFound;
+            is not { }) return DraftOutcome.NotFound;
         if (!files.Enabled) return DraftOutcome.Unavailable;
         if (request.Bytes is not > 0 || !WorkDrafts.IsSha256(request.Sha256)) return DraftOutcome.Invalid;
         if (request.Bytes > WorkDrafts.MaxFileBytes) return DraftOutcome.TooLarge;

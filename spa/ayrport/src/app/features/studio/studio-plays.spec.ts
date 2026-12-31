@@ -3,7 +3,6 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { PublicationKind } from '@/api/types';
 import { formatCount, formatDuration, type GamePlayStats, type PlayDay } from './play-stats';
 import { StudioPlaysComponent } from './studio-plays';
 import { StudioSale, type Offer } from './studio-sale';
@@ -47,7 +46,7 @@ describe('StudioPlaysComponent', () => {
   };
   afterEach(() => TestBed.inject(HttpTestingController).verify());
 
-  async function render(kind: PublicationKind = 'game', seller = false, price = 300) {
+  async function render(seller = false, price = 300) {
     TestBed.configureTestingModule({
       imports: [StudioPlaysComponent],
       providers: [
@@ -58,7 +57,7 @@ describe('StudioPlaysComponent', () => {
     });
     const fixture = TestBed.createComponent(StudioPlaysComponent);
     fixture.componentRef.setInput('workspaceId', 'ws_1');
-    fixture.componentRef.setInput('item', { id: 'g-1', kind, paid: price > 100, price });
+    fixture.componentRef.setInput('item', { id: 'g-1', paid: price > 100, price });
     fixture.componentRef.setInput('seller', seller);
     fixture.detectChanges();
     return {
@@ -186,7 +185,7 @@ describe('StudioPlaysComponent', () => {
   });
 
   it('says what the title sold over the same days, to the owner who sells it', async () => {
-    const { fixture, http, element } = await render('game', true);
+    const { fixture, http, element } = await render(true);
     const plays = (days: number) =>
       http.expectOne((r) => r.url === url && r.params.get('days') === `${days}`);
     const sales = (days: number) =>
@@ -227,7 +226,7 @@ describe('StudioPlaysComponent', () => {
   });
 
   it('says nothing about sales of a free title, and says so when Accounts does not answer', async () => {
-    const { fixture, http, element } = await render('game', true, 0);
+    const { fixture, http, element } = await render(true, 0);
     await flush(
       fixture,
       http.expectOne((r) => r.url === url),

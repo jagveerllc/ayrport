@@ -23,7 +23,6 @@ const saveButton = (page: HTMLElement) =>
 
 const base = '/api/workspaces/ws_1/games/g-1';
 const game = {
-  kind: 'game',
   id: 'g-1',
   stateToken: 'original',
   workspaceId: 'ws_1',
@@ -97,10 +96,9 @@ describe('StudioGamePage', () => {
         provideRouter([]),
         provideTestApi({ workspaces: () => TestBed.inject(WorkspaceService) }),
         provideTestInstance({
-          kinds: ['game'],
           artifactStudioEnabled,
           labels: testLabels,
-          catalog: publishing ? {} : { publishable: [] },
+          catalog: publishing ? {} : { publishable: false },
         }),
         provideStubAuth(new StubAuthProvider().signIn()),
         provideTestWorkspaces([testWorkspace({ id: 'ws_1', role, canPublish })]),
@@ -1092,7 +1090,6 @@ describe('StudioGamePage', () => {
     const put = http.expectOne({ method: 'PUT', url: base });
     expect(put.request.body).toEqual({
       stateToken: 'original',
-      kind: 'game',
       title: 'Space Rocks',
       description: 'Mind the rocks.',
       audience: 'Public',

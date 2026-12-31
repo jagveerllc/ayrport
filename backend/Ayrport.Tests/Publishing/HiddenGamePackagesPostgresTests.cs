@@ -43,19 +43,17 @@ public sealed class HiddenGamePackagesPostgresTests
     }
 
     [PostgresTheory]
-    [InlineData(true, "game")]
-    [InlineData(false, "game")]
-    [InlineData(true, "story")]
-    [InlineData(false, "story")]
-    public async Task The_local_worker_never_activates_a_release_of_a_hidden_game(bool hidden, string kind)
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task The_local_worker_never_activates_a_release_of_a_hidden_game(bool hidden)
     {
         await using var fixture = await Fixture.CreateAsync();
-        var game = await fixture.AddGameAsync(hidden, kind);
-        var upload = await fixture.AddPendingUploadAsync(game, legacySchema: kind == PublicationKinds.Story);
+        var game = await fixture.AddGameAsync(hidden);
+        var upload = await fixture.AddPendingUploadAsync(game);
         await fixture.ProcessAsync(upload);
 
         var processed = await fixture.Db.GameUploads.AsNoTracking().SingleAsync(u => u.Id == upload);
-        var accepted = !hidden && kind == PublicationKinds.Game;
+        var accepted = !hidden;
         Assert.Equal(accepted ? GameUploadStatus.Ready : GameUploadStatus.Failed, processed.Status);
         var row = await fixture.Db.Games.AsNoTracking().SingleAsync(g => g.Id == game);
         Assert.Null(row.ActiveReleaseId);
@@ -107,12 +105,11 @@ public sealed class HiddenGamePackagesPostgresTests
         }
     }
 
-    [PostgresTheory]
-    [InlineData("game")]
-    public async Task A_hidden_publication_retains_its_inactive_release(string kind)
+    [PostgresFact]
+    public async Task A_hidden_publication_retains_its_inactive_release()
     {
         await using var fixture = await Fixture.CreateAsync();
-        var game = await fixture.AddGameAsync(hidden: true, kind: kind);
+        var game = await fixture.AddGameAsync(hidden: true);
         var release = await fixture.AddValidatedReleaseAsync(game);
         var url = $"/api/workspaces/{fixture.WorkspaceId}/games/{game}/releases/{release}";
         using var response = await fixture.Client.DeleteAsync(url);
@@ -158,17 +155,12 @@ public sealed class HiddenGamePackagesPostgresTests
             };
         }
 
-        public async Task<Guid> AddGameAsync(bool hidden, string kind = PublicationKinds.Game)
+        public async Task<Guid> AddGameAsync(bool hidden)
         {
             var id = Guid.NewGuid();
             var now = DateTimeOffset.UtcNow;
-            var story = kind == PublicationKinds.Story ? new WorkMetadata
-            {
-                Author = "Harbour", Language = "en", Minutes = 3
-            } : null;
             Db.Games.Add(new GameRecord
             {
-                Kind = kind, Work = story, LiveWork = story,
                 Id = id, WorkspaceId = WorkspaceId, Slug = "hidden-" + id.ToString("N"), Title = "Hidden",
                 Description = "Test", Audience = GameAudience.Team, IsPublished = false,
                 HiddenAt = hidden ? now : null, CreatedAt = now, UpdatedAt = now
@@ -192,7 +184,7 @@ public sealed class HiddenGamePackagesPostgresTests
         }
 
         /// <summary>An upload made before it was hidden, waiting for the worker.</summary>
-        public async Task<Guid> AddPendingUploadAsync(Guid gameId, bool legacySchema)
+        public async Task<Guid> AddPendingUploadAsync(Guid gameId, bool legacySchema = false)
         {
             var id = Guid.NewGuid();
             var paths = Factory.Services.GetRequiredService<StoragePaths>();

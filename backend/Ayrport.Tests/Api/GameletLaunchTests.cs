@@ -275,7 +275,7 @@ public sealed class GameletLaunchTests : IDisposable
         var guest = people.Anonymous();
         async Task<ExploreCard[]> Feed(HttpClient client, string query) =>
             [.. (await client.GetFromJsonAsync<ListPage<ExploreCard>>("/api/explore?" + query))!.Items];
-        Assert.Empty(await Feed(guest, "kinds=game"));
+        Assert.Empty(await Feed(guest, ""));
         Assert.Empty(await Feed(guest, "includeMature=false"));
         Assert.Null((await guest.GetFromJsonAsync<DailyChallenge>("/api/explore/daily"))!.Challenge);
         var asks = Assert.Single(await Feed(guest, "includeMature=true"));

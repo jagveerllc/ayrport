@@ -21,8 +21,8 @@ namespace Ayrport.Infrastructure.Works;
 /// <summary>Public or Team artifacts with a current release that their publisher may still serve.</summary>
 public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog,
     IWorkspaceEntitlements entitlements, ProfileDirectory people, IMakers makers, IWorkspaceDeliveryUsage usage, IGameMediaRepository media,
-    TimeProvider clock, InstanceConfiguration instance, TitleReader reader, Purchases? purchases = null, FoundingCatalogOptions? founding = null,
-    CreatorMarket? market = null, GameReadService? access = null) : IWorkCatalog
+    TimeProvider clock, InstanceConfiguration instance, TitleReader reader, Purchases? purchases = null, CreatorMarket? market = null,
+    GameReadService? access = null) : IWorkCatalog
 {
     private const int Size = 24;
 
@@ -37,8 +37,7 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog,
 
     private async Task<ListPage<WorkCard>> PageAsync(WorkSearch search, bool close, string? viewer, CancellationToken ct)
     {
-        var (kind, words, sort, cursor, labels, by, following, mobile, controller, team, category) = search;
-        if (kind is not (null or PublicationKinds.Game) || !catalog.Enabled(PublicationKinds.Game)) return new([], null);
+        var (words, cursor, labels, by, mobile, controller, team, category) = search;
         var me = await people.FindIdAsync(viewer, ct);
         var seen = people.VisibleTo(me);
         var titles = team is null ? Eligible()
@@ -51,18 +50,13 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog,
         if (mobile) titles = titles.Where(g => g.LiveMobileFriendly);
         if (controller) titles = titles.Where(g => g.LiveInputDevices.Contains("gamepad"));
         if (by is not null) titles = titles.Where(g => g.WorkspaceId == by);
-        if (following)
-            titles = titles.Where(g => db.Set<ProfileRelation>().Any(r =>
-                r.SourceId == me && r.Kind == RelationKinds.Follow && r.TargetId == g.WorkspaceId));
         var (page, snapshot) = cursor;
-        var endorsements = sort is WorkSorts.Undiscovered or WorkSorts.Popular
-            ? await PublicSelectionsAsync(viewer, seen, snapshot, ct) : [];
         var candidates = titles.Where(g => (g.FirstPublishedAt ?? g.CreatedAt) <= snapshot)
             .Labelled(labels ?? []).Named(words, close, catalog.Labels, seen, db.GameReleases);
         // Skip only visible results, as grants and quotas can exclude titles in each batch.
         var skip = page * Size;
         var items = new List<WorkCard>(Size + 1);
-        await foreach (var rows in BatchesAsync(candidates, sort, string.Join(' ', words), snapshot, endorsements, ct))
+        await foreach (var rows in BatchesAsync(candidates, ct))
         {
             foreach (var card in await CardsAsync(rows, viewer, ct, team: team))
             {
@@ -77,71 +71,19 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog,
             if (items.Count > Size) break;
         }
         return new(await PricedAsync(items.Take(Size).ToArray(), viewer, ct, maySell: team is null),
-            sort != WorkSorts.Surprise && items.Count > Size ? cursor.Next(category, sort) : null);
+            items.Count > Size ? cursor.Next(category) : null);
     }
 
-    // Private saves, unlisted collections and a curator's repeated selections never add votes.
-    private async Task<Dictionary<Guid, int>> PublicSelectionsAsync(string? viewer, IQueryable<Profile> seen,
-        DateTimeOffset snapshot, CancellationToken ct)
-    {
-        var selections = await CollectionStore.Visible(db, viewer, seen, byAddress: false, founding)
-            .Where(c => c.Visibility == CollectionVisibility.Public && c.UpdatedAt <= snapshot && c.UpdatedAt >= snapshot.AddDays(-7))
-            .OrderByDescending(c => c.UpdatedAt).ThenBy(c => c.Id).Take(100)
-            .Select(c => new { c.Owner, c.ItemsJson }).ToArrayAsync(ct);
-        return selections.SelectMany(c => CollectionStore.Entries(c.ItemsJson).Select(e => (c.Owner, e.Id)))
-            .Distinct().GroupBy(v => v.Id).ToDictionary(g => g.Key, g => g.Count());
-    }
-
-    private async IAsyncEnumerable<Listing[]> BatchesAsync(IQueryable<GameRecord> candidates, string sort,
-        string words, DateTimeOffset snapshot, Dictionary<Guid, int> endorsements, [EnumeratorCancellation] CancellationToken ct)
+    private async IAsyncEnumerable<Listing[]> BatchesAsync(IQueryable<GameRecord> candidates,
+        [EnumeratorCancellation] CancellationToken ct)
     {
         const int batch = 96;
         var newest = candidates.OrderByDescending(g => g.FirstPublishedAt ?? g.CreatedAt).ThenByDescending(g => g.Id);
-        if (sort == WorkSorts.New)
+        for (var skip = 0; ; skip += batch)
         {
-            for (var skip = 0; ; skip += batch)
-            {
-                var rows = await LoadAsync(newest.Skip(skip).Take(batch), ct);
-                if (rows.Length > 0) yield return rows;
-                if (rows.Length < batch) yield break;
-            }
-        }
-
-        // Keep the ranking pass lightweight. Never load every release manifest or
-        // bypass current access decisions. The cursor's snapshot fixes the rotation seed.
-        const int window = 4096;
-        var random = new Random(sort == WorkSorts.Surprise ? Random.Shared.Next() : (int)(snapshot.UtcTicks / TimeSpan.TicksPerHour));
-        var since = snapshot.AddDays(-7);
-        var day = CatalogOrder.For(CatalogSorts.Popular, snapshot).Since;
-        for (var offset = 0; ; offset += window)
-        {
-            var keys = await newest.Skip(offset).Take(window).Select(g => new
-            {
-                g.Id, g.WorkspaceId, Likeness = words == "" ? 0d : EF.Functions.TrigramsWordSimilarity(words, g.LiveTitle),
-                Engagement = sort == WorkSorts.Surprise ? 0L :
-                    db.GameLikes.LongCount(l => l.GameId == g.Id && l.CreatedAt >= since && l.CreatedAt <= snapshot) +
-                    db.GameDayPlayers.Where(p => p.GameId == g.Id && p.Day >= day)
-                        .Select(p => p.SubjectHash).Distinct().LongCount() +
-                    Math.Min(db.GamePlayDays.Where(d => d.GameId == g.Id && d.Day >= day)
-                        .Sum(d => (long)(d.Plays - d.SignedInPlays)), (long)CatalogSorts.AnonymousPlaysCap)
-            }).ToArrayAsync(ct);
-            var ranked = keys.Select(k => new
-            {
-                k.Id, k.WorkspaceId, k.Likeness, Score = k.Engagement + endorsements.GetValueOrDefault(k.Id), Tie = random.Next()
-            }).ToArray();
-            // A search shows the titles most like its words first. Otherwise each publisher gets one turn before the list
-            // returns to a prolific one.
-            IEnumerable<Guid> order = sort == WorkSorts.Popular || words != ""
-                ? ranked.OrderByDescending(k => k.Likeness).ThenByDescending(k => k.Score).Select(k => k.Id)
-                : ranked.OrderBy(k => k.Score).ThenBy(k => k.Tie).GroupBy(k => k.WorkspaceId)
-                    .SelectMany(group => group.Select((item, turn) => (item, turn)))
-                    .OrderBy(x => x.turn).ThenBy(x => x.item.Score).ThenBy(x => x.item.Tie).Select(x => x.item.Id);
-            foreach (var ids in order.Chunk(batch))
-            {
-                var live = (await LoadAsync(candidates.Where(g => ids.Contains(g.Id)), ct)).ToDictionary(x => x.Id);
-                yield return ids.Where(live.ContainsKey).Select(id => live[id]).ToArray();
-            }
-            if (keys.Length < window) yield break;
+            var rows = await LoadAsync(newest.Skip(skip).Take(batch), ct);
+            if (rows.Length > 0) yield return rows;
+            if (rows.Length < batch) yield break;
         }
     }
 
@@ -162,29 +104,29 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog,
         return (bought ? cards : await PricedAsync(cards, viewer, ct)).ToDictionary(x => x.Id);
     }
 
-    public async Task<IReadOnlyDictionary<Guid, string>> KindsAsync(IReadOnlyCollection<Guid> ids, string? viewer,
-        CancellationToken ct = default) => (await AdmittedAsync(ids, viewer, ct)).Kinds;
+    public async Task<IReadOnlySet<Guid>> OpenAsync(IReadOnlyCollection<Guid> ids, string? viewer,
+        CancellationToken ct = default) => (await AdmittedAsync(ids, viewer, ct)).Open;
 
     public async Task<WorkLook> LookAsync(IReadOnlyCollection<Guid> ids,
-        Func<IReadOnlyDictionary<Guid, string>, IEnumerable<Guid>> choose, string? viewer, CancellationToken ct = default)
+        Func<IReadOnlySet<Guid>, IEnumerable<Guid>> choose, string? viewer, CancellationToken ct = default)
     {
-        var (kinds, publishers) = await AdmittedAsync(ids, viewer, ct);
-        var chosen = kinds.Count == 0 ? [] : choose(kinds).Distinct().ToArray();
-        if (chosen.Length == 0) return new(kinds, new Dictionary<Guid, WorkCard>());
+        var (open, publishers) = await AdmittedAsync(ids, viewer, ct);
+        var chosen = open.Count == 0 ? [] : choose(open).Distinct().ToArray();
+        if (chosen.Length == 0) return new(open, new Dictionary<Guid, WorkCard>());
         var rows = await LoadAsync(Eligible().Where(g => chosen.Contains(g.Id)), ct);
-        return new(kinds, (await CardsAsync(rows, viewer, ct, publishers: publishers)).ToDictionary(x => x.Id));
+        return new(open, (await CardsAsync(rows, viewer, ct, publishers: publishers)).ToDictionary(x => x.Id));
     }
 
-    private async Task<(IReadOnlyDictionary<Guid, string> Kinds, Publishers Publishers)> AdmittedAsync(IReadOnlyCollection<Guid> ids,
+    private async Task<(IReadOnlySet<Guid> Open, Publishers Publishers)> AdmittedAsync(IReadOnlyCollection<Guid> ids,
         string? viewer, CancellationToken ct)
     {
-        if (ids.Count == 0 || !On) return (new Dictionary<Guid, string>(), Publishers.None);
+        if (ids.Count == 0 || !On) return (new HashSet<Guid>(), Publishers.None);
         var rows = await Eligible().Where(g => ids.Contains(g.Id))
-            .Select(g => new { g.Id, g.Kind, g.WorkspaceId, g.LiveSuitability }).ToArrayAsync(ct);
+            .Select(g => new { g.Id, g.WorkspaceId, g.LiveSuitability }).ToArrayAsync(ct);
         var publishers = await PublishersAsync(rows.Select(r => r.WorkspaceId), viewer, ct);
         return (rows.Where(r => publishers.Seen.ContainsKey(r.WorkspaceId) &&
             Admits(r.Id, r.WorkspaceId, r.LiveSuitability, publishers.Grants.GetValueOrDefault(r.WorkspaceId),
-                publishers.Used.GetValueOrDefault(r.WorkspaceId), viewer)).ToDictionary(r => r.Id, r => r.Kind), publishers);
+                publishers.Used.GetValueOrDefault(r.WorkspaceId), viewer)).Select(r => r.Id).ToHashSet(), publishers);
     }
 
     /// <summary>What decides about the works of some workspaces, as it is now. Never kept for a later request.</summary>
@@ -231,7 +173,7 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog,
         return pages;
     }
 
-    private bool On => catalog.Enabled(PublicationKinds.Game) && instance.Enabled("discovery") && instance.Enabled("delivery");
+    private bool On => instance.Enabled("discovery") && instance.Enabled("delivery");
 
     /// <summary>
     /// A public list shows titles for a general audience only; the page of another one asks first. A Team sees all of its
@@ -265,12 +207,12 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog,
 
     private IQueryable<GameRecord> Published() => reader.Titles(db).AsNoTracking().PublishedArtifacts(db.GameReleases);
 
-    private sealed record Listing(Guid Id, string Kind, string Workspace, string Title, string Description,
+    private sealed record Listing(Guid Id, string Workspace, string Title, string Description,
         string[] Labels, DateTimeOffset? Published,
         GameAudience Audience, ContentRating Rating, string Color, bool Paid, string? RemixCredit, string? ArtifactJson);
 
     private Task<Listing[]> LoadAsync(IQueryable<GameRecord> games, CancellationToken ct) =>
-        games.Select(g => new Listing(g.Id, g.Kind, g.WorkspaceId, g.LiveTitle, g.LiveDescription, g.LiveLabels, g.FirstPublishedAt,
+        games.Select(g => new Listing(g.Id, g.WorkspaceId, g.LiveTitle, g.LiveDescription, g.LiveLabels, g.FirstPublishedAt,
             g.Audience, new ContentRating(g.LiveSuitability, g.LiveContentNotes), g.LiveColor, g.CreatorSale,
             db.RemixCopies.Where(c => c.GameId == g.Id).Select(c => c.Credit).FirstOrDefault(),
             db.GameReleases.Where(r => r.GameId == g.Id && r.Id == g.ActiveReleaseId && r.IsValidated)
@@ -298,7 +240,7 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog,
             var by = maker?.NextTo(row.Audience);
             if (row.Rating.IsMature)
             {
-                result.Add(new(row.Id, row.Kind, row.Title, "", by, [], row.Rating.Notes, null, null, row.Published));
+                result.Add(new(row.Id, row.Title, "", by, [], row.Rating.Notes, null, null, row.Published));
                 continue;
             }
             string? url = null, thumb = null, alt = null;
@@ -312,8 +254,8 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog,
                 (url, thumb) = (Address(renditions.MinBy(r => Math.Abs(r.Width - 600))!), Address(renditions.MinBy(r => r.Width)!));
                 alt = image.AltText;
             }
-            result.Add(new(row.Id, row.Kind, row.Title, row.Description,
-                by, catalog.Labels.Keep(row.Kind, row.Labels),
+            result.Add(new(row.Id, row.Title, row.Description,
+                by, catalog.Labels.Keep(row.Labels),
                 row.Rating.Notes is { Length: > 0 } notes ? notes : null,
                 url, alt, row.Published, Color: TitleColor.Shown(row.Color),
                 ThumbUrl: thumb, RemixCredit: row.RemixCredit, Artifact: ArtifactCard.From(row.ArtifactJson)));

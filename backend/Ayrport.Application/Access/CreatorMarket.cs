@@ -14,7 +14,7 @@ using Microsoft.Extensions.Logging;
 namespace Ayrport.Application.Access;
 
 /// <summary>Local access policy. The offer's availability never decides whether a title is paid.</summary>
-public sealed record TitleBinding(Guid Id, Guid? Version, string? Product, bool Sale, bool Tips, string Kind,
+public sealed record TitleBinding(Guid Id, Guid? Version, string? Product, bool Sale, bool Tips,
     bool Pending = false, string? WorkspaceId = null)
 {
     private const string Prefix = "title-";
@@ -38,7 +38,7 @@ public interface ITitleBindings
     const string ClassificationIssue = "For seller review, declare one supported commercial category and a matching release action. Mixed or unclassified titles must stay free.";
     Task<string?> CommercialTypeAsync(Guid id, Guid release, CancellationToken ct);
     /// <param name="opening">The title becomes public with the change that this check is for.</param>
-    Task<string?> SampleIssueAsync(Guid id, Guid release, string kind, bool live, CancellationToken ct, bool opening = false);
+    Task<string?> SampleIssueAsync(Guid id, Guid release, bool live, CancellationToken ct, bool opening = false);
 }
 
 /// <summary>Where the sale or the tips of a title stand, for its seller.</summary>
@@ -89,8 +89,8 @@ public sealed class CreatorMarket(ITitleBindings bindings, AppInstance app, Acco
             var current = await games.FindAsync(id, edit: false, ct);
             if (current is not { ActiveReleaseId: { } release, CreatorProduct: null, CreatorSale: false,
                     CreatorTips: false, IsHidden: false, IsPublished: true, Audience: GameAudience.Public } ||
-                current.Kind != game.Kind || current.WorkspaceId != game.Access.WorkspaceId) return false;
-            var title = new TitleBinding(id, release, null, true, false, current.Kind, WorkspaceId: current.WorkspaceId);
+                current.WorkspaceId != game.Access.WorkspaceId) return false;
+            var title = new TitleBinding(id, release, null, true, false, WorkspaceId: current.WorkspaceId);
             if (!await IsSampleEligibleAsync(title, ct) || !await CanStartAsync(title, subject, ct))
                 return false;
             found = true;
@@ -99,8 +99,7 @@ public sealed class CreatorMarket(ITitleBindings bindings, AppInstance app, Acco
     }
 
     public bool Enabled(Guid id) => settings.CreatorSales && !OperatorSale(id);
-    public bool CanDeliver(string kind) =>
-        kind == PublicationKinds.Game && delivery.Enabled && delivery.CanServeFiles;
+    public bool CanDeliver => delivery.Enabled && delivery.CanServeFiles;
 
     private bool DeliveryAvailable => instance.Enabled("publishing") &&
         instance.Enabled("discovery") && instance.Enabled("delivery");
@@ -110,9 +109,9 @@ public sealed class CreatorMarket(ITitleBindings bindings, AppInstance app, Acco
     public Task WithdrawDisabledAsync(CancellationToken ct) => bindings.WithdrawDisabledAsync(app.Id, !SalesAvailable, ct);
 
     public async Task<bool> IsSampleEligibleAsync(TitleBinding title, CancellationToken ct) =>
-        title.Kind == PublicationKinds.Game && title.Version is { } release &&
+        title.Version is { } release &&
         (title.Sale
-            ? await bindings.SampleIssueAsync(title.Id, release, title.Kind, live: true, ct) is null
+            ? await bindings.SampleIssueAsync(title.Id, release, live: true, ct) is null
             : title.Tips && await bindings.CommercialTypeAsync(title.Id, release, ct) is not null);
 
     public string Product => app.Id;
@@ -130,7 +129,7 @@ public sealed class CreatorMarket(ITitleBindings bindings, AppInstance app, Acco
     {
         var operatorSale = title is { Product: null, Sale: true, Tips: false } && OperatorSale(title.Id);
         if (!DeliveryAvailable || (!settings.CreatorSales && !operatorSale) ||
-            !CanDeliver(title.Kind) || title.Pending || title.Version is not { } release ||
+            !CanDeliver || title.Pending || title.Version is not { } release ||
             grant is null || grant.WorkspaceId != title.WorkspaceId || !grant.IsActiveAt(clock.GetUtcNow()) ||
             !await meter.MayStartAsync(grant.WorkspaceId, grant.DeliveryLimitMb, subject, ct)) return false;
         // Use the same validated inventory and local storage check as delivery.
@@ -173,7 +172,7 @@ public sealed class CreatorMarket(ITitleBindings bindings, AppInstance app, Acco
         try
         {
             if ((await FetchPriceAsync(title, subject, show: false, ct)).Purchase is not { } closed) return null;
-            if (!maySell || !SalesAvailable || title.Pending || !CanDeliver(title.Kind)) return closed;
+            if (!maySell || !SalesAvailable || title.Pending || !CanDeliver) return closed;
             return await cache.GetOrCreateAsync((typeof(CreatorMarket), title.Id, title.Version), async entry =>
             {
                 entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(1);

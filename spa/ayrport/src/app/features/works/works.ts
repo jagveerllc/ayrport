@@ -5,14 +5,12 @@ import { AuthService } from '@jagveerllc/platform/auth';
 import { Saves } from '@/core/saves';
 import { inlineErrors } from '@jagveerllc/platform/http';
 import type { ProfileSummary } from '@jagveerllc/platform/profiles';
-import type { PublicationKind } from '@/api/types';
 import type { TitleLabels } from '@/core/labels';
 import type { Purchase } from '@/shared/titles/buy';
 
 export interface Card {
   artifact?: PublicArtifact | null;
   id: string;
-  kind: PublicationKind;
   title: string;
   description: string;
   /** Whom the work itself names. */
@@ -32,8 +30,7 @@ export interface Card {
   /** What its name stands on, `#rrggbb`. */
   color?: string | null;
 }
-export const workPath = (work: Pick<Card, 'kind' | 'id'>) =>
-  '/artifacts/' + encodeURIComponent(work.id);
+export const workPath = (work: Pick<Card, 'id'>) => '/artifacts/' + encodeURIComponent(work.id);
 
 /** The titles that somebody saved. */
 @Injectable({ providedIn: 'root' })

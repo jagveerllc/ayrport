@@ -14,7 +14,7 @@ import { errorMessage, inlineErrors } from '@jagveerllc/platform/http';
 import { formatMoney } from '@jagveerllc/platform/i18n';
 import { type Subscription, fromEvent } from 'rxjs';
 import { WorkspaceService } from '@/core/workspaces/workspace.service';
-import { studioKind, type StudioGame } from './studio-game';
+import { WORDS, type StudioGame } from './studio-game';
 import { StudioSellerStepsComponent } from './studio-seller-steps';
 
 /** Accounts' answer about the sale, or the tips, of a title. */
@@ -190,16 +190,15 @@ export class StudioSale {
 })
 export class StudioSaleComponent {
   protected readonly store = inject(StudioSale);
-  readonly item =
-    input.required<Pick<StudioGame, 'id' | 'kind' | 'paid' | 'price' | 'activeReleaseId'>>();
+  readonly item = input.required<Pick<StudioGame, 'id' | 'paid' | 'price' | 'activeReleaseId'>>();
   /** The version to publish: its review is done. */
   readonly activate = output<string>();
 
   protected readonly view = computed(() => {
     const offer = this.store.offer();
     if (!offer) return null;
-    const { paid, price = 0, kind, activeReleaseId } = this.item();
-    const name = studioKind(kind);
+    const { paid, price = 0, activeReleaseId } = this.item();
+    const { name } = WORDS;
     const amount = dollars(price);
     const newer = !!paid && offer.version !== activeReleaseId;
     const base = { reason: '', waits: '', action: 'offer' as 'offer' | 'pause' | 'activate' };

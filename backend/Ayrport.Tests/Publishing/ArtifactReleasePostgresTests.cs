@@ -37,7 +37,7 @@ public sealed class ArtifactReleasePostgresTests
         {
             var error = await Assert.ThrowsAsync<PostgresException>(() => update);
             Assert.Equal(PostgresErrorCodes.CheckViolation, error.SqlState);
-            Assert.Equal("CK_GameReleases_OneDeclaration", error.ConstraintName);
+            Assert.Equal("CK_GameReleases_Declaration", error.ConstraintName);
         }
 
         var row = db.GameReleases.Where(r => r.Id == release.Id);

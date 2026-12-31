@@ -23,7 +23,7 @@ public static class UploadLinkEndpoints
     private sealed record FileView(string Kind, string? Role, string? Description, bool Received);
 
     /// <param name="Artwork">The files are pictures for the listing, not a version that waits for its publication.</param>
-    private sealed record LinkView(string Kind, string Title, bool Artwork, string State, string? Problem, DateTimeOffset EndsAt,
+    private sealed record LinkView(string Title, bool Artwork, string State, string? Problem, DateTimeOffset EndsAt,
         IEnumerable<FileView> Files);
 
     public static void MapUploadLinkEndpoints(this WebApplication app)
@@ -47,7 +47,7 @@ public static class UploadLinkEndpoints
         return sender.Send(new FindWorkByLinkQuery(http.Request.Headers[Header].ToString()), ct);
     }
 
-    private static LinkView View(PendingWork work) => new(work.Kind, work.Title, work.Plan.Artwork, work.State.ToString(),
+    private static LinkView View(PendingWork work) => new(work.Title, work.Plan.Artwork, work.State.ToString(),
         work.Problem, work.LinkEndsAt,
         work.Plan.Files.Select(file => new FileView(file.Kind, file.Role, file.AltText, file.Id is not null)));
 

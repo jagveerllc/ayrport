@@ -4,7 +4,6 @@ import { AuthService } from '@jagveerllc/platform/auth';
 import { inlineErrors } from '@jagveerllc/platform/http';
 import { Preferences } from '@jagveerllc/platform/preferences';
 import { type Observable, timeout } from 'rxjs';
-import { Instance } from '@/core/instance';
 import {
   FEED_ORDER,
   FEED_ORDERS,
@@ -15,14 +14,12 @@ import {
   SHOW_WON,
 } from '@/core/preferences';
 
-/** What this person chose for their Explore: its order, the kinds of titles, and what it leaves out. */
+/** What this person chose for their Explore: its order, and what it leaves out. */
 @Injectable({ providedIn: 'root' })
 export class FeedChoice {
   private readonly http = inject(HttpClient);
   private readonly preferences = inject(Preferences);
   private readonly signedIn = inject(AuthService).isAuthenticated;
-  /** The kinds there are to choose from. */
-  readonly all = inject(Instance).explored;
   private readonly wanted = this.preferences.value(FEED_ORDER);
   private readonly seen = this.preferences.value(SHOW_SEEN);
   private readonly won = this.preferences.value(SHOW_WON);

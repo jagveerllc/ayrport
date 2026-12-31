@@ -111,7 +111,6 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
                 [base]="base()"
                 [release]="release"
                 [canEdit]="canPublish() && canWrite()"
-                [kind]="game().kind"
                 (saved)="releaseSaved($event)"
               />
               @if (releaseRemoval(release.id); as removeAt) {
@@ -158,7 +157,7 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
         </div>
         @if (needsReview()) {
           <p class="mt-4 text-sm text-fg-2">
-            A new version is reviewed before people who bought this {{ words().name }} get it.
+            A new version is reviewed before people who bought this {{ words.name }} get it.
             Approval covers the complete version and its free previews. Publishing replaces them
             together.
           </p>
@@ -173,8 +172,8 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
         }
         @if (replaces()) {
           <p class="mt-4 text-sm text-fg-2">
-            {{ words().people }} still get the live version. Once you publish this one, everyone who
-            opens the {{ words().name }} gets it.
+            {{ words.people }} still get the live version. Once you publish this one, everyone who
+            opens the {{ words.name }} gets it.
           </p>
           <button
             type="button"
@@ -199,7 +198,7 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
             ? 'Version ' + release.version
             : 'The version from ' + (release.createdAt | regionDate: 'dateTime')) +
           ' and its files will be deleted. ' +
-          words().people +
+          words.people +
           ' can’t get it back.'
         "
         confirmLabel="Delete version"
@@ -245,7 +244,7 @@ export class StudioReleasesComponent implements OnInit, OnDestroy {
       !this.needsReview()
     );
   });
-  protected readonly words = computed(() => WORDS[this.game().kind]);
+  protected readonly words = WORDS;
   protected readonly previewOf = previewOf;
   readonly releases = signal<GameRelease[]>([]);
   readonly loading = signal(true);

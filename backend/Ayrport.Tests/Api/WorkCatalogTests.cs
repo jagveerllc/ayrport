@@ -11,24 +11,13 @@ namespace Ayrport.Tests.Api;
 
 public sealed class WorkCatalogTests
 {
-    [Fact]
-    public void Defaults_are_multimedia_only_and_invalid_catalogs_fail_closed()
-    {
-        Assert.Equal(["game"], new CatalogOptions().EnabledKinds);
-        Assert.False(new CatalogOptions().Enabled("story"));
-        Assert.Throws<InvalidOperationException>(() => new CatalogOptions([]));
-        Assert.Throws<InvalidOperationException>(() => new CatalogOptions(["game", "game"]));
-        Assert.Throws<InvalidOperationException>(() => new CatalogOptions(["video"]));
-    }
-
     [PostgresFact]
     public async Task Discovery_and_collections_share_current_access_and_never_confer_it()
     {
         await using var people = await TeamPeople.CreateAsync((connection, subject, claims) =>
             new AyrportApiFactory(new()
             {
-                ["ConnectionStrings:Database"] = connection, ["Catalog:EnabledKinds:0"] = "poem",
-                ["Catalog:EnabledKinds:1"] = "game"
+                ["ConnectionStrings:Database"] = connection
             }, configure: builder => builder.UseTestSubject(subject, claims)));
         using var owner = people.As("curator");
         using var other = people.As("other");
@@ -45,20 +34,15 @@ public sealed class WorkCatalogTests
         tides.Tags = ["shore"];
         tides.GoLive();
         await db.SaveChangesAsync();
-        var cards = (await guest.GetFromJsonAsync<JsonElement>("/api/works")).GetProperty("items");
+        var list = $"/api/makers/{workspace}/works";
+        var cards = (await guest.GetFromJsonAsync<JsonElement>(list)).GetProperty("items");
         Assert.Equal([id, game], cards.EnumerateArray().Select(c => c.GetProperty("id").GetGuid()).ToArray());
         Assert.DoesNotContain("turns", cards.GetRawText());
-        var poems = await guest.GetFromJsonAsync<JsonElement>("/api/works?q=shore");
+        var poems = await guest.GetFromJsonAsync<JsonElement>(list + "?q=shore");
         Assert.Equal(1, poems.GetProperty("items").GetArrayLength());
-        var category = await guest.GetFromJsonAsync<JsonElement>("/api/works?category=poem");
+        var category = await guest.GetFromJsonAsync<JsonElement>(list + "?category=poem");
         Assert.Equal(id, category.GetProperty("items").EnumerateArray().Single().GetProperty("id").GetGuid());
-        Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync("/api/works?kind=image")).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await guest.GetAsync("/api/works?cursor=v1.games")).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await guest.GetAsync("/api/works?sort=other")).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await guest.GetAsync("/api/works?sort=popular&cursor=v2.1.0")).StatusCode);
-        var surprise = await guest.GetFromJsonAsync<JsonElement>("/api/works?sort=surprise&q=shore");
-        Assert.Equal(id, surprise.GetProperty("items").EnumerateArray().Single().GetProperty("id").GetGuid());
-        Assert.Equal(JsonValueKind.Null, surprise.GetProperty("nextCursor").ValueKind);
+        Assert.Equal(HttpStatusCode.BadRequest, (await guest.GetAsync(list + "?cursor=v1.games")).StatusCode);
         var collection = $"/api/collections/{Guid.NewGuid()}";
         var draft = new { title = "Coast", revision = 0, visibility = "private", coverId = id,
             items = new[] { new { id, note = "Retreating tide" }, new { id = game, note = "A wave" } } };
@@ -77,12 +61,8 @@ public sealed class WorkCatalogTests
         Assert.DoesNotContain("Retreating tide", reduced);
         Assert.DoesNotContain(id.ToString(), reduced);
         Assert.DoesNotContain("Tides", await owner.GetStringAsync("/api/bookmarks"));
-        Assert.DoesNotContain("Tides", await guest.GetStringAsync("/api/works"));
-        foreach (var sort in new[] { "undiscovered", "popular", "surprise" })
-        {
-            var remaining = await guest.GetFromJsonAsync<JsonElement>("/api/works?sort=" + sort);
-            Assert.Equal(game, remaining.GetProperty("items").EnumerateArray().Single().GetProperty("id").GetGuid());
-        }
+        var remaining = (await guest.GetFromJsonAsync<JsonElement>(list)).GetProperty("items");
+        Assert.Equal(game, remaining.EnumerateArray().Single().GetProperty("id").GetGuid());
         (await owner.DeleteAsync(collection)).EnsureSuccessStatusCode();
         Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync(collection)).StatusCode);
     }
@@ -93,8 +73,7 @@ public sealed class WorkCatalogTests
         await using var people = await TeamPeople.CreateAsync((connection, subject, claims) =>
             new AyrportApiFactory(new()
             {
-                ["ConnectionStrings:Database"] = connection,
-                ["Catalog:EnabledKinds:0"] = "game", ["Catalog:EnabledKinds:1"] = "story", ["Catalog:EnabledKinds:2"] = "poem"
+                ["ConnectionStrings:Database"] = connection
             }, configure: builder => builder.UseTestSubject(subject, claims)));
         using var viewer = people.As("viewer");
         using var stranger = people.As("stranger");
@@ -130,55 +109,37 @@ public sealed class WorkCatalogTests
         await db.Games.Where(g => g.Id == game).ExecuteUpdateAsync(s => s.SetProperty(g => g.LiveMobileFriendly, true));
         Assert.Equal([game], await Ids("?mobile=true"));
         (await viewer.GetAsync($"/api/games/{poem}")).EnsureSuccessStatusCode();
-        Assert.Equal(HttpStatusCode.NotFound, (await viewer.GetAsync(path + "?kind=image")).StatusCode);
 
         // No public list has them, and the Team's list is only for its members.
         foreach (var client in new[] { viewer, guest })
-            Assert.Equal([open], (await client.GetFromJsonAsync<JsonElement>("/api/works")).GetProperty("items")
+            Assert.Equal([open], (await client.GetFromJsonAsync<JsonElement>($"/api/makers/{team}/works")).GetProperty("items")
                 .EnumerateArray().Select(c => c.GetProperty("id").GetGuid()));
         Assert.Equal(HttpStatusCode.NotFound, (await stranger.GetAsync(path)).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await guest.GetAsync(path)).StatusCode);
     }
 
     [PostgresFact]
-    public async Task Discovery_rotates_publishers_and_only_counts_public_selections()
+    public async Task A_makers_list_has_pages_with_the_newest_first()
     {
-        await using var people = await TeamPeople.CreateAsync((connection, subject, claims) =>
-            new AyrportApiFactory(new() { ["ConnectionStrings:Database"] = connection },
-                configure: builder => builder.UseTestSubject(subject, claims)));
-        using var owner = people.As("curator");
+        await using var people = await TeamPeople.CreateAsync();
         using var guest = people.Anonymous();
-        var publisher = people.Accounts.Team("studio", "curator");
-        using var author = people.As("independent");
-        var other = people.Accounts.Team("independent", "independent");
+        var maker = people.Accounts.Team("studio", "curator");
         await using var db = people.Db();
-        people.Accounts.Publish(publisher);
-        people.Accounts.Publish(other);
-        var favorite = await PlayableGames.SeedAsync(db, publisher, GameAudience.Public);
-        var second = await PlayableGames.SeedAsync(db, other, GameAudience.Public);
-        for (var i = 0; i < 24; i++) await PlayableGames.SeedAsync(db, publisher, GameAudience.Public);
-
-        async Task<(Guid[] Ids, string? Next)> Fetch(string sort)
+        people.Accounts.Publish(maker);
+        List<Guid> made = [];
+        for (var i = 0; i < 26; i++) made.Add(await PlayableGames.SeedAsync(db, maker, GameAudience.Public));
+        async Task<(Guid[] Ids, string? Next)> Fetch(string query)
         {
-            var result = await guest.GetFromJsonAsync<JsonElement>("/api/works?kind=game&sort=" + sort);
-            return (result.GetProperty("items").EnumerateArray().Select(c => c.GetProperty("id").GetGuid()).ToArray(),
-                result.GetProperty("nextCursor").GetString());
+            var page = await guest.GetFromJsonAsync<JsonElement>($"/api/makers/{maker}/works{query}");
+            return (page.GetProperty("items").EnumerateArray().Select(c => c.GetProperty("id").GetGuid()).ToArray(),
+                page.GetProperty("nextCursor").GetString());
         }
-        var collection = $"/api/collections/{Guid.NewGuid()}";
-        var draft = new { title = "Shore", revision = 0, visibility = "unlisted", items = new[] { new { id = favorite } } };
-        (await owner.PutAsJsonAsync(collection, draft)).EnsureSuccessStatusCode();
-        Assert.DoesNotContain(favorite, (await Fetch("popular")).Ids);
-        (await owner.PutAsJsonAsync(collection, draft with { revision = 1, visibility = "public" })).EnsureSuccessStatusCode();
-        Assert.Equal(favorite, (await Fetch("popular")).Ids.First());
-        var (first, next) = await Fetch("undiscovered");
+
+        var (first, next) = await Fetch("");
         Assert.Equal(24, first.Length);
-        Assert.Contains(second, first.Take(2));
-        Assert.DoesNotContain(favorite, first);
-        Assert.NotNull(next);
-        var (last, end) = await Fetch("undiscovered&cursor=" + next);
-        Assert.Null(end);
-        Assert.Equal(26, first.Concat(last).Distinct().Count());
-        Assert.Equal(favorite, last.Last());
-        Assert.Equal(last, (await Fetch("undiscovered&cursor=" + next)).Ids);
+        // The next page is of the list as it was, whatever was published since.
+        await PlayableGames.SeedAsync(db, maker, GameAudience.Public);
+        var (last, end) = await Fetch("?cursor=" + next);
+        Assert.Equal((made.Order(), null), (first.Concat(last).Order(), end), (a, b) => a.Item1.SequenceEqual(b.Item1) && a.Item2 == b.Item2);
     }
 }

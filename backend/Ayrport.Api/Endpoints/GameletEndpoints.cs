@@ -16,13 +16,13 @@ public static class GameletEndpoints
 
     public static void MapGameletEndpoints(this WebApplication app)
     {
-        app.MapGet("/api/explore", async (HttpContext http, int? limit, string? cursor, string? kinds, string? sort,
+        app.MapGet("/api/explore", async (HttpContext http, int? limit, string? cursor, string? sort,
             bool? includeMature, bool? following, string? hide, ISender sender, CancellationToken ct) =>
         {
-            var page = await sender.Send(new ExploreQuery(http.User.Subject(), limit ?? 8, cursor, kinds?.Split(','), null,
+            var page = await sender.Send(new ExploreQuery(http.User.Subject(), limit ?? 8, cursor, null,
                 sort ?? FeedSorts.Random, includeMature == true, following == true, hide?.Split(',')), ct);
             return page is null
-                ? ApiProblems.Invalid("Use a limit from 1 to 20, game as the optional kind, a known sort and hide, and a valid cursor.")
+                ? ApiProblems.Invalid("Use a limit from 1 to 20, a known sort and hide, and a valid cursor.")
                 : Results.Ok(page);
         }).LimitCatalog();
         app.MapPut("/api/explore/seen/{cardId:guid}", async (HttpContext http, Guid cardId, ISender sender, CancellationToken ct) =>
@@ -44,7 +44,7 @@ public static class GameletEndpoints
         const string route = "/games/{gameId:guid}/gamelets";
         app.MapGet("/api" + route, async (HttpContext http, Guid gameId, ISender sender, CancellationToken ct) =>
         {
-            var page = await sender.Send(new ExploreQuery(http.User.Subject(), 20, null, [PublicationKinds.Game], gameId), ct);
+            var page = await sender.Send(new ExploreQuery(http.User.Subject(), 20, null, gameId), ct);
             return page is null ? ApiProblems.NotFound() : Results.Ok(page.Items);
         }).LimitCatalog();
 

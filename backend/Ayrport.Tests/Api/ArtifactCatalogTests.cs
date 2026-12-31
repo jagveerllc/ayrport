@@ -27,12 +27,11 @@ public sealed class ArtifactCatalogTests
         Assert.Null(CatalogCursor.Parse(key.ToString(), "music", "top"));
 
         var page = new WorkCursor(0, now);
-        var next = page.Next("music", "popular");
-        Assert.Equal(new WorkCursor(1, now), WorkCursor.Parse(next, now, "music", "popular"));
-        Assert.Null(WorkCursor.Parse(next, now, "games", "popular"));
-        Assert.Null(WorkCursor.Parse(next, now, "music", "new"));
+        var next = page.Next("music");
+        Assert.Equal(new WorkCursor(1, now), WorkCursor.Parse(next, now, "music"));
+        Assert.Null(WorkCursor.Parse(next, now, "games"));
         Assert.Null(WorkCursor.Parse(next, now));
-        Assert.Null(WorkCursor.Parse(page.Next(), now, "music", "popular"));
+        Assert.Null(WorkCursor.Parse(page.Next(), now, "music"));
     }
 
     [PostgresFact]
@@ -85,7 +84,8 @@ public sealed class ArtifactCatalogTests
         var embed = await guest.GetStringAsync($"/api/pages/titles/{id}/card");
         Assert.Contains($"artifacts/{id}", embed);
         Assert.Contains("Listen on", embed);
-        foreach (var path in new[] { "/api/games", "/api/works" })
+        string[] lists = ["/api/games", $"/api/makers/{workspace}/works"];
+        foreach (var path in lists)
         {
             Check(Assert.Single(await Browse(path + "?category=animation")), id);
             Check(Assert.Single(await Browse(path + "?category=music&q=ANIMATION%20Fireflies")), id);
@@ -96,7 +96,7 @@ public sealed class ArtifactCatalogTests
 
         var game = db.Games.Where(g => g.Id == id);
         await game.ExecuteUpdateAsync(set => set.SetProperty(g => g.ActiveReleaseId, next.Id));
-        foreach (var path in new[] { "/api/games", "/api/works" })
+        foreach (var path in lists)
         {
             Assert.Empty(await Browse(path + "?category=music"));
             var card = Assert.Single(await Browse(path + "?category=poem"));
@@ -104,7 +104,7 @@ public sealed class ArtifactCatalogTests
         }
         await game.ExecuteUpdateAsync(set => set.SetProperty(g => g.HiddenAt, DateTimeOffset.UtcNow));
         Assert.Empty(await Browse("/api/games?category=poem"));
-        Assert.Empty(await Browse("/api/works?category=poem"));
+        Assert.Empty(await Browse(lists[1] + "?category=poem"));
         Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync($"/api/games/{id}")).StatusCode);
     }
 }

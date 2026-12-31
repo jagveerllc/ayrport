@@ -64,7 +64,7 @@ public sealed class ReportableContent(AyrportDbContext db, ProfileDirectory peop
     private async Task<ReportedItem?> CopyTitleAsync(Guid id, string reporter, CancellationToken ct)
     {
         if ((await reads.ReadNoticeAsync(id, reporter, ct)).Game is not
-            { Kind: PublicationKinds.Game, Artifact: not null } title) return null;
+            { Artifact: not null } title) return null;
         // Retirement removes the acceptance. Keep only the source references alongside the public credit in the case.
         var row = await db.Games.AsNoTracking().Where(g => g.Id == id && g.RetiredAt == null &&
                 g.HiddenAt == null && g.IsPublished && g.Audience == title.Access.Audience)
@@ -112,7 +112,7 @@ public sealed class ReportableContent(AyrportDbContext db, ProfileDirectory peop
         var shown = DiscussionStore.By(db, await people.SeenByAsync(reporter, ct));
         if (await shown.SingleOrDefaultAsync(c => c.Id == id, ct) is not { AuthorSubject: { } author } comment ||
             (await reads.ReadNoticeAsync(comment.GameId, reporter, ct)).Game is not
-                { Kind: PublicationKinds.Game, Artifact: not null } title) return null;
+                { Artifact: not null } title) return null;
         var parent = await shown.Where(c => c.GameId == comment.GameId && c.Id == comment.ReplyToId)
             .Select(c => c.Body).SingleOrDefaultAsync(ct);
         return new ReportedItem(CommentKind, id.ToString(), "1",

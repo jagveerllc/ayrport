@@ -4,7 +4,7 @@ import { config, signedIn } from '../../lib/browser-app.ts';
 
 function preview(gameId: string, gameletId: string, title: string, mode: 'view' | 'clip' | 'continue') {
   return {
-    kind: 'game', gameId, gameletId, revisionId: 'revision-' + gameletId, mode, slug: gameletId,
+    gameId, gameletId, revisionId: 'revision-' + gameletId, mode, slug: gameletId,
     title, gameTitle: gameId, gameSlug: gameId, objective: '', durationSeconds: 20, cover: null,
     counts: { plays: 0, likes: 3, comments: 0 }, liked: null, discussionEnabled: false,
     completed: false, achievementId: null, warmupAllowed: false,

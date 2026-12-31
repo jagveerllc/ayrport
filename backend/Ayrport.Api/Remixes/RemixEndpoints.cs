@@ -92,7 +92,7 @@ public static class RemixEndpoints
         var grant = new RemixGrant
         {
             Id = Guid.NewGuid(), Grantor = actor, WorkspaceId = workspaceId, SourceGameId = gameId,
-            ReleaseId = offer.ReleaseId, Kind = offer.Kind, Credit = credit, TermsVersion = offer.TermsVersion,
+            ReleaseId = offer.ReleaseId, Credit = credit, TermsVersion = offer.TermsVersion,
             Terms = offer.Terms, Digest = offer.Digest, Components = offer.Components, CreatedAt = clock.GetUtcNow()
         };
         db.RemixGrants.Add(grant);

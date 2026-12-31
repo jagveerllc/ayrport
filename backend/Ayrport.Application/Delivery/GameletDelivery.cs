@@ -153,7 +153,7 @@ public sealed class GameletDeliveryHandler(
     {
         // A successful page delivery has already been metered. A win delivers no further game bytes.
         var read = await access.ReadAsync(request.GameId, request.Subject, false, ct);
-        if (read.Game?.Access.Audience != GameAudience.Public || read.Game.Kind != "game") return null;
+        if (read.Game?.Access.Audience != GameAudience.Public) return null;
         return await store.WinInGameAsync(request.GameId, request.Slug, request.LaunchId, request.Subject,
             clock.GetUtcNow(), ct);
     }
@@ -161,7 +161,7 @@ public sealed class GameletDeliveryHandler(
     public async Task<GameletWin?> Handle(WinGamelet request, CancellationToken ct)
     {
         var read = await access.ReadSampleAsync(request.GameId, request.Subject, false, false, ct);
-        if (read.Game?.Access.Audience != GameAudience.Public || read.Game.Kind != "game") return null;
+        if (read.Game?.Access.Audience != GameAudience.Public) return null;
         return await store.WinAsync(request.GameId, request.GameletId, request.LaunchId, request.Subject,
             clock.GetUtcNow(), ct);
     }
@@ -169,7 +169,7 @@ public sealed class GameletDeliveryHandler(
     public async Task<GameletProgress?> Handle(ReadGameletProgress request, CancellationToken ct)
     {
         var read = await access.ReadSampleAsync(request.GameId, request.Subject, false, false, ct);
-        return read.Game?.Access.Audience == GameAudience.Public && read.Game.Kind == "game"
+        return read.Game?.Access.Audience == GameAudience.Public
             ? await store.ProgressAsync(request.GameId, request.Subject, ct) : null;
     }
 }

@@ -21,7 +21,7 @@ public sealed class ProjectSources(AyrportDbContext db, DraftAccess access, IDra
         long maxBytes, CancellationToken ct)
     {
         if (await access.OpenAsync(request.WorkspaceId, request.GameId, request.Subject, ct)
-            is not { Kind: PublicationKinds.Game }) return StudioOutcome.NotFound;
+            is not { }) return StudioOutcome.NotFound;
         var id = Guid.NewGuid();
         if (await ReserveAsync(id, request, revision, ct) is { } result) return result;
         var queued = false;

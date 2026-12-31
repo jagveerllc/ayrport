@@ -31,9 +31,9 @@ internal sealed class MediaJobAccess(AyrportDbContext db, DraftAccess drafts, ID
             game.RemixCredit is not null || game.IsHidden || game.Rating.Suitability != "general" ||
             !services.GetRequiredService<InstanceConfiguration>().Enabled("processing") ||
             !services.GetRequiredService<IOptions<ProcessingOptions>>().Value.PublishingAvailable ||
-            !WebSettings.Read(services).Catalog.Publishable.Contains(game.Kind) ||
+            !WebSettings.Read(services).Catalog.Publishable ||
             await db.Set<Profile>().AnyAsync(p => p.Id == workspace && p.Hidden, ct)) return MediaOffers.Off;
-        return options.Offers(game.Kind, budget);
+        return options.Offers(budget);
     }
 
     // A narration selection must still exist in the saved project. Keep only its digest once

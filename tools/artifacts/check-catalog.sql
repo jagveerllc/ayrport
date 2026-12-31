@@ -1,12 +1,12 @@
--- Run with psql -X -v ON_ERROR_STOP=1 -f tools/artifacts/check-cutover.sql.
--- This is a gate, not a converter. No titles, user IDs or source files are printed.
+-- Checks that the catalog in this database is whole, and prints fingerprints that compare two copies of it.
+-- Run with psql -X -v ON_ERROR_STOP=1 -f tools/artifacts/check-catalog.sql. No titles, user IDs or source files are printed.
 \set ON_ERROR_STOP on
 BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
 SET LOCAL TIME ZONE 'UTC';
 SET LOCAL statement_timeout = '90s';
 SET LOCAL search_path = pg_catalog, public;
 
--- Stable fingerprints compare snapshots across migrations or restores.
+-- Stable fingerprints compare snapshots across restores.
 WITH fingerprints(part, row_hash) AS (
   -- Hash the complete row before aggregation so a restored digest field cannot
   -- conceal altered source, ownership, retention or preview metadata. No row leaves the server.
@@ -47,12 +47,9 @@ SELECT part, count(*) AS records,
 FROM fingerprints GROUP BY part ORDER BY part;
 
 WITH issues AS (
-  -- What is left of a deleted title is never shown or opened.
-  SELECT 'unsupported title' AS problem FROM "Games" WHERE "Kind" <> 'game' AND "RetiredAt" IS NULL
-  UNION ALL
   -- Retention clears the manifest on tombstones. Their full rows still participate
   -- in the fingerprint and an active pointer to a tombstone is always invalid.
-  SELECT 'unsupported release' FROM "GameReleases" WHERE "IsValidated" AND
+  SELECT 'unsupported release' AS problem FROM "GameReleases" WHERE "IsValidated" AND
     ("ArtifactJson"::jsonb ->> 'schemaVersion') IS DISTINCT FROM '3'
   UNION ALL
   SELECT 'unsupported draft' FROM "WorkDrafts" WHERE
@@ -82,9 +79,9 @@ WITH issues AS (
 ), totals AS (SELECT problem, count(*) AS n FROM issues GROUP BY problem)
 SELECT count(*) > 0 AS blocked, coalesce(json_object_agg(problem,n)::text, '{}') AS issues FROM totals
 \gset
-\echo 'Cutover issues' :issues
+\echo 'Catalog issues' :issues
 ROLLBACK;
 \if :blocked
-  \echo 'Stopped. Keep the existing installation and resolve the discrepancies offline.'
-  DO $$ BEGIN RAISE EXCEPTION 'Artifact cutover checks failed'; END $$;
+  \echo 'Stopped. Resolve these offline.'
+  DO $$ BEGIN RAISE EXCEPTION 'The catalog is not whole'; END $$;
 \endif

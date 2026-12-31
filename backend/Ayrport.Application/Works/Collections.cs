@@ -167,9 +167,9 @@ public sealed class SaveCollectionCommandHandler(ICollectionStore store, IWorkCa
         var entries = request.Entries!.ToList();
         var ids = entries.Select(e => e.Id).ToHashSet();
         var others = own?.Entries.Index().Where(e => !ids.Contains(e.Item.Id)).ToArray() ?? [];
-        var shown = await works.KindsAsync([.. ids, .. others.Select(e => e.Item.Id)], owner, cancellationToken);
-        if (!ids.All(shown.ContainsKey)) return CollectionOutcome.WorkUnavailable;
-        var hidden = others.Where(e => !shown.ContainsKey(e.Item.Id)).Take(SaveCollectionCommandValidator.MaxEntries - ids.Count).ToArray();
+        var shown = await works.OpenAsync([.. ids, .. others.Select(e => e.Item.Id)], owner, cancellationToken);
+        if (!ids.IsSubsetOf(shown)) return CollectionOutcome.WorkUnavailable;
+        var hidden = others.Where(e => !shown.Contains(e.Item.Id)).Take(SaveCollectionCommandValidator.MaxEntries - ids.Count).ToArray();
         foreach (var (place, entry) in hidden) entries.Insert(Math.Min(place, entries.Count), entry);
         var cover = request.CoverId ?? (hidden.Any(e => e.Item.Id == own!.CoverId) ? own!.CoverId : null);
 

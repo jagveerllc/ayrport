@@ -78,7 +78,7 @@ public sealed class ChangeListingHandler(IStudioGameStore games, IGameReleaseSto
 /// owner saves a price, so nothing that goes wrong on the way gives it away.
 /// </summary>
 public sealed class TitleSales(CreatorMarket market, IWorkspaceMemberships memberships, IWorkspaceEntitlements rights,
-    GameReadService access, TimeProvider clock, FoundingCatalogOptions founding, CatalogOptions catalog,
+    GameReadService access, TimeProvider clock, FoundingCatalogOptions founding,
     ILogger<TitleSales> logger)
 {
     public bool Available(IEditableGame game) => game.RemixCredit is null && market.Enabled(game.Id) &&
@@ -116,13 +116,13 @@ public sealed class TitleSales(CreatorMarket market, IWorkspaceMemberships membe
             return "This workspace can’t sell anything right now. Check its plan and its downloads this month.";
         if (game.IsHidden) return "A moderator hid this title.";
         if (game.Audience != GameAudience.Public) return "A title with a price has to be open to everyone.";
-        if (!catalog.Enabled(game.Kind) || !market.CanDeliver(game.Kind) ||
+        if (!market.CanDeliver ||
             game.ActiveReleaseId is not null && (game.IsPublished ? await access.ReadNoticeAsync(game.Id, null, ct)
                 : await access.ReadAsync(game.Id, subject, preview: true, cancellationToken: ct)).Game is null)
             return "This title can’t be opened right now, so it can’t be sold.";
         if (game.Title.Length > 120) return "Shorten the title to 120 characters.";
         if (game.CreatorSale)
-            return await market.Bindings.SampleIssueAsync(game.Id, release, game.Kind,
+            return await market.Bindings.SampleIssueAsync(game.Id, release,
                 live: game.IsPublished && release == game.ActiveReleaseId, ct, opening);
         return await market.Bindings.CommercialTypeAsync(game.Id, release, ct) is null
             ? ITitleBindings.ClassificationIssue : null;
@@ -178,7 +178,7 @@ public sealed class TitleSales(CreatorMarket market, IWorkspaceMemberships membe
         await RequireOwnerAsync(game, subject, "Only a current workspace owner can offer this title.", ct);
         if ((release ?? game.ActiveReleaseId) is not { } offered)
             throw new RuleException(409, "Choose a version first.");
-        if (game.CreatorSale && await market.Bindings.SampleIssueAsync(game.Id, offered, game.Kind,
+        if (game.CreatorSale && await market.Bindings.SampleIssueAsync(game.Id, offered,
                 live: game.IsPublished && offered == game.ActiveReleaseId, ct) is { } issue)
             throw new RuleException(409, issue);
         return status.State is "pending" or "active" && status.Amount == game.CreatorPrice && status.Label == game.Title &&

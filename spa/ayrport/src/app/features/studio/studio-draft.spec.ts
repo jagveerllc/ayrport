@@ -69,7 +69,6 @@ describe('Studio creation', () => {
     expect(key).toBeTruthy();
     expect(first.request.body).toEqual({
       title: 'Night walk',
-      kind: 'game',
       initialDraft: blankProject(),
     });
     expect(isProject(first.request.body.initialDraft)).toBe(true);
@@ -92,7 +91,6 @@ describe('Studio creation', () => {
     await click('Create draft');
     const post = request();
     expect(post.request.body).toEqual({
-      kind: 'game',
       title: 'Clouds',
       initialDraft: blankProject(),
     });
@@ -131,7 +129,7 @@ describe('Studio creation', () => {
     await fill('#game-title', 'Paper sky');
     await click('Create draft');
     const post = request();
-    expect(post.request.body).toEqual({ title: 'Paper sky', kind: 'game' });
+    expect(post.request.body).toEqual({ title: 'Paper sky' });
     post.flush({ id: 'external' });
     await settle();
     expect(navigate).toHaveBeenCalledWith(['/w', 'arcade', 'games', 'external']);
@@ -148,7 +146,7 @@ describe('Studio creation', () => {
     await settle();
     await click('Create draft');
     const post = request();
-    expect(post.request.body).toEqual({ kind: 'game', title: 'Example' });
+    expect(post.request.body).toEqual({ title: 'Example' });
     post.flush({ id: 'new' });
     await settle();
     const [, extras] = navigate.mock.calls[0];

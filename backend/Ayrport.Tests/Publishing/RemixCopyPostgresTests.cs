@@ -54,7 +54,6 @@ public sealed class RemixCopyPostgresTests
             Assert.Equal(GameAudience.Private, copy.Audience);
             Assert.False(copy.IsPublished || copy.Paid || copy.HasValidatedRelease);
             Assert.Equal(workspace, copy.WorkspaceId);
-            Assert.Equal(offer.Kind, copy.Kind);
             await api.DbAsync(async db =>
             {
                 var link = await db.RemixCopies.SingleAsync(c => c.RequestId == accept.requestId);
@@ -68,7 +67,7 @@ public sealed class RemixCopyPostgresTests
                 Assert.DoesNotContain(api.WorkspaceId, draft.Content);
                 Assert.DoesNotContain(source.ToString(), draft.Content);
                 var document = JsonSerializer.Deserialize<JsonElement>(draft.Content);
-                Assert.True(StarterContent.Valid(copy.Kind, document));
+                Assert.True(StarterContent.Valid(document));
                 Assert.False(await db.GameReleases.AnyAsync(r => r.GameId == copy.Id));
             });
             Assert.Equal(HttpStatusCode.Conflict,

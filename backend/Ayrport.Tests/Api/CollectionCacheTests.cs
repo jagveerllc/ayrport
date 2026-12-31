@@ -39,7 +39,7 @@ public sealed class CollectionCacheTests
     private static Task<TeamPeople> StartAsync(IOutputCacheStore? answers = null, Action<IServiceCollection>? services = null) => TeamPeople.CreateAsync((connection, subject, claims) =>
         new AyrportApiFactory(new()
         {
-            ["ConnectionStrings:Database"] = connection, ["Catalog:EnabledKinds:0"] = "poem", ["Catalog:EnabledKinds:1"] = "game"
+            ["ConnectionStrings:Database"] = connection
         }, configure: builder => builder.UseTestSubject(subject, claims).ConfigureTestServices(services ?? (_ => { }))) { Answers = answers ?? new NothingKept() });
 
     private static async Task<Guid> SaveAsync(HttpClient owner, string title, params Guid[] works)

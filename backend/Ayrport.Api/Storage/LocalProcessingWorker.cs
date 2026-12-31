@@ -53,7 +53,7 @@ public sealed class LocalProcessingWorker(
         {
             var releaseId = upload.Id;
             var releaseDirectory = paths.Release(releaseId);
-            var kind = await committer.KindAsync(upload, ct);
+            await committer.RequireTitleAsync(upload, ct);
             if (!Directory.Exists(releaseDirectory))
             {
                 var staging = paths.Staging(upload.Id);
@@ -61,12 +61,12 @@ public sealed class LocalProcessingWorker(
                 Directory.CreateDirectory(paths.Root);
                 await RunProcessorAsync(paths.Upload(upload.Id), staging, ct);
                 var staged = await ProcessedOutputVerifier.VerifyAsync(staging, upload.ArchiveSha256, ct);
-                staged.Declarations.RequireCompatible(kind);
+                staged.Declarations.RequireArtifact();
                 Directory.CreateDirectory(Path.GetDirectoryName(releaseDirectory)!);
                 Directory.Move(staging, releaseDirectory);
             }
             var package = await ProcessedOutputVerifier.VerifyAsync(releaseDirectory, upload.ArchiveSha256, ct);
-            package.Declarations.RequireCompatible(kind);
+            package.Declarations.RequireArtifact();
             // Compressed copies of the verified files, before the quota lock: it takes seconds for a large game.
             var brotli = await EncodeAsync(releaseId, releaseDirectory, package, ct);
             var rights = await committer.RightsAsync(upload, ct);

@@ -6,15 +6,15 @@ import { screenshot } from '../../lib/images.ts';
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const titles = ['Verse', 'Seascape', 'Orbit'].map((title, i) => ({
-  id: id(i + 1), slug: title.toLowerCase(), kind: 'game', title, description: 'A quiet morning.', tags: [],
+  id: id(i + 1), slug: title.toLowerCase(), title, description: 'A quiet morning.', tags: [],
   artifact: { action: 'view', categories: ['illustration'] },
 }));
 const collection = {
   id: id(9), title: 'Quiet evenings', introduction: 'Things to try.', visibility: 'public', mine: true, hidden: false,
-  maker: null, color: '#2f6fed', cover: null, works: 3, kinds: ['game'], peek: [],
+  maker: null, color: '#2f6fed', cover: null, works: 3, peek: [],
 };
 const preview = {
-  kind: 'game', gameId: id(1), gameletId: 'dawn', revisionId: 'r-1', mode: 'view', slug: 'dawn', title: 'At dawn',
+  gameId: id(1), gameletId: 'dawn', revisionId: 'r-1', mode: 'view', slug: 'dawn', title: 'At dawn',
   gameTitle: 'Verse', gameSlug: 'verse', objective: 'Watch the sun rise.', durationSeconds: 20, cover: null,
   counts: { plays: 0, likes: 3, comments: 0 }, liked: false, discussionEnabled: true, completed: false,
   achievementId: null, warmupAllowed: false,

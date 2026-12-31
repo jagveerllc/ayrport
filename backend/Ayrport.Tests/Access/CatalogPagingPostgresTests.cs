@@ -279,7 +279,7 @@ public sealed class CatalogPagingPostgresTests
     }
 
     private static CatalogSearch Search(string query, params string[] labels) =>
-        new(CatalogSearch.WordsOf(query), ExampleLabels.Catalog.Labels.Filter("game", labels));
+        new(CatalogSearch.WordsOf(query), ExampleLabels.Catalog.Labels.Filter(labels));
 
     [Theory]
     [InlineData(null, "")]

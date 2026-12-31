@@ -26,11 +26,12 @@ public sealed class ReleaseCommitter(AyrportDbContext db, IWorkspaceEntitlements
         new(scope.GetRequiredService<AyrportDbContext>(), scope.GetRequiredService<IWorkspaceEntitlements>(),
             scope.GetRequiredService<IWorkspaceMemberships>(), clock, logger, scope.GetService<FoundingCatalogOptions>());
 
-    /// <summary>The kind of work the upload is for: it never changes, so it is enough to check the package.</summary>
-    public async Task<string> KindAsync(GameUploadRecord upload, CancellationToken ct) =>
-        await db.Games.Where(g => g.Id == upload.GameId && g.WorkspaceId == upload.WorkspaceId && g.RetiredAt == null)
-            .Select(g => g.Kind).SingleOrDefaultAsync(ct)
-        ?? throw new InvalidDataException("The upload's publication is unavailable.");
+    /// <summary>Whether the title that the upload is for is still there. The commit checks it again.</summary>
+    public async Task RequireTitleAsync(GameUploadRecord upload, CancellationToken ct)
+    {
+        if (!await db.Games.AnyAsync(g => g.Id == upload.GameId && g.WorkspaceId == upload.WorkspaceId && g.RetiredAt == null, ct))
+            throw new InvalidDataException("The upload's publication is unavailable.");
+    }
 
     /// <summary>
     /// The workspace's storage limit, and whether the uploader may still publish: an expired or removed publisher
@@ -70,7 +71,7 @@ public sealed class ReleaseCommitter(AyrportDbContext db, IWorkspaceEntitlements
         var game = await db.Games.SingleOrDefaultAsync(g => g.Id == upload.GameId &&
                 g.WorkspaceId == upload.WorkspaceId && g.RetiredAt == null, ct)
             ?? throw new InvalidDataException("The upload's game is unavailable.");
-        if (game.HiddenAt is not null || game.Kind != PublicationKinds.Game)
+        if (game.HiddenAt is not null)
             throw new InvalidDataException("This title cannot receive a multimedia release.");
         var pinned = await db.ProjectSources.AsNoTracking()
             .SingleOrDefaultAsync(s => s.Id == upload.Id, ct);

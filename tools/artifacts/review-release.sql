@@ -8,7 +8,7 @@ SELECT r."Id" AS reviewed, r."Sha256" AS archive, r."StorageKey" AS prefix
 FROM "Games" g JOIN "GameReleases" r ON r."GameId" = g."Id"
 WHERE 'title-' || replace(g."Id"::text, '-', '') = :'resource' AND g."CreatorProduct" = :'product'
   AND g."WorkspaceId" = :'workspace' AND r."Id"::text = :'version'
-  AND g."Kind" = 'game' AND g."CreatorSale" AND g."Audience" = 'Public'
+  AND g."CreatorSale" AND g."Audience" = 'Public'
   AND g."FirstPublishedAt" IS NOT NULL
   AND g."HiddenAt" IS NULL AND g."RetiredAt" IS NULL AND r."IsValidated"
   AND r."ArtifactJson"::jsonb ->> 'schemaVersion' = '3'

@@ -119,10 +119,10 @@ public sealed class WorkspaceErasurePostgresTests
 
         string[] fixedValues =
         [
-            "Games.Audience", "Games.Color", "Games.CreatorProduct", "Games.DisplayMode", "Games.InputDevices", "Games.Kind",
-            "Games.Labels", "Games.LiveColor", "Games.LiveInputDevices", "Games.LiveLabels", "Games.LiveStory", "Games.LiveSuitability", "Games.LiveWork", "Games.Story", "Games.Suitability", "Games.Work",
+            "Games.Audience", "Games.Color", "Games.CreatorProduct", "Games.DisplayMode", "Games.InputDevices",
+            "Games.Labels", "Games.LiveColor", "Games.LiveInputDevices", "Games.LiveLabels", "Games.LiveSuitability", "Games.Suitability",
             "Games.WorkspaceId",
-            "GameReleases.NativeJson", "GameReleases.Sha256", "GameReleases.StoryManifestJson", "GameReleases.StorageKey",
+            "GameReleases.Sha256", "GameReleases.StorageKey",
             "GameUploads.ArchivePath", "GameUploads.ArchiveSha256", "GameUploads.CreatedBySubject", "GameUploads.ErrorCode",
             "GameUploads.Status", "GameUploads.WorkspaceId",
             "GameMedia.CreatedBySubject", "GameMedia.ErrorCode", "GameMedia.Kind", "GameMedia.LiveKind",
@@ -284,7 +284,6 @@ public sealed class WorkspaceErasurePostgresTests
         ["ReleaseGamelets"] = "0",
         ["GameMedia"] = "Ready:deleted",
         ["GameMediaRenditions"] = "1",
-        ["AudioAssets"] = "0",
         ["Bookmarks"] = "1",
         ["Exhibitions"] = "1",
         ["PendingWorks"] = "0",
@@ -300,7 +299,6 @@ public sealed class WorkspaceErasurePostgresTests
         ["MediaJobs"] = "0",
         ["MediaCharges"] = "0",
         ["AiCallDays"] = "0",
-        ["AudioAssetOrigins"] = "0",
         ["MediaAssetOrigins"] = "0",
         ["WorkspaceAssets"] = "0",
         ["WorkspaceBlobs"] = "1",
@@ -361,7 +359,6 @@ public sealed class WorkspaceErasurePostgresTests
             .Select(m => m.Status + ":" + (m.DeletedAt == null ? "kept" : "deleted"))),
         ["GameMediaRenditions"] = (db, _, game) => Count(db.GameMediaRenditions.Where(r =>
             db.GameMedia.Any(m => m.Id == r.MediaId && m.GameId == game))),
-        ["AudioAssets"] = (db, _, game) => Count(db.AudioAssets.Where(a => a.GameId == game)),
         ["Bookmarks"] = (db, _, game) => Count(db.Set<BookmarkRecord>().Where(b => b.GameId == game)),
         ["Exhibitions"] = (db, _, game) => Count(db.Set<ExhibitionRecord>().Where(e => e.CoverId == game)),
         ["PendingWorks"] = (db, _, game) => Count(db.PendingWorks.Where(w => w.GameId == game)),
@@ -374,8 +371,6 @@ public sealed class WorkspaceErasurePostgresTests
         ["MediaJobs"] = (db, workspace, _) => Count(db.Set<MediaJob>().Where(j => j.WorkspaceId == workspace)),
         ["MediaCharges"] = (db, workspace, _) => Count(db.Set<MediaCharge>().Where(c => c.Workspace == MediaCharge.Hash(workspace))),
         ["AiCallDays"] = (db, workspace, _) => Count(db.AiCallDays.Where(d => d.WorkspaceId == workspace)),
-        ["AudioAssetOrigins"] = (db, _, game) => Count(db.Set<AudioAssetOrigin>().Where(o =>
-            db.AudioAssets.Any(a => a.GameId == game && a.Id == o.AudioId))),
         ["MediaAssetOrigins"] = (db, _, game) => Count(db.Set<MediaAssetOrigin>().Where(o =>
             db.GameMedia.Any(m => m.GameId == game && m.Id == o.MediaId))),
         ["WorkspaceAssets"] = (db, workspace, _) => Count(db.WorkspaceAssets.Where(a => a.WorkspaceId == workspace)),
@@ -608,7 +603,7 @@ public sealed class WorkspaceErasurePostgresTests
         db.RemixGrants.Add(new RemixGrant
         {
             Id = Guid.NewGuid(), SourceGameId = game, ReleaseId = active, WorkspaceId = workspaceId,
-            Grantor = Owner, Kind = "game", Credit = words, Terms = words, TermsVersion = "v1",
+            Grantor = Owner, Credit = words, Terms = words, TermsVersion = "v1",
             Components = ["levels"], Digest = Hash(), CreatedAt = Start, WithdrawnAt = Start
         });
         db.RemixCopies.Add(new RemixCopy

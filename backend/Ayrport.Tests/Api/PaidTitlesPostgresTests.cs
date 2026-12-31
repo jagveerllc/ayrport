@@ -28,8 +28,7 @@ public sealed class PaidTitlesPostgresTests : IDisposable
         {
             ["ConnectionStrings:Database"] = connection, ["Storage:Mode"] = "local", ["Storage:Root"] = root,
             ["GameDelivery:Enabled"] = "true", ["GameDelivery:RootDomain"] = "games.example.test",
-            ["GameDelivery:Scheme"] = "https", ["GameDelivery:AppOrigin"] = "https://app.example.test",
-            ["Catalog:EnabledKinds:0"] = "game"
+            ["GameDelivery:Scheme"] = "https", ["GameDelivery:AppOrigin"] = "https://app.example.test"
         }, configure: builder => builder.UseTestSubject(subject, claims)));
 
     private void Sell(Guid title, string resource) => sold[$"Commerce:Resources:{title}"] = resource;
@@ -100,7 +99,7 @@ public sealed class PaidTitlesPostgresTests : IDisposable
         Assert.Equal(HttpStatusCode.NotFound, (await service.PostAsJsonAsync(path, request)).StatusCode);
         Assert.Empty((await ReadAsync(guest, detail)).GetProperty("purchase").GetProperty("url").GetString()!);
         Assert.Equal("", Price(Item(await ReadAsync(guest, "/api/games"), first)));
-        Assert.Equal("", Price(Item(await ReadAsync(guest, "/api/works"), first)));
+        Assert.Equal("", Price(Item(await ReadAsync(guest, "/api/games"), first)));
         changed.ArtifactJson = playable;
         game.Audience = GameAudience.Private;
         await db.SaveChangesAsync();
@@ -263,10 +262,7 @@ public sealed class PaidTitlesPostgresTests : IDisposable
             var games = await ReadAsync(visitor, "/api/games");
             Assert.Equal(price, Price(Item(games, game)));
             Assert.Null(Price(Item(games, free)));
-            var works = await ReadAsync(visitor, "/api/works");
-            Assert.Equal(price, Price(Item(works, game)));
-            Assert.Null(Price(Item(works, free)));
-            Assert.Equal("sale 100 usd", Price(Item(works, poem)));
+            Assert.Equal("sale 100 usd", Price(Item(games, poem)));
         }
 
         var sitemap = await guest.GetStringAsync("/sitemap.xml");

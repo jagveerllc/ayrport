@@ -1,5 +1,4 @@
 import { Component, computed, inject, input, model } from '@angular/core';
-import type { PublicationKind } from '@/api/types';
 import { Instance } from '@/core/instance';
 import { type LabelType, withLabel } from '@/core/labels';
 
@@ -8,7 +7,7 @@ import { type LabelType, withLabel } from '@/core/labels';
   selector: 'app-label-buttons',
   host: { class: 'block' },
   template: `
-    @if (type(); as main) {
+    @if (type; as main) {
       <div class="chips" role="group" [attr.aria-label]="main.name" data-testid="label-buttons">
         <button
           type="button"
@@ -34,25 +33,23 @@ import { type LabelType, withLabel } from '@/core/labels';
   `,
 })
 export class LabelButtons {
-  private readonly instance = inject(Instance);
-  readonly kind = input.required<PublicationKind>();
   readonly chosen = model.required<readonly string[]>();
-  protected readonly type = computed(() => this.instance.labels(this.kind()).main);
+  protected readonly type = inject(Instance).labels.main;
   protected readonly label = computed(
-    () => this.type()?.labels.find(({ key }) => this.chosen().includes(key))?.key
+    () => this.type?.labels.find(({ key }) => this.chosen().includes(key))?.key
   );
 
   protected choose(label: string | null): void {
-    this.chosen.set(withLabel(this.chosen(), this.type()!, label));
+    this.chosen.set(withLabel(this.chosen(), this.type!, label));
   }
 }
 
-/** A choice for each label type of a kind that `<app-label-buttons>` doesn't have, beside the other filters of a list. */
+/** A choice for each label type that `<app-label-buttons>` doesn't have, beside the other filters of a list. */
 @Component({
   selector: 'app-label-selects',
   host: { class: 'contents' },
   template: `
-    @for (type of types(); track type.key) {
+    @for (type of types; track type.key) {
       <label class="min-w-0">
         <span [class.sr-only]="!named()">{{ type.name }}</span>
         <select
@@ -72,14 +69,10 @@ export class LabelButtons {
   `,
 })
 export class LabelSelects {
-  private readonly instance = inject(Instance);
-  readonly kind = input.required<PublicationKind>();
   readonly chosen = model.required<readonly string[]>();
   /** Write each type's name above its choice. Otherwise the choice says it. */
   readonly named = input(false);
-  private readonly labels = computed(() => this.instance.labels(this.kind()));
-  protected readonly types = computed(() => this.labels().types);
-  protected readonly main = computed(() => this.labels().main);
+  protected readonly types = inject(Instance).labels.types;
   protected readonly any = $localize`Any`;
 
   protected all(type: LabelType): string {

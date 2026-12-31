@@ -554,7 +554,7 @@ that backup and deploy the version it came from.
 
 ### Upgrade to 0.60.0
 
-Titles from before 0.60.0 can't be opened or converted. The upgrade stops while the database has one.
+Titles from before 0.60.0 can't be opened or converted, and 0.60.0 needs a database of its own: it doesn't start on an older one.
 
 1. Upgrade Accounts to 0.47.0 or later right before Ayrport. In between, Accounts links to pages that Ayrport
    doesn't have yet.
@@ -564,13 +564,17 @@ Titles from before 0.60.0 can't be opened or converted. The upgrade stops while 
    | Remove | Instead |
    |---|---|
    | `config.stories` | Nothing: stories are titles like the others. For `disableWarmup`, set [`Explore:DisableWarmup`](configuration.md#game-delivery) |
-   | Anything but `game` in `config.catalog.enabledKinds` and `config.catalog.labels` | `game`, whose [labels](labels.md) are for all titles |
+   | `config.catalog.enabledKinds` | Nothing: there is one catalog |
+   | The kinds in `config.catalog.labels` | One list of [labels](labels.md) for all titles |
    | `config.suggestions` | `config.ai`, for the [assistant](configuration.md#the-assistant-in-studio). Move the model from `config.suggestions.ai` there, and `ai-api-key` into the chart's own Secret. Workspaces pay for it from their usage, so Accounts' catalog needs `ai` and `ayrport.ai_tokens` first |
 
    With Docker Compose, remove `STORIES_*` from `.env`. Studio's projects are on there now: `STUDIO_PROJECTS_ENABLED=false`
    turns them off.
-3. [Empty the catalog](artifact-api.md#start-with-an-empty-catalog), then upgrade.
-4. Tell publishers to take the new upload scripts and [SDK](game-services.md) from Studio. The scripts from before are refused,
+3. Stop the API and the workers, and keep a matched backup of the database and the files. When titles are for sale, end the
+   listings and settle the purchases in Accounts first.
+4. Create an empty database, and empty the storage: both buckets, or `Storage:Root`. Only the
+   [shared libraries](configuration.md#shared-libraries) under `shared/` can stay. Then upgrade.
+5. Tell publishers to take the new upload scripts and [SDK](game-services.md) from Studio. The scripts from before are refused,
    because every upload needs the header `Ayrport-Release-Schema: 3` and a [schema 3 manifest](artifacts.md). A pipeline that
    relied on the first version becoming active by itself needs `--activate` now.
 

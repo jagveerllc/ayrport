@@ -6,7 +6,6 @@ export interface Offer {
   grantId: string | null;
   sourceGameId: string;
   releaseId: string;
-  kind: 'game';
   title: string;
   slug: string;
   credit: string;

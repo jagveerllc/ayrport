@@ -19,7 +19,7 @@ describe('CollectionsPage', () => {
       providers: [
         provideTestApp({ auth }),
         provideRouter([{ path: 'collections', component: CollectionsPage }]),
-        provideTestInstance({ kinds: ['game'] }),
+        provideTestInstance(),
       ],
     });
     const harness = await RouterTestingHarness.create();
@@ -64,8 +64,8 @@ describe('CollectionsPage', () => {
   });
 
   it('asks for what is in the address, and offers the colors that find something', async () => {
-    const { element, answer, link } = await open('/collections?q=sea&kind=game&color=blue&add=');
-    expect(await answer(['1', '2', '3'])).toEqual({ q: 'sea', kind: 'game', color: 'blue' });
+    const { element, answer, link } = await open('/collections?q=sea&color=blue&add=');
+    expect(await answer(['1', '2', '3'])).toEqual({ q: 'sea', color: 'blue' });
     expect(element.querySelector('.lead')).toBeNull();
     const swatches = [...element.querySelectorAll('.color-row a')];
     expect(swatches.map((a) => a.textContent.trim())).toEqual(['Red', 'Blue']);

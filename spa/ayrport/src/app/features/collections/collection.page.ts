@@ -8,8 +8,6 @@ import { ProfileName } from '@jagveerllc/platform/profiles';
 import { PageTitle } from '@jagveerllc/platform/shell';
 import { LoadErrorComponent } from '@jagveerllc/platform/ui';
 import { firstValueFrom } from 'rxjs';
-import type { PublicationKind } from '@/api/types';
-import { media } from '@/core/kinds';
 import { BackLink } from '@/core/page-history';
 import { Icon } from '@/shared/components/icon';
 import { SaveRound } from '@/shared/titles/save-round';
@@ -78,17 +76,6 @@ export class CollectionPage {
     return !!collection && isOpen(collection);
   });
   protected readonly card = computed(() => cardOf(this.collection()!));
-  /** The kinds of titles inside, where there are enough to choose from. */
-  protected readonly kinds = computed(() => {
-    const items = this.collection()?.items ?? [];
-    const kinds = media.filter(({ kind }) => items.some(({ work }) => work.kind === kind));
-    return items.length > 8 && kinds.length > 1 ? kinds : [];
-  });
-  protected readonly kind = signal<PublicationKind | null>(null);
-  protected readonly items = computed(() => {
-    const kind = this.kind();
-    return (this.collection()?.items ?? []).filter(({ work }) => !kind || work.kind === kind);
-  });
   protected readonly audienceName = audienceName;
   protected readonly titleCount = titleCount;
   private version = 0;
@@ -114,9 +101,9 @@ export class CollectionPage {
     void this.load(this.params()!.get('id')!);
   }
 
-  /** Opens any title of those that show. */
+  /** Opens any title inside. */
   protected surprise(): void {
-    const items = this.items();
+    const { items } = this.collection()!;
     const { work } = items[Math.floor(Math.random() * items.length)];
     void this.router.navigateByUrl(workPath(work));
   }
@@ -132,7 +119,6 @@ export class CollectionPage {
     if (!keep) this.collection.set(null);
     this.missing.set(false);
     this.failure.set('');
-    this.kind.set(null);
     try {
       const collection = await this.read(id);
       if (version !== this.version) return;

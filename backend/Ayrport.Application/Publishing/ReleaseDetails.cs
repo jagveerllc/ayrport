@@ -90,7 +90,7 @@ public sealed class UpdateReleaseDetailsCommandHandler(
         CancellationToken cancellationToken)
     {
         var game = await store.FindAsync(request.GameId, edit: true, cancellationToken);
-        if (game is not { Kind: PublicationKinds.Game } || game.WorkspaceId != request.WorkspaceId)
+        if (game is not { } || game.WorkspaceId != request.WorkspaceId)
             return StudioOutcome.NotFound;
         if (request.Expected is { } expected && !expected.Matches(game))
             return StudioOutcome.Conflict;

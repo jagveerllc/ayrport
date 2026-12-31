@@ -34,7 +34,7 @@ const games = profiles.map(({ id, title, action, categories, amount }) => {
   const offers = [offer(title, amount)];
   if (id === 'waves') offers.push(offer('Every game of ours', 200, 'monthly'));
   return {
-    ...details, id, slug: id, kind: 'game', title, artifact: { action, categories },
+    ...details, id, slug: id, title, artifact: { action, categories },
     controls: id === 'waves' ? 'Steer with the arrow keys.' : '',
     media: { gallery: [cover] },
     purchase: { url: marketplace + id + (id === 'tides' ? '&offer=' + sale : ''), offers },
@@ -55,7 +55,7 @@ async function open(page: Page): Promise<string[]> {
     if (title) return route.fulfill({ json: title });
     const preview = profiles.find(({ id }) => pathname === `/api/games/${id}/gamelets`);
     if (preview) return route.fulfill({ json: [{
-      kind: 'game', gameId: preview.id, gameletId: 'free', revisionId: 'approved', mode: preview.mode,
+      gameId: preview.id, gameletId: 'free', revisionId: 'approved', mode: preview.mode,
       title: preview.sample, gameTitle: preview.title, durationSeconds: 20,
       routeId: preview.mode === 'continue' ? 'opening' : null,
       objective: preview.mode === 'challenge' ? 'Sail through the harbour gates.' : '',

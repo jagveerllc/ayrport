@@ -86,7 +86,7 @@ example ready to separate compiler outages from delivery failures.
 
    The script rejects a shared directory, incompatible formats, dangling pointers, altered release
    bytes, changed database fingerprints, mismatched object trees or non-regular files. It expects a
-   populated installation. For a fresh empty system use the cutover SQL and explicit
+   populated installation. For a fresh empty system use `check-catalog.sql` and explicit
    `verify-storage.py --allow-empty` described in the [API guide](artifact-api.md).
    The fingerprint covers the migration history, access flags and active pointers, previews, releases,
    file digests, drafts, project records, local grants, media jobs, charges and erasure checkpoints

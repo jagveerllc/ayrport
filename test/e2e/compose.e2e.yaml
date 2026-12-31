@@ -37,8 +37,6 @@ services:
       Accounts__Issuer: http://localhost:${ACCOUNTS_PORT:-8081}
       Accounts__MetadataAddress: http://accounts:8080/.well-known/openid-configuration
       Accounts__ClientSecret: test-only
-      # Every kind of title (specs/stack/accessibility.spec.ts).
-      Catalog__EnabledKinds__0: game
       # Save private multimedia drafts and retain their source with processed releases.
       Projects__Enabled: "true"
       ArtifactProtocol__Version: "3"

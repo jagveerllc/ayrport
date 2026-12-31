@@ -34,7 +34,6 @@ public sealed partial class ConnectorTools
         if (boards is not { Length: > 0 } && achievements is not { Length: > 0 } && removeAchievements is not { Length: > 0 })
             throw new McpException("Send at least one board or achievement.");
         var game = await ForChangeAsync(grant, titleId, stateToken, ct);
-        if (game.Kind != PublicationKinds.Game) throw new McpException("Only games have scoreboards and achievements.");
         if (game.IsPublished) RequireLiveEdit(grant);
         if ((boards ?? []).DistinctBy(board => board.Key).Count() != (boards ?? []).Length ||
             (achievements ?? []).Select(one => one.Id).Concat(removeAchievements ?? []).Distinct().Count() !=

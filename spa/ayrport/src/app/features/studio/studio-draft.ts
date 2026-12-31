@@ -117,7 +117,7 @@ export class StudioDraftComponent implements OnDestroy {
           ? await ferryProject(this.http)
           : blankProject();
       if (this.destroyed || this.auth.userId() !== this.author) return;
-      const body = { title, kind: 'game', ...(initialDraft && { initialDraft }) };
+      const body = { title, ...(initialDraft && { initialDraft }) };
       const fingerprint = JSON.stringify(body);
       if (this.attempt?.body !== fingerprint)
         this.attempt = { body: fingerprint, key: crypto.randomUUID() };

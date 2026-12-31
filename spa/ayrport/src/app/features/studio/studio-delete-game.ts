@@ -2,8 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { errorMessage, inlineErrors } from '@jagveerllc/platform/http';
 import { firstValueFrom } from 'rxjs';
-import type { PublicationKind } from '@/api/types';
-import { studioKind } from './studio-game';
+import { WORDS } from './studio-game';
 
 /** A title as somebody types it: in any case, and with the quotes and dashes of a keyboard. */
 const asTyped = (title: string) =>
@@ -28,9 +27,9 @@ const asTyped = (title: string) =>
       aria-labelledby="delete-game-title"
       data-testid="delete-game"
     >
-      <h2 id="delete-game-title" class="section-title">Delete {{ name() }}</h2>
+      <h2 id="delete-game-title" class="section-title">Delete {{ name }}</h2>
       <p class="mt-2 text-sm text-fg-2">
-        This takes the {{ name() }} offline for everyone at once and removes its versions and
+        This takes the {{ name }} offline for everyone at once and removes its versions and
         pictures. Visitors keep their saves. It can’t be undone.
       </p>
       @if (sold()) {
@@ -58,16 +57,15 @@ const asTyped = (title: string) =>
         [disabled]="!confirmed() || deleting()"
         (click)="deleteGame()"
       >
-        {{ deleting() ? 'Deleting…' : 'Delete ' + name() }}
+        {{ deleting() ? 'Deleting…' : 'Delete ' + name }}
       </button>
     </section>
   `,
 })
 export class StudioDeleteGameComponent {
-  readonly kind = input.required<PublicationKind>();
   /** It is or was for sale, so people may have bought it. */
   readonly sold = input(false);
-  protected readonly name = computed(() => studioKind(this.kind()));
+  protected readonly name = WORDS.name;
   /** The title's studio route, `/api/workspaces/{workspaceId}/games/{gameId}`. */
   readonly base = input.required<string>();
   readonly title = input.required<string>();

@@ -13,27 +13,25 @@ public sealed class CatalogLabelsTests
     [Fact]
     public void The_example_configures_one_shared_catalog()
     {
-        Assert.Equal((3, true), (Labels.Of("game").Count, Labels.Of("game")[2].Boolean));
-        foreach (var retired in new[] { "story", "poem", "image", "track" })
-            Assert.Empty(Labels.Of(retired));
-        Assert.Empty(new CatalogOptions().Labels.Of("game"));
+        Assert.Equal((3, true), (Labels.Types.Count, Labels.Types[2].Boolean));
+        Assert.Empty(new CatalogOptions().Labels.Types);
     }
 
     [Fact]
     public void A_title_has_one_label_of_a_type_and_only_those_offered()
     {
-        Assert.Null(Labels.Problem("game", []));
-        Assert.Null(Labels.Problem("game", ["genre:adventure", "multiplayer:false"]));
-        Assert.Equal("Choose one style label.", Labels.Problem("game", ["style:2d", "style:3d"]));
+        Assert.Null(Labels.Problem([]));
+        Assert.Null(Labels.Problem(["genre:adventure", "multiplayer:false"]));
+        Assert.Equal("Choose one style label.", Labels.Problem(["style:2d", "style:3d"]));
         Assert.Equal("Choose one multiplayer label.",
-            Labels.Problem("game", ["multiplayer:true", "multiplayer:false"]));
-        Assert.Equal("“multiplayer:maybe” isn't a game label here. Use multiplayer:true, multiplayer:false.",
-            Labels.Problem("game", ["multiplayer:maybe"]));
-        Assert.Equal("“Style:2d” isn't a game label here. Use genre:…, style:…, multiplayer:….",
-            Labels.Problem("game", ["Style:2d"]));
-        Assert.Equal("“” isn't a game label here. Use genre:…, style:…, multiplayer:….",
-            Labels.Problem("game", [null!]));
-        Assert.Equal("This instance has no game labels.", new CatalogLabels().Problem("game", ["genre:adventure"]));
+            Labels.Problem(["multiplayer:true", "multiplayer:false"]));
+        Assert.Equal("“multiplayer:maybe” isn't a label here. Use multiplayer:true, multiplayer:false.",
+            Labels.Problem(["multiplayer:maybe"]));
+        Assert.Equal("“Style:2d” isn't a label here. Use genre:…, style:…, multiplayer:….",
+            Labels.Problem(["Style:2d"]));
+        Assert.Equal("“” isn't a label here. Use genre:…, style:…, multiplayer:….",
+            Labels.Problem([null!]));
+        Assert.Equal("This instance has no labels.", new CatalogLabels().Problem(["genre:adventure"]));
     }
 
     [Fact]
@@ -55,7 +53,7 @@ public sealed class CatalogLabelsTests
     public void A_label_the_operator_dropped_is_not_shown()
     {
         Assert.Equal(["genre:adventure", "style:2d"],
-            Labels.Keep("game", ["style:2d", "style:claymation", "genre:adventure", "mood:calm"]));
+            Labels.Keep(["style:2d", "style:claymation", "genre:adventure", "mood:calm"]));
     }
 
     [Theory]
@@ -63,7 +61,7 @@ public sealed class CatalogLabelsTests
     [InlineData("multiplayer:true style:3d", "style:3d")]
     [InlineData("multiplayer:true", null)]
     public void Alike_is_what_shares_a_value_of_the_first_type_that_has_some(string labels, string? shared) =>
-        Assert.Equal(shared, Labels.Similar("game", labels.Split(' ')) is { } filter ? string.Join(' ', filter.Labels) : null);
+        Assert.Equal(shared, Labels.Similar(labels.Split(' ')) is { } filter ? string.Join(' ', filter.Labels) : null);
 
     [Theory]
     [InlineData("rpg", false, "genre:role-playing")]
@@ -77,41 +75,38 @@ public sealed class CatalogLabelsTests
     [InlineData("puxxle", true, "")]
     [InlineData("wrod", true, "")]
     public void A_word_means_the_labels_with_a_name_like_it(string word, bool close, string labels) =>
-        Assert.Equal(labels, string.Join(' ', Labels.Named("game", word, close)));
+        Assert.Equal(labels, string.Join(' ', Labels.Named(word, close)));
 
     [Fact]
     public void A_value_is_found_by_its_name_in_every_language()
     {
-        var labels = new CatalogLabels(new Dictionary<string, LabelType[]>
-        {
-            ["track"] = [Type("mood") with { Values = [new() { Key = "calm", Name = "Calm", Names = new() { ["de"] = "Ruhig" } }] }]
-        });
-        Assert.Equal(["mood:calm"], labels.Named("track", "ruhig"));
+        var labels = new CatalogLabels(
+            [Type("mood") with { Values = [new() { Key = "calm", Name = "Calm", Names = new() { ["de"] = "Ruhig" } }] }]);
+        Assert.Equal(["mood:calm"], labels.Named("ruhig"));
     }
 
-    public static TheoryData<string, LabelType[], string> Refused => new()
+    public static TheoryData<LabelType[], string> Refused => new()
     {
-        { "video", [Type("genre")], "Catalog:Labels:video isn't a kind of title" },
-        { "game", [Type("genre"), Type("genre")], "Catalog:Labels:game has the same Key twice." },
-        { "game", [Type("Genre")], "Catalog:Labels:game needs a Key" },
-        { "game", [Type("genre") with { Name = " " }], "Catalog:Labels:game:genre needs a Name" },
-        { "game", [Type("genre") with { Names = new() { ["de/"] = "Genre" } }], "Catalog:Labels:game:genre needs Names" },
-        { "game", [Type("genre") with { Names = new() { ["de-AT"] = "Genre" } }], "Catalog:Labels:game:genre needs Names" },
-        { "game", [Type("genre") with { Values = [] }], "Catalog:Labels:game:genre needs Values, or Boolean" },
-        { "game", [Type("genre") with { Boolean = true }], "Catalog:Labels:game:genre needs Values, or Boolean" },
-        { "game", [Type("genre") with { Values = [Value("true")] }], "Catalog:Labels:game:genre needs Boolean for true" },
-        { "game", [Type("genre") with { Values = [Value("a"), Value("a")] }], "Catalog:Labels:game:genre has the same Key twice." },
-        { "game", [Type("genre") with { Values = [Value("a") with { Aliases = [""] }] }], "Catalog:Labels:game:genre needs Aliases" },
-        { "game", [Type("genre") with { Values = [Value("a:b")] }], "Catalog:Labels:game:genre needs a Key" },
-        { "game", [.. Enumerable.Range(0, 11).Select(i => Type($"t{i}"))], "Catalog:Labels:game has more than 10 types." }
+        { [Type("genre"), Type("genre")], "Catalog:Labels has the same Key twice." },
+        { [Type("Genre")], "Catalog:Labels needs a Key" },
+        { [Type("genre") with { Name = " " }], "Catalog:Labels:genre needs a Name" },
+        { [Type("genre") with { Names = new() { ["de/"] = "Genre" } }], "Catalog:Labels:genre needs Names" },
+        { [Type("genre") with { Names = new() { ["de-AT"] = "Genre" } }], "Catalog:Labels:genre needs Names" },
+        { [Type("genre") with { Values = [] }], "Catalog:Labels:genre needs Values, or Boolean" },
+        { [Type("genre") with { Boolean = true }], "Catalog:Labels:genre needs Values, or Boolean" },
+        { [Type("genre") with { Values = [Value("true")] }], "Catalog:Labels:genre needs Boolean for true" },
+        { [Type("genre") with { Values = [Value("a"), Value("a")] }], "Catalog:Labels:genre has the same Key twice." },
+        { [Type("genre") with { Values = [Value("a") with { Aliases = [""] }] }], "Catalog:Labels:genre needs Aliases" },
+        { [Type("genre") with { Values = [Value("a:b")] }], "Catalog:Labels:genre needs a Key" },
+        { [.. Enumerable.Range(0, 11).Select(i => Type($"t{i}"))], "Catalog:Labels has more than 10 types." }
     };
 
     [Theory]
     [MemberData(nameof(Refused))]
-    public void A_mistake_in_the_settings_says_where_it_is(string kind, LabelType[] types, string message)
+    public void A_mistake_in_the_settings_says_where_it_is(LabelType[] types, string message)
     {
         var error = Assert.Throws<InvalidOperationException>(() =>
-            new CatalogLabels(new Dictionary<string, LabelType[]> { [kind] = types }));
+            new CatalogLabels(types));
         Assert.StartsWith(message, error.Message);
     }
 

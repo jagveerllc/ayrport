@@ -169,7 +169,7 @@ export class MainLayout {
 
   /** Opens the list of everything, with its search ready to type in. */
   protected async search(): Promise<void> {
-    const page = this.instance.listPath('game');
+    const page = this.instance.listPath;
     // Not again where the list shows already, with what it was asked for.
     if (this.router.url.split(/[?#]/)[0] !== page) await this.router.navigateByUrl(page);
     afterNextRender(
@@ -179,7 +179,7 @@ export class MainLayout {
   }
 
   private catalog(): NavItem[] {
-    if (!this.instance.lists('game')) return [];
+    if (!this.instance.lists) return [];
     return [
       { label: $localize`Discover`, link: '/artifacts' },
       { label: $localize`Collections`, link: '/collections' },

@@ -3,7 +3,7 @@ import { testLabels } from './instance.testing';
 import { Labels, labelKeys, titleLabels, withLabel } from './labels';
 
 describe('labels', () => {
-  const games = new Labels(testLabels.game);
+  const games = new Labels(testLabels);
   const stories = new Labels([
     {
       key: 'style',
@@ -57,11 +57,11 @@ describe('labels', () => {
   });
 
   it('leads with the first type that has values', () => {
-    expect(new Labels([...testLabels.game!].reverse()).main?.key).toBe('genre');
+    expect(new Labels([...testLabels].reverse()).main?.key).toBe('genre');
   });
 
   it('reads the names in the person’s language, and the operator’s own where there is none', () => {
-    const [genre] = testLabels.game!;
+    const [genre] = testLabels;
     const [action, ...others] = genre.values;
     const german = new Labels(
       [{ ...genre, values: [{ ...action, names: { de: 'Abenteuer' } }, ...others] }],

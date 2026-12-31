@@ -9,15 +9,14 @@ namespace Ayrport.Application.Works;
 
 /// <summary>A small picture of a work, for the card of a collection it is in.</summary>
 /// <param name="Color">What the work's page stands on. Null for none.</param>
-public sealed record CollectionPeek(Guid Id, string Kind, string Title, string ImageUrl, string? Color);
+public sealed record CollectionPeek(Guid Id, string Title, string ImageUrl, string? Color);
 
 /// <summary>What a list shows of a collection.</summary>
 /// <param name="Hidden">Only its owner still sees it: a moderator hid it.</param>
 /// <param name="Works">How many of its works the viewer may open.</param>
-/// <param name="Kinds">The kinds of those works, the most frequent first.</param>
 /// <param name="Peek">A few of its works that have a picture, other than the cover.</param>
 public sealed record CollectionCard(Guid Id, string Title, string Introduction, string Visibility, bool Mine, bool Hidden,
-    ProfileSummary? Maker, string? Color, CollectionCover? Cover, int Works, IReadOnlyList<string> Kinds,
+    ProfileSummary? Maker, string? Color, CollectionCover? Cover, int Works,
     IReadOnlyList<CollectionPeek> Peek);
 
 /// <param name="Total">How many collections match, on all pages.</param>
@@ -48,10 +47,10 @@ public sealed record CollectionSearch(IReadOnlyList<string> Words, string? Color
 public sealed record CollectionMatches(IReadOnlyList<StoredCollection> Items, bool More, int Total, IReadOnlyList<string> Colors);
 
 /// <summary>
-/// <c>GET /api/collections</c>: null for a kind this installation doesn't list. A search looks at titles, introductions,
+/// <c>GET /api/collections</c>: a search looks at titles, introductions,
 /// owners and the names of the works inside.
 /// </summary>
-public sealed record ListCollectionsQuery(string? Viewer, string? Query = null, string? Kind = null, string? Color = null,
+public sealed record ListCollectionsQuery(string? Viewer, string? Query = null, string? Color = null,
     string? Maker = null, bool Mine = false, bool Following = false, string Sort = CollectionSorts.New, string? Cursor = null)
     : IRequest<CollectionList?>;
 
@@ -69,12 +68,11 @@ public sealed class ListCollectionsQueryValidator : AbstractValidator<ListCollec
     }
 }
 
-public sealed class ListCollectionsQueryHandler(ICollectionStore store, CollectionCards cards, CatalogOptions catalog,
+public sealed class ListCollectionsQueryHandler(ICollectionStore store, CollectionCards cards,
     TimeProvider clock) : IRequestHandler<ListCollectionsQuery, CollectionList?>
 {
     public async Task<CollectionList?> Handle(ListCollectionsQuery request, CancellationToken cancellationToken)
     {
-        if (request.Kind is { } kind && !catalog.Enabled(kind)) return null;
         var cursor = WorkCursor.Parse(request.Cursor, clock.GetUtcNow())!.Value;
         var found = await store.PageAsync(new CollectionSearch(CatalogSearch.WordsOf(request.Query),
             request.Color, request.Maker, request.Mine, request.Following, request.Sort, cursor), request.Viewer, cancellationToken);
@@ -116,30 +114,30 @@ public sealed class CollectionCards(IWorkCatalog works)
     {
         if (collections.Count == 0) return [];
         Dictionary<Guid, Guid[]> looked = [];
-        var (kinds, cards) = await works.LookAsync(collections.SelectMany(c => c.Entries.Select(e => e.Id)).Distinct().ToArray(), kinds =>
+        var (open, cards) = await works.LookAsync(collections.SelectMany(c => c.Entries.Select(e => e.Id)).Distinct().ToArray(), open =>
         {
-            looked = collections.ToDictionary(c => c.Id, c => Ordered(c, kinds).Take(Candidates).ToArray());
+            looked = collections.ToDictionary(c => c.Id, c => Ordered(c, open).Take(Candidates).ToArray());
             return looked.Values.SelectMany(ids => ids);
         }, viewer, ct);
-        return [.. collections.Select(c => Of(c, kinds, looked.GetValueOrDefault(c.Id, []), cards, viewer))];
+        return [.. collections.Select(c => Of(c, open, looked.GetValueOrDefault(c.Id, []), cards, viewer))];
     }
 
-    private static CollectionCard Of(StoredCollection collection, IReadOnlyDictionary<Guid, string> kinds, Guid[] looked,
+    private static CollectionCard Of(StoredCollection collection, IReadOnlySet<Guid> open, Guid[] looked,
         IReadOnlyDictionary<Guid, WorkCard> cards, string? viewer)
     {
-        var shown = collection.Entries.Where(e => kinds.ContainsKey(e.Id)).Select(e => kinds[e.Id]).ToArray();
+        var shown = collection.Entries.Count(e => open.Contains(e.Id));
         var cover = CollectionCover.Of(collection, cards);
         var peek = looked.Select(cards.GetValueOrDefault).OfType<WorkCard>()
             .Where(work => work.CoverUrl is not null && work.CoverUrl != cover?.Url).Take(Peeks)
-            .Select(work => new CollectionPeek(work.Id, work.Kind, work.Title, work.ThumbUrl ?? work.CoverUrl!, work.Color));
+            .Select(work => new CollectionPeek(work.Id, work.Title, work.ThumbUrl ?? work.CoverUrl!, work.Color));
         return new CollectionCard(collection.Id, collection.Title, collection.Introduction, collection.Visibility,
             collection.Owner == viewer, collection.Hidden, collection.ShownMaker, TitleColor.Shown(collection.Color), cover,
-            shown.Length, [.. shown.CountBy(kind => kind).OrderByDescending(k => k.Value).Select(k => k.Key)], [.. peek]);
+            shown, [.. peek]);
     }
 
     /// <summary>The chosen cover first.</summary>
-    private static IEnumerable<Guid> Ordered(StoredCollection collection, IReadOnlyDictionary<Guid, string> kinds) =>
-        collection.Entries.Select(e => e.Id).Where(kinds.ContainsKey).OrderByDescending(id => id == collection.CoverId);
+    private static IEnumerable<Guid> Ordered(StoredCollection collection, IReadOnlySet<Guid> open) =>
+        collection.Entries.Select(e => e.Id).Where(open.Contains).OrderByDescending(id => id == collection.CoverId);
 }
 
 /// <summary>The names that people use for colors. A search by color finds the collections whose color belongs to one.</summary>

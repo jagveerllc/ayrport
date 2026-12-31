@@ -196,8 +196,8 @@ describe('GamesPage', () => {
     http.expectOne('/api/games').flush(NONE);
     http.expectOne('/api/me/recent-games').flush([]);
     http
-      .expectOne('/api/workspaces/ws-1/team-works?kind=game')
-      .flush({ items: [{ id: 't-1', kind: 'game', title: 'Emberwick' }] });
+      .expectOne('/api/workspaces/ws-1/team-works')
+      .flush({ items: [{ id: 't-1', title: 'Emberwick' }] });
     await fixture.whenStable();
     fixture.detectChanges();
     const element = fixture.nativeElement as HTMLElement;
@@ -211,10 +211,10 @@ describe('GamesPage', () => {
     box.form!.requestSubmit();
     fixture.detectChanges();
     const publicSearch = http.expectOne('/api/games?q=glow');
-    const pending = http.expectOne('/api/workspaces/ws-1/team-works?q=glow&kind=game');
+    const pending = http.expectOne('/api/workspaces/ws-1/team-works?q=glow');
     TestBed.inject(WorkspaceService).select('me');
     fixture.detectChanges();
-    pending.flush({ items: [{ id: 't-2', kind: 'game', title: 'Glow of the team' }] });
+    pending.flush({ items: [{ id: 't-2', title: 'Glow of the team' }] });
     publicSearch.flush({ items: [{ id: 'g-2', title: 'Glow worm' }] });
     expect(box.value).toBe('');
     http.expectOne('/api/games').flush(NONE);

@@ -21,7 +21,7 @@ public sealed class TitleDelivery(GameReadService access, CreatorMarket market) 
         var read = await access.ReadNoticeAsync(id, request.Subject, ct);
         return read.Game is { Binding: { } title, Access.Audience: GameAudience.Public } && read.Maker != null &&
             title.Product == market.Product && title.Version == version && title.Id == id &&
-            title.Kind == read.Game.Kind && title.WorkspaceId == read.Game.Access.WorkspaceId &&
+            title.WorkspaceId == read.Game.Access.WorkspaceId &&
             (request.Kind == "sale" ? title.Sale : title.Tips) &&
             await access.PlayReturnsAtAsync(read.Entitlement, null, ct) == null && !await market.Bindings.WaitingAsync(id, ct) &&
             await market.IsSampleEligibleAsync(title, ct) && await market.CanStartAsync(title, request.Subject, ct);

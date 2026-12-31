@@ -75,9 +75,8 @@ public sealed class ConnectorApi
     }
 
     /// <param name="connection">A database of the test's own. Without one, nothing that asks it can answer.</param>
-    /// <param name="kinds">What the site takes: everything, unless given.</param>
     /// <param name="storage">Where files go, which turns on uploads and the real processor as a child process.</param>
-    public AyrportApiFactory Server(string? connection = null, string? storage = null, params string[] kinds)
+    public AyrportApiFactory Server(string? connection = null, string? storage = null)
     {
         var settings = new Dictionary<string, string?>
         {
@@ -93,7 +92,6 @@ public sealed class ConnectorApi
             ["Processing:Mode"] = storage == null ? "disabled" : "local",
             ["Processing:ProcessorPath"] = storage == null ? null : Path.Combine(AppContext.BaseDirectory, "Ayrport.Processor.dll")
         };
-        foreach (var (i, kind) in (kinds.Length > 0 ? kinds : ["game"]).Index()) settings[$"Catalog:EnabledKinds:{i}"] = kind;
         return new(settings, configure: builder => builder.ConfigureTestServices(services =>
         {
             var accounts = new StubAccounts(Introspect).Transport;

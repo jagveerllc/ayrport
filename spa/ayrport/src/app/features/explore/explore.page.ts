@@ -84,7 +84,7 @@ export class ExplorePage implements OnDestroy {
   private readonly http = inject(HttpClient);
   private readonly warmup = inject(ExploreWarmup);
   private readonly instance = inject(Instance);
-  protected readonly starters = this.instance.showsStarters;
+  protected readonly starters = this.instance.canRemix;
   protected readonly choice = inject(FeedChoice);
   /** The card's title has mature themes, and it waits for the person to say that they want to see it. */
   protected readonly asks = computed(() => this.current()?.requiresAcknowledgement === true);
@@ -161,7 +161,7 @@ export class ExplorePage implements OnDestroy {
     if (this.asks()) return '';
     if (card?.beat) return $localize`Beat ${formatDuration(card.beat, 'second')}:time:`;
     if (card?.daily) return $localize`Today’s challenge`;
-    if (this.blocked() && card?.kind === 'game') return $localize`Tap game for sound`;
+    if (this.blocked() && card) return $localize`Tap game for sound`;
     if (!this.swiped() && this.canAdvance()) return $localize`Swipe ↑ for next`;
     return '';
   });
@@ -194,10 +194,8 @@ export class ExplorePage implements OnDestroy {
     return this.warmLimit() && !this.hidden() && card?.warmupAllowed !== false ? card : undefined;
   });
   protected readonly nextImage = computed(() => {
-    const next = this.next();
     // A work's images are metered and served with no-store. A preload would count twice.
-    if (next?.kind !== 'game') return null;
-    const cover = next.cover;
+    const cover = this.next()?.cover;
     return this.instance.publicAccess && cover?.public ? this.artwork(cover).url : null;
   });
   protected artwork(image: MediaImage) {
@@ -268,7 +266,7 @@ export class ExplorePage implements OnDestroy {
 
   protected finished(round: GameletRound): void {
     const card = this.current();
-    if (card?.kind !== 'game' || this.slide.pending || this.status() !== 'completed') return;
+    if (!card || this.slide.pending || this.status() !== 'completed') return;
     if (round.outcome === 'won') {
       this.updateCard(cardId(card), { best: Math.min(card.best ?? Infinity, round.seconds) });
       if (card.daily) this.streak.win(card.daily);
@@ -377,18 +375,15 @@ export class ExplorePage implements OnDestroy {
         ),
         missing: $localize`There’s no challenge today. Showing more from Explore.`,
       };
-    // Where the cards of the title are, and which of them it is.
-    const find = (kind: ExploreCard['kind'], gameId: string | null, id: string | null) =>
-      gameId && id ? { url: cardsUrl({ kind, gameId }), id } : null;
-    const link = find('game', query.get('game'), query.get('gamelet'));
-    if (!link) return null;
+    const [gameId, id] = [query.get('game'), query.get('gamelet')];
+    if (!gameId || !id) return null;
     const beat = beatOf(query.get('beat'));
     return {
-      card: this.http.get<ExploreCard[]>(link.url, inlineErrors()).pipe(
+      card: this.http.get<ExploreCard[]>(cardsUrl({ gameId }), inlineErrors()).pipe(
         timeout(12000),
         map((rows) => {
-          const card = rows.find((row) => cardId(row) === link.id);
-          return card?.kind === 'game' && beat ? { ...card, beat } : card;
+          const card = rows.find((row) => cardId(row) === id);
+          return card && beat ? { ...card, beat } : card;
         })
       ),
       missing: $localize`That’s no longer in Explore. Here is something else.`,

@@ -107,11 +107,9 @@ config:
   # database TLS and HTTP game origins, which are for a local machine.
   environment: Production
 
-  # The internal game key is the one web runtime for every multimedia artifact.
+  # What sorts the titles: types of label and their values. See docs/labels.md.
   catalog:
-    enabledKinds: [game]
-    # Optional labels for all multimedia titles. See docs/labels.md.
-    labels: {}
+    labels: []
 
   assistants:
     # Where chatbots keep the files of a chat (Assistants:FileHosts). Empty: ChatGPT's, oaiusercontent.com.

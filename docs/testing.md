@@ -53,7 +53,6 @@ Where to look for a behaviour:
 | Brotli copies of release files | `BrotliDeliveryPostgresTests`, `ReleaseEncodingsTests` |
 | Shared library redirects, cache headers and access checks | `SharedLibraryDeliveryTests` |
 | Quotas and retention | `PublishingQuotaPostgresTests`, `RetentionPostgresTests` |
-| Starting over with an empty catalog | `ClearedCatalogPostgresTests` |
 | Catalog, search, plays | `CatalogPagingPostgresTests`, `PlayStatsPostgresTests` |
 | API keys | `ApiKeyTests` |
 | Team access and share invitations | `TeamMembershipAccessPostgresTests`, `ShareInvitationsPostgresTests` |

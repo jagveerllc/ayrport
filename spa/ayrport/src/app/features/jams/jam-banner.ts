@@ -53,7 +53,7 @@ export class JamBanner {
   });
 
   constructor() {
-    if (!inject(Instance).lists('game')) return;
+    if (!inject(Instance).lists) return;
     inject(HttpClient)
       .get<JamList>('/api/jams', inlineErrors())
       .pipe(takeUntilDestroyed())

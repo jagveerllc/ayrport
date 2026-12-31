@@ -104,19 +104,17 @@ public sealed class GameReadServiceTests
             entitlements, new FakeMemberships(), new FakeMakers(), TimeProvider.System);
 
         var row = await service.ReadPlayableAsync([Guid.NewGuid(), .. ids], "player", 2, TimeSpan.FromMinutes(1),
-            _ => true, CancellationToken.None);
+            CancellationToken.None);
 
         Assert.Equal(ids[..2], row.Select(read => read.Game!.Access.Id));
         Assert.Equal((1, 0), (entitlements.Batches, entitlements.Singles));
-        Assert.Empty(await service.ReadPlayableAsync(ids, "player", 2, TimeSpan.FromMinutes(1), _ => false,
-            CancellationToken.None));
 
         entitlements.Hang = true;
-        Assert.Empty(await service.ReadPlayableAsync(ids, "player", 2, TimeSpan.FromMilliseconds(50), _ => true,
+        Assert.Empty(await service.ReadPlayableAsync(ids, "player", 2, TimeSpan.FromMilliseconds(50),
             CancellationToken.None));
         using var gone = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.ReadPlayableAsync(ids, "player", 2,
-            TimeSpan.FromMinutes(1), _ => true, gone.Token));
+            TimeSpan.FromMinutes(1), gone.Token));
     }
 
     private sealed class RowGames(Dictionary<Guid, GameDetails> games) : IGameRepository
@@ -199,21 +197,6 @@ public sealed class GameReadServiceTests
         // Everything else is still checked: a lost right ends file requests too.
         fixture.Entitlements.Value = new(WorkspaceId, true, Now);
         Assert.Null((await fixture.Service.ReadAsync(GameId, "player", preview: false)).Game);
-    }
-
-    [Fact]
-    public async Task Retired_formats_cannot_be_read_or_open_player_services()
-    {
-        var caller = new GameServiceCaller(GameId, "player", Preview: false);
-        await new GameServiceAccess(new Fixture(GameAudience.Public).Service).RequireAsync(caller);
-        foreach (var kind in new[] { PublicationKinds.Story, PublicationKinds.Poem, PublicationKinds.Image, PublicationKinds.Track })
-        {
-            var fixture = new Fixture(GameAudience.Public, kind: kind);
-            Assert.Equal(AccessDecision.NotFound, (await fixture.Service.ReadAsync(GameId, caller.Subject)).Decision);
-            var services = new GameServiceAccess(fixture.Service);
-            var error = await Assert.ThrowsAsync<GameServiceException>(() => services.RequireAsync(caller));
-            Assert.Equal(404, error.Status);
-        }
     }
 
     [Fact]
@@ -339,12 +322,12 @@ public sealed class GameReadServiceTests
         public readonly GameReadService Service;
 
         public Fixture(GameAudience audience, bool published = true, Sale? sale = null,
-            IPlayerAdmission? admission = null, bool wasPublic = false, bool held = false, string kind = PublicationKinds.Game,
+            IPlayerAdmission? admission = null, bool wasPublic = false, bool held = false,
             OperatorOptions? operators = null)
         {
             var game = new GameDetails(
                 new GameSnapshot(GameId, WorkspaceId, audience, published, true, held, wasPublic),
-                "adventure", "An adventure", "Explore a world.", Kind: kind);
+                "adventure", "An adventure", "Explore a world.");
             Service = new GameReadService(new FakeGames(game), Grants, Entitlements, Memberships,
                 new FakeMakers(), new FixedClock(Now), Usage, purchases: sale?.Purchases, admission: admission,
                 operators: operators);

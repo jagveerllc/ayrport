@@ -34,7 +34,7 @@ on the API. The [self-hosting guide](self-hosting.md#google-analytics) lists the
 | `/app/config/appsettings.extra.json` | Normal JSON (`{"Accounts": {"Issuer": "…"}}`) | Optional. Loaded **after** environment variables, so a key set here wins over the same key in the environment. The Helm chart renders `config.extraAppSettings` and `config.catalog.labels` into it |
 | `appsettings.json` in the image | | Defaults only; don't edit |
 
-Lists are indexed: `Catalog__EnabledKinds__0`, `Catalog__EnabledKinds__1`.
+Lists are indexed: `Operator__Subjects__0`, `Operator__Subjects__1`.
 ASP.NET Core merges lists from different sources by index, so a shorter list in
 a later source does not remove trailing items from an earlier one. Put a whole
 list in one place.
@@ -64,8 +64,7 @@ setting.
 | Key | Default | Helm | Notes |
 |---|---|---|---|
 | `ASPNETCORE_ENVIRONMENT` | `Production` | `config.environment` | See above. Compose sets `Development`, which also shows detailed error pages |
-| `Catalog:EnabledKinds` | `[game]` | `config.catalog.enabledKinds` | Keep `game` as the shared catalog key. The active release carries its action and categories |
-| `Catalog:Labels:game` | none | `config.catalog.labels` | What sorts the titles of a kind: its types of label and their values ([Labels](labels.md)). A list, so it belongs in `appsettings.extra.json`, where the chart puts it |
+| `Catalog:Labels` | none | `config.catalog.labels` | What sorts the titles: the types of label and their values ([Labels](labels.md)). A list, so it belongs in `appsettings.extra.json`, where the chart puts it |
 | `Features:<name>` | `true` | `config.features.*` | Set one to `false` to turn a part off (below) |
 | `Commerce:CreatorSales` | `false` | `config.commerce.creatorSales` | [Selling titles and taking tips in Studio](creator-marketplace.md) with the creator marketplace in Accounts. Needs the key below |
 | `Commerce:DeliveryCheckKey` | none | `secrets.deliveryCheckKey` | 32 to 256 characters without spaces that Accounts sends to ask whether a title can be delivered before it takes a payment ([operator setup](creator-marketplace.md#operator-setup)). A secret, the same as `Marketplace:DeliveryChecks:<product>:Secret` in Accounts. Needed with `Commerce:CreatorSales` |
@@ -104,7 +103,7 @@ Accounts, and Ayrport counts what they limit itself ([workspaces](workspaces.md#
 
 New offers and copies default off. Set `Remixes:Enabled` on the API,
 `STUDIO_REMIXES_ENABLED=true` with Compose or `config.remixes.enabled: true` in Helm.
-This pilot also needs delivery, discovery, publishing and the relevant catalog kind.
+This pilot also needs delivery, discovery, and publishing.
 For editable games enable [game projects](#game-projects) and isolated delivery.
 No provider or new billing plan is required.
 

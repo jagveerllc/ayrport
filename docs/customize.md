@@ -23,15 +23,8 @@ setting when one is wrong.
 ## Choose what it offers
 
 Ayrport has one multimedia catalog. An illustration, film or game uses the same release
-format. Keep the internal catalog key `game` and add [labels](labels.md) to describe your
-community. A creator can assign multiple category slugs to a release. Include the
+format. Add [labels](labels.md) to describe your community. A creator can assign multiple category slugs to a release. Include the
 appropriate [launch action](artifacts.md#access-and-storage).
-
-```yaml
-config:
-  catalog:
-    enabledKinds: [game]
-```
 
 Use `/artifacts` to browse. A community that highlights poetry can link to
 `/artifacts?category=poem`. A label or category is a discovery filter. Use workspace

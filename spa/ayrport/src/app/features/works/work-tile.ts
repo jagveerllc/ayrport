@@ -4,7 +4,7 @@ import { TitleTile } from '@/shared/titles/title-tile';
 import { WorkCover } from './work-cover';
 import { type Card, workPath } from './works';
 
-/** A title of any kind in a list: `<app-work-tile [card]="card" line="Synthwave" />`. */
+/** A title in a list: `<app-work-tile [card]="card" line="Synthwave" />`. */
 @Component({
   selector: 'app-work-tile',
   imports: [TitleTile, WorkCover],

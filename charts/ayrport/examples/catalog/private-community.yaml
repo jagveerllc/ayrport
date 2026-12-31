@@ -2,7 +2,5 @@
 config:
   instance:
     name: Private Studio
-  catalog:
-    enabledKinds: [game]
   features:
     publicAccess: false

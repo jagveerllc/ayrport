@@ -49,7 +49,7 @@ public sealed class GameServiceAccess(GameReadService access) : IGameServiceAcce
 {
     public async Task RequireAsync(GameServiceCaller caller, CancellationToken ct = default)
     {
-        if ((await access.ReadAsync(caller.GameId, caller.Subject, caller.Preview, ct)).Game?.Kind != PublicationKinds.Game)
+        if ((await access.ReadAsync(caller.GameId, caller.Subject, caller.Preview, ct)).Game is null)
             throw new GameServiceException(404, "not-found", "Game unavailable.");
     }
 }

@@ -36,7 +36,7 @@ public interface IWorkspaceMemberships
 public sealed record GameDetails(GameSnapshot Access, string Slug, string Title, string Description,
     IReadOnlyList<string>? Labels = null, string Controls = "", IReadOnlyList<string>? InputDevices = null,
     bool MobileFriendly = false, string DisplayMode = "wide",
-    DateTimeOffset? ReleasedAt = null, string Kind = PublicationKinds.Game, WorkMetadata? Work = null,
+    DateTimeOffset? ReleasedAt = null,
     IReadOnlyList<string>? Tags = null, ContentRating? Rating = null,
     string SupportUrl = "", ProfileSummary? Maker = null, string Color = "")
 {
@@ -166,10 +166,6 @@ public sealed record CatalogSearch(IReadOnlyList<string> Words, IReadOnlyList<La
 
 public interface IGameRepository
 {
-    /// <summary>Immutable discriminator for studio and connector policy, excluding retired works.</summary>
-    async Task<string?> GetKindAsync(Guid gameId, CancellationToken cancellationToken) =>
-        (await GetAsync(gameId, cancellationToken, current: true))?.Kind;
-
     /// <summary>
     /// The game with its access snapshot and the details players see, or with <paramref name="current"/> its current
     /// details (what its editors preview). Null for a game that doesn't exist or is retired.
@@ -239,7 +235,7 @@ public sealed class GameReadService(
     TimeProvider clock,
     IWorkspaceDeliveryUsage? deliveryUsage = null,
     INoticeConfirmations? confirmations = null,
-    Purchases? purchases = null, IPlayerAdmission? admission = null, CatalogOptions? catalog = null,
+    Purchases? purchases = null, IPlayerAdmission? admission = null,
     OperatorOptions? operators = null, FoundingCatalogOptions? founding = null, CreatorMarket? market = null)
 {
     /// <summary>
@@ -299,8 +295,7 @@ public sealed class GameReadService(
     /// <paramref name="budget"/> has passed: a short row is better than a Home page that waits.
     /// </summary>
     public async Task<IReadOnlyList<GameReadResult>> ReadPlayableAsync(IReadOnlyCollection<Guid> gameIds,
-        string subject, int wanted, TimeSpan budget, Func<GameDetails, bool> matches,
-        CancellationToken cancellationToken)
+        string subject, int wanted, TimeSpan budget, CancellationToken cancellationToken)
     {
         var playable = new List<GameReadResult>();
         using var timer = new CancellationTokenSource(budget, clock);
@@ -309,7 +304,7 @@ public sealed class GameReadService(
         {
             var candidates = new List<GameDetails>();
             foreach (var id in gameIds)
-                if (await games.GetAsync(id, timeout.Token) is { } game && matches(game))
+                if (await games.GetAsync(id, timeout.Token) is { } game)
                     candidates.Add(game);
             if (candidates.Count == 0) return playable;
             var rights = await entitlements.GetManyAsync(
@@ -346,7 +341,7 @@ public sealed class GameReadService(
         // If commerce configuration conflicts with an accepted grant, neither launch nor checkout is safe.
         if (!preview && game is { RemixCredit: not null } && (game.Binding is not null || purchases.Sells(gameId)))
             return new(null, AccessDecision.NotFound);
-        if (game is null || founding?.Serves(game.Access.WorkspaceId) == false || catalog?.Enabled(game.Kind) == false || game.Kind != PublicationKinds.Game || !PublicationKinds.Valid(game.Kind, game.Work) ||
+        if (game is null || founding?.Serves(game.Access.WorkspaceId) == false ||
             !preview && !noticeOnly && game.Rating.NoticeVersion() is { } required &&
             required != approvedNotice && confirmations?.Confirmed(gameId, required, subject) != true)
             return new(null, AccessDecision.NotFound);

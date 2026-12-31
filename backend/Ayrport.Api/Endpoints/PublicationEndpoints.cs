@@ -13,7 +13,7 @@ namespace Ayrport.Api.Endpoints;
 
 public sealed record UpdateGameBody(string? Title, string? Description, GameAudience? Audience,
     [property: JsonConverter(typeof(LabelsJson))] IReadOnlyList<string>? Labels, string? Controls = null, string[]? InputDevices = null, bool? MobileFriendly = null, string? DisplayMode = null,
-    string? StateToken = null, WorkMetadata? Work = null, string? Kind = null,
+    string? StateToken = null,
     string[]? Tags = null, string? Suitability = null, string? ContentNotes = null, string? SupportUrl = null, string? Color = null,
     bool? Paid = null, long? Price = null)
 {
@@ -62,7 +62,7 @@ public static class PublicationEndpoints
             : StudioProblems.Answer(await mediator.Send(new UpdateGameCommand(http.User.Subject(), workspaceId, gameId, body?.Title,
                 body?.Description, body?.Audience, body?.StateToken, body?.Labels, body?.Controls,
                 body?.InputDevices, body?.MobileFriendly, body?.DisplayMode, DraftOnly: http.DraftOnly(),
-                Work: body?.Work, Kind: body?.Kind, Tags: body?.Tags, Rating: body?.Rating,
+                Tags: body?.Tags, Rating: body?.Rating,
                 SupportUrl: body?.SupportUrl, Color: body?.Color, Paid: body?.Paid, Price: body?.Price), ct)))
             .AllowKeys(AgentScopes.Write).LimitTitleChanges();
 

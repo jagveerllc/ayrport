@@ -49,7 +49,7 @@ describe('MakerPage', () => {
 
   it('shows who it is with their titles and collections', async () => {
     const { http, element, settle } = await render();
-    http.expectOne('/api/works?maker=ws_1').flush({ items: [poem], nextCursor: null });
+    http.expectOne('/api/makers/ws_1/works').flush({ items: [poem], nextCursor: null });
     http
       .expectOne('/api/collections?maker=ws_1')
       .flush({ items: [testCard('c1', { title: 'Night songs' })], nextCursor: null });

@@ -83,7 +83,7 @@ public static class GameMediaAccess
     /// Anyone may play it now, or could once they bought it: the bytes need no credentials and may be cached publicly.
     /// </summary>
     public static bool IsPublic(GameReadResult read, DateTimeOffset now) =>
-        (read.Game ?? read.Unbought) is { Kind: PublicationKinds.Game, Access.Audience: GameAudience.Public } game &&
+        (read.Game ?? read.Unbought) is { Access.Audience: GameAudience.Public } game &&
         GameAccess.CanPlay(game.Access, read.Entitlement,
             new PlayerContext(null, null, null, SeesMaker: read.Maker?.ForEveryone == true), now) == AccessDecision.Allowed;
 
@@ -139,7 +139,7 @@ public static class StudioMediaAccess
         string? subject, string workspaceId, Guid gameId, CancellationToken ct)
     {
         var game = await games.GetAsync(gameId, ct);
-        return game is { Kind: PublicationKinds.Game } && game.Access.WorkspaceId == workspaceId &&
+        return game is { } && game.Access.WorkspaceId == workspaceId &&
             await StudioAccess.IsEditorAsync(memberships, workspaceId, subject, ct) ? game : null;
     }
 
@@ -149,7 +149,7 @@ public static class StudioMediaAccess
         string? subject, string workspaceId, Guid gameId, bool draftOnly, CancellationToken ct)
     {
         var game = await games.GetAsync(gameId, ct);
-        if (game is not { Kind: PublicationKinds.Game } || game.Access.WorkspaceId != workspaceId || subject is null)
+        if (game is not { } || game.Access.WorkspaceId != workspaceId || subject is null)
             return (MediaOutcome.NotFound, null);
         return await StudioAccess.CanPublishAsync(memberships, entitlements, clock, workspaceId, subject, ct) switch
         {

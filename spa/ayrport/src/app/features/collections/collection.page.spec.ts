@@ -23,7 +23,7 @@ describe('CollectionPage', () => {
           { path: 'collections/:id', component: CollectionPage },
           { path: '**', children: [] },
         ]),
-        provideTestInstance({ kinds: ['game'] }),
+        provideTestInstance(),
       ],
     });
     const harness = await RouterTestingHarness.create();
@@ -66,12 +66,9 @@ describe('CollectionPage', () => {
     expect(element.querySelector('[role="status"]')?.textContent).toContain('withdrawn');
   });
 
-  it('shows what is inside by kind, and up to four others', async () => {
+  it('shows what is inside, and up to four others', async () => {
     const { element, settle, show, button } = await open();
-    const items = [
-      ...testItems(8),
-      { work: testWork('g', { kind: 'game' }), note: 'Play it twice' },
-    ];
+    const items = [...testItems(8), { work: testWork('g'), note: 'Play it twice' }];
     await show(ours({ items }), ['c-1', '2', '3', '4', '5', '6']);
     expect(element.querySelectorAll('app-work-card')).toHaveLength(9);
     expect(element.textContent).toContain('Play it twice');
@@ -81,7 +78,6 @@ describe('CollectionPage', () => {
       'Collection 4',
       'Collection 5',
     ]);
-    expect(button('Artifacts')).toBeUndefined();
     expect(element.querySelector('a[href$="/edit"]')).toBeNull();
     expect(button('Report this collection')).toBeDefined();
   });

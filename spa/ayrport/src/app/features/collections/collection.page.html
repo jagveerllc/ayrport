@@ -13,7 +13,7 @@
       <div>
         <h1 class="heavy" [appTitleName]="c.title">{{ c.title }}</h1>
         <div class="title-actions">
-          @if (items().length > 1) {
+          @if (c.items.length > 1) {
             <button type="button" class="title-go title-play" (click)="surprise()">
               <app-icon name="shuffle" [size]="24" [weight]="2.4" />
               <ng-container i18n>Surprise me</ng-container>
@@ -63,33 +63,10 @@
         [textContent]="c.introduction"
       ></p>
     }
-    @if (kinds().length) {
-      <div class="chips" role="group" aria-label="Medium" i18n-aria-label>
-        <button
-          type="button"
-          class="chip"
-          [attr.aria-pressed]="!kind()"
-          (click)="kind.set(null)"
-          i18n="everything|"
-        >
-          All
-        </button>
-        @for (medium of kinds(); track medium.kind) {
-          <button
-            type="button"
-            class="chip"
-            [attr.aria-pressed]="kind() === medium.kind"
-            (click)="kind.set(medium.kind)"
-          >
-            {{ medium.label }}
-          </button>
-        }
-      </div>
-    }
     <h2 class="sr-only" i18n>All works</h2>
     <div class="tiles">
-      @for (item of items(); track item.work.id) {
-        <app-work-card [card]="item.work" [mixed]="true" [note]="item.note ?? ''" />
+      @for (item of c.items; track item.work.id) {
+        <app-work-card [card]="item.work" [note]="item.note ?? ''" />
       }
     </div>
     @if (!c.items.length) {

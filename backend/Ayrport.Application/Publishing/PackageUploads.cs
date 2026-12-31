@@ -93,8 +93,7 @@ public sealed class UploadPackageCommandHandler(
         if (!storage.CanUpload)
             return StudioOutcome.UploadsUnavailable;
         var game = await store.FindAsync(gameId, edit: false, ct);
-        if (game is null || game.WorkspaceId != workspaceId || game.RemixCredit is not null && !project ||
-            game.Kind != PublicationKinds.Game)
+        if (game is null || game.WorkspaceId != workspaceId || game.RemixCredit is not null && !project)
             return StudioOutcome.NotFound;
         var membership = await memberships.GetAsync(workspaceId, subject!, ct);
         var entitlement = await entitlements.GetAsync(workspaceId, ct);

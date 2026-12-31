@@ -24,24 +24,22 @@ Put the most useful type first: its order decides all of this. Values also keep 
 
 ## Set the labels
 
-Use `Catalog:Labels:game` for all multimedia titles. For example, the following settings
+`Catalog:Labels` is a list of types. For example, the following settings
 add a choice of styles and a participation flag.
 
 ```json
 {
   "Catalog": {
-    "Labels": {
-      "game": [
-        {
-          "key": "style", "name": "Style", "names": { "de": "Stil" },
-          "values": [
-            { "key": "illustrated", "name": "Illustrated", "names": { "de": "Illustriert" } },
-            { "key": "motion-comic", "name": "Motion comic", "aliases": ["Animated comic"] }
-          ]
-        },
-        { "key": "audience-participation", "name": "Audience participation", "boolean": true }
-      ]
-    }
+    "Labels": [
+      {
+        "key": "style", "name": "Style", "names": { "de": "Stil" },
+        "values": [
+          { "key": "illustrated", "name": "Illustrated", "names": { "de": "Illustriert" } },
+          { "key": "motion-comic", "name": "Motion comic", "aliases": ["Animated comic"] }
+        ]
+      },
+      { "key": "audience-participation", "name": "Audience participation", "boolean": true }
+    ]
   }
 }
 ```
@@ -57,7 +55,7 @@ add a choice of styles and a participation flag.
 
 The catalog can have up to ten types. A mistake here stops startup, with a line that names the setting.
 
-With Helm put the list under `config.catalog.labels.game`. For a direct installation
+With Helm put the list under `config.catalog.labels`. For a direct installation
 put the JSON above in `backend/Ayrport.Api/config/appsettings.extra.json`. In Compose
 mount the file at the backend's configuration path.
 

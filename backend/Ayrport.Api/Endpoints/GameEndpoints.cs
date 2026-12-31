@@ -13,7 +13,6 @@ using Ayrport.Application.Publishing;
 namespace Ayrport.Api.Endpoints;
 
 public sealed record CreateGameBody(string? Slug, string? Title, string? Description,
-    string? Kind = null, WorkMetadata? Work = null,
     [property: JsonConverter(typeof(LabelsJson))] IReadOnlyList<string>? Labels = null, JsonElement? InitialDraft = null);
 
 /// <summary>
@@ -58,14 +57,14 @@ public static class GameEndpoints
             if (body?.InitialDraft is not null && (http.User.IsKey() || http.User.AgentId() != null))
                 return ApiProblems.NotFound();
             var result = await mediator.Send(new CreateGameCommand(http.User.Subject(), workspaceId,
-                body?.Slug, body?.Title ?? "", body?.Description ?? "", body?.Kind ?? PublicationKinds.Game, body?.Work,
+                body?.Slug, body?.Title ?? "", body?.Description ?? "",
                 body?.Labels, RequestId: requestId, InitialDraft: body?.InitialDraft), ct);
             return CreationResponse(workspaceId, result);
         }).AllowKeys(AgentScopes.Write).LimitTitleChanges();
 
-        studio.MapGet("", async (string workspaceId, string? q, string? kind, string? state, string? audience,
+        studio.MapGet("", async (string workspaceId, string? q, string? state, string? audience,
             string? cursor, int? page, int? limit, HttpContext http, IMediator mediator, CancellationToken ct) =>
-            await mediator.Send(new PageWorkspaceGamesQuery(http.User.Subject(), workspaceId, q, kind, state, audience,
+            await mediator.Send(new PageWorkspaceGamesQuery(http.User.Subject(), workspaceId, q, state, audience,
                 cursor, page, limit), ct) is { } titles
                 ? Results.Ok(titles) : ApiProblems.NotFound()).AllowKeys(AgentScopes.Read);
 

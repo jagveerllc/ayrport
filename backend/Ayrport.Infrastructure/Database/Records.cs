@@ -7,10 +7,6 @@ namespace Ayrport.Infrastructure.Database;
 
 public sealed class GameRecord : IEditableGame
 {
-    public string Kind { get; init; } = PublicationKinds.Game;
-    public WorkMetadata? Work { get; set; }
-    public WorkMetadata? LiveWork { get; set; }
-
     // StudioGameStore reads these from the grant records. Never write them back with listing changes.
     [System.ComponentModel.DataAnnotations.Schema.NotMapped]
     public string? RemixCredit { get; internal set; }
@@ -102,7 +98,6 @@ public sealed class GameRecord : IEditableGame
     {
         LiveMetadataRevision = MetadataRevision;
         LiveTitle = Title;
-        LiveWork = Work;
         LiveSuitability = Suitability;
         LiveContentNotes = ContentNotes;
         LiveSupportUrl = SupportUrl;
@@ -127,11 +122,6 @@ public sealed class GameRecord : IEditableGame
 
 public sealed class GameReleaseRecord : IEditableRelease
 {
-    // Columns of earlier versions, which nothing reads or writes.
-    public string? NativeJson { get; set; }
-    public long NativeBytes { get; set; }
-    public string? StoryManifestJson { get; set; }
-
     public void Invalidate()
     {
         IsValidated = false;

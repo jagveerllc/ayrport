@@ -4,7 +4,7 @@ import { config, signedIn } from '../../lib/browser-app.ts';
 const path = '/w/arcade/games/g-1';
 const api = '/api/workspaces/team/games/g-1';
 const initial = {
-  id: 'g-1', kind: 'game', workspaceId: 'team', slug: 'orbit', title: 'Orbit', description: 'A game', audience: 'Team',
+  id: 'g-1', workspaceId: 'team', slug: 'orbit', title: 'Orbit', description: 'A game', audience: 'Team',
   isPublished: true, isHidden: false, hasValidatedRelease: true, activeReleaseId: 'build-1',
   metadataRevision: 1, liveMetadataRevision: 1, stateToken: 'first',
 };

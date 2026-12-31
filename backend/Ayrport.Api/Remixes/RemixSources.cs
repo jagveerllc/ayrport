@@ -75,8 +75,7 @@ public sealed class RemixSources(AyrportDbContext db, IOptionsMonitor<RemixOptio
     {
         if (!options.CurrentValue.Enabled) return new([], null);
         var settings = WebSettings.Read(services);
-        var kinds = settings.Catalog.Discoverable.Intersect(settings.Catalog.Publishable).ToArray();
-        var games = settings.ProjectsEnabled && delivery.Enabled && delivery.CanServeFiles;
+        var games = settings.Catalog is { Discoverable: true, Publishable: true } && settings.ProjectsEnabled && delivery.Enabled && delivery.CanServeFiles;
         var through = cursor?.At;
         var rows = await (
             from game in db.Games.AsNoTracking()
@@ -89,16 +88,16 @@ public sealed class RemixSources(AyrportDbContext db, IOptionsMonitor<RemixOptio
                 && (grantId == null || grant.Id == grantId)
                 && (through == null || grant.CreatedAt <= through)
                 && (grant == null || grant.ReleaseId == release.Id && grant.WorkspaceId == game.WorkspaceId &&
-                    grant.Kind == game.Kind && !db.DeletedAccounts.Any(a => a.Subject == grant.Grantor))
+                    !db.DeletedAccounts.Any(a => a.Subject == grant.Grantor))
                 && game.IsPublished && game.Audience == GameAudience.Public && game.LiveSuitability == ContentRating.General
                 && game.RetiredAt == null && game.HiddenAt == null && !game.CreatorSale && !game.CreatorTips && game.CreatorPrice == 0
-                && !db.RemixCopies.Any(c => c.GameId == game.Id) && kinds.Contains(game.Kind)
+                && !db.RemixCopies.Any(c => c.GameId == game.Id)
                 && release.IsValidated && release.InactiveSince == null && release.GameId == game.Id
-                && (games && game.Kind == PublicationKinds.Game && release.ArtifactJson != null && source != null &&
+                && (games && release.ArtifactJson != null && source != null &&
                     !db.ProjectSourceFiles.Any(f => f.SourceId == source.Id) &&
                     db.ReleaseFiles.Any(f => f.ReleaseId == release.Id && f.Path == "index.html" && f.Bytes > 0))
             orderby grant.CreatedAt descending, game.Id
-            select new { game.Id, game.Kind, game.WorkspaceId, game.Slug, game.LiveTitle, game.LiveWork, release, grant, source,
+            select new { game.Id, game.WorkspaceId, game.Slug, game.LiveTitle, release, grant, source,
                 files = db.ReleaseFiles.Where(file => file.ReleaseId == release.Id)
                     .Select(file => new ProcessedFile(file.Path, file.Bytes, file.Sha256)).ToArray() })
             .AsNoTracking().Skip((cursor?.Page ?? 0) * PageSize).Take(PageSize + 1).ToListAsync(ct);
@@ -127,21 +126,20 @@ public sealed class RemixSources(AyrportDbContext db, IOptionsMonitor<RemixOptio
             var grant = row.grant;
             var owner = grant?.Grantor ?? viewer;
             if (owner == null || !founding.Allows(owner, ws) || purchases.Sells(row.Id) ||
-                !PublicationKinds.Valid(row.Kind, row.LiveWork) ||
                 !visible.TryGetValue(ws, out var maker) || !maker.ForEveryone ||
                 rights.GetValueOrDefault(ws) is not { } right || right.WorkspaceId != ws ||
                 !right.IsActiveAt(clock.GetUtcNow()) || !right.HasDeliveryLeft(used.GetValueOrDefault(ws)) ||
-                row.Kind == PublicationKinds.Game && !delivery.HasFile(row.release.Id, "index.html") ||
-                RemixManifest.From(row.Kind, row.release, row.source, row.files) is not { } manifest) continue;
+                !delivery.HasFile(row.release.Id, "index.html") ||
+                RemixManifest.From(row.release, row.source, row.files) is not { } manifest) continue;
 
-            var digest = manifest.Digest(row.Kind, row.release);
+            var digest = manifest.Digest(row.release);
             if (grant != null && (grant.TermsVersion != RemixManifest.Version || grant.Terms != RemixManifest.Terms ||
                 grant.Digest != digest || !grant.Components.SequenceEqual(manifest.Components) ||
                 string.IsNullOrWhiteSpace(grant.Credit))) continue;
             if (!verified.Contains((ws, owner)) && !await OwnsAsync(ws, owner, ct)) continue;
             verified.Add((ws, owner));
-            var credit = grant?.Credit ?? row.LiveWork?.Author ?? maker.Profile.Byline() ?? "";
-            result.Add(new(new RemixOffer(grant?.Id, row.Id, row.release.Id, row.Kind, row.LiveTitle, row.Slug,
+            var credit = grant?.Credit ?? maker.Profile.Byline() ?? "";
+            result.Add(new(new RemixOffer(grant?.Id, row.Id, row.release.Id, row.LiveTitle, row.Slug,
                 credit, RemixManifest.Version, RemixManifest.Terms, manifest.Components, digest), grant, manifest.Content));
         }
         return new(result, next);

@@ -243,7 +243,7 @@ public sealed class WithdrawShareInvitationCommandHandler(
 public sealed record ListMyShareInvitationsQuery(CallerIdentity Caller)
     : IRequest<IReadOnlyList<ReceivedShareInvitationView>>;
 
-public sealed class ListMyShareInvitationsQueryHandler(IGameShareRepository shares, TimeProvider clock, CatalogOptions? catalog = null)
+public sealed class ListMyShareInvitationsQueryHandler(IGameShareRepository shares, TimeProvider clock)
     : IRequestHandler<ListMyShareInvitationsQuery, IReadOnlyList<ReceivedShareInvitationView>>
 {
     public async Task<IReadOnlyList<ReceivedShareInvitationView>> Handle(ListMyShareInvitationsQuery request,
@@ -253,23 +253,21 @@ public sealed class ListMyShareInvitationsQueryHandler(IGameShareRepository shar
             return [];
         var now = clock.GetUtcNow();
         var items = await shares.ListAddressedToAsync(email, now - ShareInvitationTokens.KeptAfterEnd, cancellationToken);
-        return items.Where(a => catalog?.Enabled(a.Kind) != false)
+        return items
             .Select(a => new ReceivedShareInvitationView(a.Invitation.Id, a.Invitation.GameId, a.GameTitle,
             a.Invitation.Email, a.Invitation.StatusAt(now), a.Invitation.InvitedByName, a.Invitation.CreatedAt,
-            a.Invitation.ExpiresAt, a.Invitation.AccessExpiresAt, a.Invitation.AskedAt, a.Kind)).ToList();
+            a.Invitation.ExpiresAt, a.Invitation.AccessExpiresAt, a.Invitation.AskedAt)).ToList();
     }
 }
 
 /// <summary><c>GET /api/me/shares</c>: the titles shared with the caller that they can open now.</summary>
 public sealed record ListMySharesQuery(CallerIdentity Caller) : IRequest<IReadOnlyList<SharedTitleView>>;
 
-public sealed class ListMySharesQueryHandler(IGameShareRepository shares, TimeProvider clock,
-    CatalogOptions? catalog = null) : IRequestHandler<ListMySharesQuery, IReadOnlyList<SharedTitleView>>
+public sealed class ListMySharesQueryHandler(IGameShareRepository shares, TimeProvider clock) : IRequestHandler<ListMySharesQuery, IReadOnlyList<SharedTitleView>>
 {
     public async Task<IReadOnlyList<SharedTitleView>> Handle(ListMySharesQuery request,
         CancellationToken cancellationToken) =>
-        (await shares.ListSharedWithAsync(request.Caller.Subject, clock.GetUtcNow(), cancellationToken))
-        .Where(share => catalog?.Enabled(share.Kind) != false).ToList();
+        await shares.ListSharedWithAsync(request.Caller.Subject, clock.GetUtcNow(), cancellationToken);
 }
 
 /// <summary>
@@ -289,8 +287,7 @@ public sealed class AcceptShareInvitationCommandValidator : AbstractValidator<Ac
 }
 
 public sealed class AcceptShareInvitationCommandHandler(
-    IGameShareRepository shares, TimeProvider clock, ILogger<AcceptShareInvitationCommandHandler> logger,
-    CatalogOptions? catalog = null)
+    IGameShareRepository shares, TimeProvider clock, ILogger<AcceptShareInvitationCommandHandler> logger)
     : IRequestHandler<AcceptShareInvitationCommand, ShareResult<AcceptedShareView>>
 {
     public async Task<ShareResult<AcceptedShareView>> Handle(AcceptShareInvitationCommand request,
@@ -304,8 +301,6 @@ public sealed class AcceptShareInvitationCommandHandler(
         await using var change = await shares.LockAsync(found!.GameId, cancellationToken);
         if (change is null)
             return ShareOutcome.InvitationRevoked;
-        if (catalog?.Enabled(change.Kind) == false)
-            return ShareOutcome.NotFound;
         // Read again under the lock: a concurrent accept, decline or withdrawal decides first.
         var invitation = await change.InvitationAsync(found.Id, cancellationToken);
         var now = clock.GetUtcNow();
@@ -323,7 +318,7 @@ public sealed class AcceptShareInvitationCommandHandler(
         change.SetInvitationStatus(invitation.Id, InvitationStatus.Accepted, now, caller.Subject);
         await change.CommitAsync(cancellationToken);
         logger.LogInformation("Share invitation {Invitation} for game {GameId} accepted", invitation.Id, invitation.GameId);
-        return ShareResult<AcceptedShareView>.Ok(new AcceptedShareView(grant.GameId, grant.ExpiresAt, change.Kind));
+        return ShareResult<AcceptedShareView>.Ok(new AcceptedShareView(grant.GameId, grant.ExpiresAt));
     }
 }
 

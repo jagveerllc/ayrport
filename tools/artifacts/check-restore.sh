@@ -16,7 +16,7 @@ trap 'rm -f -- "$reports"/{before,after} && rmdir -- "$reports"' EXIT
 inspect() {
   local database=$1 root=$2 report=$3
   local -a sql=(psql -X -q -v ON_ERROR_STOP=1 "service=$database")
-  "${sql[@]}" -A -t -f "$cd_script/check-cutover.sql" >"$report"
+  "${sql[@]}" -A -t -f "$cd_script/check-catalog.sql" >"$report"
   "${sql[@]}" -f "$cd_script/release-files.sql" | python3 -I "$cd_script/verify-storage.py" "$root"
 }
 inspect "$1" "$3" "$reports/before"

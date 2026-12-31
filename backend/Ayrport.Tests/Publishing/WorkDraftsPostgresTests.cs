@@ -109,7 +109,7 @@ public sealed class WorkDraftsPostgresTests
             db.Games.Add(new GameRecord
             {
                 Id = story, WorkspaceId = api.WorkspaceId, Title = "New story", Slug = "new-story",
-                Description = "", Kind = "game", CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow
+                Description = "", CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow
             });
             await db.SaveChangesAsync();
         });

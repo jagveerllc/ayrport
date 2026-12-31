@@ -35,16 +35,15 @@ internal static class ConnectorServer
         bool Available(AgentGrant grant, string name, IServiceProvider? services)
         {
             if (services is null) return false;
-            var catalog = services.GetRequiredService<CatalogOptions>();
             return Allowed(grant, name) && name switch
             {
-                "ayrport_catalog" => catalog.Enabled(PublicationKinds.Game) && instance.Enabled("discovery") && delivery,
-                "ayrport_play" => catalog.Enabled(PublicationKinds.Game) && delivery,
+                "ayrport_catalog" => instance.Enabled("discovery") && delivery,
+                "ayrport_play" => delivery,
                 "ayrport_create_project" or "ayrport_read_project" or "ayrport_save_project" or "ayrport_prepare_preview" =>
                     MayEditProject(grant, services),
-                "ayrport_save_artifact" or "ayrport_save_artwork" => catalog.Enabled(PublicationKinds.Game) && acceptsFiles,
-                "ayrport_edit_artwork" => publishing && catalog.Enabled(PublicationKinds.Game),
-                "ayrport_edit_scoring" => publishing && catalog.Enabled(PublicationKinds.Game),
+                "ayrport_save_artifact" or "ayrport_save_artwork" => acceptsFiles,
+                "ayrport_edit_artwork" => publishing,
+                "ayrport_edit_scoring" => publishing,
                 "ayrport_edit_title" or "ayrport_edit_release" or "ayrport_read_version" or "ayrport_publish" => publishing,
                 _ => true
             };
@@ -86,8 +85,7 @@ internal static class ConnectorServer
         if (!instance.Enabled("mcp")) return;
         app.MapMcp("/mcp").ForAgents().LimitCatalog()
             .WithMetadata(new RequestSizeLimitAttribute(4 * 1024 * 1024));
-        if (app.Services.GetRequiredService<CatalogOptions>().Enabled("game") &&
-            instance.Enabled("publishing") && instance.Enabled("processing"))
+        if (instance.Enabled("publishing") && instance.Enabled("processing"))
             app.MapConnectorUploads();
     }
 

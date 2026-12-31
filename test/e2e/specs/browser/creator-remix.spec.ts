@@ -4,7 +4,7 @@ import { config, signedIn } from '../../lib/browser-app.ts';
 
 const source = {
   grantId: 'invite', sourceGameId: 'origin', releaseId: 'release-2',
-  kind: 'game', title: 'Evening Rain', slug: 'evening-rain', credit: 'Harbor Press',
+  title: 'Evening Rain', slug: 'evening-rain', credit: 'Harbor Press',
   termsVersion: 'pilot-1', terms: 'Publish for free with the required credit on this installation only.',
   components: ['Editable web project', 'Source files'], digest: 'b'.repeat(64),
 };
@@ -44,7 +44,7 @@ test('a phone editor reviews the release, consents per workspace and retries the
     '/api/remixes': [source],
     '/api/remixes/invite': source,
     [copy]: {
-      ...item, kind: 'game', id: 'copy', title: 'Night', slug: 'night', remixCredit: source.credit,
+      ...item, id: 'copy', title: 'Night', slug: 'night', remixCredit: source.credit,
       audience: 'Private', isPublished: false, hasValidatedRelease: false, activeReleaseId: null,
     },
     [copy + '/retention']: { releases: [] },
@@ -133,7 +133,7 @@ test('an owner reviews a web artifact and can still withdraw while new remixes a
     '/api/config': settings(true),
     '/api/workspaces': [team],
     [game]: {
-      ...item, id: 'origin', kind: 'game', title: source.title, slug: source.slug,
+      ...item, id: 'origin', title: source.title, slug: source.slug,
       audience: 'Public', isPublished: true, hasValidatedRelease: true, activeReleaseId: 'release-2',
     },
     [game + '/releases']: [{ id: 'release-2', createdAt: '2026-09-02T12:00:00Z', version: '2' }],

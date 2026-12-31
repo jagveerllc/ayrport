@@ -153,7 +153,7 @@ public sealed partial class ConnectorTools(ISender sender, IHttpContextAccessor 
         var usage = grant.Editor ? await sender.Send(new GetWorkspaceUsageQuery(grant.Subject, grant.WorkspaceId), ct) : null;
         var publishing = instance.Enabled("publishing");
         var takesFiles = publishing && instance.Enabled("processing") && processing.Value.PublishingAvailable && grant.CanWrite;
-        var desktop = takesFiles && !grant.IsApiKey && catalog.Enabled(PublicationKinds.Game);
+        var desktop = takesFiles && !grant.IsApiKey;
         return Result(new
         {
             workspace = grant.Name, grant.Slug, grant.Kind, grant.Role, grant.Scopes, studio = usage != null,
@@ -165,12 +165,9 @@ public sealed partial class ConnectorTools(ISender sender, IHttpContextAccessor 
                 canEditProject = ConnectorServer.MayEditProject(grant, accessor.HttpContext!.RequestServices),
                 releaseTool = "ayrport_save_artifact"
             },
-            kinds = catalog.EnabledKinds.Where(kind => kind == PublicationKinds.Game).Select(kind => new
+            labelTypes = catalog.Labels.Types.Select(type => new
             {
-                kind = "artifact", labelTypes = catalog.Labels.Of(kind).Select(type => new
-                {
-                    type.Key, type.Name, type.Boolean, values = type.Values.Select(value => new { value.Key, value.Name })
-                })
+                type.Key, type.Name, type.Boolean, values = type.Values.Select(value => new { value.Key, value.Name })
             }),
             inputDevices = GameFacts.InputDevices.All, displayModes = GameDisplayModes.All,
             desktopUploader = desktop ? $"{app.PublicUrl}/ayrport-desktop-upload.py" : null,
@@ -178,7 +175,7 @@ public sealed partial class ConnectorTools(ISender sender, IHttpContextAccessor 
         });
     });
 
-    private IEnumerable<string> LabelNames(IReadOnlyList<string> labels) => catalog.Labels.Of("game").SelectMany(type =>
+    private IEnumerable<string> LabelNames(IReadOnlyList<string> labels) => catalog.Labels.Types.SelectMany(type =>
         type.Values.Where(value => labels.Contains($"{type.Key}:{value.Key}")).Select(value => value.Name));
 
     private object Card(GameCardView card, bool detailed = false) => new
@@ -225,7 +222,7 @@ public sealed partial class ConnectorTools(ISender sender, IHttpContextAccessor 
         const int size = 20;
         if (offset < 0) throw new McpException("Use a non-negative offset.");
         var titles = await sender.Send(new PageWorkspaceGamesQuery(grant.Subject, grant.WorkspaceId, query,
-            PublicationKinds.Game, Enum.TryParse<TitleState>(state, true, out var known) ? known.ToString() : state,
+            Enum.TryParse<TitleState>(state, true, out var known) ? known.ToString() : state,
             Page: offset / size + 1, Limit: size), ct) ?? throw new McpException("Studio access is unavailable.");
         var next = (offset / size + 1) * size;
         return Result(new

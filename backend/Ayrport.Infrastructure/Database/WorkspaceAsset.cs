@@ -19,13 +19,6 @@ public sealed class MediaAssetOrigin
     public Guid VersionId { get; set; }
 }
 
-/// <summary>A table of earlier versions, which nothing reads or writes. So is <see cref="AudioAsset"/>.</summary>
-public sealed class AudioAssetOrigin
-{
-    public Guid AudioId { get; set; }
-    public Guid VersionId { get; set; }
-}
-
 /// <summary>Only an upload reservation expires. A completed version pins the blob and its source versions indefinitely.</summary>
 public sealed class WorkspaceAsset
 {
@@ -60,13 +53,6 @@ public sealed class WorkspaceAsset
             b.ToTable("MediaAssetOrigins");
             b.HasKey(x => new { x.MediaId, x.VersionId });
             b.HasOne<GameMediaRecord>().WithMany().HasForeignKey(x => x.MediaId).OnDelete(DeleteBehavior.Cascade);
-            b.HasOne<WorkspaceAsset>().WithMany().HasForeignKey(x => x.VersionId).OnDelete(DeleteBehavior.Cascade);
-        });
-        model.Entity<AudioAssetOrigin>(b =>
-        {
-            b.ToTable("AudioAssetOrigins");
-            b.HasKey(x => new { x.AudioId, x.VersionId });
-            b.HasOne<AudioAsset>().WithMany().HasForeignKey(x => x.AudioId).OnDelete(DeleteBehavior.Cascade);
             b.HasOne<WorkspaceAsset>().WithMany().HasForeignKey(x => x.VersionId).OnDelete(DeleteBehavior.Cascade);
         });
         model.Entity<WorkspaceBlob>(b =>

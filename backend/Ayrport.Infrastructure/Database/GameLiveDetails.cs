@@ -19,7 +19,6 @@ public sealed class GameLiveDetails(AyrportDbContext db) : IGameLiveDetails
     /// </summary>
     internal static async Task CopyAsync(AyrportDbContext db, GameRecord game, CancellationToken ct)
     {
-        if (game.Kind != PublicationKinds.Game) return;
         game.GoLive();
         foreach (var media in await db.GameMedia.Where(m => m.GameId == game.Id).ToListAsync(ct))
         {
@@ -37,7 +36,6 @@ public sealed class GameLiveDetails(AyrportDbContext db) : IGameLiveDetails
     internal static async Task RefreshListingAsync(AyrportDbContext db, GameRecord game, DateTimeOffset now,
         CancellationToken ct)
     {
-        if (game.Kind != PublicationKinds.Game) return;
         game.MetadataRevision++;
         game.UpdatedAt = now;
         await CopyAsync(db, game, ct);

@@ -14,28 +14,7 @@ internal static class GameModel
     {
         model.Entity<GameRecord>(b =>
         {
-            // 0.54.0 creates the other kinds without Work. The release that drops its columns can require it here.
-            b.ToTable("Games", table => table.HasCheckConstraint("CK_Games_PublicationKind",
-                "(\"Kind\" = 'game' AND \"Work\" IS NULL AND \"LiveWork\" IS NULL) OR " +
-                "\"Kind\" IN ('story', 'poem', 'image', 'track')"));
-            b.Property(x => x.Kind).HasMaxLength(8).HasDefaultValue(PublicationKinds.Game).IsRequired()
-                .Metadata.SetAfterSaveBehavior(PropertySaveBehavior.Throw);
-            if (relational)
-            {
-                b.ComplexProperty(x => x.Work, work => work.ToJson());
-                b.ComplexProperty(x => x.LiveWork, work => work.ToJson());
-            }
-            else
-            {
-                // EF InMemory cannot materialize an optional JSON complex property with a primitive
-                // collection. Store the same document as a scalar so games with no metadata and both versions
-                // of a work round-trip without sharing a mutable Accessibility array.
-                var document = new ValueConverter<WorkMetadata?, string>(
-                    value => JsonSerializer.Serialize(value, JsonSerializerOptions.Default),
-                    json => JsonSerializer.Deserialize<WorkMetadata>(json, JsonSerializerOptions.Default));
-                b.Property(x => x.Work).HasConversion(document);
-                b.Property(x => x.LiveWork).HasConversion(document);
-            }
+            b.ToTable("Games");
             b.Ignore(x => x.Rating);
             b.Property(x => x.CreatorProduct).HasMaxLength(128);
             b.Property(x => x.CreatorSale).HasDefaultValue(false);
@@ -49,7 +28,7 @@ internal static class GameModel
             b.Property(x => x.LiveSupportUrl).HasMaxLength(SupportLink.MaxLength).HasDefaultValue("");
             b.Property(x => x.Color).HasMaxLength(TitleColor.Length).HasDefaultValue("");
             b.Property(x => x.LiveColor).HasMaxLength(TitleColor.Length).HasDefaultValue("");
-            b.HasIndex(x => new { x.Kind, x.FirstPublishedAt, x.Id })
+            b.HasIndex(x => new { x.FirstPublishedAt, x.Id })
                 .HasFilter("\"IsPublished\" AND \"Audience\" = 'Public' AND \"RetiredAt\" IS NULL");
             b.HasKey(x => x.Id);
             b.Property(x => x.Id).ValueGeneratedNever();
@@ -119,17 +98,6 @@ internal static class GameModel
             b.Property(x => x.Name).HasMaxLength(16).IsRequired();
             b.Property(x => x.Sha256).HasMaxLength(64).IsRequired();
             b.HasOne<GameMediaRecord>().WithMany().HasForeignKey(x => x.MediaId).OnDelete(DeleteBehavior.Cascade);
-        });
-        model.Entity<AudioAsset>(b =>
-        {
-            b.ToTable("AudioAssets");
-            b.HasKey(a => a.Id);
-            b.Property(a => a.Status).HasMaxLength(16);
-            b.Property(a => a.Format).HasMaxLength(8);
-            b.Property(a => a.ErrorCode).HasMaxLength(64);
-            b.HasOne<GameRecord>().WithMany().HasForeignKey(a => a.GameId).OnDelete(DeleteBehavior.Cascade);
-            b.HasIndex(a => new { a.Status, a.CreatedAt });
-            b.HasIndex(a => a.GameId);
         });
     }
 }

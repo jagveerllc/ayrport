@@ -33,7 +33,7 @@ describe('CollectionEditorPage', () => {
           { path: 'collections/:id/edit', component: CollectionEditorPage },
           { path: '**', children: [] },
         ]),
-        provideTestInstance({ kinds: ['game'] }),
+        provideTestInstance(),
       ],
     });
     const harness = await RouterTestingHarness.create();

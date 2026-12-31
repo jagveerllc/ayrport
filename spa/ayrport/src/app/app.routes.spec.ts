@@ -13,7 +13,6 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { authGuard } from '@jagveerllc/platform/auth';
 import { instanceRoutes, workspaceGuard, workspaceHomeGuard } from '@jagveerllc/platform/shell';
 import { provideStubAuth, StubAuthProvider, testConfig } from '@jagveerllc/platform/testing';
-import type { PublicationKind } from '@/api/types';
 import { provideTestInstance, type TestInstance } from '@/core/instance.testing';
 import { KeptPages } from '@/core/page-history';
 import { pages, routes } from './app.routes';
@@ -88,7 +87,7 @@ describe('routes', () => {
   it('keeps direct links from loading the key manager when API keys are disabled', () => {
     const keyRoute = (apiKeys: boolean) => {
       const { customization } = testConfig({ customization: { features: { apiKeys } } });
-      const tree = instanceRoutes(routes, customization, listing());
+      const tree = instanceRoutes(routes, customization, listing(false));
       return tree
         .find((route) => route.path === '')!
         .children!.find((route) => route.data?.['settings'])!
@@ -100,16 +99,16 @@ describe('routes', () => {
 
   it('separates public discovery from private delivery', () => {
     for (const path of ['artifacts', 'artifacts/:gameId', 'artifacts/:gameId/open']) {
-      expect(matches(path, { kinds: [] })).toBe(false);
-      expect(matches(path, { kinds: [], catalog: { readable: ['game'] } })).toBe(
+      expect(matches(path, { titles: false })).toBe(false);
+      expect(matches(path, { titles: false, catalog: { readable: true } })).toBe(
         path !== 'artifacts'
       );
-      expect(matches(path, { kinds: [], catalog: { discoverable: ['game'] } })).toBe(
+      expect(matches(path, { titles: false, catalog: { discoverable: true } })).toBe(
         path === 'artifacts'
       );
     }
-    expect(listing().unavailable).toContain('artifacts');
-    expect(listing('game').unavailable).not.toContain('artifacts');
+    expect(listing(false).unavailable).toContain('artifacts');
+    expect(listing(true).unavailable).not.toContain('artifacts');
   });
 
   it.each([
@@ -147,20 +146,18 @@ describe('routes', () => {
     expect(TestBed.inject(Router).url).toBe(to);
   });
 
-  it('opens the starter gallery only for an enabled and editable medium', () => {
-    expect(matches('explore/remixes', { kinds: ['game'], remixesEnabled: true })).toBe(false);
-    expect(
-      matches('explore/remixes', { kinds: ['game'], remixesEnabled: true, projectsEnabled: true })
-    ).toBe(true);
+  it('opens the starter gallery only where titles can be edited', () => {
+    expect(matches('explore/remixes', { remixesEnabled: true })).toBe(false);
+    expect(matches('explore/remixes', { remixesEnabled: true, projectsEnabled: true })).toBe(true);
   });
 
   it('only exposes the feed when artifact discovery is enabled', () => {
-    expect(listing().unavailable).toContain('explore');
-    expect(listing().unavailable).toContain('settings/explore');
-    expect(listing('game').features?.['settings/explore']).toBe('discovery');
+    expect(listing(false).unavailable).toContain('explore');
+    expect(listing(false).unavailable).toContain('settings/explore');
+    expect(listing(true).features?.['settings/explore']).toBe('discovery');
     for (const path of ['settings/explore', 'explore']) {
-      expect(matches(path, { kinds: [] })).toBe(false);
-      expect(matches(path, { kinds: ['game'] })).toBe(true);
+      expect(matches(path, { titles: false })).toBe(false);
+      expect(matches(path)).toBe(true);
     }
   });
 
@@ -180,9 +177,9 @@ describe('routes', () => {
   });
 });
 
-/** The pages of an instance that lists these. */
-function listing(...discoverable: PublicationKind[]) {
-  const catalog = { enabledKinds: [], readable: [], publishable: [], labels: {}, discoverable };
+/** The pages of an instance that lists titles, or doesn't. */
+function listing(discoverable: boolean) {
+  const catalog = { readable: false, publishable: false, labels: [], discoverable };
   return pages({ catalog, gameLibraries: [] });
 }
 

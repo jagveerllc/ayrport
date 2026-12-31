@@ -79,7 +79,6 @@ public sealed record NotificationEvent
 
     /// <summary>The title. Null for a collection.</summary>
     public Guid? GameId { get; init; }
-    public string TitleKind { get; init; } = PublicationKinds.Game;
     public string? WorkspaceId { get; init; }
 
     /// <summary>The name of who wrote the comment, null when they show none, or the address of who asks.</summary>

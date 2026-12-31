@@ -1,27 +1,11 @@
 import { formatNumber } from '@jagveerllc/platform/i18n';
-import type { PublicationKind } from '@/api/types';
 
-/** What the statistics of a kind call a play, who plays, and what makes one. The API calls it a play for every kind. */
-export interface PlayWords {
-  /** Above the figures. */
-  title: string;
-  one: string;
-  many: string;
-  people: string;
-  /** "Time played", where a frame tells how long it was on the screen. */
-  time?: string;
-  rule: string;
-}
-
-export const PLAY_WORDS: Record<PublicationKind, PlayWords> = {
-  game: {
-    title: 'Plays',
-    one: 'play',
-    many: 'plays',
-    people: 'players',
-    time: 'Time played',
-    rule: 'A play counts when someone opens the published artifact.',
-  },
+/** What the statistics call a play, who plays, and what makes one. */
+export const PLAY_WORDS = {
+  title: 'Plays',
+  many: 'plays',
+  people: 'players',
+  rule: 'A play counts when someone opens the published artifact.',
 };
 
 /** One UTC day of a title's plays. */

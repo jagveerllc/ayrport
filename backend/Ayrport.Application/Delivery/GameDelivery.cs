@@ -172,21 +172,19 @@ public sealed class LaunchGameCommandHandler(
             return DeliveryOutcome.NotFound;
         var read = await access.ReadToPlayAsync(request.GameId, request.Subject, request.Preview, cancellationToken,
             offer: OfferWanted.Sale);
-        if (read.Unbought?.Kind == PublicationKinds.Game)
+        if (read.Unbought is { } unbought)
         {
-            if (read.Unbought.Binding?.Sale == true &&
-                !await meter.MayStartAsync(read.Unbought.Access.WorkspaceId, read.Entitlement?.DeliveryLimitMb,
+            if (unbought.Binding?.Sale == true &&
+                !await meter.MayStartAsync(unbought.Access.WorkspaceId, read.Entitlement?.DeliveryLimitMb,
                     request.Subject, cancellationToken))
                 return DeliveryOutcome.VisitorDownloadLimit;
             return new DeliveryResult<IssuedLaunch>(DeliveryOutcome.PurchaseRequired)
-                { PurchaseUrl = read.Unbought.Purchase?.Url };
+                { PurchaseUrl = unbought.Purchase?.Url };
         }
         if (read.Game is null)
             return read.Decision == AccessDecision.DownloadLimit
                 ? DeliveryOutcome.DownloadLimit
                 : DeliveryOutcome.NotFound;
-        if (read.Game.Kind != PublicationKinds.Game)
-            return DeliveryOutcome.NotFound;
         if (!await meter.MayStartAsync(read.Game.Access.WorkspaceId, read.Entitlement?.DeliveryLimitMb, request.Subject, cancellationToken))
             return DeliveryOutcome.VisitorDownloadLimit;
         var selected = request.ReleaseId ??
@@ -270,7 +268,6 @@ public sealed class RedeemLaunchCommandHandler(
             approvedNotice: launch.ApprovedNotice);
         if (read.Game is null)
             return DeliveryOutcome.NotFound;
-        if (read.Game.Kind != PublicationKinds.Game) return DeliveryOutcome.NotFound;
         if (!launch.Preview && (await games.FindAsync(launch.GameId, edit: false, cancellationToken))?.ActiveReleaseId != launch.ReleaseId)
             return DeliveryOutcome.ReleaseChanged;
         if (await releases.FindReleaseAsync(launch.GameId, launch.ReleaseId, validatedOnly: true, edit: false,

@@ -42,7 +42,7 @@ public sealed class TeamMembershipAccessPostgresTests
         Assert.Equal(fixture.Game, card.GetProperty("id").GetGuid());
         Assert.Equal("Team game", card.GetProperty("title").GetString());
         Assert.Empty((await member.GetFromJsonAsync<ListPage<JsonElement>>(path + "?q=draft"))!.Items);
-        Assert.Empty((await member.GetFromJsonAsync<ListPage<JsonElement>>("/api/works?q=team"))!.Items);
+        Assert.Empty((await member.GetFromJsonAsync<ListPage<JsonElement>>("/api/games?q=team"))!.Items);
         Assert.Equal(HttpStatusCode.NotFound, (await member.GetAsync("/api/workspaces/ws_other/team-works")).StatusCode);
         fixture.Accounts.Leave(fixture.Team, GameFixture.MemberSubject);
         Assert.Equal(HttpStatusCode.NotFound, (await member.GetAsync(path)).StatusCode);

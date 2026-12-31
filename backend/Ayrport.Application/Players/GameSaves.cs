@@ -57,8 +57,7 @@ public sealed record SaveWrite(Guid GameId, string Subject, string Slot, string 
 public enum SaveWriteOutcome { Written, RevisionChanged, SlotLimit, PlayerLimit, WriteConflict }
 
 /// <summary>A player's saved slot, with the title of its game.</summary>
-public sealed record MySaveRow(Guid GameId, string GameTitle, string Slot, Guid Revision, DateTimeOffset UpdatedAt,
-    string Kind = Publishing.PublicationKinds.Game);
+public sealed record MySaveRow(Guid GameId, string GameTitle, string Slot, Guid Revision, DateTimeOffset UpdatedAt);
 
 /// <summary>Saves per game and player.</summary>
 public interface IGameSaveStore
@@ -97,7 +96,7 @@ public sealed record SaveView([property: JsonConverter(typeof(GameJsonConverter)
 }
 
 public sealed record MySaveSummaryView(Guid GameId, string GameTitle, string Slot, string Revision,
-    DateTimeOffset UpdatedAt, string Kind = Publishing.PublicationKinds.Game);
+    DateTimeOffset UpdatedAt);
 
 public enum GameSaveOutcome
 {
@@ -302,7 +301,7 @@ public sealed class ListMySavesQueryHandler(IGameSaveStore saves)
             return null;
         var rows = await saves.ListMineAsync(request.Subject, 500, cancellationToken);
         return rows.Select(row => new MySaveSummaryView(row.GameId, row.GameTitle, row.Slot,
-            SaveRevisions.Etag(row.Revision), row.UpdatedAt, row.Kind)).ToList();
+            SaveRevisions.Etag(row.Revision), row.UpdatedAt)).ToList();
     }
 }
 

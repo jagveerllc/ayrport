@@ -26,7 +26,7 @@ const JAM: Jam = {
 };
 
 const entry = (id: string, more: Partial<JamEntry> = {}): JamEntry => ({
-  game: { kind: 'game', id, slug: id, title: `Game ${id}`, description: '' },
+  game: { id, slug: id, title: `Game ${id}`, description: '' },
   mine: false,
   voted: false,
   votes: null,

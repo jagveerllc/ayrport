@@ -41,9 +41,7 @@ import type { GameCard } from './game-card';
             Skip
           </button>
         } @else {
-          <a class="btn btn-secondary min-h-11" [routerLink]="instance.listPath('game')" i18n
-            >Go back</a
-          >
+          <a class="btn btn-secondary min-h-11" [routerLink]="instance.listPath" i18n>Go back</a>
         }
       </div>
     </div>
@@ -52,7 +50,7 @@ import type { GameCard } from './game-card';
 export class ContentNoticeComponent {
   private readonly http = inject(HttpClient);
   protected readonly instance = inject(Instance);
-  readonly card = input.required<Pick<GameCard, 'id' | 'kind' | 'contentNotes'>>();
+  readonly card = input.required<Pick<GameCard, 'id' | 'contentNotes'>>();
   readonly level = input(1);
   /** On a card of Explore, where the way on is the next card. */
   readonly inFeed = input(false);

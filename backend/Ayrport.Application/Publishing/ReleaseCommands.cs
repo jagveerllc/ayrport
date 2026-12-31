@@ -38,8 +38,7 @@ public sealed class ActivateReleaseCommandHandler(
         CancellationToken cancellationToken)
     {
         var game = await store.FindAsync(request.GameId, edit: true, cancellationToken);
-        if (game is null || game.WorkspaceId != request.WorkspaceId || request.Subject is null ||
-            game.Kind != PublicationKinds.Game)
+        if (game is null || game.WorkspaceId != request.WorkspaceId || request.Subject is null)
             return StudioOutcome.NotFound;
         if (request.Expected is { } expected && !expected.Matches(game))
             return StudioOutcome.Conflict;
@@ -68,7 +67,7 @@ public sealed class ActivateReleaseCommandHandler(
             if (sales is null || market is null) return StudioOutcome.NotFound;
             await sales.RequireOwnerAsync(game, request.Subject,
                 "Only an owner of the workspace can publish another version of a paid title.", cancellationToken);
-            if (await market.Bindings.SampleIssueAsync(game.Id, release.Id, game.Kind,
+            if (await market.Bindings.SampleIssueAsync(game.Id, release.Id,
                 live: false, cancellationToken) is { } issue)
                 throw new RuleException(400, issue);
             var approved = (await sales.ReadAsync(game, request.Subject, cancellationToken)).Approved;

@@ -26,7 +26,6 @@ public sealed class ShuffledExploreSelector(AyrportDbContext db, ProfileDirector
         if (feed.Following && me is null) return [];
         var single = feed.GameId.HasValue;
         var game = feed.GameId.GetValueOrDefault();
-        var wanted = feed.Kinds.ToArray();
         // For a visitor there is nothing to hide. No subject is empty.
         var viewer = feed.Viewer ?? "";
         var (at, week, today) = (cursor.At, cursor.At.AddDays(-CatalogSorts.PopularDays), DateOnly.FromDateTime(cursor.At.UtcDateTime));
@@ -34,17 +33,17 @@ public sealed class ShuffledExploreSelector(AyrportDbContext db, ProfileDirector
         var (suited, taste) = (feed.Taste.Keys.ToArray(), feed.Taste.Values.ToArray());
         return await db.Database.SqlQuery<ExploreCandidate>($"""
             WITH open AS (
-              SELECT g."Id", g."Kind", g."ActiveReleaseId", COALESCE(g."FirstPublishedAt", g."CreatedAt") AS "Since"
+              SELECT g."Id", g."ActiveReleaseId", COALESCE(g."FirstPublishedAt", g."CreatedAt") AS "Since"
               FROM "Games" g
               JOIN "GameReleases" b ON b."Id" = g."ActiveReleaseId" AND b."GameId" = g."Id" AND b."IsValidated"
               WHERE g."IsPublished" AND g."HiddenAt" IS NULL AND g."RetiredAt" IS NULL AND g."Audience" = 'Public'
-                AND g."Kind" = 'game' AND b."ArtifactJson"->>'schemaVersion' = '3'
+                AND b."ArtifactJson"->>'schemaVersion' = '3'
                 AND (g."LiveSuitability" = 'general' OR {feed.IncludeMature})
-                AND g."Kind" = ANY ({wanted}) AND (NOT {single} OR g."Id" = {game})
+                AND (NOT {single} OR g."Id" = {game})
                 AND (NOT {feed.Following} OR EXISTS (SELECT 1 FROM "ProfileRelations" f
                     WHERE f."SourceId" = {me ?? ""} AND f."Kind" = 'follow' AND f."TargetId" = g."WorkspaceId"))
             ), playable AS (
-              SELECT g."Kind", g."Id" AS "GameId", t."Id" AS "GameletId", t."ActiveRevisionId" AS "RevisionId"
+              SELECT g."Id" AS "GameId", t."Id" AS "GameletId", t."ActiveRevisionId" AS "RevisionId"
               FROM open g
               JOIN "Gamelets" t ON t."GameId" = g."Id" AND t."RetiredAt" IS NULL
               JOIN "GameletRevisions" active ON active."Id" = t."ActiveRevisionId" AND active."GameletId" = t."Id"
@@ -84,19 +83,17 @@ public sealed class ShuffledExploreSelector(AyrportDbContext db, ProfileDirector
               LEFT JOIN unnest({suited}, {taste}) AS s("Id", "Taste") ON s."Id" = g."Id"
             ), placed AS (
               SELECT c.*,
-                row_number() OVER (PARTITION BY c."Kind", c."Round" ORDER BY d."Luck" / d."Weight", c."GameId") AS "Place",
-                row_number() OVER (PARTITION BY c."Kind", c."Round" ORDER BY d."Luck", c."GameId") AS "Chance"
+                row_number() OVER (PARTITION BY c."Round" ORDER BY d."Luck" / d."Weight", c."GameId") AS "Place",
+                row_number() OVER (PARTITION BY c."Round" ORDER BY d."Luck", c."GameId") AS "Chance"
               FROM cards c JOIN drawn d ON d."Id" = c."GameId"
             ), shuffled AS (
               -- Of every five cards of a round, four come by their weight and one by chance alone.
-              SELECT p.*, hashtextextended(p."Kind", {cursor.Seed}) AS "Lane",
-                     row_number() OVER (PARTITION BY p."Kind" ORDER BY p."Round",
-                         LEAST(5 * p."Place", 20 * p."Chance"), p."GameId") AS "Turn"
+              SELECT p.*, row_number() OVER (ORDER BY p."Round", LEAST(5 * p."Place", 20 * p."Chance"), p."GameId") AS "Turn"
               FROM placed p
             )
-            SELECT s."GameId", g."WorkspaceId", s."Kind", g."LiveTitle" AS "GameTitle", g."Slug" AS "GameSlug",
+            SELECT s."GameId", g."WorkspaceId", g."LiveTitle" AS "GameTitle", g."Slug" AS "GameSlug",
                    s."GameletId", s."RevisionId", t."Slug", r."Title", r."Objective", r."DurationSeconds", r."AchievementId",
-                   s."Turn", s."Lane", g."CreatorSale" AS "Paid", d."Mode", d."RouteId",
+                   s."Turn", g."CreatorSale" AS "Paid", d."Mode", d."RouteId",
                    g."LiveColor" AS "Color", g."LiveSuitability" AS "Suitability", g."LiveContentNotes" AS "ContentNotes",
                    remix."Credit" AS "RemixCredit"
             FROM shuffled s
@@ -105,8 +102,8 @@ public sealed class ShuffledExploreSelector(AyrportDbContext db, ProfileDirector
             JOIN "Gamelets" t ON t."Id" = s."GameletId"
             JOIN "GameletRevisions" r ON r."Id" = s."RevisionId" AND r."GameletId" = s."GameletId"
             JOIN "ReleaseGamelets" d ON d."ReleaseId" = g."ActiveReleaseId" AND d."Slug" = t."Slug"
-            WHERE (s."Turn", s."Lane") > ({cursor.Turn}, {cursor.Lane})
-            ORDER BY s."Turn", s."Lane"
+            WHERE s."Turn" > {cursor.Turn}
+            ORDER BY s."Turn"
             LIMIT {take}
             """).ToListAsync(ct);
     }

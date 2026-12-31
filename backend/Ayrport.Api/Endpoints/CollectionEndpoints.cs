@@ -23,12 +23,12 @@ public static class CollectionEndpoints
     public static void Map(WebApplication app)
     {
         var collections = app.MapGroup("/api/collections").LimitCatalog().AddEndpointFilter(RefuseTeamKeysAsync);
-        collections.MapGet("", async (string? q, string? kind, string? color, string? maker, bool? mine, bool? following, string? sort,
+        collections.MapGet("", async (string? q, string? color, string? maker, bool? mine, bool? following, string? sort,
             string? cursor, HttpContext http, IMediator mediator, CancellationToken ct) =>
         {
             // Others may wait for this answer. When the one who asked first leaves, that mustn't end their requests too.
             if (http.Features.Get<IOutputCacheFeature>()?.Context.AllowCacheStorage == true) ct = CancellationToken.None;
-            return await mediator.Send(new ListCollectionsQuery(http.User.Subject(), q, kind, color, maker, mine == true,
+            return await mediator.Send(new ListCollectionsQuery(http.User.Subject(), q, color, maker, mine == true,
                 following == true, sort ?? CollectionSorts.New, cursor), ct) is { } page ? Results.Ok(page) : ApiProblems.NotFound();
         }).AllowKeys(AgentScopes.Read).CacheOutput(VisitorsShare);
         collections.MapPost("/resolve", async (Guid[] ids, HttpContext http, IMediator mediator, CancellationToken ct) =>
@@ -86,7 +86,6 @@ public static class CollectionEndpoints
     /// </summary>
     private static readonly Dictionary<string, IReadOnlyList<string>> SharedQuestions = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["kind"] = [PublicationKinds.Game],
         ["color"] = ColorFamilies.All, ["sort"] = [CollectionSorts.New, CollectionSorts.Shuffle]
     };
 

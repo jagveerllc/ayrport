@@ -82,8 +82,8 @@ public sealed class PendingWorkStore(AyrportDbContext db) : IPendingWorkStore
     {
         if (await works.AsNoTracking().SingleOrDefaultAsync(ct) is not { } work ||
             await db.Games.AsNoTracking().Where(g => g.Id == work.GameId && g.RetiredAt == null)
-                .Select(g => new { g.WorkspaceId, g.Kind, g.Title }).SingleOrDefaultAsync(ct) is not { } game) return null;
-        return new(work.Id, work.GameId, game.WorkspaceId, game.Kind, game.Title, work.Subject, work.State,
+                .Select(g => new { g.WorkspaceId, g.Title }).SingleOrDefaultAsync(ct) is not { } game) return null;
+        return new(work.Id, work.GameId, game.WorkspaceId, game.Title, work.Subject, work.State,
             Read(work.PlanJson), work.Problem, work.LinkEndsAt);
     }
 

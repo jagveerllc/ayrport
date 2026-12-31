@@ -32,8 +32,7 @@ internal static class CatalogNames
 
     /// <summary>Both catalogs require an active, validated artifact before ranking, paging or resolving links.</summary>
     public static IQueryable<GameRecord> PublishedArtifacts(this IQueryable<GameRecord> games,
-        IQueryable<GameReleaseRecord> releases) => games.Where(g => g.Kind == PublicationKinds.Game &&
-            g.IsPublished && g.HiddenAt == null && g.RetiredAt == null && releases.Any(r =>
+        IQueryable<GameReleaseRecord> releases) => games.Where(g => g.IsPublished && g.HiddenAt == null && g.RetiredAt == null && releases.Any(r =>
                 r.GameId == g.Id && r.Id == g.ActiveReleaseId && r.IsValidated && r.ArtifactJson != null));
 
     /// <summary>Category matches use JSONB containment, so the active profile's category index is usable.</summary>
@@ -57,7 +56,7 @@ internal static class CatalogNames
                     EF.Functions.JsonContains(r.ArtifactJson, """{"action":"play"}""") ||
                     EF.Functions.JsonContains(r.ArtifactJson, """{"categories":["game"]}""")))
                 : releases.InCategory(key);
-            var labels = offered.Named(PublicationKinds.Game, word, close);
+            var labels = offered.Named(word, close);
             var pattern = Containing(word);
             games = close && word.Length >= MinCloseLength
                 ? games.Where(g => EF.Functions.ILike(g.LiveNames, pattern, "\\") ||

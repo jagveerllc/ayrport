@@ -60,7 +60,7 @@ public sealed class ListRecentGamesQueryHandler(
         // The same check as the game's page: a game they may no longer play isn't offered again.
         var reads = await access.ReadPlayableAsync(recent.Select(play => play.GameId).ToList(), request.Subject,
             PlayStats.MaxRecent,
-            ListCatalogQuery.Budget, game => game.Kind == Publishing.PublicationKinds.Game, cancellationToken);
+            ListCatalogQuery.Budget, cancellationToken);
         var playable = reads.Select(read => (Play: recent.First(play => play.GameId == read.Game!.Access.Id),
             Game: read.Game!,
             IsPublic: GameMediaAccess.IsPublic(read, clock.GetUtcNow()))).ToList();

@@ -86,7 +86,8 @@ public sealed class HostedPackageProcessing(
             await HostedArtifactExtractor.ExtractAsync(tarPath, scratch, ct);
             var package = await ProcessedOutputVerifier.VerifyAsync(scratch,
                 upload.ArchiveSha256, ct);
-            package.Declarations.RequireCompatible(await committer.KindAsync(upload, ct));
+            package.Declarations.RequireArtifact();
+            await committer.RequireTitleAsync(upload, ct);
             // A cheap check before copying anything; the commit checks again under the quota lock.
             await RetainedStorageQuota.EnsureFitsAsync(db, upload.WorkspaceId, package.TotalBytes,
                 (await committer.RightsAsync(upload, ct)).RetainedLimitMb, ct);

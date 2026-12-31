@@ -1,38 +1,36 @@
 {
   "Catalog": {
-    "Labels": {
-      "game": [
-        {
-          "key": "genre", "name": "Genre",
-          "values": [
-            { "key": "action", "name": "Action" },
-            { "key": "adventure", "name": "Adventure" },
-            { "key": "arcade", "name": "Arcade" },
-            { "key": "card", "name": "Board & card" },
-            { "key": "casual", "name": "Casual" },
-            { "key": "educational", "name": "Educational" },
-            { "key": "music", "name": "Music" },
-            { "key": "open-world", "name": "Open world" },
-            { "key": "platformer", "name": "Platformer" },
-            { "key": "puzzle", "name": "Puzzle" },
-            { "key": "racing", "name": "Racing" },
-            { "key": "role-playing", "name": "Role-playing", "aliases": ["RPG"] },
-            { "key": "shooter", "name": "Shooter" },
-            { "key": "simulation", "name": "Simulation" },
-            { "key": "sports", "name": "Sports" },
-            { "key": "strategy", "name": "Strategy" },
-            { "key": "word", "name": "Word" }
-          ]
-        },
-        {
-          "key": "style", "name": "Style",
-          "values": [
-            { "key": "2d", "name": "2D" },
-            { "key": "3d", "name": "3D" }
-          ]
-        },
-        { "key": "multiplayer", "name": "Multiplayer", "boolean": true }
-      ]
-    }
+    "Labels": [
+      {
+        "key": "genre", "name": "Genre",
+        "values": [
+          { "key": "action", "name": "Action" },
+          { "key": "adventure", "name": "Adventure" },
+          { "key": "arcade", "name": "Arcade" },
+          { "key": "card", "name": "Board & card" },
+          { "key": "casual", "name": "Casual" },
+          { "key": "educational", "name": "Educational" },
+          { "key": "music", "name": "Music" },
+          { "key": "open-world", "name": "Open world" },
+          { "key": "platformer", "name": "Platformer" },
+          { "key": "puzzle", "name": "Puzzle" },
+          { "key": "racing", "name": "Racing" },
+          { "key": "role-playing", "name": "Role-playing", "aliases": ["RPG"] },
+          { "key": "shooter", "name": "Shooter" },
+          { "key": "simulation", "name": "Simulation" },
+          { "key": "sports", "name": "Sports" },
+          { "key": "strategy", "name": "Strategy" },
+          { "key": "word", "name": "Word" }
+        ]
+      },
+      {
+        "key": "style", "name": "Style",
+        "values": [
+          { "key": "2d", "name": "2D" },
+          { "key": "3d", "name": "3D" }
+        ]
+      },
+      { "key": "multiplayer", "name": "Multiplayer", "boolean": true }
+    ]
   }
 }

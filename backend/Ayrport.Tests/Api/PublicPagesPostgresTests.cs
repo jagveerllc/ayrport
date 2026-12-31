@@ -140,7 +140,7 @@ public sealed class PublicPagesPostgresTests
         Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync($"/api/pages/titles/{game}/preview")).StatusCode);
 
         Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync($"/api/pages/titles/{game}/card")).StatusCode);
-        foreach (var list in new[] { "/api/games", "/api/works", "/sitemap.xml" })
+        foreach (var list in new[] { "/api/games", "/sitemap.xml" })
             Assert.DoesNotContain(game.ToString(), await guest.GetStringAsync(list));
 
         await db.HideAsync(workspace);

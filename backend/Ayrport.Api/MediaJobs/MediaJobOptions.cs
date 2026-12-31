@@ -56,9 +56,9 @@ internal sealed class MediaJobOptions : MediaActionOptions
         !string.IsNullOrWhiteSpace(action.Disclosure);
 
     // Changes to the recipient, terms, model, price or approved voice catalog require new consent.
-    public MediaOffers Offers(string kind, ProviderBudget budget)
+    public MediaOffers Offers(ProviderBudget budget)
     {
-        if (kind != PublicationKinds.Game || !Configured) return MediaOffers.Off;
+        if (!Configured) return MediaOffers.Off;
         var image = Priced(this) && budget.Allows(MaxCostMicros) ? new MediaOffer(true, Model, Disclosure,
             Hash(new { Endpoint, Model, Disclosure, MaxCostMicros }), MaxCostMicros) : MediaOffer.Off;
         var audio = Priced(Audio) && budget.Allows(Audio.MaxCostMicros)

@@ -44,8 +44,7 @@ public sealed class GameletStudioHandler(IGameletStudio store, IStudioGameStore 
     public async Task<GameletList?> Handle(StudioGamelets read, CancellationToken ct)
     {
         if (!await StudioAccess.IsEditorAsync(memberships, read.WorkspaceId, read.Subject, ct) ||
-            await games.FindAsync(read.GameId, false, ct) is not { } parent || parent.WorkspaceId != read.WorkspaceId ||
-            parent.Kind != PublicationKinds.Game)
+            await games.FindAsync(read.GameId, false, ct) is not { } parent || parent.WorkspaceId != read.WorkspaceId)
             return null;
         return await store.ListAsync(read.GameId, ct);
     }
@@ -55,7 +54,7 @@ public sealed class GameletStudioHandler(IGameletStudio store, IStudioGameStore 
         if (change.Subject is null) return GameletResult.Missing;
         var member = await memberships.GetAsync(change.WorkspaceId, change.Subject, ct);
         if (member is null || await games.FindAsync(change.GameId, false, ct) is not { } parent ||
-            parent.WorkspaceId != change.WorkspaceId || parent.Kind != PublicationKinds.Game)
+            parent.WorkspaceId != change.WorkspaceId)
             return GameletResult.Missing;
         var grant = await entitlements.GetAsync(change.WorkspaceId, ct);
         var now = clock.GetUtcNow();

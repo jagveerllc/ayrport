@@ -47,7 +47,7 @@ public sealed class TitleBindings(AyrportDbContext db, IGameDeliveryConfig deliv
     public async Task<IReadOnlyDictionary<Guid, TitleBinding>> FindAsync(Guid[] ids, CancellationToken ct) =>
         await db.Database.SqlQuery<TitleBinding>($"""
             SELECT g."Id",g."ActiveReleaseId" AS "Version",g."CreatorProduct" AS "Product",
-                g."CreatorSale" AS "Sale",g."CreatorTips" AS "Tips",g."Kind",g."WorkspaceId",
+                g."CreatorSale" AS "Sale",g."CreatorTips" AS "Tips",g."WorkspaceId",
                 EXISTS (SELECT FROM "CreatorWithdrawals" WHERE "Title"=g."Id") AS "Pending"
             FROM "Games" g WHERE g."Id"=ANY({ids}) AND (g."CreatorSale" OR g."CreatorTips")
             """).ToDictionaryAsync(g => g.Id, ct);
@@ -64,9 +64,9 @@ public sealed class TitleBindings(AyrportDbContext db, IGameDeliveryConfig deliv
     public async Task<string?> CommercialTypeAsync(Guid id, Guid release, CancellationToken ct) =>
         await ProfileAsync(id, release, ct) is { } profile ? profile.ProposedType() : null;
 
-    public async Task<string?> SampleIssueAsync(Guid id, Guid release, string kind, bool live, CancellationToken ct, bool opening = false)
+    public async Task<string?> SampleIssueAsync(Guid id, Guid release, bool live, CancellationToken ct, bool opening = false)
     {
-        if (kind != PublicationKinds.Game || await ProfileAsync(id, release, ct) is not { } profile)
+        if (await ProfileAsync(id, release, ct) is not { } profile)
             return "Choose a validated multimedia release of this title.";
         if (profile.ProposedType() is null) return ITitleBindings.ClassificationIssue;
         return await ArtifactSalePolicy.IssueAsync(db, delivery, id, release, profile, live, ct, cache, opening);

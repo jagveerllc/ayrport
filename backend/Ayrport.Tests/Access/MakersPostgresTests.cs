@@ -33,32 +33,32 @@ public sealed class MakersPostgresTests
         (await player.GetAsync("/api/me/player-name")).EnsureSuccessStatusCode();
         var me = people.Accounts.Personal(Player);
 
-        await AssertSeesAsync(guest, game, true);
-        await AssertSeesAsync(player, game, true);
+        await AssertSeesAsync(guest, team, game, true);
+        await AssertSeesAsync(player, team, game, true);
         foreach (var (source, target) in new[] { (me, team), (team, me) })
         {
             await db.RelateAsync(source, RelationKinds.Block, target);
-            await AssertSeesAsync(player, game, false);
-            await AssertSeesAsync(guest, game, true);
+            await AssertSeesAsync(player, team, game, false);
+            await AssertSeesAsync(guest, team, game, true);
             await db.Set<ProfileRelation>().ExecuteDeleteAsync();
         }
 
         await db.HideAsync(team);
-        await AssertSeesAsync(guest, game, false);
-        await AssertSeesAsync(player, game, false);
+        await AssertSeesAsync(guest, team, game, false);
+        await AssertSeesAsync(player, team, game, false);
         Assert.Equal(HttpStatusCode.OK, (await owner.GetAsync($"/api/workspaces/{team}/games/{game}")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await owner.GetAsync($"/api/games/{game}?preview=true")).StatusCode);
 
         await db.HideAsync(team, hidden: false);
-        await AssertSeesAsync(guest, game, true);
+        await AssertSeesAsync(guest, team, game, true);
         // A maker that this instance doesn't know may be hidden or blocked: nobody sees the title until Accounts answers.
         await db.Set<Profile>().Where(p => p.Id == team).ExecuteDeleteAsync();
-        await AssertSeesAsync(guest, game, false);
+        await AssertSeesAsync(guest, team, game, false);
     }
 
-    private static async Task AssertSeesAsync(HttpClient client, Guid game, bool seen)
+    private static async Task AssertSeesAsync(HttpClient client, string maker, Guid game, bool seen)
     {
-        foreach (var list in new[] { "/api/games", "/api/works?kind=game" })
+        foreach (var list in new[] { "/api/games", "/api/makers/" + maker + "/works" })
             Assert.Equal(seen, (await client.GetStringAsync(list)).Contains(game.ToString(), StringComparison.Ordinal));
         Assert.Equal(seen ? HttpStatusCode.OK : HttpStatusCode.NotFound,
             (await client.GetAsync($"/api/games/{game}")).StatusCode);
@@ -119,19 +119,15 @@ public sealed class MakersPostgresTests
         var game = await PlayableGames.SeedAsync(db, team, GameAudience.Public, title: "Space Race");
         var page = await JsonAsync(guest, "/api/profiles/night-owls");
         Assert.Contains("Night Owls", page.GetRawText());
-        Assert.Equal([game], await TitlesAsync(guest, $"/api/works?maker={team}"));
-        Assert.Equal([elsewhere], await TitlesAsync(guest, $"/api/works?maker={other}"));
+        Assert.Equal([game], await TitlesAsync(guest, $"/api/makers/{team}/works"));
+        Assert.Equal([elsewhere], await TitlesAsync(guest, $"/api/makers/{other}/works"));
 
         // Only the titles of those one follows, and nobody's without following anyone.
-        string[] lists = ["/api/works?following=true", "/api/games?following=true"];
-        foreach (var list in lists)
-            Assert.Empty(await TitlesAsync(player, list));
+        const string list = "/api/games?following=true";
+        Assert.Empty(await TitlesAsync(player, list));
         await db.RelateAsync(people.Accounts.Personal(Player), RelationKinds.Follow, team);
-        foreach (var list in lists)
-        {
-            Assert.Equal([game], await TitlesAsync(player, list));
-            Assert.Empty(await TitlesAsync(guest, list));
-        }
+        Assert.Equal([game], await TitlesAsync(player, list));
+        Assert.Empty(await TitlesAsync(guest, list));
     }
 
     [PostgresFact]

@@ -1,12 +1,11 @@
 import { Component, computed, inject, input } from '@angular/core';
 import { ProfileName } from '@jagveerllc/platform/profiles';
 import { Instance } from '@/core/instance';
-import { kindName } from '@/core/kinds';
 import { SaveRound } from '@/shared/titles/save-round';
 import { WorkTile } from './work-tile';
 import type { Card } from './works';
 
-/** A title of any kind in a full list, with a bookmark. */
+/** A title in a full list, with a bookmark. */
 @Component({
   selector: 'app-work-card',
   imports: [ProfileName, SaveRound, WorkTile],
@@ -38,11 +37,5 @@ export class WorkCard {
   readonly bylines = input(false);
   /** What the person who made the list says about it. */
   readonly note = input('');
-  /** The list has titles of several kinds, so each says which it is. */
-  readonly mixed = input(false);
-  protected readonly line = computed(() => {
-    const { kind, labels } = this.card();
-    const known = this.instance.labels(kind).brief(labels);
-    return this.mixed() ? [kindName(kind), known].filter(Boolean).join(', ') : known;
-  });
+  protected readonly line = computed(() => this.instance.labels.brief(this.card().labels));
 }

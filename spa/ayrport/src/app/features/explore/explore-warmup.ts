@@ -80,7 +80,7 @@ export class ExploreWarmup {
   private eligible(): boolean {
     return (
       this.instance.publicAccess &&
-      this.instance.explored.length > 0 &&
+      this.instance.lists &&
       !this.document.hidden &&
       !this.auth.loading() &&
       !this.auth.signingOut() &&
@@ -127,7 +127,7 @@ export class ExploreWarmup {
           if (cached !== this.warm || !this.current(cached) || !this.eligible()) return;
           const ready = items.filter((card) => card.warmupAllowed !== false);
           const first = items[0];
-          if (first?.kind === 'game' && first.cover?.public && ready.includes(first)) {
+          if (first?.cover?.public && ready.includes(first)) {
             const art = this.document.createElement('img');
             art.fetchPriority = 'low';
             art.src = (first.cover.renditions.preview ?? thumbnail(first.cover)).url;

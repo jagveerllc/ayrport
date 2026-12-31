@@ -5,7 +5,6 @@ import { ArtImage, type Card } from './works';
 @Component({
   selector: 'app-work-cover',
   imports: [ArtImage, TitleColor],
-  host: { '[attr.data-medium]': 'card().kind' },
   template: `
     @if (card().coverUrl; as url) {
       <app-art-image [url]="url" [alt]="card().alt ?? ''" />

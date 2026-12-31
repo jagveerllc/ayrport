@@ -11,24 +11,14 @@ import {
   workspaceHomeGuard,
 } from '@jagveerllc/platform/shell';
 import { unsavedChangesGuard } from '@jagveerllc/platform/ui';
-import type { PublicationKind } from '@/api/types';
 import { Instance, type Settings } from '@/core/instance';
 import type { VisitKind } from '@/core/page-history';
 import type { PlayPage } from '@/features/games/player.page';
 import { draftGuard } from '@/features/studio/draft-guard';
 import { MainLayout } from './main-layout';
 
-const lists =
-  (...kinds: PublicationKind[]): CanMatchFn =>
-  () => {
-    const instance = inject(Instance);
-    return kinds.every((kind) => instance.lists(kind));
-  };
-
-const opens =
-  (kind: PublicationKind): CanMatchFn =>
-  () =>
-    inject(Instance).opens(kind);
+const lists: CanMatchFn = () => inject(Instance).lists;
+const opens: CanMatchFn = () => inject(Instance).opens;
 
 /** An instance without public access shows its titles only to people who have signed in. */
 const audienceGuard: CanActivateFn = (route, state) =>
@@ -55,10 +45,8 @@ export function pages({ catalog }: Settings): RoutePolicy {
       'artifacts/:gameId/open': 'delivery',
     },
     unavailable: [
-      ...(catalog.discoverable.includes('game')
-        ? []
-        : ['artifacts', 'explore', 'settings/explore']),
-      ...(catalog.readable.includes('game') ? [] : ['me/saves']),
+      ...(catalog.discoverable ? [] : ['artifacts', 'explore', 'settings/explore']),
+      ...(catalog.readable ? [] : ['me/saves']),
     ],
   };
 }
@@ -93,7 +81,7 @@ const catalogRoutes: Routes = [
     path: '',
     pathMatch: 'full',
     redirectTo: ({ queryParams, fragment }) =>
-      inject(Router).createUrlTree([inject(Instance).lists('game') ? '/artifacts' : '/studio'], {
+      inject(Router).createUrlTree([inject(Instance).lists ? '/artifacts' : '/studio'], {
         queryParams,
         fragment: fragment ?? undefined,
       }),
@@ -141,48 +129,48 @@ const catalogRoutes: Routes = [
     path: 'explore/remixes',
     title: $localize`Make your own`,
     data: visit('list'),
-    canMatch: [() => inject(Instance).showsStarters],
+    canMatch: [() => inject(Instance).canRemix],
     loadComponent: () => import('./features/remixes/remixes.page').then((m) => m.RemixesPage),
   },
   {
     path: 'explore',
     title: $localize`Explore`,
     data: { layout: 'full' },
-    canMatch: [lists('game'), formerScene],
+    canMatch: [lists, formerScene],
     loadComponent: () => import('./features/explore/explore.page').then((m) => m.ExplorePage),
   },
   {
     path: 'artifacts',
     title: $localize`Discover`,
     data: visit('list'),
-    canMatch: [lists('game')],
+    canMatch: [lists],
     loadComponent: () => import('./features/games/games.page').then((m) => m.GamesPage),
   },
   {
     path: 'jams',
     title: $localize`Game jams`,
-    canMatch: [lists('game')],
+    canMatch: [lists],
     loadComponent: () => import('./features/jams/jams.page').then((m) => m.JamsPage),
   },
   {
     path: 'jams/:jamId',
     title: $localize`Game jam`,
     data: visit('list'),
-    canMatch: [lists('game')],
+    canMatch: [lists],
     loadComponent: () => import('./features/jams/jam.page').then((m) => m.JamPage),
   },
   {
     path: 'artifacts/:gameId',
     title: $localize`Artifact`,
     data: visit('title'),
-    canMatch: [opens('game')],
+    canMatch: [opens],
     loadComponent: () => import('./features/games/game-detail.page').then((m) => m.GameDetailPage),
   },
   {
     path: 'artifacts/:gameId/open',
     title: $localize`Open`,
     data: visit('play'),
-    canMatch: [opens('game')],
+    canMatch: [opens],
     canDeactivate: [(player: PlayPage) => player.canLeave()],
     loadComponent: () => import('./features/games/player.page').then((m) => m.PlayPage),
   },
@@ -205,7 +193,7 @@ export const routes: Routes = [
         },
         {
           path: 'settings/explore',
-          canMatch: [() => inject(Instance).lists('game')],
+          canMatch: [() => inject(Instance).lists],
           canActivate: [audienceGuard],
           title: $localize`Feed and playback`,
           data: { keywords: 'order sound mute previews' },

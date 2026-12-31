@@ -6,14 +6,13 @@ const signIn = { authority: 'https://login.example.test', clientId: 'ayrport' };
 const accounts = 'https://accounts.example.test';
 
 const example = JSON.parse(readFileSync(new URL('../../../examples/labels.json', import.meta.url), 'utf8')) as {
-  Catalog: { Labels: Record<string, object[]> };
+  Catalog: { Labels: object[] };
 };
 /** The labels of the example, as the API sends them. */
-const labels = Object.fromEntries(Object.entries(example.Catalog.Labels).map(([kind, types]) =>
-  [kind, types.map((type) => ({ boolean: false, values: [], ...type }))]));
+const labels = example.Catalog.Labels.map((type) => ({ boolean: false, values: [], ...type }));
 
-/** `GET /api/config` of an instance where these kinds of titles can be found, opened and published. */
-export function config({ kinds = ['game'], labeled = true, gameLibraries = [] as string[], authoring = true } = {}) {
+/** `GET /api/config` of an instance where titles can be found, opened and published. */
+export function config({ labeled = true, gameLibraries = [] as string[], authoring = true } = {}) {
   return {
     app: { name: 'Ayrport', version: '0.0.0' },
     signIn,
@@ -30,7 +29,7 @@ export function config({ kinds = ['game'], labeled = true, gameLibraries = [] as
     },
     settings: {
       catalog: {
-        enabledKinds: kinds, readable: kinds, discoverable: kinds, publishable: kinds, labels: labeled ? labels : {},
+        readable: true, discoverable: true, publishable: true, labels: labeled ? labels : [],
       },
       gameLibraries,
     },

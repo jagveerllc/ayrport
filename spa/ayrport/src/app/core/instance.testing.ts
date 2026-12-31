@@ -1,13 +1,13 @@
 import type { Provider } from '@angular/core';
-import type { PublicationKind } from '@/api/types';
 import type { AiModel } from '@jagveerllc/platform/shell';
 import { type TestSettings, testConfig } from '@jagveerllc/platform/testing';
 import { APP_CONFIG, type Settings } from './instance';
 import type { ConfiguredLabelType } from './labels';
 
-/** What a test changes: the kinds that are open for everything, and the rest of the configuration. */
+/** What a test changes: whether there are titles at all, and the rest of the configuration. */
 export type TestInstance = Omit<TestSettings, 'settings'> & {
-  kinds?: PublicationKind[];
+  /** Titles are listed, opened and accepted. */
+  titles?: boolean;
   catalog?: Partial<Settings['catalog']>;
   labels?: Settings['catalog']['labels'];
   gameLibraries?: string[];
@@ -32,20 +32,18 @@ const labelType = (name: string, names: string[] = []): ConfiguredLabelType => (
   values: values(...names),
 });
 
-/** Labels for three kinds: a type with values, and a yes or no. */
-export const testLabels: Settings['catalog']['labels'] = {
-  game: [
-    labelType('Genre', ['Action', 'Arcade', 'Puzzle', 'Racing', 'Sports', 'Word']),
-    labelType('Multiplayer'),
-  ],
-};
+/** A type with values, and a yes or no. */
+export const testLabels: Settings['catalog']['labels'] = [
+  labelType('Genre', ['Action', 'Arcade', 'Puzzle', 'Racing', 'Sports', 'Word']),
+  labelType('Multiplayer'),
+];
 
-/** An instance with games and nothing else, and no labels, unless the test says so. */
+/** An instance with titles and no labels, unless the test says so. */
 export function provideTestInstance(options: TestInstance = {}): Provider {
   const {
-    kinds = ['game'],
+    titles = true,
     catalog,
-    labels = {},
+    labels = [],
     studioMediaEnabled = false,
     projectsEnabled = false,
     artifactStudioEnabled = false,
@@ -56,10 +54,9 @@ export function provideTestInstance(options: TestInstance = {}): Provider {
   } = options;
   const settings: Settings = {
     catalog: {
-      enabledKinds: kinds,
-      readable: kinds,
-      discoverable: kinds,
-      publishable: kinds,
+      readable: titles,
+      discoverable: titles,
+      publishable: titles,
       labels,
       ...catalog,
     },

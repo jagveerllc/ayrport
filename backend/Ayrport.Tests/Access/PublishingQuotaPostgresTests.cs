@@ -434,30 +434,30 @@ public sealed class PublishingQuotaPostgresTests
         await FindsAsync(new(["tide", "night"]), "Night Tide");
         await FindsAsync(new(["0%"]), "Tide 100%");
         await FindsAsync(new(["_"]));
-        await FindsAsync(new(["100%"], Kind: PublicationKinds.Game), "Tide 100%");
+        await FindsAsync(new(["100%"]), "Tide 100%");
         await FindsAsync(new([], Audience: GameAudience.Private), "Low Water");
         await FindsAsync(new([], State: TitleState.Draft), "Tide 100%", "Low Water");
         await FindsAsync(new([], State: TitleState.Published), "Night Tide");
         await FindsAsync(new([], State: TitleState.Offline), "Tide Mill");
         await FindsAsync(new([], State: TitleState.Hidden), "Flood Tide");
-        await FindsAsync(new(["tide"], "game", TitleState.Published, GameAudience.Public), "Night Tide");
-        await FindsAsync(new(["tide"], PublicationKinds.Game, TitleState.Published, GameAudience.Private));
+        await FindsAsync(new(["tide"], TitleState.Published, GameAudience.Public), "Night Tide");
+        await FindsAsync(new(["tide"], TitleState.Published, GameAudience.Private));
 
         var games = $"/api/workspaces/{fixture.WorkspaceId}/games";
         var found = await fixture.Client.GetFromJsonAsync<JsonElement>(
-            games + "?q=tide&kind=game&state=Published&audience=Public&page=1&limit=1");
+            games + "?q=tide&state=Published&audience=Public&page=1&limit=1");
         Assert.Equal("Night Tide", Assert.Single(found.GetProperty("items").EnumerateArray()).GetProperty("title").GetString());
         // The total includes every match across pages.
         var second = await fixture.Client.GetFromJsonAsync<JsonElement>(games + "?q=tide&page=2&limit=2");
         Assert.Equal((2, 5), (second.GetProperty("items").GetArrayLength(), second.GetProperty("total").GetInt32()));
-        foreach (var wrong in new[] { "state=Live", "audience=0", "kind=film", "cursor=x", "page=0", "page=x" })
+        foreach (var wrong in new[] { "state=Live", "audience=0", "cursor=x", "page=0", "page=x" })
             Assert.Equal(HttpStatusCode.BadRequest, (await fixture.Client.GetAsync($"{games}?{wrong}")).StatusCode);
     }
 
     private static void AddGame(AyrportDbContext db, Guid id, Guid activeRelease,
         string workspaceId, DateTimeOffset now, bool published = false) => db.Games.Add(new GameRecord
         {
-            Id = id, WorkspaceId = workspaceId, Kind = PublicationKinds.Game, Slug = "quota-" + id.ToString("N"),
+            Id = id, WorkspaceId = workspaceId, Slug = "quota-" + id.ToString("N"),
             Title = "Quota game", Description = "Test", Audience = GameAudience.Team,
             IsPublished = published, ActiveReleaseId = activeRelease,
             CreatedAt = now, UpdatedAt = now

@@ -1,19 +1,14 @@
 import { Component, computed, inject, input, model } from '@angular/core';
 import { WorkspaceService } from '@/core/workspaces/workspace.service';
-import { type Audience, audienceText, studioKind, type StudioGame } from './studio-game';
+import { type Audience, WORDS, audienceText, type StudioGame } from './studio-game';
 import { StudioSale, dollars, priceCents } from './studio-sale';
 import { StudioSellerStepsComponent } from './studio-seller-steps';
 
 /** What a title costs and who can open it once this is saved. */
-export function accessText(
-  { kind }: Pick<StudioGame, 'kind'>,
-  paid: boolean,
-  price: string,
-  audience: Audience
-): string {
-  if (!paid) return `Free. ${audienceText(audience, kind)}`;
+export function accessText(paid: boolean, price: string, audience: Audience): string {
+  if (!paid) return `Free. ${audienceText(audience)}`;
   const cents = priceCents(price);
-  return `${cents ? dollars(cents) + '. ' : ''}Only people who buy it can open the full ${studioKind(kind)}.`;
+  return `${cents ? dollars(cents) + '. ' : ''}Only people who buy it can open the full ${WORDS.name}.`;
 }
 
 /** Whether a title is free or paid, and what it costs. */
@@ -64,7 +59,7 @@ export function accessText(
           } @else if (paid()) {
             People pay once and keep it.
           } @else {
-            The {{ name() }} is free. With an amount here, its page also asks for a tip.
+            The {{ name }} is free. With an amount here, its page also asks for a tip.
           }
         </p>
         @if (paid()) {
@@ -99,7 +94,7 @@ export class StudioPriceComponent {
   private readonly workspaces = inject(WorkspaceService);
   protected readonly sale = inject(StudioSale);
   readonly item =
-    input.required<Pick<StudioGame, 'kind' | 'paid' | 'price' | 'creatorSales' | 'isPublished'>>();
+    input.required<Pick<StudioGame, 'paid' | 'price' | 'creatorSales' | 'isPublished'>>();
   readonly disabled = input(false);
   /** What the sale of it still misses, when the page can tell. */
   readonly missing = input('');
@@ -115,7 +110,7 @@ export class StudioPriceComponent {
   protected readonly editable = computed(
     () => !!this.item().creatorSales && this.workspaces.isOwner() && !this.sale.offer()?.shared
   );
-  protected readonly name = computed(() => studioKind(this.item().kind));
+  protected readonly name = WORDS.name;
   protected readonly limits = computed(
     () => this.sale.offer()?.policy ?? { basisPoints: 0, minimumCents: 1, maximumCents: 999_999 }
   );

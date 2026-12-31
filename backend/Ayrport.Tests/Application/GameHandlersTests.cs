@@ -124,12 +124,12 @@ public sealed class GameHandlersTests
         Assert.Null(await handler.Handle(new ListWorkspaceGamesQuery(null, Workspace), CancellationToken.None));
         Assert.Equal(1, drafts.Lists);
 
-        var asked = new PageWorkspaceGamesQuery("editor", Workspace, " Sea  shore ", "poem", "Offline", "Team", "after", 3, 20);
+        var asked = new PageWorkspaceGamesQuery("editor", Workspace, " Sea  shore ", "Offline", "Team", "after", 3, 20);
         Assert.NotNull(await pages.Handle(asked, CancellationToken.None));
         var (filter, cursor, page, limit) = Assert.Single(drafts.Pages);
         Assert.Equal(["Sea", "shore"], filter.Words);
-        Assert.Equal(("poem", TitleState.Offline, GameAudience.Team, "after", 3, 20),
-            (filter.Kind, filter.State, filter.Audience, cursor, page, limit));
+        Assert.Equal((TitleState.Offline, GameAudience.Team, "after", 3, 20),
+            (filter.State, filter.Audience, cursor, page, limit));
         foreach (var subject in new[] { "viewer", "stranger", null })
             Assert.Null(await pages.Handle(asked with { Subject = subject }, CancellationToken.None));
         Assert.Single(drafts.Pages);
@@ -141,9 +141,8 @@ public sealed class GameHandlersTests
         var validator = new PageWorkspaceGamesQueryValidator();
         var all = new PageWorkspaceGamesQuery("editor", Workspace);
         Assert.Null(Validators.MessageOf(validator, all));
-        Assert.Null(Validators.MessageOf(validator, all with { Query = new string('a', 100), Kind = "track", State = "Draft", Audience = "Private" }));
+        Assert.Null(Validators.MessageOf(validator, all with { Query = new string('a', 100), State = "Draft", Audience = "Private" }));
         Assert.Equal("Search for at most 100 characters.", Validators.MessageOf(validator, all with { Query = new string('a', 101) }));
-        Assert.Equal("Use the kind game, story, poem, image or track.", Validators.MessageOf(validator, all with { Kind = "film" }));
         foreach (var state in new[] { "", "1", "Live" })
             Assert.Equal("Use the state Draft, Published, Offline, Hidden.", Validators.MessageOf(validator, all with { State = state }));
         Assert.Equal("Use the audience Private, People, Team, Unlisted, Public.",
@@ -185,7 +184,7 @@ public sealed class GameHandlersTests
         Assert.Equal("mobile must be true or false.",
             Validators.MessageOf(validator, new ListCatalogQuery(null, Mobile: "1")));
         Assert.Null(Validators.MessageOf(validator, new ListCatalogQuery(null, Labels: ["genre:word", "genre:puzzle"], Controller: "true")));
-        Assert.Equal("“genre” isn't a game label here. Use genre:…, style:…, multiplayer:….",
+        Assert.Equal("“genre” isn't a label here. Use genre:…, style:…, multiplayer:….",
             Validators.MessageOf(validator, new ListCatalogQuery(null, Labels: ["genre"])));
         Assert.Null(Validators.MessageOf(validator, new ListCatalogQuery(null, Category: "interactive-story")));
         Assert.Equal("Choose one category using lowercase letters, digits and hyphens.",

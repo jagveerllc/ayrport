@@ -55,7 +55,7 @@ public sealed class ArtifactCommitTests
         await Assert.ThrowsAsync<PackageRejectedException>(() => CommitAsync(plain, verified));
         await Assert.ThrowsAsync<PackageRejectedException>(() =>
             CommitAsync(requested, verified with { Declarations = PackageDeclarations.Unverified }));
-        await Assert.ThrowsAsync<InvalidDataException>(() => CommitAsync(requested, verified, canActivate: false));
+        await Assert.ThrowsAsync<PublishingEndedException>(() => CommitAsync(requested, verified, canActivate: false));
         await Assert.ThrowsAsync<InvalidDataException>(() =>
             CommitAsync(requested, verified with { ArchiveSha256 = new string('b', 64) }));
         Assert.Equal(1, await db.GameReleases.CountAsync());

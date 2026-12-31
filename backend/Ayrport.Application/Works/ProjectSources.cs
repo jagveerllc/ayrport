@@ -25,7 +25,7 @@ public sealed class GetProjectSourceHandler(DraftAccess access, IProjectSources 
     public async Task<ProjectSource?> Handle(GetProjectSource request, CancellationToken cancellationToken)
     {
         if (await access.OpenAsync(request.WorkspaceId, request.GameId, request.Subject, cancellationToken)
-            is not { Kind: PublicationKinds.Game } game) return null;
+            is not { } game) return null;
         var source = await sources.FindAsync(request.GameId, request.ReleaseId, cancellationToken);
         return source is null ? null : source with { RemixCredit = game.RemixCredit };
     }

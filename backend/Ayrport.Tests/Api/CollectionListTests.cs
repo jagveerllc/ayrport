@@ -37,7 +37,7 @@ public sealed class CollectionListTests
     private static Task<TeamPeople> StartAsync() => TeamPeople.CreateAsync((connection, subject, claims) =>
         new AyrportApiFactory(new()
         {
-            ["ConnectionStrings:Database"] = connection, ["Catalog:EnabledKinds:0"] = "game"
+            ["ConnectionStrings:Database"] = connection
         }, configure: builder => builder.UseTestSubject(subject, claims)));
 
     private static async Task<Guid> SaveAsync(HttpClient owner, string title, Guid[] works, string visibility = "public",
@@ -57,7 +57,7 @@ public sealed class CollectionListTests
         [.. (cards.ValueKind == JsonValueKind.Array ? cards : cards.GetProperty("items")).EnumerateArray().Select(c => c.GetProperty("id").GetGuid())];
 
     [PostgresFact]
-    public async Task A_search_finds_collections_by_words_kind_color_and_whose_they_are()
+    public async Task A_search_finds_collections_by_words_color_and_whose_they_are()
     {
         await using var people = await StartAsync();
         using var ada = people.As("ada");
@@ -89,7 +89,6 @@ public sealed class CollectionListTests
         var card = all.GetProperty("items")[2];
         Assert.Equal(("#1b3a8c", 3, false), (card.GetProperty("color").GetString(), card.GetProperty("works").GetInt32(),
             card.GetProperty("mine").GetBoolean()));
-        Assert.Equal(["game"], card.GetProperty("kinds").EnumerateArray().Select(k => k.GetString()));
         // Nobody chose a cover, so it is the first work that has a picture, with that work's color. The peeks are others, small.
         Assert.Equal(($"/api/games/{waves}/media/{picture}/w640", "A boat", false, "#123456"), (card.GetProperty("cover").GetProperty("url").GetString(),
             card.GetProperty("cover").GetProperty("alt").GetString(), card.GetProperty("cover").GetProperty("uploaded").GetBoolean(),
@@ -102,7 +101,7 @@ public sealed class CollectionListTests
                  {
                      ("?q=coast", [coast]), ("?q=salt", [coast]), ("?q=wav", [coast]), ("?q=maze", [puzzles, coast]), ("?q=100%25", [puzzles]),
                      ("?q=maze%20quiet", []), ($"?q={people.Accounts.Handle("bea")}", [poems]), ("?q=nothing", []),
-                     ("?kind=game", [poems, puzzles, coast]), ("?kind=game&color=red", [puzzles]), ("?color=green", []),
+                     ("?color=red", [puzzles]), ("?color=green", []),
                      ($"?maker={people.Accounts.Personal("bea")}", [poems]), ("?mine=true", []), ("?following=true", [])
                  })
             Assert.Equal(found, Ids(await ReadAsync(guest, query)));
@@ -122,8 +121,6 @@ public sealed class CollectionListTests
 
         foreach (var query in new[] { "?color=beige", "?sort=popular", "?cursor=v1.games", "?q=" + new string('a', 101) })
             await TeamPeople.AssertProblemAsync(await guest.GetAsync("/api/collections" + query), HttpStatusCode.BadRequest, "invalid-request");
-        Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync("/api/collections?kind=poem")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync("/api/collections?kind=image")).StatusCode);
         await TeamPeople.AssertProblemAsync(await ada.PutAsJsonAsync($"/api/collections/{Guid.NewGuid()}",
             new { title = "Red", visibility = "private", color = "red", revision = 0, items = Array.Empty<object>() }),
             HttpStatusCode.BadRequest, "invalid-request");

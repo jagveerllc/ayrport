@@ -3,7 +3,6 @@ import { config, signedIn } from '../../lib/browser-app.ts';
 
 const cards = ['Firefly', 'Night flight', 'Go for gold'].map((title, i) => ({
   gameId: 'orbit',
-  kind: 'game',
   mode: 'challenge',
   entry:'project',
   gameTitle: 'Orbit',

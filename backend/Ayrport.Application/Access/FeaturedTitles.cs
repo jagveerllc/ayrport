@@ -36,7 +36,7 @@ public sealed class FeatureTitleCommandHandler(GameReadService access, IGameMedi
         if (request.Featured)
         {
             var read = await access.ReadNoticeAsync(request.GameId, request.Subject, cancellationToken);
-            if (read.Game is not { Kind: PublicationKinds.Game } game) return FeatureOutcome.NotFound;
+            if (read.Game is not { } game) return FeatureOutcome.NotFound;
             if (game.Access is not { Audience: GameAudience.Public, IsHidden: false } || game.Rating.IsMature ||
                 !await HasPictureAsync(request.GameId, cancellationToken))
                 return FeatureOutcome.NotFeaturable;

@@ -53,7 +53,7 @@ try
         throw new InvalidOperationException("ArtifactProtocol:Version must match the installed release schema.");
 
     services.AddDatabase<AyrportDbContext>(config);
-    if (await builder.MigrateOnlyAsync(ReleaseSchemaCheck.RequireAsync)) return 0;
+    if (await builder.MigrateOnlyAsync()) return 0;
 
     var instance = InstanceConfigurationReader.ReadProduct(config, "ayrport", "apiKeys", "mcp", "connectors", "publishing",
         "discovery", "processing", "delivery", "publicAccess", "authoring");
@@ -97,7 +97,7 @@ try
             .AddHostedService<CreatorWithdrawalWorker>();
 
     var app = builder.Build();
-    await app.MigrateAtStartAsync(ReleaseSchemaCheck.RequireAsync);
+    await app.MigrateAtStartAsync();
 
     app.UseHosting();
     app.UseRouting();
@@ -119,7 +119,7 @@ try
         if (!instance.Enabled("publicAccess")) app.UseMiddleware<PrivateInstanceMiddleware>();
 
         app.UseOutputCache();
-        app.MapConfig("Ayrport", WebSettings.Shown(instance, app.Services.GetRequiredService<CatalogOptions>()), WebSettings.Read);
+        app.MapConfig("Ayrport", instance, WebSettings.Read);
         app.MapConnections();
         app.MapApiKeys();
         app.MapReports();

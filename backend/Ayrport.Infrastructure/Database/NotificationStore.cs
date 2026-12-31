@@ -179,7 +179,7 @@ public sealed class NotificationStore(AyrportDbContext db, ProfileDirectory peop
                     !comments.Any(p => p.GameId == c.GameId && p.Id == c.ReplyToId && p.AuthorSubject == me)
                 select new NotificationEvent
                 {
-                    Kind = kind, Id = c.Id, At = c.CreatedAt, Title = g.LiveTitle, TitleKind = g.Kind, GameId = g.Id,
+                    Kind = kind, Id = c.Id, At = c.CreatedAt, Title = g.LiveTitle, GameId = g.Id,
                     WorkspaceId = g.WorkspaceId, Body = c.Spoiler ? null : c.Body,
                     By = seen.Where(p => p.Sub == c.AuthorSubject).Select(p => p.Name ?? "@" + p.Handle).FirstOrDefault(),
                     ReadAt = reads.Where(r => r.ItemId == c.Id).Select(r => (DateTimeOffset?)r.ReadAt).FirstOrDefault()
@@ -191,7 +191,7 @@ public sealed class NotificationStore(AyrportDbContext db, ProfileDirectory peop
                     comments.Any(p => p.GameId == c.GameId && p.Id == c.ReplyToId && p.AuthorSubject == me)
                 select new NotificationEvent
                 {
-                    Kind = kind, Id = c.Id, At = c.CreatedAt, Title = g.LiveTitle, TitleKind = g.Kind, GameId = g.Id,
+                    Kind = kind, Id = c.Id, At = c.CreatedAt, Title = g.LiveTitle, GameId = g.Id,
                     Body = c.Spoiler ? null : c.Body,
                     By = seen.Where(p => p.Sub == c.AuthorSubject).Select(p => p.Name ?? "@" + p.Handle).FirstOrDefault(),
                     ReadAt = reads.Where(r => r.ItemId == c.Id).Select(r => (DateTimeOffset?)r.ReadAt).FirstOrDefault()
@@ -203,7 +203,7 @@ public sealed class NotificationStore(AyrportDbContext db, ProfileDirectory peop
                     editing.Contains(g.WorkspaceId)
                 select new NotificationEvent
                 {
-                    Kind = kind, Id = u.Id, At = u.FinishedAt!.Value, Title = g.Title, TitleKind = g.Kind, GameId = g.Id,
+                    Kind = kind, Id = u.Id, At = u.FinishedAt!.Value, Title = g.Title, GameId = g.Id,
                     WorkspaceId = g.WorkspaceId, ErrorCode = u.ErrorCode, ErrorFile = u.ErrorFile,
                     ReadAt = reads.Where(r => r.ItemId == u.Id).Select(r => (DateTimeOffset?)r.ReadAt).FirstOrDefault()
                 },
@@ -214,7 +214,7 @@ public sealed class NotificationStore(AyrportDbContext db, ProfileDirectory peop
                     editing.Contains(g.WorkspaceId)
                 select new NotificationEvent
                 {
-                    Kind = kind, Id = i.Id, At = i.AskedAt!.Value, Title = g.Title, TitleKind = g.Kind, GameId = g.Id,
+                    Kind = kind, Id = i.Id, At = i.AskedAt!.Value, Title = g.Title, GameId = g.Id,
                     WorkspaceId = g.WorkspaceId, By = i.Email,
                     ReadAt = reads.Where(r => r.ItemId == i.Id && r.ReadAt >= i.AskedAt)
                         .Select(r => (DateTimeOffset?)r.ReadAt).FirstOrDefault()
@@ -224,7 +224,7 @@ public sealed class NotificationStore(AyrportDbContext db, ProfileDirectory peop
                 where g.HiddenAt != null && g.RetiredAt == null && editing.Contains(g.WorkspaceId)
                 select new NotificationEvent
                 {
-                    Kind = kind, Id = g.Id, At = g.HiddenAt!.Value, Title = g.Title, TitleKind = g.Kind, GameId = g.Id,
+                    Kind = kind, Id = g.Id, At = g.HiddenAt!.Value, Title = g.Title, GameId = g.Id,
                     WorkspaceId = g.WorkspaceId,
                     ReadAt = reads.Where(r => r.ItemId == g.Id && r.ReadAt >= g.HiddenAt)
                         .Select(r => (DateTimeOffset?)r.ReadAt).FirstOrDefault()
@@ -235,7 +235,7 @@ public sealed class NotificationStore(AyrportDbContext db, ProfileDirectory peop
                 where c.AuthorSubject == me && c.State == "visible" && c.HiddenAt != null
                 select new NotificationEvent
                 {
-                    Kind = kind, Id = c.Id, At = c.HiddenAt!.Value, Title = g.LiveTitle, TitleKind = g.Kind, GameId = g.Id,
+                    Kind = kind, Id = c.Id, At = c.HiddenAt!.Value, Title = g.LiveTitle, GameId = g.Id,
                     Body = c.Body,
                     ReadAt = reads.Where(r => r.ItemId == c.Id && r.ReadAt >= c.HiddenAt)
                         .Select(r => (DateTimeOffset?)r.ReadAt).FirstOrDefault()

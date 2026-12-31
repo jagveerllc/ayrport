@@ -4,9 +4,7 @@ import { inlineErrors } from '@jagveerllc/platform/http';
 import { LoadMore, type Page, pagedList } from '@jagveerllc/platform/lists';
 import { LoadErrorComponent } from '@jagveerllc/platform/ui';
 import { firstValueFrom } from 'rxjs';
-import type { PublicationKind } from '@/api/types';
 import { Instance } from '@/core/instance';
-import { kindName } from '@/core/kinds';
 import { WorkspaceService } from '@/core/workspaces/workspace.service';
 import { WorkTile } from './work-tile';
 import type { Card } from './works';
@@ -51,8 +49,6 @@ export const teamWorksUrl = (workspaceId: string) =>
 export class TeamWorks {
   private readonly http = inject(HttpClient);
   private readonly instance = inject(Instance);
-  /** Only titles of this kind. */
-  readonly kind = input<PublicationKind>();
   /** The page's own search, in the API's words. */
   readonly query = input<Record<string, string | readonly string[]>>({});
   protected readonly team = inject(WorkspaceService).team;
@@ -63,7 +59,6 @@ export class TeamWorks {
           ...inlineErrors(),
           params: {
             ...this.query(),
-            ...(this.kind() && { kind: this.kind()! }),
             ...(cursor && { cursor }),
           },
         })
@@ -76,9 +71,7 @@ export class TeamWorks {
   );
 
   /** What the list depends on: the page's order, for one, doesn't change it. */
-  private readonly scope = computed(() =>
-    JSON.stringify([this.team()?.id, this.kind(), this.query()])
-  );
+  private readonly scope = computed(() => JSON.stringify([this.team()?.id, this.query()]));
 
   constructor() {
     effect(() => {
@@ -93,7 +86,6 @@ export class TeamWorks {
 
   /** What there is to say about a title that its page's name doesn't say yet. */
   protected detail(card: Card): string {
-    const labels = this.instance.labels(card.kind).brief(card.labels);
-    return this.kind() ? labels : [kindName(card.kind), labels].filter(Boolean).join(', ');
+    return this.instance.labels.brief(card.labels);
   }
 }
