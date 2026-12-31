@@ -109,6 +109,7 @@ a run's time.
 | `labels` | a title labelled in the Studio from the instance's own labels and found by them; an unknown label refused |
 | `media` | a logo and a screenshot added in the studio and shown on the preview and public pages; caching and HEAD; every kind of refused image leaving nothing behind; a hidden game's images |
 | `moderation` | a player reports a game, and the report reaches Accounts; once a moderator hides it nobody plays it, open sessions included, and only an operator opens it; shown again, it is back as it was |
+| `network` | every way out of a page tried inside a running game against a listener on this machine: requests, sockets, direct calls, hints, workers, frames and leaving the page reach nothing, and the game's own files still load |
 | `notifications` | a comment that reaches the publisher, and the answer that reaches its author |
 | `pipeline` | an API key shown once; `sdk/upload/ayrport-upload.mjs` uploading, naming and activating with it; revoked |
 | `player-data` | Your data: deleting with the email typed again; saves, open sessions and shares gone at once, others' data kept, a repeat finding nothing |
