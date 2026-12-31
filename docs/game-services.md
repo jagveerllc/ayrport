@@ -26,7 +26,7 @@ Name in `ayr.json` what you use. What the title can't do without goes into `requ
 {
   "uses": ["saves", "scores", "achievements"],
   "boards": [{ "id": "highscores", "title": "High scores", "order": "highest", "format": "number" }],
-  "achievements": [{ "id": "first-win", "title": "First win", "description": "Win a round." }]
+  "achievements": [{ "id": "first-win", "title": "First win", "description": "Win a round.", "hidden": false }]
 }
 ```
 
