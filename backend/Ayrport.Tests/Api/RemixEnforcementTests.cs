@@ -85,7 +85,10 @@ public sealed partial class CreatorMarketPostgresTests
         using var key = people.Host(KeyHolder).ClientFor(await TestKeys.MakeAsync(owner, workspace, AgentScopes.All));
         Assert.Equal(HttpStatusCode.NotFound, (await key.GetAsync(path)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await key.GetAsync(path + "/releases")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await key.PostAsJsonAsync(path + "/editions", new { text = "Replace" })).StatusCode);
+        var stateToken = (await Read(await owner.GetAsync(path))).GetProperty("stateToken").GetString();
+        Assert.Equal(HttpStatusCode.NotFound, (await key.PutAsJsonAsync(path + "/active-release",
+            new { releaseId = second, stateToken })).StatusCode);
+        Assert.Equal(original, await db.Games.Where(g => g.Id == id).Select(g => g.ActiveReleaseId).SingleAsync());
         Assert.Empty((await Read(await key.GetAsync(titles))).GetProperty("items").EnumerateArray());
         Assert.Empty((await Read(await key.GetAsync("/api/works"))).GetProperty("items").EnumerateArray());
         Assert.Equal(AcceptedRemix.Credit, (await Read(await guest.GetAsync("/api/works")))
