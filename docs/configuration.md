@@ -227,6 +227,8 @@ at most 4 MiB. A hash of the exact line binds a voice job to the saved transcrip
 
 Manual editing, hosted builds, [external MCP clients](agents.md) and operator-funded requests
 are independent. Do not put provider keys in the browser, build jobs or project source.
+Ayrport doesn't read the shared [`Ai:*` settings](shared-settings.md#ai): the assistant and
+[generated media](#private-media) each have their own.
 The Studio assistant is off by default. Use the [OpenCode broker](../tools/agent/README.md)
 behind authenticated, private TLS. Restrict network egress to the enforcing proxy. The proxy
 must enforce durable idempotency, expiry, model, token and per-run price limits. Verify

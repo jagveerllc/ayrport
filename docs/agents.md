@@ -27,6 +27,7 @@ Read the tools available on this connection. A build and its editable source hav
 Project access sends your private source text to the assistant provider. Only enable it for a workspace whose source you can
 share. It requires an editor role, an instance with Studio enabled, **both** write and project permissions,
 and `artifact.canEditProject` in the context response. Reconnect explicitly to grant the new permission.
+Uploading a finished build doesn't need project access.
 
 1. For a new project, send `ayrport_create_project` with a name in `title`, a new UUID in `requestId` and a complete
    [artifact project](artifacts.md) under `project`. Reuse the UUID only when retrying the identical request.
