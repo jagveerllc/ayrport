@@ -26,7 +26,7 @@ internal static class ReleaseViews
             select new WorkReleaseView(release.Id, release.CreatedAt, release.Version, release.Fingerprint, release.Sha256,
                 sizes.GetValueOrDefault(release.Id), release.PackageBytes, release.SourceBytes > 0, contents.Title,
                 contents.Description, contents.Date, contents.Changes, contents.Content,
-                WorkFileView.Of(release.WorkId, new(release.Id, contents, release.Fingerprint, release.PackageBytes), notice: false))];
+                WorkFileView.Of(release.WorkId, new(release.Id, contents, release.Fingerprint, release.PackageBytes)))];
     }
 }
 
