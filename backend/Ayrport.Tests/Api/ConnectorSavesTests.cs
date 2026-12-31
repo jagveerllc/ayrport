@@ -56,6 +56,35 @@ public sealed class ConnectorSavesTests : ConnectorWorkshop
     }
 
     [PostgresFact]
+    public async Task A_first_version_from_a_chat_has_the_sdk_that_its_pages_load_and_is_published_without_its_id()
+    {
+        var ready = await ReadyAsync(await Call("ayrport_save_artifact", new
+        {
+            title = "Tide",
+            files = new[]
+            {
+                new { path = "index.html", content = "<!doctype html><script src=\"ayrport.v2.js\"></script>" },
+                new { path = "levels/two.html", content = "<!doctype html><script defer src='../ayrport.v2.js?v=2'></script><script src=https://example.org/ayrport.v2.js></script>" },
+                new { path = "levels/three.html", content = "<!doctype html><script src=\"lib/ayrport.v2.js\"></script>" },
+                new { path = "levels/lib/ayrport.v2.js", content = "'my own copy'" }
+            }
+        }));
+        var titleId = ready.GetProperty("titleId").GetGuid();
+        async Task<JsonElement> Read(params string[] paths) =>
+            (await Call("ayrport_read_version", new { titleId, paths })).GetProperty("package");
+        Assert.Equal(["ayrport-game.json", "ayrport.v2.js", "index.html", "levels/lib/ayrport.v2.js", "levels/three.html", "levels/two.html"],
+            (await Read()).GetProperty("files").EnumerateArray().Select(file => file.GetProperty("path").GetString()).Order(StringComparer.Ordinal));
+        var scripts = (await Read("ayrport.v2.js", "levels/lib/ayrport.v2.js")).GetProperty("contents");
+        Assert.Contains("window.Ayrport", scripts[0].GetProperty("text").GetString());
+        Assert.Equal("'my own copy'", scripts[1].GetProperty("text").GetString());
+
+        var stateToken = (await Call("ayrport_title", new { titleId })).GetProperty("title").GetProperty("stateToken").GetString();
+        var published = await Call("ayrport_publish", new { titleId, stateToken, audience = "Public" });
+        Assert.Equal((true, ready.GetProperty("releaseId").GetGuid()),
+            (published.GetProperty("isPublished").GetBoolean(), published.GetProperty("activeReleaseId").GetGuid()));
+    }
+
+    [PostgresFact]
     public async Task A_link_ends_with_its_hour_with_a_newer_one_and_with_the_persons_rights()
     {
         foreach (var link in new[] { "", "ayrport_send_", "ayrport_send_" + new string('a', 43) })

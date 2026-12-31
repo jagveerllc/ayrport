@@ -29,8 +29,9 @@ public static class GamePackageInspector
     public const int MaxEntries = 4_000;
     public const int MaxManifestBytes = 32 * 1024;
 
-    /// <summary>The resource-fork folder macOS adds when it compresses a folder: never part of a game.</summary>
-    public const string MacMetadataFolder = "__MACOSX/";
+    /// <summary>What macOS adds when it compresses a folder: never part of a game.</summary>
+    public static bool IsMacMetadata(string name) => name.StartsWith("__MACOSX/", StringComparison.Ordinal) ||
+        name.Split('/')[^1] == ".DS_Store";
 
     /// <summary>
     /// Root files a package can't have: the processor writes the first two beside a release's own, and game hosts
@@ -87,7 +88,7 @@ public static class GamePackageInspector
 
             var paths = files.Select(file => file.Path).ToArray();
             if (ReservedPath(paths) is { } reserved)
-                throw Rejected(PackageRejections.ReservedName, $"The package has a file at a reserved path, {reserved}.");
+                throw Rejected(PackageRejections.ReservedName, "The package has a file at a reserved path.", reserved);
             PackageDeclarations declarations;
             if (manifest is null)
                 declarations = GamePackageManifest.Parse(null, paths);
@@ -121,7 +122,7 @@ public static class GamePackageInspector
     }
 
     /// <summary>
-    /// Every entry but macOS's resource forks, after the checks that need only the central directory: the entry count,
+    /// Every entry but macOS's own, after the checks that need only the central directory: the entry count,
     /// each path, duplicates (in any case, or a file where another path needs a folder) and the entry's file type.
     /// </summary>
     private static List<ZipArchiveEntry> ReadEntries(ZipArchive archive)
@@ -141,16 +142,16 @@ public static class GamePackageInspector
         {
             var name = entry.FullName;
             if (!PackagePath.IsSafe(name, directory: name.EndsWith('/')))
-                throw Rejected(PackageRejections.UnsafePath, "The package contains an invalid path.");
-            if (name.StartsWith(MacMetadataFolder, StringComparison.Ordinal))
+                throw Rejected(PackageRejections.UnsafePath, "The package contains an invalid path.", name);
+            if (IsMacMetadata(name))
                 continue;
             if (!names.Add(name))
-                throw Rejected(PackageRejections.DuplicatePath, "The package contains duplicate or case-colliding paths.");
+                throw Rejected(PackageRejections.DuplicatePath, "The package contains duplicate or case-colliding paths.", name);
 
             // The upper 16 bits encode Unix file type when the archive was made on Unix.
             var type = (entry.ExternalAttributes >> 16) & 0xF000;
             if (type is not (0 or 0x8000 or 0x4000))
-                throw Rejected(PackageRejections.Link, "Links and special files are not allowed in game packages.");
+                throw Rejected(PackageRejections.Link, "Links and special files are not allowed in game packages.", name);
 
             var directory = name.EndsWith('/');
             if (!directory)
@@ -161,7 +162,7 @@ public static class GamePackageInspector
             kept.Add(entry);
         }
         if (files.Overlaps(folders))
-            throw Rejected(PackageRejections.DuplicatePath, "A file has the path of a folder.");
+            throw Rejected(PackageRejections.DuplicatePath, "A file has the path of a folder.", files.First(folders.Contains));
         return kept;
     }
 
@@ -198,5 +199,5 @@ public static class GamePackageInspector
         }
     }
 
-    private static PackageRejectedException Rejected(string code, string message) => new(code, message);
+    private static PackageRejectedException Rejected(string code, string message, string? file = null) => new(code, message, file);
 }

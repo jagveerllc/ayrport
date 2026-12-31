@@ -26,6 +26,7 @@ public sealed class PackageRejectionsTests
     {
         var upload = new UploadView(Guid.NewGuid(), Guid.NewGuid(), "Failed", 10, null, PackageRejections.MissingIndex);
         Assert.Equal(PackageRejections.Explain(PackageRejections.MissingIndex), upload.Detail);
+        Assert.Contains("“a.pem”", (upload with { ErrorCode = PackageRejections.PrivateFile, ErrorFile = "a.pem" }).Detail);
         Assert.Null((upload with { Status = "Ready", ErrorCode = null }).Detail);
     }
 }

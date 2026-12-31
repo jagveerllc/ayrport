@@ -19,6 +19,7 @@ internal static class ReleaseModel
             b.Property(x => x.ArchiveSha256).HasMaxLength(64).IsRequired();
             b.Property(x => x.ArchivePath).HasMaxLength(512).IsRequired();
             b.Property(x => x.ErrorCode).HasMaxLength(64);
+            b.Property(x => x.ErrorFile).HasMaxLength(PackagePath.MaxShown);
             b.Property(x => x.Version).HasMaxLength(ReleaseDetails.MaxVersion);
             b.HasOne<GameRecord>().WithMany().HasForeignKey(x => x.GameId).OnDelete(DeleteBehavior.Restrict);
             b.HasIndex(x => new { x.Status, x.CreatedAt });

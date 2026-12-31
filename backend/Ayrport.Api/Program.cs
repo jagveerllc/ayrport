@@ -53,7 +53,7 @@ try
         throw new InvalidOperationException("ArtifactProtocol:Version must match the installed release schema.");
 
     services.AddDatabase<AyrportDbContext>(config);
-    if (await builder.MigrateOnlyAsync()) return 0;
+    if (await builder.MigrateOnlyAsync(ReleaseSchemaCheck.RequireAsync)) return 0;
 
     var instance = InstanceConfigurationReader.ReadProduct(config, "ayrport", "apiKeys", "mcp", "connectors", "publishing",
         "discovery", "processing", "delivery", "publicAccess", "authoring");
@@ -96,13 +96,13 @@ try
             .AddHostedService<CreatorWithdrawalWorker>();
 
     var app = builder.Build();
-    await app.MigrateAtStartAsync();
+    await app.MigrateAtStartAsync(ReleaseSchemaCheck.RequireAsync);
 
     app.UseHosting();
     app.UseRouting();
+    app.UseProblems();
     // Game content hosts never reach the API, health endpoints or a service worker.
     app.UseGameHostIsolation();
-    app.UseProblems();
     // A state-changing API request from another site, or from a game's origin, is refused.
     app.UseCrossSiteRequestGuard();
     app.MapHealth();
@@ -124,7 +124,7 @@ try
         app.MapReports();
         app.MapProfiles();
         app.MapSettings();
-        app.MapBrowserActions("game_started", "story_opened", "music_played", "title_shared");
+        app.MapBrowserActions("game_started", "title_shared");
         app.MapAyrportMcp();
         app.MapAyrportEndpoints();
         MediaJobEndpoints.Map(app);

@@ -24,7 +24,6 @@ Refused = packer["Refused"]
 MANIFEST = packer["MANIFEST"]
 TEMPLATE = "4.7.2.stable/web_nothreads_release.zip"
 TEMPLATE_SHA256 = "d3ee2f08cef0cf3cf6678a6355a92a8db48ccdd35cbd2e8bfd5f0e8a0b4032a0"
-PORTABLE = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9_. -]*")
 BLOCK = re.compile(r"(?:.*\.config\..*|package\.json|(?:js|ts)config.*\.json|export_credentials\.cfg|"
                    r".*\.(?:gdextension|gdnlib|so|dll|dylib|node|py|cmd|sh)|__pycache__)", re.I)
 
@@ -43,8 +42,7 @@ def stage(source, dest, recipe, static):
             key = path.as_posix()
             upload["check_name"](key)
             if (len(names) >= 2000 or len(key) > 240 or key.lower() in names
-                    or not PORTABLE.fullmatch(file.name) or file.name.endswith((" ", "."))
-                    or BLOCK.fullmatch(file.name)):
+                    or not upload["NAME"].fullmatch(file.name) or BLOCK.fullmatch(file.name)):
                 raise Refused("Only portable project files are supported. Remove configs and build scripts.")
             names.add(key.lower())
             meta = file.lstat()

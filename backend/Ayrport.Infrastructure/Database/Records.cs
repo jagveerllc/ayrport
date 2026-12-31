@@ -127,19 +127,16 @@ public sealed class GameRecord : IEditableGame
 
 public sealed class GameReleaseRecord : IEditableRelease
 {
-    // Native documents are immutable, including the ordered snapshot of approved image metadata.
+    // Columns of earlier versions, which nothing reads or writes.
     public string? NativeJson { get; set; }
     public long NativeBytes { get; set; }
+    public string? StoryManifestJson { get; set; }
 
     public void Invalidate()
     {
         IsValidated = false;
-        NativeJson = null;
         ArtifactJson = null;
-        NativeBytes = 0;
     }
-
-    public string? StoryManifestJson { get; set; }
 
     /// <summary>Verified release declaration for a web artifact. Never populated from an editable listing or draft.</summary>
     public string? ArtifactJson { get; set; }
@@ -190,6 +187,9 @@ public sealed class GameUploadRecord
     public required string ArchivePath { get; set; }
     public Guid? ReleaseId { get; set; }
     public string? ErrorCode { get; set; }
+
+    /// <summary>The path in the package that the error is about, as people read it.</summary>
+    public string? ErrorFile { get; set; }
 
     /// <summary>The requested release contract, checked again after processing the archive.</summary>
     public int? ReleaseSchema { get; set; }

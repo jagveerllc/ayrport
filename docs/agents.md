@@ -36,6 +36,8 @@ Uploading a finished build doesn't need project access.
    with the creator. Reconcile in Studio or, only when the creator approves the comparison, pass the exact previous
    `savedAgainst` as `acknowledgeSavedAgainst` on the next save. This builds on the reviewed source even if the
    old release has been removed. Omit the acknowledgement for ordinary edits.
+   A project of more than 100,000 characters or 500 files comes as a list of its files. Read them with `paths` and `offset`.
+   It has no `revision`, because saving a part would delete the rest: the creator makes its changes in Studio.
 3. Review the proposed changes. Send `ayrport_save_project` with both original revisions, `titleId` and the complete
    new `project`. For an absent draft send `releaseRevision` alone without `revision` or `acknowledgeSavedAgainst`. Preserve unchanged files and binary references.
    Attach new binary assets in Studio. Leave generated `dist/` files out of managed source edits.
@@ -59,12 +61,13 @@ An external build uses `ayrport_save_artifact`. Pass a title for a new private d
 Use self-contained HTML, scripts and media with relative local links. Include an `index.html` and the schema 3
 `ayrport-game.json` manifest at the root of the ZIP. Bundle your own copy of any [SDK](game-services.md) you use.
 For up to 96 small text files totaling 1 MiB, pass `files` with `path` and `content` fields instead.
-The text route adds a minimal version 3 declaration if it is absent.
+The text route adds a minimal version 3 declaration if it is absent, and the browser SDK where a page loads
+`ayrport.v2.js` without having it.
 
 If a save returns `Waiting`, share its `upload.page` privately when available. Only for a `Waiting` save without that
 link, supply missing files directly with the same `titleId` or finish in Studio. Wait for the missing files before polling.
 Check `ayrport_upload_status` with `titleId` and `uploadId`. Share the private preview only when it is ready.
-A version stays inactive until explicitly chosen. Ask the creator to review the version, audience and any
+A version stays inactive until explicitly chosen. `ayrport_publish` needs its `releaseId` when none is active and the title has several. Ask the creator to review the version, audience and any
 [paid previews](paid-artifacts.md) before a separate publication. Publish a paid title in Studio as the owner.
 
 To change a release, use `ayrport_read_version`. It lists files and reads UTF-8 files of up to 4 MiB in chunks of

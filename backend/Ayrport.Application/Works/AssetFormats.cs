@@ -11,6 +11,11 @@ internal static class AssetFormats
     private static bool Text(string? value, int max) =>
         !string.IsNullOrWhiteSpace(value) && value.Length <= max && !value.Any(char.IsControl);
 
+    /// <summary>RIFF with WAVE, an ID3 tag, or the first frame of an MP3; null for anything else.</summary>
+    private static string? RecordingType(ReadOnlySpan<byte> start) =>
+        start.Length >= 12 && start[..4].SequenceEqual("RIFF"u8) && start[8..12].SequenceEqual("WAVE"u8) ? "audio/wav"
+        : start.StartsWith("ID3"u8) || start.Length >= 2 && start[0] == 0xFF && (start[1] & 0xE6) == 0xE2 ? "audio/mpeg" : null;
+
     public static AssetOutcome Check(AssetUpload upload)
     {
         if (!Text(upload.Name, 160) || !Text(upload.Rights, 1000) ||
@@ -46,7 +51,7 @@ internal static class AssetFormats
                     VectorGraphic.Read(content);
                     return true;
                 case "audio/mpeg" or "audio/wav":
-                    return AudioArtifact.RecordingType(content) == contentType;
+                    return RecordingType(content) == contentType;
                 default:
                     return ImageHeaderInspector.Inspect(content).Format switch
                     {

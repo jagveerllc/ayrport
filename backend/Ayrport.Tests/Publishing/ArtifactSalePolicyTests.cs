@@ -107,8 +107,6 @@ public sealed class ArtifactSalePolicyTests
         public string? Missing { get; set; }
         public bool HasFile(Guid releaseId, string path) => path != Missing;
         public bool IsEngineFile(string sha256) => false;
-        public bool HasTrack(Guid audioId) => false;
-        public bool HasGraphic(Guid mediaId, bool svg) => false;
     }
 
     [Fact]

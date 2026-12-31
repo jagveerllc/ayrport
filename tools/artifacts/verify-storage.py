@@ -15,8 +15,8 @@ def verified_size(root, record):
         raise ValueError("invalid key or digest")
     path = root
     for part in (key + "/" + name).split("/"):
-        if not re.fullmatch(r"[a-zA-Z0-9._ -]+", part) or part in {".", ".."}:
-            raise ValueError("non-portable path")
+        if "\\" in part or part in {"", ".", ".."}:
+            raise ValueError("unsafe path")
         path = path / part
         if path.is_symlink():
             raise ValueError("unexpected symbolic link")

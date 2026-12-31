@@ -143,11 +143,13 @@ explicitly. Processing alone never replaces the release of a published title.
 ### Upload failure reasons
 
 A refused package is an upload with `status` `Failed` and one of a fixed set of `errorCode`s. The
-processor never reports free text: when it refuses a package its output is a single
-`package-rejection.json` (`{"code":"<code>"}`, at most 4 KiB, beside nothing else), and the trusted
-worker records the code only if it is one of the list below, otherwise `invalid-package`. Output
+processor never reports text of its own: when it refuses a package its output is a single
+`package-rejection.json` (`{"code":"<code>","file":"<path>"}`, at most 4 KiB, beside nothing else), and the
+trusted worker records the code only if it is one of the list below, otherwise `invalid-package`. `file` is
+the path in the package that the code is about, if there is one. It is untrusted text: the worker keeps up to
+200 characters and replaces those that can't be seen. Output
 that is neither a rejection nor a verifiable release is `invalid-package` too. The upload's `detail`
-says what to change, in the API's own words (`PackageRejections.Explain`). The studio and the upload
+says what to change, in the API's own words (`PackageRejections.Explain`), with the name of the file. The studio and the upload
 scripts show it, and the studio links the publishing guide's section named after the code
 (`<Links:documentation>publishing/#<code>`).
 
@@ -158,6 +160,7 @@ The [publishing guide](publishing.md#if-the-upload-fails) explains every code:
 - [`package-expands-too-large`](publishing.md#package-expands-too-large)
 - [`package-too-many-files`](publishing.md#package-too-many-files)
 - [`package-unsafe-path`](publishing.md#package-unsafe-path)
+- [`package-private-file`](publishing.md#package-private-file)
 - [`package-duplicate-path`](publishing.md#package-duplicate-path)
 - [`package-link`](publishing.md#package-link)
 - [`package-missing-index`](publishing.md#package-missing-index)
@@ -784,6 +787,8 @@ day's numbers remain. Anonymous plays count without a player.
   - `seconds` (0 to 43200) is how long the game was on the screen so far. The longest counts.
   - `errors` is up to 10 `[{type, file, line, column}]` that are new: where a script failed, never the text of the error. One
     play has up to 10, and only files of its release count.
+
+  `seconds` and `errors` are kept only when the release [is a game or a story](artifacts.md#what-the-version-is).
 
   It counts while the play's session lasts, and only from the person who launched it (a guest's launch from anyone). The
   answer is 204 whether it counted or not. The launch id is the one in the launch's `contentOrigin` (`g-l<launch id>.`).

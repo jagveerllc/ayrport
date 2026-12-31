@@ -1,3 +1,4 @@
+using Ayrport.Domain.Access;
 using Ayrport.Infrastructure.Database;
 using Ayrport.Tests.TestSupport;
 using Microsoft.EntityFrameworkCore;
@@ -38,6 +39,7 @@ public sealed class StartupValidationTests
         { "Development", "Processing:WorkerEnabled", "true", "Processing:WorkerEnabled requires" },
         { "Development", "Catalog:Labels:game:0:Vaules:0:Key", "poem", "Vaules" },
         { "Development", "Catalog:Labels:game:1:Key", "genre", "Catalog:Labels:game" },
+        { "Development", "Suggestions:Enabled", "true", "Suggestions:Endpoint" },
         { "Development", "Operator:Subjects:0", " operator", "Operator:Subjects:0" },
         { "Production", "Retention:InactiveReleasesDays", "0", "Retention:InactiveReleasesDays" },
     };
@@ -82,7 +84,6 @@ public sealed class StartupValidationTests
     [InlineData("Database:Migrate", "always")]
     [InlineData("Processing:WorkerEnabled", "sometimes")]
     [InlineData("GameDelivery:Port", "eighty")]
-    [InlineData("Stories:Comments", "true")]
     [InlineData("Retention:LapsedPublishingDays", "ninety")]
     public async Task A_value_of_the_wrong_type_or_a_removed_name_refuses_startup(string key, string value)
     {
@@ -121,6 +122,33 @@ public sealed class StartupValidationTests
         await using var db = new AyrportDbContext(
             new DbContextOptionsBuilder<AyrportDbContext>().UseNpgsql(database.ConnectionString).Options);
         Assert.Empty(await db.Database.GetPendingMigrationsAsync());
+    }
+
+    /// <summary>A rollout onto titles that nobody converted or removed fails, instead of hiding them all.</summary>
+    [PostgresFact]
+    public async Task Refuses_a_database_with_titles_from_before_release_schema_3()
+    {
+        await using var database = await TemporaryDatabase.CreateAsync(PostgresFactAttribute.ServerConnectionString);
+        await using var db = new AyrportDbContext(
+            new DbContextOptionsBuilder<AyrportDbContext>().UseNpgsql(database.ConnectionString).Options);
+        await db.Database.MigrateAsync();
+        var game = await PlayableGames.SeedAsync(db, "ws_old", GameAudience.Public);
+        async Task<string> StartAsync()
+        {
+            await using var factory = new AyrportApiFactory(new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:Database"] = database.ConnectionString, ["Database:Migrate"] = "startup"
+            });
+            return Record.Exception(() => factory.CreateClient())?.ToString() ?? "started";
+        }
+        Assert.Equal("started", await StartAsync());
+
+        await db.GameReleases.ExecuteUpdateAsync(set => set.SetProperty(r => r.ArtifactJson, (string?)null));
+        Assert.Contains("docs/artifact-api.md", await StartAsync());
+
+        // What a deleted title leaves behind is no reason.
+        await db.Games.Where(g => g.Id == game).ExecuteUpdateAsync(set => set.SetProperty(g => g.RetiredAt, DateTimeOffset.UtcNow));
+        Assert.Equal("started", await StartAsync());
     }
 
     [Fact]

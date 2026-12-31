@@ -14,7 +14,7 @@
         "type": "object", "additionalProperties": false, "required": ["path"],
         "oneOf": [{"required": ["text"]}, {"required": ["sha256"]}],
         "properties": {
-          "path": {"type": "string", "maxLength": 240, "pattern": "^[a-zA-Z0-9_-][a-zA-Z0-9._ -]*(/[a-zA-Z0-9_-][a-zA-Z0-9._ -]*)*$", "not": {"pattern": "[\\n\\r]|[. ](/|$)"}},
+          "path": {"type": "string", "maxLength": 240, "pattern": "^(?![. ])[^<>:\"\\\\|?*#%/]+(/(?![. ])[^<>:\"\\\\|?*#%/]+)*$", "not": {"pattern": "[\\n\\r]|[. ](/|$)"}},
           "text": {"type": "string"},
           "sha256": {"type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[0-9a-f]+$"}
         }

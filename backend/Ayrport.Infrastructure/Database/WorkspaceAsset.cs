@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 
 namespace Ayrport.Infrastructure.Database;
@@ -18,35 +17,9 @@ public sealed class MediaAssetOrigin
 {
     public Guid MediaId { get; set; }
     public Guid VersionId { get; set; }
-
-    private sealed record DraftSelection(Guid GameId, string? Ids, string? Audio);
-
-    // Only the selected media ids count. A caption or unrelated field can also contain an id as plain text.
-    internal static async Task<HashSet<(Guid Game, Guid Media, bool Audio)>> DraftsAsync(AyrportDbContext db, Guid[] games,
-        CancellationToken ct)
-    {
-        HashSet<(Guid, Guid, bool)> selected = [];
-        if (games.Length == 0) return selected;
-        var drafts = await db.Database.SqlQuery<DraftSelection>($"""
-            SELECT "GameId", ("Content"::json -> 'edition' -> 'mediaIds')::text AS "Ids",
-                "Content"::json -> 'edition' ->> 'audioId' AS "Audio"
-            FROM "WorkDrafts" WHERE "GameId" = ANY({games})
-            """).ToListAsync(ct);
-        foreach (var draft in drafts)
-        {
-            if (Guid.TryParseExact(draft.Audio, "D", out var master)) selected.Add((draft.GameId, master, true));
-            if (draft.Ids == null) continue;
-            using var document = JsonDocument.Parse(draft.Ids);
-            if (document.RootElement.ValueKind != JsonValueKind.Array) continue;
-            foreach (var item in document.RootElement.EnumerateArray())
-                if (item.ValueKind == JsonValueKind.String && item.TryGetGuid(out var id))
-                    selected.Add((draft.GameId, id, false));
-        }
-        return selected;
-    }
 }
 
-/// <summary>A checked master references the exact workspace versions used to make it.</summary>
+/// <summary>A table of earlier versions, which nothing reads or writes. So is <see cref="AudioAsset"/>.</summary>
 public sealed class AudioAssetOrigin
 {
     public Guid AudioId { get; set; }

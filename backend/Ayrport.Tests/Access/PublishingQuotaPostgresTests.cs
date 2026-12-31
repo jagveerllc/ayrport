@@ -122,7 +122,7 @@ public sealed class PublishingQuotaPostgresTests
         {
             var game = await PlayableGames.SeedAsync(fixture.Db, fixture.WorkspaceId, GameAudience.Public);
             var release = fixture.Db.GameReleases.Local.Single();
-            Api.PreviewFixtures.AddPreviews(fixture.Db, release, new("play", ["game"], [], [],
+            PreviewFixtures.AddPreviews(fixture.Db, release, new("play", ["game"], [], [],
                 [new("tide", "challenge", "Tide", 15, "Follow the tide")]));
             await fixture.Db.SaveChangesAsync();
             var studio = new GameletStudioStore(fixture.Db);

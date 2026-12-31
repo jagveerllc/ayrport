@@ -117,7 +117,7 @@ public static class ProcessedOutputVerifier
             throw new InvalidDataException("The processor's rejection is malformed.");
         }
         var code = PackageRejections.Accept(rejection?.Code);
-        throw new PackageRejectedException(code, "The processor refused the package: " + code);
+        throw new PackageRejectedException(code, "The processor refused the package: " + code, rejection?.File);
     }
 
     /// <summary>How the processor writes, and the trusted side reads, its descriptors.</summary>

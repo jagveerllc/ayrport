@@ -25,7 +25,6 @@ MAX = 128 * 1024**2
 RECIPES = {"web-v1": "index.html", "godot-v1": "project.godot"}
 DOCKER = ["/usr/bin/docker", "--host=unix:///var/run/docker.sock"]
 ENV = {"PATH": "/usr/bin:/bin", "DOCKER_CONFIG": "/var/empty/ayrport-docker"}
-SEGMENT = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9_. -]*")
 BLOCK = re.compile(r"^(?:export_credentials\.cfg|__pycache__|(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?)$", re.I)
 LOCK = threading.Lock()
 
@@ -58,7 +57,7 @@ def inventory(stream, target=None, normalized=None):
                     or entry.file_size != entry.compress_size or entry.file_size > 64 * 1024**2
                     or total > MAX or path != entry.orig_filename or len(path) > 240
                     or stat.S_IFMT(entry.external_attr >> 16) not in (0, stat.S_IFREG)
-                    or any(not SEGMENT.fullmatch(p) or p.endswith((" ", ".")) or BLOCK.fullmatch(p) for p in parts)
+                    or any(not uploader["NAME"].fullmatch(p) or BLOCK.fullmatch(p) for p in parts)
                     or path.lower() in files or path.lower() in folders):
                 raise ValueError()
             uploader["check_name"](path)

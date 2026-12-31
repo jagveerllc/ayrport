@@ -12,6 +12,7 @@ COPY backend/Ayrport.Processor/Ayrport.Processor.csproj backend/Ayrport.Processo
 RUN dotnet restore Ayrport.Api/Ayrport.Api.csproj --locked-mode
 RUN dotnet restore Ayrport.Processor/Ayrport.Processor.csproj --locked-mode
 COPY backend/ ./
+COPY spa/ayrport/public/sdk/ayrport.v2.js /spa/ayrport/public/sdk/
 ARG VERSION=0.0.0-dev
 RUN dotnet publish Ayrport.Api/Ayrport.Api.csproj \
       --configuration Release --self-contained false --no-restore \
@@ -31,21 +32,11 @@ RUN set -eu; \
     test -s /processor/runtimes/$rid/native/libHarfBuzzSharp.so; \
     find /processor/runtimes -type f \( -name 'libSkiaSharp.*' -o -name 'libHarfBuzzSharp.*' \) ! -path "/processor/runtimes/$rid/native/*" -delete
 
-# Debian fixes its FFmpeg, and Ubuntu, which Microsoft's images are built on, only in its paid archive. So .NET is copied
-# from those images, and every release installs the newest packages.
-FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS media
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates ffmpeg libicu76 libssl3t64 tzdata \
- && ffmpeg -hide_banner -encoders 2>/dev/null | grep -q libmp3lame \
- && rm -rf /var/lib/apt/lists/* \
- && ln -s /usr/share/dotnet/dotnet /usr/bin/dotnet
-ENV DOTNET_RUNNING_IN_CONTAINER=true
-
-FROM media AS processor
-COPY --from=mcr.microsoft.com/dotnet/runtime:10.0@sha256:5248d1fe87c7a74753b99db96a1509850cd22329285e614a2b58a21956ab785d /usr/share/dotnet /usr/share/dotnet
+FROM mcr.microsoft.com/dotnet/runtime:10.0@sha256:5248d1fe87c7a74753b99db96a1509850cd22329285e614a2b58a21956ab785d AS processor
 ARG VERSION=0.0.0-dev
 ARG REVISION=""
 LABEL org.opencontainers.image.title="ayrport-processor" \
-      org.opencontainers.image.description="Isolated processor of game packages, graphics and music" \
+      org.opencontainers.image.description="Isolated processor of packages and pictures" \
       org.opencontainers.image.source="https://github.com/jagveerllc/ayrport" \
       org.opencontainers.image.licenses="AGPL-3.0-only" \
       org.opencontainers.image.version="${VERSION}" \
@@ -55,14 +46,12 @@ COPY --from=build --link /processor ./
 USER 10001
 ENTRYPOINT ["dotnet", "Ayrport.Processor.dll"]
 
-FROM media AS local
-COPY --from=mcr.microsoft.com/dotnet/aspnet:10.0@sha256:482bca7e7729e4a3231f67968b91a9ae167943e8d9f1c9b3e8f4ec0216c3afeb /usr/share/dotnet /usr/share/dotnet
-ENV ASPNETCORE_HTTP_PORTS=8080
+FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:482bca7e7729e4a3231f67968b91a9ae167943e8d9f1c9b3e8f4ec0216c3afeb AS local
 WORKDIR /app
 COPY --from=build --link /app ./
 COPY --from=build --link /processor ./
-RUN mkdir data && chown 1654:1654 data
-USER 1654
+RUN mkdir data && chown "$APP_UID:$APP_UID" data
+USER $APP_UID
 EXPOSE 8080
 ENTRYPOINT ["dotnet", "Ayrport.Api.dll"]
 

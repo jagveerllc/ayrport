@@ -61,46 +61,14 @@ public sealed class TitleBindings(AyrportDbContext db, IGameDeliveryConfig deliv
         catch (PackageRejectedException) { return null; }
     }
 
-    // Only a proposal for review in Accounts. The storage kind and presentation action alone
-    // cannot identify the product. An operator must approve this exact immutable version.
-    public static string? ProposedType(ArtifactProfile profile)
-    {
-        string? selected = null;
-        foreach (var category in profile.Categories)
-        {
-            var candidate = category switch
-            {
-                "game" or "games" => PublicationKinds.Game,
-                "story" or "stories" or "book" or "fiction" => PublicationKinds.Story,
-                "poem" or "poetry" => PublicationKinds.Poem,
-                "music" or "track" or "audio" or "song" => PublicationKinds.Track,
-                "graphic" or "graphics" or "gallery" or "image" or "illustration" => PublicationKinds.Image,
-                "video" or "film" or "movie" or "animation" => "unsupported",
-                _ => null
-            };
-            if (candidate is null) continue;
-            if (candidate == "unsupported" || selected != null && selected != candidate) return null;
-            selected = candidate;
-        }
-        return profile.Action switch
-        {
-            "explore" => selected,
-            "play" when selected == PublicationKinds.Game => selected,
-            "read" when selected is PublicationKinds.Poem or PublicationKinds.Story => selected,
-            "listen" when selected == PublicationKinds.Track => selected,
-            "view" when selected == PublicationKinds.Image => selected,
-            _ => null
-        };
-    }
-
     public async Task<string?> CommercialTypeAsync(Guid id, Guid release, CancellationToken ct) =>
-        await ProfileAsync(id, release, ct) is { } profile ? ProposedType(profile) : null;
+        await ProfileAsync(id, release, ct) is { } profile ? profile.ProposedType() : null;
 
     public async Task<string?> SampleIssueAsync(Guid id, Guid release, string kind, bool live, CancellationToken ct)
     {
         if (kind != PublicationKinds.Game || await ProfileAsync(id, release, ct) is not { } profile)
             return "Choose a validated multimedia release of this title.";
-        if (ProposedType(profile) is null) return ITitleBindings.ClassificationIssue;
+        if (profile.ProposedType() is null) return ITitleBindings.ClassificationIssue;
         return await ArtifactSalePolicy.IssueAsync(db, delivery, id, release, profile, live, ct, cache);
     }
 }

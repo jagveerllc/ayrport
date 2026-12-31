@@ -31,7 +31,7 @@ public sealed record GameletWin(Guid GameId, Guid GameletId, bool Completed, boo
 public interface IGameletLaunchStore
 {
     Task<GameletEntry?> ResolveAsync(GameletAttempt attempt, string? keyWorkspace, CancellationToken ct);
-    Task<string?> ContinuationAsync(Guid storyId, Guid releaseId, Guid? excerptId, Guid revisionId,
+    Task<string?> ContinuationAsync(Guid gameId, Guid releaseId, Guid? gameletId, Guid revisionId,
         bool preview, CancellationToken ct);
     Task<bool> AddAsync(GameletAttempt attempt, string ticketHash, CancellationToken ct);
     Task<GameletAttempt?> FindAsync(Guid launchId, string hash, bool ticket, DateTimeOffset now, CancellationToken ct);

@@ -68,7 +68,7 @@ public sealed partial class ConnectorTools
     [McpMeta("securitySchemes", JsonValue = Publish)]
     [Description("Publish a title, put another release of a published title in place, an earlier one included, or change who can open a published title. Public puts it on Ayrport for everyone, Unlisted is for anyone with the link, and Team for the members of a Team workspace. It is live at once. Only when the person asked for it, saw the preview and chose who can open it.")]
     public Task<CallToolResult> PublishTitle(Guid titleId, [Description(TokenHint)] string stateToken,
-        [Description("The release to publish. The active one, unless given.")] Guid? releaseId = null,
+        [Description("The release to publish. Needed when none was published before and the title has several.")] Guid? releaseId = null,
         [Description("Public, Unlisted or Team. Needed for a private title.")] string? audience = null,
         CancellationToken ct = default) => Execute(async grant =>
     {
@@ -85,10 +85,12 @@ public sealed partial class ConnectorTools
             throw new McpException("The title is private. Ask the person who should open it, and send that audience.");
         if (title.Paid && (!title.IsPublished || chosen != title.Audience))
             throw new McpException("This title has a price. Its owner puts it on sale in Studio, where everyone can find it.");
+        // Before anything changes: a refusal must leave the audience as it was.
+        var release = await ToPublishAsync(grant, title, releaseId, ct);
         if (chosen != title.Audience)
             title = Value(await sender.Send(new UpdateGameCommand(grant.Subject, grant.WorkspaceId, titleId, title.Title,
                 title.Description, chosen, stateToken, Work: title.Work), ct));
-        if (releaseId is { } release && release != title.ActiveReleaseId)
+        if (release != title.ActiveReleaseId)
         {
             Value(await sender.Send(new ActivateReleaseCommand(grant.Subject, grant.WorkspaceId, titleId, release,
                 GameExpectation.From(title)), ct));
@@ -103,6 +105,22 @@ public sealed partial class ConnectorTools
                 GameExpectation.From(title), Assisted: true), ct));
         return Result(Title(grant, title));
     });
+
+    /// <summary>The release that was asked for, else the active one, else the only one there is.</summary>
+    private async Task<Guid> ToPublishAsync(AgentGrant grant, StudioGameView title, Guid? asked, CancellationToken ct)
+    {
+        if ((asked ?? title.ActiveReleaseId) is { } known && known == title.ActiveReleaseId) return known;
+        var releases = Value(await sender.Send(new ListReleasesQuery(grant.Subject, grant.WorkspaceId, title.Id), ct));
+        if (asked is { } id)
+            return releases.Any(release => release.Id == id) ? id
+                : throw new McpException("The title has no such version that is ready. ayrport_title lists them.");
+        return releases switch
+        {
+            [{ } only] => only.Id,
+            [] => throw new McpException("The title has no version that is ready. Save one first, or check ayrport_upload_status."),
+            _ => throw new McpException("The title has several versions. Ask the person which one, and send its releaseId from ayrport_title.")
+        };
+    }
 
     [McpServerTool(Name = "ayrport_unpublish", Title = "Take a title offline", ReadOnly = false, Destructive = true, OpenWorld = true)]
     [McpMeta("securitySchemes", JsonValue = Publish)]

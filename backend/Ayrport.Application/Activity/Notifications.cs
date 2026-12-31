@@ -90,6 +90,7 @@ public sealed record NotificationEvent
 
     /// <summary>Why an upload was refused. Null when it is ready.</summary>
     public string? ErrorCode { get; init; }
+    public string? ErrorFile { get; init; }
 }
 
 /// <param name="Editing">The workspaces whose titles the person edits.</param>
@@ -178,7 +179,7 @@ public sealed class ListNotificationsQueryHandler(IWorkspaceDirectory directory,
         {
             Kind = kind,
             By = happened.By,
-            Quote = happened.ErrorCode is { } code ? PackageRejections.Explain(code) : happened.Body,
+            Quote = happened.ErrorCode is { } code ? PackageRejections.Explain(code, happened.ErrorFile) : happened.Body,
             Place = workspace is { Kind: "Team" } ? workspace.Name : null,
             Url = url
         };

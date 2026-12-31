@@ -15,17 +15,3 @@ public static class CatalogSettings
             .Get<Dictionary<string, LabelType[]>>(options => options.ErrorOnUnknownConfiguration = true)));
     }
 }
-
-/// <summary>Preview prefetch is a delivery setting. Older installs may still disable it under Stories.</summary>
-public static class ExploreSettings
-{
-    public static Ayrport.Application.Gamelets.ExploreOptions Read(IConfiguration configuration)
-    {
-        var retired = configuration.GetSection("Stories");
-        var known = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-            { "Reading", "Discovery", "Uploads", "Excerpts", "DisableWarmup" };
-        if (retired.GetChildren().FirstOrDefault(s => !known.Contains(s.Key)) is { } unknown)
-            throw new InvalidOperationException($"{unknown.Path} is not a setting.");
-        return new(configuration.GetValue<bool?>("Explore:DisableWarmup") ?? retired.GetValue<bool>("DisableWarmup"));
-    }
-}

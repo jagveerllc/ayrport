@@ -58,7 +58,7 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped<ITitleSelections, TitleSelections>();
         services.AddScoped<SelectionEligibility>();
         services.AddSingleton(CatalogSettings.Read(configuration));
-        services.AddSingleton(ExploreSettings.Read(configuration));
+        services.AddSingleton(new ExploreOptions(configuration.GetValue<bool>("Explore:DisableWarmup")));
         services.AddHttpContextAccessor();
         services.AddScoped(provider =>
         {

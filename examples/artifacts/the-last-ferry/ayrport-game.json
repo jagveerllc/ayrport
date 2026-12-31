@@ -3,5 +3,5 @@
   "runtime": "web",
   "entrypoint": "index.html",
   "action": "explore",
-  "categories": ["story", "puzzle", "illustration"]
+  "categories": ["story", "puzzle"]
 }

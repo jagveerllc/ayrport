@@ -19,8 +19,8 @@ public sealed class WorkspaceAssetStore(AyrportDbContext db) : IWorkspaceAssetSt
             .OrderByDescending(a => a.CreatedAt).ThenByDescending(a => a.Version).ThenBy(a => a.Id).ToArrayAsync(ct);
         var uses = versions.SelectMany(v => v.Dependencies.Select(id => (Source: id, User: v.Id)))
             .ToLookup(pin => pin.Source, pin => pin.User);
-        var sources = versions.Where(v => v.Blob.Stored).Select(v => new StoryOrigins.Source(v.Id, v.Kind, v.Blob.Sha256));
-        var titles = await TitleUsesAsync(workspaceId, sources, ct);
+        var titles = (await Placements(workspaceId).ToListAsync(ct))
+            .ToLookup(p => p.VersionId, p => new AssetTitleUse(p.GameId, p.Title, p.MediaId, p.Live));
         return versions.Select(v => View(v, [.. uses[v.Id]], [.. titles[v.Id]])).ToArray();
     }
 
@@ -29,57 +29,22 @@ public sealed class WorkspaceAssetStore(AyrportDbContext db) : IWorkspaceAssetSt
         public Guid VersionId { get; init; }
         public Guid MediaId { get; init; }
         public Guid GameId { get; init; }
-        public bool Audio { get; init; }
-        public bool IsLive { get; init; }
         public required string Title { get; init; }
-        public bool IsPublished { get; init; }
-        public Guid? ActiveReleaseId { get; init; }
+        public bool Live { get; init; }
     }
 
-    // Both deletion and the private usage list follow the same retained copies. Uploads pin their
-    // sources immediately. Failed uploads and masters marked for cleanup cannot become an edition.
-    private IQueryable<Placement> RetainedOrigins(string workspaceId)
-    {
-        var artwork = from origin in db.Set<MediaAssetOrigin>()
-                      join media in db.GameMedia on origin.MediaId equals media.Id
-                      where media.GameId != null && media.Status != GameMediaStatus.Failed &&
-                          (media.DeletedAt == null || media.IsLive)
-                      select new { origin.VersionId, origin.MediaId, GameId = media.GameId!.Value, Audio = false, media.IsLive };
-        var recordings = from origin in db.Set<AudioAssetOrigin>()
-                         join audio in db.AudioAssets on origin.AudioId equals audio.Id
-                         where audio.Status != "Failed" && audio.Status != "Deleting"
-                         select new { origin.VersionId, MediaId = audio.Id, audio.GameId, Audio = true, IsLive = false };
-        return from copy in artwork.Concat(recordings)
-               join game in db.Games on copy.GameId equals game.Id
-               where game.WorkspaceId == workspaceId && game.RetiredAt == null
-               select new Placement
-               {
-                   VersionId = copy.VersionId, MediaId = copy.MediaId, GameId = copy.GameId,
-                   Audio = copy.Audio, IsLive = copy.IsLive, Title = game.Title,
-                   IsPublished = game.IsPublished, ActiveReleaseId = game.ActiveReleaseId
-               };
-    }
-
-    private async Task<ILookup<Guid, AssetTitleUse>> TitleUsesAsync(string workspaceId,
-        IEnumerable<StoryOrigins.Source> sources, CancellationToken ct)
-    {
-        var origins = await RetainedOrigins(workspaceId).ToListAsync(ct);
-        var games = origins.Select(o => o.GameId).Distinct().ToArray();
-        var links = await (from source in RetainedOrigins(workspaceId).Select(o => new { o.GameId, o.MediaId }).Distinct()
-                           join release in db.GameReleases on source.GameId equals release.GameId
-                           where release.IsValidated && release.NativeJson != null &&
-                               release.NativeJson.Contains(source.MediaId.ToString())
-                           orderby release.CreatedAt descending
-                           select new { source.MediaId, release.Id }).ToListAsync(ct);
-        var releases = links.ToLookup(r => r.MediaId, r => r.Id);
-        var drafts = await MediaAssetOrigin.DraftsAsync(db, games, ct);
-        var uses = await StoryOrigins.UsesAsync(db, workspaceId, sources, ct);
-        foreach (var o in origins)
-            uses.Add((o.VersionId, new AssetTitleUse(
-                o.GameId, o.Title, o.MediaId, drafts.Contains((o.GameId, o.MediaId, o.Audio)), [.. releases[o.MediaId]],
-                o.IsPublished && (o.IsLive || o.ActiveReleaseId is { } id && releases[o.MediaId].Contains(id)))));
-        return uses.ToLookup(u => u.VersionId, u => u.Use);
-    }
+    // Both deletion and the private usage list follow the same retained copies. A failed upload is none.
+    private IQueryable<Placement> Placements(string workspaceId) =>
+        from origin in db.Set<MediaAssetOrigin>()
+        join media in db.GameMedia on origin.MediaId equals media.Id
+        join game in db.Games on media.GameId equals game.Id
+        where media.Status != GameMediaStatus.Failed && (media.DeletedAt == null || media.IsLive) &&
+            game.WorkspaceId == workspaceId && game.RetiredAt == null
+        select new Placement
+        {
+            VersionId = origin.VersionId, MediaId = media.Id, GameId = game.Id, Title = game.Title,
+            Live = game.IsPublished && media.IsLive
+        };
 
     private static AssetVersion View(WorkspaceAsset asset, Guid[] uses, AssetTitleUse[] titles) =>
         new(asset.Id, asset.AssetId, asset.Version, asset.Name, asset.Rights, asset.Tags, asset.Kind,
@@ -194,13 +159,11 @@ public sealed class WorkspaceAssetStore(AyrportDbContext db) : IWorkspaceAssetSt
     {
         var saved = Saved(workspaceId);
         var history = await saved.Where(a => a.AssetId == assetId).OrderByDescending(a => a.Version)
-            .Select(a => new StoryOrigins.Source(a.Id, a.Kind, a.Blob.Sha256)).ToArrayAsync(ct);
+            .Select(a => a.Id).ToArrayAsync(ct);
         if (history.Length == 0) return AssetOutcome.NotFound;
-        if (history[0].Id != revision) return AssetOutcome.Conflict;
-        var versions = history.Select(v => v.Id).ToArray();
-        if (await saved.AnyAsync(a => a.Dependencies.Intersect(versions).Any(), ct) ||
-            await RetainedOrigins(workspaceId).AnyAsync(o => versions.Contains(o.VersionId), ct) ||
-            (await StoryOrigins.UsesAsync(db, workspaceId, history, ct)).Count > 0)
+        if (history[0] != revision) return AssetOutcome.Conflict;
+        if (await saved.AnyAsync(a => a.Dependencies.Intersect(history).Any(), ct) ||
+            await Placements(workspaceId).AnyAsync(p => history.Contains(p.VersionId), ct))
             return AssetOutcome.InUse;
         await db.WorkspaceAssets.Where(a => a.WorkspaceId == workspaceId && a.AssetId == assetId).ExecuteDeleteAsync(ct);
         return AssetOutcome.Ok;

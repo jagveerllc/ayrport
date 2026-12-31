@@ -215,7 +215,7 @@ public sealed class CollectionCoverPostgresTests
         var game = await api.CreateGameAsync(Domain.Access.GameAudience.Private, published: false);
         foreach (var _ in new int[3]) using (await api.UploadAsync(game, TestImages.Png(640, 360))) { }
         foreach (var _ in new int[2]) using (await UploadAsync(api, await SaveAsync(api, "private"), TestImages.Png(640, 360))) { }
-        var turns = await api.DbAsync(db => ProcessingTurns.NextAsync(db, tracks: false, waiting: 4, CancellationToken.None));
+        var turns = await api.DbAsync(db => ProcessingTurns.NextAsync(db, 4, CancellationToken.None));
         var covers = await api.DbAsync(db => db.GameMedia.Where(m => m.Kind == GameMediaKind.Cover).Select(m => m.Id).ToListAsync());
         Assert.Equal([false, true, false, true], turns.Select(turn => covers.Contains(turn.Id)));
     }

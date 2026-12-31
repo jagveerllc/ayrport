@@ -26,7 +26,7 @@ public sealed class GameletLaunchStore(AyrportDbContext db, IGameAchievementStor
         select r;
 
     // The exact revision must still belong to the requested gamelet, even for a Studio preview.
-    private async Task<GameletEntry?> VisibleAsync(Guid gameId, Guid? cardId, Guid revisionId, bool preview,
+    private async Task<GameletEntry?> VisibleAsync(Guid gameId, Guid? gameletId, Guid revisionId, bool preview,
         string? keyWorkspace, CancellationToken ct)
     {
         var found = await (
@@ -35,7 +35,7 @@ public sealed class GameletLaunchStore(AyrportDbContext db, IGameAchievementStor
             join g in db.Games on t.GameId equals g.Id
             join b in db.GameReleases on g.ActiveReleaseId equals b.Id
             join d in db.Set<ReleaseGameletRecord>() on new { ReleaseId = b.Id, t.Slug } equals new { d.ReleaseId, d.Slug }
-            where (cardId == null || t.Id == cardId) && t.GameId == gameId && t.RetiredAt == null &&
+            where (gameletId == null || t.Id == gameletId) && t.GameId == gameId && t.RetiredAt == null &&
                   r.Id == revisionId && g.RetiredAt == null && g.HiddenAt == null &&
                   (keyWorkspace == null || g.WorkspaceId == keyWorkspace) &&
                   (preview || t.ActiveRevisionId == r.Id && g.IsPublished && g.Audience == GameAudience.Public)
@@ -56,11 +56,11 @@ public sealed class GameletLaunchStore(AyrportDbContext db, IGameAchievementStor
         VisibleAsync(attempt.GameId, attempt.GameletId, attempt.RevisionId, attempt.Preview, keyWorkspace, ct);
 
     // The same visibility check runs at Continue and at ticket redemption. A revision has exactly
-    // one parent slot. Resolve its declared slug from the server, never from a URL or reader message.
-    public async Task<string?> ContinuationAsync(Guid storyId, Guid releaseId, Guid? excerptId, Guid revisionId,
+    // one parent slot. Resolve its declared slug from the server, never from a URL or a message.
+    public async Task<string?> ContinuationAsync(Guid gameId, Guid releaseId, Guid? gameletId, Guid revisionId,
         bool preview, CancellationToken ct)
     {
-        var entry = await VisibleAsync(storyId, excerptId, revisionId, preview, null, ct);
+        var entry = await VisibleAsync(gameId, gameletId, revisionId, preview, null, ct);
         return entry is { Mode: "continue" } && entry.ReleaseId == releaseId ? entry.RouteId : null;
     }
 

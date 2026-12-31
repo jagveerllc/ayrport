@@ -53,7 +53,7 @@ public static class ArtifactSalePolicy
     private sealed record Content(string? Issue, string[] Files, ReleaseGameletRecord[] Slots);
 
     private static async Task<Content> ReadAsync(AyrportDbContext db, Guid releaseId, string sha256, string manifest,
-        ArtifactProfile profile, GameDeliveryOptions delivery, CancellationToken ct)
+        ArtifactProfile profile, IGameDeliveryConfig delivery, CancellationToken ct)
     {
         var files = await db.ReleaseFiles.AsNoTracking().Where(f => f.ReleaseId == releaseId)
             .Select(f => new ProcessedFile(f.Path, f.Bytes, f.Sha256)).ToArrayAsync(ct);

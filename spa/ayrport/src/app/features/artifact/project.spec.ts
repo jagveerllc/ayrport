@@ -50,8 +50,15 @@ describe('Artifact sources', () => {
       'node_modules/x',
       'id_ed25519',
       'a'.repeat(241),
+      '50%.png',
+      'c#.html',
+      'a\u200bb.js',
+      'gnp.\u202ejs',
     ]) {
       expect(() => putFile(project, { path, text: 'a' }), path).toThrow();
+    }
+    for (const path of ['été.png', '月/満月 (1).ogg', 'sprite@2x.png', 'vendors~main.js']) {
+      expect(putFile(project, { path, text: 'a' }).files[1].path).toBe(path);
     }
     expect(isProject({ ...project, starter: 'blank' })).toBe(false);
     expect(isProject({ ...project, recipe: 'run' })).toBe(false);

@@ -62,7 +62,7 @@ public static class RemotePackageProcessor
             PackageProcessingResult processing;
             if (tooLarge)
             {
-                await GamePackageProcessor.WriteRejectionAsync(release, PackageRejections.TooLarge, ct);
+                await GamePackageProcessor.WriteRejectionAsync(release, new(PackageRejections.TooLarge), ct);
                 processing = new(null, PackageRejections.TooLarge);
             }
             else

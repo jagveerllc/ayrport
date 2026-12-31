@@ -116,18 +116,13 @@ public sealed class WorkspaceErasurePostgresTests
         await SeedAsync(options, Gone);
         await SeedAsync(options, Bystander);
         await using var db = new AyrportDbContext(options);
-        db.Games.Add(new GameRecord
-        {
-            Id = Guid.NewGuid(), WorkspaceId = Gone, Slug = "a-story", Title = "A story", Description = "", CreatedAt = Start,
-            Kind = PublicationKinds.Story, Work = Story(Words(Gone)), LiveWork = Story(Words(Gone)), UpdatedAt = Start
-        });
-        await db.SaveChangesAsync();
 
         string[] fixedValues =
         [
             "Games.Audience", "Games.Color", "Games.CreatorProduct", "Games.DisplayMode", "Games.InputDevices", "Games.Kind",
-            "Games.Labels", "Games.LiveColor", "Games.LiveInputDevices", "Games.LiveLabels", "Games.LiveStory", "Games.LiveSuitability", "Games.Story", "Games.Suitability", "Games.WorkspaceId",
-            "GameReleases.Sha256", "GameReleases.StorageKey",
+            "Games.Labels", "Games.LiveColor", "Games.LiveInputDevices", "Games.LiveLabels", "Games.LiveStory", "Games.LiveSuitability", "Games.LiveWork", "Games.Story", "Games.Suitability", "Games.Work",
+            "Games.WorkspaceId",
+            "GameReleases.NativeJson", "GameReleases.Sha256", "GameReleases.StoryManifestJson", "GameReleases.StorageKey",
             "GameUploads.ArchivePath", "GameUploads.ArchiveSha256", "GameUploads.CreatedBySubject", "GameUploads.ErrorCode",
             "GameUploads.Status", "GameUploads.WorkspaceId",
             "GameMedia.CreatedBySubject", "GameMedia.ErrorCode", "GameMedia.Kind", "GameMedia.LiveKind",
@@ -173,8 +168,7 @@ public sealed class WorkspaceErasurePostgresTests
             new GameRecord
             {
                 Id = unsaved, WorkspaceId = Gone, Slug = "short-story", Title = "Short story", Description = "",
-                Kind = PublicationKinds.Story, Work = Story("Ann"), LiveWork = Story("Ann"), FirstPublishedAt = Start,
-                CreatedAt = Start, UpdatedAt = Start
+                FirstPublishedAt = Start, CreatedAt = Start, UpdatedAt = Start
             });
         await db.SaveChangesAsync();
         // One that is offline for good already, but not erased.
@@ -186,7 +180,6 @@ public sealed class WorkspaceErasurePostgresTests
         Assert.Equal(("", Words(Gone)), (rows[saved].Title, rows[saved].LiveTitle));
         Assert.Equal((draft.ToString(), "", ""), (rows[draft].Slug, rows[draft].Title, rows[draft].LiveTitle));
         Assert.Equal(("short-story", "", ""), (rows[unsaved].Slug, rows[unsaved].Title, rows[unsaved].LiveTitle));
-        Assert.Equal(("", ""), (rows[unsaved].Work!.Author, rows[unsaved].LiveWork!.Credits));
         Assert.Equal(Start, rows[unsaved].RetiredAt);
     }
 
@@ -267,8 +260,6 @@ public sealed class WorkspaceErasurePostgresTests
     /// <summary>What the workspace's publisher writes everywhere. Only letters, so that JSON doesn't change it.</summary>
     private static string Words(string workspaceId) => "words-of-" + workspaceId.Replace('_', '-');
 
-    private static WorkMetadata Story(string author) => new() { Author = author, Language = "en", Minutes = 1, Credits = author, Accessibility = [author] };
-
     /// <summary>The columns of the whole database that contain the words, as <c>Table.Column</c>.</summary>
     private static async Task<IReadOnlyList<string>> MentionsAsync(AyrportDbContext db, string words)
     {
@@ -289,11 +280,11 @@ public sealed class WorkspaceErasurePostgresTests
         ["Games"] = "published=False audience=Private retired=True active=False",
         ["GameReleases"] = "invalidated, invalidated",
         // The cleanup deletes the files of a release and an image, and then these rows.
-        ["ReleaseFiles"] = "2",
+        ["ReleaseFiles"] = "4",
         ["ReleaseGamelets"] = "0",
         ["GameMedia"] = "Ready:deleted",
         ["GameMediaRenditions"] = "1",
-        ["AudioAssets"] = "Failed, Failed, Failed, Ready",
+        ["AudioAssets"] = "0",
         ["Bookmarks"] = "1",
         ["Exhibitions"] = "1",
         ["PendingWorks"] = "0",
@@ -369,8 +360,7 @@ public sealed class WorkspaceErasurePostgresTests
             .Select(m => m.Status + ":" + (m.DeletedAt == null ? "kept" : "deleted"))),
         ["GameMediaRenditions"] = (db, _, game) => Count(db.GameMediaRenditions.Where(r =>
             db.GameMedia.Any(m => m.Id == r.MediaId && m.GameId == game))),
-        ["AudioAssets"] = async (db, _, game) => Join(await db.AudioAssets.Where(a => a.GameId == game)
-            .OrderBy(a => a.Status).Select(a => a.Status).ToListAsync()),
+        ["AudioAssets"] = (db, _, game) => Count(db.AudioAssets.Where(a => a.GameId == game)),
         ["Bookmarks"] = (db, _, game) => Count(db.Set<BookmarkRecord>().Where(b => b.GameId == game)),
         ["Exhibitions"] = (db, _, game) => Count(db.Set<ExhibitionRecord>().Where(e => e.CoverId == game)),
         ["PendingWorks"] = (db, _, game) => Count(db.PendingWorks.Where(w => w.GameId == game)),
@@ -482,6 +472,7 @@ public sealed class WorkspaceErasurePostgresTests
         };
         row.GoLive();
         db.Games.Add(row);
+        var profile = new ArtifactProfile("play", ["game"], [], [], [new ArtifactPreview("five", "challenge", words, 30, words)]);
         foreach (var (release, version) in new[] { (active, "1"), (waiting, "2") })
         {
             db.GameReleases.Add(new GameReleaseRecord
@@ -489,19 +480,17 @@ public sealed class WorkspaceErasurePostgresTests
                 Id = release, GameId = game, Sha256 = Hash(), StorageKey = "releases/" + release.ToString("N"),
                 IsValidated = true, CreatedAt = Start, ValidatedAt = Start, Version = words + version,
                 Notes = words,
-                NativeJson = release == waiting ? $"[\"{words}\"]" : null,
-                StoryManifestJson = release == waiting ? $"[\"{words}\"]" : null,
-                ArtifactJson = release == active ? new ArtifactProfile("play", ["game"], [], [],
-                    [new ArtifactPreview("five", "challenge", words, 30, words)]).ToJson() : null,
+                ArtifactJson = profile.ToJson(),
                 InactiveSince = release == active ? null : Start
             });
+            var package = new ProcessedPackage("index.html", Hash(),
+                [new("index.html", 10, Hash()), new("previews/five/index.html", 10, Hash())], 20);
             db.Set<ReleaseGameletRecord>().Add(ReleaseGameletRecord.From(release,
-                new("five", words, words, 30, null, Mode: "challenge"), 0,
-                new ProcessedPackage("index.html", Hash(), [new("previews/five/index.html", 10, Hash())], 10)));
-            db.ReleaseFiles.Add(new ReleaseFileRecord
+                new PackageDeclarations(profile).Samples.Single(), 0, package));
+            db.ReleaseFiles.AddRange(package.Files.Select(f => new ReleaseFileRecord
             {
-                ReleaseId = release, Path = "index.html", Bytes = 10, Sha256 = Hash()
-            });
+                ReleaseId = release, Path = f.Path, Bytes = f.Bytes, Sha256 = f.Sha256
+            }));
         }
         db.GameMedia.Add(new GameMediaRecord
         {
@@ -525,7 +514,7 @@ public sealed class WorkspaceErasurePostgresTests
             {
                 Id = upload, GameId = game, WorkspaceId = workspaceId, CreatedBySubject = Owner, Status = status,
                 ArchiveBytes = 10, ArchiveSha256 = Hash(), ArchivePath = "uploads/" + upload.ToString("N"),
-                ErrorCode = error, Version = words + version, CreatedAt = Start,
+                ErrorCode = error, ErrorFile = error is null ? null : words + ".pem", Version = words + version, CreatedAt = Start,
                 FinishedAt = status is GameUploadStatus.Ready or GameUploadStatus.Failed ? Start : null,
                 ReleaseId = status == GameUploadStatus.Ready ? active : null
             });
@@ -658,17 +647,6 @@ public sealed class WorkspaceErasurePostgresTests
         {
             Id = attachment, GameId = game, Sha256 = new string('d', 64), Bytes = 1, Stored = true
         });
-        foreach (var status in new[] { "Uploading", "Pending", "Processing", "Ready" })
-        {
-            var track = Guid.NewGuid();
-            db.AudioAssets.Add(new AudioAsset
-            {
-                Id = track, GameId = game, Status = status, CreatedAt = Start,
-                Format = "wav", CompletedAt = status == "Ready" ? Start : null
-            });
-            if (status == "Ready")
-                db.Set<AudioAssetOrigin>().Add(new AudioAssetOrigin { VersionId = assetVersion, AudioId = track });
-        }
         db.Set<BookmarkRecord>().Add(new BookmarkRecord
         {
             Owner = Player, GameId = game, SavedAt = Start

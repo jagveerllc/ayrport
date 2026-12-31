@@ -2,8 +2,6 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using System.Threading.RateLimiting;
-using Microsoft.EntityFrameworkCore;
 using Ayrport.Application.Publishing;
 using Ayrport.Application.Works;
 using Ayrport.Infrastructure.Database;
@@ -13,13 +11,6 @@ namespace Ayrport.Api.Delivery;
 /// <summary>Only for authenticated test sessions on a fresh origin. No release, play or player state is created.</summary>
 internal static class ArtifactTestFiles
 {
-    // Even a one-byte range checks the binary digest. At most 2 x 64 MiB are held per process.
-    private static readonly ConcurrencyLimiter BinaryReads = CreateBinaryQueue();
-    internal static ConcurrencyLimiter CreateBinaryQueue() => new(new ConcurrencyLimiterOptions
-    {
-        PermitLimit = 2, QueueLimit = 32, QueueProcessingOrder = QueueProcessingOrder.OldestFirst
-    });
-
     internal static bool MayRead(HttpRequest request, string path) =>
         (HttpMethods.IsGet(request.Method) || HttpMethods.IsHead(request.Method)) &&
         !request.Headers.ContainsKey("Service-Worker") &&
@@ -55,66 +46,32 @@ internal static class ArtifactTestFiles
         if (!Current(snapshot, run.Revision, run.ReleaseRevision)) return;
         var source = ArtifactOutput.Files(snapshot!.Draft!.Content)
             .FirstOrDefault(entry => entry.Path == path).File;
-        var clock = http.RequestServices.GetRequiredService<TimeProvider>();
-        if (clock.GetUtcNow() >= run.ExpiresAt) return;
 
-        var mime = ArtifactMime.For(path);
-        if (source.ValueKind == JsonValueKind.Undefined && path != GamePackageManifest.FileName) return;
-        if (source.ValueKind == JsonValueKind.Undefined || !source.TryGetProperty("sha256", out var digest))
-        {
-            var text = source.ValueKind == JsonValueKind.Undefined
-                ? ArtifactOutput.DefaultManifest : source.GetProperty("text").GetString()!;
-            if (!Head(http, mime, Encoding.UTF8.GetByteCount(text)))
-                await SendAsync(http, mime, Encoding.UTF8.GetBytes(text));
-            return;
-        }
-
-        var hash = digest.GetString()!;
+        byte[]? text = null;
+        DraftFile? file = null;
+        var hash = "";
         var blobs = http.RequestServices.GetRequiredService<IDraftFiles>();
-        if (!blobs.Enabled || await drafts.FileAsync(run.GameId, hash, clock.GetUtcNow(), ct)
-            is not { Bytes: > 0 and <= WorkDrafts.MaxFileBytes } file || clock.GetUtcNow() >= run.ExpiresAt) return;
-        if (Head(http, mime, file.Bytes)) return;
-        // Browsers request a group of images and audio ranges in parallel. Bound the
-        // backlog and hold a permit until streaming finishes so slow readers cannot exhaust memory.
-        using var permit = await BinaryReads.AcquireAsync(1, ct);
-        if (!permit.IsAcquired)
+        if (source.ValueKind == JsonValueKind.Undefined)
         {
-            response.StatusCode = StatusCodes.Status429TooManyRequests;
-            response.Headers.RetryAfter = "1";
-            return;
+            if (path != GamePackageManifest.FileName) return;
+            text = Encoding.UTF8.GetBytes(ArtifactOutput.DefaultManifest);
         }
-        if (clock.GetUtcNow() >= run.ExpiresAt) return;
-        var bytes = new byte[checked((int)file.Bytes)];
-        using var destination = new MemoryStream(bytes);
-        await blobs.CopyAsync(file.Id, destination, ct);
-        if (destination.Position != file.Bytes || Convert.ToHexStringLower(SHA256.HashData(bytes)) != hash) return;
+        else if (!source.TryGetProperty("sha256", out var digest))
+            text = Encoding.UTF8.GetBytes(source.GetProperty("text").GetString()!);
+        else
+        {
+            hash = digest.GetString()!;
+            var now = http.RequestServices.GetRequiredService<TimeProvider>().GetUtcNow();
+            file = blobs.Enabled ? await drafts.FileAsync(run.GameId, hash, now, ct) : null;
+            if (file is null) return;
+        }
 
-        // The queue and the storage read both give an editor time to change or cancel
-        // a test. An old request may no longer serve even an otherwise valid blob.
-        var services = http.RequestServices;
-        if (!ArtifactTests.Allowed(services, run.WorkspaceId, run.Subject) ||
-            await services.GetRequiredService<DraftAccess>().OpenAsync(run.WorkspaceId, run.GameId, run.Subject, ct)
-                is not { IsHidden: false, Kind: PublicationKinds.Game } ||
-            !(await drafts.StateAsync(run.GameId, ct)).Matches(run.Revision, run.ReleaseRevision) ||
-            !await services.GetRequiredService<AyrportDbContext>().ArtifactTests
-                .AnyAsync(t => t.Id == run.Id && t.SessionHash == run.SessionHash, ct) ||
-            clock.GetUtcNow() >= run.ExpiresAt) return;
-        await SendAsync(http, mime, bytes);
-    }
-
-    internal static bool Head(HttpContext http, string mime, long bytes)
-    {
-        if (!HttpMethods.IsHead(http.Request.Method)) return false;
-        http.Response.StatusCode = StatusCodes.Status200OK;
-        http.Response.ContentType = mime;
-        http.Response.ContentLength = bytes;
-        http.Response.Headers.AcceptRanges = "bytes";
-        return true;
-    }
-
-    private static Task SendAsync(HttpContext http, string mime, byte[] bytes)
-    {
-        http.Response.StatusCode = StatusCodes.Status200OK;
-        return Results.File(bytes, mime, enableRangeProcessing: true).ExecuteAsync(http);
+        if (text is not null) hash = Convert.ToHexStringLower(SHA256.HashData(text));
+        var size = file?.Bytes ?? text!.Length;
+        if (!ByteRange.TryRead(http, $"\"{hash}\"", size, out var range)) return;
+        var (start, bytes) = ByteRange.Describe(response, ArtifactMime.For(path), size, range);
+        if (HttpMethods.IsHead(http.Request.Method)) return;
+        if (file is null) await response.Body.WriteAsync(text.AsMemory((int)start, (int)bytes), ct);
+        else await blobs.CopyAsync(file.Id, response.Body, ct, range?.Start, range?.End);
     }
 }

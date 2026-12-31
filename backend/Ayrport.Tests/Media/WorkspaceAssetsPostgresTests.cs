@@ -204,8 +204,6 @@ public sealed class WorkspaceAssetsPostgresTests
         Assert.All(await Uses(), use =>
         {
             Assert.Equal(game, use.GameId);
-            Assert.False(use.Draft);
-            Assert.Empty(use.ReleaseIds);
             Assert.False(use.Live);
         });
         Assert.Equal(HttpStatusCode.NoContent, (await api.SendAsync(HttpMethod.Delete, $"{path}/{second}", Owner)).StatusCode);

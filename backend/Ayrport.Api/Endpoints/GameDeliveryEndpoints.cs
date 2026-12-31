@@ -86,13 +86,13 @@ public static class GameDeliveryEndpoints
         Guid? Id(string key) => query.TryGetValue(key, out var value)
             ? Guid.TryParse(value, out var id) ? id : Guid.Empty : null;
         var release = Id("release");
-        var excerpt = Id("slot");
+        var slot = Id("slot");
         var revision = Id("revision");
-        if (release == Guid.Empty || excerpt == Guid.Empty || revision == Guid.Empty)
+        if (release == Guid.Empty || slot == Guid.Empty || revision == Guid.Empty)
             return ApiProblems.NotFound();
-        DeliveryHealth.Track(http, preview ? DeliveryAction.Preview : excerpt is null ? DeliveryAction.Game : DeliveryAction.Continue);
+        DeliveryHealth.Track(http, preview ? DeliveryAction.Preview : slot is null ? DeliveryAction.Game : DeliveryAction.Continue);
         var result = await mediator.Send(new LaunchGameCommand(http.User.Subject(), gameId,
-            preview, release, false, excerpt, revision, null), ct);
+            preview, release, slot, revision), ct);
         return result.Outcome switch
         {
             DeliveryOutcome.Ok => Launched(http, delivery, result.Value!),

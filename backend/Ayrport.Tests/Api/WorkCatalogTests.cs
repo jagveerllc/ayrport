@@ -93,7 +93,7 @@ public sealed class WorkCatalogTests
         await using var people = await TeamPeople.CreateAsync((connection, subject, claims) =>
             new AyrportApiFactory(new()
             {
-                ["ConnectionStrings:Database"] = connection, ["Stories:Reading"] = "true", ["Stories:Discovery"] = "true",
+                ["ConnectionStrings:Database"] = connection,
                 ["Catalog:EnabledKinds:0"] = "game", ["Catalog:EnabledKinds:1"] = "story", ["Catalog:EnabledKinds:2"] = "poem"
             }, configure: builder => builder.UseTestSubject(subject, claims)));
         using var viewer = people.As("viewer");

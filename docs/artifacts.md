@@ -28,7 +28,7 @@ Run `python3 -I tools/artifacts/artifact.py pack examples/artifacts/the-last-fer
 Send the ZIP as `application/zip` with the `Ayrport-Release-Schema: 3` header on the existing uploads endpoint. For multipart uploads, send this header on completion. Missing or unsupported schema information can cause rejection at intake or verification.
 Check the manifest and the request header before retrying.
 
-Include any SDK scripts you need in the build itself. The processor adds no script to a version 3 package.
+Include any SDK scripts you need in the build itself. The processor adds nothing to a ZIP.
 
 A Ready result means the verified files are stored. The publisher must explicitly select the version, then publish the title for the intended audience. Replacing a version never silently changes that audience.
 
@@ -119,6 +119,25 @@ Set AYRPORT_CATALOG_PUBLIC_KEY and AYRPORT_CATALOG_SIGNATURE to the public PEM
 and detached signature paths in the verification job. Setting just one fails the
 build. Do not mount signing keys in the builder or expose them to the application.
 
+### What the version is
+
+A version says what it is with its `action` and its categories. These are the types that Ayrport has rules for:
+
+| Type | Categories | Actions |
+| --- | --- | --- |
+| Game | `game` | `play`, `explore` |
+| Story | `story`, `book`, `fiction` | `read`, `explore` |
+| Poem | `poem`, `poetry` | `read`, `explore` |
+| Picture | `graphic`, `gallery`, `image`, `illustration` | `view`, `explore` |
+| Music | `music`, `track`, `audio`, `song` | `listen`, `explore` |
+
+Name one type, with any other categories next to it. A version that names two types, none, or a film has no type. That is
+fine for a free title, with these differences:
+
+- Only games and stories can have [mature themes](publishing.md#content-label).
+- Only for games and stories do [statistics](contracts.md#plays) have the time played and script errors.
+- Only a version with a type can [be sold](creator-marketplace.md).
+
 ## Explore and the full title
 
 A preview is a separate, runnable website in the release. For example, put a short
@@ -129,7 +148,7 @@ full page at the root. Declare the handoff in `ayrport-game.json`.
 ```json
 {
   "schemaVersion": 3, "runtime": "web", "entrypoint": "index.html",
-  "action": "read", "categories": ["story", "illustration"],
+  "action": "read", "categories": ["story"],
   "routes": ["sunset"],
   "previews": [{
     "slug": "first-steps", "mode": "continue", "title": "The first steps",

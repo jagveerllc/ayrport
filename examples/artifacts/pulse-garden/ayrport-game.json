@@ -3,5 +3,5 @@
   "runtime": "web",
   "entrypoint": "index.html",
   "action": "listen",
-  "categories": ["music", "animation"]
+  "categories": ["music"]
 }

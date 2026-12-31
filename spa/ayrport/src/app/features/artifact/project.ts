@@ -36,7 +36,7 @@ export function validPath(path: string): boolean {
     return false;
   return parts.every(
     (part) =>
-      /^[a-zA-Z0-9_-][a-zA-Z0-9._ -]*$/.test(part) &&
+      /^(?!\.| )(?:[^\p{C}\p{Z}<>:"|?*\\#%]| )+$/u.test(part) &&
       !/[. ]$/.test(part) &&
       !privateName.test(part) &&
       !device.test(part)

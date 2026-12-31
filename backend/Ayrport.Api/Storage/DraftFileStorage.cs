@@ -1,6 +1,7 @@
 using Ayrport.Application.Works;
 using Ayrport.Infrastructure.Database;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Http.Extensions;
 using Microsoft.Extensions.Options;
 
 namespace Ayrport.Api.Storage;
@@ -34,15 +35,16 @@ public sealed class DraftFileStorage(IServiceProvider services, IOptions<Storage
         return body.Bytes == bytes && body.Sha256() == sha256 ? DraftFileSave.Saved : DraftFileSave.Different;
     }
 
-    public async Task CopyAsync(Guid id, Stream destination, CancellationToken ct = default)
+    public async Task CopyAsync(Guid id, Stream destination, CancellationToken ct = default, long? start = null, long? end = null)
     {
         if (!Local)
         {
-            await Cloud.DownloadAsync(Cloud.ReleaseBucket, Key(id), destination, ct);
+            await Cloud.DownloadAsync(Cloud.ReleaseBucket, Key(id), destination, ct, start, end);
             return;
         }
         await using var file = File.OpenRead(FilePath(id));
-        await file.CopyToAsync(destination, ct);
+        file.Position = start ?? 0;
+        await StreamCopyOperation.CopyToAsync(file, destination, end is null ? null : end - file.Position + 1, ct);
     }
 
     public Task DeleteAsync(Guid id, CancellationToken ct = default)

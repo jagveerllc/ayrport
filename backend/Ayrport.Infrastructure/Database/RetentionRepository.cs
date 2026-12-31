@@ -202,8 +202,7 @@ public sealed class RetentionRepository(AyrportDbContext db)
         if (ids.Length == 0) return 0;
         var releases = await db.GameReleases.Where(r => ids.Contains(r.GameId) && r.IsValidated)
             .ExecuteUpdateAsync(set => set.SetProperty(r => r.IsValidated, false)
-                .SetProperty(r => r.ArtifactJson, (string?)null)
-                .SetProperty(r => r.NativeJson, (string?)null).SetProperty(r => r.NativeBytes, 0L), ct);
+                .SetProperty(r => r.ArtifactJson, (string?)null), ct);
         await db.Games.Where(g => ids.Contains(g.Id))
             .ExecuteUpdateAsync(set => set.SetProperty(g => g.ActiveReleaseId, (Guid?)null)
                 .SetProperty(g => g.IsPublished, false).SetProperty(g => g.UpdatedAt, now), ct);
@@ -228,8 +227,7 @@ public sealed class RetentionRepository(AyrportDbContext db)
         if (due.Count == 0) return 0;
         var removed = await Unpinned(db).Where(r => due.Contains(r.Id))
             .ExecuteUpdateAsync(set => set.SetProperty(r => r.IsValidated, false)
-                .SetProperty(r => r.ArtifactJson, (string?)null)
-                .SetProperty(r => r.NativeJson, (string?)null).SetProperty(r => r.NativeBytes, 0L), ct);
+                .SetProperty(r => r.ArtifactJson, (string?)null), ct);
         await transaction.CommitAsync(ct);
         return removed;
     }
@@ -301,10 +299,10 @@ public static class UploadTransitions
     /// until the commit. False when the upload is no longer processing (it expired meanwhile): nothing is written.
     /// </summary>
     public static async Task<bool> FinishAsync(AyrportDbContext db, Guid uploadId, GameUploadStatus status,
-        string? errorCode, Guid? releaseId, DateTimeOffset now, CancellationToken ct) =>
+        string? errorCode, Guid? releaseId, DateTimeOffset now, CancellationToken ct, string? errorFile = null) =>
         await db.GameUploads.Where(u => u.Id == uploadId && u.Status == GameUploadStatus.Processing)
             .ExecuteUpdateAsync(set => set.SetProperty(u => u.Status, status).SetProperty(u => u.ErrorCode, errorCode)
-                .SetProperty(u => u.ReleaseId, releaseId).SetProperty(u => u.FinishedAt, now), ct) == 1;
+                .SetProperty(u => u.ErrorFile, errorFile).SetProperty(u => u.ReleaseId, releaseId).SetProperty(u => u.FinishedAt, now), ct) == 1;
 
     /// <summary>Puts a processing upload back in the queue (the control plane was down); false when it changed.</summary>
     public static async Task<bool> RequeueAsync(AyrportDbContext db, Guid uploadId, CancellationToken ct) =>

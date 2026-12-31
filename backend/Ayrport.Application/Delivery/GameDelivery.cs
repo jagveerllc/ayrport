@@ -24,9 +24,6 @@ public interface IGameDeliveryConfig
 
     /// <summary>The digest is one of the operator's engine files (<c>GameDelivery:SharedLibraries</c>).</summary>
     bool IsEngineFile(string sha256);
-
-    bool HasTrack(Guid audioId);
-    bool HasGraphic(Guid mediaId, bool svg);
 }
 
 /// <summary>
@@ -155,7 +152,7 @@ public sealed record IssuedLaunch(Guid LaunchId, string Ticket, string BridgeNon
 /// an update before activating it). A release is chosen only for a preview.
 /// </summary>
 public sealed record LaunchGameCommand(string? Subject, Guid GameId, bool Preview, Guid? ReleaseId = null,
-    bool Story = false, Guid? ExcerptId = null, Guid? RevisionId = null, string? KeyWorkspace = null)
+    Guid? PreviewId = null, Guid? RevisionId = null)
     : IRequest<DeliveryResult<IssuedLaunch>>;
 
 public sealed class LaunchGameCommandHandler(
@@ -169,9 +166,9 @@ public sealed class LaunchGameCommandHandler(
     {
         if (!delivery.Enabled)
             return DeliveryOutcome.Unavailable;
-        if (request.Story || request.KeyWorkspace != null || request.ReleaseId is not null && !request.Preview ||
-            request.ExcerptId.HasValue != request.RevisionId.HasValue ||
-            request.ExcerptId != null && request.Preview)
+        if (request.ReleaseId is not null && !request.Preview ||
+            request.PreviewId.HasValue != request.RevisionId.HasValue ||
+            request.PreviewId != null && request.Preview)
             return DeliveryOutcome.NotFound;
         var read = await access.ReadToPlayAsync(request.GameId, request.Subject, request.Preview, cancellationToken,
             offer: OfferWanted.Sale);
@@ -200,7 +197,7 @@ public sealed class LaunchGameCommandHandler(
                 cancellationToken) is not { ArtifactJson: not null })
             return DeliveryOutcome.NotFound;
         if (request.RevisionId is { } revision && (samples == null ||
-            await samples.ContinuationAsync(request.GameId, releaseId, request.ExcerptId, revision,
+            await samples.ContinuationAsync(request.GameId, releaseId, request.PreviewId, revision,
                 request.Preview, cancellationToken) == null))
             return DeliveryOutcome.NotFound;
         var ticket = LaunchTokens.Create();
@@ -211,7 +208,7 @@ public sealed class LaunchGameCommandHandler(
             LaunchTokens.Hash(ticket), expiresAt, read.Game.Rating.NoticeVersion(), request.RevisionId));
         await unitOfWork.SaveAsync(SaveConflict.None, cancellationToken);
         return DeliveryResult<IssuedLaunch>.Ok(new IssuedLaunch(launchId, ticket, bridgeNonce, expiresAt,
-            request.Subject is not null && !(request.Story && request.Preview)));
+            request.Subject is not null));
     }
 }
 
@@ -251,8 +248,7 @@ public sealed class FindLaunchTicketQueryHandler(ILaunchStore launches, TimeProv
 }
 
 /// <summary>A redeemed launch's session token, for the game's own origin until <see cref="ExpiresAt"/>.</summary>
-public sealed record GameSession(string Token, DateTimeOffset ExpiresAt, string? ContinueSlug = null,
-    bool Story = false);
+public sealed record GameSession(string Token, DateTimeOffset ExpiresAt, string? ContinueSlug = null);
 
 /// <summary>
 /// Exchanges a single-use ticket for a two-hour session after rechecking access. A player needs the same

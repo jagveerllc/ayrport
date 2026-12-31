@@ -8,6 +8,7 @@ using Ayrport.Application.Workspaces;
 using Ayrport.Domain.Access;
 using Jagveer.Platform.Accounts.Client;
 using Jagveer.Platform.Contracts.Accounts;
+using Jagveer.Platform.Contracts.Problems;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
@@ -56,6 +57,9 @@ public sealed class TestAccounts : IWorkspaceDirectory, IWorkspaceEntitlements, 
 
     /// <summary>How often somebody asked what a workspace may publish.</summary>
     public int PublishingQuestions { get; private set; }
+
+    /// <summary>Accounts doesn't answer who is a member.</summary>
+    public bool Down { get; set; }
 
     private readonly Lock gate = new();
     private readonly List<Workspace> workspaces = [];
@@ -146,6 +150,7 @@ public sealed class TestAccounts : IWorkspaceDirectory, IWorkspaceEntitlements, 
     Task<WorkspaceMembership?> IWorkspaceMemberships.GetAsync(string workspaceId, string subject,
         CancellationToken cancellationToken)
     {
+        if (Down) throw new AccountsUnavailableException(new HttpRequestException("Accounts is down."));
         lock (gate)
             return Task.FromResult(Known(workspaceId)?.Members.TryGetValue(subject, out var role) == true
                 ? new WorkspaceMembership(workspaceId, subject, role)

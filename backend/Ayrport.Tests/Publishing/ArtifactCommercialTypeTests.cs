@@ -1,5 +1,5 @@
+using System.Text.Json;
 using Ayrport.Application.Publishing;
-using Ayrport.Infrastructure.Database;
 
 namespace Ayrport.Tests.Publishing;
 
@@ -23,6 +23,27 @@ public sealed class ArtifactCommercialTypeTests
         string action, string categories, string? expected)
     {
         var profile = new ArtifactProfile(action, categories.Split(',', StringSplitOptions.RemoveEmptyEntries), [], [], []);
-        Assert.Equal(expected, TitleBindings.ProposedType(profile));
+        Assert.Equal(expected, profile.ProposedType());
+    }
+
+    /// <summary>People start from these: what they make can be sold, except a film, which has no type.</summary>
+    [Theory]
+    [InlineData("artifacts/paper-lighthouse", "story")]
+    [InlineData("artifacts/the-last-ferry", "story")]
+    [InlineData("artifacts/tide-lines", "poem")]
+    [InlineData("artifacts/pulse-garden", "track")]
+    [InlineData("artifacts/coast-gallery", "image")]
+    [InlineData("artifacts/orbit-studio", null)]
+    [InlineData("web-starters/tidal-light", "image")]
+    [InlineData("godot-starters/platformer-2d", "game")]
+    [InlineData("godot-starters/adventure-3d", "game")]
+    [InlineData("web-game", "game")]
+    public void An_example_names_one_type(string example, string? expected)
+    {
+        using var manifest = JsonDocument.Parse(File.ReadAllText(
+            Path.Combine(Repository.Root, "examples", example, GamePackageManifest.FileName)));
+        var profile = new ArtifactProfile(manifest.RootElement.GetProperty("action").GetString()!,
+            [.. manifest.RootElement.GetProperty("categories").EnumerateArray().Select(category => category.GetString()!)], [], [], []);
+        Assert.Equal(expected, profile.ProposedType());
     }
 }

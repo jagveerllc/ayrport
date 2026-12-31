@@ -189,7 +189,8 @@ Under **Audience suitability**, say who the game or story is for:
 - **Mature themes**: say in the content notes what to expect, without giving away the ending. People see only the title and
   these notes until they choose to open it, and again when you change the notes. The catalog lists it only for people who
   turn on **Include titles with mature themes**, and Explore only for those who turn on **Mature themes** in their settings.
-  Recommendations and link previews leave it out.
+  Recommendations and link previews leave it out. Only a version that [is a game or a story](artifacts.md#what-the-version-is)
+  can be published with them. Anything else is refused with `mature-not-allowed`.
 
 Keep covers, titles and descriptions suitable for everyone. Material that needs a verified age can't be published.
 
@@ -279,8 +280,8 @@ To go back, choose an older version and publish it the same way.
 unused versions are kept: check the date in the studio. **Download** makes a ZIP of the accepted
 game files, so the archive can differ from your upload.
 
-To update the SDK, replace the bundled script or Godot add-on, rebuild your game and upload a new version. A build without the
-script gets Ayrport's current one. Existing versions keep the code they came with.
+To update the SDK, replace the bundled script or Godot add-on, rebuild your game and upload a new version. Existing versions
+keep the code they came with.
 
 Each version can have a number and a text on **what's new**, plain text of up to 2,000 characters. Set
 the number when you upload, and change either under **Versions** with **Edit number and notes**.
@@ -309,7 +310,7 @@ Some uploads are refused before Ayrport checks them, and the studio says why at 
 |---|---|
 | `upload-too-large` | The ZIP is over 256 MiB or your workspace's upload limit. See [`package-too-large`](#package-too-large) |
 | `zip-required`, `empty-upload` | Choose the ZIP file itself, not an empty one or another kind of archive |
-| `invalid-request` | The version is one line of at most 40 characters, without control characters |
+| `invalid-request` | The version is one line of at most 40 characters, without control characters. If the message names the `Ayrport-Release-Schema` header, download the upload script from your Ayrport again |
 | `publishing-plan-required` | Your workspace can't publish right now ([publishing rights](workspaces.md#publishing-rights)) |
 | `title-hidden` | A moderator hides the game; it takes no new versions until they show it again |
 | `uploads-unavailable` | Your Ayrport has no storage or package processing configured: tell its operator |
@@ -340,10 +341,23 @@ atlas, an audio sprite or your engine's data file) and leave out files the game 
 
 ### `package-unsafe-path`
 
-A path in the ZIP starts with `/`, contains `..`, a backslash, a colon or a control character, or is too long. A path
-may have 512 characters and 900 bytes, and each name in it 255 bytes: a letter of the Latin alphabet is one byte, a
-Chinese or Japanese character three. Make the ZIP again from the export folder with your system's or your engine's ZIP
-tool, and rename any file with a long name, a backslash or a colon in its name.
+A file or folder has a name that can't be used. The message says which one. Names can have letters of every language,
+digits, spaces and most punctuation, as in `été (1)@2x.png`. They can't:
+
+- have one of `< > : " | ? * \ # %`, or a character that nobody sees, such as a line break or a zero-width space
+- start or end with a dot or a space
+- be `..`, or make a path that starts with `/`
+- be too long: a path may have 512 characters and 900 bytes, and each name in it 255 bytes. A letter of the Latin
+  alphabet is one byte, a Chinese or Japanese character three
+
+Rename the file, also where your pages load it, and make the ZIP again from the export folder.
+
+### `package-private-file`
+
+A file has the name of something that is usually private: a key or certificate (`.pem`, `.key`, `.p12`), a file of passwords
+(`.env`, `credentials.json`, `secrets.txt`), a database (`.sqlite`), a source map (`.js.map`, `.css.map`) or a folder such as
+`.git` or `node_modules`. The message says which one. Everybody who can open the title can download each of its files, so
+leave it out. If it is something else that the build needs, rename it.
 
 ### `package-duplicate-path`
 

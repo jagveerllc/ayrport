@@ -29,9 +29,7 @@ public sealed partial class ConnectorTools
         [Description("With one path: where to go on in a long file, from its nextOffset")] int offset = 0,
         CancellationToken ct = default) => Execute(async grant =>
     {
-        if (offset < 0) throw new McpException("Use a non-negative offset.");
-        if (paths is { Length: > 20 }) throw new McpException("Read up to 20 files at a time.");
-        if (offset > 0 && paths is not { Length: 1 }) throw new McpException("Send the one path that offset belongs to.");
+        CheckPages(paths, offset);
         var title = await FindAsync(grant, titleId, ct);
         var release = releaseId ?? (Value(await sender.Send(new ListReleasesQuery(grant.Subject, grant.WorkspaceId, titleId, 0, 1), ct)) is [{ } newest]
             ? newest.Id : throw new McpException("The title has no version yet."));
@@ -44,6 +42,13 @@ public sealed partial class ConnectorTools
             previewUrl = PreviewUrl(titleId, release), package
         });
     });
+
+    private static void CheckPages(string[]? paths, int offset)
+    {
+        if (offset < 0) throw new McpException("Use a non-negative offset.");
+        if (paths is { Length: > 20 }) throw new McpException("Read up to 20 files at a time.");
+        if (offset > 0 && paths is not { Length: 1 }) throw new McpException("Send the one path that offset belongs to.");
+    }
 
     private static McpException NoVersion() => new("The title has no such version. ayrport_title lists them.");
 
@@ -64,6 +69,17 @@ public sealed partial class ConnectorTools
             paths = all.Sum(file => file.Bytes) <= MaxText ? [.. all.Select(file => file.Path)]
                 : files.TryGetValue("index.html", out var page) && page.Bytes <= MaxText ? [page.Path] : [];
         }
+        var (contents, notRead) = await PagesAsync(paths, offset,
+            path => ReadTextAsync(stream => releases.CopyAsync(package.ReleaseId, path, stream, ct)));
+        return new
+        {
+            fileCount = files.Count, files = files.Values.Take(MaxListed).Select(file => new { file.Path, file.Bytes }), contents, notRead
+        };
+    }
+
+    /// <summary>As much of the files as fits in one answer, and the files that don't.</summary>
+    private static async Task<(List<object> Contents, List<string>? NotRead)> PagesAsync(string[] paths, int offset, Func<string, Task<string?>> read)
+    {
         var room = MaxText;
         var contents = new List<object>();
         var left = new List<string>();
@@ -74,7 +90,7 @@ public sealed partial class ConnectorTools
                 left.Add(path);
                 continue;
             }
-            if (await ReadTextAsync(stream => releases.CopyAsync(package.ReleaseId, path, stream, ct)) is not { } text)
+            if (await read(path) is not { } text)
             {
                 contents.Add(new { path, problem = "This file isn't UTF-8 text." });
                 continue;
@@ -86,11 +102,7 @@ public sealed partial class ConnectorTools
             contents.Add(new { path, text = text[offset..end], nextOffset = end < text.Length ? end : (int?)null });
             room -= end - offset;
         }
-        return new
-        {
-            fileCount = files.Count, files = files.Values.Take(MaxListed).Select(file => new { file.Path, file.Bytes }), contents,
-            notRead = left.Count > 0 ? left : null
-        };
+        return (contents, left.Count > 0 ? left : null);
     }
 
     private static bool IsText(PackageFile file) => file.Bytes <= MaxFileBytes && Path.GetExtension(file.Path).ToLowerInvariant() is

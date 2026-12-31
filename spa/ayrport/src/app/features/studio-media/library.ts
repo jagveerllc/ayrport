@@ -23,8 +23,6 @@ export interface Asset {
     gameId: string;
     title: string;
     mediaId: string;
-    draft: boolean;
-    releaseIds: string[];
     live: boolean;
   }[];
 }

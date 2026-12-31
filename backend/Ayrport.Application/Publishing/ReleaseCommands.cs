@@ -59,6 +59,8 @@ public sealed class ActivateReleaseCommandHandler(
             edit: false, cancellationToken);
         if (release?.ArtifactJson is null)
             return StudioOutcome.ReleaseNotFound;
+        if (game.IsPublished && game.Rating.IsMature && !ArtifactProfile.IsGameOrStory(release.ArtifactJson))
+            return StudioOutcome.GeneralOnly;
 
         // What people bought follows the title. Once a review approved a release, they get no other that it hasn't
         // approved. The prior one stays active, and exempt from retention, during a review or an outage.

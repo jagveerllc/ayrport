@@ -20,8 +20,10 @@ internal static class GameFiles
         var bytes = 0;
         foreach (var file in files)
         {
-            if (file?.Path is not { } path || !PackagePath.IsSafe(path) ||
-                !paths.Add(path) || file.Content == null || file.Content.Contains('\0') ||
+            var path = file?.Path ?? "";
+            if (PackagePath.Refusal(path) is { } refusal)
+                throw new McpException(PackageRejections.Explain(refusal, PackagePath.Shown(path)));
+            if (!paths.Add(path) || file!.Content == null || file.Content.Contains('\0') ||
                 Path.GetExtension(path).ToLowerInvariant() is not (".html" or ".css" or ".js" or ".mjs" or ".json" or ".txt" or ".svg"))
                 throw new McpException("Use unique relative paths and UTF-8 web files. For other assets upload a ZIP.");
             bytes += Encoding.UTF8.GetByteCount(file.Content);
@@ -31,6 +33,8 @@ internal static class GameFiles
             throw new McpException("Include a non-empty index.html at the root.");
         if (!paths.Contains(GamePackageManifest.FileName))
             files = [.. files, new(GamePackageManifest.FileName, ArtifactOutput.DefaultManifest)];
+        foreach (var path in files.Where(file => file.Path.EndsWith(".html", StringComparison.OrdinalIgnoreCase)).SelectMany(GameSdk.PathsIn).ToArray())
+            if (paths.Add(path)) files = [.. files, new(path, GameSdk.Script)];
         var result = new MemoryStream();
         using (var archive = new ZipArchive(result, ZipArchiveMode.Create, leaveOpen: true))
         {

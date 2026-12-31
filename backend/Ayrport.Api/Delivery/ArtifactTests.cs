@@ -19,7 +19,9 @@ internal static class ArtifactTests
 {
     internal sealed record Start(Guid Revision, string ReleaseRevision);
     private const string HostPrefix = "t-";
-    private const string Cookie = "ayrport-test";
+
+    internal static string CookieName(GameDeliverySettings delivery) =>
+        delivery.Scheme == "https" ? "__Host-ayrport-test" : "ayrport-test";
 
     public static void Map(WebApplication app)
     {
@@ -147,16 +149,21 @@ internal static class ArtifactTests
         var clock = services.GetRequiredService<TimeProvider>();
         var ct = http.RequestAborted;
         var redeem = request.Method == "POST";
-        var token = redeem ? request.Headers["Ayrport-Test"].ToString() : request.Cookies[Cookie];
+        var token = redeem ? request.Headers["Ayrport-Test"].ToString() : request.Cookies[CookieName(delivery)];
         if (token is not { Length: 64 } || !token.All(char.IsAsciiHexDigitLower) ||
             redeem && (request.Path != "/__session" || request.Headers.Origin != origin)) return;
+        // Before the first question to the database: anyone can send a well-formed token.
+        if (!services.GetRequiredService<SubjectRateLimits>().TryRequestFile(RateLimits.Partition(null, http)))
+        {
+            response.StatusCode = StatusCodes.Status429TooManyRequests;
+            return;
+        }
         var hash = Digest(token);
         var now = clock.GetUtcNow();
         var matches = db.ArtifactTests.Where(r => r.Id == id && r.ExpiresAt > now &&
             (redeem ? r.SessionHash == null && r.TicketHash == hash : r.SessionHash == hash));
         var run = await matches.AsNoTracking().SingleOrDefaultAsync(ct);
         if (run == null || !Allowed(services, run.WorkspaceId, run.Subject) ||
-            !services.GetRequiredService<SubjectRateLimits>().TryRequestFile(RateLimits.Partition(run.Subject, http)) ||
             await services.GetRequiredService<DraftAccess>().OpenAsync(run.WorkspaceId, run.GameId, run.Subject, ct)
                 is not { IsHidden: false, Kind: PublicationKinds.Game }) return;
         if (!redeem)
@@ -177,7 +184,7 @@ internal static class ArtifactTests
         var session = Secret();
         var sessionHash = Digest(session);
         if (await matches.ExecuteUpdateAsync(set => set.SetProperty(r => r.SessionHash, sessionHash), ct) != 1) return;
-        response.Cookies.Append(Cookie, session, GameDeliveryEndpoints.SessionCookieOptions(delivery, run.ExpiresAt));
+        response.Cookies.Append(CookieName(delivery), session, GameDeliveryEndpoints.SessionCookieOptions(delivery, run.ExpiresAt));
         response.StatusCode = StatusCodes.Status204NoContent;
     }
 }

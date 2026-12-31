@@ -25,7 +25,7 @@ public sealed class InstanceSwitchTests
             configure: builder => builder.UseTestSubject(null));
         using var client = app.CreateClient();
         var game = $"/api/games/{Guid.NewGuid()}";
-        foreach (var path in new[] { "/api/games?q=test", "/api/stories", "/api/remixes", "/api/explore", "/api/explore/daily", "/api/jams", game,
+        foreach (var path in new[] { "/api/games?q=test", "/api/remixes", "/api/explore", "/api/explore/daily", "/api/jams", game,
             $"{game}/media/{Guid.NewGuid()}/cover", game + "/comments" })
         {
             using var response = await client.GetAsync(path);
@@ -100,7 +100,7 @@ public sealed class InstanceSwitchTests
         await using var app = new AyrportApiFactory(new() { ["Features:delivery"] = "false" },
             configure: builder => builder.UseTestSubject("player"));
         using var client = app.CreateClient();
-        foreach (var route in new[] { "/api/games", "/api/stories", "/api/explore", "/api/explore/daily", "/api/jams", "/api/continue",
+        foreach (var route in new[] { "/api/games", "/api/explore", "/api/explore/daily", "/api/jams", "/api/continue",
             "/api/me/recent-games" })
             Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(route)).StatusCode);
     }

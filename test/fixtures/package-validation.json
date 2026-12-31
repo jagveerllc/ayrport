@@ -1,8 +1,10 @@
 [
   {"name":"valid","valid":true,"extraFiles":[]},
-  {"name":"non-portable path","valid":false,"extraFiles":["界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界/界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界.png"]},
+  {"name":"longest names in Chinese","valid":true,"extraFiles":["界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界/界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界.png"]},
   {"name":"name over 255 bytes","valid":false,"extraFiles":["界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界"]},
   {"name":"path over 900 bytes","valid":false,"extraFiles":["界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界/界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界/界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界/界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界"]},
+  {"name":"other languages and punctuation","valid":true,"extraFiles":["art/été (1)@2x.png","js/vendors~main.js"]},
+  {"name":"character of an address","valid":false,"extraFiles":["art/50%.png"]},
   {"name":"file first","valid":false,"extraFiles":["music","music/song.mp3"]},
   {"name":"child first","valid":false,"extraFiles":["music/song.mp3","music"]},
   {"name":"case collision","valid":false,"extraFiles":["Music","music/song.mp3"]},

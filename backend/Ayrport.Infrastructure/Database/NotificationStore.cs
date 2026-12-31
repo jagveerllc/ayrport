@@ -204,7 +204,7 @@ public sealed class NotificationStore(AyrportDbContext db, ProfileDirectory peop
                 select new NotificationEvent
                 {
                     Kind = kind, Id = u.Id, At = u.FinishedAt!.Value, Title = g.Title, TitleKind = g.Kind, GameId = g.Id,
-                    WorkspaceId = g.WorkspaceId, ErrorCode = u.ErrorCode,
+                    WorkspaceId = g.WorkspaceId, ErrorCode = u.ErrorCode, ErrorFile = u.ErrorFile,
                     ReadAt = reads.Where(r => r.ItemId == u.Id).Select(r => (DateTimeOffset?)r.ReadAt).FirstOrDefault()
                 },
             NotificationKinds.InvitationAsked =>

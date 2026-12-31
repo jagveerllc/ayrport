@@ -260,6 +260,8 @@ Use the [Helm example](../charts/ayrport/examples/authoring/assistant.yaml) with
 manual profile. Local Compose uses `deploy/compose.assistant.yaml`. API settings under
 `Suggestions` map to lower camel case under `config.suggestions` in Helm.
 
+The API doesn't start with `Enabled` and one of these missing or wrong.
+
 | Setting | Required value when enabled |
 | --- | --- |
 | `Enabled` and `Workspaces` | `true` and a list of admitted workspace IDs |

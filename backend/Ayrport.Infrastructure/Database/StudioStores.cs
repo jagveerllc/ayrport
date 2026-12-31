@@ -50,19 +50,12 @@ public sealed class GameReleaseStore(AyrportDbContext db) : IGameReleaseStore
             .OrderByDescending(r => r.CreatedAt).ThenBy(r => r.Id).Skip(offset).Take(limit).ToListAsync(ct);
 
     public async Task<IReadOnlyDictionary<Guid, long>> ReleaseSizesAsync(IReadOnlyCollection<Guid> releaseIds,
-        CancellationToken ct = default)
-    {
-        var sizes = await db.ReleaseFiles.AsNoTracking()
+        CancellationToken ct = default) =>
+        await db.ReleaseFiles.AsNoTracking()
             .Where(f => releaseIds.Contains(f.ReleaseId))
             .GroupBy(f => f.ReleaseId)
             .Select(group => new { ReleaseId = group.Key, Bytes = group.Sum(f => f.Bytes) })
             .ToDictionaryAsync(x => x.ReleaseId, x => x.Bytes, ct);
-        var documents = await db.GameReleases.AsNoTracking()
-            .Where(r => releaseIds.Contains(r.Id) && r.NativeBytes > 0)
-            .Select(r => new { r.Id, r.NativeBytes }).ToListAsync(ct);
-        foreach (var item in documents) sizes[item.Id] = item.NativeBytes;
-        return sizes;
-    }
 
     public async Task<bool> ClaimReleaseAsync(Guid gameId, Guid releaseId, CancellationToken ct = default) =>
         await db.GameReleases.Where(r => r.Id == releaseId && r.GameId == gameId && r.IsValidated)

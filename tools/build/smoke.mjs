@@ -31,7 +31,7 @@ export async function smoke(input, check) {
     await context.route('**/*', async route=>{
       const url=new URL(route.request().url());
       const path=decodeURIComponent(url.pathname).slice(1);
-      if (url.origin!==origin || !path.split('/').every(p=>/^[a-zA-Z0-9_-][a-zA-Z0-9._ -]*$/.test(p))) {
+      if (url.origin!==origin || !path.split('/').every(p=>/^[^.<>:"|?*\\#%][^<>:"|?*\\#%]*$/.test(p))) {
         failed=true;
         return route.abort();
       }

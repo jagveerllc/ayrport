@@ -1,3 +1,4 @@
+using System.Globalization;
 using Ayrport.Api.Auth;
 using Ayrport.Api.Startup;
 using Ayrport.Application.Publishing;
@@ -41,10 +42,10 @@ public static class UploadEndpoints
         parts.MapPost("/complete", async (string workspaceId, Guid gameId, CompleteBody body,
             HttpContext http, IMediator mediator, CancellationToken ct) =>
         {
-            if (!ReadSchema(http, out var schema)) return ApiProblems.Invalid("Unsupported release schema.");
+            if (SchemaProblem(http) is { } problem) return problem;
             var upload = await mediator.Send(new UploadPackageCommand(http.User.Subject(), workspaceId, gameId,
                 null, "application/zip", Stream.Null, body.Version, new UploadParts(body.PartIds, body.Sha256),
-                ReleaseSchema: schema), ct);
+                ReleaseSchema: GamePackageManifest.ArtifactSchemaVersion), ct);
             if (upload.Outcome == StudioOutcome.UploadsBusy)
                 http.Response.Headers.RetryAfter = "10";
             return Answer(upload, $"/api/workspaces/{Uri.EscapeDataString(workspaceId)}/games/{gameId}/uploads");
@@ -69,20 +70,20 @@ public static class UploadEndpoints
         }).LimitCatalog();
     }
 
-    // Bind both direct and multipart uploads to the declaration the publisher approved.
-    private static bool ReadSchema(HttpContext http, out int? schema)
+    /// <summary>The uploader says which release format it made, so an old one learns that it is old.</summary>
+    private static IResult? SchemaProblem(HttpContext http)
     {
-        schema = null;
-        if (!http.Request.Headers.TryGetValue("Ayrport-Release-Schema", out var values)) return false;
-        if (values.Count != 1 || values[0] != "3") return false;
-        schema = 3;
-        return true;
+        const string header = "Ayrport-Release-Schema";
+        var schema = GamePackageManifest.ArtifactSchemaVersion.ToString(CultureInfo.InvariantCulture);
+        return http.Request.Headers[header] == schema ? null : ApiProblems.Invalid(
+            $"Send the header {header}: {schema} with the upload. An upload script that doesn't is from another version of " +
+            "Ayrport: download it again from this site.");
     }
 
     private static async Task<IResult> Upload(string workspaceId, Guid gameId, HttpContext http, IMediator mediator,
         CancellationToken ct)
     {
-        if (!ReadSchema(http, out var schema)) return ApiProblems.Invalid("Unsupported release schema.");
+        if (SchemaProblem(http) is { } problem) return problem;
         ProjectRevision? project = null;
         var hasBuild = http.Request.Headers.TryGetValue("If-Ayrport-Build", out var build);
         if (hasBuild || http.Request.Headers.ContainsKey("Ayrport-Project-Mode") ||
@@ -101,7 +102,7 @@ public static class UploadEndpoints
         }
         var result = await mediator.Send(new UploadPackageCommand(http.User.Subject(), workspaceId, gameId,
             http.Request.ContentLength, http.Request.ContentType, http.Request.Body,
-            http.Request.Query["version"].LastOrDefault(), Project: project, ReleaseSchema: schema), ct);
+            http.Request.Query["version"].LastOrDefault(), Project: project, ReleaseSchema: GamePackageManifest.ArtifactSchemaVersion), ct);
         return Answer(result, http.Request.Path.Value!.TrimEnd('/'));
     }
 

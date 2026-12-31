@@ -84,30 +84,12 @@ public sealed class RetentionPostgresTests
     }
 
     [PostgresFact]
-    public async Task AnEmptyAudioUploadCanBeCleanedUpMoreThanOnce()
-    {
-        await using var api = await StartAsync(Periods(("OrphanedUploadsDays", "7")));
-        var files = api.Services.GetRequiredService<AudioStorage>();
-        var id = Guid.NewGuid();
-        await files.SaveUploadAsync(id, Stream.Null, 1024, default);
-        await files.DeleteTemporaryAsync(id, default);
-        await files.DeleteTrackAsync(id, default);
-        await files.SaveTrackAsync(id, [1, 2, 3], default);
-        await files.DeleteTemporaryAsync(id, default);
-        Assert.True(File.Exists(files.FilePath(id, "stream.mp3")));
-        await files.DeleteTrackAsync(id, default);
-        await files.DeleteTrackAsync(id, default);
-        Assert.False(Directory.Exists(Path.GetDirectoryName(files.FilePath(id, "stream.mp3"))));
-    }
-
-    [PostgresFact]
     public async Task Only_old_untracked_temporary_objects_are_safe_to_reconcile()
     {
         await using var api = await StartAsync(Periods(("OrphanedUploadsDays", "7")));
         var (game, release) = await api.GameAsync();
         var upload = await StuckUploadAsync(api, game);
         var image = await api.ImageAsync(game);
-        var audio = Guid.Parse(Path.GetFileName(Path.GetDirectoryName(await TrackAsync(api, game)))!);
         var cutoff = api.Clock.GetUtcNow().AddDays(-7);
         var orphan = Guid.NewGuid();
         Task<bool> Eligible(string name, int days = -1, long? generation = 42) =>
@@ -131,14 +113,6 @@ public sealed class RetentionPostgresTests
         Assert.True(await Eligible(GcsGameStorage.OutputKey(orphan)));
         Assert.True(await Eligible(GameMediaKeys.Source(orphan)));
         Assert.True(await Eligible(GameMediaKeys.Output(orphan)));
-        foreach (var name in new[] { "source", "processed" })
-        {
-            Assert.True(await Eligible($"audio/{orphan:N}/{name}"));
-            Assert.False(await Eligible($"audio/{audio:N}/{name}"));
-            Assert.False(await Eligible($"audio/{orphan:N}/{name}", days: 1));
-        }
-        Assert.False(await Eligible($"audio/{orphan:N}/stream.mp3"));
-        Assert.False(await Eligible($"audio/{orphan:N}/unknown"));
     }
 
     [PostgresFact]
@@ -527,44 +501,18 @@ public sealed class RetentionPostgresTests
         var (kept, keptRelease) = await api.GameAsync();
         await api.DbAsync(db => db.Games.Where(g => g.Id == kept)
             .ExecuteUpdateAsync(set => set.SetProperty(g => g.WorkspaceId, "ws_other")));
-        // Recorded today: only a track of a title that still exists waits a day for its edition.
-        var (track, keptTrack) = (await TrackAsync(api, game), await TrackAsync(api, kept));
 
         await using (var scope = api.Services.CreateAsyncScope())
-        {
             await scope.ServiceProvider.GetRequiredService<ITeamEraser>().EraseAsync(api.WorkspaceId, 1, default);
-            using var audio = ActivatorUtilities.CreateInstance<AudioProcessing>(scope.ServiceProvider);
-            await audio.SweepAsync(scope.ServiceProvider.GetRequiredService<AyrportDbContext>(), api.Clock.GetUtcNow(), default);
-        }
         var pass = await api.PassAsync();
 
         Assert.Equal((2, 1), (pass.DeletedReleases, pass.DeletedImages));
         foreach (var directory in new[] { api.ReleaseDirectory(release), api.ReleaseDirectory(older),
-                     Path.Combine(api.Root, "media", image.ToString("N")), Path.GetDirectoryName(track)! })
+                     Path.Combine(api.Root, "media", image.ToString("N")) })
             Assert.False(Directory.Exists(directory) && Directory.EnumerateFiles(directory).Any(), directory);
         Assert.True(Directory.Exists(api.ReleaseDirectory(keptRelease)));
-        Assert.True(File.Exists(keptTrack));
-        Assert.Equal([kept], await api.DbAsync(db => db.AudioAssets.Select(a => a.GameId).ToListAsync()));
         using var details = await api.GetAsync(api.Studio(game), Owner);
         Assert.Equal(HttpStatusCode.NotFound, details.StatusCode);
-    }
-
-    private static async Task<string> TrackAsync(RetentionApi api, Guid game)
-    {
-        var id = Guid.NewGuid();
-        var file = api.Services.GetRequiredService<AudioStorage>().FilePath(id, "stream.mp3");
-        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-        await File.WriteAllBytesAsync(file, new byte[10]);
-        var now = api.Clock.GetUtcNow();
-        await api.DbAsync(db =>
-        {
-            db.AudioAssets.Add(new AudioAsset
-            {
-                Id = id, GameId = game, Status = "Ready", Format = "mp3", CreatedAt = now, CompletedAt = now, CleanedAt = now
-            });
-            return db.SaveChangesAsync();
-        });
-        return file;
     }
 
     [PostgresFact]

@@ -163,7 +163,9 @@ public sealed class RemixProviderTests
             [media + "Enabled"] = "true", [media + "Workspaces:0"] = api.WorkspaceId, [media + "ApiKey"] = "not-used",
             [media + "Model"] = "licensed", [media + "Disclosure"] = "For testing",
             [media + "Endpoint"] = "https://gateway.example.test/render", [media + "MaxCostMicros"] = "100",
-            ["Suggestions:Enabled"] = "true",
+            ["Suggestions:Enabled"] = "true", ["Suggestions:Provider"] = "Example", ["Suggestions:Model"] = "mock",
+            ["Suggestions:Token"] = new string('a', 40), ["Suggestions:Endpoint"] = "https://example.test/runs",
+            ["Suggestions:MaxCostMicros"] = "100",
             ["Suggestions:Workspaces:0"] = api.WorkspaceId, ["Suggestions:Disclosure"] = "For testing"
         };
         foreach (var scope in new[] { "Installation", "Workspace", "Person" })
