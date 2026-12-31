@@ -54,7 +54,8 @@ public sealed class TitleBindings(AyrportDbContext db, IWorkDeliveryConfig deliv
 
     public async Task<TitleOffering?> OfferingAsync(Guid id, Guid release, CancellationToken ct) =>
         (await db.WorkReleases.AsNoTracking().SingleOrDefaultAsync(r => r.Id == release && r.WorkId == id && r.IsValidated, ct))
-            ?.Contents is { } contents && contents.CommercialType() is { } type ? new(type, contents.Title) : null;
+            ?.Contents is { } contents && contents.CommercialType() is { } type
+            ? new(type, contents.Title, contents.Content.IsMature) : null;
 
     public async Task<string?> SampleIssueAsync(Guid id, Guid release, bool live, CancellationToken ct, bool opening = false) =>
         await OfferingAsync(id, release, ct) is null ? ITitleBindings.ClassificationIssue

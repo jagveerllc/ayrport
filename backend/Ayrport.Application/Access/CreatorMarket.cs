@@ -45,7 +45,8 @@ public interface ITitleBindings
 
 /// <param name="Type">One of <see cref="CommercialTypes"/>.</param>
 /// <param name="Title">What this version calls the title.</param>
-public sealed record TitleOffering(string Type, string Title);
+/// <param name="IsMature">Whether it is only for adults, which the next version needn't be.</param>
+public sealed record TitleOffering(string Type, string Title, bool IsMature);
 
 /// <summary>Where the sale or the tips of a title stand, for its seller.</summary>
 public sealed record TitleListing : CommerceListing
@@ -240,7 +241,7 @@ public sealed class CreatorMarket(ITitleBindings bindings, AppInstance app, Acco
         return await commerce.ChangeListingAsync(listing with
         {
             Action = action, Label = proposed?.Title ?? title.Title, ArtifactType = proposed?.Type, Amount = title.CreatorPrice, Revision = status!.Revision,
-            Rating = title.Content.IsMature ? "mature" : "general", PolicyRevision = status.Policy.Revision
+            Rating = (proposed?.IsMature ?? title.Content.IsMature) ? "mature" : "general", PolicyRevision = status.Policy.Revision
         }, ct);
     }
 
