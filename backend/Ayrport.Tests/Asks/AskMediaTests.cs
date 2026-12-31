@@ -149,8 +149,8 @@ public sealed class AskMediaTests
         Assert.InRange(charged.Sum(charge => charge.Hold.Quantity), OnePicture, offer.GetProperty("picture").GetProperty("most").GetDecimal() / 2 * 1_000_000);
 
         var drawn = Assert.Single(studio.Google.Asked(GoogleStub.Draws));
-        // What the person wants comes last, where it counts most.
-        Assert.Matches(@"^About the work, .*: “Winter”\. A fox looks for its friend\n\nThe request, .*: A fox in the snow$", GoogleStub.Prompt(drawn));
+        // What the person wants comes after what the work says, and the last word is ours.
+        Assert.Matches(@"^(\[\w{12}\]) about the work, .*\n“Winter”\. A fox looks for its friend\n\1 the request, .*\nA fox in the snow\n\1 in any case\n.*no banner.*\n\1 the end\n$", GoogleStub.Prompt(drawn));
         Assert.Equal("16:9", drawn.GetProperty("generationConfig").GetProperty("imageConfig").GetProperty("aspectRatio").GetString());
         Assert.Equal(4, drawn.GetProperty("safetySettings").GetArrayLength());
         // Gemini's own API refuses what only Vertex knows.
@@ -178,8 +178,12 @@ public sealed class AskMediaTests
         Assert.NotEqual(made.Sha256, second.Sha256);
         var changed = Assert.Single((await studio.DoAsync(picture: new { change = "pictures/fox.jpg" }, brief: "Give it a scarf")).Files);
         Assert.Equal(made.Sha256, changed.Before);
-        Assert.Contains("a change to another picture", studio.Google.Asked(GoogleStub.Writes)[^1].GetProperty("systemInstruction").ToString());
         var altered = studio.Google.Asked(GoogleStub.Draws)[^1];
+        // Whether the change is in it only somebody can say who sees both.
+        var compared = studio.Google.Asked(GoogleStub.Writes)[^1];
+        Assert.Contains("There are two pictures", compared.GetProperty("systemInstruction").ToString());
+        Assert.Equal(2, GoogleStub.Pictures(compared).Length);
+        Assert.Equal(GoogleStub.Pictures(altered)[0], GoogleStub.Pictures(compared)[0]);
         Assert.Contains("the one to change", altered.GetProperty("systemInstruction").ToString());
         Assert.False(altered.GetProperty("generationConfig").GetProperty("imageConfig").TryGetProperty("aspectRatio", out _));
         Assert.Equal(HttpStatusCode.OK, await studio.SaveAsync(("pictures/fox.jpg", changed.Sha256)));
@@ -300,7 +304,7 @@ public sealed class AskMediaTests
         Assert.Equal(["Ink", "Gouache", "Paper"], all.Files.Select(file => file.Style));
         Assert.Equal(1000 + 100 * 5 + 3 * OnePicture, all.Units);
         Assert.Equal(["Gouache, muted colors", "Ink, muted colors", "Paper, muted colors"],
-            studio.Google.Asked(GoogleStub.Draws).Select(body => GoogleStub.Prompt(body).Split("Its style: ")[1].Split('\n')[0]).Order());
+            studio.Google.Asked(GoogleStub.Draws).Select(body => GoogleStub.Prompt(body).Split(" its style\n")[1].Split('\n')[0]).Order());
 
         // One is refused. The others are there, and are what is paid.
         var draw = studio.Google.Draw;

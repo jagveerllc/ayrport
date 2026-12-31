@@ -44,7 +44,8 @@ public sealed class MediaRates(AiModels models, IOptions<AiLimits> limits)
         Drawn(input + (long)seen * PictureTokens, PictureTokens, thinks ?? DrawOutput - PictureTokens);
 
     /// <summary>What the default model takes to say what is in a picture.</summary>
-    public long Look(long input, int? writes = null) => models.Default.Reserve(input + PictureTokens, writes ?? LookOutput);
+    /// <param name="seen">How many pictures it looks at.</param>
+    public long Look(long input, int seen = 1, int? writes = null) => models.Default.Reserve(input + (long)seen * PictureTokens, writes ?? LookOutput);
 
     public long Speak(long input, long seconds) => Spoken(input, Math.Min(seconds * 25, MostSound));
 
@@ -97,13 +98,13 @@ public sealed class MediaModels(AiConnection connection, AiModels models, MediaR
         return new(type, content, usage is null ? rates.Draw(0, order.Pictures.Count) : rates.Drawn(usage.Input, drawn, usage.Output - drawn));
     }
 
-    /// <summary>What the default model says about a picture, in the form of <paramref name="schema"/>.</summary>
-    public async Task<(JsonElement Json, long Units)> LookAsync(string instruction, string prompt, PictureInput picture, object schema)
+    /// <summary>What the default model says about pictures, in the form of <paramref name="schema"/>.</summary>
+    public async Task<(JsonElement Json, long Units)> LookAsync(string instruction, string prompt, IReadOnlyList<PictureInput> pictures, object schema)
     {
         var answer = await SendAsync(models.Default.Id, new
         {
             systemInstruction = new { parts = new[] { new { text = instruction } } },
-            contents = new[] { new { role = "user", parts = new object[] { Inline(picture), new { text = prompt } } } },
+            contents = new[] { new { role = "user", parts = (object[])[.. pictures.Select(Inline), new { text = prompt }] } },
             generationConfig = new
             {
                 responseMimeType = "application/json", responseJsonSchema = schema, maxOutputTokens = MediaRates.LookOutput, thinkingConfig = new { thinkingLevel = "MINIMAL" }
@@ -111,7 +112,7 @@ public sealed class MediaModels(AiConnection connection, AiModels models, MediaR
         }, TimeSpan.FromMinutes(1));
         var usage = AiUsage.Read(connection.Provider, answer);
         var text = string.Concat(Parts(answer, usage).Where(part => !Thought(part)).Select(part => part.TryGetProperty("text", out var words) ? words.GetString() : ""));
-        try { return (JsonSerializer.Deserialize<JsonElement>(text), models.Default.Weigh(usage) ?? rates.Look(0)); }
+        try { return (JsonSerializer.Deserialize<JsonElement>(text), models.Default.Weigh(usage) ?? rates.Look(0, pictures.Count)); }
         catch (JsonException error) { throw new AiAnswerException("What the model says about a picture can't be read.", usage, inner: error); }
     }
 

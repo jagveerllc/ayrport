@@ -115,6 +115,7 @@ work like any other, with a description for people who can't see it. Read that, 
   [the title's page](playing.md#play-games) beside the license. A file that you bring gets no mark, also in the place of one that AI made. You can say how it was made under **Publish**.
 - **Your request goes to the AI provider**, with the title, the description and the plan of the work, unless one looks as if it had a key or a password in it, and with the pictures that you change or that the new one goes with. Send no picture of somebody who doesn't want that.
 - **Not everything is drawn or read.** Nothing that isn't fit for everybody, nobody famous, and no recording that could deceive somebody. A picture that shows something else than you asked for is thrown away too. None of that costs anything.
+- **Only your request says what a picture shows.** The plan is there for its look. Words are in it only when you ask for them, such as "with the title in big letters".
 
 [Assistants that you connect](agents.md) have their own workspace permissions.
 
