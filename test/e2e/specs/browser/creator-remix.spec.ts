@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { expectAccessible } from '../../lib/axe.ts';
 import { config, signedIn } from '../../lib/browser-app.ts';
 
 const source = {
@@ -25,10 +25,7 @@ const settings = (remixesEnabled: boolean) => {
 
 async function checkPhone(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  const report = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice']).analyze();
-  expect(report.violations.filter(({ id, impact }) =>
-    impact === 'serious' || impact === 'critical' || id === 'heading-order')).toEqual([]);
+  await expectAccessible(page, 'a remix offer on a phone');
 }
 
 test.use({ viewport: { width: 360, height: 800 }, reducedMotion: 'reduce' });
@@ -93,6 +90,7 @@ test('a phone editor reviews the release, consents per workspace and retries the
   await destination.selectOption('member');
   const accept = review.getByRole('checkbox');
   await accept.check();
+  await expect(create).toBeEnabled();
   await destination.selectOption('team');
   await expect(accept).not.toBeChecked();
   await expect(create).toBeDisabled();

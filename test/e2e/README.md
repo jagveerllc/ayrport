@@ -99,10 +99,11 @@ a run's time.
 
 | Spec | Covers |
 |---|---|
-| `accessibility` | axe (WCAG 2.2 A and AA, best practices) on every page a publisher reaches and for every kind of title, menus and comments open, the player with a game running, the reader, and a phone width, in both themes; serious and critical violations fail, and so does a page wider than a window of 667 px |
+| `accessibility` | axe (WCAG 2.2 A and AA, best practices) on every page a publisher reaches, menus and comments open, the player with a game running, and a phone width, in both themes; serious and critical violations fail, and so does a page wider than a window of 667 px |
 | `accounts` | the workspace list, roles and switcher from Accounts; publishing with a plan, and roles resolved on every request; a lost right (402, games not served); a `serving_lost` event taking a public game offline, and a restored right not republishing it; everything failing closed while Accounts answers 503 or doesn't answer, with saves still working; `product` on every question; a deleted account blocked, then erased |
 | `audiences` | a Team's game set to Private, People, Team and Public in turn, for its Owner, a Member, a Viewer, a named person, an unrelated person and a visitor: details, images, launches and previews; editing rights by role; an expired grant |
 | `auth` | sign-in and back; sign-out ends the session at Accounts too; a protected page returns after sign-in, also when Accounts ended the session; 401 without a valid token |
+| `drafts` | a repeated request to create making one title; a draft that only editors see; a version from elsewhere refusing one that was made without it |
 | `isolation` | an origin per launch; one-use, expiring tickets; cookies and tickets refused on another launch's host; no app token, cookie or referrer on a game origin; `/api`, `/health` and service workers refused there; the content CSP, and another site unable to frame a game; HEAD and Range |
 | `jams` | a jam that an operator announces, a creator enters and a player votes in, until everyone sees the result |
 | `labels` | a title labelled in the Studio from the instance's own labels and found by them; an unknown label refused |
@@ -112,7 +113,7 @@ a run's time.
 | `pipeline` | an API key shown once; `sdk/upload/ayrport-upload.mjs` uploading, naming and activating with it; revoked |
 | `player-data` | Your data: deleting with the email typed again; saves, open sessions and shares gone at once, others' data kept, a repeat finding nothing |
 | `profiles` | someone without a handle is refused publishing for everyone, chooses one at Accounts and comes back; a maker's page, a Team's too once it has something public; following, comments under a handle, a name on a scoreboard; a block hides what both made from each other |
-| `publish` | create, upload, preview, publish to Public, play signed in and out, then activate a replacement while existing sessions keep their release |
+| `publish` | create, upload, preview, publish to Public, play signed in and out, then activate a replacement while existing sessions keep their release; addresses from before redirected to the catalog |
 | `publish-godot` | a real Godot Web export uploaded, previewed, saved and loaded across launches; then each ZIP in `E2E_GAME_ZIPS` |
 | `retention` | package downloads for editors only; the dates an inactive release and a lapsed workspace's builds go |
 | `saves` | save and load through the bridge, a stale write's conflict and recovery; My saves: export and delete, also after a game goes offline |
@@ -124,4 +125,4 @@ Not covered: WebKit, which doesn't load the stack's plain-HTTP game origins (pro
 third-party cookie rules (the stack keeps the app and the games on one registrable domain); processing as Kubernetes Jobs with Cloud Storage; and TLS game origins. Headless
 Firefox has no WebGL 2 without a GPU, so the Godot scenarios skip in it.
 
-The multimedia stack tests cover private tests, cancellation, exact version creation, the Studio editor, recovery, independent previews and publication. Use `artifact-test`, `artifact-workspace`, `artifact-preview` and `multimedia` to select them.
+The multimedia stack tests cover private tests, cancellation, exact version creation, the Studio editor, recovery, two editors on one draft, independent previews and publication. Use `artifact-test`, `artifact-workspace`, `artifact-preview` and `multimedia` to select them.

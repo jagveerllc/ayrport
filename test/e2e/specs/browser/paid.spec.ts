@@ -45,10 +45,12 @@ const games = profiles.map(({ id, title, action, categories, amount }) => {
 async function open(page: Page): Promise<string[]> {
   const asked: string[] = [];
   await page.route('**/api/**', (route) => {
-    const { pathname } = new URL(route.request().url());
+    const { pathname, searchParams } = new URL(route.request().url());
     asked.push(`${route.request().method()} ${pathname}`);
     if (pathname === '/api/config') return route.fulfill({ json: config() });
-    if (pathname === '/api/games') return route.fulfill({ json: { items: games, nextCursor: null } });
+    if (pathname === '/api/games')
+      return route.fulfill({ json: { items: searchParams.has('featured') ? [] : games, nextCursor: null } });
+    if (pathname === '/api/jams') return route.fulfill({ json: { items: [], canManage: false } });
     const title = games.find(({ id }) => pathname === '/api/games/' + id);
     if (title) return route.fulfill({ json: title });
     const preview = profiles.find(({ id }) => pathname === `/api/games/${id}/gamelets`);

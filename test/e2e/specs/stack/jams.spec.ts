@@ -41,7 +41,7 @@ test('a jam from its announcement to its result', async ({ browser }) => {
 
   await move(-1, 60, 120);
   const game = await publishPublic(publisher, await readyGame(publisher, await publishingWorkspace(publisher), 'jam'));
-  const creator = await signIn(browser, 'publisher', { path: '/games' });
+  const creator = await signIn(browser, 'publisher', { path: '/artifacts' });
   await creator.page.getByTestId('jam-banner').click();
   const enter = creator.page.getByTestId('jam-enter');
   await enter.getByLabel('Your game').selectOption(game.title);

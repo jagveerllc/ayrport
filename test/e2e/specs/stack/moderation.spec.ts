@@ -25,16 +25,16 @@ test.beforeAll(async () => {
 });
 
 test('a player signs in to report a game from its page, and the report reaches Accounts', async ({ browser }) => {
-  const guest = await visitor(browser, `/games/${game.id}`);
+  const guest = await visitor(browser, `/artifacts/${game.id}`);
   await guest.page.getByTestId('report').click();
-  await guest.page.getByRole('dialog', { name: 'Report this game' }).getByRole('button', { name: 'Sign in to report' }).click();
+  await guest.page.getByRole('dialog', { name: 'Report this artifact' }).getByRole('button', { name: 'Sign in to report' }).click();
   await guest.page.waitForURL((url) => url.href.startsWith(ACCOUNTS));
   await guest.context.close();
   expect((await anonymous.call('POST', '/reports', { kind: 'title', id: game.id, category: 'malware' })).status).toBe(401);
 
-  const { context, page } = await signIn(browser, 'player', { path: `/games/${game.id}` });
+  const { context, page } = await signIn(browser, 'player', { path: `/artifacts/${game.id}` });
   await page.getByTestId('report').click();
-  const dialog = page.getByRole('dialog', { name: 'Report this game' });
+  const dialog = page.getByRole('dialog', { name: 'Report this artifact' });
   await dialog.getByLabel('Malware or a harmful link').check();
   await dialog.getByLabel('Anything to add?').fill('It tries to open popups.');
   await dialog.getByRole('button', { name: 'Send report' }).click();
@@ -48,7 +48,7 @@ test('a player signs in to report a game from its page, and the report reaches A
       reporter: await subjectOf('player'),
       category: 'malware',
       reason: 'It tries to open popups.',
-      item: expect.objectContaining({ kind: 'title', url: `${APP}/games/${game.id}` }),
+      item: expect.objectContaining({ kind: 'title', url: `${APP}/artifacts/${game.id}` }),
     }),
   ]);
 });

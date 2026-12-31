@@ -63,7 +63,7 @@ export class Console {
  */
 export async function playGodot(page: Page, gameId: string, console: Console, options: { preview?: boolean } = {}): Promise<Frame> {
   await spend('launch', 2);
-  await page.goto(`${APP}/games/${gameId}/play${options.preview ? '?preview=true' : ''}`);
+  await page.goto(`${APP}/artifacts/${gameId}/open${options.preview ? '?preview=true' : ''}`);
   await expect(page.frameLocator(GAME_FRAME).locator('canvas')).toBeVisible({ timeout: 60_000 });
   await console.next(/^Godot Engine v4\./, 90_000);
   return gameFrameOf(page);

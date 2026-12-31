@@ -42,7 +42,7 @@ test.beforeAll(async () => {
 test('the publisher adds a logo and a screenshot in the studio, and the private preview shows them', async ({ browser }) => {
   const { context, page } = await signIn(browser, 'publisher', { path: `/w/${workspaceSlug}/games/${game.id}` });
   const editor = page.locator('section', { has: page.getByRole('heading', { name: 'Logo and gallery' }) });
-  const images = editor.getByRole('list', { name: 'Game images' }).getByRole('listitem');
+  const images = editor.getByRole('list', { name: 'Artifact images' }).getByRole('listitem');
   for (const [kind, file, alt] of [
     ['logo', logo(), 'An orange planet'],
     ['screenshot', screenshot(), 'A rocket over a blue sky'],
@@ -65,7 +65,7 @@ test('the publisher adds a logo and a screenshot in the studio, and the private 
   expect(items[0]!.image!.renditions['full']).toMatchObject({ width: 256, height: 256 });
 
   // The private preview's page fetches the images with the publisher's token.
-  await page.goto(`${APP}/games/${game.id}?preview=true`);
+  await page.goto(`${APP}/artifacts/${game.id}?preview=true`);
   const picture = page.getByRole('img', { name: 'A rocket over a blue sky' }).first();
   await expect(picture).toBeVisible();
   await expect.poll(() => picture.evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
@@ -126,20 +126,20 @@ test('new gallery images and edits appear on a live public game as soon as they 
   expect(await bytes(anonymous, playerPath(added.id, 'preview'))).toMatchObject({ status: 200, cache: expect.stringMatching(/^public, max-age=(29\d|300)$/) });
 });
 
-test('an operator puts the game on the first page and takes it out', async ({ browser }) => {
+test('an operator puts the game at the top of the catalog and takes it out', async ({ browser }) => {
   // What an earlier run left there would take turns with it.
   const operator = new Api('demo');
   for (const old of (await anonymous.get<{ items: { id: string }[] }>('/games?featured=true')).items)
     await operator.call('DELETE', `/games/${old.id}/featured`);
 
-  const { context, page } = await signIn(browser, 'demo', { path: `/games/${game.id}` });
-  const featured = page.getByRole('region', { name: 'Featured today' }).getByRole('heading', { name: game.title });
+  const { context, page } = await signIn(browser, 'demo', { path: `/artifacts/${game.id}` });
+  const featured = page.getByTestId('featured').getByRole('link', { name: game.title }).first();
   await page.getByRole('button', { name: 'Feature on the first page' }).click();
   await expect(page.getByRole('button', { name: 'Remove from the first page' })).toBeVisible();
   await page.goto(APP);
   await expect(featured).toBeVisible();
 
-  await page.goto(`${APP}/games/${game.id}`);
+  await page.goto(`${APP}/artifacts/${game.id}`);
   await page.getByRole('button', { name: 'Remove from the first page' }).click();
   await expect(page.getByRole('button', { name: 'Feature on the first page' })).toBeVisible();
   await context.close();

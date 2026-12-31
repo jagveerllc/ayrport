@@ -56,7 +56,7 @@ test('two players share a room: durable messages, live events both ways, scores,
   await invitation.getByRole('button', { name: 'Share link' }).click();
   await expect(invitation).toContainText('Link copied');
   const copied = await players[0]!.evaluate(() => navigator.clipboard.readText());
-  expect(copied).toBe(`Play ${game.title} with me: ${APP}/games/${game.id}/play?room=${roomId}`);
+  expect(copied).toBe(`Play ${game.title} with me: ${APP}/artifacts/${game.id}/open?room=${roomId}`);
   await invitation.getByRole('button', { name: 'Back to game' }).click();
   await expect(invitation).toBeHidden();
 

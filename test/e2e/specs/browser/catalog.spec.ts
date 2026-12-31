@@ -39,9 +39,9 @@ test('Back and Forward show the list as it was left, without loading it again', 
   await page.route('**/team-works*', (route) => route.fulfill({
     json: { items: Array.from({ length: 8 }, (_, i) => ({ ...card('east-' + i), kind: 'game' })), nextCursor: null },
   }));
-  await page.goto('/games?q=orbit&mobile=true');
+  await page.goto('/artifacts?q=orbit&mobile=true');
   await page.getByRole('button', { name: 'Show all from this team' }).tap();
-  await page.getByRole('button', { name: 'Load more games' }).tap();
+  await page.getByRole('button', { name: 'Load more artifacts' }).tap();
   const item = page.getByRole('link', { name: 'Orbit 25', exact: true });
   await item.evaluate((element) => element.scrollIntoView({ block: 'center' }));
   const top = () => item.evaluate((element) => element.getBoundingClientRect().top);
@@ -57,12 +57,12 @@ test('Back and Forward show the list as it was left, without loading it again', 
   });
   const seen = await goBack(page, () => ({
     title: document.title,
-    top: [...document.querySelectorAll('a[href="/games/25"]')].find((link) => link.textContent!.trim() === 'Orbit 25')
+    top: [...document.querySelectorAll('a[href="/artifacts/25"]')].find((link) => link.textContent!.trim() === 'Orbit 25')
       ?.getBoundingClientRect().top,
     team: document.querySelectorAll('[data-testid="team-works"] app-work-tile').length,
   }));
   await expect(page.locator('html')).not.toHaveAttribute('data-title');
-  expect(seen.slice(1)).toEqual(Array(seen.length - 1).fill({ title: 'Games · Ayrport', top: y, team: 8 }));
+  expect(seen.slice(1)).toEqual(Array(seen.length - 1).fill({ title: 'Discover · Ayrport', top: y, team: 8 }));
   await expect(item).toBeFocused();
   await page.goForward();
   await expect(page.getByRole('heading', { level: 1, name: 'Orbit 25' })).toBeVisible();
@@ -84,7 +84,7 @@ test('a list from before a workspace change never comes back, nor does its query
     if (team === 'west') westSearches.push(url.searchParams.get('q'));
     return route.fulfill({ json: { items: [{ ...card(team + '-1'), kind: 'game' }], nextCursor: null } });
   });
-  await page.goto('/games?q=east');
+  await page.goto('/artifacts?q=east');
   await page.getByRole('link', { name: /Orbit east-1/ }).tap();
   await expect(page.getByRole('heading', { level: 1, name: 'Orbit east-1' })).toBeVisible();
   await page.goBack();
@@ -94,7 +94,7 @@ test('a list from before a workspace change never comes back, nor does its query
   await expect(page).toHaveURL(/\/w\/west$/);
   await page.evaluate(() => history.go(-2)); // Past the studio of the first team, which would choose that one again.
   await expect(page.getByRole('searchbox')).toHaveValue('');
-  await expect(page).toHaveURL('/games');
+  await expect(page).toHaveURL('/artifacts');
   await expect(page.getByTestId('team-works')).toContainText('Shared with Arcade west');
   await expect.poll(() => westSearches).toContain(null);
   expect(westSearches.every((search) => search === null)).toBe(true);
@@ -118,8 +118,8 @@ test('failed private images retry with the same access path and Escape returns f
     if (size !== 'thumb' && attempts[size] === 1) return route.fulfill({ status: 404 });
     return route.fulfill({ contentType: 'image/png', body: screenshot() });
   });
-  await page.goto('/games/one?preview=true&release=selected');
-  await expect(page.getByRole('link', { name: 'Play private preview' })).toHaveAttribute('href', '/games/one/play?preview=true&release=selected');
+  await page.goto('/artifacts/one?preview=true&release=selected');
+  await expect(page.getByRole('link', { name: 'Open private preview' })).toHaveAttribute('href', '/artifacts/one/open?preview=true&release=selected');
   const stage = page.getByRole('button', { name: /Enlarge image/ });
   await stage.tap();
   const viewer = page.getByRole('dialog');
@@ -132,4 +132,19 @@ test('failed private images retry with the same access path and Escape returns f
   await expect(viewer).toBeHidden();
   await expect(stage).toBeFocused();
   expect(attempts.full).toBe(2);
+});
+
+test('a long word in the name of a title stays whole on a phone', async ({ page }) => {
+  await page.route('**/api/games/one', (route) => route.fulfill({ json: { ...card('one'), title: 'Counterclockwise' } }));
+  await page.goto('/artifacts/one');
+  const heading = page.getByRole('heading', { name: 'Counterclockwise', level: 1 });
+  const lines = () => heading.evaluate(({ firstChild }) => {
+    const range = document.createRange();
+    range.selectNodeContents(firstChild!);
+    return range.getClientRects().length;
+  });
+  await expect(heading).toBeVisible();
+  await expect.poll(lines).toBe(1);
+  await page.setViewportSize({ width: 320, height: 700 });
+  await expect.poll(lines).toBe(1);
 });

@@ -108,7 +108,7 @@ test('an owner gives a draft a price and publishes it, and its sale waits for th
   await amount.fill('5.05');
   await expect(page.getByText('You get $4.54 of each sale')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Open the application' })).toHaveAttribute('href', /marketplace\?view=sell/);
-  const publish = page.getByRole('button', { name: 'Publish game' });
+  const publish = page.getByRole('button', { name: 'Publish artifact' });
   await expect(publish).toBeDisabled();
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect.poll(() => writes[0]).toMatchObject({ audience: 'Public', paid: true, price: 505 });
@@ -127,15 +127,15 @@ test('a title edit in a stale tab preserves the newly restricted audience', asyn
   await page.locator('#title').fill('New title');
   await other.locator('#description').fill('New description');
   await other.locator('#who').selectOption('People');
-  await other.getByRole('button', { name: 'Save', exact: true }).click();
+  await other.getByRole('button', { name: 'Update live listing' }).click();
   await expect(other.getByRole('alertdialog')).toContainText('Only the people you invite');
   expect(writes).toHaveLength(0);
   await other.getByRole('button', { name: 'Save and change it' }).click();
   await expect(other.getByTestId('people')).toBeVisible();
 
-  const save = page.getByRole('button', { name: 'Save', exact: true });
+  const save = page.getByRole('button', { name: 'Update live listing' });
   await save.click();
-  await expect(page.locator('form').getByRole('alert')).toContainText('This game changed.');
+  await expect(page.locator('form').getByRole('alert')).toContainText('This artifact changed.');
   await expect(save).toBeDisabled();
   await expect(page.locator('#title')).toHaveValue('New title');
   expect(writes[1].stateToken).toBe('first');
@@ -158,10 +158,10 @@ test('a slow, refused save retains the draft and Stay preserves the original his
     await route.fulfill({ status: 403, json: { code: 'publisher-role-required' } });
   });
   await page.goto('/w/arcade');
-  await page.getByRole('link', { name: /Manage game/ }).click();
+  await page.getByRole('link', { name: 'Manage Orbit' }).click();
   const title = page.locator('#title');
   await title.fill('Draft title');
-  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByRole('button', { name: 'Update live listing' }).click();
   await expect(title).toBeDisabled();
   await expect(page.locator('#who')).toBeDisabled();
   release();
@@ -174,7 +174,7 @@ test('a slow, refused save retains the draft and Stay preserves the original his
   await page.goBack();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Leave' }).click();
   await expect(page).toHaveURL('/w/arcade');
-  await expect(page.getByRole('link', { name: /Manage game/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Manage Orbit' })).toBeVisible();
 });
 
 test('a long list of titles has pages, and is where it was after opening one', async ({ context, page }) => {

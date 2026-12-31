@@ -244,12 +244,12 @@ test('a guest autoplays, comments, advances on a win and swipes from the control
   await expect(body).toHaveAttribute('data-play', 'playing');
 });
 
-test('a guest reports a game: signing in comes back to it, and a copyright notice needs no account', async ({ page }) => {
+test('a guest reports a title: signing in comes back to it, and a copyright notice needs no account', async ({ page }) => {
   await page.goto('/explore');
   await expect(page.getByTestId('gamelet-frame')).toHaveAttribute('title', 'Firefly');
   await page.getByTestId('explore-comments').tap();
-  await page.getByRole('button', { name: 'Report this game' }).tap();
-  const report = page.getByRole('dialog', { name: 'Report this game' });
+  await page.getByRole('button', { name: 'Report this artifact' }).tap();
+  const report = page.getByRole('dialog', { name: 'Report this artifact' });
   await expect(report.getByRole('button', { name: 'Sign in to report' })).toBeFocused();
   await expect(report.getByRole('link', { name: 'Write the email' })).toHaveAttribute(
     'href', /^mailto:help@example\.test\?subject=Copyright%20notice&body=.*title%20orbit/);
@@ -278,10 +278,10 @@ test('controls stay in view outside gameplay on phone, landscape and desktop', a
     await expect(tabs).toBeVisible({ visible: below });
     await expect(page.getByTestId('app-menu')).toBeVisible({ visible: width === 844 });
     if (width === 844) {
-      await expect(page.getByRole('link', { name: 'Games', exact: true })).toHaveCount(0);
+      await expect(page.getByRole('link', { name: 'Discover', exact: true })).toHaveCount(0);
     } else {
       const pages = page.getByRole('navigation', { name: 'Main' });
-      await expect(pages.getByRole('link', { name: 'Games' })).toBeVisible();
+      await expect(pages.getByRole('link', { name: 'Discover' })).toBeVisible();
       await expect(pages.getByRole('link', { name: 'Explore' })).toHaveAttribute('aria-current', 'page');
     }
     const header = phone ? 0 : (await page.getByRole('banner').boundingBox())!.height;
@@ -314,7 +314,7 @@ test('a game waits while the menu is open', async ({ page }) => {
   await expect(body).toHaveAttribute('data-play', 'playing');
 });
 
-test('home opens Games without executing a game, and the bar below leads to Explore and back', async ({ page }) => {
+test('home opens the catalog without executing a game, and the bar below leads to Explore and back', async ({ page }) => {
   await device(page, { saveData: true });
   const feedRequests: string[] = [];
   page.on('request', request => {
@@ -327,13 +327,13 @@ test('home opens Games without executing a game, and the bar below leads to Expl
 
   const header = page.getByRole('banner');
   const tabs = page.getByTestId('tab-bar');
-  await expect(tabs.getByRole('link')).toHaveText(['Games', 'Explore', 'Studio']);
-  await expect(tabs.getByRole('link', { name: 'Games' })).toHaveAttribute('aria-current', 'page');
+  await expect(tabs.getByRole('link')).toHaveText(['Discover', 'Collections', 'Explore', 'Studio']);
+  await expect(tabs.getByRole('link', { name: 'Discover' })).toHaveAttribute('aria-current', 'page');
   await expect(header.getByTestId('sign-in')).toBeVisible();
   await tabs.getByRole('link', { name: 'Explore' }).tap();
   await expect(page).toHaveURL(/\/explore(\?game=orbit&gamelet=0)?$/);
   await expect(page.getByTestId('gamelet-frame')).toBeVisible();
-  await tabs.getByRole('link', { name: 'Games' }).tap();
+  await tabs.getByRole('link', { name: 'Discover' }).tap();
   await expect(page).toHaveURL('/artifacts');
   await expect(page.getByRole('searchbox')).toBeVisible();
   await expect(page.getByTestId('gamelet-frame')).toHaveCount(0);
@@ -716,7 +716,7 @@ test('a friend’s time waits for an answer: lose, try again, win and send it ba
   await expect(page).not.toHaveURL(/beat=/);
 });
 
-test('today’s challenge starts from Games and its days in a row are kept in the browser', async ({ page }) => {
+test('today’s challenge starts from the catalog and its days in a row are kept in the browser', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('ayrport.explore.daily',
     localStorage.getItem('ayrport.explore.daily') ?? '{"day":"2026-12-21","days":4}'));
   await page.route('**/api/explore/daily', route => route.fulfill({
