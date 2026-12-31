@@ -48,7 +48,7 @@ public sealed class PlayStatsPostgresTests
             // More recent plays of offline titles must not displace the remaining accessible works.
             for (var i = 0; i < 12; i++)
                 await plays.RecordAsync(Play(await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public,
-                    published: false, profile: new("read", ["story"], [], [], [])), "player-1", now.AddMinutes(1)));
+                    published: false), "player-1", now.AddMinutes(1)));
             await db.Works.Where(g => g.Id == hidden)
                 .ExecuteUpdateAsync(set => set.SetProperty(g => g.IsPublished, false));
         }
@@ -129,25 +129,22 @@ public sealed class PlayStatsPostgresTests
         var work = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, title: "Timed");
         var release = (await db.Works.SingleAsync(g => g.Id == work)).ActiveReleaseId!.Value;
         await db.WorkReleases.Where(r => r.Id == release).ExecuteUpdateAsync(s => s.SetProperty(r => r.Version, "1.4.0"));
-        db.ReleaseFiles.Add(new ReleaseFileRecord
-        {
-            ReleaseId = release, Path = "js/game.js", Bytes = 10, Sha256 = new string('a', 64)
-        });
+        db.ReleaseFiles.Add(TestVersions.File(release, "js/game.js", "text/javascript"));
         await db.SaveChangesAsync();
         var store = new PlayStatsStore(db, NullLogger<PlayStatsStore>.Instance);
         var old = Guid.NewGuid();
 
-        async Task<Guid> Start(string? subject, Guid? build = null, bool preview = false)
+        async Task<Guid> Start(string? subject, Guid? build = null, bool test = false)
         {
             var play = Play(work, subject, DateTimeOffset.UtcNow) with { ReleaseId = build ?? release };
             db.WorkLaunches.Add(new WorkLaunchRecord
             {
-                Id = play.LaunchId, WorkId = work, ReleaseId = play.ReleaseId, Subject = subject, Preview = preview,
+                Id = play.LaunchId, WorkId = work, ReleaseId = play.ReleaseId, Subject = subject, Test = test,
                 TicketHash = play.LaunchId.ToString("N") + new string('0', 32), TicketExpiresAt = play.At,
                 RedeemedAt = play.At, SessionExpiresAt = play.At.AddHours(2)
             });
             await db.SaveChangesAsync();
-            if (!preview) await store.RecordAsync(play);
+            if (!test) await store.RecordAsync(play);
             return play.LaunchId;
         }
 
@@ -171,11 +168,11 @@ public sealed class PlayStatsPostgresTests
             errors = new[] { crash, new { type = "Hello", file = "js/game.js", line = 0, column = 0 }, crash with { file = "nope.js" } }
         });
         await Start("player-1", old);
-        // Not counted: somebody else's play, a play of another work, and a publisher's preview.
+        // Not counted: somebody else's play, a play of another work, and a maker's test.
         await Report(other, first, new { seconds = 9_000 });
         await Report(anonymous, first, new { seconds = 9_000 });
         await Report(player, first, new { seconds = 9_000 }, Guid.NewGuid());
-        await Report(publisher, await Start("pub-1", preview: true), new { seconds = 9_000 });
+        await Report(publisher, await Start("pub-1", test: true), new { seconds = 9_000 });
 
         var stats = (await publisher.GetFromJsonAsync<WorkPlayStatsView>($"/api/workspaces/{workspace}/works/{work}/stats"))!;
         Assert.Equal((3, new LoadTimeView(2, 1_500, 1_980), new PlayTimeView(2, 60, 120)), (stats.Plays, stats.LoadTime, stats.PlayTime));

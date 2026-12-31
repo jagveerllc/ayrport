@@ -1,17 +1,15 @@
 using System.Text.Json;
+using Ayrport.Application.Publishing;
 using Ayrport.Application.WorkServices;
-using Ayrport.Domain.Access;
 using Ayrport.Infrastructure.Database;
 using Ayrport.Tests.TestSupport;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 
 namespace Ayrport.Tests.WorkServices;
 
 /// <summary>
-/// The work services' stores against PostgreSQL: polling a room reads without writing (presence is renewed at most
-/// every <see cref="WorkRooms.PresenceRenewal"/>), rooms keep their last messages as rows, and a score on an existing
-/// board never waits for the work's board lock.
+/// The stores of rooms and scores against PostgreSQL: polling a room reads without writing (presence is renewed at most
+/// every <see cref="WorkRooms.PresenceRenewal"/>), rooms keep their last messages as rows, and the best score stays.
 /// </summary>
 public sealed class WorkServiceStorePostgresTests
 {
@@ -20,8 +18,7 @@ public sealed class WorkServiceStorePostgresTests
     [PostgresFact]
     public async Task Polling_a_room_renews_presence_at_most_every_ten_seconds_and_quiet_players_leave()
     {
-        var server = PostgresFactAttribute.ServerConnectionString;
-        await using var database = await TemporaryDatabase.CreateAsync(server);
+        await using var database = await TemporaryDatabase.CreateAsync(PostgresFactAttribute.ServerConnectionString);
         await using var db = await OpenAsync(database);
         var work = await SeedWorkAsync(db);
         var store = new WorkRoomStore(db);
@@ -59,16 +56,15 @@ public sealed class WorkServiceStorePostgresTests
         Assert.Equal(RoomOutcome.NotJoined, await store.LeaveAsync(grace, room, later));
         Assert.Equal(RoomOutcome.NotJoined,
             (await store.VisitAsync(grace, room, 0, later, WorkRooms.PresenceRenewal)).Outcome);
-        // Another partition never sees the room.
+        // A test never sees the room of players.
         Assert.Equal(RoomOutcome.NotFound,
-            (await store.JoinAsync(grace with { Preview = true }, room, later)).Outcome);
+            (await store.JoinAsync(grace with { Test = true }, room, later)).Outcome);
     }
 
     [PostgresFact]
     public async Task A_room_closes_an_hour_after_a_player_was_last_there_and_only_open_rooms_count()
     {
-        var server = PostgresFactAttribute.ServerConnectionString;
-        await using var database = await TemporaryDatabase.CreateAsync(server);
+        await using var database = await TemporaryDatabase.CreateAsync(PostgresFactAttribute.ServerConnectionString);
         await using var db = await OpenAsync(database);
         var work = await SeedWorkAsync(db);
         var store = new WorkRoomStore(db);
@@ -100,8 +96,7 @@ public sealed class WorkServiceStorePostgresTests
     [PostgresFact]
     public async Task A_room_holds_eight_present_players_and_keeps_its_last_64_messages_as_rows()
     {
-        var server = PostgresFactAttribute.ServerConnectionString;
-        await using var database = await TemporaryDatabase.CreateAsync(server);
+        await using var database = await TemporaryDatabase.CreateAsync(PostgresFactAttribute.ServerConnectionString);
         await using var db = await OpenAsync(database);
         var work = await SeedWorkAsync(db);
         var store = new WorkRoomStore(db);
@@ -144,119 +139,67 @@ public sealed class WorkServiceStorePostgresTests
     }
 
     [PostgresFact]
-    public async Task A_score_on_an_existing_board_never_waits_for_the_board_lock_and_boards_are_limited()
+    public async Task The_best_score_stays_in_the_order_of_its_board()
     {
-        var server = PostgresFactAttribute.ServerConnectionString;
-        await using var database = await TemporaryDatabase.CreateAsync(server);
+        await using var database = await TemporaryDatabase.CreateAsync(PostgresFactAttribute.ServerConnectionString);
         await using var db = await OpenAsync(database);
         var work = await SeedWorkAsync(db);
-        var store = new WorkScoreStore(db, new PlayerNameStore(db, db.People()));
+        var store = Scores(db);
+        var lap = new WorkBoard("lap", "Fastest lap", "lowest", "time", 0);
+        var coins = new WorkBoard("coins", "Coins", "highest", "number", 0);
         var ada = new WorkServiceCaller(work, "ada", false);
-        var editor = new WorkServiceCaller(work, "editor", Preview: true);
 
-        // Players can't put a board on the work's page. A preview by its editors makes the boards that the work uses.
-        Assert.Equal(ScoreSubmission.UnknownBoard, (await store.SubmitAsync(ada, "main", 10, T0)).Outcome);
-        Assert.Equal(0, await db.WorkBoards.CountAsync(b => b.WorkId == work));
-        Assert.Equal(ScoreSubmission.Kept, (await store.SubmitAsync(editor, "main", 1, T0)).Outcome);
+        Assert.Equal(new MyScore(null, null), await store.FindAsync(ada, lap));
+        foreach (var (score, best, improved) in new[]
+                 {
+                     (61_000, 61_000, true), (65_000, 61_000, false), (61_000, 61_000, false), (59_500, 59_500, true)
+                 })
+            Assert.Equal(new SubmittedScore(best, improved), await store.SubmitAsync(ada, lap, score, T0));
 
-        Assert.Equal(ScoreSubmission.Kept, (await store.SubmitAsync(ada, "main", 10, T0)).Outcome);
-        Assert.Equal(10, (await store.SubmitAsync(ada, "main", 5, T0.AddSeconds(1))).Best!.Score);
-        var best = (await store.SubmitAsync(ada, "main", 12, T0.AddSeconds(2))).Best!;
-        Assert.Equal((12L, T0.AddSeconds(2)), (best.Score, best.UpdatedAt));
+        // Equal scores share a rank, the next one counts all before it, and who reached one first comes first.
+        foreach (var (name, score, after) in new[] { ("grace", 58_000, 3), ("alan", 59_500, 2), ("mary", 60_000, 1) })
+            await store.SubmitAsync(ada with { Subject = name }, lap, score, T0.AddSeconds(after));
+        Assert.Equal([new(null, 58_000, 1, false), new(null, 59_500, 2, true), new(null, 59_500, 2, false), new(null, 60_000, 4, false)],
+            await store.TopAsync(ada, lap));
+        Assert.Equal(new MyScore(60_000, 4), await store.FindAsync(ada with { Subject = "mary" }, lap));
 
-        // Another request holds the work's board lock (it is making a board).
-        await using var other = new NpgsqlConnection(database.ConnectionString);
-        await other.OpenAsync();
-        await using var holding = await other.BeginTransactionAsync();
-        await using (var take = new NpgsqlCommand(
-            "SELECT pg_advisory_xact_lock(hashtextextended(@key, 0))", other, holding))
+        // Those of tests are apart, also for the same person.
+        var tester = ada with { Test = true };
+        Assert.Equal(new MyScore(null, null), await store.FindAsync(tester, lap));
+        Assert.Equal(new SubmittedScore(1, true), await store.SubmitAsync(tester, lap, 1, T0));
+        Assert.Equal([new TopScore(null, 1, 1, true)], await store.TopAsync(tester, lap));
+        Assert.Equal(new MyScore(59_500, 2), await store.FindAsync(ada, lap));
+
+        // Of many at the same moment, the best one stays.
+        await Task.WhenAll(Enumerable.Range(1, 8).Select(async score =>
         {
-            take.Parameters.AddWithValue("key", $"boards:{work}");
-            await take.ExecuteNonQueryAsync();
-        }
-        var grace = new WorkServiceCaller(work, "grace", false);
-        using (var quick = new CancellationTokenSource(TimeSpan.FromSeconds(10)))
-            Assert.Equal(ScoreSubmission.Kept, (await store.SubmitAsync(grace, "main", 3, T0, quick.Token)).Outcome);
-        // A new board waits for it.
-        var making = store.SubmitAsync(editor, "second", 1, T0);
-        await Task.Delay(500);
-        Assert.False(making.IsCompleted);
-        await holding.RollbackAsync();
-        Assert.Equal(ScoreSubmission.Kept, (await making).Outcome);
+            await using var other = await OpenAsync(database, migrate: false);
+            await Scores(other).SubmitAsync(ada, coins, score, T0);
+        }));
+        Assert.Equal(new MyScore(8, 1), await store.FindAsync(ada, coins));
+        for (var n = 0; n < WorkScores.TopSize; n++) await store.SubmitAsync(ada with { Subject = $"p{n}" }, coins, 100 + n, T0);
+        var top = await store.TopAsync(ada, coins);
+        Assert.Equal((WorkScores.TopSize, 149L, 100L), (top.Count, top[0].Score, top[^1].Score));
+        Assert.Equal(new MyScore(8, 51), await store.FindAsync(ada, coins));
 
-        await using var fresh = await OpenAsync(database);
-        var counted = new WorkScoreStore(fresh, new PlayerNameStore(fresh, fresh.People()));
-        for (var n = 2; n < WorkScores.MaxBoards; n++)
-            Assert.Equal(ScoreSubmission.Kept, (await counted.SubmitAsync(editor, $"b{n}", n, T0)).Outcome);
-        Assert.Equal(ScoreSubmission.BoardLimit, (await counted.SubmitAsync(editor, "one-too-many", 1, T0)).Outcome);
-        Assert.Equal(ScoreSubmission.Kept, (await counted.SubmitAsync(ada with { Preview = true }, "main", 1, T0))
-            .Outcome);
-        Assert.Equal(["ada", "grace"], (await counted.TopAsync(work, false, "main", BoardSettings.Default, 50, "ada"))
-            .Select(s => s.PlayerId).Select(id => id == ada.PlayerId ? "ada" : "grace"));
-        Assert.Equal(WorkScores.MaxBoards, await fresh.WorkBoards.CountAsync(b => b.WorkId == work));
+        // A board that begins again takes nothing from another one.
+        await store.ClearAsync(work, "lap");
+        Assert.Equal(["coins"], (await store.CountAsync(work)).Keys);
     }
 
-    [PostgresFact]
-    public async Task An_ascending_board_keeps_the_lowest_score_and_ranks_lowest_first()
+    private static WorkScoreStore Scores(AyrportDbContext db) => new(db, new WorkNameStore(db, db.People()));
+
+    private static async Task<AyrportDbContext> OpenAsync(TemporaryDatabase database, bool migrate = true)
     {
-        var server = PostgresFactAttribute.ServerConnectionString;
-        await using var database = await TemporaryDatabase.CreateAsync(server);
-        await using var db = await OpenAsync(database);
-        var work = await SeedWorkAsync(db);
-        var lap = new BoardSettings("Fastest lap", BoardOrders.Ascending, BoardFormats.Time, 0);
-        Assert.Equal(BoardSave.Saved, await new WorkBoardStore(db, new PlayerNameStore(db, db.People())).SaveAsync(work, "lap", lap, T0));
-        var store = new WorkScoreStore(db, new PlayerNameStore(db, db.People()));
-        var ada = new WorkServiceCaller(work, "ada", false);
-        var grace = new WorkServiceCaller(work, "grace", false);
-        var alan = new WorkServiceCaller(work, "alan", false);
-
-        var first = (await store.SubmitAsync(ada, "lap", 61_000, T0)).Best!;
-        Assert.Equal((61_000L, true), (first.Score, first.Improved));
-        var slower = (await store.SubmitAsync(ada, "lap", 65_000, T0.AddSeconds(1))).Best!;
-        Assert.Equal((61_000L, false, T0), (slower.Score, slower.Improved, slower.UpdatedAt));
-        var faster = (await store.SubmitAsync(ada, "lap", 59_500, T0.AddSeconds(2))).Best!;
-        Assert.Equal((59_500L, true), (faster.Score, faster.Improved));
-        await store.SubmitAsync(grace, "lap", 58_000, T0);
-        await store.SubmitAsync(alan, "lap", 59_500, T0.AddSeconds(3));
-
-        Assert.Equal(lap, await store.FindBoardAsync(work, "lap"));
-        var top = await store.TopAsync(work, false, "lap", lap, 50, "ada");
-        Assert.Equal([58_000L, 59_500L, 59_500L], top.Select(s => s.Score));
-        Assert.Equal([1, 2, 2], WorkScores.Rank(top).Select(s => s.Rank));
-        Assert.Equal(2, (await store.FindAsync(work, false, "lap", lap, "alan"))!.Rank);
-        Assert.Null(await store.FindAsync(work, true, "lap", lap, "alan"));
-
-        // The work page's totals use the board's order too.
-        var listed = Assert.Single(await new WorkBoardStore(db, new PlayerNameStore(db, db.People())).ListAsync(work, "ada"));
-        Assert.Equal((3, 58_000L, 59_500L, 2), (listed.Players, listed.TopScore, listed.MyScore, listed.MyRank));
-        Assert.Equal(lap, listed.Board.Settings);
-
-        // Deleting the board deletes its scores. Players' works don't bring it back; a preview does, with the default settings.
-        Assert.True(await new WorkBoardStore(db, new PlayerNameStore(db, db.People())).DeleteAsync(work, "lap", T0));
-        Assert.False(await new WorkBoardStore(db, new PlayerNameStore(db, db.People())).DeleteAsync(work, "lap", T0));
-        Assert.Equal(0, await db.WorkScores.CountAsync(s => s.WorkId == work));
-        Assert.Equal(ScoreSubmission.UnknownBoard, (await store.SubmitAsync(ada, "lap", 70_000, T0)).Outcome);
-        await store.SubmitAsync(ada with { Preview = true }, "lap", 70_000, T0);
-        Assert.Equal(BoardSettings.Default, await store.FindBoardAsync(work, "lap"));
-        var studio = Assert.Single(await new WorkBoardStore(db, new PlayerNameStore(db, db.People())).ListStudioAsync(work));
-        Assert.Equal((0, 1), (studio.Players, studio.PreviewPlayers));
-    }
-
-    private static async Task<AyrportDbContext> OpenAsync(TemporaryDatabase database)
-    {
-        var db = new AyrportDbContext(
-            new DbContextOptionsBuilder<AyrportDbContext>().UseNpgsql(database.ConnectionString).Options);
-        await db.Database.MigrateAsync();
+        var db = TeamPeople.Open(database.ConnectionString);
+        if (migrate) await db.Database.MigrateAsync();
         return db;
     }
 
     private static async Task<Guid> SeedWorkAsync(AyrportDbContext db)
     {
-        var work = db.Works.Add(new WorkRecord
-        {
-            Id = Guid.NewGuid(), WorkspaceId = "ws_team", Slug = "game-" + Guid.NewGuid().ToString("N"), Title = "Game",
-            Description = "", Audience = WorkAudience.Public, CreatedAt = T0, UpdatedAt = T0
-        }).Entity;
+        var work = TestVersions.Work("ws_team");
+        db.Works.Add(work);
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
         return work.Id;

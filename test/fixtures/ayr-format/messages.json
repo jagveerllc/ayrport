@@ -1,0 +1,953 @@
+{
+  "format": "0.9",
+  "list": {
+    "uses": ["saves","settings","scores","achievements","person"],
+    "previews": [{"id":"try","mode":"challenge","objective":"Everything is right.","title":"The same work as a preview","seconds":30,"entry":"index.html?preview=try"}],
+    "boards": [{"id":"highest","title":"highest","order":"highest","format":"number"},{"id":"lowest","title":"lowest","order":"lowest","format":"time"},{"id":"below-zero","title":"below-zero","order":"highest","format":"number"},{"id":"edges","title":"edges","order":"highest","format":"number"},{"id":"top","title":"top","order":"highest","format":"number"},{"id":"order","title":"order","order":"highest","format":"number"}],
+    "achievements": [{"id":"first","title":"First","description":"Never unlocked.","hidden":false},{"id":"second","title":"Second","description":"Unlocked by a test.","hidden":false},{"id":"hidden","title":"Hidden","description":"Never unlocked, and never shown.","hidden":true}]
+  },
+  "tests": [
+    {
+      "id": "greeting",
+      "rules": ["MSG-2","MSG-5","MSG-12"],
+      "for": "player",
+      "about": "A page says hello, and gets a welcome with a port.",
+      "steps": [
+        {"hello":{"ayr":"hello","versions":[1]},"port":true,"welcome":{"ayr":"welcome","version":1,"player":{"name":"<text>","version":"<text>"},"language":"<text>","preview":null,"chapter":null,"sound":"<yes or no>","paused":"<yes or no>","reducedMotion":"<yes or no>","services":["<these, in any order>","saves","settings","scores","achievements"]}}
+      ]
+    },
+    {
+      "id": "greeting-later-versions",
+      "rules": ["MSG-5"],
+      "for": "player",
+      "about": "A page also knows versions of the messages that don’t exist yet. The welcome has the highest one that both know.",
+      "steps": [
+        {"hello":{"ayr":"hello","versions":[1,98,99]},"port":true,"welcome":{"ayr":"welcome","version":1}}
+      ]
+    },
+    {
+      "id": "greeting-no-version",
+      "rules": ["MSG-5"],
+      "for": "player",
+      "about": "A page knows only versions that the player doesn’t. The welcome says so, and has no port and nothing about the person.",
+      "steps": [
+        {"hello":{"ayr":"hello","versions":[98,99]},"port":false,"welcome":{"ayr":"welcome","version":null,"player":{"name":"<text>","version":"<text>"}},"only":true}
+      ]
+    },
+    {
+      "id": "greeting-with-others",
+      "rules": ["MSG-2","MSG-5"],
+      "for": "player",
+      "about": "What a player doesn’t know in a greeting changes nothing. A list without a version that it knows gets the welcome without one.",
+      "steps": [
+        {"hello":{"ayr":"hello","versions":[1],"later":true},"port":true,"welcome":{"ayr":"welcome","version":1}},
+        {"hello":{"ayr":"hello","versions":["2",null,1]},"port":true,"welcome":{"ayr":"welcome","version":1}},
+        {"hello":{"ayr":"hello","versions":["1"]},"port":false,"welcome":{"ayr":"welcome","version":null}},
+        {"hello":{"ayr":"hello","versions":[]},"port":false,"welcome":{"ayr":"welcome","version":null}}
+      ]
+    },
+    {
+      "id": "greeting-not-one",
+      "rules": ["MSG-9"],
+      "for": "player",
+      "about": "Messages to the player’s window that are no hello get no answer.",
+      "steps": [
+        {"hello":{"ayr":"hello"},"welcome":null},
+        {"hello":{"ayr":"hello","versions":"1"},"welcome":null},
+        {"hello":{"ayr":"goodbye","versions":[1]},"welcome":null},
+        {"hello":"hello","welcome":null},
+        {"hello":null,"welcome":null},
+        {"hello":[1],"welcome":null}
+      ]
+    },
+    {
+      "id": "greeting-again",
+      "rules": ["MSG-4"],
+      "for": "player",
+      "about": "A page says hello twice. The second channel works, and the first one doesn’t any more.",
+      "steps": [
+        {"hello":{"ayr":"hello","versions":[1]},"port":true,"welcome":{"version":1}},
+        {"hello":{"ayr":"hello","versions":[1]},"port":true,"welcome":{"version":1}},
+        {"old":{"id":"<id>","request":"settings.load","with":{}},"answer":null},
+        {"ask":"settings.load","with":{},"result":{"settings":{}}}
+      ]
+    },
+    {
+      "id": "greeting-inside",
+      "rules": ["MSG-2"],
+      "for": "player",
+      "about": "A page in a frame inside the work says hello to the player’s window. It isn’t the window of the work’s frame, so it gets no answer.",
+      "steps": [
+        {"inner":{"ayr":"hello","versions":[1]},"welcome":null}
+      ]
+    },
+    {
+      "id": "unknown",
+      "rules": ["MSG-8"],
+      "for": "player",
+      "about": "Requests that there aren’t get the error unsupported, also those with names that a program has for itself.",
+      "steps": [
+        {"ask":"nothing.here","with":{},"error":"unsupported"},
+        {"ask":"saves.rename","with":{},"error":"unsupported"},
+        {"ask":"saves","with":{},"error":"unsupported"},
+        {"ask":"Saves.list","with":{},"error":"unsupported"},
+        {"ask":"example.com:rooms.join","with":{},"error":"unsupported"},
+        {"ask":"toString","with":{},"error":"unsupported"},
+        {"ask":"constructor","with":{},"error":"unsupported"},
+        {"ask":"__proto__","with":{},"error":"unsupported"},
+        {"ask":"saves.__proto__","with":{},"error":"unsupported"}
+      ]
+    },
+    {
+      "id": "no-form",
+      "rules": ["MSG-9","MSG-8"],
+      "for": "player",
+      "about": "Messages with an id and without a right form get the error invalid.",
+      "steps": [
+        {"raw":{"id":"<id>"},"answer":{"id":"<id>","error":{"code":"invalid"}}},
+        {"raw":{"id":"<id>","request":7},"answer":{"id":"<id>","error":{"code":"invalid"}}},
+        {"raw":{"id":"<id>","request":"saves.load"},"answer":{"id":"<id>","error":{"code":"invalid"}}},
+        {"raw":{"id":"<id>","request":"saves.load","with":"main"},"answer":{"id":"<id>","error":{"code":"invalid"}}},
+        {"raw":{"id":"<id>","request":"saves.load","with":["main"]},"answer":{"id":"<id>","error":{"code":"invalid"}}},
+        {"raw":{"id":"<id>","request":"saves.load","with":null},"answer":{"id":"<id>","error":{"code":"invalid"}}}
+      ]
+    },
+    {
+      "id": "no-id",
+      "rules": ["MSG-9"],
+      "for": "player",
+      "about": "Messages without an id get no answer, and what follows still works.",
+      "steps": [
+        {"raw":"hello","answer":null},
+        {"raw":7,"answer":null},
+        {"raw":null,"answer":null},
+        {"raw":[],"answer":null},
+        {"raw":{},"answer":null},
+        {"raw":{"request":"saves.list","with":{}},"answer":null},
+        {"raw":{"event":"nothing","with":{}},"answer":null},
+        {"raw":{"event":7},"answer":null},
+        {"raw":{"event":"loading","with":{"progress":"half"}},"answer":null},
+        {"raw":{"event":"finished","with":{"result":"maybe"}},"answer":null},
+        {"ask":"settings.load","with":{},"result":{"settings":{}}}
+      ]
+    },
+    {
+      "id": "ids",
+      "rules": ["MSG-7","MSG-8"],
+      "for": "player",
+      "about": "The smallest and the largest id get an answer. What isn’t a whole number from 0 to 2⁵³ − 1 gets none.",
+      "steps": [
+        {"raw":{"id":0,"request":"settings.load"},"answer":{"id":0,"result":{"settings":{}}}},
+        {"raw":{"id":9007199254740991,"request":"settings.load"},"answer":{"id":9007199254740991,"result":{"settings":{}}}},
+        {"raw":{"id":-1,"request":"settings.load"},"answer":null},
+        {"raw":{"id":1.5,"request":"settings.load"},"answer":null},
+        {"raw":{"id":9007199254740992,"request":"settings.load"},"answer":null},
+        {"raw":{"id":"1","request":"settings.load"},"answer":null},
+        {"raw":{"id":null,"request":"settings.load"},"answer":null},
+        {"raw":{"id":true,"request":"settings.load"},"answer":null},
+        {"raw":{"id":"<NaN>","request":"settings.load"},"answer":null}
+      ]
+    },
+    {
+      "id": "more-members",
+      "rules": ["MSG-9"],
+      "for": "player",
+      "about": "A request has members that the player doesn’t know. The player ignores them.",
+      "steps": [
+        {"raw":{"id":"<id>","request":"saves.load","with":{"slot":"more-members","mood":"good"},"priority":1},"answer":{"id":"<id>","result":null}}
+      ]
+    },
+    {
+      "id": "without-with",
+      "rules": ["MSG-7"],
+      "for": "player",
+      "about": "A request without anything to say has no with.",
+      "steps": [
+        {"raw":{"id":"<id>","request":"settings.load"},"answer":{"id":"<id>","result":{}}},
+        {"raw":{"id":"<id>","request":"saves.list"},"answer":{"id":"<id>","result":{}}},
+        {"raw":{"id":"<id>","request":"achievements.list"},"answer":{"id":"<id>","result":{}}}
+      ]
+    },
+    {
+      "id": "many-at-once",
+      "rules": ["MSG-8","MSG-11"],
+      "for": "player",
+      "about": "32 requests are open at once. Each gets one answer.",
+      "steps": [
+        {"ask":"saves.load","with":{"slot":"many-at-once"},"result":null,"times":32}
+      ]
+    },
+    {
+      "id": "in-order",
+      "rules": ["MSG-26"],
+      "for": "player",
+      "about": "Several requests are sent at once. The answers are those of one after the other, in the order in which they were sent.",
+      "steps": [
+        {"together":[{"ask":"settings.update","with":{"changes":{"order":1}},"result":{"settings":{"order":1}}},{"ask":"settings.update","with":{"changes":{"order":2}},"result":{"settings":{"order":2}}},{"ask":"settings.load","with":{},"result":{"settings":{"order":2}}},{"ask":"saves.save","with":{"slot":"order","data":"first","revision":null},"result":{"slot":"order","revision":"<revision 1>","savedAt":"<time>","savedBy":"<version>"}},{"ask":"saves.save","with":{"slot":"order","data":"second","revision":null},"error":"conflict"},{"ask":"saves.load","with":{"slot":"order"},"result":{"data":"first"}},{"ask":"scores.submit","with":{"board":"order","score":5},"result":{"best":5,"improved":true}},{"ask":"scores.submit","with":{"board":"order","score":4},"result":{"best":5,"improved":false}},{"ask":"scores.mine","with":{"board":"order"},"result":{"best":5}}]}
+      ]
+    },
+    {
+      "id": "save-and-load",
+      "rules": ["MSG-13","MSG-14"],
+      "for": "player",
+      "about": "A save is written to an empty slot and read again.",
+      "steps": [
+        {"ask":"saves.load","with":{"slot":"plain"},"result":null},
+        {"ask":"saves.save","with":{"slot":"plain","data":{"level":3,"done":["a","b"]},"revision":null},"result":{"slot":"plain","revision":"<revision 1>","savedAt":"<time>","savedBy":"<version>"}},
+        {"ask":"saves.load","with":{"slot":"plain"},"result":{"slot":"plain","data":{"level":3,"done":["a","b"]},"revision":"<revision 1>","savedAt":"<time>","savedBy":"<version>"}},
+        {"ask":"saves.list","with":{},"result":{"saves":["<these, in any order>",{"slot":"plain","revision":"<revision 1>","savedAt":"<time>","savedBy":"<version>"}]}}
+      ]
+    },
+    {
+      "id": "save-again",
+      "rules": ["MSG-13"],
+      "for": "player",
+      "about": "A save replaces the one before it, and its revision is larger.",
+      "steps": [
+        {"ask":"saves.save","with":{"slot":"again","data":1,"revision":null},"result":{"slot":"again","revision":"<revision 1>","savedAt":"<time>","savedBy":"<version>"}},
+        {"ask":"saves.save","with":{"slot":"again","data":2,"revision":"<revision 1>"},"result":{"slot":"again","revision":"<revision 2>","savedAt":"<time>","savedBy":"<version>"}},
+        {"ask":"saves.load","with":{"slot":"again"},"result":{"data":2,"revision":"<revision 2>"}}
+      ]
+    },
+    {
+      "id": "save-conflict",
+      "rules": ["MSG-13"],
+      "for": "player",
+      "about": "A save with an old revision, with none or with one that never was is refused, and changes nothing.",
+      "steps": [
+        {"ask":"saves.save","with":{"slot":"conflict","data":1,"revision":null},"result":{"slot":"conflict","revision":"<revision 1>","savedAt":"<time>","savedBy":"<version>"}},
+        {"ask":"saves.save","with":{"slot":"conflict","data":2,"revision":"<revision 1>"},"result":{"revision":"<revision 2>"}},
+        {"ask":"saves.save","with":{"slot":"conflict","data":3,"revision":"<revision 1>"},"error":"conflict"},
+        {"ask":"saves.save","with":{"slot":"conflict","data":3,"revision":null},"error":"conflict"},
+        {"ask":"saves.save","with":{"slot":"conflict","data":3,"revision":"<revision never>"},"error":"conflict"},
+        {"ask":"saves.load","with":{"slot":"conflict"},"result":{"data":2,"revision":"<revision 2>"}}
+      ]
+    },
+    {
+      "id": "save-empty-conflict",
+      "rules": ["MSG-13"],
+      "for": "player",
+      "about": "A save with a revision for a slot that is empty is refused, and the slot stays empty.",
+      "steps": [
+        {"ask":"saves.save","with":{"slot":"empty","data":1,"revision":1},"error":"conflict"},
+        {"ask":"saves.load","with":{"slot":"empty"},"result":null}
+      ]
+    },
+    {
+      "id": "save-sent-again",
+      "rules": ["MSG-15"],
+      "for": "player",
+      "about": "A save whose answer got lost is sent again. The answer is that of the stored save, and there is no conflict. The order of the members of an object doesn’t count.",
+      "steps": [
+        {"ask":"saves.save","with":{"slot":"sent","data":{"a":1,"b":[2]},"revision":null},"result":{"slot":"sent","revision":"<revision 1>","savedAt":"<time>","savedBy":"<version>"}},
+        {"ask":"saves.save","with":{"slot":"sent","data":{"a":1,"b":[2]},"revision":null},"result":{"slot":"sent","revision":"<revision 1>"}},
+        {"ask":"saves.save","with":{"slot":"sent","data":{"b":[2],"a":1},"revision":null},"result":{"slot":"sent","revision":"<revision 1>"}},
+        {"ask":"saves.save","with":{"slot":"sent","data":{"a":2,"b":[2]},"revision":"<revision 1>"},"result":{"revision":"<revision 2>"}},
+        {"ask":"saves.save","with":{"slot":"sent","data":{"a":2,"b":[2]},"revision":"<revision 1>"},"result":{"slot":"sent","revision":"<revision 2>"}},
+        {"ask":"saves.save","with":{"slot":"sent","data":{"a":3},"revision":"<revision 1>"},"error":"conflict"},
+        {"ask":"saves.save","with":{"slot":"sent","data":{"a":1,"b":[2]},"revision":null},"error":"conflict"}
+      ]
+    },
+    {
+      "id": "delete",
+      "rules": ["MSG-13"],
+      "for": "player",
+      "about": "A save is deleted only with its revision, and then its slot is empty.",
+      "steps": [
+        {"ask":"saves.save","with":{"slot":"delete","data":1,"revision":null},"result":{"slot":"delete","revision":"<revision 1>","savedAt":"<time>","savedBy":"<version>"}},
+        {"ask":"saves.save","with":{"slot":"delete","data":2,"revision":"<revision 1>"},"result":{"revision":"<revision 2>"}},
+        {"ask":"saves.delete","with":{"slot":"delete","revision":"<revision 1>"},"error":"conflict"},
+        {"ask":"saves.delete","with":{"slot":"delete","revision":null},"error":"conflict"},
+        {"ask":"saves.load","with":{"slot":"delete"},"result":{"data":2}},
+        {"ask":"saves.delete","with":{"slot":"delete","revision":"<revision 2>"},"result":null},
+        {"ask":"saves.load","with":{"slot":"delete"},"result":null}
+      ]
+    },
+    {
+      "id": "delete-again",
+      "rules": ["MSG-13"],
+      "for": "player",
+      "about": "Deleting is sent again because its answer got lost. Deleting an empty slot always answers null.",
+      "steps": [
+        {"ask":"saves.save","with":{"slot":"gone","data":1,"revision":null},"result":{"slot":"gone","revision":"<revision 1>","savedAt":"<time>","savedBy":"<version>"}},
+        {"ask":"saves.delete","with":{"slot":"gone","revision":"<revision 1>"},"result":null},
+        {"ask":"saves.delete","with":{"slot":"gone","revision":"<revision 1>"},"result":null},
+        {"ask":"saves.delete","with":{"slot":"never-there","revision":null},"result":null},
+        {"ask":"saves.delete","with":{"slot":"never-there","revision":12},"result":null}
+      ]
+    },
+    {
+      "id": "revision-after-delete",
+      "rules": ["MSG-13"],
+      "for": "player",
+      "about": "A slot that was deleted gets a larger revision than it ever had. Another window that still knows the old one can’t overwrite the new save.",
+      "steps": [
+        {"ask":"saves.save","with":{"slot":"reborn","data":"old","revision":null},"result":{"slot":"reborn","revision":"<revision 1>","savedAt":"<time>","savedBy":"<version>"}},
+        {"ask":"saves.delete","with":{"slot":"reborn","revision":"<revision 1>"},"result":null},
+        {"ask":"saves.save","with":{"slot":"reborn","data":"new","revision":null},"result":{"revision":"<revision 2>"}},
+        {"ask":"saves.save","with":{"slot":"reborn","data":"late","revision":"<revision 1>"},"error":"conflict"},
+        {"ask":"saves.load","with":{"slot":"reborn"},"result":{"data":"new"}}
+      ]
+    },
+    {
+      "id": "data-kinds",
+      "rules": ["MSG-14"],
+      "for": "player",
+      "about": "Every kind of JSON value comes back as it was.",
+      "steps": [
+        {"ask":"saves.save","with":{"slot":"kind","data":null,"revision":null},"result":{"slot":"kind"}},
+        {"ask":"saves.load","with":{"slot":"kind"},"result":{"data":null},"exact":true},
+        {"ask":"saves.delete","with":{"slot":"kind","revision":"<revision>"},"result":null},
+        {"ask":"saves.save","with":{"slot":"kind","data":true,"revision":null},"result":{"slot":"kind"}},
+        {"ask":"saves.load","with":{"slot":"kind"},"result":{"data":true},"exact":true},
+        {"ask":"saves.delete","with":{"slot":"kind","revision":"<revision>"},"result":null},
+        {"ask":"saves.save","with":{"slot":"kind","data":false,"revision":null},"result":{"slot":"kind"}},
+        {"ask":"saves.load","with":{"slot":"kind"},"result":{"data":false},"exact":true},
+        {"ask":"saves.delete","with":{"slot":"kind","revision":"<revision>"},"result":null},
+        {"ask":"saves.save","with":{"slot":"kind","data":0,"revision":null},"result":{"slot":"kind"}},
+        {"ask":"saves.load","with":{"slot":"kind"},"result":{"data":0},"exact":true},
+        {"ask":"saves.delete","with":{"slot":"kind","revision":"<revision>"},"result":null},
+        {"ask":"saves.save","with":{"slot":"kind","data":-1.5,"revision":null},"result":{"slot":"kind"}},
+        {"ask":"saves.load","with":{"slot":"kind"},"result":{"data":-1.5},"exact":true},
+        {"ask":"saves.delete","with":{"slot":"kind","revision":"<revision>"},"result":null},
+        {"ask":"saves.save","with":{"slot":"kind","data":1e+21,"revision":null},"result":{"slot":"kind"}},
+        {"ask":"saves.load","with":{"slot":"kind"},"result":{"data":1e+21},"exact":true},
+        {"ask":"saves.delete","with":{"slot":"kind","revision":"<revision>"},"result":null},
+        {"ask":"saves.save","with":{"slot":"kind","data":5e-324,"revision":null},"result":{"slot":"kind"}},
+        {"ask":"saves.load","with":{"slot":"kind"},"result":{"data":5e-324},"exact":true},
+        {"ask":"saves.delete","with":{"slot":"kind","revision":"<revision>"},"result":null},
+        {"ask":"saves.save","with":{"slot":"kind","data":9007199254740991,"revision":null},"result":{"slot":"kind"}},
+        {"ask":"saves.load","with":{"slot":"kind"},"result":{"data":9007199254740991},"exact":true},
+        {"ask":"saves.delete","with":{"slot":"kind","revision":"<revision>"},"result":null},
+        {"ask":"saves.save","with":{"slot":"kind","data":"","revision":null},"result":{"slot":"kind"}},
+        {"ask":"saves.load","with":{"slot":"kind"},"result":{"data":""},"exact":true},
+        {"ask":"saves.delete","with":{"slot":"kind","revision":"<revision>"},"result":null},
+        {"ask":"saves.save","with":{"slot":"kind","data":"a","revision":null},"result":{"slot":"kind"}},
+        {"ask":"saves.load","with":{"slot":"kind"},"result":{"data":"a"},"exact":true},
+        {"ask":"saves.delete","with":{"slot":"kind","revision":"<revision>"},"result":null},
+        {"ask":"saves.save","with":{"slot":"kind","data":[],"revision":null},"result":{"slot":"kind"}},
+        {"ask":"saves.load","with":{"slot":"kind"},"result":{"data":[]},"exact":true},
+        {"ask":"saves.delete","with":{"slot":"kind","revision":"<revision>"},"result":null},
+        {"ask":"saves.save","with":{"slot":"kind","data":{},"revision":null},"result":{"slot":"kind"}},
+        {"ask":"saves.load","with":{"slot":"kind"},"result":{"data":{}},"exact":true},
+        {"ask":"saves.delete","with":{"slot":"kind","revision":"<revision>"},"result":null},
+        {"ask":"saves.save","with":{"slot":"kind","data":[[],{}],"revision":null},"result":{"slot":"kind"}},
+        {"ask":"saves.load","with":{"slot":"kind"},"result":{"data":[[],{}]},"exact":true},
+        {"ask":"saves.delete","with":{"slot":"kind","revision":"<revision>"},"result":null},
+        {"ask":"saves.save","with":{"slot":"kind","data":[null],"revision":null},"result":{"slot":"kind"}},
+        {"ask":"saves.load","with":{"slot":"kind"},"result":{"data":[null]},"exact":true},
+        {"ask":"saves.delete","with":{"slot":"kind","revision":"<revision>"},"result":null},
+        {"ask":"saves.save","with":{"slot":"kind","data":{"":0},"revision":null},"result":{"slot":"kind"}},
+        {"ask":"saves.load","with":{"slot":"kind"},"result":{"data":{"":0}},"exact":true},
+        {"ask":"saves.delete","with":{"slot":"kind","revision":"<revision>"},"result":null},
+        {"ask":"saves.save","with":{"slot":"kind","data":{"a b":{"ö":"🌙"}},"revision":null},"result":{"slot":"kind"}},
+        {"ask":"saves.load","with":{"slot":"kind"},"result":{"data":{"a b":{"ö":"🌙"}}},"exact":true},
+        {"ask":"saves.delete","with":{"slot":"kind","revision":"<revision>"},"result":null},
+        {"ask":"saves.save","with":{"slot":"kind","data":" \n\t\"\\/","revision":null},"result":{"slot":"kind"}},
+        {"ask":"saves.load","with":{"slot":"kind"},"result":{"data":" \n\t\"\\/"},"exact":true},
+        {"ask":"saves.delete","with":{"slot":"kind","revision":"<revision>"},"result":null},
+        {"ask":"saves.save","with":{"slot":"kind","data":"<b>&amp;</b>","revision":null},"result":{"slot":"kind"}},
+        {"ask":"saves.load","with":{"slot":"kind"},"result":{"data":"<b>&amp;</b>"},"exact":true},
+        {"ask":"saves.delete","with":{"slot":"kind","revision":"<revision>"},"result":null},
+        {"ask":"saves.save","with":{"slot":"kind","data":"\u0000","revision":null},"result":{"slot":"kind"}},
+        {"ask":"saves.load","with":{"slot":"kind"},"result":{"data":"\u0000"},"exact":true},
+        {"ask":"saves.delete","with":{"slot":"kind","revision":"<revision>"},"result":null},
+        {"ask":"saves.save","with":{"slot":"kind","data":"\u2028\ufeff\uffff","revision":null},"result":{"slot":"kind"}},
+        {"ask":"saves.load","with":{"slot":"kind"},"result":{"data":"\u2028\ufeff\uffff"},"exact":true},
+        {"ask":"saves.delete","with":{"slot":"kind","revision":"<revision>"},"result":null},
+        {"ask":"saves.save","with":{"slot":"kind","data":"e\u0301 and é","revision":null},"result":{"slot":"kind"}},
+        {"ask":"saves.load","with":{"slot":"kind"},"result":{"data":"e\u0301 and é"},"exact":true},
+        {"ask":"saves.delete","with":{"slot":"kind","revision":"<revision>"},"result":null}
+      ]
+    },
+    {
+      "id": "data-names",
+      "rules": ["MSG-14"],
+      "for": "player",
+      "about": "Members with names that JavaScript uses for itself come back as they were.",
+      "steps": [
+        {"ask":"saves.save","with":{"slot":"names","data":"<names of JavaScript>","revision":null},"result":{"slot":"names","revision":"<revision 1>","savedAt":"<time>","savedBy":"<version>"}},
+        {"ask":"saves.load","with":{"slot":"names"},"result":{"data":"<names of JavaScript>"},"exact":true}
+      ]
+    },
+    {
+      "id": "data-large",
+      "rules": ["MSG-14","MSG-11"],
+      "for": "player",
+      "about": "Ten slots have 1 MiB of JSON each. In the last one it is made of moons, which have four bytes each.",
+      "steps": [
+        {"ask":"saves.save","with":{"slot":"large-0","data":"<1 MiB>","revision":null},"result":{"slot":"large-0"}},
+        {"ask":"saves.save","with":{"slot":"large-1","data":"<1 MiB>","revision":null},"result":{"slot":"large-1"}},
+        {"ask":"saves.save","with":{"slot":"large-2","data":"<1 MiB>","revision":null},"result":{"slot":"large-2"}},
+        {"ask":"saves.save","with":{"slot":"large-3","data":"<1 MiB>","revision":null},"result":{"slot":"large-3"}},
+        {"ask":"saves.save","with":{"slot":"large-4","data":"<1 MiB>","revision":null},"result":{"slot":"large-4"}},
+        {"ask":"saves.save","with":{"slot":"large-5","data":"<1 MiB>","revision":null},"result":{"slot":"large-5"}},
+        {"ask":"saves.save","with":{"slot":"large-6","data":"<1 MiB>","revision":null},"result":{"slot":"large-6"}},
+        {"ask":"saves.save","with":{"slot":"large-7","data":"<1 MiB>","revision":null},"result":{"slot":"large-7"}},
+        {"ask":"saves.save","with":{"slot":"large-8","data":"<1 MiB>","revision":null},"result":{"slot":"large-8"}},
+        {"ask":"saves.save","with":{"slot":"large-9","data":"<1 MiB of moons>","revision":null},"result":{"slot":"large-9"}},
+        {"ask":"saves.load","with":{"slot":"large-0"},"result":{"data":"<1 MiB>"}},
+        {"ask":"saves.load","with":{"slot":"large-9"},"result":{"data":"<1 MiB of moons>"}},
+        {"ask":"saves.delete","with":{"slot":"large-0","revision":"<revision>"},"result":null},
+        {"ask":"saves.delete","with":{"slot":"large-1","revision":"<revision>"},"result":null},
+        {"ask":"saves.delete","with":{"slot":"large-2","revision":"<revision>"},"result":null},
+        {"ask":"saves.delete","with":{"slot":"large-3","revision":"<revision>"},"result":null},
+        {"ask":"saves.delete","with":{"slot":"large-4","revision":"<revision>"},"result":null},
+        {"ask":"saves.delete","with":{"slot":"large-5","revision":"<revision>"},"result":null},
+        {"ask":"saves.delete","with":{"slot":"large-6","revision":"<revision>"},"result":null},
+        {"ask":"saves.delete","with":{"slot":"large-7","revision":"<revision>"},"result":null},
+        {"ask":"saves.delete","with":{"slot":"large-8","revision":"<revision>"},"result":null},
+        {"ask":"saves.delete","with":{"slot":"large-9","revision":"<revision>"},"result":null}
+      ]
+    },
+    {
+      "id": "data-too-large",
+      "rules": ["MSG-11"],
+      "for": "player",
+      "about": "A save has 4 MiB. The player stores it or says that it is too large, and what follows still works.",
+      "steps": [
+        {"ask":"saves.save","with":{"slot":"huge","data":"<4 MiB>","revision":null},"result":{"slot":"huge"},"or":["too-large","busy"]},
+        {"ask":"settings.load","with":{},"result":{"settings":{}}},
+        {"ask":"saves.delete","with":{"slot":"huge","revision":"<revision>"},"result":null}
+      ]
+    },
+    {
+      "id": "data-deep",
+      "rules": ["MSG-14"],
+      "for": "player",
+      "about": "A save has lists that are nested 60 deep.",
+      "steps": [
+        {"ask":"saves.save","with":{"slot":"deep","data":"<60 deep>","revision":null},"result":{"slot":"deep","revision":"<revision 1>","savedAt":"<time>","savedBy":"<version>"}},
+        {"ask":"saves.load","with":{"slot":"deep"},"result":{"data":"<60 deep>"}}
+      ]
+    },
+    {
+      "id": "data-too-deep",
+      "rules": ["MSG-9"],
+      "for": "player",
+      "about": "A save has lists that are nested 2,000 deep. The player stores it or refuses it, and what follows still works.",
+      "steps": [
+        {"ask":"saves.save","with":{"slot":"very-deep","data":"<2,000 deep>","revision":null},"result":{"slot":"very-deep"},"or":["too-large","invalid"]},
+        {"ask":"settings.load","with":{},"result":{"settings":{}}},
+        {"ask":"saves.delete","with":{"slot":"very-deep","revision":"<revision>"},"result":null}
+      ]
+    },
+    {
+      "id": "data-no-json",
+      "rules": ["MSG-9","MSG-14"],
+      "for": "player",
+      "about": "Values that a browser can send and JSON doesn’t have are refused, and nothing is stored.",
+      "steps": [
+        {"ask":"saves.save","with":{"slot":"no-json","data":"<NaN>","revision":null},"error":"invalid"},
+        {"ask":"saves.save","with":{"slot":"no-json","data":"<Infinity>","revision":null},"error":"invalid"},
+        {"ask":"saves.save","with":{"slot":"no-json","data":"<undefined>","revision":null},"error":"invalid"},
+        {"ask":"saves.save","with":{"slot":"no-json","data":"<an object with undefined>","revision":null},"error":"invalid"},
+        {"ask":"saves.save","with":{"slot":"no-json","data":"<a list with a hole>","revision":null},"error":"invalid"},
+        {"ask":"saves.save","with":{"slot":"no-json","data":"<a date>","revision":null},"error":"invalid"},
+        {"ask":"saves.save","with":{"slot":"no-json","data":"<a map>","revision":null},"error":"invalid"},
+        {"ask":"saves.save","with":{"slot":"no-json","data":"<bytes>","revision":null},"error":"invalid"},
+        {"ask":"saves.save","with":{"slot":"no-json","data":"<a loop>","revision":null},"error":"invalid"},
+        {"ask":"saves.save","with":{"slot":"no-json","data":"<a BigInt>","revision":null},"error":"invalid"},
+        {"ask":"saves.save","with":{"slot":"no-json","data":"<half a moon>","revision":null},"error":"invalid"},
+        {"ask":"saves.save","with":{"slot":"no-json","data":"<an object with half a moon as a name>","revision":null},"error":"invalid"},
+        {"ask":"saves.load","with":{"slot":"no-json"},"result":null}
+      ]
+    },
+    {
+      "id": "slot-names",
+      "rules": ["MSG-9"],
+      "for": "player",
+      "about": "A slot has 1 to 64 letters of ASCII, digits, _ or -, and begins with a letter or a digit.",
+      "steps": [
+        {"ask":"saves.load","with":{"slot":"a"},"result":null},
+        {"ask":"saves.load","with":{"slot":"A"},"result":null},
+        {"ask":"saves.load","with":{"slot":"0"},"result":null},
+        {"ask":"saves.load","with":{"slot":"a_-"},"result":null},
+        {"ask":"saves.load","with":{"slot":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"result":null},
+        {"ask":"saves.load","with":{"slot":"constructor"},"result":null},
+        {"ask":"saves.load","with":{"slot":"toString"},"result":null},
+        {"ask":"saves.load","with":{"slot":""},"error":"invalid"},
+        {"ask":"saves.load","with":{"slot":"_"},"error":"invalid"},
+        {"ask":"saves.load","with":{"slot":"-a"},"error":"invalid"},
+        {"ask":"saves.load","with":{"slot":"__proto__"},"error":"invalid"},
+        {"ask":"saves.load","with":{"slot":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"error":"invalid"},
+        {"ask":"saves.load","with":{"slot":"a b"},"error":"invalid"},
+        {"ask":"saves.load","with":{"slot":"a.b"},"error":"invalid"},
+        {"ask":"saves.load","with":{"slot":"a/b"},"error":"invalid"},
+        {"ask":"saves.load","with":{"slot":"ä"},"error":"invalid"},
+        {"ask":"saves.load","with":{"slot":"a\n"},"error":"invalid"},
+        {"ask":"saves.load","with":{"slot":7},"error":"invalid"},
+        {"ask":"saves.load","with":{"slot":null},"error":"invalid"},
+        {"ask":"saves.load","with":{"slot":["a"]},"error":"invalid"},
+        {"ask":"saves.load","with":{"slot":"<undefined>"},"error":"invalid"}
+      ]
+    },
+    {
+      "id": "save-forms",
+      "rules": ["MSG-9"],
+      "for": "player",
+      "about": "Saves with a wrong revision, without one or without data are refused.",
+      "steps": [
+        {"ask":"saves.save","with":{"slot":"forms","data":1,"revision":0},"error":"invalid"},
+        {"ask":"saves.save","with":{"slot":"forms","data":1,"revision":-1},"error":"invalid"},
+        {"ask":"saves.save","with":{"slot":"forms","data":1,"revision":1.5},"error":"invalid"},
+        {"ask":"saves.save","with":{"slot":"forms","data":1,"revision":"1"},"error":"invalid"},
+        {"ask":"saves.save","with":{"slot":"forms","data":1,"revision":true},"error":"invalid"},
+        {"ask":"saves.save","with":{"slot":"forms","data":1,"revision":"<undefined>"},"error":"invalid"},
+        {"raw":{"id":"<id>","request":"saves.save","with":{"slot":"forms","revision":null}},"answer":{"id":"<id>","error":{"code":"invalid"}}},
+        {"ask":"saves.load","with":{"slot":"forms"},"result":null}
+      ]
+    },
+    {
+      "id": "settings",
+      "rules": ["MSG-17"],
+      "for": "player",
+      "about": "An update changes the keys that it names, and null removes one. The answer has all settings.",
+      "steps": [
+        {"ask":"settings.update","with":{"changes":{"volume":0.4,"name":"Mara","muted":false}},"result":{"settings":{"volume":0.4,"name":"Mara","muted":false}}},
+        {"ask":"settings.update","with":{"changes":{"volume":1,"muted":null}},"result":{"settings":{"volume":1,"name":"Mara","muted":"<undefined>"}}},
+        {"ask":"settings.load","with":{},"result":{"settings":{"volume":1,"name":"Mara","muted":"<undefined>"}}},
+        {"ask":"settings.update","with":{"changes":{"never-there":null}},"result":{"settings":{"volume":1,"name":"Mara"}}},
+        {"ask":"settings.update","with":{"changes":{}},"result":{"settings":{"volume":1,"name":"Mara"}}}
+      ]
+    },
+    {
+      "id": "settings-all-or-none",
+      "rules": ["MSG-17","MSG-9"],
+      "for": "player",
+      "about": "An update with one wrong key or value changes nothing.",
+      "steps": [
+        {"ask":"settings.update","with":{"changes":{"steady":1}},"result":{"settings":{"steady":1}}},
+        {"ask":"settings.update","with":{"changes":{"steady":2,"1st":true}},"error":"invalid"},
+        {"ask":"settings.update","with":{"changes":{"steady":2,"_a":true}},"error":"invalid"},
+        {"ask":"settings.update","with":{"changes":{"steady":2,"kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk":1}},"error":"invalid"},
+        {"ask":"settings.update","with":{"changes":{"steady":2,"a b":1}},"error":"invalid"},
+        {"ask":"settings.update","with":{"changes":{"steady":2,"ä":1}},"error":"invalid"},
+        {"ask":"settings.update","with":{"changes":{"steady":2,"":1}},"error":"invalid"},
+        {"ask":"settings.update","with":{"changes":{"steady":2,"list":[1]}},"error":"invalid"},
+        {"ask":"settings.update","with":{"changes":{"steady":2,"object":{}}},"error":"invalid"},
+        {"ask":"settings.update","with":{"changes":{"steady":2,"text":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}},"error":"invalid"},
+        {"ask":"settings.update","with":{"changes":{"steady":2,"text":"<half a moon>"}},"error":"invalid"},
+        {"ask":"settings.update","with":{"changes":{"steady":2,"number":"<NaN>"}},"error":"invalid"},
+        {"ask":"settings.update","with":{"changes":{"steady":2,"number":"<Infinity>"}},"error":"invalid"},
+        {"ask":"settings.update","with":{"changes":"a"},"error":"invalid"},
+        {"ask":"settings.update","with":{"changes":null},"error":"invalid"},
+        {"ask":"settings.update","with":{"changes":[]},"error":"invalid"},
+        {"ask":"settings.update","with":{"changes":"<undefined>"},"error":"invalid"},
+        {"ask":"settings.load","with":{},"result":{"settings":{"steady":1}}}
+      ]
+    },
+    {
+      "id": "settings-edges",
+      "rules": ["MSG-17"],
+      "for": "player",
+      "about": "A key has 32 characters, and a text has 128 characters that are 256 units of UTF-16. A key has a name that a program has for itself.",
+      "steps": [
+        {"ask":"settings.update","with":{"changes":{"kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk":"🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙","constructor":1}},"result":{"settings":{"kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk":"🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙","constructor":1}}},
+        {"ask":"settings.update","with":{"changes":{"kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk":null,"constructor":null}},"result":{"settings":{}}}
+      ]
+    },
+    {
+      "id": "settings-many",
+      "rules": ["MSG-17"],
+      "for": "player",
+      "about": "There are 32 settings with 4 KiB of JSON together.",
+      "steps": [
+        {"ask":"settings.load","with":{},"result":{}},
+        {"ask":"settings.update","with":{"changes":"<no settings>"},"result":{"settings":{}}},
+        {"ask":"settings.update","with":{"changes":"<32 settings>"},"result":{"settings":"<32 settings>"}},
+        {"ask":"settings.load","with":{},"result":{"settings":"<32 settings>"}},
+        {"ask":"settings.update","with":{"changes":"<no settings>"},"result":{"settings":{}},"exact":true}
+      ]
+    },
+    {
+      "id": "score-highest",
+      "rules": ["MSG-18"],
+      "for": "player",
+      "about": "On a board where the highest score is best, a lower one doesn’t replace it.",
+      "steps": [
+        {"ask":"scores.mine","with":{"board":"highest"},"result":{"best":null,"rank":null}},
+        {"ask":"scores.submit","with":{"board":"highest","score":100},"result":{"best":100,"improved":true}},
+        {"ask":"scores.submit","with":{"board":"highest","score":50},"result":{"best":100,"improved":false}},
+        {"ask":"scores.submit","with":{"board":"highest","score":100},"result":{"best":100,"improved":false}},
+        {"ask":"scores.submit","with":{"board":"highest","score":101},"result":{"best":101,"improved":true}},
+        {"ask":"scores.mine","with":{"board":"highest"},"result":{"best":101,"rank":"<number>"}}
+      ]
+    },
+    {
+      "id": "score-lowest",
+      "rules": ["MSG-18"],
+      "for": "player",
+      "about": "On a board where the lowest score is best, a higher one doesn’t replace it.",
+      "steps": [
+        {"ask":"scores.submit","with":{"board":"lowest","score":5000},"result":{"best":5000,"improved":true}},
+        {"ask":"scores.submit","with":{"board":"lowest","score":6000},"result":{"best":5000,"improved":false}},
+        {"ask":"scores.submit","with":{"board":"lowest","score":4999},"result":{"best":4999,"improved":true}},
+        {"ask":"scores.mine","with":{"board":"lowest"},"result":{"best":4999,"rank":"<number>"}}
+      ]
+    },
+    {
+      "id": "score-below-zero",
+      "rules": ["MSG-18"],
+      "for": "player",
+      "about": "Scores are below zero, and zero is a score.",
+      "steps": [
+        {"ask":"scores.submit","with":{"board":"below-zero","score":-5},"result":{"best":-5,"improved":true}},
+        {"ask":"scores.submit","with":{"board":"below-zero","score":0},"result":{"best":0,"improved":true}},
+        {"ask":"scores.mine","with":{"board":"below-zero"},"result":{"best":0,"rank":"<number>"}}
+      ]
+    },
+    {
+      "id": "score-edges",
+      "rules": ["MSG-9","MSG-18"],
+      "for": "player",
+      "about": "The largest and the smallest score are taken, and what isn’t a score is refused.",
+      "steps": [
+        {"ask":"scores.submit","with":{"board":"edges","score":-1000000000000},"result":{"best":-1000000000000,"improved":true}},
+        {"ask":"scores.submit","with":{"board":"edges","score":1000000000000},"result":{"best":1000000000000,"improved":true}},
+        {"ask":"scores.submit","with":{"board":"edges","score":1000000000001},"error":"invalid"},
+        {"ask":"scores.submit","with":{"board":"edges","score":-1000000000001},"error":"invalid"},
+        {"ask":"scores.submit","with":{"board":"edges","score":1.5},"error":"invalid"},
+        {"ask":"scores.submit","with":{"board":"edges","score":"5"},"error":"invalid"},
+        {"ask":"scores.submit","with":{"board":"edges","score":null},"error":"invalid"},
+        {"ask":"scores.submit","with":{"board":"edges","score":true},"error":"invalid"},
+        {"ask":"scores.submit","with":{"board":"edges","score":"<NaN>"},"error":"invalid"},
+        {"ask":"scores.submit","with":{"board":"edges","score":"<Infinity>"},"error":"invalid"},
+        {"ask":"scores.submit","with":{"board":"edges","score":"<undefined>"},"error":"invalid"},
+        {"ask":"scores.mine","with":{"board":"edges"},"result":{"best":1000000000000,"rank":"<number>"}}
+      ]
+    },
+    {
+      "id": "score-top",
+      "rules": ["MSG-18"],
+      "for": "player",
+      "about": "The list of the best has the person’s own score. The ranks are those of the scores: two equal ones have the same, and the next one counts all before it.",
+      "steps": [
+        {"ask":"scores.submit","with":{"board":"top","score":7},"result":{"best":7,"improved":true}},
+        {"ask":"scores.top","with":{"board":"top"},"result":{"entries":["<these, in any order>",{"name":"<text or null>","score":7,"rank":"<number>","me":true}]},"ranks":"highest"}
+      ]
+    },
+    {
+      "id": "score-no-board",
+      "rules": ["MSG-9"],
+      "for": "player",
+      "about": "There is no such board.",
+      "steps": [
+        {"ask":"scores.submit","with":{"board":"nowhere","score":1},"error":"not-found"},
+        {"ask":"scores.submit","with":{"board":"Highest","score":1},"error":"not-found"},
+        {"ask":"scores.submit","with":{"board":"constructor","score":1},"error":"not-found"},
+        {"ask":"scores.mine","with":{"board":"nowhere"},"error":"not-found"},
+        {"ask":"scores.mine","with":{"board":"Highest"},"error":"not-found"},
+        {"ask":"scores.mine","with":{"board":"constructor"},"error":"not-found"},
+        {"ask":"scores.top","with":{"board":"nowhere"},"error":"not-found"},
+        {"ask":"scores.top","with":{"board":"Highest"},"error":"not-found"},
+        {"ask":"scores.top","with":{"board":"constructor"},"error":"not-found"}
+      ]
+    },
+    {
+      "id": "achievement",
+      "rules": ["MSG-19"],
+      "for": "player",
+      "about": "An achievement is unlocked once, and keeps the time of the first unlock. The list has all of them in the order of the contents list.",
+      "steps": [
+        {"ask":"achievements.unlock","with":{"id":"second"},"result":{"id":"second","unlockedAt":"<time 1>","new":true}},
+        {"wait":1100},
+        {"ask":"achievements.unlock","with":{"id":"second"},"result":{"id":"second","unlockedAt":"<time 1>","new":false}},
+        {"ask":"achievements.list","with":{},"result":{"achievements":[{"id":"first","unlockedAt":null},{"id":"second","unlockedAt":"<time 1>"},{"id":"hidden","unlockedAt":null}]}}
+      ]
+    },
+    {
+      "id": "achievement-unknown",
+      "rules": ["MSG-9","MSG-19"],
+      "for": "player",
+      "about": "There is no such achievement.",
+      "steps": [
+        {"ask":"achievements.unlock","with":{"id":"third"},"error":"not-found"},
+        {"ask":"achievements.unlock","with":{"id":"Second"},"error":"not-found"},
+        {"ask":"achievements.unlock","with":{"id":"constructor"},"error":"not-found"},
+        {"ask":"achievements.unlock","with":{"id":7},"error":"invalid"},
+        {"ask":"achievements.unlock","with":{},"error":"invalid"}
+      ]
+    },
+    {
+      "id": "person",
+      "rules": ["MSG-21"],
+      "for": "player",
+      "about": "The work asks for the person’s name. It gets a name or null, and nothing else about the person, or the player doesn’t have this service.",
+      "steps": [
+        {"ask":"person.get","with":{},"result":{"name":"<text or null>"},"only":true,"or":["unsupported","unavailable"]}
+      ]
+    },
+    {
+      "id": "in-a-preview",
+      "rules": ["PRE-3","PRE-4","MSG-12"],
+      "for": "player",
+      "about": "The work runs as its preview. The welcome says which one and offers none of the five services, and requests for them get the error unavailable.",
+      "preview": "try",
+      "steps": [
+        {"hello":{"ayr":"hello","versions":[1]},"port":true,"welcome":{"version":1,"preview":"try","chapter":null,"services":["<none of these>","saves","settings","scores","achievements","person"]}},
+        {"ask":"saves.list","with":{},"error":"unavailable"},
+        {"ask":"saves.load","with":{"slot":"a"},"error":"unavailable"},
+        {"ask":"saves.save","with":{"slot":"a","data":1,"revision":null},"error":"unavailable"},
+        {"ask":"saves.delete","with":{"slot":"a","revision":null},"error":"unavailable"},
+        {"ask":"settings.load","with":{},"error":"unavailable"},
+        {"ask":"settings.update","with":{"changes":{"a":1}},"error":"unavailable"},
+        {"ask":"scores.submit","with":{"board":"top","score":1},"error":"unavailable"},
+        {"ask":"scores.mine","with":{"board":"top"},"error":"unavailable"},
+        {"ask":"scores.top","with":{"board":"top"},"error":"unavailable"},
+        {"ask":"achievements.unlock","with":{"id":"first"},"error":"unavailable"},
+        {"ask":"achievements.list","with":{},"error":"unavailable"},
+        {"ask":"person.get","with":{},"error":"unavailable"},
+        {"ask":"nothing.here","with":{},"error":"unsupported"}
+      ]
+    },
+    {
+      "id": "says-hello",
+      "rules": ["MSG-1"],
+      "for": "work",
+      "about": "The first message of a page goes to its parent, once, and has nothing else in it.",
+      "steps": [
+        {"do":"Open the page in a frame."},
+        {"work":{"ayr":"hello","versions":["<number>"]},"target":"*","only":true},
+        {"wait":3000},
+        {"then":"There was no second hello."}
+      ]
+    },
+    {
+      "id": "takes-the-first-welcome",
+      "rules": ["MSG-3"],
+      "for": "work",
+      "about": "A page takes one welcome, and only from its parent.",
+      "steps": [
+        {"do":"Open the page in a frame."},
+        {"work":{"ayr":"hello","versions":["<number>"]},"target":"*","only":true},
+        {"player":{"ayr":"welcome","version":1,"player":{"name":"Example Player","version":"1.0.0"},"language":"fr","preview":null,"chapter":null,"sound":true,"paused":false,"reducedMotion":false,"services":["saves","settings","scores","achievements"]},"from":"another window","port":true},
+        {"player":{"ayr":"welcome","version":1,"player":{"name":"Example Player","version":"1.0.0"},"language":"de","preview":null,"chapter":null,"sound":true,"paused":false,"reducedMotion":false,"services":["saves","settings","scores","achievements"]},"port":true},
+        {"player":{"ayr":"welcome","version":1,"player":{"name":"Example Player","version":"1.0.0"},"language":"fr","preview":null,"chapter":null,"sound":true,"paused":false,"reducedMotion":false,"services":["saves","settings","scores","achievements"]},"port":true},
+        {"then":"The language is de, and everything goes through the port that came with it."}
+      ]
+    },
+    {
+      "id": "goes-on-alone",
+      "rules": ["MSG-6"],
+      "for": "work",
+      "about": "A page that gets no welcome goes on without a player, and takes one that comes late.",
+      "steps": [
+        {"do":"Open the page in a frame."},
+        {"work":{"ayr":"hello","versions":["<number>"]},"target":"*","only":true},
+        {"wait":2000},
+        {"then":"The work begins. What it can’t save, it says or keeps in the browser."},
+        {"player":{"ayr":"welcome","version":1,"player":{"name":"Example Player","version":"1.0.0"},"language":"en","preview":null,"chapter":null,"sound":true,"paused":false,"reducedMotion":false,"services":["saves","settings","scores","achievements"]},"port":true},
+        {"then":"The work talks to its player from now on."}
+      ]
+    },
+    {
+      "id": "late-welcome-then-pause",
+      "rules": ["MSG-6","MSG-23"],
+      "for": "work",
+      "about": "A page whose welcome comes late follows the player from then on.",
+      "steps": [
+        {"do":"Open the page in a frame."},
+        {"work":{"ayr":"hello","versions":["<number>"]},"target":"*","only":true},
+        {"wait":2500},
+        {"do":"Let the work sound."},
+        {"player":{"ayr":"welcome","version":1,"player":{"name":"Example Player","version":"1.0.0"},"language":"en","preview":null,"chapter":null,"sound":true,"paused":false,"reducedMotion":false,"services":["saves","settings","scores","achievements"]},"port":true},
+        {"player":{"event":"pause","with":{}}},
+        {"then":"The time stands still, and nothing sounds."},
+        {"player":{"event":"resume","with":{}}},
+        {"then":"It goes on, and sounds again."}
+      ]
+    },
+    {
+      "id": "goes-on-without-version",
+      "rules": ["MSG-5","MSG-6"],
+      "for": "work",
+      "about": "A page whose versions the player doesn’t know goes on without a player.",
+      "steps": [
+        {"do":"Open the page in a frame."},
+        {"work":{"ayr":"hello","versions":["<number>"]},"target":"*","only":true},
+        {"player":{"ayr":"welcome","version":null,"player":{"name":"Example Player","version":"9.0.0"}},"port":false},
+        {"then":"The work begins, at the latest after two seconds."}
+      ]
+    },
+    {
+      "id": "new-ids",
+      "rules": ["MSG-7"],
+      "for": "work",
+      "about": "Every request has a number of its own.",
+      "steps": [
+        {"do":"Open the page in a frame."},
+        {"work":{"ayr":"hello","versions":["<number>"]},"target":"*","only":true},
+        {"player":{"ayr":"welcome","version":1,"player":{"name":"Example Player","version":"1.0.0"},"language":"en","preview":null,"chapter":null,"sound":true,"paused":false,"reducedMotion":false,"services":["saves","settings","scores","achievements"]},"port":true},
+        {"do":"Load the settings three times."},
+        {"work":{"id":"<number 1>","request":"settings.load"}},
+        {"work":{"id":"<number 2>","request":"settings.load"}},
+        {"work":{"id":"<number 3>","request":"settings.load"}},
+        {"then":"The numbers are whole, from 0 to 2⁵³ − 1, and no two are the same."}
+      ]
+    },
+    {
+      "id": "unknown-things",
+      "rules": ["MSG-10"],
+      "for": "work",
+      "about": "The player says things that the work doesn’t know. The work ignores them, and an unknown error is a failed request.",
+      "steps": [
+        {"do":"Open the page in a frame."},
+        {"work":{"ayr":"hello","versions":["<number>"]},"target":"*","only":true},
+        {"player":{"ayr":"welcome","version":1,"player":{"name":"Example Player","version":"1.0.0"},"language":"en","preview":null,"chapter":null,"sound":true,"paused":false,"reducedMotion":false,"services":["saves","settings","scores","achievements"]},"port":true},
+        {"player":{"event":"weather","with":{"rain":true}}},
+        {"player":{"id":999999,"result":1}},
+        {"player":"hello"},
+        {"do":"Load the save main."},
+        {"work":{"id":"<number 1>","request":"saves.load","with":{"slot":"main"}}},
+        {"player":{"id":"<number 1>","error":{"code":"too-tired","message":"Not now."},"mood":"bad"}},
+        {"then":"The request has failed, and the work goes on."}
+      ]
+    },
+    {
+      "id": "answers-in-any-order",
+      "rules": ["MSG-7","MSG-10"],
+      "for": "work",
+      "about": "Two answers come in the other order than their requests.",
+      "steps": [
+        {"do":"Open the page in a frame."},
+        {"work":{"ayr":"hello","versions":["<number>"]},"target":"*","only":true},
+        {"player":{"ayr":"welcome","version":1,"player":{"name":"Example Player","version":"1.0.0"},"language":"en","preview":null,"chapter":null,"sound":true,"paused":false,"reducedMotion":false,"services":["saves","settings","scores","achievements"]},"port":true},
+        {"do":"Load the saves a and b."},
+        {"work":{"id":"<number 1>","request":"saves.load","with":{"slot":"a"}}},
+        {"work":{"id":"<number 2>","request":"saves.load","with":{"slot":"b"}}},
+        {"player":{"id":"<number 2>","result":{"slot":"b","data":"B","revision":1,"savedAt":"2026-12-31T12:00:00Z","savedBy":"1.0.0"}}},
+        {"player":{"id":"<number 1>","result":null}},
+        {"then":"a is empty, and b is B."}
+      ]
+    },
+    {
+      "id": "checks-what-it-loads",
+      "rules": ["MSG-16"],
+      "for": "work",
+      "about": "A save was written by another version of the work, or is no save of it at all.",
+      "steps": [
+        {"do":"Open the page in a frame."},
+        {"work":{"ayr":"hello","versions":["<number>"]},"target":"*","only":true},
+        {"player":{"ayr":"welcome","version":1,"player":{"name":"Example Player","version":"1.0.0"},"language":"en","preview":null,"chapter":null,"sound":true,"paused":false,"reducedMotion":false,"services":["saves","settings","scores","achievements"]},"port":true},
+        {"do":"Load the save main."},
+        {"work":{"id":"<number 1>","request":"saves.load","with":{"slot":"main"}}},
+        {"player":{"id":"<number 1>","result":{"slot":"main","data":["not","what","you","think"],"revision":3,"savedAt":"2026-12-31T12:00:00Z","savedBy":"99.0.0"}}},
+        {"then":"The work begins from the start or says that it can’t read the save. It doesn’t stop with an error."}
+      ]
+    },
+    {
+      "id": "says-saved-after-the-answer",
+      "rules": ["MSG-16"],
+      "for": "work",
+      "about": "The answer to a save takes long.",
+      "steps": [
+        {"do":"Open the page in a frame."},
+        {"work":{"ayr":"hello","versions":["<number>"]},"target":"*","only":true},
+        {"player":{"ayr":"welcome","version":1,"player":{"name":"Example Player","version":"1.0.0"},"language":"en","preview":null,"chapter":null,"sound":true,"paused":false,"reducedMotion":false,"services":["saves","settings","scores","achievements"]},"port":true},
+        {"do":"Save the save main."},
+        {"work":{"id":"<number 1>","request":"saves.save"}},
+        {"wait":1000},
+        {"then":"The work doesn’t say yet that it is saved."},
+        {"player":{"id":"<number 1>","error":{"code":"failed","message":"Try again."}}},
+        {"then":"The work says that it isn’t saved, or tries again."}
+      ]
+    },
+    {
+      "id": "sends-a-lost-save-again",
+      "rules": ["MSG-15"],
+      "for": "work",
+      "about": "A save is stored, and its answer gets lost. The work sends the same request again before anything newer, so that nothing is in conflict.",
+      "steps": [
+        {"do":"Open the page in a frame."},
+        {"work":{"ayr":"hello","versions":["<number>"]},"target":"*","only":true},
+        {"player":{"ayr":"welcome","version":1,"player":{"name":"Example Player","version":"1.0.0"},"language":"en","preview":null,"chapter":null,"sound":true,"paused":false,"reducedMotion":false,"services":["saves","settings","scores","achievements"]},"port":true},
+        {"do":"Save {\"level\":1} in the slot main."},
+        {"work":{"id":"<number 1>","request":"saves.save","with":{"slot":"main","data":{"level":1},"revision":null}}},
+        {"player":{"id":"<number 1>","error":{"code":"failed","message":"Try again."}}},
+        {"do":"Save {\"level\":2} in the slot main."},
+        {"work":{"id":"<number 2>","request":"saves.save","with":{"slot":"main","data":{"level":1},"revision":null}}},
+        {"player":{"id":"<number 2>","result":{"slot":"main","revision":1,"savedAt":"2026-12-31T12:00:00Z","savedBy":"1.0.0"}}},
+        {"work":{"id":"<number 3>","request":"saves.save","with":{"slot":"main","data":{"level":2},"revision":1}}},
+        {"player":{"id":"<number 3>","result":{"slot":"main","revision":2,"savedAt":"2026-12-31T12:00:01Z","savedBy":"1.0.0"}}},
+        {"then":"The work can say that the second one is saved."}
+      ]
+    },
+    {
+      "id": "follows-events",
+      "rules": ["MSG-23"],
+      "for": "work",
+      "about": "The player pauses the work, turns the sound off, and goes on.",
+      "steps": [
+        {"do":"Open the page in a frame."},
+        {"work":{"ayr":"hello","versions":["<number>"]},"target":"*","only":true},
+        {"player":{"ayr":"welcome","version":1,"player":{"name":"Example Player","version":"1.0.0"},"language":"en","preview":null,"chapter":null,"sound":true,"paused":false,"reducedMotion":false,"services":["saves","settings","scores","achievements"]},"port":true},
+        {"player":{"event":"pause","with":{}}},
+        {"then":"The time stands still, and nothing sounds."},
+        {"player":{"event":"sound","with":{"on":false}}},
+        {"player":{"event":"resume","with":{}}},
+        {"then":"The work goes on or shows its own page for the pause, and nothing sounds."},
+        {"player":{"event":"sound","with":{"on":true}}},
+        {"then":"It sounds again."}
+      ]
+    },
+    {
+      "id": "begins-paused",
+      "rules": ["MSG-23"],
+      "for": "work",
+      "about": "The work begins while the player shows something else, and the sound is off.",
+      "steps": [
+        {"do":"Open the page in a frame."},
+        {"work":{"ayr":"hello","versions":["<number>"]},"target":"*","only":true},
+        {"player":{"ayr":"welcome","version":1,"player":{"name":"Example Player","version":"1.0.0"},"language":"en","preview":null,"chapter":null,"sound":false,"paused":true,"reducedMotion":false,"services":["saves","settings","scores","achievements"]},"port":true},
+        {"then":"The time stands still, and nothing sounds."},
+        {"player":{"event":"resume","with":{}}},
+        {"then":"The work begins, and nothing sounds."}
+      ]
+    },
+    {
+      "id": "says-closed",
+      "rules": ["MSG-22","MSG-23"],
+      "for": "work",
+      "about": "The player is about to close the work.",
+      "steps": [
+        {"do":"Open the page in a frame."},
+        {"work":{"ayr":"hello","versions":["<number>"]},"target":"*","only":true},
+        {"player":{"ayr":"welcome","version":1,"player":{"name":"Example Player","version":"1.0.0"},"language":"en","preview":null,"chapter":null,"sound":true,"paused":false,"reducedMotion":false,"services":["saves","settings","scores","achievements"]},"port":true},
+        {"do":"Change something that a person would miss."},
+        {"player":{"event":"closing","with":{}}},
+        {"work":{"id":"<number 1>","request":"saves.save"}},
+        {"player":{"id":"<number 1>","result":{"slot":"main","revision":1,"savedAt":"2026-12-31T12:00:00Z","savedBy":"1.0.0"}}},
+        {"work":{"event":"closed","with":{}}},
+        {"then":"All of it takes less than two seconds. A work that has nothing to save says closed at once."}
+      ]
+    },
+    {
+      "id": "says-error-without-text",
+      "rules": ["MSG-24"],
+      "for": "work",
+      "about": "A script of the work fails.",
+      "steps": [
+        {"do":"Open the page in a frame."},
+        {"work":{"ayr":"hello","versions":["<number>"]},"target":"*","only":true},
+        {"player":{"ayr":"welcome","version":1,"player":{"name":"Example Player","version":"1.0.0"},"language":"en","preview":null,"chapter":null,"sound":true,"paused":false,"reducedMotion":false,"services":["saves","settings","scores","achievements"]},"port":true},
+        {"do":"Let a script throw new TypeError(\"My name is Mara\")."},
+        {"work":{"event":"error","with":{"kind":"TypeError","file":"<text>","line":"<number>","column":"<number>"}}},
+        {"then":"Nothing in the message has the words My name is Mara."}
+      ]
+    },
+    {
+      "id": "says-finished",
+      "rules": ["MSG-25","PRE-6"],
+      "for": "work",
+      "about": "A preview comes to its end.",
+      "steps": [
+        {"do":"Open the page of a challenge in a frame."},
+        {"work":{"ayr":"hello","versions":["<number>"]},"target":"*","only":true},
+        {"player":{"ayr":"welcome","version":1,"player":{"name":"Example Player","version":"1.0.0"},"language":"en","preview":"try","chapter":null,"sound":true,"paused":false,"reducedMotion":false,"services":[]},"port":true},
+        {"do":"Win it."},
+        {"work":{"event":"finished","with":{"result":"won"}}}
+      ]
+    }
+  ]
+}

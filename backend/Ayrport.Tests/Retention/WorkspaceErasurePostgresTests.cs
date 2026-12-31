@@ -45,7 +45,6 @@ public sealed class WorkspaceErasurePostgresTests
         ["AgentKeys"] = "the shared worker takes them away with the workspace",
         ["PlanEnds"] = "when a person's plan ends, by subject, and the shared worker clears it",
         ["WorkspaceAddresses"] = "addresses that workspaces had, which the shared packages keep and clear",
-        ["NamedPlayers"] = "who shows their name, by subject, in no workspace or game",
         ["NotificationStates"] = "when a person last looked, by subject",
         ["NotificationReads"] = "what a person opened, by subject, and it says nothing of what it was",
         ["Jams"] = "run by operators, for every workspace",
@@ -106,7 +105,7 @@ public sealed class WorkspaceErasurePostgresTests
 
     /// <summary>
     /// Everything a publisher can write has <see cref="Words"/> in the seed. After the erasure it is nowhere in the
-    /// database but in the title beside a player's save. A new column has to be seeded, or be listed here.
+    /// database but in the title and the version beside a player's save. A new column has to be seeded, or be listed here.
     /// </summary>
     [PostgresFact]
     public async Task Nothing_that_the_publisher_wrote_is_left_but_the_title_beside_a_save()
@@ -119,18 +118,17 @@ public sealed class WorkspaceErasurePostgresTests
 
         string[] fixedValues =
         [
-            "Works.Audience", "Works.Color", "Works.CreatorProduct", "Works.DisplayMode", "Works.InputDevices",
-            "Works.Labels", "Works.LiveColor", "Works.LiveInputDevices", "Works.LiveLabels", "Works.LiveSuitability", "Works.Suitability",
-            "Works.WorkspaceId",
-            "WorkReleases.Sha256", "WorkReleases.StorageKey",
+            "Works.Audience", "Works.Color", "Works.ContentAudience", "Works.CoverSha256", "Works.CreatorProduct", "Works.Inputs",
+            "Works.Labels", "Works.Language", "Works.Layout", "Works.WorkspaceId",
+            "WorkReleases.CoverSha256", "WorkReleases.Fingerprint", "WorkReleases.Sha256", "WorkReleases.StorageKey",
             "WorkUploads.ArchivePath", "WorkUploads.ArchiveSha256", "WorkUploads.CreatedBySubject", "WorkUploads.ErrorCode",
-            "WorkUploads.Status", "WorkUploads.WorkspaceId",
-            "WorkMedia.CreatedBySubject", "WorkMedia.ErrorCode", "WorkMedia.Kind", "WorkMedia.LiveKind",
-            "WorkMedia.SourceFormat", "WorkMedia.SourceSha256", "WorkMedia.Status",
-            "WorkBoards.Board", "WorkBoards.Format", "WorkBoards.Order"
+            "WorkUploads.ErrorRule", "WorkUploads.Status", "WorkUploads.WorkspaceId",
+            "WorkMedia.CreatedBySubject", "WorkMedia.ErrorCode", "WorkMedia.Kind", "WorkMedia.SourceFormat", "WorkMedia.SourceSha256",
+            "WorkMedia.Status",
+            "ReleaseFiles.Sha256", "ReleaseFiles.Type"
         ];
         var unseeded = new List<string>();
-        foreach (var table in new[] { "Works", "WorkReleases", "WorkUploads", "WorkMedia", "WorkBoards" })
+        foreach (var table in new[] { "Works", "WorkReleases", "WorkUploads", "WorkMedia", "ReleaseFiles" })
         {
             var sql = $"""
                 SELECT '{table}.' || c.column_name AS "Value" FROM information_schema.columns c
@@ -143,10 +141,11 @@ public sealed class WorkspaceErasurePostgresTests
         var bystander = await MentionsAsync(db, Words(Bystander));
 
         await new WorkspaceEraser(db, TimeProvider.System).EraseAsync(Gone, null, default);
-        // The files of an image go first, then its row (WorkMediaCleanup).
+        // The files of an image or a version go first, then their rows (WorkMediaCleanup, ReleaseCleanupWorker).
         await db.WorkMedia.Where(m => m.DeletedAt != null).ExecuteDeleteAsync();
+        await db.ReleaseFiles.Where(f => db.WorkReleases.Any(r => r.Id == f.ReleaseId && !r.IsValidated)).ExecuteDeleteAsync();
 
-        Assert.Equal(["Works.LiveTitle", "Works.Slug"], await MentionsAsync(db, Words(Gone)));
+        Assert.Equal(["WorkSaves.SavedBy", "Works.Slug", "Works.Title"], await MentionsAsync(db, Words(Gone)));
         Assert.Equal(bystander, await MentionsAsync(db, Words(Bystander)));
     }
 
@@ -177,10 +176,34 @@ public sealed class WorkspaceErasurePostgresTests
         await new WorkspaceEraser(db, TimeProvider.System).EraseAsync(Gone, null, default);
 
         var rows = await db.Works.AsNoTracking().ToDictionaryAsync(g => g.Id);
-        Assert.Equal(("", Words(Gone)), (rows[saved].Title, rows[saved].LiveTitle));
-        Assert.Equal((draft.ToString(), "", ""), (rows[draft].Slug, rows[draft].Title, rows[draft].LiveTitle));
-        Assert.Equal(("short-story", "", ""), (rows[unsaved].Slug, rows[unsaved].Title, rows[unsaved].LiveTitle));
+        Assert.Equal((Words(Gone), Words(Gone)), (rows[saved].Slug, rows[saved].Title));
+        Assert.Equal((draft.ToString(), ""), (rows[draft].Slug, rows[draft].Title));
+        Assert.Equal(("short-story", ""), (rows[unsaved].Slug, rows[unsaved].Title));
         Assert.Equal(Start, rows[unsaved].RetiredAt);
+    }
+
+    /// <summary>A file that was refused or not read yet has no title, and what is wrong with it can name what is in it.</summary>
+    [PostgresFact]
+    public async Task A_workspace_that_only_sent_files_is_erased_too()
+    {
+        await using var database = await MigratedAsync();
+        await using var db = new AyrportDbContext(Options(database));
+        WorkUploadRecord Upload(WorkUploadStatus status, string? place = null) => new()
+        {
+            Id = Guid.NewGuid(), WorkspaceId = Gone, CreatedBySubject = Owner, Status = status, ArchiveSha256 = Hash(),
+            ArchivePath = "uploads/" + Hash(), ErrorCode = place is null ? null : PackageRejections.Refused, ErrorPlace = place,
+            CreatedAt = Start
+        };
+        db.WorkUploads.AddRange(Upload(WorkUploadStatus.Pending), Upload(WorkUploadStatus.Failed, "secret-plan.html"));
+        await db.SaveChangesAsync();
+        var eraser = new WorkspaceEraser(db, TimeProvider.System);
+        Assert.Equal([Gone], await eraser.ListAsync(null, 100, default));
+
+        await eraser.EraseAsync(Gone, null, default);
+
+        Assert.Empty(await eraser.ListAsync(null, 100, default));
+        Assert.Equal([(WorkUploadStatus.Failed, null), (WorkUploadStatus.Failed, (string?)null)],
+            (await db.WorkUploads.AsNoTracking().ToListAsync()).Select(u => (u.Status, u.ErrorPlace)));
     }
 
     /// <summary>The shared worker with Ayrport's eraser, and Accounts' answers behind the real client.</summary>
@@ -281,7 +304,6 @@ public sealed class WorkspaceErasurePostgresTests
         ["WorkReleases"] = "invalidated, invalidated",
         // The cleanup deletes the files of a release and an image, and then these rows.
         ["ReleaseFiles"] = "4",
-        ["ReleasePreviews"] = "0",
         ["WorkMedia"] = "Ready:deleted",
         ["WorkMediaRenditions"] = "1",
         ["Bookmarks"] = "1",
@@ -302,15 +324,15 @@ public sealed class WorkspaceErasurePostgresTests
         ["MediaAssetOrigins"] = "0",
         ["WorkspaceAssets"] = "0",
         ["WorkspaceBlobs"] = "1",
-        ["WorkUploads"] = "Failed:invalid-zip, Failed:work-retired, Failed:work-retired, Ready:",
+        ["WorkUploads"] = "Failed:package-refused, Failed:work-retired, Failed:work-retired, Ready:",
         ["WorkPlayGrants"] = "0",
         ["WorkShareInvitations"] = "",
         ["ArtifactTests"] = "0",
         ["WorkLaunches"] = "0",
-        ["Previews"] = "active=False retired=True",
-        ["PreviewRevisions"] = "0",
-        ["PreviewLaunches"] = "0",
-        ["PreviewCompletions"] = "1",
+        ["WorkDownloads"] = "0",
+        // Who won a preview goes with it. Nothing shows that of a title that is gone.
+        ["Previews"] = "0",
+        ["PreviewCompletions"] = "0",
         ["SeenCards"] = "1",
         ["DiscussionSettings"] = "0",
         ["WorkComments"] = "0",
@@ -320,9 +342,8 @@ public sealed class WorkspaceErasurePostgresTests
         ["WorkRoomMessages"] = "0",
         ["WorkSocketTickets"] = "0",
         ["WorkSaves"] = "1",
-        ["WorkSaveMutations"] = "1",
-        ["WorkPreferences"] = "1",
-        ["WorkBoards"] = "1",
+        ["WorkSettings"] = "1",
+        ["WorkNames"] = "1",
         ["WorkScores"] = "1",
         ["WorkAchievementUnlocks"] = "1",
         ["WorkPlayDays"] = "0",
@@ -350,8 +371,6 @@ public sealed class WorkspaceErasurePostgresTests
         },
         ["WorkReleases"] = async (db, _, work) => Join((await db.WorkReleases.AsNoTracking()
                 .Where(r => r.WorkId == work).ToListAsync()).Select(r => r.IsValidated ? "validated" : "invalidated")),
-        ["ReleasePreviews"] = (db, _, work) => Count(db.Set<ReleasePreviewRecord>().Where(d =>
-            db.WorkReleases.Any(r => r.Id == d.ReleaseId && r.WorkId == work))),
         ["ReleaseFiles"] = (db, _, work) => Count(db.ReleaseFiles.Where(f =>
             db.WorkReleases.Any(r => r.Id == f.ReleaseId && r.WorkId == work))),
         ["WorkMedia"] = async (db, _, work) => Join((await db.WorkMedia.AsNoTracking()
@@ -386,14 +405,8 @@ public sealed class WorkspaceErasurePostgresTests
             .Where(i => i.WorkId == work).OrderBy(i => i.Email).ToListAsync()).Select(i => i.Email + ":" + i.Status)),
         ["ArtifactTests"] = (db, workspace, _) => Count(db.ArtifactTests.Where(t => t.WorkspaceId == workspace)),
         ["WorkLaunches"] = (db, _, work) => Count(db.WorkLaunches.Where(l => l.WorkId == work)),
-        ["Previews"] = async (db, _, work) =>
-        {
-            var t = await db.Previews.AsNoTracking().SingleAsync(t => t.WorkId == work);
-            return $"active={t.ActiveRevisionId != null} retired={t.RetiredAt != null}";
-        },
-        ["PreviewRevisions"] = (db, _, work) => Count(db.PreviewRevisions.Where(r =>
-            db.Previews.Any(t => t.Id == r.PreviewId && t.WorkId == work))),
-        ["PreviewLaunches"] = (db, _, work) => Count(db.PreviewLaunches.Where(l => l.WorkId == work)),
+        ["WorkDownloads"] = (db, _, work) => Count(db.WorkDownloads.Where(d => d.WorkId == work)),
+        ["Previews"] = (db, _, work) => Count(db.Previews.Where(p => p.WorkId == work)),
         ["PreviewCompletions"] = (db, _, work) => Count(db.PreviewCompletions.Where(c => c.WorkId == work)),
         ["SeenCards"] = (db, _, work) => Count(db.SeenCards.Where(c => c.WorkId == work)),
         ["DiscussionSettings"] = (db, _, work) => Count(db.Set<DiscussionSetting>().Where(s => s.WorkId == work)),
@@ -406,9 +419,8 @@ public sealed class WorkspaceErasurePostgresTests
             db.WorkRooms.Any(r => r.Id == m.RoomId && r.WorkId == work))),
         ["WorkSocketTickets"] = (db, _, work) => Count(db.WorkSocketTickets.Where(t => t.WorkId == work)),
         ["WorkSaves"] = (db, _, work) => Count(db.WorkSaves.Where(s => s.WorkId == work)),
-        ["WorkSaveMutations"] = (db, _, work) => Count(db.WorkSaveMutations.Where(m => m.WorkId == work)),
-        ["WorkPreferences"] = (db, _, work) => Count(db.WorkPreferences.Where(p => p.WorkId == work)),
-        ["WorkBoards"] = (db, _, work) => Count(db.WorkBoards.Where(b => b.WorkId == work)),
+        ["WorkSettings"] = (db, _, work) => Count(db.WorkSettings.Where(s => s.WorkId == work)),
+        ["WorkNames"] = (db, _, work) => Count(db.WorkNames.Where(n => n.WorkId == work)),
         ["WorkScores"] = (db, _, work) => Count(db.WorkScores.Where(s => s.WorkId == work)),
         ["WorkAchievementUnlocks"] = (db, _, work) => Count(db.WorkAchievementUnlocks.Where(u => u.WorkId == work)),
         ["WorkPlayDays"] = (db, _, work) => Count(db.WorkPlayDays.Where(d => d.WorkId == work)),
@@ -460,50 +472,34 @@ public sealed class WorkspaceErasurePostgresTests
         var room = Guid.NewGuid();
         var today = DateOnly.FromDateTime(Start.UtcDateTime);
         var words = Words(workspaceId);
-        var row = new WorkRecord
+        db.Works.Add(new WorkRecord
         {
-            Id = work, WorkspaceId = workspaceId, Slug = words, Title = words, Description = words,
-            Audience = WorkAudience.Public, IsPublished = true, ActiveReleaseId = active, Controls = words, Tags = [words],
-            ContentNotes = words, SupportUrl = "https://example.com/" + words, Color = "#ff00aa", AchievementsJson = $"[\"{words}\"]",
-            FirstPublishedAt = Start, CreatedAt = Start, UpdatedAt = Start
-        };
-        row.GoLive();
-        db.Works.Add(row);
-        var profile = new ArtifactProfile("play", ["game"], [], [], [new ArtifactPreview("five", "challenge", words, 30, words)]);
-        foreach (var (release, version) in new[] { (active, "1"), (waiting, "2") })
+            Id = work, WorkspaceId = workspaceId, Slug = words, FileId = work, Title = words, Description = words, Language = "en",
+            Creators = [words], Action = words, Categories = [words], Tags = [words], ContentNotes = [words], CoverAlt = words,
+            Color = "#ff00aa", SupportUrl = "https://example.com/" + words, Audience = WorkAudience.Public, IsPublished = true,
+            ActiveReleaseId = active, FirstPublishedAt = Start, CreatedAt = Start, UpdatedAt = Start
+        });
+        foreach (var (release, version) in new[] { (active, "1.0.0-"), (waiting, "2.0.0-") })
         {
-            db.WorkReleases.Add(new WorkReleaseRecord
-            {
-                Id = release, WorkId = work, Sha256 = Hash(), StorageKey = "releases/" + release.ToString("N"),
-                IsValidated = true, CreatedAt = Start, ValidatedAt = Start, Version = words + version,
-                Notes = words,
-                ArtifactJson = profile.ToJson(),
-                InactiveSince = release == active ? null : Start
-            });
-            var package = new ProcessedPackage("index.html", Hash(),
-                [new("index.html", 10, Hash()), new("previews/five/index.html", 10, Hash())], 20);
-            db.Set<ReleasePreviewRecord>().Add(ReleasePreviewRecord.From(release,
-                new PackageDeclarations(profile).Samples.Single(), 0, package));
-            db.ReleaseFiles.AddRange(package.Files.Select(f => new ReleaseFileRecord
-            {
-                ReleaseId = release, Path = f.Path, Bytes = f.Bytes, Sha256 = f.Sha256
-            }));
+            var row = TestVersions.Release(work, TestVersions.Says(words, version + words, work), release, Start);
+            row.InactiveSince = release == active ? null : Start;
+            db.WorkReleases.Add(row);
+            db.ReleaseFiles.AddRange(TestVersions.File(release), TestVersions.File(release, $"art/{words}.png", "image/png"));
         }
         db.WorkMedia.Add(new WorkMediaRecord
         {
             Id = media, WorkId = work, Kind = WorkMediaKind.Screenshot, AltText = words, Caption = words,
-            LiveAltText = words, LiveCaption = words,
             Status = WorkMediaStatus.Ready, SourceFormat = ImageFormat.Png, SourceWidth = 640, SourceHeight = 360,
-            SourceBytes = 100, SourceSha256 = Hash(), CreatedBySubject = Owner, CreatedAt = Start, IsLive = true
+            SourceBytes = 100, SourceSha256 = Hash(), CreatedBySubject = Owner, CreatedAt = Start
         });
         db.WorkMediaRenditions.Add(new WorkMediaRenditionRecord
         {
             MediaId = media, Name = "full", Width = 640, Height = 360, Bytes = 100, Sha256 = Hash()
         });
-        foreach (var (status, version, error) in new[]
+        foreach (var (status, error) in new[]
                  {
-                     (WorkUploadStatus.Pending, "1", (string?)null), (WorkUploadStatus.Processing, "2", null),
-                     (WorkUploadStatus.Ready, "3", null), (WorkUploadStatus.Failed, "4", "invalid-zip")
+                     (WorkUploadStatus.Pending, (string?)null), (WorkUploadStatus.Processing, null),
+                     (WorkUploadStatus.Ready, null), (WorkUploadStatus.Failed, PackageRejections.Refused)
                  })
         {
             var upload = Guid.NewGuid();
@@ -511,7 +507,7 @@ public sealed class WorkspaceErasurePostgresTests
             {
                 Id = upload, WorkId = work, WorkspaceId = workspaceId, CreatedBySubject = Owner, Status = status,
                 ArchiveBytes = 10, ArchiveSha256 = Hash(), ArchivePath = "uploads/" + upload.ToString("N"),
-                ErrorCode = error, ErrorFile = error is null ? null : words + ".pem", Version = words + version, CreatedAt = Start,
+                ErrorCode = error, ErrorPlace = error is null ? null : words + ".pem", CreatedAt = Start,
                 FinishedAt = status is WorkUploadStatus.Ready or WorkUploadStatus.Failed ? Start : null,
                 ReleaseId = status == WorkUploadStatus.Ready ? active : null
             });
@@ -539,6 +535,10 @@ public sealed class WorkspaceErasurePostgresTests
             SessionHash = Hash(), TicketExpiresAt = Start.AddMinutes(1), SessionExpiresAt = Start.AddMinutes(15),
             RedeemedAt = Start
         });
+        db.WorkDownloads.Add(new WorkDownloadRecord
+        {
+            TokenHash = Hash(), WorkId = work, ReleaseId = active, Subject = Player, ExpiresAt = Start.AddMinutes(5)
+        });
         db.WorkRooms.Add(new WorkRoomRecord
         {
             Id = room, WorkId = work, Creator = Player, ExpiresAt = Start.AddHours(2), Sequence = 1
@@ -554,23 +554,10 @@ public sealed class WorkspaceErasurePostgresTests
         });
         db.WorkSaves.Add(new WorkSaveRecord
         {
-            WorkId = work, Subject = Player, Slot = "main", DataJson = "{}", Revision = Guid.NewGuid(),
-            UpdatedAt = Start
+            WorkId = work, Subject = Player, Slot = "main", DataJson = "{}", Revision = 1, SavedBy = "1.0.0-" + words, UpdatedAt = Start
         });
-        db.WorkSaveMutations.Add(new WorkSaveMutationRecord
-        {
-            WorkId = work, Subject = Player, RequestKey = "k", Slot = "main", DataSha256 = Hash(), Precondition = "*",
-            Revision = Guid.NewGuid(), UpdatedAt = Start, CreatedAt = Start
-        });
-        db.WorkPreferences.Add(new WorkPreferencesRecord
-        {
-            WorkId = work, Subject = Player, DataJson = "{}", Revision = 1, UpdatedAt = Start
-        });
-        db.WorkBoards.Add(new WorkBoardRecord
-        {
-            WorkId = work, Board = "main", Title = words, Order = "descending", Format = "integer", CreatedAt = Start,
-            UpdatedAt = Start
-        });
+        db.WorkSettings.Add(new WorkSettingsRecord { WorkId = work, Subject = Player, DataJson = "{}", UpdatedAt = Start });
+        db.WorkNames.Add(new WorkNameRecord { WorkId = work, Subject = Player, Shown = true });
         db.WorkScores.Add(new WorkScoreRecord
         {
             WorkId = work, Board = "main", Subject = Player, PlayerId = "p", Score = 1, UpdatedAt = Start

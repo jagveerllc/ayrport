@@ -1,8 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Ayrport.Application.Publishing;
 using Ayrport.Application.WorkServices;
-using Ayrport.Application.Players;
 using Ayrport.Domain.Access;
 using Ayrport.Infrastructure.Database;
 using Ayrport.Tests.TestSupport;
@@ -12,119 +12,143 @@ using Microsoft.EntityFrameworkCore;
 namespace Ayrport.Tests.Access;
 
 /// <summary>
-/// Player names (docs/contracts.md, "Player names"), against PostgreSQL: opt-in, shown in leaderboards and the work
-/// page's top ten, and erased with the player's data.
+/// The player's name against PostgreSQL: a title gets it only from somebody who said yes to that title, and so do its boards. A yes can
+/// be taken back, and is erased with the player's data.
 /// </summary>
 public sealed class PlayerNamesPostgresTests
 {
     private static readonly DateTimeOffset T0 = new(2026, 12, 10, 9, 0, 0, TimeSpan.Zero);
+    private static readonly WorkBoard Lap = new("lap", "Fastest lap", "lowest", "time", 0);
 
     [PostgresFact]
-    public async Task Players_show_their_handle_only_when_they_choose_to()
+    public async Task A_yes_is_for_one_title_and_can_be_taken_back()
     {
         await using var people = await TeamPeople.CreateAsync();
         var player = people.As("player-1", "player@example.com");
-        const string mine = "/api/me/player-name";
-
-        var none = await player.GetAsync(mine);
-        Assert.Equal("no-store", none.Headers.CacheControl?.ToString());
-        Assert.Equal(new PlayerNameView(false, null), await none.Content.ReadFromJsonAsync<PlayerNameView>());
-        await TeamPeople.AssertProblemAsync(await player.PutAsJsonAsync(mine, new { }),
-            HttpStatusCode.BadRequest, "invalid-request");
-
-        var handle = people.Accounts.Handle("player-1");
-        for (var twice = 0; twice < 2; twice++)
-            Assert.Equal(new PlayerNameView(true, handle), await SetAsync(player, true));
-
-        // Without a handle there is nothing to show, and a moderator's decision takes the name away.
-        await using var db = people.Db();
-        await db.HideAsync(people.Accounts.Personal("player-1"));
-        Assert.Equal(new PlayerNameView(true, null), await player.GetFromJsonAsync<PlayerNameView>(mine));
-        await TeamPeople.AssertProblemAsync(await player.PutAsJsonAsync(mine, new { shown = true }),
-            HttpStatusCode.Forbidden, "profile-hidden");
-
-        for (var twice = 0; twice < 2; twice++)
-            Assert.Equal(new PlayerNameView(false, null), await SetAsync(player, false));
-        Assert.False(await db.NamedPlayers.AnyAsync());
-    }
-
-    private static async Task<PlayerNameView?> SetAsync(HttpClient player, bool shown)
-    {
-        var set = await player.PutAsJsonAsync("/api/me/player-name", new { shown });
-        Assert.True(set.IsSuccessStatusCode, await set.Content.ReadAsStringAsync());
-        return await set.Content.ReadFromJsonAsync<PlayerNameView>();
-    }
-
-    [PostgresFact]
-    public async Task Names_reach_leaderboards_and_the_work_pages_top_ten_and_go_with_the_players_data()
-    {
-        await using var people = await TeamPeople.CreateAsync();
-        var publisher = people.As("pub-1", "pub@example.com");
-        var player = people.As("player-1", "player@example.com");
-        var workspace = await PlayableWorks.PersonalAsync(publisher);
-        Guid work;
+        var team = people.Accounts.Team("names", "maker");
+        people.Accounts.Publish(team);
+        Guid asks, asksToo, ranks, never, hidden;
         await using (var db = people.Db())
         {
-            people.Accounts.Publish(workspace);
-            work = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public);
-            var made = new WorkBoardStore(db, new PlayerNameStore(db, db.People()));
-            await made.SaveAsync(work, "lap", new BoardSettings(null, BoardOrders.Ascending, BoardFormats.Time, 0), T0);
-            await made.SaveAsync(work, "coins", BoardSettings.Default, T0);
-            var scores = new WorkScoreStore(db, new PlayerNameStore(db, db.People()));
-            for (var n = 1; n <= 12; n++)
-                await scores.SubmitAsync(new WorkServiceCaller(work, $"player-{n}", false), "lap",
-                    n is 3 or 4 ? 3_000 : n * 1_000, T0.AddSeconds(n));
-            await scores.SubmitAsync(new WorkServiceCaller(work, "player-1", false), "coins", 5, T0);
+            Task<Guid> Seed(Func<WorkContents, WorkContents> change, WorkAudience audience = WorkAudience.Public) =>
+                PlayableWorks.SeedAsync(db, team, audience, change: change);
+            asks = await Seed(says => says with { Uses = ["person"] });
+            asksToo = await Seed(says => says with { Requires = ["person"] });
+            ranks = await Seed(says => says with { Boards = [Lap] });
+            never = await Seed(says => says with { Uses = ["saves"] });
+            hidden = await Seed(says => says with { Uses = ["person"] }, WorkAudience.Private);
         }
-        await SetAsync(player, true);
-        await SetAsync(people.As("player-3"), true);
+        async Task<bool?> ChoiceAsync(Guid work, HttpClient? client = null) => (await (client ?? player)
+            .GetFromJsonAsync<JsonElement>($"/api/works/{work}")).GetProperty("showsName").Deserialize<bool?>();
+        async Task<string?> NameAsync(Guid work) => (await player.AskAsync(work, "person.get")).GetProperty("name").GetString();
+        async Task SetAsync(Guid work, bool shown)
+        {
+            var set = await player.PutAsJsonAsync($"/api/works/{work}/name", new { shown });
+            Assert.True(set.IsSuccessStatusCode, await set.Content.ReadAsStringAsync());
+            Assert.Equal(shown, (await set.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("shown").GetBoolean());
+        }
+
+        // Nobody was asked yet, and there is nothing to ask for a title that has no use for a name, or for a visitor.
+        foreach (var work in new[] { asks, asksToo, ranks, never }) Assert.Null(await ChoiceAsync(work));
+        Assert.Null(await NameAsync(asks));
+
+        // A no is an answer too.
+        await SetAsync(asks, false);
+        Assert.False(await ChoiceAsync(asks));
+        Assert.Null(await NameAsync(asks));
+        var handle = people.Accounts.Handle("player-1");
+        for (var twice = 0; twice < 2; twice++) await SetAsync(asks, true);
+        Assert.Equal((true, handle), (await ChoiceAsync(asks), await NameAsync(asks)));
+        // It says nothing about another title or another person.
+        Assert.Equal((null, null), (await ChoiceAsync(asksToo), await NameAsync(asksToo)));
+        Assert.Null(await ChoiceAsync(asks, people.As("player-2")));
+        Assert.Null(await ChoiceAsync(asks, people.Anonymous()));
+
+        foreach (var (client, work, body, status, code) in new (HttpClient, Guid, object, HttpStatusCode, string)[]
+                 {
+                     (player, asks, new { }, HttpStatusCode.BadRequest, "invalid-request"),
+                     (player, hidden, new { shown = true }, HttpStatusCode.NotFound, "not-found"),
+                     (player, Guid.NewGuid(), new { shown = true }, HttpStatusCode.NotFound, "not-found")
+                 })
+            await TeamPeople.AssertProblemAsync(await client.PutAsJsonAsync($"/api/works/{work}/name", body), status, code);
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await people.Anonymous().PutAsJsonAsync($"/api/works/{asks}/name", new { shown = true })).StatusCode);
+
+        // A moderator's decision takes the name away. The person can still say no.
+        await SetAsync(ranks, true);
+        await using (var db = people.Db())
+        {
+            await db.HideAsync(people.Accounts.Personal("player-1"));
+            Assert.Null(await NameAsync(asks));
+            await TeamPeople.AssertProblemAsync(await player.PutAsJsonAsync($"/api/works/{asksToo}/name", new { shown = true }),
+                HttpStatusCode.Forbidden, "profile-hidden");
+            await SetAsync(asksToo, false);
+            await db.HideAsync(people.Accounts.Personal("player-1"), hidden: false);
+        }
+        Assert.Equal(handle, await NameAsync(asks));
+
+        // Every yes at once. The titles stay asked, so none of them asks again.
+        for (var twice = 0; twice < 2; twice++)
+            Assert.Equal(HttpStatusCode.NoContent, (await player.DeleteAsync("/api/me/names")).StatusCode);
+        foreach (var work in new[] { asks, asksToo, ranks }) Assert.False(await ChoiceAsync(work));
+        Assert.Null(await NameAsync(asks));
+    }
+
+    [PostgresFact]
+    public async Task Names_reach_the_scores_of_their_title_and_go_with_the_players_data()
+    {
+        await using var people = await TeamPeople.CreateAsync();
+        var player = people.As("player-1", "player@example.com");
+        var other = people.As("player-2");
+        var team = people.Accounts.Team("names", "maker");
+        people.Accounts.Publish(team);
+        Guid work, second;
+        await using (var db = people.Db())
+        {
+            work = await PlayableWorks.SeedAsync(db, team, WorkAudience.Public, change: says => says with { Boards = [Lap] });
+            second = await PlayableWorks.SeedAsync(db, team, WorkAudience.Public, change: says => says with { Boards = [Lap] });
+            var scores = new WorkScoreStore(db, new WorkNameStore(db, db.People()));
+            for (var n = 1; n <= 12; n++)
+                await scores.SubmitAsync(new WorkServiceCaller(work, $"player-{n}", false), Lap, n is 3 or 4 ? 3_000 : n * 1_000,
+                    T0.AddSeconds(n));
+            await scores.SubmitAsync(new WorkServiceCaller(second, "player-1", false), Lap, 5, T0);
+        }
+        foreach (var client in new[] { player, people.As("player-3") })
+            Assert.True((await client.PutAsJsonAsync($"/api/works/{work}/name", new { shown = true })).IsSuccessStatusCode);
         var (ada, grace) = (people.Accounts.Handle("player-1"), people.Accounts.Handle("player-3"));
 
-        // The work page: each board's top ten by name, anonymous without one; the caller's own entry is marked.
-        var boards = (await player.GetFromJsonAsync<JsonElement>($"/api/works/{work}/scores")).EnumerateArray()
-            .ToDictionary(b => b.GetProperty("board").GetString()!);
-        var lap = boards["lap"].GetProperty("top").EnumerateArray().ToList();
-        Assert.Equal(WorkBoards.TopSize, lap.Count);
+        // The title's page: the ten best, without a name for whoever didn't agree, and the caller's own marked.
+        async Task<JsonElement[]> PageAsync(Guid title) => [.. (await player.GetFromJsonAsync<JsonElement>($"/api/works/{title}/scores"))[0]
+            .GetProperty("top").EnumerateArray()];
+        var lap = await PageAsync(work);
         Assert.Equal([1, 2, 3, 3, 5, 6, 7, 8, 9, 10], lap.Select(e => e.GetProperty("rank").GetInt32()));
         Assert.Equal([1_000L, 2_000, 3_000, 3_000, 5_000], lap.Take(5).Select(e => e.GetProperty("score").GetInt64()));
-        Assert.Equal((ada, true), (Handle(lap[0]), lap[0].GetProperty("mine").GetBoolean()));
-        Assert.Equal((grace, false), (Handle(lap[2]), lap[2].GetProperty("mine").GetBoolean()));
-        Assert.Equal(JsonValueKind.Null, lap[1].GetProperty("player").ValueKind);
-        Assert.All(lap, e => Assert.False(e.TryGetProperty("playerId", out _)));
-        Assert.Single(boards["coins"].GetProperty("top").EnumerateArray());
+        Assert.Equal([ada, null, grace, null], lap.Take(4).Select(Handle));
+        Assert.Equal([true, false, false], lap.Take(3).Select(e => e.GetProperty("mine").GetBoolean()));
+        Assert.All(lap, e => Assert.Equal(["mine", "player", "rank", "score"], e.EnumerateObject().Select(m => m.Name).Order()));
+        Assert.Null(Handle(Assert.Single(await PageAsync(second))));
 
-        // The work's leaderboard carries names next to the per-work ids.
+        // The work gets the same names and nothing else about anybody, and nobody reads one of a person they blocked.
+        async Task<string> TopAsync() => string.Join(' ', (await other.AskAsync(work, "scores.top", new { board = "lap" }))
+            .GetProperty("entries").EnumerateArray().Take(3).Select(e => e.GetRawText()));
+        Assert.Equal($$"""{"name":"{{ada}}","score":1000,"rank":1,"me":false} {"name":null,"score":2000,"rank":2,"me":true} """ +
+            $$"""{"name":"{{grace}}","score":3000,"rank":3,"me":false}""", await TopAsync());
         await using (var db = people.Db())
-        {
-            var top = await new WorkScoreStore(db, new PlayerNameStore(db, db.People())).TopAsync(work, false, "lap",
-                new BoardSettings(null, BoardOrders.Ascending, BoardFormats.Time, 0), 3, "player-2");
-            Assert.Equal([ada, null, grace], top.Select(s => s.Name));
-            Assert.Equal(WorkPlayerIds.For(work, "player-1"), top[0].PlayerId);
-
-            // Whoever blocked a player doesn't read their name.
-            await people.As("player-2").GetAsync("/api/me/player-name");
             await db.RelateAsync(people.Accounts.Personal("player-2"), RelationKinds.Block, people.Accounts.Personal("player-1"));
-            top = await new WorkScoreStore(db, new PlayerNameStore(db, db.People())).TopAsync(work, false, "lap",
-                new BoardSettings(null, BoardOrders.Ascending, BoardFormats.Time, 0), 3, "player-2");
-            Assert.Equal([null, null, grace], top.Select(s => s.Name));
-        }
+        Assert.DoesNotContain(ada, await TopAsync());
 
         // On a title that only some people know of, a name leads nowhere: its page would tell others.
         await using (var db = people.Db())
             await db.Works.ExecuteUpdateAsync(set => set.SetProperty(g => g.Audience, WorkAudience.Unlisted));
-        var unlisted = (await player.GetFromJsonAsync<JsonElement>($"/api/works/{work}/scores"))[1].GetProperty("top")[0]
-            .GetProperty("player");
+        var unlisted = (await PageAsync(work))[0].GetProperty("player");
         Assert.Equal((null, "@" + ada), (unlisted.GetProperty("handle").GetString(), unlisted.GetProperty("name").GetString()));
 
-        // Deleting the player's data removes their name.
-        Assert.Equal(HttpStatusCode.OK, (await player.PostAsJsonAsync("/api/me/data/delete",
-            new { confirm = "player@example.com" })).StatusCode);
+        var erased = await player.PostAsJsonAsync("/api/me/data/delete", new { confirm = "player@example.com" });
+        Assert.Equal(HttpStatusCode.OK, erased.StatusCode);
         await using (var db = people.Db())
-        {
-            Assert.False(await db.NamedPlayers.AnyAsync(n => n.Subject == "player-1"));
-            Assert.True(await db.NamedPlayers.AnyAsync(n => n.Subject == "player-3"));
-        }
+            Assert.Equal(["player-3"], await db.WorkNames.Select(n => n.Subject).ToListAsync());
     }
 
-    private static string? Handle(JsonElement entry) => entry.GetProperty("player").GetProperty("handle").GetString();
+    private static string? Handle(JsonElement entry) => entry.GetProperty("player") is { ValueKind: JsonValueKind.Object } player
+        ? player.GetProperty("handle").GetString() : null;
 }

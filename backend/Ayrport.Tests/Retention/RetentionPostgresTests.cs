@@ -1,7 +1,6 @@
 using System.Net;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Ayrport.Application.Retention;
@@ -145,7 +144,7 @@ public sealed class RetentionPostgresTests
         var due = await api.PassAsync();
         Assert.Equal(2, due.LapsedReleases);
         Assert.Equal(2, due.DeletedReleases);
-        Assert.Equal(4, due.DeletedFiles); // Each release has an index page and its schema 3 manifest.
+        Assert.Equal(4, due.DeletedFiles); // Each release has a page and a cover.
         Assert.True(due.DeletedBytes > 0);
         foreach (var release in new[] { active, older })
         {
@@ -350,54 +349,6 @@ public sealed class RetentionPostgresTests
             .Select(r => r.InactiveSince).SingleAsync()));
     }
 
-    [PostgresFact]
-    public async Task A_release_edit_that_races_activation_cannot_replace_the_live_notes()
-    {
-        var barrier = new ReleaseEditBarrier();
-        await using var api = await StartAsync(services: services =>
-            services.AddDbContext<AyrportDbContext>(options => options.AddInterceptors(barrier)));
-        var (work, _) = await api.WorkAsync();
-        await api.DbAsync(db => db.Works.Where(g => g.Id == work)
-            .ExecuteUpdateAsync(set => set.SetProperty(g => g.Audience, WorkAudience.Public)));
-        var release = await api.ReleaseAsync(work);
-        api.Clock.Advance(Day);
-        var edit = api.SendAsync(HttpMethod.Patch, api.Studio(work) + $"/releases/{release}", Owner,
-            System.Net.Http.Json.JsonContent.Create(new { notes = "Late edit" }));
-        await barrier.Editing.Task.WaitAsync(TimeSpan.FromSeconds(30));
-        try
-        {
-            using var activation = await api.SendAsync(HttpMethod.Put, api.Studio(work) + "/active-release", Owner,
-                System.Net.Http.Json.JsonContent.Create(new { releaseId = release }));
-            Assert.Equal(HttpStatusCode.OK, activation.StatusCode);
-        }
-        finally
-        {
-            barrier.Resume.SetResult();
-        }
-        using var edited = await edit;
-        Assert.Equal(HttpStatusCode.Conflict, edited.StatusCode);
-        Assert.Null(await api.DbAsync(db => db.WorkReleases.Where(r => r.Id == release)
-            .Select(r => r.Notes).SingleAsync()));
-    }
-
-    private sealed class ReleaseEditBarrier : SaveChangesInterceptor
-    {
-        public TaskCompletionSource Editing { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public TaskCompletionSource Resume { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(
-            DbContextEventData eventData, InterceptionResult<int> result, CancellationToken ct = default)
-        {
-            if (eventData.Context!.ChangeTracker.Entries<WorkReleaseRecord>()
-                .Any(e => e.Property(r => r.Notes).IsModified))
-            {
-                Editing.TrySetResult();
-                await Resume.Task.WaitAsync(TimeSpan.FromSeconds(30), ct);
-            }
-            return result;
-        }
-    }
-
     /// <summary>
     /// Sessions of this test's database waiting for a lock, read outside any transaction (one caches what
     /// <c>pg_stat_activity</c> shows until it ends).
@@ -418,7 +369,7 @@ public sealed class RetentionPostgresTests
     }
 
     [PostgresFact]
-    public async Task Orphan_expiry_leaves_recent_work_live_media_and_releases_alone()
+    public async Task Orphan_expiry_leaves_recent_work_and_releases_alone()
     {
         await using var api = await StartAsync(Periods(("OrphanedUploadsDays", "7")));
         var (work, release) = await api.WorkAsync();
@@ -427,7 +378,7 @@ public sealed class RetentionPostgresTests
         var old = start.AddDays(-9);
         var processing = await StuckUploadAsync(api, work, old);
         var referenced = await StuckUploadAsync(api, work, old);
-        var live = Guid.NewGuid();
+        var picture = Guid.NewGuid();
         api.Clock.Advance(TimeSpan.FromDays(7));
         await api.DbAsync(async db =>
         {
@@ -437,8 +388,9 @@ public sealed class RetentionPostgresTests
             (await db.WorkUploads.SingleAsync(u => u.Id == referenced)).ReleaseId = release;
             db.WorkMedia.Add(new WorkMediaRecord
             {
-                Id = live, WorkId = work, Kind = Ayrport.Domain.Media.WorkMediaKind.Screenshot,
-                IsLive = true, AltText = "Live", Status = Ayrport.Domain.Media.WorkMediaStatus.Pending,
+                Id = picture, WorkId = work, Kind = Ayrport.Domain.Media.WorkMediaKind.Screenshot,
+                StartedAt = api.Clock.GetUtcNow().AddMinutes(-2), AltText = "Being made",
+                Status = Ayrport.Domain.Media.WorkMediaStatus.Pending,
                 SourceFormat = Ayrport.Domain.Media.ImageFormat.Png, SourceWidth = 640, SourceHeight = 360,
                 SourceBytes = 10, SourceSha256 = new string('c', 64), CreatedBySubject = Owner, CreatedAt = old
             });
@@ -447,7 +399,7 @@ public sealed class RetentionPostgresTests
         var pass = await api.PassAsync();
         Assert.Equal((0, 0), (pass.ExpiredUploads, pass.ExpiredImages));
         Assert.True(await api.DbAsync(db => db.WorkReleases.AnyAsync(r => r.Id == release)));
-        Assert.True(await api.DbAsync(db => db.WorkMedia.AnyAsync(m => m.Id == live && m.DeletedAt == null)));
+        Assert.True(await api.DbAsync(db => db.WorkMedia.AnyAsync(m => m.Id == picture && m.DeletedAt == null)));
     }
 
     [PostgresFact]
@@ -485,8 +437,8 @@ public sealed class RetentionPostgresTests
         Assert.Equal((Ayrport.Infrastructure.Database.WorkUploadStatus.Failed, "upload-expired"),
             (expired.Status, expired.ErrorCode));
         Assert.NotNull(expired.ArtifactsDeletedAt);
-        Assert.False(File.Exists(Path.Combine(api.Root, "uploads", stale.ToString("N") + ".zip")));
-        Assert.True(File.Exists(Path.Combine(api.Root, "uploads", recent.ToString("N") + ".zip")));
+        Assert.False(File.Exists(Path.Combine(api.Root, "uploads", stale.ToString("N") + ".ayr")));
+        Assert.True(File.Exists(Path.Combine(api.Root, "uploads", recent.ToString("N") + ".ayr")));
         Assert.False(File.Exists(source));
         Assert.False(await api.DbAsync(db => db.WorkMedia.AnyAsync(m => m.Id == staleImage)));
     }
@@ -590,11 +542,11 @@ public sealed class RetentionPostgresTests
     private static DateTimeOffset RemoveAt(JsonElement notice) =>
         notice.GetProperty("builds").GetProperty("removeAt").GetDateTimeOffset();
 
-    /// <summary>A package upload still waiting for processing, its ZIP on disk.</summary>
+    /// <summary>A package upload still waiting for processing, its file on disk.</summary>
     private static async Task<Guid> StuckUploadAsync(RetentionApi api, Guid work, DateTimeOffset? at = null)
     {
         var id = Guid.NewGuid();
-        var path = Path.Combine(api.Root, "uploads", id.ToString("N") + ".zip");
+        var path = Path.Combine(api.Root, "uploads", id.ToString("N") + ".ayr");
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         await File.WriteAllBytesAsync(path, [1, 2, 3]);
         await api.DbAsync(async db =>
@@ -603,7 +555,7 @@ public sealed class RetentionPostgresTests
             {
                 Id = id, WorkId = work, WorkspaceId = api.WorkspaceId, CreatedBySubject = Owner,
                 Status = Ayrport.Infrastructure.Database.WorkUploadStatus.Pending, ArchiveBytes = 3,
-                ArchiveSha256 = new string('f', 64), ArchivePath = "uploads/" + id.ToString("N") + ".zip",
+                ArchiveSha256 = new string('f', 64), ArchivePath = "uploads/" + id.ToString("N") + ".ayr",
                 CreatedAt = at ?? api.Clock.GetUtcNow()
             });
             await db.SaveChangesAsync();
