@@ -1,245 +1,212 @@
 using System.IO.Compression;
 using System.Net;
-using System.Net.Http.Json;
-using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json;
 using Ayrport.Api.Storage;
 using Ayrport.Domain.Access;
-using Ayrport.Infrastructure.Database;
+using Ayrport.Tests.Format;
 using Ayrport.Tests.TestSupport;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Ayrport.Tests.Access;
 
 /// <summary>
-/// A release file's Brotli copy (<see cref="ReleaseEncodings"/>) on a launch's own origin: sent whole to a browser that
-/// accepts <c>br</c>, counted at its own size, and never for a range, a browser that doesn't accept it, or a copy
-/// that local storage has lost. The same session then keeps its release after the publisher activates another one,
-/// is renewed in its last hour, and ends when its release is deleted.
+/// What a work's own address answers: its files with their types and rules, exactly the bytes that were counted, and nothing else.
 /// </summary>
-public sealed class BrotliDeliveryPostgresTests
+public sealed class WorkFileDeliveryPostgresTests
 {
-    [PostgresFact]
-    public async Task The_copy_is_sent_to_browsers_that_accept_it_and_counts_what_was_sent()
-    {
-        var connection = PostgresFactAttribute.ServerConnectionString;
-        await using (var migration = new AyrportDbContext(
-            new DbContextOptionsBuilder<AyrportDbContext>().UseNpgsql(connection).Options))
-            await migration.Database.MigrateAsync();
+    private const string App = "https://app.example.test";
 
-        var scratch = Path.Combine(Path.GetTempPath(), "ayrport-brotli-test-" + Guid.NewGuid().ToString("N"));
-        var workId = Guid.NewGuid();
-        var releaseId = Guid.NewGuid();
-        var accounts = new TestAccounts();
-        var workspaceId = accounts.Personal("creator");
-        accounts.Publish(workspaceId);
+    [PostgresFact]
+    public async Task A_file_is_sent_with_the_type_of_the_contents_list_and_the_rules_of_a_work()
+    {
+        await using var hosts = await WorkHosts.CreateAsync();
+        await using var db = hosts.Db();
+        var work = await hosts.SeedAsync(db, hosts.Publisher(),
+        [
+            ("index.html", "text/html", "<p>page"), ("a b/é.json", "application/json", "{}"), ("page.txt", "text/html", "<p>text"),
+            ("art.svg", "image/svg+xml", "<svg/>"),
+            ("print.pdf", "application/pdf", "%PDF"), ("song.bin", "audio/mpeg", "song"), ("__ayr/work.ayr", "application/zip", "packed"),
+            ("__ayr/source.ayr", "application/zip", "source")
+        ]);
+        var release = await db.WorkReleases.Select(r => r.Id).SingleAsync();
+        // The packed files lie beside a version's files, but no list has them.
+        await db.ReleaseFiles.Where(f => f.Path.StartsWith("__ayr/")).ExecuteDeleteAsync();
+        Assert.True(File.Exists(Path.Combine(hosts.Root, "releases", release.ToString("N"), "__ayr", "work.ayr")));
+        var frame = hosts.People.Anonymous();
+        var launch = await LaunchedWork.StartAsync(frame, work);
+        var cookie = await launch.OpenAsync(frame);
+
+        foreach (var (path, type) in new[]
+        {
+            ("index.html", "text/html; charset=utf-8"), ("a%20b/%C3%A9.json", "application/json; charset=utf-8"),
+            ("page.txt", "text/html; charset=utf-8"),
+            ("art.svg", "image/svg+xml; charset=utf-8"), ("print.pdf", "application/octet-stream"), ("song.bin", "audio/mpeg")
+        })
+        {
+            using var file = await launch.SendAsync(frame, path, cookie);
+            Assert.Equal(HttpStatusCode.OK, file.StatusCode);
+            Assert.Equal(type, file.Content.Headers.ContentType!.ToString());
+            AssertRules(file);
+            var policy = Header(file, "Content-Security-Policy");
+            foreach (var rule in new[]
+            {
+                "default-src 'none'", "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:", "connect-src 'self' blob: data:",
+                "worker-src 'self'",
+                "object-src 'none'", "form-action 'none'", $"frame-ancestors 'self' {App}",
+                "sandbox allow-scripts allow-same-origin allow-forms allow-pointer-lock"
+            })
+                Assert.Contains(rule, policy);
+            Assert.DoesNotContain("allow-top-navigation", policy);
+            Assert.DoesNotContain("allow-popups", policy);
+        }
+
+        // Exact names only, and nothing that isn't a file of the work, whoever asks.
+        foreach (var path in new[]
+        {
+            "", "INDEX.html", "a b", "ayr.json", "mimetype", "source/index.html", "META-INF/signatures.json",
+            "__ayr/work.ayr", "__ayr/source.ayr",
+            "__ayr/", "api/config", "mcp", "health", "robots.txt"
+        })
+        {
+            using var refused = await launch.SendAsync(frame, path, cookie);
+            Assert.True(refused.StatusCode == HttpStatusCode.NotFound, path);
+            AssertRules(refused);
+            Assert.Equal("default-src 'none'; sandbox", Header(refused, "Content-Security-Policy"));
+        }
+        foreach (var header in new[]
+        {
+            ("Service-Worker", "script"), ("Sec-Fetch-Dest", "document"), ("Sec-Fetch-Dest", "sharedworker"),
+            ("Sec-Fetch-Dest", "serviceworker")
+        })
+        {
+            using var refused = await launch.SendAsync(frame, "index.html", cookie, headers: header);
+            Assert.Equal(HttpStatusCode.NotFound, refused.StatusCode);
+            AssertRules(refused);
+        }
+    }
+
+    private static string Header(HttpResponseMessage response, string name) => Assert.Single(response.Headers.GetValues(name));
+
+    private static void AssertRules(HttpResponseMessage response)
+    {
+        Assert.True(response.Headers.CacheControl?.NoStore);
+        Assert.Equal(("nosniff", "no-referrer", "?1", "same-origin", "off", "(response-origin)"),
+            (Header(response, "X-Content-Type-Options"), Header(response, "Referrer-Policy"), Header(response, "Origin-Agent-Cluster"),
+                Header(response, "Cross-Origin-Resource-Policy"), Header(response, "X-DNS-Prefetch-Control"),
+                Header(response, "Connection-Allowlist")));
+        Assert.Contains("camera=()", Header(response, "Permissions-Policy"));
+        Assert.False(response.Headers.Contains("Access-Control-Allow-Origin"));
+    }
+
+    /// <summary>
+    /// A file's Brotli copy (<see cref="ReleaseEncodings"/>) goes whole to a browser that accepts <c>br</c>, and never for a range or when
+    /// local storage has lost it. The session keeps its version after the publisher activates another one, is renewed in its last hour, and
+    /// ends when its version is deleted.
+    /// </summary>
+    [PostgresFact]
+    public async Task What_is_sent_is_what_counts_as_a_copy_as_a_range_or_whole()
+    {
+        await using var hosts = await WorkHosts.CreateAsync();
+        await using var db = hosts.Db();
+        var workspace = hosts.Publisher();
         var script = Encoding.UTF8.GetBytes(string.Concat(Enumerable.Range(0, 3000)
             .Select(i => $"export const level{i} = {{ width: {i % 40}, height: 12 }};\n")));
         var lost = Encoding.UTF8.GetBytes(string.Concat(Enumerable.Repeat("lost copy ", 500)));
-        var releaseDir = Path.Combine(scratch, "releases", releaseId.ToString("N"));
-        Directory.CreateDirectory(releaseDir);
-        await File.WriteAllBytesAsync(Path.Combine(releaseDir, "game.js"), script);
-        await File.WriteAllBytesAsync(Path.Combine(releaseDir, "lost.js"), lost);
-        var encodedDir = Path.Combine(scratch, "encoded", releaseId.ToString("N"), "br");
-        Directory.CreateDirectory(encodedDir);
-        byte[] compressed;
-        using (var buffer = new MemoryStream())
-        {
-            await ReleaseEncodings.CompressAsync(new MemoryStream(script), buffer, ReleaseEncodings.BestQuality,
-                CancellationToken.None);
-            compressed = buffer.ToArray();
-        }
-        await File.WriteAllBytesAsync(Path.Combine(encodedDir, "game.js"), compressed);
+        var work = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public);
+        var release = await db.WorkReleases.Select(r => r.Id).SingleAsync();
+        await hosts.StoreAsync(db, release, ("game.js", "text/javascript", script), ("lost.js", "text/javascript", lost));
+        using var copy = new MemoryStream();
+        await ReleaseEncodings.CompressAsync(new MemoryStream(script), copy, ReleaseEncodings.BestQuality, CancellationToken.None);
+        var compressed = copy.ToArray();
+        var encodedDir = Directory.CreateDirectory(Path.Combine(hosts.Root, "encoded", release.ToString("N"), "br"));
+        await File.WriteAllBytesAsync(Path.Combine(encodedDir.FullName, "game.js"), compressed);
+        // The record of the other says that it has a copy too, but local storage lost it.
+        await db.ReleaseFiles.Where(f => f.Path.EndsWith(".js"))
+            .ExecuteUpdateAsync(set => set.SetProperty(f => f.BrotliBytes, f => f.Path == "game.js" ? compressed.Length : 40));
 
-        using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        var host = hosts.People.Host("player");
+        var client = host.CreateClient(new() { AllowAutoRedirect = false, HandleCookies = false });
+        var launch = await LaunchedWork.StartAsync(client, work);
+        var cookie = await launch.OpenAsync(client);
+        long sent = 0;
+        async Task<HttpResponseMessage> SendAsync(string path, string accepts, int counted, string? range = null, HttpMethod? method = null)
         {
-            builder.UseEnvironment("Development");
-            builder.UseTestAccounts(accounts);
-            builder.UseTestSubject("player-1");
-            builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(
-                new Dictionary<string, string?>
-                {
-                    ["ConnectionStrings:Database"] = connection,
-                    ["Database:Migrate"] = "skip",
-                    ["Storage:Mode"] = "local",
-                    ["Storage:Root"] = scratch,
-                    ["Processing:Mode"] = "disabled",
-                    ["WorkDelivery:RootDomain"] = "games.localhost",
-                    ["WorkDelivery:Enabled"] = "true",
-                    ["WorkDelivery:Scheme"] = "http",
-                    ["WorkDelivery:Port"] = "80",
-                    ["WorkDelivery:AppOrigin"] = "http://localhost"
-                }));
-            builder.ConfigureServices(services => services.AddSingleton<StoragePaths>());
-        });
-        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
+            var response = await launch.SendAsync(client, path, cookie, method,
+                [("Accept-Encoding", accepts), .. range is null ? [] : new[] { ("Range", range) }]);
+            await response.Content.LoadIntoBufferAsync();
+            sent += counted;
+            Assert.Equal(sent, await host.Services.SentAsync(db, workspace));
+            Assert.Contains("Accept-Encoding", response.Headers.Vary);
+            return response;
+        }
+
+        var encoded = await SendAsync("game.js", "gzip, deflate, br", compressed.Length);
+        Assert.Equal(HttpStatusCode.OK, encoded.StatusCode);
+        Assert.Equal(["br"], encoded.Content.Headers.ContentEncoding);
+        Assert.Equal("text/javascript", encoded.Content.Headers.ContentType!.MediaType);
+        Assert.Equal(compressed.Length, encoded.Content.Headers.ContentLength);
+        Assert.Equal($"\"{AyrBuilder.Sha256(script)}-br\"", encoded.Headers.ETag!.Tag);
+        AssertRules(encoded);
+        Assert.Contains($"frame-ancestors 'self' {App}", Header(encoded, "Content-Security-Policy"));
+        await using (var brotli = new BrotliStream(await encoded.Content.ReadAsStreamAsync(), CompressionMode.Decompress))
+        using (var decoded = new MemoryStream())
         {
-            AllowAutoRedirect = false,
-            HandleCookies = false
-        });
-        await using var scope = factory.Services.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<AyrportDbContext>();
-        var now = DateTimeOffset.UtcNow;
-        await db.KnowAsync(workspaceId);
-        db.Works.Add(new WorkRecord
+            await brotli.CopyToAsync(decoded);
+            Assert.Equal(script, decoded.ToArray());
+        }
+
+        // HEAD describes the same and counts nothing.
+        var head = await SendAsync("game.js", "br", 0, method: HttpMethod.Head);
+        Assert.Equal(HttpStatusCode.OK, head.StatusCode);
+        Assert.Equal(["br"], head.Content.Headers.ContentEncoding);
+        Assert.Equal(compressed.Length, head.Content.Headers.ContentLength);
+
+        // Without br, or for a range, the file goes as it is stored.
+        var plain = await SendAsync("game.js", "gzip, br;q=0", script.Length);
+        Assert.Equal(HttpStatusCode.OK, plain.StatusCode);
+        Assert.Empty(plain.Content.Headers.ContentEncoding);
+        Assert.Equal($"\"{AyrBuilder.Sha256(script)}\"", plain.Headers.ETag!.Tag);
+        Assert.Equal(["bytes"], plain.Headers.AcceptRanges);
+        Assert.Equal(script, await plain.Content.ReadAsByteArrayAsync());
+        foreach (var (range, from, bytes) in new[]
         {
-            Id = workId, WorkspaceId = workspaceId, Slug = "brotli-" + workId.ToString("N"),
-            Title = "Brotli delivery test", Description = "Test", Audience = WorkAudience.Public,
-            IsPublished = true, ActiveReleaseId = releaseId, MetadataRevision = 1, CreatedAt = now, UpdatedAt = now
-        });
-        var archiveSha = new string('a', 64);
-        db.WorkReleases.Add(new WorkReleaseRecord
+            ("bytes=0-6", 0, 7), ("bytes=100-", 100, script.Length - 100), ("bytes=-5", script.Length - 5, 5)
+        })
         {
-            ArtifactJson = Ayrport.Application.Works.ArtifactOutput.DefaultManifest,
-            Id = releaseId, WorkId = workId, Sha256 = archiveSha, StorageKey = "releases/" + releaseId.ToString("N"),
-            IsValidated = true, CreatedAt = now, ValidatedAt = now
-        });
-        var scriptSha = Convert.ToHexStringLower(SHA256.HashData(script));
-        db.ReleaseFiles.AddRange(
-            new ReleaseFileRecord
-            {
-                ReleaseId = releaseId, Path = "game.js", Bytes = script.Length, Sha256 = scriptSha,
-                BrotliBytes = compressed.Length
-            },
-            // Its row says it has a copy, but local storage lost it: the file is served as stored.
-            new ReleaseFileRecord
-            {
-                ReleaseId = releaseId, Path = "lost.js", Bytes = lost.Length,
-                Sha256 = Convert.ToHexStringLower(SHA256.HashData(lost)), BrotliBytes = 40
-            });
+            var part = await SendAsync("game.js", "br", bytes, range);
+            Assert.Equal(HttpStatusCode.PartialContent, part.StatusCode);
+            Assert.Empty(part.Content.Headers.ContentEncoding);
+            Assert.Equal(($"bytes {from}-{from + bytes - 1}/{script.Length}", (long)bytes),
+                (part.Content.Headers.ContentRange!.ToString(), part.Content.Headers.ContentLength));
+            Assert.Equal(script[from..(from + bytes)], await part.Content.ReadAsByteArrayAsync());
+        }
+        Assert.Equal(HttpStatusCode.RequestedRangeNotSatisfiable,
+            (await SendAsync("game.js", "br", 0, $"bytes={script.Length}-")).StatusCode);
+
+        var fallback = await SendAsync("lost.js", "br", lost.Length);
+        Assert.Equal(HttpStatusCode.OK, fallback.StatusCode);
+        Assert.Empty(fallback.Content.Headers.ContentEncoding);
+        Assert.Equal(lost, await fallback.Content.ReadAsByteArrayAsync());
+
+        // The publisher activates another version: the work that somebody plays keeps loading its own.
+        var next = TestVersions.Release(work, TestVersions.Says(version: "2.0.0"));
+        db.WorkReleases.Add(next);
         await db.SaveChangesAsync();
+        await db.Works.ExecuteUpdateAsync(set => set.SetProperty(w => w.ActiveReleaseId, next.Id));
+        var kept = await SendAsync("lost.js", "identity", lost.Length);
+        Assert.Equal(HttpStatusCode.OK, kept.StatusCode);
+        Assert.False(kept.Headers.Contains("Set-Cookie"));
 
-        try
-        {
-            var launch = await client.PostAsync($"/api/works/{workId}/launch", null);
-            Assert.Equal(HttpStatusCode.OK, launch.StatusCode);
-            using var launchBody = JsonDocument.Parse(await launch.Content.ReadAsStringAsync());
-            var embed = launchBody.RootElement.GetProperty("embedUrl").GetString()!;
-            var host = new Uri(embed).Host;
-            var redeem = new HttpRequestMessage(HttpMethod.Post, "/__session")
-            {
-                Content = JsonContent.Create(new { ticket = embed.Split("#ticket=", 2)[1] })
-            };
-            redeem.Headers.Host = host;
-            var session = await client.SendAsync(redeem);
-            Assert.Equal(HttpStatusCode.NoContent, session.StatusCode);
-            var cookie = session.Headers.GetValues("Set-Cookie").Single().Split(';')[0];
-            long expectedUsage = 0;
-            Task<long> SentAsync() => factory.Services.SentAsync(db, workspaceId);
+        // In its last hour, a file request renews the session: the same token, two more hours.
+        var row = db.WorkLaunches.Where(l => l.Id == launch.LaunchId);
+        await row.ExecuteUpdateAsync(set => set.SetProperty(l => l.SessionExpiresAt, DateTimeOffset.UtcNow.AddMinutes(30)));
+        var renewed = Header(await SendAsync("lost.js", "identity", lost.Length), "Set-Cookie");
+        Assert.StartsWith(cookie + ";", renewed);
+        Assert.Contains("httponly", renewed, StringComparison.OrdinalIgnoreCase);
+        Assert.InRange((await row.Select(l => l.SessionExpiresAt).SingleAsync())!.Value, DateTimeOffset.UtcNow.AddMinutes(110),
+            DateTimeOffset.UtcNow.AddMinutes(121));
 
-            // A browser that accepts br gets the copy, counted at its own size.
-            var encoded = await SendAsync(client, HttpMethod.Get, host, "/game.js", cookie, "gzip, deflate, br");
-            Assert.Equal(HttpStatusCode.OK, encoded.StatusCode);
-            Assert.Equal(["br"], encoded.Content.Headers.ContentEncoding);
-            Assert.Equal("text/javascript", encoded.Content.Headers.ContentType!.MediaType);
-            Assert.Equal(compressed.Length, encoded.Content.Headers.ContentLength);
-            Assert.Equal($"\"{scriptSha}-br\"", encoded.Headers.ETag!.Tag);
-            Assert.Contains("Accept-Encoding", encoded.Headers.Vary);
-            Assert.Contains("frame-ancestors http://localhost",
-                encoded.Headers.GetValues("Content-Security-Policy").Single());
-            Assert.Equal("?1", encoded.Headers.GetValues("Origin-Agent-Cluster").Single());
-            var body = await encoded.Content.ReadAsByteArrayAsync();
-            Assert.Equal(compressed, body);
-            await using (var brotli = new BrotliStream(new MemoryStream(body), CompressionMode.Decompress))
-            using (var decoded = new MemoryStream())
-            {
-                await brotli.CopyToAsync(decoded);
-                Assert.Equal(script, decoded.ToArray());
-            }
-            expectedUsage += compressed.Length;
-            Assert.Equal(expectedUsage, await SentAsync());
-
-            // HEAD describes the same representation and counts nothing.
-            var head = await SendAsync(client, HttpMethod.Head, host, "/game.js", cookie, "br");
-            Assert.Equal(HttpStatusCode.OK, head.StatusCode);
-            Assert.Equal(["br"], head.Content.Headers.ContentEncoding);
-            Assert.Equal(compressed.Length, head.Content.Headers.ContentLength);
-            Assert.Equal(expectedUsage, await SentAsync());
-
-            // Without br, or with a range, the file is sent as stored, and still varies by Accept-Encoding.
-            var plain = await SendAsync(client, HttpMethod.Get, host, "/game.js", cookie, "gzip, br;q=0");
-            Assert.Equal(HttpStatusCode.OK, plain.StatusCode);
-            Assert.Empty(plain.Content.Headers.ContentEncoding);
-            Assert.Equal($"\"{scriptSha}\"", plain.Headers.ETag!.Tag);
-            Assert.Contains("Accept-Encoding", plain.Headers.Vary);
-            Assert.Equal(script, await plain.Content.ReadAsByteArrayAsync());
-            expectedUsage += script.Length;
-            Assert.Equal(expectedUsage, await SentAsync());
-
-            var range = await SendAsync(client, HttpMethod.Get, host, "/game.js", cookie, "br", "bytes=0-6");
-            Assert.Equal(HttpStatusCode.PartialContent, range.StatusCode);
-            Assert.Empty(range.Content.Headers.ContentEncoding);
-            Assert.Equal(script[..7], await range.Content.ReadAsByteArrayAsync());
-            expectedUsage += 7;
-            Assert.Equal(expectedUsage, await SentAsync());
-
-            var fallback = await SendAsync(client, HttpMethod.Get, host, "/lost.js", cookie, "br");
-            Assert.Equal(HttpStatusCode.OK, fallback.StatusCode);
-            Assert.Empty(fallback.Content.Headers.ContentEncoding);
-            Assert.Equal(lost, await fallback.Content.ReadAsByteArrayAsync());
-            expectedUsage += lost.Length;
-            Assert.Equal(expectedUsage, await SentAsync());
-
-            // The publisher activates another validated release: the work in progress keeps loading its own.
-            var nextId = Guid.NewGuid();
-            db.WorkReleases.Add(new WorkReleaseRecord
-            {
-                ArtifactJson = Ayrport.Application.Works.ArtifactOutput.DefaultManifest,
-                Id = nextId, WorkId = workId, Sha256 = new string('b', 64),
-                StorageKey = "releases/" + nextId.ToString("N"), IsValidated = true, CreatedAt = now, ValidatedAt = now
-            });
-            await db.SaveChangesAsync();
-            await db.Works.Where(g => g.Id == workId)
-                .ExecuteUpdateAsync(set => set.SetProperty(g => g.ActiveReleaseId, nextId));
-            var kept = await SendAsync(client, HttpMethod.Get, host, "/lost.js", cookie, "identity");
-            Assert.Equal(HttpStatusCode.OK, kept.StatusCode);
-            Assert.False(kept.Headers.Contains("Set-Cookie"));
-
-            // In its last hour, a file request renews the session: the same token, two more hours.
-            var launchId = Guid.Parse(host.Split('.')[0]["g-l".Length..]);
-            await db.WorkLaunches.Where(l => l.Id == launchId)
-                .ExecuteUpdateAsync(set => set.SetProperty(l => l.SessionExpiresAt, DateTimeOffset.UtcNow.AddMinutes(30)));
-            var renewed = await SendAsync(client, HttpMethod.Get, host, "/lost.js", cookie, "identity");
-            Assert.Equal(HttpStatusCode.OK, renewed.StatusCode);
-            var renewedCookie = renewed.Headers.GetValues("Set-Cookie").Single();
-            Assert.StartsWith(cookie + ";", renewedCookie);
-            Assert.Contains("httponly", renewedCookie, StringComparison.OrdinalIgnoreCase);
-            var expires = await db.WorkLaunches.AsNoTracking().Where(l => l.Id == launchId)
-                .Select(l => l.SessionExpiresAt).SingleAsync();
-            Assert.InRange(expires!.Value, DateTimeOffset.UtcNow.AddMinutes(110), DateTimeOffset.UtcNow.AddMinutes(121));
-
-            // Deleting the launched release ends the session's files.
-            await db.WorkReleases.Where(r => r.Id == releaseId)
-                .ExecuteUpdateAsync(set => set.SetProperty(r => r.IsValidated, false));
-            var gone = await SendAsync(client, HttpMethod.Get, host, "/lost.js", cookie, "identity");
-            Assert.Equal(HttpStatusCode.NotFound, gone.StatusCode);
-        }
-        finally
-        {
-            db.ChangeTracker.Clear();
-            await db.Works.Where(g => g.Id == workId).ExecuteDeleteAsync();
-            await db.Downloads.Where(u => u.WorkspaceId == workspaceId).ExecuteDeleteAsync();
-            Directory.Delete(scratch, recursive: true);
-        }
+        await db.WorkReleases.Where(r => r.Id == release).ExecuteUpdateAsync(set => set.SetProperty(r => r.IsValidated, false));
+        Assert.Equal(HttpStatusCode.NotFound, await launch.StatusAsync(client, "lost.js", cookie));
     }
-
-    private static Task<HttpResponseMessage> SendAsync(HttpClient client, HttpMethod method, string host,
-        string path, string cookie, string acceptEncoding, string? range = null)
-    {
-        var request = new HttpRequestMessage(method, path);
-        request.Headers.Host = host;
-        request.Headers.TryAddWithoutValidation("Cookie", cookie);
-        request.Headers.TryAddWithoutValidation("Accept-Encoding", acceptEncoding);
-        if (range is not null) request.Headers.TryAddWithoutValidation("Range", range);
-        return client.SendAsync(request);
-    }
-
-    private static async Task<long> UsageAsync(AyrportDbContext db, string workspaceId) =>
-        await db.Downloads.AsNoTracking().Where(u => u.WorkspaceId == workspaceId)
-            .Select(u => u.Bytes).SingleOrDefaultAsync();
 }

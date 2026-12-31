@@ -1,7 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
 using Ayrport.Application.Previews;
-using Ayrport.Application.Publishing;
 using Ayrport.Domain.Access;
 using Ayrport.Infrastructure.Database;
 using Ayrport.Tests.TestSupport;
@@ -15,31 +14,14 @@ namespace Ayrport.Tests.Api;
 /// <summary>What a person chooses for their feed: its order, and what it leaves out.</summary>
 public sealed class ExploreChoiceTests
 {
-    private static async Task<Guid> PreviewAsync(AyrportDbContext db, string workspace, string title, int daysOld = 100, params string[] labels)
+    private static async Task<Guid> PreviewAsync(AyrportDbContext db, string workspace, string title,
+        int daysOld = 100, params string[] labels)
     {
-        var id = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, title: title);
-        var work = db.Works.Local.Single(g => g.Id == id);
+        var id = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, title: title,
+            change: says => says with { Previews = [TestVersions.Excerpt()] });
+        var work = db.Works.Local.Single(w => w.Id == id);
         work.FirstPublishedAt = DateTimeOffset.UtcNow.AddDays(-daysOld);
         work.Labels = labels;
-        work.GoLive();
-        var release = db.WorkReleases.Local.Single(r => r.Id == work.ActiveReleaseId);
-        PreviewFixtures.AddPreviews(db, release, new("view", ["art"], [], [], [new("sample", "view", title, 15)]));
-        var sample = db.Set<ReleasePreviewRecord>().Local.Single(d => d.ReleaseId == release.Id);
-        var slot = new PreviewRecord
-        {
-            Id = Guid.NewGuid(), WorkId = id, Slug = sample.Slug, Slot = 1,
-            CreatedAt = DateTimeOffset.UtcNow, StateToken = Guid.NewGuid()
-        };
-        var revision = new PreviewRevisionRecord
-        {
-            Id = Guid.NewGuid(), ReleaseId = release.Id, PreviewId = slot.Id, Title = sample.Title,
-            Objective = sample.Objective, DurationSeconds = sample.DurationSeconds, Sha256 = sample.Sha256,
-            CreatedAt = DateTimeOffset.UtcNow
-        };
-        db.Previews.Add(slot);
-        db.PreviewRevisions.Add(revision);
-        await db.SaveChangesAsync();
-        slot.ActiveRevisionId = revision.Id;
         await db.SaveChangesAsync();
         return id;
     }
@@ -88,7 +70,8 @@ public sealed class ExploreChoiceTests
         var quiet = new List<Guid>();
         for (var n = 0; n < 17; n++) quiet.Add(await PreviewAsync(db, workspace, $"Quiet {n}"));
         var (liked, played, visited) =
-            (await PreviewAsync(db, workspace, "Liked"), await PreviewAsync(db, workspace, "Played"), await PreviewAsync(db, workspace, "Visited"));
+            (await PreviewAsync(db, workspace, "Liked"), await PreviewAsync(db, workspace, "Played"),
+                await PreviewAsync(db, workspace, "Visited"));
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         for (var n = 0; n < 60; n++)
         {
@@ -133,7 +116,8 @@ public sealed class ExploreChoiceTests
             for (var fan = 0; fan < 40; fan++) Like(db, known, $"fan-{fan}");
         }
         await db.SaveChangesAsync();
-        var (fresh, forgotten) = (await PreviewAsync(db, workspace, "Fresh", daysOld: 0), await PreviewAsync(db, workspace, "Forgotten", daysOld: 400));
+        var (fresh, forgotten) = (await PreviewAsync(db, workspace, "Fresh", daysOld: 0),
+            await PreviewAsync(db, workspace, "Forgotten", daysOld: 400));
         var places = new List<(int Fresh, int Forgotten)>();
         for (var start = 0; start < 24; start++)
         {
@@ -170,8 +154,8 @@ public sealed class ExploreChoiceTests
             Subject = "reader", WorkId = calm[2], LastPlayedAt = DateTimeOffset.UtcNow.AddDays(-1), Plays = 1
         });
         await db.SaveChangesAsync();
-        // What they know already gets no advantage, but nothing is missing. It is a draw: about one feed in a hundred has the popular title among
-        // the first two.
+        // What they know already gets no advantage, but nothing is missing. It is a draw: about one feed in a hundred has the popular title
+        // among the first two.
         var suited = 0;
         for (var start = 0; start < 10; start++)
         {

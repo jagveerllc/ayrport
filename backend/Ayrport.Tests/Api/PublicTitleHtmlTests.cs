@@ -3,6 +3,8 @@ using Ayrport.Api.Endpoints;
 using Ayrport.Application.Publishing;
 using Ayrport.Application.Works;
 using Ayrport.Tests.TestSupport;
+using Jagveer.Platform.Contracts.Accounts;
+using Jagveer.Platform.Runtime.Profiles;
 
 namespace Ayrport.Tests.Api;
 
@@ -21,13 +23,14 @@ public sealed class PublicTitleHtmlTests
         string action, string category, string schema)
     {
         const string title = "Waves & </script><script>alert(1)</script>";
-        var work = new WorkCard(Guid.NewGuid(), title, "A <story>", null,
-            [], null, "/cover", "A \"photo\"", null, Artifact: new(action, [category]));
+        var maker = new ProfileSummary("ws-1", ProfileKinds.Team, "tide-works", null, null);
+        var work = new WorkCard(Guid.NewGuid(), "waves", title, "A <story>", action, [category], [], maker, [],
+            new(ContentRating.ForEveryone, []), "/cover", "A \"photo\"", null, null);
         var data = PublicTitleHtml.StructuredData(work, StubAccounts.App);
         var json = data[(data.IndexOf('>') + 1)..data.IndexOf("</script>", StringComparison.Ordinal)];
         Assert.DoesNotContain("<script", json);
         using var doc = JsonDocument.Parse(json);
-        var canonical = $"https://app.example.test/artifacts/{work.Id}";
+        var canonical = "https://app.example.test/u/tide-works/waves";
         Assert.Equal(title, doc.RootElement.GetProperty("name").GetString());
         Assert.Equal(schema, doc.RootElement.GetProperty("@type").GetString());
         Assert.Equal(canonical, doc.RootElement.GetProperty("url").GetString());

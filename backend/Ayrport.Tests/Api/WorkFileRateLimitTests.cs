@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Net;
 using Ayrport.Api.Startup;
-using Ayrport.Application.Publishing;
+using Ayrport.Format;
 using Ayrport.Tests.TestSupport;
 using Jagveer.Platform.Runtime.Downloads;
 
@@ -61,7 +61,7 @@ public sealed class WorkFileRateLimitTests
 
     [Fact]
     public void A_visitor_can_open_the_largest_package_whatever_the_plan() =>
-        Assert.True(WorkPackageInspector.MaxExpandedBytes <= VisitorShares.LeastMb * 1024L * 1024);
+        Assert.True(new AyrLimits().Unpacked <= VisitorShares.LeastMb * 1024L * 1024);
 
     [Fact]
     public void A_visitor_loads_four_gibibytes_of_pictures_at_once()

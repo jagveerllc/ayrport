@@ -1,4 +1,3 @@
-using Ayrport.Application.Publishing;
 using Ayrport.Domain.Access;
 using Ayrport.Infrastructure.Database;
 using Ayrport.Tests.TestSupport;
@@ -11,60 +10,71 @@ public sealed class WorkRepositoryTests
     [Theory]
     [InlineData("play", "game")]
     [InlineData("read", "story")]
-    public async Task Public_access_tracks_validation_of_the_active_release_and_hiding(string action, string category)
+    public async Task Access_tracks_the_active_version_and_hiding(string action, string category)
     {
-        const string workspaceId = "ws_creator";
-        var workId = Guid.NewGuid();
-        var releaseId = Guid.NewGuid();
-        var options = new DbContextOptionsBuilder<AyrportDbContext>()
-            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+        var options = new DbContextOptionsBuilder<AyrportDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
         await using var db = new AyrportDbContext(options);
-        var now = DateTimeOffset.UtcNow;
-        var work = new WorkRecord
+        var work = TestVersions.Work("ws_creator");
+        (work.Audience, work.IsPublished) = (WorkAudience.Public, true);
+        var release = TestVersions.Release(work.Id, TestVersions.Says("Adventure") with
         {
-            Id = workId, WorkspaceId = workspaceId, Slug = "adventure", Title = "Adventure",
-            Description = "Explore", Audience = WorkAudience.Public, IsPublished = true,
-            ActiveReleaseId = releaseId, MetadataRevision = 1, CreatedAt = now, UpdatedAt = now
-        };
-        var release = new WorkReleaseRecord
-        {
-            Id = releaseId, WorkId = workId, Sha256 = new string('a', 64), StorageKey = "release/1",
-            ArtifactJson = new ArtifactProfile(action, [category], [], [], []).ToJson(),
-            IsValidated = true, CreatedAt = now, ValidatedAt = now
-        };
+            Action = action, Categories = [category], Creators = [new("Mara Example", "Writer"), new("Jo Example")]
+        });
+        work.Describe(release);
+        work.ActiveReleaseId = release.Id;
         db.Works.Add(work);
         db.WorkReleases.Add(release);
         await db.SaveChangesAsync();
 
         var repository = new WorkRepository(db, db.People(), ExampleLabels.Catalog, new(() => false));
-        var live = await repository.GetAsync(workId);
-        Assert.NotNull(live);
+        var live = (await repository.GetAsync(work.Id))!;
         Assert.True(live.Access.HasValidatedRelease);
-        Assert.NotNull(live.Artifact);
-        Assert.Equal(action, live.Artifact.Action);
-        Assert.Equal(category, Assert.Single(live.Artifact.Categories));
-        work.Title = "Draft title";
+        Assert.Equal(("Adventure", action, category), (live.Title, live.Action, Assert.Single(live.Categories)));
+        Assert.Equal(["Mara Example", "Jo Example"], live.Creators);
+        Assert.Equal(release.CreatedAt, live.ReleasedAt);
+        var active = (await repository.GetActiveAsync(work.Id))!;
+        Assert.Equal((release.Id, release.Fingerprint, release.PackageBytes, "Adventure"),
+            (active.Id, active.Fingerprint, active.Bytes, active.Contents.Title));
+
+        // Another version changes nothing before it is the active one.
+        db.WorkReleases.Add(TestVersions.Release(work.Id, TestVersions.Says("Adventure II", "2.0.0")));
+        await db.SaveChangesAsync();
+        Assert.Equal("Adventure", (await repository.GetActiveAsync(work.Id))!.Contents.Title);
+
         release.IsValidated = false;
         await db.SaveChangesAsync();
-        var draft = await repository.GetAsync(workId, current: true);
-        var previous = await repository.GetAsync(workId);
-        Assert.NotNull(previous);
-        Assert.NotNull(draft);
-        Assert.False(previous.Access.HasValidatedRelease);
-        Assert.False(draft.Access.HasValidatedRelease);
-        Assert.Equal("Adventure", previous.Title);
-        Assert.Equal("Draft title", draft.Title);
-        Assert.Null(draft.Artifact);
-        Assert.Null(previous.Artifact);
+        var gone = (await repository.GetAsync(work.Id))!;
+        // Its editors can still test the other version.
+        Assert.True(gone.Access is { HasValidatedRelease: false, HasVersion: true });
+        Assert.Null(gone.ReleasedAt);
+        Assert.Null(await repository.GetActiveAsync(work.Id));
+
         release.IsValidated = true;
-        work.MetadataRevision = work.LiveMetadataRevision = 2;
         work.HiddenAt = DateTimeOffset.UtcNow;
         await db.SaveChangesAsync();
-        var access = (await repository.GetAsync(workId, current: true))!.Access;
-        Assert.True(access.IsHidden);
-        Assert.True(access.HasValidatedRelease);
+        var hidden = (await repository.GetAsync(work.Id))!.Access;
+        Assert.True(hidden is { IsHidden: true, HasValidatedRelease: true });
         work.ActiveReleaseId = null;
         await db.SaveChangesAsync();
-        Assert.False((await repository.GetAsync(workId))?.Access.HasValidatedRelease);
+        Assert.False((await repository.GetAsync(work.Id))!.Access.HasValidatedRelease);
+        Assert.Null(await repository.GetActiveAsync(work.Id));
+    }
+
+    [Fact]
+    public async Task A_title_is_found_by_its_makers_workspace_and_its_name_there_until_it_is_deleted()
+    {
+        var options = new DbContextOptionsBuilder<AyrportDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+        await using var db = new AyrportDbContext(options);
+        var (ours, theirs) = (TestVersions.Work("ws_ours"), TestVersions.Work("ws_theirs"));
+        ours.Slug = theirs.Slug = "moon";
+        db.Works.AddRange(ours, theirs);
+        await db.SaveChangesAsync();
+        var repository = new WorkRepository(db, db.People(), ExampleLabels.Catalog, new(() => false));
+        Assert.Equal(ours.Id, await repository.FindAsync("ws_ours", "moon"));
+        Assert.Equal(theirs.Id, await repository.FindAsync("ws_theirs", "moon"));
+        Assert.Null(await repository.FindAsync("ws_ours", "sun"));
+        ours.RetiredAt = DateTimeOffset.UtcNow;
+        await db.SaveChangesAsync();
+        Assert.Null(await repository.FindAsync("ws_ours", "moon"));
     }
 }

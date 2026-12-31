@@ -1,33 +1,26 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Net.WebSockets;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Jagveer.Platform.Contracts;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Ayrport.Application.Common;
+using Ayrport.Application.WorkServices;
 using Ayrport.Api.WorkServices;
 using Ayrport.Domain.Access;
-using Ayrport.Infrastructure.Database;
 using Ayrport.Tests.TestSupport;
 
 namespace Ayrport.Tests.Access;
 
 /// <summary>
 /// A team work's members lose it the moment they stop being members: removed, gone by leaving, or the
-/// team deleted in Accounts. From the next request on they can't read or launch it, an open launch's files are refused, saves
-/// through the work and work services are refused, and an open live connection ends at its next message. Their own
-/// saves stay listable and exportable.
+/// team deleted in Accounts. From the next request on they can't read or start it, an open session's files and requests are refused,
+/// and an open live connection ends at its next message. Their own saves stay listable and exportable.
 /// </summary>
 public sealed class TeamMembershipAccessPostgresTests
 {
-    private const string WorkFile = "<html><body>team game</body></html>";
-
     [PostgresFact]
     public async Task Team_search_is_live_only_scoped_to_current_membership_and_private_to_the_player()
     {
@@ -56,13 +49,13 @@ public sealed class TeamMembershipAccessPostgresTests
 
         // While a member: the work, a launch and its files, a save, work services and a live connection.
         Assert.Equal(HttpStatusCode.OK, (await member.GetAsync($"/api/works/{work}")).StatusCode);
-        var (host, cookie) = await LaunchAsync(member, work);
-        Assert.Equal(HttpStatusCode.OK, (await WorkFileAsync(member, host, cookie)).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await SaveAsync(member, work)).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await ServiceAsync(member, work, "getPlayer", new { })).StatusCode);
-        var room = (await (await ServiceAsync(owner, work, "createRoom", new { })).Content
-            .ReadFromJsonAsync<JsonElement>()).GetProperty("roomId").GetGuid();
-        Assert.Equal(HttpStatusCode.OK, (await ServiceAsync(member, work, "joinRoom", new { roomId = room })).StatusCode);
+        var open = await LaunchedWork.StartAsync(member, work);
+        var cookie = await open.OpenAsync(member);
+        Assert.Equal(HttpStatusCode.OK, await open.StatusAsync(member, "index.html", cookie));
+        await ServeAsync(member, work, "saves.save", Save);
+        await ServeAsync(member, work, "person.get");
+        var room = (await ServeAsync(owner, work, "rooms.create")).GetProperty("roomId").GetGuid();
+        await ServeAsync(member, work, "rooms.join", new { roomId = room });
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         using var ownerSocket = await fixture.ConnectAsync(fixture.OwnerHost, owner, room, deadline.Token);
         using var memberSocket = await fixture.ConnectAsync(fixture.MemberHost, member, room, deadline.Token);
@@ -72,15 +65,14 @@ public sealed class TeamMembershipAccessPostgresTests
         fixture.Accounts.Leave(fixture.Team, WorkFixture.MemberSubject);
 
         Assert.Equal(HttpStatusCode.NotFound, (await member.GetAsync($"/api/works/{work}")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await WorkFileAsync(member, host, cookie)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await member.PostAsync($"/api/works/{work}/launch", null)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await member.GetAsync($"/api/works/{work}/saves/main")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await SaveAsync(member, work)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await ServiceAsync(member, work, "getPlayer", new { })).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound,
-            (await ServiceAsync(member, work, "readRoom", new { roomId = room })).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound,
-            (await ServiceAsync(member, work, "socketTicket", new { roomId = room })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, await open.StatusAsync(member, "index.html", cookie));
+        Assert.Equal(HttpStatusCode.NotFound, (await LaunchedWork.AskAsync(member, work)).StatusCode);
+        foreach (var (service, with) in new (string, object)[]
+        {
+            ("saves.load", new { slot = "main" }), ("saves.save", Save), ("person.get", new { }),
+            ("rooms.read", new { roomId = room }), ("rooms.ticket", new { roomId = room })
+        })
+            await TeamPeople.AssertProblemAsync(await AskAsync(member, work, service, with), HttpStatusCode.NotFound, "unavailable");
 
         // A live socket is rechecked at most once per MembershipRecheck (each check is a call to
         // Accounts), so after that the next live event ends the removed member's connection instead of reaching
@@ -105,9 +97,8 @@ public sealed class TeamMembershipAccessPostgresTests
         await using var fixture = await WorkFixture.CreateAsync(publicAccess: false);
         var (owner, member, work) = (fixture.Owner, fixture.Member, fixture.Work);
         var nobody = fixture.Nobody();
-        var room = (await (await ServiceAsync(owner, work, "createRoom", new { })).Content
-            .ReadFromJsonAsync<JsonElement>()).GetProperty("roomId").GetGuid();
-        Assert.Equal(HttpStatusCode.OK, (await ServiceAsync(member, work, "joinRoom", new { roomId = room })).StatusCode);
+        var room = (await ServeAsync(owner, work, "rooms.create")).GetProperty("roomId").GetGuid();
+        await ServeAsync(member, work, "rooms.join", new { roomId = room });
 
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         using var ownerSocket = await fixture.ConnectAsync(nobody, owner, room, deadline.Token);
@@ -118,7 +109,7 @@ public sealed class TeamMembershipAccessPostgresTests
         // Only that route is open, and what isn't a socket learns nothing there.
         using var anonymous = nobody.CreateClient();
         Assert.Equal(HttpStatusCode.NotFound, (await anonymous.GetAsync($"/api/works/{work}")).StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await ServiceAsync(anonymous, work, "socketTicket", new { roomId = room })).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await AskAsync(anonymous, work, "rooms.ticket", new { roomId = room })).StatusCode);
         foreach (var id in new[] { work, Guid.NewGuid() })
             Assert.Equal(HttpStatusCode.BadRequest, (await anonymous.GetAsync($"/api/works/{id}/rooms/{room}/socket")).StatusCode);
         ownerSocket.Abort();
@@ -130,64 +121,42 @@ public sealed class TeamMembershipAccessPostgresTests
     {
         await using var fixture = await WorkFixture.CreateAsync();
         var (owner, member, work) = (fixture.Owner, fixture.Member, fixture.Work);
-        var (host, cookie) = await LaunchAsync(member, work);
-        Assert.Equal(HttpStatusCode.OK, (await WorkFileAsync(member, host, cookie)).StatusCode);
+        var open = await LaunchedWork.StartAsync(member, work);
+        var cookie = await open.OpenAsync(member);
+        Assert.Equal(HttpStatusCode.OK, await open.StatusAsync(member, "index.html", cookie));
 
         // A Viewer still plays a Team work.
         fixture.Accounts.Join(fixture.Team, WorkFixture.MemberSubject, WorkspaceRole.Viewer);
-        Assert.Equal(HttpStatusCode.OK, (await WorkFileAsync(member, host, cookie)).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await ServiceAsync(member, work, "getPlayer", new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, await open.StatusAsync(member, "index.html", cookie));
+        await ServeAsync(member, work, "person.get");
 
         fixture.Accounts.Leave(fixture.Team, WorkFixture.MemberSubject);
-        Assert.Equal(HttpStatusCode.NotFound, (await WorkFileAsync(member, host, cookie)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, await open.StatusAsync(member, "index.html", cookie));
         Assert.Equal(HttpStatusCode.NotFound, (await member.GetAsync($"/api/works/{work}")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await ServiceAsync(member, work, "getPlayer", new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await AskAsync(member, work, "person.get")).StatusCode);
 
         // Deleting the team takes the work from its Owner too, launches included.
-        var (ownerHost, ownerCookie) = await LaunchAsync(owner, work);
-        Assert.Equal(HttpStatusCode.OK, (await WorkFileAsync(owner, ownerHost, ownerCookie)).StatusCode);
+        var owned = await LaunchedWork.StartAsync(owner, work);
+        var ownerCookie = await owned.OpenAsync(owner);
+        Assert.Equal(HttpStatusCode.OK, await owned.StatusAsync(owner, "index.html", ownerCookie));
         fixture.Accounts.Delete(fixture.Team);
-        Assert.Equal(HttpStatusCode.NotFound, (await WorkFileAsync(owner, ownerHost, ownerCookie)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, await owned.StatusAsync(owner, "index.html", ownerCookie));
         Assert.Equal(HttpStatusCode.NotFound, (await owner.GetAsync($"/api/works/{work}")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await ServiceAsync(owner, work, "getPlayer", new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await AskAsync(owner, work, "person.get")).StatusCode);
     }
 
-    private static async Task<(string Host, string Cookie)> LaunchAsync(HttpClient client, Guid work)
+    private static readonly object Save = new { slot = "main", data = new { level = 1 }, revision = (long?)null };
+
+    private static Task<HttpResponseMessage> AskAsync(HttpClient client, Guid work, string service, object? with = null) =>
+        client.PostAsJsonAsync($"/api/works/{work}/services", new { service, with = with ?? new { } });
+
+    /// <summary>What the service answered.</summary>
+    private static async Task<JsonElement> ServeAsync(HttpClient client, Guid work, string service, object? with = null)
     {
-        var launch = await client.PostAsync($"/api/works/{work}/launch", null);
-        Assert.True(launch.StatusCode == HttpStatusCode.OK, await launch.Content.ReadAsStringAsync());
-        var embed = (await launch.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("embedUrl").GetString()!;
-        var host = new Uri(embed).Host;
-        var redeem = new HttpRequestMessage(HttpMethod.Post, "/__session")
-        {
-            Content = JsonContent.Create(new { ticket = embed.Split("#ticket=", 2)[1] })
-        };
-        redeem.Headers.Host = host;
-        var redeemed = await client.SendAsync(redeem);
-        Assert.Equal(HttpStatusCode.NoContent, redeemed.StatusCode);
-        return (host, redeemed.Headers.GetValues("Set-Cookie").Single().Split(';')[0]);
+        using var response = await AskAsync(client, work, service, with);
+        Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+        return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("result");
     }
-
-    private static Task<HttpResponseMessage> WorkFileAsync(HttpClient client, string host, string cookie)
-    {
-        var request = new HttpRequestMessage(HttpMethod.Get, "/index.html");
-        request.Headers.Host = host;
-        request.Headers.TryAddWithoutValidation("Cookie", cookie);
-        return client.SendAsync(request);
-    }
-
-    private static Task<HttpResponseMessage> SaveAsync(HttpClient client, Guid work)
-    {
-        var request = new HttpRequestMessage(HttpMethod.Put, $"/api/works/{work}/saves/main")
-        {
-            Content = JsonContent.Create(new { data = new { level = 1 } })
-        };
-        request.Headers.TryAddWithoutValidation("If-None-Match", "*");
-        return client.SendAsync(request);
-    }
-
-    private static Task<HttpResponseMessage> ServiceAsync(HttpClient client, Guid work, string method, object payload) =>
-        client.PostAsJsonAsync($"/api/works/{work}/services", new { method, payload });
 
     private static Task SendEventAsync(WebSocket socket, int n, CancellationToken ct) =>
         socket.SendAsync(Encoding.UTF8.GetBytes($"{{\"type\":\"event\",\"data\":{{\"n\":{n}}}}}"),
@@ -215,92 +184,42 @@ public sealed class TeamMembershipAccessPostgresTests
         }
     }
 
-    /// <summary>
-    /// A Team-audience work in a team with an Owner and a Member, each on their own API host
-    /// with work delivery, local storage and the realtime relay.
-    /// </summary>
-    private sealed class WorkFixture : IAsyncDisposable
+    /// <summary>A work for a team that has an Owner and a Member, each on an API host of their own.</summary>
+    private sealed class WorkFixture(WorkHosts hosts) : IAsyncDisposable
     {
         public const string OwnerSubject = "team-owner";
         public const string MemberSubject = "team-member";
 
-        private TeamPeople people = null!;
-        private string scratch = null!;
-        public WebApplicationFactory<Program> OwnerHost { get; private set; } = null!;
-        public WebApplicationFactory<Program> MemberHost { get; private set; } = null!;
-        public HttpClient Owner { get; private set; } = null!;
-        public HttpClient Member { get; private set; } = null!;
-        public TestAccounts Accounts => people.Accounts;
-        public string Team { get; private set; } = null!;
-        public Guid Work { get; } = Guid.NewGuid();
+        public required WebApplicationFactory<Program> OwnerHost { get; init; }
+        public required WebApplicationFactory<Program> MemberHost { get; init; }
+        public required string Team { get; init; }
+        public required Guid Work { get; init; }
+        public HttpClient Owner => field ??= OwnerHost.CreateClient(NoCookies);
+        public HttpClient Member => field ??= MemberHost.CreateClient(NoCookies);
+        public TestAccounts Accounts => hosts.Accounts;
+        private static WebApplicationFactoryClientOptions NoCookies => new() { AllowAutoRedirect = false, HandleCookies = false };
 
         /// <summary>A host where every request is anonymous.</summary>
-        public WebApplicationFactory<Program> Nobody() => people.Host(null!);
+        public WebApplicationFactory<Program> Nobody() => hosts.People.Host(null!);
 
         public static async Task<WorkFixture> CreateAsync(bool publicAccess = true)
         {
-            var scratch = Path.Combine(Path.GetTempPath(), "ayrport-team-access-" + Guid.NewGuid().ToString("N"));
-            TeamPeople? people = null;
-            people = await TeamPeople.CreateAsync((connection, subject, claims) =>
-                new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
-                {
-                    builder.UseEnvironment("Development");
-                    builder.UseTestAccounts(people!.Accounts);
-                    builder.UseTestSubject(subject, claims);
-                    builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(
-                        new Dictionary<string, string?>
-                        {
-                            ["ConnectionStrings:Database"] = connection, ["Database:Migrate"] = "skip",
-                            ["Storage:Mode"] = "local", ["Storage:Root"] = scratch,
-                            ["Processing:Mode"] = "disabled", ["Features:publicAccess"] = publicAccess ? "true" : "false",
-                            ["WorkDelivery:RootDomain"] = "games.localhost", ["WorkDelivery:Enabled"] = "true",
-                            ["WorkDelivery:Scheme"] = "http", ["WorkDelivery:Port"] = "80",
-                            ["WorkDelivery:AppOrigin"] = "http://localhost"
-                        }));
-                    builder.ConfigureServices(services => services.AddSingleton<Ayrport.Api.Storage.StoragePaths>());
-                }));
-            var fixture = new WorkFixture { people = people, scratch = scratch };
-            await fixture.SetUpAsync();
-            return fixture;
-        }
-
-        private async Task SetUpAsync()
-        {
-            OwnerHost = people.Host(OwnerSubject);
-            MemberHost = people.Host(MemberSubject, "member@example.com");
-            var options = new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = false };
-            Owner = OwnerHost.CreateClient(options);
-            Member = MemberHost.CreateClient(options);
-            Team = Accounts.Team("team-game", OwnerSubject, (MemberSubject, WorkspaceRole.Member));
-            Accounts.Publish(Team);
-
-            var release = Guid.NewGuid();
-            var releaseDir = Path.Combine(scratch, "releases", release.ToString("N"));
-            Directory.CreateDirectory(releaseDir);
-            await File.WriteAllTextAsync(Path.Combine(releaseDir, "index.html"), WorkFile);
-            var now = DateTimeOffset.UtcNow;
-            await using var db = people.Db();
-            var work = new WorkRecord
+            var hosts = await WorkHosts.CreateAsync(new() { ["Features:publicAccess"] = publicAccess ? "true" : "false" }, live: true);
+            var team = hosts.Accounts.Team("team-game", OwnerSubject, (MemberSubject, WorkspaceRole.Member));
+            hosts.Accounts.Publish(team);
+            await using var db = hosts.Db();
+            var work = await hosts.SeedAsync(db, team, [("index.html", "text/html", "<html>team game</html>")], says => says with
             {
-                Id = Work, WorkspaceId = Team, Slug = "team-game-" + Work.ToString("N"), Title = "Team game",
-                MobileFriendly = true, Description = "", Audience = WorkAudience.Team, IsPublished = true,
-                ActiveReleaseId = release, CreatedAt = now, UpdatedAt = now
-            };
-            work.GoLive();
-            work.Title = "Draft title";
-            db.Works.Add(work);
-            db.WorkReleases.Add(new WorkReleaseRecord
-            {
-                Id = release, WorkId = Work, Sha256 = new string('b', 64), StorageKey = "releases/" + release.ToString("N"),
-                IsValidated = true, CreatedAt = now, ValidatedAt = now,
-                ArtifactJson = Ayrport.Application.Works.ArtifactOutput.DefaultManifest
-            });
-            db.ReleaseFiles.Add(new ReleaseFileRecord
-            {
-                ReleaseId = release, Path = "index.html", Bytes = Encoding.UTF8.GetByteCount(WorkFile),
-                Sha256 = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(WorkFile)))
-            });
+                Title = "Team game", Display = new(Inputs: ["touch"]), Uses = [WorkServiceRequests.Rooms]
+            }, WorkAudience.Team);
+            // A version that isn't active yet has another title.
+            db.WorkReleases.Add(TestVersions.Release(work, TestVersions.Says("Draft title", "2.0.0")));
             await db.SaveChangesAsync();
+            return new WorkFixture(hosts)
+            {
+                OwnerHost = hosts.People.Host(OwnerSubject), MemberHost = hosts.People.Host(MemberSubject, "member@example.com"),
+                Team = team, Work = work
+            };
         }
 
         public async Task<WebSocket> ConnectAsync(WebApplicationFactory<Program> host, HttpClient client, Guid room,
@@ -308,22 +227,15 @@ public sealed class TeamMembershipAccessPostgresTests
         {
             while (!host.Services.GetRequiredService<WorkRealtimeRelay>().Available)
                 await Task.Delay(20, ct);
-            var ticket = await ServiceAsync(client, Work, "socketTicket", new { roomId = room });
-            Assert.True(ticket.IsSuccessStatusCode, await ticket.Content.ReadAsStringAsync());
-            var token = (await ticket.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("ticket").GetString()!;
+            var token = (await ServeAsync(client, Work, "rooms.ticket", new { roomId = room })).GetProperty("ticket").GetString()!;
             var socketClient = host.Server.CreateWebSocketClient();
-            socketClient.ConfigureRequest = request => request.Headers["Origin"] = "http://localhost";
+            socketClient.ConfigureRequest = request => request.Headers["Origin"] = "https://app.example.test";
             var socket = await socketClient.ConnectAsync(new Uri($"ws://localhost/api/works/{Work}/rooms/{room}/socket"), ct);
             await socket.SendAsync(Encoding.UTF8.GetBytes(token), WebSocketMessageType.Text, true, ct);
             Assert.Contains("connected", await ReadAsync(socket, ct));
             return socket;
         }
 
-        public async ValueTask DisposeAsync()
-        {
-            await people.DisposeAsync();
-            if (Directory.Exists(scratch))
-                Directory.Delete(scratch, recursive: true);
-        }
+        public ValueTask DisposeAsync() => hosts.DisposeAsync();
     }
 }

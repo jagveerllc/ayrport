@@ -1,628 +1,301 @@
 using System.Net;
 using System.Net.Http.Json;
-using System.Security.Cryptography;
 using System.Text;
 using Ayrport.Application.Delivery;
 using Ayrport.Application.Previews;
-using Ayrport.Application.WorkServices;
 using Ayrport.Application.Publishing;
-using Ayrport.Application.Workspaces;
 using Ayrport.Domain.Access;
 using Ayrport.Infrastructure.Database;
+using Ayrport.Tests.Format;
 using Ayrport.Tests.TestSupport;
 using Jagveer.Platform.Contracts;
 using Microsoft.EntityFrameworkCore;
 
 namespace Ayrport.Tests.Api;
 
-public sealed class PreviewLaunchTests : IDisposable
+/// <summary>Playing a preview: what it can load, who has won it, and when it ends.</summary>
+public sealed class PreviewLaunchTests
 {
-    private const string Index = "test index";
-    private const string PreviewIndex = "tide index";
     private const string Engine = "test engine";
-    private readonly string root = Directory.CreateTempSubdirectory().FullName;
+    private const string Page = "tide page";
 
-    public void Dispose() => Directory.Delete(root, recursive: true);
+    private static readonly (string, string, string)[] Files =
+    [
+        ("index.html", "text/html", "whole page"), ("private.txt", "text/plain", "only in the whole work"),
+        ("data.bin", "application/octet-stream", "shared data"),
+        ("engine.wasm", "application/wasm", Engine), ("tide/index.html", "text/html", Page), ("tide/more.js", "text/javascript", "more()")
+    ];
 
-    private Dictionary<string, string?> Settings(string connection) => new()
+    private static readonly WorkPreview Tide = new("tide", WorkPreview.Challenge, "Tide", 30, "tide/index.html?level=1", "Ride a wave",
+        Files: ["tide/index.html", "data.bin", "engine.wasm"]);
+
+    private static Task<WorkHosts> HostsAsync() => WorkHosts.CreateAsync(new()
     {
-        ["ConnectionStrings:Database"] = connection,
-        ["Storage:Mode"] = "local",
-        ["Storage:Root"] = root,
-        ["WorkDelivery:Enabled"] = "true",
-        ["WorkDelivery:RootDomain"] = "games.example.test",
-        ["WorkDelivery:Scheme"] = "https",
-        ["WorkDelivery:AppOrigin"] = "https://app.example.test",
-        ["WorkDelivery:SharedLibraries:0:Name"] = "Engine",
-        ["WorkDelivery:SharedLibraries:0:Kind"] = "wasm",
-        ["WorkDelivery:SharedLibraries:0:Sha256"] = Digest(Engine)
-    };
+        ["WorkDelivery:SharedLibraries:0:Name"] = "Engine", ["WorkDelivery:SharedLibraries:0:Kind"] = "wasm",
+        ["WorkDelivery:SharedLibraries:0:Sha256"] = AyrBuilder.Sha256(Encoding.UTF8.GetBytes(Engine))
+    });
 
-    private static string Digest(string content) =>
-        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(content)));
-
-    private Task<TeamPeople> People() => TeamPeople.CreateAsync((connection, subject, claims) =>
-        new AyrportApiFactory(Settings(connection), configure: builder => builder.UseTestSubject(subject, claims)));
-
-    private sealed record Challenge(Guid WorkId, Guid Id, Guid RevisionId)
-    {
-        internal string Base => $"/api/works/{WorkId}/previews";
-        internal string Launch => $"{Base}/{Id}/launch";
-        internal string Complete(LaunchResult play) => $"{Base}/{Id}/launches/{play.LaunchId}/complete";
-    }
-
-    private sealed record LaunchResult(Guid LaunchId, string EmbedUrl, string ContentOrigin, string BridgeNonce,
-        bool CanSave, string Entry, string Slug, Guid? ReleaseId, long? PackageBytes, string Mode)
-    {
-        internal string Ticket => new Uri(EmbedUrl).Fragment["#ticket=".Length..];
-        internal string Session => ContentOrigin + "/__preview/session";
-        internal string Document => ContentOrigin + "/index.html";
-    }
-
-    private async Task<Challenge> SeedAsync(TeamPeople people, AyrportDbContext db, string workspace,
-        bool active = true, string[]? shared = null)
-    {
-        people.Accounts.Publish(workspace);
-        var work = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public);
-        var parent = await db.Works.SingleAsync(g => g.Id == work);
-        parent.LiveAchievementsJson = parent.AchievementsJson =
-            WorkAchievements.Serialize([new("gold", "First win", null, false), new("secret", "Secret", null, true)]);
-        var card = new PreviewRecord
+    /// <summary>A public title with a chapter, a challenge and an excerpt that goes on at the chapter.</summary>
+    private static Task<Guid> SeedAsync(WorkHosts hosts, AyrportDbContext db, string workspace, ContentRating? rating = null) =>
+        hosts.SeedAsync(db, workspace, Files, says => says with
         {
-            Id = Guid.NewGuid(), WorkId = work, Slug = "tide", Slot = 1,
-            CreatedAt = DateTimeOffset.UtcNow, StateToken = Guid.NewGuid()
-        };
-        db.Previews.Add(card);
-        var release = db.WorkReleases.Local.Single(r => r.Id == parent.ActiveReleaseId);
-        var revision = await ReviewChallengeAsync(db, release, card.Id, shared);
+            Entry = "index.html?start", Chapters = [new("deep", "The deep", "index.html#secret-place")],
+            Previews = [Tide, new("sample", WorkPreview.Excerpt, "Sample", 15, "tide/index.html",
+                    ContinueAt: "deep", Files: ["tide/index.html"])]
+        }, rating: rating);
+
+    private static readonly object Start = new { preview = "tide" };
+
+    private static Task<HttpResponseMessage> WinAsync(HttpClient app, Guid work, LaunchedWork launch) =>
+        app.PostAsync($"/api/works/{work}/launches/{launch.LaunchId}/won", null);
+
+    private static async Task<PreviewWin> WonAsync(HttpClient app, Guid work, LaunchedWork launch)
+    {
+        using var response = await WinAsync(app, work, launch);
+        Assert.True(response.StatusCode == HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        return (await response.Content.ReadFromJsonAsync<PreviewWin>())!;
+    }
+
+    private static Task<PreviewProgress?> ProgressAsync(HttpClient app, Guid work) =>
+        app.GetFromJsonAsync<PreviewProgress>($"/api/works/{work}/previews/progress");
+
+    [PostgresFact]
+    public async Task A_preview_of_a_title_for_sale_loads_only_the_files_it_names_and_tells_no_other_address()
+    {
+        await using var hosts = await HostsAsync();
+        await using var db = hosts.Db();
+        var work = await SeedAsync(hosts, db, hosts.Publisher());
+        await db.Works.ExecuteUpdateAsync(set => set.SetProperty(w => w.CreatorSale, true).SetProperty(w => w.CreatorProduct, "ayrport")
+            .SetProperty(w => w.CreatorPrice, 500));
+        var guest = hosts.People.Anonymous();
+        foreach (var whole in new object[] { new { }, new { chapter = "deep" } })
+            await TeamPeople.AssertProblemAsync(await LaunchedWork.AskAsync(guest, work, whole),
+                HttpStatusCode.PaymentRequired, "purchase-required");
+
+        var launch = await LaunchedWork.StartAsync(guest, work, Start);
+        Assert.Equal((Tide.Entry, null, false), (launch.Entry, launch.Chapter, launch.CanSave));
+        // Without the engine, which every visitor loads once for all works.
+        Assert.Equal(Page.Length + "shared data".Length, launch.Bytes);
+        Assert.Equal(new LaunchedPreview("tide", "challenge", "Tide", "Ride a wave", 30, null), launch.Preview);
+        Assert.Equal("deep", (await LaunchedWork.StartAsync(guest, work, new { preview = "sample" })).Preview!.ContinueAt);
+        // What the version doesn't say is left out, and so is what a preview has nothing to do with.
+        Assert.Equal(["action", "fingerprint", "id", "language", "title", "version"],
+            launch.Contents.EnumerateObject().Select(one => one.Name).Order(StringComparer.Ordinal));
+
+        var cookie = await launch.OpenAsync(guest);
+        Assert.Equal(Page, await launch.ReadAsync(guest, "tide/index.html?level=1", cookie));
+        Assert.Equal("shared data", await launch.ReadAsync(guest, "data.bin", cookie));
+        foreach (var path in new[] { "", "index.html", "private.txt", "tide/more.js",
+                "TIDE/index.html", "tide/", "tide/../index.html", "tide%2Findex.html/", "ayr.json" })
+            Assert.True(await launch.StatusAsync(guest, path, cookie) == HttpStatusCode.NotFound, path);
+        // The operator's engine file comes from its one shared address, as in the whole work.
+        using var engine = await launch.SendAsync(guest, "engine.wasm", cookie);
+        Assert.Equal(HttpStatusCode.Redirect, engine.StatusCode);
+        Assert.Equal("shared.games.example.test", engine.Headers.Location!.Host);
+
+        // Neither its page nor its cards tell where a chapter or the rest is.
+        foreach (var address in new[] { $"/api/works/{work}", $"/api/works/{work}/previews", "/api/explore" })
+        {
+            var said = await guest.GetStringAsync(address);
+            Assert.Contains(work.ToString(), said);
+            foreach (var secret in new[] { "secret-place", "index.html", "private.txt", "data.bin" })
+                Assert.DoesNotContain(secret, said);
+        }
+        // For a maker's test too, a preview is only what it names.
+        var maker = hosts.People.As("publisher");
+        var test = await LaunchedWork.StartAsync(maker, work, new { preview = "tide", test = true });
+        Assert.Equal(HttpStatusCode.NotFound, await test.StatusAsync(guest, "private.txt", await test.OpenAsync(guest)));
+        // One that names no files could load everything. It isn't offered, and an open session of it ends.
+        await db.WorkLaunches.ExecuteUpdateAsync(set => set.SetProperty(l => l.Files, (string[]?)null));
+        Assert.Equal(HttpStatusCode.NotFound, await launch.StatusAsync(guest, "tide/index.html", cookie));
+    }
+
+    [PostgresFact]
+    public async Task A_win_is_the_players_own_and_counts_once_across_tabs()
+    {
+        await using var hosts = await HostsAsync();
+        await using var db = hosts.Db();
+        var work = await SeedAsync(hosts, db, hosts.Publisher());
+        var (player, other, frame) = (hosts.People.As("player"), hosts.People.As("other"), hosts.People.Anonymous());
+        var card = await db.Previews.Where(p => p.Name == "tide").Select(p => p.Id).SingleAsync();
+
+        var a = await LaunchedWork.StartAsync(player, work, Start);
+        // Not before it was opened, and not by anybody else or for another title.
+        Assert.Equal(HttpStatusCode.NotFound, (await WinAsync(player, work, a)).StatusCode);
+        await a.OpenAsync(frame);
+        Assert.Equal(HttpStatusCode.NotFound, (await WinAsync(other, work, a)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await WinAsync(frame, work, a)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await WinAsync(player, Guid.NewGuid(), a)).StatusCode);
+        // The whole work and an excerpt have nothing to win.
+        foreach (var body in new object[] { new { }, new { preview = "sample" } })
+        {
+            var launch = await LaunchedWork.StartAsync(player, work, body);
+            await launch.OpenAsync(frame);
+            Assert.Equal(HttpStatusCode.NotFound, (await WinAsync(player, work, launch)).StatusCode);
+        }
+        Assert.Equal((0, 1), ((await ProgressAsync(player, work))!.CompletedIds.Count, (await ProgressAsync(player, work))!.Total));
+
+        var b = await LaunchedWork.StartAsync(player, work, Start);
+        await b.OpenAsync(frame);
+        var wins = await Task.WhenAll(WonAsync(player, work, a), WonAsync(player, work, b), WonAsync(player, work, a));
+        Assert.All(wins, win => Assert.Equal((card, true), (win.PreviewId, win.Completed)));
+        Assert.Single(wins, win => win.FirstWin);
+        Assert.Equal("player", Assert.Single(await db.PreviewCompletions.ToListAsync()).Subject);
+        Assert.Equal([card], (await ProgressAsync(player, work))!.CompletedIds);
+        Assert.Empty((await ProgressAsync(other, work))!.CompletedIds);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await frame.GetAsync($"/api/works/{work}/previews/progress")).StatusCode);
+        // Winning is no play of the title, and unlocks nothing in it.
+        Assert.Equal(1, await db.WorkPlayDays.SumAsync(day => day.Plays));
+        Assert.False(await db.WorkAchievementUnlocks.AnyAsync());
+    }
+
+    [PostgresFact]
+    public async Task What_is_loaded_ahead_counts_its_bytes_and_can_be_won_only_once_the_person_got_there()
+    {
+        await using var hosts = await HostsAsync();
+        await using var db = hosts.Db();
+        const long limit = 1024 * 1024;
+        var workspace = hosts.Publisher(limits: new() { ["monthly_delivery_mb"] = 1 });
+        var work = await SeedAsync(hosts, db, workspace);
+        // Room for the page, once more its first byte, and nothing else. Near the limit every byte is counted by itself.
+        db.Downloads.Add(TestDownloads.Of(workspace, limit - Page.Length - 1, DateTimeOffset.UtcNow));
         await db.SaveChangesAsync();
-        if (active)
+        var (player, other, frame) = (hosts.People.As("player"), hosts.People.As("other"), hosts.People.Anonymous());
+        var launch = await LaunchedWork.StartAsync(player, work, new { preview = "tide", ahead = true });
+        var cookie = await launch.OpenAsync(frame);
+        Assert.Equal(Page, await launch.ReadAsync(frame, "tide/index.html", cookie));
+        using (var part = await launch.SendAsync(frame, "tide/index.html", cookie, headers: ("Range", "bytes=0-0")))
+            Assert.Equal(HttpStatusCode.PartialContent, part.StatusCode);
+        Assert.Equal(limit, await db.Downloads.SumAsync(d => d.Bytes));
+        Assert.Equal(HttpStatusCode.TooManyRequests, await launch.StatusAsync(frame, "data.bin", cookie));
+
+        Assert.Equal(HttpStatusCode.NotFound, (await WinAsync(player, work, launch)).StatusCode);
+        // The answer is the same for everybody, and only theirs counts.
+        var shown = $"/api/works/{work}/launches/{launch.LaunchId}/shown";
+        foreach (var someone in new[] { other, frame })
+            Assert.Equal(HttpStatusCode.NoContent, (await someone.PostAsync(shown, null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await WinAsync(player, work, launch)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await player.PostAsync(shown, null)).StatusCode);
+        var first = await db.WorkLaunches.AsNoTracking().Select(l => l.ShownAt).SingleAsync();
+        await player.PostAsync(shown, null);
+        Assert.Equal(first, await db.WorkLaunches.AsNoTracking().Select(l => l.ShownAt).SingleAsync());
+        Assert.True((await WonAsync(player, work, launch)).FirstWin);
+        Assert.False(await db.WorkPlayDays.AnyAsync());
+    }
+
+    public enum End { TurnedOff, OtherVersionWithout, OtherVersionWith, SessionOver }
+
+    [PostgresTheory]
+    [InlineData(End.TurnedOff)]
+    [InlineData(End.OtherVersionWithout)]
+    [InlineData(End.OtherVersionWith)]
+    [InlineData(End.SessionOver)]
+    public async Task A_preview_that_ended_gives_no_file_no_start_and_no_win(End end)
+    {
+        await using var hosts = await HostsAsync();
+        await using var db = hosts.Db();
+        var work = await SeedAsync(hosts, db, hosts.Publisher());
+        var (player, frame) = (hosts.People.As("player"), hosts.People.Anonymous());
+        var open = await LaunchedWork.StartAsync(player, work, Start);
+        var unused = await LaunchedWork.StartAsync(player, work, Start);
+        var cookie = await open.OpenAsync(frame);
+        Assert.Equal(HttpStatusCode.OK, await open.StatusAsync(frame, "tide/index.html", cookie));
+
+        if (end == End.TurnedOff)
+            Assert.Equal(HttpStatusCode.OK, (await hosts.People.As("publisher").PutAsJsonAsync(
+                $"/api/workspaces/{hosts.Publisher()}/works/{work}/previews/tide", new { shown = false })).StatusCode);
+        else if (end == End.SessionOver)
+            await db.WorkLaunches.ExecuteUpdateAsync(set => set.SetProperty(l => l.SessionExpiresAt, DateTimeOffset.UtcNow.AddSeconds(-1))
+                .SetProperty(l => l.TicketExpiresAt, DateTimeOffset.UtcNow.AddSeconds(-1)));
+        else
         {
-            card.ActiveRevisionId = revision.Id;
+            var next = TestVersions.Release(work,
+                TestVersions.Says(version: "2.0.0") with { Previews = end == End.OtherVersionWith ? [Tide] : [] });
+            db.WorkReleases.Add(next);
             await db.SaveChangesAsync();
+            await db.Works.ExecuteUpdateAsync(set => set.SetProperty(w => w.ActiveReleaseId, next.Id));
+            await new WorkReleaseStore(db).ShowPreviewsAsync(work, next.Id, next.Contents!.Previews);
         }
-        return new(work, card.Id, revision.Id);
-    }
 
-    private async Task<PreviewRevisionRecord> ReviewChallengeAsync(AyrportDbContext db, WorkReleaseRecord release,
-        Guid slot, string[]? shared = null)
-    {
-        var profile = new ArtifactProfile("play", ["game"], ["achievements"], [],
-            [new("tide", "challenge", "Tide", 30, "Ride a wave", Shared: shared)]);
-        release.ArtifactJson = profile.ToJson();
-        var files = new List<ProcessedFile>();
-        foreach (var (name, content) in new[]
-        {
-            ("index.html", Index), ("index.pck", "full package"), ("private.txt", "Full release only"),
-            ("engine.wasm", Engine), ("previews/tide/index.html", PreviewIndex), ("previews/tide/index.pck", "test package")
-        })
-        {
-            if (shared != null && name == "previews/tide/index.pck") continue;
-            var path = Path.Combine(root, release.StorageKey, name);
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            var bytes = Encoding.UTF8.GetBytes(content);
-            await File.WriteAllBytesAsync(path, bytes);
-            var digest = Convert.ToHexStringLower(SHA256.HashData(bytes));
-            files.Add(new(name, bytes.Length, digest));
-            // PlayableWorks already supplied the parent entry on the first release.
-            if (db.ReleaseFiles.Local.SingleOrDefault(f => f.ReleaseId == release.Id && f.Path == name) is { } existing)
-                existing.Sha256 = digest;
-            else
-                db.ReleaseFiles.Add(new ReleaseFileRecord
-                {
-                    ReleaseId = release.Id, Path = name, Bytes = bytes.Length, Sha256 = digest
-                });
-        }
-        var package = new ProcessedPackage("index.html", release.Sha256, files, files.Sum(f => f.Bytes));
-        var declaration = new PackageDeclarations(profile).Samples.Single();
-        var sample = ReleasePreviewRecord.From(release.Id, declaration, 0, package);
-        db.Set<ReleasePreviewRecord>().Add(sample);
-        // This trusted fixture grants the award on the reviewed revision, never via manifest or client input.
-        var revision = new PreviewRevisionRecord
-        {
-            Id = Guid.NewGuid(), ReleaseId = release.Id, PreviewId = slot, Title = sample.Title,
-            Objective = sample.Objective, DurationSeconds = sample.DurationSeconds, Sha256 = sample.Sha256,
-            AchievementId = "gold", CreatedAt = DateTimeOffset.UtcNow
-        };
-        db.PreviewRevisions.Add(revision);
-        return revision;
-    }
-
-    private static async Task<LaunchResult> LaunchAsync(HttpClient app, Challenge card, bool preview = false)
-    {
-        using var response = await app.PostAsJsonAsync(card.Launch, new { card.RevisionId, preview });
-        Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
-        Assert.True(response.Headers.CacheControl?.NoStore);
-        var launch = (await response.Content.ReadFromJsonAsync<LaunchResult>())!;
-        Assert.StartsWith($"https://g-l{launch.LaunchId:N}.games.example.test", launch.ContentOrigin);
-        Assert.StartsWith(launch.ContentOrigin + "/__preview#ticket=", launch.EmbedUrl);
-        Assert.True(LaunchTokens.IsWellFormed(launch.Ticket));
-        Assert.True(LaunchTokens.IsWellFormed(launch.BridgeNonce));
-        return launch;
-    }
-
-    private static async Task<string> RedeemAsync(HttpClient frame, LaunchResult play)
-    {
-        using var response = await frame.PostAsJsonAsync(play.Session, new { play.Ticket });
-        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
-        Assert.Equal("challenge", play.Mode);
-        // The page that starts the round hands the slug to the work, which can't tell its rounds apart without it.
-        Assert.Equal(play.Slug, Assert.Single(response.Headers.GetValues("X-Ayrport-Preview")));
-        Assert.Equal(play.PackageBytes?.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            Assert.Single(response.Headers.GetValues("X-Ayrport-Package-Bytes")));
-        var cookie = Assert.Single(response.Headers.GetValues("Set-Cookie"));
-        Assert.StartsWith("__Host-ayrport-preview=", cookie);
-        Assert.Contains("httponly", cookie, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("secure", cookie, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("partitioned", cookie, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("domain=", cookie, StringComparison.OrdinalIgnoreCase);
-        return cookie.Split(';')[0];
-    }
-
-    private static Task<HttpResponseMessage> OpenAsync(HttpClient frame, string url, string cookie, bool head = false)
-    {
-        var request = new HttpRequestMessage(head ? HttpMethod.Head : HttpMethod.Get, url);
-        request.Headers.Add("Cookie", cookie);
-        return frame.SendAsync(request);
+        // Who is in the middle of one can finish it when the next version has it too, as in a whole work.
+        Assert.Equal(end == End.OtherVersionWith ? HttpStatusCode.OK : HttpStatusCode.NotFound,
+            await open.StatusAsync(frame, "tide/index.html", cookie));
+        using var redeemed = await unused.RedeemAsync(frame);
+        Assert.Equal(end == End.OtherVersionWith ? HttpStatusCode.Conflict : HttpStatusCode.NotFound, redeemed.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await WinAsync(player, work, open)).StatusCode);
+        Assert.Equal(end is End.OtherVersionWith or End.SessionOver ? HttpStatusCode.OK : HttpStatusCode.NotFound,
+            (await LaunchedWork.AskAsync(player, work, Start)).StatusCode);
+        Assert.False(await db.PreviewCompletions.AnyAsync());
     }
 
     [PostgresFact]
-    public async Task Guest_plays_only_on_a_fresh_isolated_origin_with_a_single_use_ticket()
+    public async Task A_makers_test_is_for_editors_and_wins_nothing()
     {
-        await using var people = await People();
-        await using var db = people.Db();
-        var card = await SeedAsync(people, db, await PlayableWorks.PersonalAsync(people.As("publisher")));
-        var guest = people.Anonymous();
-        var play = await LaunchAsync(guest, card);
-        var other = await LaunchAsync(guest, card);
-        Assert.False(play.CanSave);
-        Assert.NotEqual(other.ContentOrigin, play.ContentOrigin);
-        Assert.NotEqual(other.BridgeNonce, play.BridgeNonce);
-        Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync("/__preview")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync(play.ContentOrigin + "/api/config")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await guest.PostAsJsonAsync(other.Session, new { play.Ticket })).StatusCode);
-        using var bootstrap = await guest.GetAsync(play.EmbedUrl);
-        Assert.Equal(HttpStatusCode.OK, bootstrap.StatusCode);
-        var script = await bootstrap.Content.ReadAsStringAsync();
-        Assert.DoesNotContain(Index, script);
-        Assert.DoesNotContain(PreviewIndex, script);
-        Assert.DoesNotContain(play.Ticket, script);
-        Assert.Contains("history.replaceState", script);
-        Assert.Contains("frame-ancestors https://app.example.test",
-            Assert.Single(bootstrap.Headers.GetValues("Content-Security-Policy")));
-        var cookie = await RedeemAsync(guest, play);
-        Assert.Equal(HttpStatusCode.NotFound, (await guest.PostAsJsonAsync(play.Session, new { play.Ticket })).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync(play.Document)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await OpenAsync(guest, "/index.html", cookie)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await OpenAsync(guest, other.Document, cookie)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await OpenAsync(guest, play.ContentOrigin + "/private.txt", cookie)).StatusCode);
-        using var response = await OpenAsync(guest, play.Document, cookie);
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal(PreviewIndex, await response.Content.ReadAsStringAsync());
-        Assert.True(response.Headers.CacheControl?.NoStore);
-        Assert.Equal("text/html", response.Content.Headers.ContentType?.MediaType);
-        var csp = Assert.Single(response.Headers.GetValues("Content-Security-Policy"));
-        Assert.Contains("frame-ancestors https://app.example.test", csp);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await guest.GetAsync(card.Base + "/progress")).StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await guest.PostAsJsonAsync(card.Complete(play), new { outcome = "won" })).StatusCode);
-        Assert.Empty(await db.PreviewCompletions.ToListAsync());
+        await using var hosts = await HostsAsync();
+        await using var db = hosts.Db();
+        var work = await SeedAsync(hosts, db, hosts.Publisher());
+        await db.Works.ExecuteUpdateAsync(set => set.SetProperty(w => w.IsPublished, false));
+        var (maker, frame) = (hosts.People.As("publisher"), hosts.People.Anonymous());
+        var body = new { preview = "tide", test = true };
+        Assert.Equal(HttpStatusCode.NotFound, (await LaunchedWork.AskAsync(maker, work, Start)).StatusCode);
+        foreach (var someone in new[] { hosts.People.As("player"), frame })
+            Assert.Equal(HttpStatusCode.NotFound, (await LaunchedWork.AskAsync(someone, work, body)).StatusCode);
+        var test = await LaunchedWork.StartAsync(maker, work, body);
+        Assert.False(test.CanSave);
+        Assert.Equal(Page, await test.ReadAsync(frame, "tide/index.html", await test.OpenAsync(frame)));
+        await db.Works.ExecuteUpdateAsync(set => set.SetProperty(w => w.IsPublished, true));
+        Assert.Equal(HttpStatusCode.NotFound, (await WinAsync(maker, work, test)).StatusCode);
+        Assert.False(await db.PreviewCompletions.AnyAsync());
+        Assert.False(await db.WorkPlayDays.AnyAsync());
     }
 
     [PostgresFact]
-    public async Task Only_the_served_player_can_claim_a_win_and_the_parent_award_is_set_once_across_tabs()
+    public async Task A_mature_title_is_in_the_feed_only_on_request_and_says_nothing_before_its_notice()
     {
-        await using var people = await People();
-        await using var db = people.Db();
-        var card = await SeedAsync(people, db, await PlayableWorks.PersonalAsync(people.As("publisher")));
-        var player = people.As("player");
-        var other = people.As("someone-else");
-        var frame = people.Anonymous();
-        var a = await LaunchAsync(player, card);
-        Assert.True(a.CanSave);
-        var cookie = await RedeemAsync(frame, a);
-        Assert.Equal(HttpStatusCode.OK, (await OpenAsync(frame, a.Document, cookie, head: true)).StatusCode);
-        var report = new { outcome = "won", achievementId = "secret" };
-        Assert.Equal(HttpStatusCode.NotFound, (await player.PostAsJsonAsync(card.Complete(a), report)).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await OpenAsync(frame, a.Document, cookie)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await other.PostAsJsonAsync(card.Complete(a), report)).StatusCode);
-        await TeamPeople.AssertProblemAsync(await player.PostAsJsonAsync(card.Complete(a), new { outcome = "lost" }),
-            HttpStatusCode.BadRequest, "invalid-request");
-        var b = await LaunchAsync(player, card);
-        Assert.Equal(HttpStatusCode.OK, (await OpenAsync(frame, b.Document, await RedeemAsync(frame, b))).StatusCode);
-        var responses = await Task.WhenAll(player.PostAsJsonAsync(card.Complete(a), report),
-            player.PostAsJsonAsync(card.Complete(b), report), player.PostAsJsonAsync(card.Complete(a), report));
-        var wins = await Task.WhenAll(responses.Select(async r =>
-        {
-            Assert.True(r.IsSuccessStatusCode, await r.Content.ReadAsStringAsync());
-            return (await r.Content.ReadFromJsonAsync<PreviewWin>())!;
-        }));
-        Assert.All(wins, win => Assert.True(win.Completed));
-        Assert.Equal("gold", Assert.Single(wins, w => w.FirstWin).AchievementId);
-        Assert.All(wins.Where(w => !w.FirstWin), win => Assert.Null(win.AchievementId));
-        Assert.Single(await db.PreviewCompletions.ToListAsync());
-        var progress = (await player.GetFromJsonAsync<PreviewProgress>(card.Base + "/progress"))!;
-        Assert.Equal(1, progress.Total);
-        Assert.Equal(card.Id, Assert.Single(progress.CompletedIds));
-        Assert.Empty((await other.GetFromJsonAsync<PreviewProgress>(card.Base + "/progress"))!.CompletedIds);
-        var fullWork = (await player.GetFromJsonAsync<WorkAchievementsView>($"/api/works/{card.WorkId}/achievements"))!;
-        Assert.Equal(1, fullWork.Unlocked);
-        Assert.Equal("gold", Assert.Single(fullWork.Achievements).Id);
-        Assert.False(Assert.Single(await db.WorkAchievementUnlocks.ToListAsync()).Preview);
-
-        // A publisher can withdraw an award after a launch. A stale draft must never grant it.
-        var late = await LaunchAsync(other, card);
-        Assert.Equal(HttpStatusCode.OK, (await OpenAsync(frame, late.Document, await RedeemAsync(frame, late))).StatusCode);
-        await db.Works.Where(g => g.Id == card.WorkId)
-            .ExecuteUpdateAsync(s => s.SetProperty(g => g.LiveAchievementsJson, (string?)null));
-        using var completed = await other.PostAsJsonAsync(card.Complete(late), report);
-        Assert.Equal(HttpStatusCode.OK, completed.StatusCode);
-        var lateWin = (await completed.Content.ReadFromJsonAsync<PreviewWin>())!;
-        Assert.True(lateWin.FirstWin);
-        Assert.Null(lateWin.AchievementId);
-        Assert.Single(await db.WorkAchievementUnlocks.ToListAsync());
-    }
-
-    [PostgresFact]
-    public async Task A_mature_work_is_in_the_feed_only_on_request_and_says_nothing_before_its_notice()
-    {
-        await using var people = await People();
-        await using var db = people.Db();
-        var card = await SeedAsync(people, db, await PlayableWorks.PersonalAsync(people.As("publisher")));
-        await PlayableWorks.PictureAsync(db, card.WorkId);
-        var work = await db.Works.SingleAsync(g => g.Id == card.WorkId);
-        (work.LiveSuitability, work.LiveContentNotes) = (ContentRating.Mature, "Violence");
-        await db.SaveChangesAsync();
-        var guest = people.Anonymous();
+        await using var hosts = await HostsAsync();
+        await using var db = hosts.Db();
+        var work = await SeedAsync(hosts, db, hosts.Publisher(), new(ContentRating.ForAdults, ["violence"]));
+        await PlayableWorks.PictureAsync(db, work);
+        await db.Previews.Where(p => p.Name == "sample").ExecuteDeleteAsync();
+        var guest = hosts.People.Anonymous();
         async Task<ExploreCard[]> Feed(HttpClient client, string query) =>
             [.. (await client.GetFromJsonAsync<ListPage<ExploreCard>>("/api/explore?" + query))!.Items];
         Assert.Empty(await Feed(guest, ""));
         Assert.Empty(await Feed(guest, "includeMature=false"));
         Assert.Null((await guest.GetFromJsonAsync<DailyChallenge>("/api/explore/daily"))!.Challenge);
         var asks = Assert.Single(await Feed(guest, "includeMature=true"));
-        Assert.Equal((card.WorkId, card.Id, "Test game", "Test game", "", "Violence"),
-            (asks.WorkId, asks.PreviewId, asks.WorkTitle, asks.Title, asks.Objective, asks.ContentNotes));
-        Assert.Equal((true, null, null, false), (asks.RequiresAcknowledgement, asks.Cover, asks.AchievementId, asks.WarmupAllowed));
-        var sent = await guest.GetStringAsync("/api/explore?includeMature=true");
-        Assert.DoesNotContain("Ride a wave", sent);
-        Assert.DoesNotContain("tide", sent, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal((work, "Test game", "Test game", "", "violence"),
+            (asks.WorkId, asks.WorkTitle, asks.Title, asks.Objective, Assert.Single(asks.Content.Notes)));
+        Assert.True(asks is { RequiresAcknowledgement: true, Cover: null, WarmupAllowed: false });
+        Assert.DoesNotContain("Ride a wave", await guest.GetStringAsync("/api/explore?includeMature=true"));
         // The address of the card asks too.
-        Assert.Equal(asks, Assert.Single((await guest.GetFromJsonAsync<ExploreCard[]>(card.Base))!));
-        Assert.Equal(HttpStatusCode.NotFound, (await guest.PostAsJsonAsync(card.Launch, new { card.RevisionId })).StatusCode);
+        var alone = Assert.Single((await guest.GetFromJsonAsync<ExploreCard[]>($"/api/works/{work}/previews"))!);
+        Assert.Equal((asks.PreviewId, "Test game", "", true),
+            (alone.PreviewId, alone.Title, alone.Objective, alone.RequiresAcknowledgement));
+        foreach (var body in new[] { Start, new { } })
+            Assert.Equal(HttpStatusCode.NotFound, (await LaunchedWork.AskAsync(guest, work, body)).StatusCode);
 
-        var player = people.As("player");
-        using var confirmed = await player.PostAsJsonAsync($"/api/works/{card.WorkId}/acknowledge", new { contentNotes = "Violence" });
+        var player = hosts.People.As("player");
+        using var confirmed = await player.PostAsJsonAsync($"/api/works/{work}/acknowledge", new { notes = new[] { "violence" } });
         player.DefaultRequestHeaders.Add("Cookie", Assert.Single(confirmed.Headers.GetValues("Set-Cookie")).Split(';')[0]);
         var shown = Assert.Single(await Feed(player, "includeMature=true"));
-        Assert.Equal(("Tide", "Ride a wave", false), (shown.Title, shown.Objective, shown.RequiresAcknowledgement));
+        Assert.Equal(("Tide", "Ride a wave", false, false),
+            (shown.Title, shown.Objective, shown.RequiresAcknowledgement, shown.ForEveryone));
         Assert.NotNull(shown.Cover);
-        Assert.False(shown.ForEveryone);
         Assert.Empty(await Feed(player, ""));
-        Assert.Equal("Tide", Assert.Single((await player.GetFromJsonAsync<ExploreCard[]>(card.Base))!).Title);
 
-        // The work's own origin has no cookie of the app: the launch knows what was confirmed.
-        var frame = people.Anonymous();
-        var play = await LaunchAsync(player, card);
-        var later = await LaunchAsync(player, card);
-        var cookie = await RedeemAsync(frame, play);
-        Assert.Equal(HttpStatusCode.OK, (await OpenAsync(frame, play.Document, cookie)).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await player.PostAsJsonAsync(card.Complete(play), new { outcome = "won" })).StatusCode);
+        // The work's own address has no cookie of the app: the start knows what was confirmed.
+        var play = await LaunchedWork.StartAsync(player, work, Start);
+        var later = await LaunchedWork.StartAsync(player, work, Start);
+        var cookie = await play.OpenAsync(guest);
+        Assert.Equal(HttpStatusCode.OK, await play.StatusAsync(guest, "tide/index.html", cookie));
+        await WonAsync(player, work, play);
         Assert.Empty(await Feed(player, "includeMature=true&hide=won"));
         Assert.Single(await Feed(player, "includeMature=true&hide=seen"));
         // A new notice has to be confirmed again, also by who is playing.
-        work.LiveContentNotes = "Violence and grief";
-        await db.SaveChangesAsync();
-        Assert.Equal(HttpStatusCode.NotFound, (await OpenAsync(frame, play.Document, cookie)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await frame.PostAsJsonAsync(later.Session, new { later.Ticket })).StatusCode);
+        await db.Works.ExecuteUpdateAsync(set => set.SetProperty(w => w.ContentNotes, new[] { "violence", "grief" }));
+        Assert.Equal(HttpStatusCode.NotFound, await play.StatusAsync(guest, "tide/index.html", cookie));
+        Assert.Equal(HttpStatusCode.NotFound, (await later.RedeemAsync(guest)).StatusCode);
         Assert.True(Assert.Single(await Feed(player, "includeMature=true")).RequiresAcknowledgement);
-    }
-
-    [PostgresFact]
-    public async Task Draft_preview_requires_the_right_workspace_and_never_allows_progress()
-    {
-        await using var people = await People();
-        await using var db = people.Db();
-        var owner = people.As("publisher");
-        var workspace = await PlayableWorks.PersonalAsync(owner);
-        var card = await SeedAsync(people, db, workspace, active: false);
-        var preview = new { card.RevisionId, preview = true };
-        var frame = people.Anonymous();
-        Assert.Equal(HttpStatusCode.NotFound, (await owner.PostAsJsonAsync(card.Launch, new { card.RevisionId })).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await people.As("player").PostAsJsonAsync(card.Launch, preview)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await frame.PostAsJsonAsync(card.Launch, preview)).StatusCode);
-        var play = await LaunchAsync(owner, card, preview: true);
-        Assert.False(play.CanSave);
-        Assert.Equal(HttpStatusCode.OK, (await OpenAsync(frame, play.Document, await RedeemAsync(frame, play))).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await owner.PostAsJsonAsync(card.Complete(play), new { outcome = "won" })).StatusCode);
-
-        await using var host = new AyrportApiFactory(Settings(people.ConnectionString)) { Accounts = people.Accounts };
-        var key = await TestKeys.MakeAsync(owner, workspace);
-        using var script = host.ClientFor(key);
-        var authorized = await LaunchAsync(script, card, preview: true);
-        Assert.False(authorized.CanSave);
-        Assert.DoesNotContain(key.Secret, authorized.EmbedUrl);
-        Assert.Equal(HttpStatusCode.OK,
-            (await OpenAsync(frame, authorized.Document, await RedeemAsync(frame, authorized))).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await script.PostAsJsonAsync(card.Launch, new { card.RevisionId })).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await script.GetAsync(card.Base + "/progress")).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden,
-            (await script.PostAsJsonAsync(card.Complete(authorized), new { outcome = "won" })).StatusCode);
-        var menu = await FullWorkAsync(owner, card);
-        Assert.Equal(HttpStatusCode.Forbidden,
-            (await script.PostAsJsonAsync(menu.Complete(card), new { outcome = "won" })).StatusCode);
-        var other = await SeedAsync(people, db, people.Accounts.Team("second-workspace", "publisher"));
-        Assert.Equal(HttpStatusCode.NotFound, (await script.PostAsJsonAsync(other.Launch, new { other.RevisionId, preview = true })).StatusCode);
-        Assert.Empty(await db.PreviewCompletions.ToListAsync());
-        Assert.Empty(await db.WorkAchievementUnlocks.ToListAsync());
-    }
-
-    [PostgresFact]
-    public async Task Expiry_and_removing_a_live_revision_revoke_content_and_unearned_progress()
-    {
-        await using var people = await People();
-        await using var db = people.Db();
-        var card = await SeedAsync(people, db, await PlayableWorks.PersonalAsync(people.As("publisher")));
-        var player = people.As("player");
-        var frame = people.Anonymous();
-        var expired = await LaunchAsync(player, card);
-        var a = await LaunchAsync(player, card);
-        var b = await LaunchAsync(player, card);
-        var c = await LaunchAsync(player, card);
-        var cookie = await RedeemAsync(frame, a);
-        var secondCookie = await RedeemAsync(frame, b);
-        Assert.Equal(HttpStatusCode.OK, (await OpenAsync(frame, a.Document, cookie)).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await OpenAsync(frame, b.Document, secondCookie)).StatusCode);
-        var past = DateTimeOffset.UtcNow.AddHours(-1);
-        await db.PreviewLaunches.Where(l => l.Id == expired.LaunchId).ExecuteUpdateAsync(s => s.SetProperty(l => l.IssuedAt, past));
-        Assert.Equal(HttpStatusCode.NotFound, (await frame.PostAsJsonAsync(expired.Session, new { expired.Ticket })).StatusCode);
-        await db.PreviewLaunches.Where(l => l.Id == a.LaunchId).ExecuteUpdateAsync(s => s.SetProperty(l => l.ExpiresAt, past));
-        var report = new { outcome = "won" };
-        Assert.Equal(HttpStatusCode.NotFound, (await player.PostAsJsonAsync(card.Complete(a), report)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await OpenAsync(frame, a.Document, cookie)).StatusCode);
-        await db.Previews.Where(g => g.Id == card.Id).ExecuteUpdateAsync(s => s.SetProperty(g => g.ActiveRevisionId, (Guid?)null));
-        Assert.Equal(HttpStatusCode.NotFound, (await OpenAsync(frame, b.Document, secondCookie)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await frame.PostAsJsonAsync(c.Session, new { c.Ticket })).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await player.PostAsJsonAsync(card.Complete(b), report)).StatusCode);
-        Assert.Empty(await db.PreviewCompletions.ToListAsync());
-        Assert.Empty(await db.WorkAchievementUnlocks.ToListAsync());
-    }
-
-    [PostgresFact]
-    public async Task A_challenge_loads_the_files_that_its_manifest_shares_and_nothing_else_of_the_release()
-    {
-        await using var people = await People();
-        await using var db = people.Db();
-        var card = await SeedAsync(people, db, await PlayableWorks.PersonalAsync(people.As("publisher")),
-            shared: ["index.pck", "engine.wasm"]);
-        var frame = people.Anonymous();
-        var play = await LaunchAsync(frame, card);
-        Assert.Equal("full package".Length, play.PackageBytes);
-        var cookie = await RedeemAsync(frame, play);
-        async Task<string> Read(string path) =>
-            await (await OpenAsync(frame, play.ContentOrigin + "/" + path, cookie)).Content.ReadAsStringAsync();
-        Assert.Equal("full package", await Read("index.pck"));
-        // The page is always the preview's own.
-        Assert.Equal(PreviewIndex, await Read("index.html"));
-        foreach (var path in new[] { "private.txt", "ayrport-game.json", "INDEX.pck", "previews/tide/index.html" })
-            Assert.Equal(HttpStatusCode.NotFound,
-                (await OpenAsync(frame, play.ContentOrigin + "/" + path, cookie)).StatusCode);
-        // The operator's engine file comes from its one shared address, as in the whole work.
-        using var engine = await OpenAsync(frame, play.ContentOrigin + "/engine.wasm", cookie);
-        Assert.Equal(HttpStatusCode.Redirect, engine.StatusCode);
-        Assert.Equal("shared.games.example.test", engine.Headers.Location!.Host);
-        Assert.Equal($"/_shared/{Digest(Engine)}/library.wasm", engine.Headers.Location.AbsolutePath);
-        // The approval covers the shared files: another release that shares more isn't the reviewed one.
-        var release = await db.WorkReleases.SingleAsync(r => r.Id == play.ReleaseId);
-        var before = (await db.PreviewRevisions.SingleAsync(r => r.Id == card.RevisionId)).Sha256;
-        db.Set<ReleasePreviewRecord>().RemoveRange(db.Set<ReleasePreviewRecord>().Where(d => d.ReleaseId == release.Id));
-        await db.SaveChangesAsync();
-        var wider = await ReviewChallengeAsync(db, release, card.Id, ["index.pck", "engine.wasm", "private.txt"]);
-        Assert.NotEqual(before, wider.Sha256);
-        await db.SaveChangesAsync();
-        Assert.Equal(HttpStatusCode.NotFound, (await OpenAsync(frame, play.ContentOrigin + "/index.pck", cookie)).StatusCode);
-    }
-
-    private static async Task SeedDeliveryUsageAsync(TestAccounts accounts, AyrportDbContext db, string workspace,
-        long baseline)
-    {
-        // Near the limit the meter counts exact bytes and takes nothing ahead.
-        accounts.Publish(workspace, limits: new() { ["monthly_delivery_mb"] = 1 });
-        db.Downloads.Add(TestDownloads.Of(workspace, baseline, DateTimeOffset.UtcNow));
-        await db.SaveChangesAsync();
-    }
-
-    [PostgresFact]
-    public async Task Project_warmup_is_metered_without_play_or_progress_and_never_crosses_release_boundaries()
-    {
-        await using var people = await People();
-        await using var db = people.Db();
-        var workspace = await PlayableWorks.PersonalAsync(people.As("publisher"));
-        var card = await SeedAsync(people, db, workspace);
-        const long baseline = 1024 * 1024 - 24;
-        await SeedDeliveryUsageAsync(people.Accounts, db, workspace, baseline);
-        var player = people.As("player");
-        var frame = people.Anonymous();
-        var a = await LaunchAsync(player, card);
-        var b = await LaunchAsync(player, card);
-        Assert.Equal("project", a.Entry);
-        Assert.Equal("tide", a.Slug);
-        Assert.Equal("test package".Length, a.PackageBytes);
-        Assert.Equal((await db.Works.SingleAsync(g => g.Id == card.WorkId)).ActiveReleaseId, a.ReleaseId);
-        var cookie = await RedeemAsync(frame, a);
-        var pack = a.ContentOrigin + "/index.pck";
-        var report = new { outcome = "won" };
-        Assert.Equal(HttpStatusCode.NotFound, (await OpenAsync(frame, a.ContentOrigin + "/api/config", cookie)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await OpenAsync(frame, b.Document, cookie)).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await OpenAsync(frame, a.Document, cookie, head: true)).StatusCode);
-        var data = await OpenAsync(frame, pack, cookie);
-        Assert.Equal(HttpStatusCode.OK, data.StatusCode);
-        Assert.True(data.Headers.CacheControl?.NoStore);
-        Assert.Equal("test package", await data.Content.ReadAsStringAsync());
-        Assert.Equal(baseline + 12, await db.Downloads.SumAsync(d => d.Bytes));
-        Assert.Null((await db.PreviewLaunches.AsNoTracking().SingleAsync(l => l.Id == a.LaunchId)).ServedAt);
-        Assert.Equal(HttpStatusCode.NotFound, (await player.PostAsJsonAsync(card.Complete(a), report)).StatusCode);
-        using var range = new HttpRequestMessage(HttpMethod.Get, a.Document);
-        range.Headers.Add("Cookie", cookie);
-        range.Headers.Range = new(0, 0);
-        Assert.Equal(HttpStatusCode.PartialContent, (await frame.SendAsync(range)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await player.PostAsJsonAsync(card.Complete(a), report)).StatusCode);
-        Assert.Equal(PreviewIndex, await (await OpenAsync(frame, a.Document, cookie)).Content.ReadAsStringAsync());
-        Assert.Equal(baseline + 23, await db.Downloads.SumAsync(d => d.Bytes));
-        Assert.Equal(HttpStatusCode.TooManyRequests, (await OpenAsync(frame, pack, cookie)).StatusCode);
-        var win = await player.PostAsJsonAsync(card.Complete(a), report);
-        Assert.Equal("gold", (await win.Content.ReadFromJsonAsync<PreviewWin>())!.AchievementId);
-        Assert.False(await db.WorkLaunches.AnyAsync());
-        Assert.False(await db.WorkPlayDays.AnyAsync());
-        var next = Guid.NewGuid();
-        db.WorkReleases.Add(new WorkReleaseRecord
-        {
-            Id = next, WorkId = card.WorkId, Sha256 = new string('d', 64), StorageKey = "releases/" + next.ToString("N"),
-            ArtifactJson = Ayrport.Application.Works.ArtifactOutput.DefaultManifest,
-            IsValidated = true, CreatedAt = DateTimeOffset.UtcNow, ValidatedAt = DateTimeOffset.UtcNow
-        });
-        await db.SaveChangesAsync();
-        await db.Works.Where(g => g.Id == card.WorkId).ExecuteUpdateAsync(q => q.SetProperty(g => g.ActiveReleaseId, next));
-        Assert.Equal(HttpStatusCode.NotFound, (await OpenAsync(frame, pack, cookie)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await frame.PostAsJsonAsync(b.Session, new { b.Ticket })).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await player.PostAsJsonAsync(card.Complete(a), report)).StatusCode);
-        Assert.Equal(0, (await player.GetFromJsonAsync<PreviewProgress>(card.Base + "/progress"))!.Total);
-        Assert.Equal(card.Id, (await db.PreviewCompletions.SingleAsync()).PreviewId);
-        await db.Works.Where(g => g.Id == card.WorkId).ExecuteUpdateAsync(q => q.SetProperty(g => g.ActiveReleaseId, a.ReleaseId));
-        Assert.Equal(card.Id, Assert.Single((await player.GetFromJsonAsync<PreviewProgress>(card.Base + "/progress"))!.CompletedIds));
-    }
-
-    private sealed record FullWork(string ContentOrigin, string EmbedUrl)
-    {
-        internal Guid Id => Guid.ParseExact(new Uri(ContentOrigin).Host.Split('.')[0][3..], "N");
-        internal string Document => ContentOrigin + "/index.html";
-        internal string Complete(Challenge card) =>
-            $"/api/works/{card.WorkId}/launches/{Id}/previews/tide/complete";
-
-        internal async Task<string> RedeemAsync(HttpClient frame)
-        {
-            var ticket = new Uri(EmbedUrl).Fragment["#ticket=".Length..];
-            using var response = await frame.PostAsJsonAsync(ContentOrigin + "/__session", new { ticket });
-            Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
-            var cookie = Assert.Single(response.Headers.GetValues("Set-Cookie"));
-            Assert.StartsWith("__Host-ayrport-work=", cookie);
-            return cookie.Split(';')[0];
-        }
-    }
-
-    private static async Task<FullWork> FullWorkAsync(HttpClient app, Challenge card, bool preview = false)
-    {
-        var query = preview ? "?preview=true" : "";
-        using var response = await app.PostAsync($"/api/works/{card.WorkId}/launch{query}", null);
-        Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
-        return (await response.Content.ReadFromJsonAsync<FullWork>())!;
-    }
-
-    [PostgresFact]
-    public async Task In_work_menu_and_Explore_share_progress_only_after_full_delivery_to_the_same_player()
-    {
-        await using var people = await People();
-        await using var db = people.Db();
-        var workspace = await PlayableWorks.PersonalAsync(people.As("publisher"));
-        var card = await SeedAsync(people, db, workspace);
-        // 1 range byte + 12 package bytes + two 10-byte entry pages consume the last allowance.
-        const long cap = 1024 * 1024;
-        await SeedDeliveryUsageAsync(people.Accounts, db, workspace, cap - 33);
-        var player = people.As("player");
-        var frame = people.Anonymous();
-        var menu = await FullWorkAsync(player, card);
-        var post = menu.Complete(card);
-        var win = new { outcome = "won", achievementId = "secret" };
-        Assert.Equal(HttpStatusCode.NotFound, (await player.PostAsJsonAsync(post, win)).StatusCode);
-        var cookie = await menu.RedeemAsync(frame);
-        Assert.Equal(HttpStatusCode.NotFound, (await player.PostAsJsonAsync(post, win)).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await OpenAsync(frame, menu.Document, cookie, head: true)).StatusCode);
-        using var range = new HttpRequestMessage(HttpMethod.Get, menu.Document);
-        range.Headers.Add("Cookie", cookie);
-        range.Headers.Range = new(0, 0);
-        Assert.Equal(HttpStatusCode.PartialContent, (await frame.SendAsync(range)).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await OpenAsync(frame, menu.ContentOrigin + "/index.pck", cookie)).StatusCode);
-        Assert.Null((await db.WorkLaunches.AsNoTracking().SingleAsync()).ServedAt);
-        Assert.Equal(HttpStatusCode.NotFound, (await player.PostAsJsonAsync(post, win)).StatusCode);
-        Assert.Equal(Index, await (await OpenAsync(frame, menu.Document, cookie)).Content.ReadAsStringAsync());
-        Assert.NotNull((await db.WorkLaunches.AsNoTracking().SingleAsync()).ServedAt);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await frame.PostAsJsonAsync(post, win)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await people.As("other").PostAsJsonAsync(post, win)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await player.PostAsJsonAsync(post.Replace("tide", "other"), win)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await player.PostAsJsonAsync(
-            menu.Complete(card with { WorkId = Guid.NewGuid() }), win)).StatusCode);
-        await TeamPeople.AssertProblemAsync(await player.PostAsJsonAsync(post, new { outcome = "lost" }),
-            HttpStatusCode.BadRequest, "invalid-request");
-        Assert.False(await db.PreviewCompletions.AnyAsync());
-        Assert.False(await db.PreviewLaunches.AnyAsync());
-
-        var feed = await LaunchAsync(player, card);
-        Assert.Equal(HttpStatusCode.OK, (await OpenAsync(frame, feed.Document, await RedeemAsync(frame, feed))).StatusCode);
-        Assert.Equal(cap, await db.Downloads.SumAsync(d => d.Bytes));
-        Assert.Equal(HttpStatusCode.NotFound, (await player.PostAsJsonAsync(
-            post.Replace(menu.Id.ToString(), feed.LaunchId.ToString()), win)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await player.PostAsJsonAsync(
-            card.Complete(feed with { LaunchId = menu.Id }), win)).StatusCode);
-        var responses = await Task.WhenAll(player.PostAsJsonAsync(post, win), player.PostAsJsonAsync(post, win));
-        var wins = await Task.WhenAll(responses.Select(async r =>
-        {
-            Assert.True(r.IsSuccessStatusCode, await r.Content.ReadAsStringAsync());
-            return (await r.Content.ReadFromJsonAsync<PreviewWin>())!;
-        }));
-        Assert.All(wins, w => Assert.True(w.Completed));
-        Assert.Equal("gold", Assert.Single(wins, w => w.FirstWin).AchievementId);
-        Assert.Null(Assert.Single(wins, w => !w.FirstWin).AchievementId);
-        using var repeated = await player.PostAsJsonAsync(card.Complete(feed), win);
-        Assert.Equal(new PreviewWin(card.WorkId, card.Id, true, false, null),
-            await repeated.Content.ReadFromJsonAsync<PreviewWin>());
-        Assert.Single(await db.PreviewCompletions.ToListAsync());
-        Assert.False(Assert.Single(await db.WorkAchievementUnlocks.ToListAsync()).Preview);
-        var progress = (await player.GetFromJsonAsync<PreviewProgress>(card.Base + "/progress"))!;
-        Assert.Equal(card.Id, Assert.Single(progress.CompletedIds));
-        await db.WorkLaunches.ExecuteUpdateAsync(q =>
-            q.SetProperty(l => l.SessionExpiresAt, DateTimeOffset.UtcNow.AddMinutes(-1)));
-        Assert.Equal(HttpStatusCode.NotFound, (await player.PostAsJsonAsync(post, win)).StatusCode);
-    }
-
-    [PostgresFact]
-    public async Task In_work_win_requires_a_live_project_revision_and_the_exact_delivered_release()
-    {
-        await using var people = await People();
-        await using var db = people.Db();
-        var owner = people.As("publisher");
-        var card = await SeedAsync(people, db, await PlayableWorks.PersonalAsync(owner));
-        var frame = people.Anonymous();
-        var win = new { outcome = "won" };
-        var preview = await FullWorkAsync(owner, card, preview: true);
-        Assert.Equal(HttpStatusCode.OK, (await OpenAsync(frame, preview.Document, await preview.RedeemAsync(frame))).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await owner.PostAsJsonAsync(preview.Complete(card), win)).StatusCode);
-        var menu = await FullWorkAsync(owner, card);
-        Assert.Equal(HttpStatusCode.OK, (await OpenAsync(frame, menu.Document, await menu.RedeemAsync(frame))).StatusCode);
-        var post = menu.Complete(card);
-        var cards = db.Previews.Where(t => t.Id == card.Id);
-        await cards.ExecuteUpdateAsync(q => q.SetProperty(t => t.ActiveRevisionId, (Guid?)null));
-        Assert.Equal(HttpStatusCode.NotFound, (await owner.PostAsJsonAsync(post, win)).StatusCode);
-        await cards.ExecuteUpdateAsync(q => q.SetProperty(t => t.ActiveRevisionId, card.RevisionId));
-        var works = db.Works.Where(g => g.Id == card.WorkId);
-        await works.ExecuteUpdateAsync(q => q.SetProperty(g => g.HiddenAt, DateTimeOffset.UtcNow));
-        Assert.Equal(HttpStatusCode.NotFound, (await owner.PostAsJsonAsync(post, win)).StatusCode);
-        await works.ExecuteUpdateAsync(q => q.SetProperty(g => g.HiddenAt, (DateTimeOffset?)null));
-        await db.Set<ReleasePreviewRecord>().ExecuteUpdateAsync(q => q.SetProperty(d => d.Sha256, new string('f', 64)));
-        Assert.Equal(HttpStatusCode.NotFound, (await owner.PostAsJsonAsync(post, win)).StatusCode);
-
-        // Identical preview files still need approval on a new release. Old sessions cannot claim it.
-        var next = Guid.NewGuid();
-        db.WorkReleases.Add(new WorkReleaseRecord
-        {
-            Id = next, WorkId = card.WorkId, Sha256 = new string('d', 64), StorageKey = "releases/" + next.ToString("N"),
-            IsValidated = true, CreatedAt = DateTimeOffset.UtcNow, ValidatedAt = DateTimeOffset.UtcNow
-        });
-        var reviewed = await ReviewChallengeAsync(db, db.WorkReleases.Local.Single(r => r.Id == next), card.Id);
-        await db.SaveChangesAsync();
-        await works.ExecuteUpdateAsync(q => q.SetProperty(g => g.ActiveReleaseId, next));
-        Assert.Equal(0, (await owner.GetFromJsonAsync<PreviewProgress>(card.Base + "/progress"))!.Total);
-        await cards.ExecuteUpdateAsync(q => q.SetProperty(t => t.ActiveRevisionId, reviewed.Id));
-        Assert.Equal(1, (await owner.GetFromJsonAsync<PreviewProgress>(card.Base + "/progress"))!.Total);
-        Assert.Equal(HttpStatusCode.NotFound, (await owner.PostAsJsonAsync(post, win)).StatusCode);
-        Assert.False(await db.PreviewCompletions.AnyAsync());
-        Assert.False(await db.WorkAchievementUnlocks.AnyAsync());
     }
 }
