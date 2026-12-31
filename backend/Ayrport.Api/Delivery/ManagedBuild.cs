@@ -88,7 +88,9 @@ internal static class ManagedBuild
             request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/zip");
             using var client = clients.CreateClient(Client);
             if (!await CurrentAsync(token)) return Changed();
-            using var reply = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
+            // The builder works on when the person goes away, so this waits for its answer all the same, for as long as the client does.
+            // Until then it stays their turn.
+            using var reply = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, CancellationToken.None);
             if (reply.StatusCode == System.Net.HttpStatusCode.TooManyRequests) return Busy();
             if (reply is { StatusCode: System.Net.HttpStatusCode.UnprocessableEntity, Content.Headers: { ContentType.MediaType: "text/plain", ContentLength: > 0 and <= 8192 } })
                 return Failed(await reply.Content.ReadAsStringAsync(token));
