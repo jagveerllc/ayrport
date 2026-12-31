@@ -10,14 +10,14 @@ public sealed class EditableWork(string workspaceId, WorkAudience audience = Wor
 {
     public string? RemixCredit { get; init; }
     public bool HasRemixGrant { get; init; }
-    public ContentRating Rating { get; set; } = ContentRating.Everyone;
-    public string SupportUrl { get; set; } = "";
-    public string Color { get; set; } = "";
     public Guid Id { get; init; } = Guid.NewGuid();
     public string WorkspaceId { get; init; } = workspaceId;
     public string Slug { get; init; } = "a-game";
+    public Guid? FileId { get; set; }
     public string Title { get; set; } = "A game";
     public string Description { get; set; } = "About a game.";
+    public ContentRating Content { get; set; } = new(ContentRating.ForEveryone, []);
+    public string? Color { get; set; }
     public WorkAudience Audience { get; set; } = audience;
     public string? CreatorProduct { get; set; }
     public bool CreatorSale { get; set; }
@@ -29,33 +29,17 @@ public sealed class EditableWork(string workspaceId, WorkAudience audience = Wor
     public int MetadataRevision { get; set; } = 1;
     public DateTimeOffset UpdatedAt { get; set; }
     public string[] Labels { get; set; } = [];
-    public string Controls { get; set; } = "";
-    public string[] InputDevices { get; set; } = [];
-    public string[] Tags { get; set; } = [];
-    public bool MobileFriendly { get; set; }
-    public string DisplayMode { get; set; } = WorkDisplayModes.Wide;
+    public string SupportUrl { get; set; } = "";
+    public bool Download { get; set; }
     public DateTimeOffset? FirstPublishedAt { get; set; }
-
     public DateTimeOffset? PublishedAt { get; set; }
-    public int LiveMetadataRevision { get; set; } = 1;
-    public string? AchievementsJson { get; set; }
-    public string? LiveAchievementsJson { get; set; }
-}
 
-/// <summary>
-/// <see cref="IWorkLiveDetails"/> for handler tests: puts a work's current revision live (in <see cref="Works"/>, when
-/// it has the work) and records each call.
-/// </summary>
-public sealed class FakeLiveDetails(FakeStudioWorks? works = null) : IWorkLiveDetails
-{
-    public List<Guid> WentLive { get; } = [];
-
-    public Task GoLiveAsync(Guid workId, CancellationToken ct = default)
+    public void Describe(IEditableRelease version)
     {
-        WentLive.Add(workId);
-        if (works?.Works.GetValueOrDefault(workId) is { } work)
-            work.LiveMetadataRevision = work.MetadataRevision;
-        return Task.CompletedTask;
+        var says = version.Contents!;
+        FileId ??= says.Id;
+        (Title, Description, Content, Color) = (says.Title, says.Description, says.Content, says.Color);
+        MetadataRevision++;
     }
 }
 
@@ -82,15 +66,20 @@ public sealed class FakeWorkspaceDirectory : IWorkspaceDirectory
 
 public sealed class EditableRelease(Guid workId, bool validated = true) : IEditableRelease
 {
-    public string? ArtifactJson { get; init; } = Ayrport.Application.Works.ArtifactOutput.DefaultManifest;
     public Guid Id { get; init; } = Guid.NewGuid();
     public Guid WorkId { get; } = workId;
+    public string Version { get; init; } = "1.0.0";
+    public string Fingerprint { get; init; } = new('f', 64);
     public string Sha256 { get; init; } = new('a', 64);
+    public long PackageBytes { get; init; } = 100;
+    public long SourceBytes { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
-    public bool IsValidated { get; set; } = validated;
+    public bool IsValidated { get; private set; } = validated;
+    public WorkContents? Contents { get; set; } = TestVersions.Says();
+    public string CoverSha256 { get; init; } = new('c', 64);
     public DateTimeOffset? InactiveSince { get; set; }
-    public string? Version { get; set; }
-    public string? Notes { get; set; }
+
+    public void Invalidate() => (IsValidated, Contents) = (false, null);
 }
 
 public sealed class FakeStudioWorks : IStudioWorkStore
@@ -173,8 +162,10 @@ public sealed class FakeReleases : IWorkReleaseStore
 
     /// <summary>The next claims find the release removed.</summary>
     public bool ClaimsFail { get; set; }
-    public Task<bool> BindApprovedPreviewsAsync(Guid workId, Guid releaseId, DateTimeOffset now, CancellationToken ct) =>
-        Task.FromResult(!ClaimsFail);
+
+    /// <summary>The previews that went live with an activation.</summary>
+    public List<(Guid Release, string[] Previews)> Shown { get; } = [];
+    public StoredVersion? Stored { get; set; }
     public Dictionary<Guid, long> Sizes { get; } = new();
 
     public Task<IEditableRelease?> FindReleaseAsync(Guid workId, Guid releaseId, bool validatedOnly, bool edit,
@@ -196,6 +187,14 @@ public sealed class FakeReleases : IWorkReleaseStore
     {
         Claims.Add((workId, releaseId));
         return Task.FromResult(!ClaimsFail);
+    }
+
+    public Task<StoredVersion?> ReadAsync(Guid workId, Guid? releaseId, CancellationToken ct = default) => Task.FromResult(Stored);
+
+    public Task ShowPreviewsAsync(Guid workId, Guid releaseId, IReadOnlyList<WorkPreview> previews, CancellationToken ct = default)
+    {
+        Shown.Add((releaseId, [.. previews.Select(preview => preview.Id)]));
+        return Task.CompletedTask;
     }
 
     public Task DeactivateAsync(Guid releaseId, DateTimeOffset now, CancellationToken ct = default)

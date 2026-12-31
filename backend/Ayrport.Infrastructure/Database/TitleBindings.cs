@@ -54,9 +54,16 @@ public sealed class TitleBindings(AyrportDbContext db, IWorkDeliveryConfig deliv
 
     public async Task<TitleOffering?> OfferingAsync(Guid id, Guid release, CancellationToken ct) =>
         (await db.WorkReleases.AsNoTracking().SingleOrDefaultAsync(r => r.Id == release && r.WorkId == id && r.IsValidated, ct))
-            ?.Contents is { } contents && contents.CommercialType() is { } type ? new(type, contents.Title) : null;
+            ?.Contents is { } contents && contents.CommercialType() is { } type
+            ? new(type, contents.Title, contents.Content.IsMature) : null;
 
     public async Task<string?> SampleIssueAsync(Guid id, Guid release, bool live, CancellationToken ct, bool opening = false) =>
-        await OfferingAsync(id, release, ct) is null ? ITitleBindings.ClassificationIssue
-            : await SalePolicy.IssueAsync(db, delivery, id, release, live, ct, cache, opening);
+        (await SalePolicy.IssuesAsync(db, delivery, [(id, release)], live, ct, cache, opening))[release];
+
+    public async Task<IReadOnlySet<Guid>> SellableAsync(IEnumerable<TitleBinding> titles, CancellationToken ct)
+    {
+        var versions = titles.Where(t => t.Version is not null).ToDictionary(t => t.Id, t => t.Version!.Value);
+        var issues = await SalePolicy.IssuesAsync(db, delivery, [.. versions.Select(v => (v.Key, v.Value))], live: true, ct, cache);
+        return versions.Where(v => issues[v.Value] is null).Select(v => v.Key).ToHashSet();
+    }
 }

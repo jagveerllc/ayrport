@@ -108,7 +108,7 @@ public sealed class FoundingCatalogTests : IDisposable
 
         workspace = null;
         using var revoked = people.Anonymous();
-        foreach (var link in new[] { pages, pages + "/preview", path, $"{path}/media/{cover}/w640" })
+        foreach (var link in new[] { pages, pages + "/preview", path, $"{path}/media/{cover}/preview" })
             Assert.Equal(HttpStatusCode.NotFound, (await revoked.GetAsync(link)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await revoked.PostAsync(path + "/launch", null)).StatusCode);
         using var owner = people.As("founder");

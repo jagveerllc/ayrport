@@ -129,11 +129,11 @@ public static class WorkEndpoints
                 CancellationToken ct) => Feature(workId, false, http, sender, ct)).RequireAuthorization();
         }
 
-        app.MapGet("/api/works", async (string? cursor, string? q, string[]? label, string? sort, string? mobile,
+        app.MapGet("/api/works", async (string? cursor, string? q, string[]? label, string? sort, string? touch,
             string? controller, bool? includeMature, bool? featured, bool? following, string? category, HttpContext http, IMediator mediator,
             CancellationToken ct) =>
         {
-            var works = await mediator.Send(new ListCatalogQuery(http.User.Subject(), cursor, q, label, sort, mobile,
+            var works = await mediator.Send(new ListCatalogQuery(http.User.Subject(), cursor, q, label, sort, touch,
                 Controller: controller, IncludeMature: includeMature == true, Featured: featured == true,
                 Following: following == true, Category: category), ct);
             return works is null

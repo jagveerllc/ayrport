@@ -236,7 +236,7 @@ public sealed class ExploreHandler(IExploreSelector selector, IExploreViewerStor
             if (Warns(row))
             {
                 cards.Add(new(row.WorkId, row.PreviewId, row.Preview, preview.Mode, row.WorkTitle, "", preview.Seconds, null,
-                    row.WorkTitle, row.WorkSlug, profile, says.Creators, row.Content, says.Accessibility, says.Requires ?? [], null, new(0, 0, 0),
+                    row.WorkTitle, row.WorkSlug, profile, [], row.Content, null, [], null, new(0, 0, 0),
                     null, DiscussionEnabled: false, Completed: false, WarmupAllowed: false, ForEveryone: false,
                     RequiresAcknowledgement: true));
                 continue;

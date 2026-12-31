@@ -96,7 +96,7 @@ public static partial class ArtifactProject
     [GeneratedRegex(@"\A[a-z0-9-]+@[1-9][0-9]*\z", RegexOptions.NonBacktracking)]
     private static partial Regex Starter();
 
-    [GeneratedRegex(@"\A(?:(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|\z)|(?:__pycache__|export_credentials\.cfg)\z)",
+    [GeneratedRegex(@"\A(?:(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|\z)|(?:__pycache__|\.godot|export_credentials\.cfg)\z)",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking)]
     private static partial Regex Reserved();
 }

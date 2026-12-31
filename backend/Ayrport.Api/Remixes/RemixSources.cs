@@ -126,7 +126,7 @@ public sealed class RemixSources(AyrportDbContext db, IOptionsMonitor<RemixOptio
                 !visible.TryGetValue(ws, out var maker) || !maker.ForEveryone ||
                 rights.GetValueOrDefault(ws) is not { } right || right.WorkspaceId != ws ||
                 !right.IsActiveAt(clock.GetUtcNow()) || !right.HasDeliveryLeft(used.GetValueOrDefault(ws)) ||
-                row.release.Contents is not { } contents || !delivery.HasFile(row.release.Id, contents.Entry) ||
+                row.release.Contents is not { } contents || !delivery.HasFile(row.release.Id, WorkContents.Page(contents.Entry)) ||
                 RemixManifest.From(row.release, row.source) is not { } manifest) continue;
 
             var digest = manifest.Digest(row.release);

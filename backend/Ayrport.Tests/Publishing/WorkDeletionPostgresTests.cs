@@ -64,7 +64,7 @@ public sealed class WorkDeletionPostgresTests
             });
             db.WorkSaves.Add(new WorkSaveRecord
             {
-                WorkId = work, Subject = "player-1", Slot = "main", DataJson = "{}", Revision = Guid.NewGuid(),
+                WorkId = work, Subject = "player-1", Slot = "main", DataJson = "{}", Revision = 1, SavedBy = "1.0.0",
                 UpdatedAt = Now
             });
             await db.SaveChangesAsync();

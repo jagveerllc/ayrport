@@ -1,16 +1,17 @@
 using System.Collections.Concurrent;
-using System.IO.Compression;
 using System.Net;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Ayrport.Api.Storage;
 using Ayrport.Application.Access;
+using Ayrport.Application.Media;
 using Ayrport.Application.Publishing;
 using Ayrport.Domain.Access;
 using Ayrport.Domain.Media;
+using Ayrport.Format;
 using Ayrport.Infrastructure.Database;
-using Ayrport.Processor;
+using Ayrport.Tests.Format;
+using Ayrport.Tests.Media;
 using Ayrport.Tests.TestSupport;
 using Jagveer.Platform.Contracts.Problems;
 using Microsoft.EntityFrameworkCore;
@@ -24,51 +25,40 @@ namespace Ayrport.Tests.Publishing;
 /// The processing worker's package Jobs (<see cref="HostedPackageProcessing"/>) against a stub Kubernetes API and an
 /// in-memory store. The chart caps the processor namespace at <c>processor.quota.activeJobs</c> Jobs, finished ones
 /// included, so a Job is deleted as soon as its upload's result is recorded, on every path; a transient failure keeps
-/// it for the retry. So are the upload's source ZIP and processor output in the upload bucket.
+/// it for the retry. So are the upload's uploaded file and processor output in the upload bucket.
 /// </summary>
 public sealed class HostedPackageProcessingPostgresTests
 {
-    [PostgresTheory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task A_release_is_only_stored_with_a_declaration(bool declared)
+    /// <summary>What the bucket has of a version afterwards, and that a second file with the same content adds nothing.</summary>
+    [PostgresFact]
+    public async Task A_new_title_keeps_its_files_what_people_download_and_what_was_uploaded()
     {
         await using var fixture = await Fixture.CreateAsync();
-        var parent = await fixture.AddWorkAsync();
-        var files = new List<(string, string)>
-        {
-            ("index.html", "<html><img src='lantern.svg'></html>"),
-            ("lantern.svg", "<svg xmlns='http://www.w3.org/2000/svg'/>")
-        };
-        if (declared)
-            files.Add(("ayrport-game.json", WorkPackageInspectorTests.WebManifest));
-        var package = Fixture.Zip(files.ToArray());
-        var upload = await fixture.AddUploadAsync(parent, package: package);
-        fixture.Kubernetes.State = "succeeded";
-        fixture.Storage.Put(fixture.Storage.UploadBucket, GcsWorkStorage.OutputKey(upload),
-            await Fixture.ProcessorOutputAsync(package));
+        var file = CheckedFiles.Work(Guid.NewGuid(), cover: TestImages.Png(1200, 675), source: "the project"u8.ToArray());
+        var upload = await fixture.CheckedUploadAsync(null, file);
+
         await fixture.Processing.ProcessOneAsync(upload, CancellationToken.None);
 
-        var result = await fixture.UploadAsync(upload);
-        using var scope = fixture.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<AyrportDbContext>();
-        var release = await db.WorkReleases.SingleOrDefaultAsync(r => r.Id == upload);
-        var samples = await db.Set<ReleasePreviewRecord>().Where(r => r.ReleaseId == upload).ToListAsync();
-        if (!declared)
-        {
-            Assert.Equal(WorkUploadStatus.Failed, result.Status);
-            Assert.Equal(PackageRejections.InvalidManifest, result.ErrorCode);
-            Assert.Null(release);
-            Assert.Null((await fixture.WorkAsync(parent)).ActiveReleaseId);
-            Assert.Empty(samples);
-            return;
-        }
-        Assert.Equal(WorkUploadStatus.Ready, result.Status);
-        Assert.NotNull(release);
-        Assert.NotNull(release.ArtifactJson);
-        Assert.Empty(samples);
-        Assert.Null((await fixture.WorkAsync(parent)).ActiveReleaseId);
-        Assert.False(await db.Previews.AnyAsync(slot => slot.WorkId == parent)); // Never auto-publish a slot.
+        var recorded = await fixture.UploadAsync(upload);
+        Assert.Equal((WorkUploadStatus.Ready, (Guid?)upload, false), (recorded.Status, recorded.ReleaseId, recorded.ReleaseCopiesPending));
+        var work = await fixture.WorkAsync(recorded.WorkId!.Value);
+        Assert.Equal((WorkAudience.Private, false, (Guid?)null), (work.Audience, work.IsPublished, work.ActiveReleaseId));
+        string Key(string path) => $"releases/{upload:N}/{path}";
+        Assert.Equal(new[] { "__ayr/source.ayr", "__ayr/work.ayr", "art.png", "cover.png", "index.html" }.Select(Key),
+            fixture.Storage.Keys.Where(key => key.StartsWith("releases/")).Select(key => key["releases/".Length..])
+                .Order(StringComparer.Ordinal));
+        Assert.Equal(file, fixture.Storage.Get(fixture.Storage.ReleaseBucket, Key(ReleasePackages.Source)));
+        var package = fixture.Storage.Get(fixture.Storage.ReleaseBucket, Key(ReleasePackages.Work));
+        Assert.DoesNotContain((await AyrFile.OpenAsync(new MemoryStream(package))).Entries, entry => entry.Name.StartsWith("source/"));
+        Assert.Equal(TestImages.Png(1200, 675), Assert.Single(fixture.Pictures.Sources).Value);
+
+        var again = await fixture.CheckedUploadAsync(null, file);
+        await fixture.Processing.ProcessOneAsync(again, CancellationToken.None);
+
+        recorded = await fixture.UploadAsync(again);
+        Assert.Equal((WorkUploadStatus.Ready, (Guid?)upload, false), (recorded.Status, recorded.ReleaseId, recorded.ReleaseCopiesPending));
+        Assert.DoesNotContain(fixture.Storage.Keys, key => key.Contains(again.ToString("N")));
+        Assert.Single(fixture.Pictures.Sources);
     }
 
     /// <summary>
@@ -123,9 +113,7 @@ public sealed class HostedPackageProcessingPostgresTests
     {
         await using var fixture = await Fixture.CreateAsync();
         var upload = await fixture.AddUploadAsync(await fixture.AddWorkAsync());
-        fixture.Kubernetes.State = "succeeded";
-        fixture.Storage.Put(fixture.Storage.UploadBucket, GcsWorkStorage.OutputKey(upload),
-            await Fixture.ProcessorOutputAsync());
+        await fixture.CheckAsync(upload);
         fixture.Storage.BeforeReleaseUpload = () => throw new IOException("This object can never be stored.");
         await Assert.ThrowsAnyAsync<IOException>(() => fixture.Processing.ProcessOneAsync(upload, CancellationToken.None));
         Assert.Equal(WorkUploadStatus.Processing, (await fixture.UploadAsync(upload)).Status);
@@ -145,91 +133,73 @@ public sealed class HostedPackageProcessingPostgresTests
 
     public static TheoryData<string> Outcomes => new()
     {
-        "ready", "failed-job", "invalid-package", "retained-quota-exceeded", "hidden-game", PackageRejections.PublishingEnded,
-        PackageRejections.MissingIndex, PackageRejections.PrivateFile, "unknown-rejection"
+        "ready", "failed-job", PackageRejections.InvalidPackage, PackageRejections.RetainedQuotaExceeded, PackageRejections.WorkRetired,
+        PackageRejections.PublishingEnded, PackageRejections.Refused, PackageRejections.PrivateFile, "unknown-rejection"
     };
 
     [PostgresTheory]
     [MemberData(nameof(Outcomes))]
     public async Task The_job_is_deleted_once_the_uploads_result_is_recorded(string outcome)
     {
-        await using var fixture = await Fixture.CreateAsync(outcome == "retained-quota-exceeded"
+        await using var fixture = await Fixture.CreateAsync(outcome == PackageRejections.RetainedQuotaExceeded
             ? new() { ["retained_bytes_mb"] = 0 } : null);
-        var work = await fixture.AddWorkAsync(hidden: outcome == "hidden-game");
-        var upload = await fixture.AddUploadAsync(work);
-        fixture.Kubernetes.State = outcome == "failed-job" ? "failed" : "succeeded";
+        // A moderator can hide the title while an upload is queued.
+        var work = await fixture.AddWorkAsync(hidden: outcome == PackageRejections.WorkRetired);
+        var upload = await fixture.CheckedUploadAsync(work, outcome switch
+        {
+            PackageRejections.Refused => "no work here"u8.ToArray(),
+            PackageRejections.PrivateFile => CheckedFiles.Work(files: ("keys/server.pem", [1])),
+            _ => Fixture.Package
+        });
         fixture.Entitlements.Ended = outcome == PackageRejections.PublishingEnded;
-        if (outcome == "invalid-package")
+        if (outcome == "failed-job")
+            fixture.Kubernetes.State = "failed";
+        else if (outcome == PackageRejections.InvalidPackage)
             fixture.Storage.Put(fixture.Storage.UploadBucket, GcsWorkStorage.OutputKey(upload), "not a tar"u8.ToArray());
-        else if (outcome == PackageRejections.MissingIndex)
-            // The processor's own answer for a ZIP without index.html: its rejection alone.
-            fixture.Storage.Put(fixture.Storage.UploadBucket, GcsWorkStorage.OutputKey(upload),
-                await Fixture.ProcessorOutputAsync(Fixture.Zip(("readme.txt", "no game"))));
-        else if (outcome == PackageRejections.PrivateFile)
-            fixture.Storage.Put(fixture.Storage.UploadBucket, GcsWorkStorage.OutputKey(upload),
-                await Fixture.ProcessorOutputAsync(Fixture.Zip(("ayrport-game.json", WorkPackageInspectorTests.WebManifest),
-                    ("index.html", "game"), ("keys/server.pem", "key"))));
         else if (outcome == "unknown-rejection")
-            // A processor can only fail its own upload, and only with a code the studio knows.
-            fixture.Storage.Put(fixture.Storage.UploadBucket, GcsWorkStorage.OutputKey(upload),
-                Fixture.Tar((PackageRejection.FileName, "{\"code\":\"Call +1 555 0100 to unlock your game\"}")));
-        else
-            fixture.Storage.Put(fixture.Storage.UploadBucket, GcsWorkStorage.OutputKey(upload),
-                await Fixture.ProcessorOutputAsync());
+            // A processor can only fail its own upload, and only with a code that Studio knows.
+            fixture.Storage.Put(fixture.Storage.UploadBucket, GcsWorkStorage.OutputKey(upload), CheckedFiles.Tar(
+                (PackageRejection.FileName, """{"code":"Call +1 555 0100 to unlock your game"}"""u8.ToArray())));
 
         await fixture.Processing.ProcessOneAsync(upload, CancellationToken.None);
 
         var delete = Assert.Single(fixture.Kubernetes.Requests, r => r.Method == "DELETE");
         Assert.Equal($"/apis/batch/v1/namespaces/ayrport-process/jobs/{ProcessorJobs.Name(upload)}" +
             "?propagationPolicy=Background", delete.Path);
-        // Whatever the result, the source ZIP and the processor output leave the upload bucket.
+        // Whatever the result, the uploaded file and the processor's output leave the upload bucket.
         Assert.DoesNotContain(fixture.Storage.Keys, key => key.StartsWith($"uploads/uploads/{upload:N}/"));
         var recorded = await fixture.UploadAsync(upload);
         Assert.NotNull(recorded.ArtifactsDeletedAt);
-        var active = (await fixture.WorkAsync(work)).ActiveReleaseId;
-        switch (outcome)
+        Assert.Null((await fixture.WorkAsync(work)).ActiveReleaseId);
+        if (outcome != "ready")
         {
-            case "ready":
-                Assert.Equal((WorkUploadStatus.Ready, (Guid?)null), (recorded.Status, active));
-                // The release takes the label given with the upload.
-                Assert.Equal("1.0", (await fixture.ReleaseVersionAsync(upload)));
-                Assert.Contains(fixture.Storage.Keys, key => key.EndsWith($"releases/{upload:N}/index.html"));
-                // The script's Brotli copy sits beside the release, and its row says how big it is.
-                Assert.Equal([$"{fixture.Storage.ReleaseBucket}/encoded/{upload:N}/br/game.js"],
-                    fixture.Storage.Keys.Where(key => key.Contains("/encoded/")).ToArray());
-                using (var scope = fixture.Services.CreateScope())
+            Assert.Equal((WorkUploadStatus.Failed, outcome switch
                 {
-                    var files = await scope.ServiceProvider.GetRequiredService<AyrportDbContext>().ReleaseFiles
-                        .AsNoTracking().Where(f => f.ReleaseId == upload).ToDictionaryAsync(f => f.Path);
-                    var declaration = await scope.ServiceProvider.GetRequiredService<AyrportDbContext>()
-                        .Set<ReleasePreviewRecord>().AsNoTracking().SingleAsync(d => d.ReleaseId == upload);
-                    Assert.Equal("five", declaration.Slug);
-                    Assert.Equal("challenge", declaration.Mode);
-                    Assert.Equal(64, declaration.Sha256.Length);
-                    Assert.Null(files["index.html"].BrotliBytes);
-                    Assert.Null(files["cover.png"].BrotliBytes);
-                    Assert.InRange(files["game.js"].BrotliBytes!.Value, 1, files["game.js"].Bytes / 10);
-                    Assert.Equal(files["game.js"].BrotliBytes,
-                        fixture.Storage.Get(fixture.Storage.ReleaseBucket,
-                            $"encoded/{upload:N}/br/game.js").Length);
-                }
-                break;
-            case "hidden-game":
-                // A moderator can hide the title while an upload is queued.
-                Assert.Null(active);
-                Assert.Equal(WorkUploadStatus.Failed, recorded.Status);
-                break;
-            default:
-                Assert.Equal((WorkUploadStatus.Failed, outcome switch
-                    {
-                        "failed-job" => "processing-failed",
-                        "unknown-rejection" => PackageRejections.InvalidPackage,
-                        _ => outcome
-                    }), (recorded.Status, recorded.ErrorCode));
-                Assert.Equal(outcome == PackageRejections.PrivateFile ? "keys/server.pem" : null, recorded.ErrorFile);
-                Assert.Null(active);
-                break;
+                    "failed-job" => PackageRejections.ProcessingFailed,
+                    "unknown-rejection" => PackageRejections.InvalidPackage,
+                    _ => outcome
+                }), (recorded.Status, recorded.ErrorCode));
+            Assert.Equal(outcome == PackageRejections.PrivateFile ? "keys/server.pem" : null, recorded.ErrorPlace);
+            Assert.DoesNotContain(fixture.Storage.Keys, key => key.Contains(upload.ToString("N")));
+            Assert.Empty(fixture.Pictures.Sources);
+            return;
         }
+        Assert.Equal((WorkUploadStatus.Ready, (Guid?)upload), (recorded.Status, recorded.ReleaseId));
+        Assert.Contains(fixture.Storage.Keys, key => key.EndsWith($"releases/{upload:N}/index.html"));
+        // Nobody uploaded a source part, so there is one file.
+        Assert.DoesNotContain(fixture.Storage.Keys, key => key.EndsWith(ReleasePackages.Source));
+        Assert.Equal(Fixture.Package, fixture.Storage.Get(fixture.Storage.ReleaseBucket, $"releases/{upload:N}/{ReleasePackages.Work}"));
+        // The script's Brotli copy sits beside the release, and its row says how big it is.
+        Assert.Equal([$"{fixture.Storage.ReleaseBucket}/encoded/{upload:N}/br/game.js"],
+            fixture.Storage.Keys.Where(key => key.Contains("/encoded/")).ToArray());
+        using var scope = fixture.Services.CreateScope();
+        var files = await scope.ServiceProvider.GetRequiredService<AyrportDbContext>().ReleaseFiles
+            .AsNoTracking().Where(f => f.ReleaseId == upload).ToDictionaryAsync(f => f.Path);
+        Assert.Null(files["index.html"].BrotliBytes);
+        Assert.Null(files["back.png"].BrotliBytes);
+        Assert.InRange(files["game.js"].BrotliBytes!.Value, 1, files["game.js"].Bytes / 10);
+        Assert.Equal(files["game.js"].BrotliBytes,
+            fixture.Storage.Get(fixture.Storage.ReleaseBucket, $"encoded/{upload:N}/br/game.js").Length);
     }
 
     [PostgresFact]
@@ -238,9 +208,7 @@ public sealed class HostedPackageProcessingPostgresTests
         await using var fixture = await Fixture.CreateAsync();
         var work = await fixture.AddWorkAsync();
         var upload = await fixture.AddUploadAsync(work);
-        fixture.Kubernetes.State = "succeeded";
-        fixture.Storage.Put(fixture.Storage.UploadBucket, GcsWorkStorage.OutputKey(upload),
-            await Fixture.ProcessorOutputAsync());
+        await fixture.CheckAsync(upload);
         fixture.Entitlements.Unavailable = true;
 
         await Assert.ThrowsAsync<AccountsUnavailableException>(() =>
@@ -291,9 +259,7 @@ public sealed class HostedPackageProcessingPostgresTests
         await using var fixture = await Fixture.CreateAsync();
         var work = await fixture.AddWorkAsync();
         var upload = await fixture.AddUploadAsync(work, LongAgo);
-        fixture.Kubernetes.State = "succeeded";
-        fixture.Storage.Put(fixture.Storage.UploadBucket, GcsWorkStorage.OutputKey(upload),
-            await Fixture.ProcessorOutputAsync());
+        await fixture.CheckAsync(upload);
         // The processor picked this up before stalling. A fresh attempt would
         // not qualify for orphan expiry even if the upload itself was old.
         using (var setup = fixture.Services.CreateScope())
@@ -333,9 +299,7 @@ public sealed class HostedPackageProcessingPostgresTests
         await using var fixture = await Fixture.CreateAsync();
         var work = await fixture.AddWorkAsync();
         var upload = await fixture.AddUploadAsync(work);
-        fixture.Kubernetes.State = "succeeded";
-        fixture.Storage.Put(fixture.Storage.UploadBucket, GcsWorkStorage.OutputKey(upload),
-            await Fixture.ProcessorOutputAsync());
+        await fixture.CheckAsync(upload);
         fixture.Storage.BeforeReleaseUpload = () => throw new IOException("interrupted");
         await Assert.ThrowsAnyAsync<IOException>(() => fixture.Processing.ProcessOneAsync(upload, CancellationToken.None));
         Assert.True((await fixture.UploadAsync(upload)).ReleaseCopiesPending);
@@ -371,9 +335,7 @@ public sealed class HostedPackageProcessingPostgresTests
         await using var fixture = await Fixture.CreateAsync();
         var work = await fixture.AddWorkAsync();
         var upload = await fixture.AddUploadAsync(work, LongAgo);
-        fixture.Kubernetes.State = "succeeded";
-        fixture.Storage.Put(fixture.Storage.UploadBucket, GcsWorkStorage.OutputKey(upload),
-            await Fixture.ProcessorOutputAsync());
+        await fixture.CheckAsync(upload);
         await fixture.Processing.ProcessOneAsync(upload, CancellationToken.None);
 
         using var scope = fixture.Services.CreateScope();
@@ -487,7 +449,8 @@ public sealed class HostedPackageProcessingPostgresTests
         Assert.Equal([first], await pipeline.ListTombstonesAsync(20, now.AddMinutes(16), default));
 
         await worker.PassAsync(default);
-        Assert.EndsWith(ProcessorJobs.MediaName(first), Assert.Single(fixture.Kubernetes.Requests, r => r.Method == "DELETE").Path.Split('?')[0]);
+        Assert.EndsWith(ProcessorJobs.MediaName(first),
+            Assert.Single(fixture.Kubernetes.Requests, r => r.Method == "DELETE").Path.Split('?')[0]);
         Assert.Equal(WorkMediaStatus.Processing, await db.WorkMedia.Where(m => m.Id == next).Select(m => m.Status).SingleAsync());
         Assert.Equal([first], await pipeline.ListTombstonesAsync(20, now, default));
     }
@@ -520,6 +483,7 @@ public sealed class HostedPackageProcessingPostgresTests
         public required KubernetesApi Kubernetes { get; init; }
         public required MemoryStorage Storage { get; init; }
         public required SwitchableEntitlements Entitlements { get; init; }
+        public KeptPictures Pictures { get; private init; } = new();
         public required string WorkspaceId { get; init; }
 
         public static async Task<Fixture> CreateAsync(Dictionary<string, int?>? limits = null, string? connection = null)
@@ -529,6 +493,7 @@ public sealed class HostedPackageProcessingPostgresTests
             var entitlements = new SwitchableEntitlements(accounts);
             var kubernetes = new KubernetesApi();
             var storage = new MemoryStorage();
+            var pictures = new KeptPictures();
             var processing = new ProcessingOptions
             {
                 Namespace = "ayrport-process", RuntimeClassName = "gvisor", InstanceName = "t", JobServiceAccount = "ayrport-processor",
@@ -541,6 +506,7 @@ public sealed class HostedPackageProcessingPostgresTests
                 .AddSingleton<IWorkspaceMemberships>(accounts)
                 .AddSingleton<IWorkspaceEntitlements>(entitlements)
                 .AddSingleton<IProcessingStorage>(storage)
+                .AddSingleton<IWorkMediaStorage>(pictures)
                 .AddSingleton(jobs);
             var provider = services.BuildServiceProvider();
             var workspaceId = accounts.Personal(Publisher);
@@ -550,7 +516,7 @@ public sealed class HostedPackageProcessingPostgresTests
             return new Fixture
             {
                 Services = provider, Kubernetes = kubernetes, Storage = storage, Entitlements = entitlements,
-                WorkspaceId = workspaceId,
+                WorkspaceId = workspaceId, Pictures = pictures,
                 Processing = new HostedPackageProcessing(provider.GetRequiredService<IServiceScopeFactory>(), jobs,
                     storage, TimeProvider.System, NullLogger<HostedPackageProcessing>.Instance),
                 Media = new HostedMediaProcessing(provider.GetRequiredService<IServiceScopeFactory>(), jobs,
@@ -574,25 +540,33 @@ public sealed class HostedPackageProcessingPostgresTests
             return id;
         }
 
-        public async Task<Guid> AddUploadAsync(Guid workId, DateTimeOffset? createdAt = null, string? version = "1.0",
-            byte[]? package = null)
+        public async Task<Guid> AddUploadAsync(Guid? workId, DateTimeOffset? createdAt = null, byte[]? file = null)
         {
-            package ??= Package;
+            file ??= Package;
             using var scope = Services.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AyrportDbContext>();
             var id = Guid.NewGuid();
-            db.WorkUploads.Add(new WorkUploadRecord
-            {
-                Id = id, WorkId = workId, WorkspaceId = WorkspaceId, CreatedBySubject = Publisher,
-                Status = WorkUploadStatus.Pending, ArchiveBytes = package.Length, ReleaseSchema = 3,
-                ArchiveSha256 = Convert.ToHexStringLower(SHA256.HashData(package)),
-                ArchivePath = GcsWorkStorage.SourceKey(id), CreatedAt = createdAt ?? DateTimeOffset.UtcNow,
-                Version = version
-            });
+            new WorkUploadStore(db).Add(new NewUpload(id, workId, WorkspaceId, Publisher, file.Length, AyrBuilder.Sha256(file),
+                GcsWorkStorage.SourceKey(id), createdAt ?? DateTimeOffset.UtcNow));
             await db.SaveChangesAsync();
             // As the API stores it.
-            Storage.Put(Storage.UploadBucket, GcsWorkStorage.SourceKey(id), package);
+            Storage.Put(Storage.UploadBucket, GcsWorkStorage.SourceKey(id), file);
             return id;
+        }
+
+        /// <summary>An upload whose Job has finished.</summary>
+        public async Task<Guid> CheckedUploadAsync(Guid? workId, byte[] file)
+        {
+            var upload = await AddUploadAsync(workId, file: file);
+            await CheckAsync(upload);
+            return upload;
+        }
+
+        public async Task CheckAsync(Guid upload)
+        {
+            Kubernetes.State = "succeeded";
+            Storage.Put(Storage.UploadBucket, GcsWorkStorage.OutputKey(upload),
+                await CheckedFiles.OutputAsync(Storage.Get(Storage.UploadBucket, GcsWorkStorage.SourceKey(upload))));
         }
 
         public async Task<Guid> AddMediaUploadAsync(Guid workId, DateTimeOffset at)
@@ -607,13 +581,6 @@ public sealed class HostedPackageProcessingPostgresTests
             db.WorkMedia.Add(media);
             await db.SaveChangesAsync();
             return media.Id;
-        }
-
-        public async Task<string?> ReleaseVersionAsync(Guid releaseId)
-        {
-            using var scope = Services.CreateScope();
-            return await scope.ServiceProvider.GetRequiredService<AyrportDbContext>().WorkReleases.AsNoTracking()
-                .Where(r => r.Id == releaseId).Select(r => r.Version).SingleAsync();
         }
 
         /// <summary>Records an upload's result as of <paramref name="at"/>, leaving its bucket objects.</summary>
@@ -639,61 +606,13 @@ public sealed class HostedPackageProcessingPostgresTests
                 .SingleAsync(g => g.Id == id);
         }
 
-        private static readonly byte[] Package = Zip(
-            ("ayrport-game.json", """
-                {"schemaVersion":3,"runtime":"web","entrypoint":"index.html",
-                 "previews":[{"mode":"challenge","slug":"five","title":"Five","objective":"Find five","durationSeconds":15}]}
-                """),
-            ("index.html", "<html>hosted</html>"),
-            ("previews/five/index.html", "<html>Free challenge</html>"),
-            // Worth a Brotli copy; the image, and the page (too small), aren't.
-            ("game.js", string.Concat(Enumerable.Repeat("player.update(dt); ", 400))),
-            ("cover.png", string.Concat(Enumerable.Repeat("not really a png ", 200))));
+        /// <summary>The script is worth a Brotli copy. The picture, and the page (too small), aren't.</summary>
+        public static readonly byte[] Package = CheckedFiles.Work(files:
+        [
+            ("game.js", Repeat("player.update(dt); ")), ("back.png", Repeat("not really a png "))
+        ]);
 
-        public static byte[] Zip(params (string Path, string Text)[] files)
-        {
-            using var stream = new MemoryStream();
-            using (var zip = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
-                foreach (var (path, text) in files)
-                {
-                    using var writer = new StreamWriter(zip.CreateEntry(path).Open());
-                    writer.Write(text);
-                }
-            return stream.ToArray();
-        }
-
-        /// <summary>A flat TAR of these files, as a processor (a compromised one, in a test) could write it.</summary>
-        public static byte[] Tar(params (string Name, string Text)[] files)
-        {
-            using var stream = new MemoryStream();
-            using (var writer = new System.Formats.Tar.TarWriter(stream, leaveOpen: true))
-                foreach (var (name, text) in files)
-                    writer.WriteEntry(new System.Formats.Tar.PaxTarEntry(System.Formats.Tar.TarEntryType.RegularFile, name)
-                    {
-                        DataStream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(text))
-                    });
-            return stream.ToArray();
-        }
-
-        /// <summary>
-        /// The flat TAR the processor Job writes for <paramref name="package"/> (by default <see cref="Package"/>),
-        /// made by the processor itself.
-        /// </summary>
-        public static async Task<byte[]> ProcessorOutputAsync(byte[]? package = null)
-        {
-            byte[]? output = null;
-            using var transport = new Transport(async (request, ct) =>
-            {
-                if (request.Method == HttpMethod.Get)
-                    return new HttpResponseMessage(HttpStatusCode.OK)
-                        { Content = new ByteArrayContent(package ?? Package) };
-                output = await request.Content!.ReadAsByteArrayAsync(ct);
-                return new HttpResponseMessage(HttpStatusCode.OK);
-            });
-            const string signed = "https://storage.googleapis.com/ayrport-test/object?X-Goog-Signature=abc";
-            await RemotePackageProcessor.ProcessAsync(signed, signed, CancellationToken.None, transport);
-            return output!;
-        }
+        private static byte[] Repeat(string text) => Encoding.UTF8.GetBytes(string.Concat(Enumerable.Repeat(text, 400)));
 
         public async ValueTask DisposeAsync()
         {
@@ -775,9 +694,9 @@ public sealed class HostedPackageProcessingPostgresTests
         /// <summary>Runs before each upload to the release bucket (a release's files being copied).</summary>
         public Func<Task>? BeforeReleaseUpload { get; set; }
 
-        public async Task DeleteUnclaimedCopiesAsync(Guid uploadId, CancellationToken ct)
+        public async Task DeleteReleaseAsync(Guid releaseId, CancellationToken ct)
         {
-            foreach (var prefix in new[] { GcsWorkStorage.ReleaseKey(uploadId, ""), ReleaseEncodings.ObjectKey(uploadId, "") })
+            foreach (var prefix in new[] { GcsWorkStorage.ReleaseKey(releaseId, ""), ReleaseEncodings.ObjectKey(releaseId, "") })
                 foreach (var key in objects.Keys.Where(k => k.StartsWith(ReleaseBucket + "/" + prefix, StringComparison.Ordinal)))
                     await DeleteAsync(ReleaseBucket, key[(ReleaseBucket.Length + 1)..], ct);
         }
@@ -825,14 +744,8 @@ public sealed class HostedPackageProcessingPostgresTests
         public bool Ended { get; set; }
 
         public Task<PublishingEntitlement?> GetAsync(string workspaceId, CancellationToken cancellationToken = default) =>
-            Ended ? Task.FromResult<PublishingEntitlement?>(null) : Unavailable ? throw new AccountsUnavailableException(new HttpRequestException("Accounts is down."))
+            Ended ? Task.FromResult<PublishingEntitlement?>(null)
+            : Unavailable ? throw new AccountsUnavailableException(new HttpRequestException("Accounts is down."))
                 : inner.GetAsync(workspaceId, cancellationToken);
-    }
-
-    private sealed class Transport(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> send)
-        : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
-            send(request, ct);
     }
 }

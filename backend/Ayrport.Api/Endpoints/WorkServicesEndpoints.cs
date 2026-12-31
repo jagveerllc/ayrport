@@ -34,7 +34,7 @@ public static class WorkServicesEndpoints
                 using var body = await JsonDocument.ParseAsync(http.Request.Body, cancellationToken: ct);
                 var request = body.RootElement;
                 if (request.ValueKind != JsonValueKind.Object || !request.TryGetProperty("service", out var service) ||
-                    service.ValueKind != JsonValueKind.String)
+                    service.ValueKind != JsonValueKind.String || !WorkJson.IsWhole(service))
                     throw WorkServiceRequests.Invalid("Send \"service\" and what it takes as \"with\".");
                 if (service.ValueEquals("saves.save"))
                     DeliveryHealth.Track(http, test == true ? DeliveryAction.OwnerPreview : DeliveryAction.Save);

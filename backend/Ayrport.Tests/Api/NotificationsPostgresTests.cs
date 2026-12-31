@@ -72,14 +72,19 @@ public sealed class NotificationsPostgresTests
         var work = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, title: "Space Race");
         var now = DateTimeOffset.UtcNow;
         var ready = Upload(work, workspace, "owner", now.AddMinutes(-3), null);
-        var refused = Upload(work, workspace, "owner", now.AddMinutes(-2), PackageRejections.MissingIndex);
-        db.WorkUploads.AddRange(ready, refused, Upload(work, workspace, "owner", null, null));
+        var refused = Upload(work, workspace, "owner", now.AddMinutes(-2), PackageRejections.PrivateFile);
+        var unread = Upload(null, workspace, "owner", now.AddMinutes(-1), PackageRejections.Damaged);
+        db.WorkUploads.AddRange(ready, refused, unread, Upload(work, workspace, "owner", null, null));
         await db.SaveChangesAsync();
 
         var uploads = await ListAsync(owner);
-        Assert.Equal([refused.Id, ready.Id], uploads.Select(n => n.Id));
-        Assert.Equal(("The new version of Space Race can't be used", PackageRejections.Explain(PackageRejections.MissingIndex)), (uploads[0].Text, uploads[0].Quote));
-        Assert.Equal(("The new version of Space Race is ready", $"/w/works/works/{work}"), (uploads[1].Text, uploads[1].Url));
+        Assert.Equal([unread.Id, refused.Id, ready.Id], uploads.Select(n => n.Id));
+        // A file that never became a title has none to name.
+        Assert.Equal(("The file that you uploaded can't be used", "/w/works", PackageRejections.Explain(PackageRejections.Damaged)),
+            (uploads[0].Text, uploads[0].Url, uploads[0].Quote));
+        Assert.Equal(("The new version of Space Race can't be used", PackageRejections.Explain(PackageRejections.PrivateFile)),
+            (uploads[1].Text, uploads[1].Quote));
+        Assert.Equal(("The new version of Space Race is ready", $"/w/works/works/{work}"), (uploads[2].Text, uploads[2].Url));
         Assert.Empty(await ListAsync(member));
 
         var comment = await CommentAsync(player, work, "Rude words");
@@ -160,7 +165,7 @@ public sealed class NotificationsPostgresTests
 
         var question = await CommentAsync(player, work, "How do I jump?");
         var answer = await CommentAsync(owner, work, "Press space", question);
-        db.WorkUploads.Add(Upload(work, workspace, "owner", DateTimeOffset.UtcNow, PackageRejections.MissingIndex));
+        db.WorkUploads.Add(Upload(work, workspace, "owner", DateTimeOffset.UtcNow, PackageRejections.PrivateFile));
         await db.SaveChangesAsync();
         people.Accounts.Leave(workspace, "leaver");
         var end = DateTimeOffset.UtcNow;
@@ -219,11 +224,11 @@ public sealed class NotificationsPostgresTests
             (await person.PostAsJsonAsync("/api/notifications/read", new { ids = many })).StatusCode);
     }
 
-    private static WorkUploadRecord Upload(Guid work, string workspace, string by, DateTimeOffset? finished, string? error) => new()
+    private static WorkUploadRecord Upload(Guid? work, string workspace, string by, DateTimeOffset? finished, string? error) => new()
     {
         Id = Guid.NewGuid(), WorkId = work, WorkspaceId = workspace, CreatedBySubject = by, ErrorCode = error,
         Status = finished is null ? WorkUploadStatus.Processing : error is null ? WorkUploadStatus.Ready : WorkUploadStatus.Failed,
-        ArchiveSha256 = new string('a', 64), ArchivePath = "upload.zip", CreatedAt = DateTimeOffset.UtcNow, FinishedAt = finished
+        ArchiveSha256 = new string('a', 64), ArchivePath = "upload.ayr", CreatedAt = DateTimeOffset.UtcNow, FinishedAt = finished
     };
 
     private static async Task<Guid> CommentAsync(HttpClient client, Guid work, string text, Guid? replyTo = null, bool spoiler = false)

@@ -280,8 +280,8 @@ public sealed class WorkReadService(
         return read.Work is { } work && launch.Files is null && Paid(work) ? new(null, AccessDecision.NotFound) : read;
     }
 
-    /// <summary>Who may play it may keep its file, when its maker allows that. Never one for sale.</summary>
-    internal bool MayDownload(WorkReadResult read) => read.Work is { Download: true } work && !Paid(work);
+    /// <summary>Who may play it may keep its file, when its maker allows that. Never one for sale, or a remix, which stays here.</summary>
+    internal bool MayDownload(WorkReadResult read) => read.Work is { Download: true, RemixCredit: null } work && !Paid(work);
 
     internal bool Paid(WorkDetails work) => work.Binding?.Sale == true || purchases.Sells(work.Access.Id);
 

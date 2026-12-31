@@ -61,7 +61,7 @@ public static class WorkDeliveryEndpoints
         app.MapMethods("/{**filePath}", ["GET", "HEAD"], (string? filePath, HttpContext http, WorkDeliverySettings delivery,
             ReleaseFiles files, CancellationToken ct) => ArtifactTests.TryHost(delivery, http.Request.Host.Host, out var test)
                 ? ArtifactTests.SendAsync(filePath, test, http, delivery, ct)
-                : files.SendAsync(filePath, http, ct)).OnWorkHosts().LimitWorkFiles();
+                : files.SendAsync(filePath, http, ct)).OnWorkHosts("filePath").LimitWorkFiles();
     }
 
     private static async Task<IResult> LaunchAsync(Guid workId, LaunchBody? body, HttpContext http, ISender sender,

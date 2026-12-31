@@ -37,6 +37,8 @@ public sealed record PublishingEntitlement(
         DeliveryLimitMb is not { } limit || usedBytes < limit * 1024L * 1024L * times;
 }
 
+/// <param name="HasValidatedRelease">Its active version is there.</param>
+/// <param name="HasVersion">It has a version, active or not yet, which its editors can test.</param>
 public sealed record WorkSnapshot(
     Guid Id,
     string WorkspaceId,
@@ -44,7 +46,8 @@ public sealed record WorkSnapshot(
     bool IsPublished,
     bool HasValidatedRelease,
     bool IsHidden,
-    bool WasPublic = false);
+    bool WasPublic = false,
+    bool HasVersion = false);
 
 /// <summary>A play grant is bound to the player identity, never to an email or a guessed URL.</summary>
 public sealed record PersonPlayGrant(Guid WorkId, string Subject, DateTimeOffset? ExpiresAt = null)

@@ -142,15 +142,16 @@ explicitly. Processing alone never replaces the release of a published title.
 
 ### Upload failure reasons
 
-A refused package is an upload with `status` `Failed` and one of a fixed set of `errorCode`s. The
-processor never reports text of its own: when it refuses a package its output is a single
-`package-rejection.json` (`{"code":"<code>","file":"<path>"}`, at most 4 KiB, beside nothing else), and the
-trusted worker records the code only if it is one of the list below, otherwise `invalid-package`. `file` is
-the path in the package that the code is about, if there is one. It is untrusted text: the worker keeps up to
+A refused file is an upload with `status` `Failed` and one of a fixed set of `errorCode`s. The
+processor never reports text of its own: when it refuses a file its output is a single
+`rejection.json` (`{"code":"<code>","rule":"<rule>","place":"<place>"}`, at most 4 KiB, beside nothing else), and the
+trusted worker records the code only if it is one of the first five below, otherwise `invalid-package`. `rule` is the
+rule of the Ayrport format that the file breaks, such as `LIST-4`: anything of another form is dropped. `place` is the path in
+the file, or the place in its contents list, that the code is about. It is untrusted text: the worker keeps up to
 200 characters and replaces those that can't be seen. Output
-that is neither a rejection nor a verifiable release is `invalid-package` too. The upload's `detail`
-says what to change, in the API's own words (`PackageRejections.Explain`), with the name of the file. The studio and the upload
-scripts show it, and the studio links the publishing guide's section named after the code
+that is neither a rejection nor exactly the files of the contents list is `invalid-package` too. The upload has `errorPlace` and
+`errorRule` when they are known, and its `detail` says what to change, in the API's own words (`PackageRejections.Explain`). The
+studio shows it, and links the publishing guide's section named after the code
 (`<Links:documentation>publishing/#<code>`).
 
 The [publishing guide](publishing.md#if-the-upload-fails) explains every code:
@@ -263,7 +264,7 @@ access when offered and copied.
   retries. A committed copy returns the same title when retried by that editor.
 - The copy retains its private grant record and public `remixCredit`. Human editors may
   restore versions through Studio. Automation cannot export a copy or read a prior version.
-  A copied title requires its approved Studio source. License, pricing, tips, support links, new grants
+  A copied title requires its approved Studio source. License, pricing, tips, support links, downloads, new grants
   and model requests remain restricted even after withdrawal or disabling new grants.
 - Permanent retirement clears a title’s offers and its own acceptance. A different title’s
   acceptance keeps the IDs of the parties, release, terms, credit, digest, components and

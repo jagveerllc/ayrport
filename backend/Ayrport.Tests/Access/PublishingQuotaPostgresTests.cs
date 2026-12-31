@@ -11,12 +11,10 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-using Ayrport.Application.Common;
 using Ayrport.Api.Startup;
 using Ayrport.Api.Storage;
 using Ayrport.Application.Access;
 using Ayrport.Application.Delivery;
-using Ayrport.Application.Previews;
 using Ayrport.Application.Publishing;
 using Ayrport.Domain.Access;
 using Ayrport.Infrastructure.Database;
@@ -120,21 +118,8 @@ public sealed class PublishingQuotaPostgresTests
         var fixture = await QuotaFixture.CreateAsync(planMb is { } limit ? new() { ["monthly_delivery_mb"] = limit } : []);
         await using (fixture)
         {
-            var work = await PlayableWorks.SeedAsync(fixture.Db, fixture.WorkspaceId, WorkAudience.Public);
-            var release = fixture.Db.WorkReleases.Local.Single();
-            PreviewFixtures.AddPreviews(fixture.Db, release, new("play", ["game"], [], [],
-                [new("tide", "challenge", "Tide", 15, "Follow the tide")]));
-            await fixture.Db.SaveChangesAsync();
-            var studio = new PreviewStudioStore(fixture.Db);
-            var created = await studio.SaveAsync(new("quota-publisher", fixture.WorkspaceId, work, PreviewChange.Create,
-                Draft: new("project", release.Id, "tide")), DateTimeOffset.UtcNow, default);
-            var slot = Assert.IsType<PreviewView>(created.Item);
-            var revisionId = Assert.Single(slot.Revisions).Id;
-            var published = await studio.SaveAsync(new("quota-publisher", fixture.WorkspaceId, work, PreviewChange.Publish,
-                slot.Id, StateToken: slot.StateToken, RevisionId: revisionId), DateTimeOffset.UtcNow, default);
-            Assert.Equal(PreviewResult.Ok, published.Result);
-            var launch = $"/api/works/{work}/launch";
-            var preview = $"/api/works/{work}/previews/{slot.Id}/launch";
+            var work = await PlayableWorks.SeedAsync(fixture.Db, fixture.WorkspaceId, WorkAudience.Public,
+                change: says => says with { Previews = [TestVersions.Challenge("tide")] });
 
             async Task AssertAsync(string? subject, HttpStatusCode status, string? code)
             {
@@ -148,15 +133,13 @@ public sealed class PublishingQuotaPostgresTests
                     shares.TryTake(subject is null ? "ip:unknown" : "sub:" + subject, fixture.WorkspaceId, planMb, bytes);
                 // They have downloaded half a gibibyte of this workspace.
                 Assert.True(TryDownload(512 * 1024 * 1024));
-                foreach (var path in new[] { launch, preview })
+                foreach (var preview in new[] { null, "tide" })
                 {
                     // It refills once an hour.
                     while (hasShare && TryDownload(1024)) { }
-                    using var response = path == launch
-                        ? await client.PostAsync(path, null)
-                        : await client.PostAsJsonAsync(path, new { revisionId });
+                    using var response = await client.PostAsJsonAsync($"/api/works/{work}/launch", new { preview });
                     var body = await response.Content.ReadAsStringAsync();
-                    Assert.True(status == response.StatusCode, $"{path} for {subject}: {response.StatusCode} {body}");
+                    Assert.True(status == response.StatusCode, $"{preview} for {subject}: {response.StatusCode} {body}");
                     if (code != null)
                         Assert.Equal(code, JsonDocument.Parse(body).RootElement.GetProperty("code").GetString());
                 }
@@ -463,21 +446,18 @@ public sealed class PublishingQuotaPostgresTests
             CreatedAt = now, UpdatedAt = now
         });
 
+    /// <summary>Of the versions here, because a title has each number once.</summary>
+    private static int versions;
+
     private static void AddRelease(AyrportDbContext db, Guid workId, Guid releaseId,
         long bytes, DateTimeOffset now)
     {
-        db.WorkReleases.Add(new WorkReleaseRecord
-        {
-            Id = releaseId, WorkId = workId, Sha256 = new string('a', 64),
-            StorageKey = "releases/" + releaseId.ToString("N"), IsValidated = true,
-            ArtifactJson = new ArtifactProfile("play", ["game"], [], [], []).ToJson(),
-            CreatedAt = now, ValidatedAt = now
-        });
-        db.ReleaseFiles.Add(new ReleaseFileRecord
-        {
-            ReleaseId = releaseId, Path = "index.html", Bytes = bytes,
-            Sha256 = new string('b', 64)
-        });
+        var says = TestVersions.Says(version: $"1.0.{Interlocked.Increment(ref versions)}");
+        var release = TestVersions.Release(workId, says, releaseId, now);
+        // What counts is the files that it is played from, and what its maker uploaded when that has a source part.
+        release.SourceBytes = bytes / 2;
+        db.WorkReleases.Add(release);
+        db.ReleaseFiles.Add(TestVersions.File(releaseId, bytes: bytes - release.SourceBytes));
     }
 
     private sealed class QuotaFixture : IAsyncDisposable
@@ -549,10 +529,4 @@ public sealed class PublishingQuotaPostgresTests
             Directory.Delete(Scratch, recursive: true);
         }
     }
-
-    private sealed class FixedClock(DateTimeOffset now) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => now;
-    }
-
 }

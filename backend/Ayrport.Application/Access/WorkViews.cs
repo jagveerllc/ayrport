@@ -56,7 +56,7 @@ public sealed record WorkView(Guid Id, string Slug, string Title, string Descrip
     /// <summary>For operators only: whether they chose it for the first page.</summary>
     public bool? Featured { get; init; }
 
-    /// <summary>What the active version says about itself (<see cref="WorkFileView"/>).</summary>
+    /// <summary>What the active version says about itself (<see cref="WorkFileView"/>), for who has seen the notice.</summary>
     public JsonElement? File { get; init; }
 
     /// <summary>What a title with mature themes shows until someone chooses to see it: its name and its notes.</summary>
@@ -87,12 +87,11 @@ public sealed record WorkFileView(Guid Id, string Version, string Fingerprint, l
     public sealed record LicenseView(string? Spdx, string? Name, string? Text);
     public sealed record CoverView(string Alt);
 
-    /// <param name="notice">Somebody who hasn't agreed to see it yet, so no description in any language.</param>
-    public static JsonElement Of(Guid workId, ActiveVersion active, bool notice)
+    public static JsonElement Of(Guid workId, ActiveVersion active)
     {
         var says = active.Contents;
         return WorkContents.Say(new WorkFileView(says.Id, says.Version, active.Fingerprint, active.Bytes, says.Language,
-            notice ? null : says.Translations, says.Creators, says.Copyright,
+            says.Translations, says.Creators, says.Copyright,
             says.License is { } license
                 ? new(license.Spdx, license.Name, license.File is null ? null : $"/api/works/{workId}/license") : null,
             new(says.Cover.Alt), says.Date, says.Changes, says.Homepage,
@@ -139,8 +138,7 @@ public sealed class GetWorkDetailsQueryHandler(WorkReadService access, IWorkMedi
             (await access.ReadNoticeAsync(id, subject, cancellationToken)).Work is { Content.IsMature: true } mature)
             return new(AccessDecision.Allowed, WorkView.Notice(mature) with
             {
-                Public = mature.Access.Audience == WorkAudience.Public,
-                File = await works.GetActiveAsync(id, cancellationToken) is { } warned ? WorkFileView.Of(id, warned, notice: true) : null
+                Public = mature.Access.Audience == WorkAudience.Public
             });
         if (title is null)
             return new(read.Decision);
@@ -162,7 +160,7 @@ public sealed class GetWorkDetailsQueryHandler(WorkReadService access, IWorkMedi
             PlayReturnsAt = await access.PlayReturnsAtAsync(read.Entitlement, subject, cancellationToken),
             Featured = !administration.Enabled && !request.Preview && operators.IsOperator(subject)
                 ? await featured.HasAsync(id, cancellationToken) : null,
-            File = active is null ? null : WorkFileView.Of(id, active, notice: false)
+            File = active is null ? null : WorkFileView.Of(id, active)
         });
     }
 }

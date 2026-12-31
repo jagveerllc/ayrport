@@ -1,5 +1,6 @@
 using Ayrport.Api.Storage;
 using Ayrport.Infrastructure.Database;
+using Ayrport.Tests.TestSupport;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -31,25 +32,24 @@ public sealed class LocalUploadCleanupTests
                 var db = scope.ServiceProvider.GetRequiredService<AyrportDbContext>();
                 // More than one page, including records whose files have already gone.
                 for (var i = 0; i < 105; i++) rows.Add(new() { Id = Guid.NewGuid(),
-                    WorkspaceId = "test", CreatedBySubject = "test", ArchiveSha256 = "digest", ArchivePath = "test.zip",
+                    WorkspaceId = "test", CreatedBySubject = "test", ArchiveSha256 = "digest", ArchivePath = "test.ayr",
                     Status = i % 2 == 0 ? WorkUploadStatus.Ready : WorkUploadStatus.Failed,
                     CreatedAt = now.AddDays(-3), FinishedAt = now.AddDays(-2) });
                 rows.Add(new() { Id = Guid.NewGuid(), Status = WorkUploadStatus.Pending, CreatedAt = now.AddDays(-3),
-                    WorkspaceId = "test", CreatedBySubject = "test", ArchiveSha256 = "digest", ArchivePath = "test.zip" });
+                    WorkspaceId = "test", CreatedBySubject = "test", ArchiveSha256 = "digest", ArchivePath = "test.ayr" });
                 rows.Add(new() { Id = Guid.NewGuid(), Status = WorkUploadStatus.Processing, CreatedAt = now.AddDays(-3),
-                    WorkspaceId = "test", CreatedBySubject = "test", ArchiveSha256 = "digest", ArchivePath = "test.zip" });
+                    WorkspaceId = "test", CreatedBySubject = "test", ArchiveSha256 = "digest", ArchivePath = "test.ayr" });
                 rows.Add(new() { Id = Guid.NewGuid(), Status = WorkUploadStatus.Failed,
-                    WorkspaceId = "test", CreatedBySubject = "test", ArchiveSha256 = "digest", ArchivePath = "test.zip",
+                    WorkspaceId = "test", CreatedBySubject = "test", ArchiveSha256 = "digest", ArchivePath = "test.ayr",
                     CreatedAt = now.AddDays(-3), FinishedAt = now.AddHours(-1) });
                 db.WorkUploads.AddRange(rows);
-                db.WorkReleases.Add(new() { Id = rows[0].Id, WorkId = Guid.NewGuid(),
-                    Sha256 = "digest", StorageKey = "retained", IsValidated = true });
+                db.WorkReleases.Add(TestVersions.Release(Guid.NewGuid(), id: rows[0].Id));
                 await db.SaveChangesAsync();
             }
             Directory.CreateDirectory(Path.Combine(root, "uploads"));
             foreach (var upload in rows)
             {
-                await File.WriteAllTextAsync(paths.Upload(upload.Id), "zip");
+                await File.WriteAllTextAsync(paths.Upload(upload.Id), "file");
                 Directory.CreateDirectory(paths.Staging(upload.Id));
                 await File.WriteAllTextAsync(Path.Combine(paths.Staging(upload.Id), "partial"), "staging");
                 Directory.CreateDirectory(paths.Release(upload.Id));
@@ -84,8 +84,6 @@ public sealed class LocalUploadCleanupTests
         finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
     }
 
-    private sealed class FixedClock(DateTimeOffset now) : TimeProvider
-    { public override DateTimeOffset GetUtcNow() => now; }
     private sealed class TestEnvironment : IHostEnvironment
     {
         public string EnvironmentName { get; set; } = "Development";

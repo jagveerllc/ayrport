@@ -52,8 +52,11 @@ public interface IWorkSaveStore
     /// </summary>
     Task<(SaveOutcome Outcome, SavedSlot? Saved)> SaveAsync(SaveWrite write, CancellationToken ct = default);
 
-    /// <summary>Empties the slot at exactly this revision. False when it is at another one. An empty slot is fine as it is.</summary>
-    Task<bool> DeleteAsync(Guid workId, string subject, string slot, long revision, CancellationToken ct = default);
+    /// <summary>
+    /// Empties the slot at exactly this revision. False when it is at another one, or full and the revision is null. An empty slot is
+    /// fine as it is.
+    /// </summary>
+    Task<bool> DeleteAsync(Guid workId, string subject, string slot, long? revision, CancellationToken ct = default);
 }
 
 public sealed record ListSavesQuery(WorkServiceCaller Caller) : IRequest<SavedSlots>;
@@ -62,7 +65,7 @@ public sealed record SaveCommand(WorkServiceCaller Caller, string Slot, JsonElem
     : IRequest<SavedSlot>;
 
 /// <summary>Always answers null.</summary>
-public sealed record DeleteSaveCommand(WorkServiceCaller Caller, string Slot, long Revision) : IRequest<object?>;
+public sealed record DeleteSaveCommand(WorkServiceCaller Caller, string Slot, long? Revision) : IRequest<object?>;
 
 public sealed class WorkSavesHandler(IWorkSaveStore saves, TimeProvider clock) : IRequestHandler<ListSavesQuery, SavedSlots>,
     IRequestHandler<LoadSaveQuery, LoadedSave?>, IRequestHandler<SaveCommand, SavedSlot>, IRequestHandler<DeleteSaveCommand, object?>

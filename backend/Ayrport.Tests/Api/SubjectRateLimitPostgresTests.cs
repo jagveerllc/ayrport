@@ -12,6 +12,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Ayrport.Application.Common;
+using Ayrport.Api.Delivery;
 using Ayrport.Api.Startup;
 using Ayrport.Domain.Access;
 using Ayrport.Application.WorkServices;
@@ -223,7 +224,7 @@ public sealed class SubjectRateLimitPostgresTests
 
         public async Task<HttpStatusCode> RedeemAsync(Guid launch, string ticket, string address)
         {
-            using var request = new HttpRequestMessage(HttpMethod.Post, "/__session")
+            using var request = new HttpRequestMessage(HttpMethod.Post, LaunchPages.Session)
             {
                 Content = JsonContent.Create(new { ticket })
             };

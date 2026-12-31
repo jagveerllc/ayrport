@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Ayrport.Application.Publishing;
 using Ayrport.Application.Workspaces;
 using Ayrport.Domain.Access;
 using Ayrport.Tests.TestSupport;
@@ -288,97 +289,63 @@ public sealed class ApiKeyTests
     }
 
     [PostgresFact]
-    public async Task Keys_manage_board_and_achievement_definitions_within_their_workspace_and_scope()
+    public async Task Keys_read_the_boards_and_achievements_of_a_file_and_never_change_scores_or_an_active_version()
     {
         await using var people = await People();
         var owner = people.As("publisher");
         var workspace = await PlayableWorks.PersonalAsync(owner);
-        var other = people.Accounts.Team("other-studio", "publisher");
-        Guid work, otherWork;
+        var other = people.Accounts.Team("other-studio", "publisher", ("viewer", WorkspaceRole.Viewer));
+        people.Accounts.Publish(workspace);
+        people.Accounts.Publish(other);
+        Guid work, otherWork, version;
         await using (var db = people.Db())
         {
-            people.Accounts.Publish(workspace);
-            people.Accounts.Publish(other);
-            work = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, published: false);
-            otherWork = await PlayableWorks.SeedAsync(db, other, WorkAudience.Private, published: false);
+            WorkContents Scored(WorkContents says) => says with
+            {
+                Boards = [new("lap", "Fastest lap", "lowest", "time")],
+                Achievements = [new("first_lap", "First lap", "Finish a lap.", true)]
+            };
+            work = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, change: Scored);
+            otherWork = await PlayableWorks.SeedAsync(db, other, WorkAudience.Private, change: Scored);
+            version = (await db.Works.SingleAsync(w => w.Id == work)).ActiveReleaseId!.Value;
         }
         await using var host = new AyrportApiFactory(Settings(people.ConnectionString)) { Accounts = people.Accounts };
-        async Task<HttpClient> Key(params string[] scopes) => host.ClientFor(await TestKeys.MakeAsync(owner, workspace, scopes));
-        using var reader = await Key(AgentScopes.Read);
-        using var writer = await Key(AgentScopes.Read, AgentScopes.Write);
-        using var publisher = await Key(AgentScopes.Read, AgentScopes.Publish);
-        using var editor = await Key(AgentScopes.Read, AgentScopes.Write, AgentScopes.Publish);
-        var viewer = people.As("viewer");
-        people.Accounts.Join(other, "viewer", WorkspaceRole.Viewer);
-        using var viewerClient = host.ClientFor(await TestKeys.MakeAsync(viewer, other));
-        foreach (var resource in new[] { "boards", "achievements" })
-        {
-            var otherPath = $"/api/workspaces/{other}/works/{otherWork}/{resource}";
-            Assert.Equal(HttpStatusCode.NotFound, (await reader.GetAsync(otherPath)).StatusCode);
-            Assert.Equal(HttpStatusCode.NotFound, (await viewerClient.GetAsync(otherPath)).StatusCode);
-        }
+        using var writer = host.ClientFor(await TestKeys.MakeAsync(owner, workspace, AgentScopes.Read, AgentScopes.Write));
+        using var editor = host.ClientFor(
+            await TestKeys.MakeAsync(owner, workspace, AgentScopes.Read, AgentScopes.Write, AgentScopes.Publish));
+        using var viewer = host.ClientFor(await TestKeys.MakeAsync(people.As("viewer"), other));
         var path = $"/api/workspaces/{workspace}/works/{work}";
-        var board = new { title = "Fastest lap", order = "ascending", format = "time", decimals = 0 };
-        var achievement = new { id = "first_lap", name = "First lap", description = "Finish a lap.", hidden = true };
-        var list = new { achievements = new[] { achievement } };
-        foreach (var (suffix, body) in new (string, object)[] { ("boards/lap", board), ("achievements", list) })
+
+        var lap = Assert.Single((await writer.GetFromJsonAsync<JsonElement[]>($"{path}/boards"))!);
+        Assert.Equal(("lap", "Fastest lap", "lowest"), (lap.GetProperty("board").GetString(), lap.GetProperty("title").GetString(),
+            lap.GetProperty("order").GetString()));
+        var first = Assert.Single((await writer.GetFromJsonAsync<JsonElement[]>($"{path}/achievements"))!);
+        Assert.Equal(("first_lap", "First lap", true), (first.GetProperty("id").GetString(), first.GetProperty("title").GetString(),
+            first.GetProperty("hidden").GetBoolean()));
+        foreach (var list in new[] { "boards", "achievements" })
         {
-            foreach (var denied in new[] { reader, publisher })
-                await TeamPeople.AssertProblemAsync(await denied.PutAsJsonAsync($"{path}/{suffix}", body),
-                    HttpStatusCode.Forbidden, "insufficient-scope");
-            foreach (var target in new[] { workspace, other })
-                Assert.Equal(HttpStatusCode.NotFound, (await editor.PutAsJsonAsync(
-                    $"/api/workspaces/{target}/works/{otherWork}/{suffix}", body)).StatusCode);
-            Assert.Equal(HttpStatusCode.OK, (await writer.PutAsJsonAsync($"{path}/{suffix}", body)).StatusCode);
+            // Neither the other workspace nor its title under this one's address, although the key's person owns both.
+            foreach (var home in new[] { workspace, other })
+                Assert.Equal(HttpStatusCode.NotFound,
+                    (await editor.GetAsync($"/api/workspaces/{home}/works/{otherWork}/{list}")).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound,
+                (await viewer.GetAsync($"/api/workspaces/{other}/works/{otherWork}/{list}")).StatusCode);
         }
 
-        async Task VerifyDefinitions(string title, string name)
-        {
-            var lap = Assert.Single((await reader.GetFromJsonAsync<JsonElement>($"{path}/boards")).EnumerateArray());
-            Assert.Equal(("lap", title, "ascending", "time", 0), (lap.GetProperty("board").GetString(),
-                lap.GetProperty("title").GetString(), lap.GetProperty("order").GetString(),
-                lap.GetProperty("format").GetString(), lap.GetProperty("decimals").GetInt32()));
-            Assert.False(lap.TryGetProperty("top", out _));
-            var definitions = await reader.GetFromJsonAsync<JsonElement>($"{path}/achievements");
-            var first = Assert.Single(definitions.GetProperty("achievements").EnumerateArray());
-            Assert.Equal(("first_lap", name, "Finish a lap.", true), (first.GetProperty("id").GetString(),
-                first.GetProperty("name").GetString(), first.GetProperty("description").GetString(),
-                first.GetProperty("hidden").GetBoolean()));
-            Assert.False(first.TryGetProperty("unlockedAt", out _));
-        }
-        await VerifyDefinitions(board.title, achievement.name);
-        object publication;
-        await using (var db = people.Db())
-            publication = PublicationBody.For(await db.Works.SingleAsync(g => g.Id == work));
-        Assert.Equal(HttpStatusCode.OK, (await owner.PutAsJsonAsync($"{path}/publication", publication)).StatusCode);
-
-        var renamed = board with { title = "Best lap" };
-        var updated = new { achievements = new[] { achievement with { name = "One down" } } };
-        await TeamPeople.AssertProblemAsync(await writer.PutAsJsonAsync($"{path}/boards/lap", renamed),
-            HttpStatusCode.Forbidden, "insufficient-scope");
-        await TeamPeople.AssertProblemAsync(await writer.PutAsJsonAsync($"{path}/achievements", updated),
-            HttpStatusCode.Forbidden, "insufficient-scope");
-        await VerifyDefinitions(board.title, achievement.name);
-        // So do the live details and the active release: the key is refused, not the person's role.
-        var live = await writer.GetFromJsonAsync<JsonElement>(path);
-        var details = new
-        {
-            title = "Renamed live", description = "", audience = "public",
-            stateToken = live.GetProperty("stateToken").GetString()
-        };
-        var release = Assert.Single((await writer.GetFromJsonAsync<JsonElement[]>($"{path}/releases"))!)
-            .GetProperty("id").GetGuid();
-        await TeamPeople.AssertProblemAsync(await writer.PutAsJsonAsync(path, details),
-            HttpStatusCode.Forbidden, "insufficient-scope");
-        await TeamPeople.AssertProblemAsync(await writer.PatchAsJsonAsync($"{path}/releases/{release}",
-            new { version = "2.0", details.stateToken }), HttpStatusCode.Forbidden, "insufficient-scope");
-        Assert.Equal(HttpStatusCode.OK, (await editor.PutAsJsonAsync($"{path}/boards/lap", renamed)).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await editor.PutAsJsonAsync($"{path}/achievements", updated)).StatusCode);
-        await VerifyDefinitions(renamed.title, updated.achievements[0].name);
-        await TeamPeople.AssertProblemAsync(await editor.DeleteAsync($"{path}/boards/lap"),
+        // Players' scores and progress are out of reach for every key.
+        await TeamPeople.AssertProblemAsync(await editor.DeleteAsync($"{path}/boards/lap/scores"),
             HttpStatusCode.Forbidden, "insufficient-scope");
         await TeamPeople.AssertProblemAsync(await editor.PostAsJsonAsync($"/api/works/{work}/services",
             new { method = "unlockAchievement", payload = new { achievement = "first_lap" } }),
             HttpStatusCode.Forbidden, "insufficient-scope");
+
+        // The version that players get changes only with Publish: the key is refused, not its person's role.
+        var target = new
+        {
+            releaseId = version, stateToken = (await writer.GetFromJsonAsync<JsonElement>(path)).GetProperty("stateToken").GetString()
+        };
+        await TeamPeople.AssertProblemAsync(await writer.PutAsJsonAsync($"{path}/active-release", target),
+            HttpStatusCode.Forbidden, "insufficient-scope");
+        Assert.Equal(HttpStatusCode.OK, (await editor.PutAsJsonAsync($"{path}/active-release", target)).StatusCode);
     }
 }

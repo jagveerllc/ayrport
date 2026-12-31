@@ -1,203 +1,140 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Ayrport.Application.Publishing;
+using Ayrport.Application.WorkServices;
 using Ayrport.Domain.Access;
 using Ayrport.Infrastructure.Database;
 using Ayrport.Tests.TestSupport;
-using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 
 namespace Ayrport.Tests.Access;
 
 /// <summary>
-/// A work's scoreboards on its page (<c>GET /api/works/{workId}/scores</c>), against PostgreSQL: each published
-/// board's players and best score, the caller's own best and rank, never the preview's scores, and the work's own
-/// access.
+/// The boards of the active version against PostgreSQL. On the title's page: each one's players and best score, the caller's own best
+/// and rank, never those of tests, and the title's own access. In Studio: who sees them, and who makes one begin again.
 /// </summary>
 public sealed class WorkBoardsPostgresTests
 {
-    private static WorkScoreRecord Score(Guid work, string board, string subject, long score, bool preview = false) =>
-        new()
-        {
-            WorkId = work, Preview = preview, Board = board, Subject = subject, PlayerId = "p-" + subject,
-            Score = score, UpdatedAt = DateTimeOffset.UtcNow
-        };
+    private static readonly WorkBoard[] Boards =
+    [
+        new("lap", "Fastest lap", "lowest", "time", 0), new("empty", "Empty", "highest", "number", 0),
+        new("distance", "Distance", "highest", "number", 2), new("tested", "Only tested", "highest", "number", 0),
+        new("coins", "Coins", "highest", "number", 0)
+    ];
 
-    private static WorkBoardRecord Board(Guid work, string board, string order = "descending",
-        string format = "integer", string? title = null) => new()
+    private static WorkScoreRecord Score(Guid work, string board, string subject, long score, bool test = false) => new()
     {
-        WorkId = work, Board = board, Title = title, Order = order, Format = format, CreatedAt = DateTimeOffset.UtcNow,
+        WorkId = work, Test = test, Board = board, Subject = subject, PlayerId = "p-" + subject, Score = score,
         UpdatedAt = DateTimeOffset.UtcNow
     };
 
     [PostgresFact]
-    public async Task Boards_show_totals_and_the_callers_own_standing_with_the_works_access()
+    public async Task The_page_shows_the_boards_of_the_file_with_the_callers_own_standing()
     {
         await using var people = await TeamPeople.CreateAsync();
-        var publisher = people.As("pub-1", "pub@example.com");
         var player = people.As("player-1", "player@example.com");
-        var newcomer = people.As("player-9", "new@example.com");
-        await using var anonymousHost = new AyrportApiFactory(
-            new() { ["ConnectionStrings:Database"] = people.ConnectionString },
-            configure: builder => builder.UseTestSubject(null)) { Accounts = people.Accounts };
-        var anonymous = anonymousHost.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
-        var workspace = await PlayableWorks.PersonalAsync(publisher);
+        var team = people.Accounts.Team("boards", "maker");
+        people.Accounts.Publish(team);
         Guid work, hidden;
         await using (var db = people.Db())
         {
-            people.Accounts.Publish(workspace);
-            work = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public);
-            hidden = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Private);
-            db.WorkBoards.AddRange(Board(work, "distance"), Board(work, "coins"), Board(work, "secret"),
-                Board(work, "empty"), Board(work, "lap", "ascending", "time", "Fastest lap"), Board(hidden, "distance"));
+            work = await PlayableWorks.SeedAsync(db, team, WorkAudience.Public, change: says => says with { Boards = Boards });
+            hidden = await PlayableWorks.SeedAsync(db, team, WorkAudience.Private, change: says => says with { Boards = Boards });
             db.WorkScores.AddRange(
                 Score(work, "lap", "player-1", 61_000), Score(work, "lap", "player-2", 59_000),
                 Score(work, "distance", "player-1", 300), Score(work, "distance", "player-2", 500),
-                Score(work, "distance", "player-3", 300), Score(work, "distance", "player-4", 100),
-                Score(work, "coins", "player-2", 7),
-                // The publisher's preview scores stay out of the page.
-                Score(work, "distance", "pub-1", 9_999, preview: true), Score(work, "secret", "pub-1", 1, preview: true),
-                Score(hidden, "distance", "player-1", 1));
+                Score(work, "distance", "player-3", 300), Score(work, "distance", "player-4", 100), Score(work, "coins", "player-2", 7),
+                // Neither what makers reached while they tested nor a board that only another version has is on the page.
+                Score(work, "distance", "maker", 9_999, test: true), Score(work, "tested", "maker", 1, test: true),
+                Score(work, "earlier", "player-1", 1), Score(hidden, "distance", "player-1", 1));
             await db.SaveChangesAsync();
         }
+        async Task<JsonElement[]> SeenBy(HttpClient client) =>
+            (await client.GetFromJsonAsync<JsonElement[]>($"/api/works/{work}/scores"))!;
 
-        var mine = await player.GetAsync($"/api/works/{work}/scores");
-        Assert.Equal("no-store", mine.Headers.CacheControl?.ToString());
-        var boards = (await mine.Content.ReadFromJsonAsync<JsonElement>()).EnumerateArray().ToList();
-        // Boards without published scores ("secret" has only the preview's, "empty" none) stay off the page.
-        Assert.Equal(["coins", "distance", "lap"], boards.Select(b => b.GetProperty("board").GetString()!).ToArray());
-        var coins = boards[0];
-        Assert.Equal(("Coins", "descending", "integer", 0), (coins.GetProperty("title").GetString(),
-            coins.GetProperty("order").GetString(), coins.GetProperty("format").GetString(),
-            coins.GetProperty("decimals").GetInt32()));
-        // Lower wins on an ascending board: its top is the lowest, and the caller is second of two.
-        var lap = boards[2];
-        Assert.Equal(("Fastest lap", "ascending", "time"), (lap.GetProperty("title").GetString(),
-            lap.GetProperty("order").GetString(), lap.GetProperty("format").GetString()));
-        Assert.Equal((2, 59_000L, 61_000L, 2), (lap.GetProperty("players").GetInt32(),
-            lap.GetProperty("topScore").GetInt64(), lap.GetProperty("myScore").GetInt64(),
-            lap.GetProperty("myRank").GetInt32()));
-        Assert.Equal((1, 7L), (coins.GetProperty("players").GetInt32(), coins.GetProperty("topScore").GetInt64()));
-        Assert.Equal(JsonValueKind.Null, coins.GetProperty("myScore").ValueKind);
-        Assert.Equal(JsonValueKind.Null, coins.GetProperty("myRank").ValueKind);
-        var distance = boards[1];
-        Assert.Equal((4, 500L), (distance.GetProperty("players").GetInt32(), distance.GetProperty("topScore").GetInt64()));
-        // A tie shares the rank: one player above, so second.
-        Assert.Equal((300L, 2), (distance.GetProperty("myScore").GetInt64(), distance.GetProperty("myRank").GetInt32()));
+        Assert.Equal("no-store", (await player.GetAsync($"/api/works/{work}/scores")).Headers.CacheControl?.ToString());
+        // As the file has them and in its order, each with: players, the best, and the caller's own best and rank, where a tie shares one.
+        Assert.Equal(
+            [
+                "lap Fastest lap lowest time 0: 2 59000 61000 2", "distance Distance highest number 2: 4 500 300 2",
+                "coins Coins highest number 0: 1 7 - -"
+            ], (await SeenBy(player)).Select(Line));
+        foreach (var client in new[] { people.Anonymous(), people.As("newcomer") })
+            Assert.Equal(["2 59000 - -", "4 500 - -", "1 7 - -"], (await SeenBy(client)).Select(board => Line(board).Split(": ")[1]));
 
-        var seen = (await anonymous.GetFromJsonAsync<JsonElement>($"/api/works/{work}/scores")).EnumerateArray().ToList();
-        Assert.Equal(3, seen.Count);
-        Assert.All(seen, b => Assert.Equal(JsonValueKind.Null, b.GetProperty("myScore").ValueKind));
-        Assert.Equal(3, (await newcomer.GetFromJsonAsync<JsonElement>($"/api/works/{work}/scores")).GetArrayLength());
-
-        // The work's own access: a private work is not found for its players, and so is a work that doesn't exist.
-        await TeamPeople.AssertProblemAsync(await player.GetAsync($"/api/works/{hidden}/scores"),
-            HttpStatusCode.NotFound, "not-found");
-        await TeamPeople.AssertProblemAsync(await anonymous.GetAsync($"/api/works/{Guid.NewGuid()}/scores"),
-            HttpStatusCode.NotFound, "not-found");
+        foreach (var (client, id) in new[] { (player, hidden), (people.Anonymous(), Guid.NewGuid()) })
+            await TeamPeople.AssertProblemAsync(await client.GetAsync($"/api/works/{id}/scores"), HttpStatusCode.NotFound, "not-found");
     }
 
+    private static string Line(JsonElement board) => string.Join(' ', new[] { "board", "title", "order", "format" }
+            .Select(name => board.GetProperty(name).GetString())) + $" {board.GetProperty("decimals")}: " +
+        string.Join(' ', new[] { "players", "topScore", "myScore", "myRank" }.Select(name => board.GetProperty(name))
+            .Select(value => value.ValueKind == JsonValueKind.Null ? "-" : value.GetRawText()));
+
     [PostgresFact]
-    public async Task Editors_set_and_delete_boards_in_the_studio()
+    public async Task Editors_see_every_board_and_people_who_can_publish_make_one_begin_again()
     {
         await using var people = await TeamPeople.CreateAsync();
         var owner = people.As("owner-1", "owner@example.com");
-        var viewer = people.As("viewer-1", "viewer@example.com");
-        var stranger = people.As("stranger-1", "stranger@example.com");
-        var team = people.Accounts.Team("boards-team", "owner-1");
-        people.Accounts.Join(team, "viewer-1", WorkspaceRole.Viewer);
+        var team = people.Accounts.Team("boards-team", "owner-1", ("viewer-1", WorkspaceRole.Viewer));
+        people.Accounts.Publish(team);
         Guid work;
         await using (var db = people.Db())
         {
-            work = await PlayableWorks.SeedAsync(db, team, WorkAudience.Public);
-            people.Accounts.Publish(team);
-            db.WorkBoards.Add(Board(work, "coins"));
-            db.WorkScores.AddRange(Score(work, "coins", "player-1", 5), Score(work, "coins", "pub-1", 9, preview: true));
+            work = await PlayableWorks.SeedAsync(db, team, WorkAudience.Public, change: says => says with { Boards = Boards });
+            db.WorkScores.AddRange(Score(work, "coins", "player-1", 5), Score(work, "coins", "owner-1", 9, test: true),
+                Score(work, "distance", "player-1", 5), Score(work, "earlier", "player-1", 5));
             await db.SaveChangesAsync();
         }
         var boards = $"/api/workspaces/{team}/works/{work}/boards";
+        async Task<string[]> Players() => [.. (await owner.GetFromJsonAsync<JsonElement[]>(boards))!.Select(board =>
+            $"{board.GetProperty("board")} {board.GetProperty("players")} {board.GetProperty("testPlayers")}")];
 
-        var listed = await owner.GetAsync(boards);
-        Assert.Equal("no-store", listed.Headers.CacheControl?.ToString());
-        var coins = Assert.Single((await listed.Content.ReadFromJsonAsync<JsonElement>()).EnumerateArray());
-        Assert.Equal(("coins", JsonValueKind.Null, "descending", 1, 1), (coins.GetProperty("board").GetString(),
-            coins.GetProperty("title").ValueKind, coins.GetProperty("order").GetString(),
-            coins.GetProperty("players").GetInt32(), coins.GetProperty("previewPlayers").GetInt32()));
+        Assert.Equal("no-store", (await owner.GetAsync(boards)).Headers.CacheControl?.ToString());
+        Assert.Equal(["lap 0 0", "empty 0 0", "distance 1 0", "tested 0 0", "coins 1 1"], await Players());
 
-        // A new board, made before any score; titles are trimmed.
-        var saved = await owner.PutAsJsonAsync($"{boards}/best_time",
-            new { title = "  Best time ", order = "ascending", format = "time" });
-        Assert.True(saved.IsSuccessStatusCode, await saved.Content.ReadAsStringAsync());
-        await using (var db = people.Db())
-        {
-            var board = await db.WorkBoards.SingleAsync(b => b.WorkId == work && b.Board == "best_time");
-            Assert.Equal("Best time", board.Title);
-            var updated = await db.Works.SingleAsync(g => g.Id == work);
-            Assert.Equal(updated.MetadataRevision, updated.LiveMetadataRevision);
-        }
-        var lap = await saved.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal(("best_time", "Best time", "ascending", "time", 0, 0), (lap.GetProperty("board").GetString(),
-            lap.GetProperty("title").GetString(), lap.GetProperty("order").GetString(),
-            lap.GetProperty("format").GetString(), lap.GetProperty("decimals").GetInt32(),
-            lap.GetProperty("players").GetInt32()));
-        var money = await owner.PutAsJsonAsync($"{boards}/coins",
-            new { title = (string?)null, order = "descending", format = "decimal", decimals = 2 });
-        Assert.Equal(2, (await money.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("decimals").GetInt32());
-
-        foreach (var body in new object[]
-                 {
-                     new { order = "sideways", format = "integer" }, new { order = "ascending", format = "kilos" },
-                     new { order = "ascending", format = "decimal", decimals = 0 },
-                     new { order = "ascending", format = "decimal", decimals = 5 },
-                     new { order = "ascending", format = "integer", decimals = 2 },
-                     new { title = "Line\nbreak", order = "ascending", format = "integer" },
-                     new { title = new string('x', 41), order = "ascending", format = "integer" }
-                 })
-            await TeamPeople.AssertProblemAsync(await owner.PutAsJsonAsync($"{boards}/coins", body),
-                HttpStatusCode.BadRequest, "invalid-request");
-        await TeamPeople.AssertProblemAsync(await owner.PutAsJsonAsync($"{boards}/no%20spaces",
-            new { order = "ascending", format = "integer" }), HttpStatusCode.BadRequest, "invalid-request");
-
-        // Strangers find nothing; a Viewer has no boards to read and is told that changing them takes a publishing role.
+        // Strangers find nothing. A Viewer has no boards to read, and is told that emptying one takes a publishing role.
         foreach (var (client, status, code) in new[]
                  {
-                     (viewer, HttpStatusCode.Forbidden, "publisher-role-required"),
-                     (stranger, HttpStatusCode.NotFound, "not-found")
+                     (people.As("viewer-1"), HttpStatusCode.Forbidden, "publisher-role-required"),
+                     (people.As("stranger-1"), HttpStatusCode.NotFound, "not-found")
                  })
         {
             await TeamPeople.AssertProblemAsync(await client.GetAsync(boards), HttpStatusCode.NotFound, "not-found");
-            await TeamPeople.AssertProblemAsync(await client.PutAsJsonAsync($"{boards}/coins",
-                new { order = "ascending", format = "integer" }), status, code);
-            await TeamPeople.AssertProblemAsync(await client.DeleteAsync($"{boards}/coins"), status, code);
+            await TeamPeople.AssertProblemAsync(await client.DeleteAsync($"{boards}/coins/scores"), status, code);
         }
-        await TeamPeople.AssertProblemAsync(await owner.GetAsync($"/api/workspaces/{team}/works/{Guid.NewGuid()}/boards"),
-            HttpStatusCode.NotFound, "not-found");
+        Assert.Equal(HttpStatusCode.Unauthorized, (await people.Anonymous().DeleteAsync($"{boards}/coins/scores")).StatusCode);
+        foreach (var elsewhere in new[]
+                 {
+                     $"/api/workspaces/{team}/works/{Guid.NewGuid()}", $"/api/workspaces/{people.Accounts.Personal("owner-1")}/works/{work}"
+                 })
+        {
+            await TeamPeople.AssertProblemAsync(await owner.GetAsync($"{elsewhere}/boards"), HttpStatusCode.NotFound, "not-found");
+            await TeamPeople.AssertProblemAsync(await owner.DeleteAsync($"{elsewhere}/boards/coins/scores"),
+                HttpStatusCode.NotFound, "not-found");
+        }
 
-        // The 32-board limit counts the studio's boards with the works'.
-        for (var n = 0; n < 30; n++)
-            Assert.True((await owner.PutAsJsonAsync($"{boards}/b{n}", new { order = "descending", format = "integer" }))
-                .IsSuccessStatusCode);
-        await TeamPeople.AssertProblemAsync(await owner.PutAsJsonAsync($"{boards}/one-too-many",
-            new { order = "descending", format = "integer" }), HttpStatusCode.Conflict, "board-limit");
-        Assert.True((await owner.PutAsJsonAsync($"{boards}/b0", new { order = "ascending", format = "integer" }))
-            .IsSuccessStatusCode);
+        // What a moderator hid is seen by its editors and changed by nobody. Neither is it without a right to publish.
+        async Task HideAsync(DateTimeOffset? at)
+        {
+            await using var db = people.Db();
+            await db.Works.Where(w => w.Id == work).ExecuteUpdateAsync(set => set.SetProperty(w => w.HiddenAt, at));
+        }
+        await HideAsync(DateTimeOffset.UtcNow);
+        await TeamPeople.AssertProblemAsync(await owner.DeleteAsync($"{boards}/coins/scores"), HttpStatusCode.Conflict, "title-hidden");
+        await HideAsync(null);
+        people.Accounts.Publish(team, DateTimeOffset.UtcNow.AddMinutes(-1));
+        await TeamPeople.AssertProblemAsync(await owner.DeleteAsync($"{boards}/coins/scores"), HttpStatusCode.PaymentRequired,
+            "publishing-plan-required");
+        people.Accounts.Publish(team);
+        Assert.Equal("coins 1 1", (await Players())[^1]);
 
-        // A moderation hold freezes the boards: the editor sees them but changes nothing.
+        // Also one that only an earlier version had. It takes the scores of tests with it, and again is fine.
+        foreach (var board in new[] { "coins", "earlier", "coins" })
+            Assert.Equal(HttpStatusCode.NoContent, (await owner.DeleteAsync($"{boards}/{board}/scores")).StatusCode);
         await using (var db = people.Db())
-            await db.Works.Where(g => g.Id == work).ExecuteUpdateAsync(set => set.SetProperty(g => g.HiddenAt, DateTimeOffset.UtcNow));
-        Assert.Equal(32, (await owner.GetFromJsonAsync<JsonElement>(boards)).GetArrayLength());
-        await TeamPeople.AssertProblemAsync(await owner.PutAsJsonAsync($"{boards}/b1",
-            new { order = "ascending", format = "integer" }), HttpStatusCode.Conflict, "title-hidden");
-        await TeamPeople.AssertProblemAsync(await owner.DeleteAsync($"{boards}/coins"), HttpStatusCode.Conflict,
-            "title-hidden");
-        await using (var db = people.Db())
-            await db.Works.Where(g => g.Id == work).ExecuteUpdateAsync(set => set.SetProperty(g => g.HiddenAt, (DateTimeOffset?)null));
-
-        Assert.Equal(HttpStatusCode.NoContent, (await owner.DeleteAsync($"{boards}/coins")).StatusCode);
-        await TeamPeople.AssertProblemAsync(await owner.DeleteAsync($"{boards}/coins"), HttpStatusCode.NotFound,
-            "not-found");
-        await using (var db = people.Db())
-            Assert.False(await db.WorkScores.AnyAsync(s => s.WorkId == work && s.Board == "coins"));
-        Assert.Equal(31, (await owner.GetFromJsonAsync<JsonElement>(boards)).GetArrayLength());
+            Assert.Equal(["distance"], await db.WorkScores.Where(s => s.WorkId == work).Select(s => s.Board).ToListAsync());
+        Assert.Equal(["lap 0 0", "empty 0 0", "distance 1 0", "tested 0 0", "coins 0 0"], await Players());
     }
 }

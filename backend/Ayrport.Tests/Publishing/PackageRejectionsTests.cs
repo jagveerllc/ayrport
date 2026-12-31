@@ -24,9 +24,18 @@ public sealed class PackageRejectionsTests
     [Fact]
     public void A_failed_upload_explains_itself_and_others_say_nothing()
     {
-        var upload = new UploadView(Guid.NewGuid(), Guid.NewGuid(), "Failed", 10, null, PackageRejections.MissingIndex);
-        Assert.Equal(PackageRejections.Explain(PackageRejections.MissingIndex), upload.Detail);
-        Assert.Contains("“a.pem”", (upload with { ErrorCode = PackageRejections.PrivateFile, ErrorFile = "a.pem" }).Detail);
+        var upload = new UploadView(Guid.NewGuid(), "Failed", 10, ErrorCode: PackageRejections.PrivateFile, ErrorPlace: "a.pem");
+        Assert.StartsWith("“a.pem” has the name of a key", upload.Detail);
+        Assert.StartsWith("The file breaks a rule of the Ayrport format (LIST-4), at “/title”.",
+            (upload with { ErrorCode = PackageRejections.Refused, ErrorPlace = "/title", ErrorRule = "LIST-4" }).Detail);
+        Assert.StartsWith("This title has version 1.2.0 already",
+            (upload with { ErrorCode = PackageRejections.VersionExists, ErrorPlace = "1.2.0" }).Detail);
         Assert.Null((upload with { Status = "Ready", ErrorCode = null }).Detail);
     }
+
+    /// <summary>What the trusted side decides, a processor can't say.</summary>
+    [Fact]
+    public void A_processor_reports_only_what_it_can_see_in_the_file() =>
+        Assert.Equal(["package-refused", "package-damaged", "package-other-format", "package-too-large", "package-private-file"],
+            PackageRejections.Codes);
 }

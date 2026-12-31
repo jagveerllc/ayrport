@@ -15,7 +15,7 @@ namespace Ayrport.Tests.Retention;
 public sealed class ExpiredDataPostgresTests
 {
     [PostgresFact]
-    public async Task WithdrawnCommentLimitsExpireWithoutAnotherPost()
+    public async Task Limits_of_withdrawn_comments_end_without_another_post()
     {
         await using var api = await RetentionApi.StartAsync();
         var now = api.Clock.GetUtcNow();
@@ -27,6 +27,67 @@ public sealed class ExpiredDataPostgresTests
         Assert.Empty(await SweepAsync(api));
         Assert.Equal(["current"], await api.DbAsync(db => db.Database.SqlQueryRaw<string>(
             """SELECT "RateKey" AS "Value" FROM "WithdrawnPostLimits" """).ToListAsync()));
+    }
+
+    /// <summary>Every way to a title's files or rooms has an end, and nothing of it is kept after that.</summary>
+    [PostgresFact]
+    public async Task What_gave_somebody_a_while_goes_when_its_time_is_over()
+    {
+        await using var api = await RetentionApi.StartAsync();
+        var now = api.Clock.GetUtcNow();
+        var (work, release) = await api.WorkAsync();
+        await api.DbAsync(async db =>
+        {
+            foreach (var (name, ends) in new[] { ("ended", now.AddSeconds(-1)), ("current", now.AddMinutes(1)) })
+            {
+                WorkLaunchRecord Launch(string id, DateTimeOffset ticket, DateTimeOffset? session) => new()
+                {
+                    Id = Guid.NewGuid(), WorkId = work, ReleaseId = release, Subject = name, TicketHash = id + name,
+                    SessionHash = session is null ? null : id + name, TicketExpiresAt = ticket, SessionExpiresAt = session
+                };
+                db.WorkLaunches.AddRange(Launch("waits", ends, null), Launch("plays", now.AddMinutes(-9), ends));
+                db.ArtifactTests.Add(new ArtifactTestRecord
+                {
+                    Id = Guid.NewGuid(), WorkId = work, WorkspaceId = api.WorkspaceId, Subject = name, TicketHash = name,
+                    ExpiresAt = ends
+                });
+                db.WorkDownloads.Add(new WorkDownloadRecord
+                {
+                    TokenHash = name, WorkId = work, ReleaseId = release, Subject = name, ExpiresAt = ends
+                });
+                db.PendingVersions.Add(new PendingVersionRecord
+                {
+                    Id = Guid.NewGuid(), WorkId = work, Subject = name, PlanJson = "{}", LinkHash = name, ExpiresAt = ends
+                });
+                var room = new WorkRoomRecord { Id = Guid.NewGuid(), WorkId = work, Creator = name, ExpiresAt = ends };
+                db.WorkRooms.Add(room);
+                db.WorkRoomPlayers.Add(new WorkRoomPlayerRecord { RoomId = room.Id, Subject = name, SeenAt = now });
+                db.WorkRoomMessages.Add(new WorkRoomMessageRecord
+                {
+                    RoomId = room.Id, Sequence = 1, PlayerId = name, RequestId = "1", DataJson = "{}"
+                });
+                db.WorkSocketTickets.Add(new WorkSocketTicketRecord
+                {
+                    Hash = name, WorkId = work, RoomId = room.Id, Subject = name, ExpiresAt = ends
+                });
+            }
+            await db.SaveChangesAsync();
+        });
+
+        Assert.Empty(await SweepAsync(api));
+
+        await api.DbAsync(async db =>
+        {
+            Assert.Equal(["playscurrent", "waitscurrent"],
+                await db.WorkLaunches.Select(l => l.TicketHash).Order().ToListAsync());
+            Assert.Equal(["current"], await db.ArtifactTests.Select(t => t.Subject).ToListAsync());
+            Assert.Equal(["current"], await db.WorkDownloads.Select(d => d.Subject).ToListAsync());
+            Assert.Equal(["current"], await db.PendingVersions.Select(v => v.Subject).ToListAsync());
+            Assert.Equal(["current"], await db.WorkRooms.Select(r => r.Creator).ToListAsync());
+            Assert.Equal(["current"], await db.WorkRoomPlayers.Select(p => p.Subject).ToListAsync());
+            Assert.Equal(["current"], await db.WorkRoomMessages.Select(m => m.PlayerId).ToListAsync());
+            Assert.Equal(["current"], await db.WorkSocketTickets.Select(t => t.Subject).ToListAsync());
+        });
     }
 
     [PostgresFact]
@@ -48,7 +109,10 @@ public sealed class ExpiredDataPostgresTests
                     Subject = $"{days}", CardId = work, WorkId = work, SeenAt = now.AddDays(-days)
                 });
             foreach (var days in new[] { 0, 1, 2 })
-                db.AiCallDays.Add(new AiCallDay { WorkspaceId = $"{days}", Day = DateOnly.FromDateTime(now.UtcDateTime).AddDays(-days), Calls = 1 });
+                db.AiCallDays.Add(new AiCallDay
+                {
+                    WorkspaceId = $"{days}", Day = DateOnly.FromDateTime(now.UtcDateTime).AddDays(-days), Calls = 1
+                });
             await db.SaveChangesAsync();
             // An early step now fails on every pass.
             await db.Database.ExecuteSqlRawAsync("""DROP TABLE "WorkRooms" CASCADE""");
@@ -150,11 +214,14 @@ public sealed class ExpiredDataPostgresTests
             [EnumeratorCancellation] CancellationToken ct = default)
         {
             for (var slot = 0; slot < Readable; slot++)
-                yield return new SaveExportItem(Guid.NewGuid(), "A game", "slot-" + slot, Guid.NewGuid(),
+                yield return new SaveExportItem(Guid.NewGuid(), "A game", "slot-" + slot, 1,
                     DateTimeOffset.UnixEpoch, "{}");
             await Task.Yield();
             throw new InvalidOperationException("The database went away.");
         }
+
+        public Task<IReadOnlyList<MySaveView>> ListAsync(string subject, int take, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<MySaveView>>([]);
 
         public Task<int> DeleteAsync(string subject, Guid? workId, CancellationToken ct = default) =>
             Task.FromResult(0);

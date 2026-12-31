@@ -29,11 +29,13 @@ public sealed class ManagedBuildTests
         var files = new List<object> { new { path = entry, text = "private" }, new { path = "src/code.ts", text = "private" } };
         JsonElement Project() => JsonSerializer.SerializeToElement(new { kit = "artifact-v1", recipe, files });
         Assert.False(ArtifactOutput.Ready(Project()));
+        files.Add(new { path = "ayr.json", text = "{}" });
+        Assert.False(ArtifactOutput.Ready(Project()));
         files.Add(new { path = "dist/index.html", text = "approved" });
         files.Add(new { path = "dist/assets/main.js", text = "script" });
         Assert.True(ArtifactOutput.Ready(Project()));
         var output = ArtifactOutput.Files(Project()).ToArray();
-        Assert.Equal(["index.html", "assets/main.js"], output.Select(file => file.Path));
-        Assert.Equal("approved", output[0].File.GetProperty("text").GetString());
+        Assert.Equal(["ayr.json", "index.html", "assets/main.js"], output.Select(file => file.Path));
+        Assert.Equal("approved", output[1].File.GetProperty("text").GetString());
     }
 }

@@ -2,26 +2,34 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
+using Ayrport.Api.Delivery;
+using Ayrport.Api.Endpoints;
 using Ayrport.Api.Startup;
+using Ayrport.Application.Workspaces;
 using Ayrport.Domain.Access;
 using Ayrport.Tests.Media;
 using Ayrport.Tests.TestSupport;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Ayrport.Tests.Api;
 
-/// <summary>A saved draft that its editor opens on an origin of its own, before it is a version.</summary>
+/// <summary>A saved draft that its editor opens at an address of its own, before it is a version.</summary>
 public sealed class PrivateTestPostgresTests
 {
+    private const string Page = "<h1>Tide</h1>";
     private static readonly byte[] Sound = [.. Enumerable.Range(0, 200_000).Select(i => (byte)(i * 7))];
 
     [PostgresFact]
     public async Task A_player_can_seek_in_the_files_of_a_test_and_load_them_all_at_once()
     {
-        await using var test = await Running.StartAsync();
+        await using var studio = await Studio.OpenAsync();
+        await using var test = await studio.BeginAsync();
 
         using var whole = await test.GetAsync("/sound.mp3");
         Assert.Equal(HttpStatusCode.OK, whole.StatusCode);
@@ -47,35 +55,209 @@ public sealed class PrivateTestPostgresTests
     }
 
     [PostgresFact]
-    public async Task The_session_of_a_test_belongs_to_its_host_alone()
+    public async Task A_test_has_the_page_the_session_and_the_rules_of_a_published_work()
     {
-        await using var test = await Running.StartAsync();
-        Assert.StartsWith("__Host-ayrport-test=", test.Cookie);
-        Assert.Contains("; secure", test.SetCookie, StringComparison.OrdinalIgnoreCase);
+        await using var studio = await Studio.OpenAsync();
+        await using var test = await studio.BeginAsync();
+        await using var version = await studio.LaunchVersionAsync();
+        Assert.NotEqual(test.Origin, version.Origin);
+        Assert.Matches(@"\Ahttps://t-[0-9a-f]{32}\.games\.example\.test\b", test.Origin);
+
+        async Task<string> Answer(Opened work, string path, string? range = null)
+        {
+            using var response = await work.GetAsync(path, range);
+            var headers = response.Headers.Concat(response.Content.Headers).Select(h => $"{h.Key}: {string.Join(", ", h.Value)}").Order();
+            var all = $"{(int)response.StatusCode}\n{string.Join('\n', headers)}\n{await response.Content.ReadAsStringAsync()}";
+            // Each page has a number of its own for its script, and each refusal one for the log.
+            var number = Regex.Match(all, "'nonce-([^']+)'|\"traceId\":\"([^\"]+)\"").Groups.Values.Skip(1)
+                .FirstOrDefault(group => group.Success);
+            return number is null ? all : all.Replace(number.Value, "NUMBER");
+        }
+        foreach (var path in new[] { "/__ayr/open", "/index.html", "/index.html?level=2", "/missing.html", "/ayr.json", "/api/config" })
+            Assert.Equal(await Answer(version, path), await Answer(test, path));
+        Assert.Equal(await Answer(version, "/index.html", "bytes=1-2"), await Answer(test, "/index.html", "bytes=1-2"));
+        Assert.Equal(version.SetCookie.Split("; expires")[0].Split('=')[0], test.SetCookie.Split('=')[0]);
+        static string Rules(string cookie) => string.Join(';', cookie.Split(';')[1..].Where(rule => !rule.StartsWith(" expires=")));
+        Assert.Equal(Rules(version.SetCookie), Rules(test.SetCookie));
+
+        // The same is said here once, so that both can't lose it together.
+        Assert.StartsWith("__Host-ayrport-work=", test.SetCookie);
+        foreach (var rule in new[] { "; secure", "; httponly", "; path=/", "; partitioned" })
+            Assert.Contains(rule, test.SetCookie, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("domain=", test.SetCookie, StringComparison.OrdinalIgnoreCase);
+        using var page = await test.GetAsync("/index.html");
+        Assert.Equal(Page, await page.Content.ReadAsStringAsync());
+        string Header(string name) => Assert.Single(page.Headers.TryGetValues(name, out var values) ? values
+            : page.Content.Headers.GetValues(name));
+        Assert.Contains("default-src 'none'", Header("Content-Security-Policy"));
+        Assert.Contains("frame-ancestors 'self' https://app.example.test", Header("Content-Security-Policy"));
+        Assert.EndsWith("sandbox " + WorkHeaders.Sandbox, Header("Content-Security-Policy"));
+        Assert.Equal(("no-store", "same-origin", "no-referrer", "nosniff"),
+            (Header("Cache-Control"), Header("Cross-Origin-Resource-Policy"), Header("Referrer-Policy"), Header("X-Content-Type-Options")));
+    }
+
+    [PostgresFact]
+    public async Task A_ticket_opens_one_test_once_and_nothing_else_is_at_its_address()
+    {
+        await using var studio = await Studio.OpenAsync();
+        var start = await studio.StartedAsync();
+        Assert.Equal((null, false, "index.html", null, null), (start.ReleaseId, start.CanSave, start.Entry, start.Chapter, start.Preview));
+        Assert.Equal("Tide", start.Contents.GetProperty("title").GetString());
+        await TeamPeople.AssertProblemAsync(await studio.RedeemAsync(start.Origin, new string('a', 64)), HttpStatusCode.NotFound,
+            "launch-expired");
+        await using var test = await studio.EnterAsync(start);
+        await TeamPeople.AssertProblemAsync(await studio.RedeemAsync(start.Origin, Studio.Ticket(start)), HttpStatusCode.NotFound,
+            "launch-expired");
+
+        // One test's session is nothing at another's address, nor is its ticket.
+        var other = await studio.StartedAsync();
+        await TeamPeople.AssertProblemAsync(await studio.RedeemAsync(start.Origin, Studio.Ticket(other)), HttpStatusCode.NotFound,
+            "launch-expired");
+        await using var second = await studio.EnterAsync(other);
+        Assert.Equal(HttpStatusCode.NotFound, (await second.GetAsync("/index.html", cookie: test.Cookie)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await second.GetAsync("/index.html")).StatusCode);
+
+        foreach (var path in new[] { "/", "/ayr.json", "/api/config", "/API/works", "/mcp", "/health", "/index.html/" })
+            Assert.Equal((path, HttpStatusCode.NotFound), (path, (await test.GetAsync(path)).StatusCode));
+        foreach (var (name, value) in new[]
+        {
+            ("Sec-Fetch-Dest", "document"), ("Sec-Fetch-Dest", "serviceworker"), ("Sec-Fetch-Dest", "sharedworker"),
+            ("Service-Worker", "script")
+        })
+            Assert.Equal((value, HttpStatusCode.NotFound), (value, (await test.GetAsync("/index.html", header: (name, value))).StatusCode));
+        Assert.Equal(HttpStatusCode.OK, (await test.GetAsync("/index.html", header: ("Sec-Fetch-Dest", "iframe"))).StatusCode);
+    }
+
+    [PostgresFact]
+    public async Task A_test_ends_with_an_edit_its_cancellation_or_its_time_and_leaves_no_record()
+    {
+        await using var studio = await Studio.OpenAsync();
+        async Task Ends(Func<Opened, Task> action)
+        {
+            await using var test = await studio.BeginAsync();
+            Assert.Equal(HttpStatusCode.OK, (await test.GetAsync("/index.html")).StatusCode);
+            await action(test);
+            Assert.Equal(HttpStatusCode.NotFound, (await test.GetAsync("/index.html")).StatusCode);
+        }
+        await Ends(_ => studio.SaveAsync(Studio.List.Replace("Tide", "Ebb")));
+        await Ends(async test => Assert.Equal(HttpStatusCode.NoContent,
+            (await studio.Client.DeleteAsync($"{studio.Builds}/{test.Id}")).StatusCode));
+        await Ends(test => studio.Api.DbAsync(db => db.ArtifactTests.Where(run => run.Id == test.Id)
+            .ExecuteUpdateAsync(set => set.SetProperty(run => run.ExpiresAt, DateTimeOffset.UtcNow))));
+        await Ends(_ => studio.Api.DbAsync(db => db.Works.ExecuteUpdateAsync(set =>
+            set.SetProperty(work => work.HiddenAt, DateTimeOffset.UtcNow))));
+        await studio.Api.DbAsync(db => db.Works.ExecuteUpdateAsync(set => set.SetProperty(work => work.HiddenAt, (DateTimeOffset?)null)));
+        await Ends(_ =>
+        {
+            studio.Api.Accounts.Join(studio.Api.WorkspaceId, WorkMediaApi.Owner, WorkspaceRole.Viewer);
+            return Task.CompletedTask;
+        });
+
+        await studio.Api.DbAsync(async db =>
+        {
+            Assert.False(await db.WorkLaunches.AnyAsync());
+            Assert.False(await db.WorkUploads.AnyAsync());
+            Assert.Equal(1, await db.WorkReleases.CountAsync());
+        });
+    }
+
+    [PostgresFact]
+    public async Task Only_an_editor_starts_a_test_and_only_of_what_they_saw_and_can_become_a_version()
+    {
+        await using var studio = await Studio.OpenAsync();
+        using var viewer = studio.As(WorkMediaApi.Viewer);
+        using var stranger = studio.As(WorkMediaApi.Stranger);
+        using var key = studio.Server.ClientFor(await TestKeys.MakeAsync(studio.Client, studio.Api.WorkspaceId, AgentScopes.All));
+        foreach (var client in new[] { viewer, stranger, key })
+            Assert.Contains((await client.PostAsJsonAsync(studio.Builds, studio.Saved)).StatusCode,
+                new[] { HttpStatusCode.NotFound, HttpStatusCode.Forbidden });
+        Assert.False(await studio.Api.DbAsync(db => db.ArtifactTests.AnyAsync()));
+
+        // A colleague can start one too. They can't end somebody else's.
+        const string colleague = "test-colleague";
+        studio.Api.Accounts.Join(studio.Api.WorkspaceId, colleague, WorkspaceRole.Member);
+        using var editor = studio.As(colleague);
+        Assert.Equal(HttpStatusCode.OK, (await editor.PostAsJsonAsync(studio.Builds, studio.Saved)).StatusCode);
+        await using var test = await studio.BeginAsync();
+        Assert.Equal(HttpStatusCode.NoContent, (await editor.DeleteAsync($"{studio.Builds}/{test.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await test.GetAsync("/index.html")).StatusCode);
+
+        async Task<string> Refused(object body, HttpStatusCode status, string code)
+        {
+            using var response = await studio.Client.PostAsJsonAsync(studio.Builds, body);
+            var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal((status, code), (response.StatusCode, problem.GetProperty("code").GetString()));
+            return problem.GetProperty("detail").GetString()!;
+        }
+        await Refused(new { revision = Guid.NewGuid(), releaseRevision = "1" }, HttpStatusCode.Conflict, "draft-conflict");
+        await Refused(new { studio.Saved.Revision, releaseRevision = "2" }, HttpStatusCode.Conflict, "draft-conflict");
+        await studio.SaveAsync(" ");
+        Assert.Contains("isn't ready", await Refused(studio.Saved, HttpStatusCode.BadRequest, "invalid-request"));
+        await studio.SaveAsync(Studio.List.Replace("\"index.html\"", "\"start.html\""));
+        Assert.Matches(@"start\.html.*LIST-\d+", await Refused(studio.Saved, HttpStatusCode.BadRequest, "invalid-request"));
     }
 
     [PostgresFact]
     public async Task Says_that_it_is_unavailable_or_too_much_as_the_other_addresses_do()
     {
-        await using var test = await Running.StartAsync(files: 3);
+        await using var studio = await Studio.OpenAsync(files: 2);
+        await using var test = await studio.BeginAsync();
         using (var missing = await test.GetAsync("/missing.png")) Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
-        test.Accounts.Down = true;
+        studio.Api.Accounts.Down = true;
         await TeamPeople.AssertProblemAsync(await test.GetAsync("/index.html"), HttpStatusCode.ServiceUnavailable, "accounts-unavailable");
-        test.Accounts.Down = false;
+        studio.Api.Accounts.Down = false;
 
-        // Opening the session was the first of the three. A guess counts too, before the database is asked.
-        using var refused = await test.GetAsync("/index.html", cookie: "__Host-ayrport-test=" + new string('a', 64));
+        // A guess counts too, before the database is asked.
+        using var refused = await test.GetAsync("/index.html", cookie: "__Host-ayrport-work=" + new string('a', 64));
         Assert.Equal(HttpStatusCode.TooManyRequests, refused.StatusCode);
     }
 
-    private sealed class Running(WorkMediaApi api, WebApplicationFactory<Program> server, HttpClient client) : IAsyncDisposable
-    {
-        public string Cookie { get; private set; } = "";
-        public string SetCookie { get; private set; } = "";
-        public TestAccounts Accounts => api.Accounts;
+    private sealed record Draft(Guid Revision, string ReleaseRevision);
 
-        public static async Task<Running> StartAsync(int files = 1000)
+    /// <summary>A work that somebody opened, with its session. Whoever asks for its files isn't signed in there.</summary>
+    private sealed class Opened(HttpClient visitor, Guid id, string origin, string setCookie) : IAsyncDisposable
+    {
+        public Guid Id => id;
+        public string Origin => origin;
+        public string SetCookie => setCookie;
+        public string Cookie => setCookie.Split(';')[0];
+
+        public Task<HttpResponseMessage> GetAsync(string path, string? range = null, string? cookie = null,
+            (string Name, string Value)? header = null)
+        {
+            var request = new HttpRequestMessage(HttpMethod.Get, origin + path);
+            request.Headers.Add("Cookie", cookie ?? Cookie);
+            if (range is not null) request.Headers.Range = RangeHeaderValue.Parse(range);
+            if (header is { } more) request.Headers.Add(more.Name, more.Value);
+            return visitor.SendAsync(request);
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            visitor.Dispose();
+            return ValueTask.CompletedTask;
+        }
+    }
+
+    /// <summary>A title with a version, and a draft of the next one with the same page.</summary>
+    private sealed class Studio(WorkMediaApi api, WebApplicationFactory<Program> server, Guid work) : IAsyncDisposable
+    {
+        public const string List = """
+            {
+              "version": "1.1.0", "title": "Tide", "description": "Watch it.", "language": "en",
+              "creators": [{ "name": "Mara Example" }], "entry": "index.html"
+            }
+            """;
+        private static readonly string SoundSha256 = Convert.ToHexStringLower(SHA256.HashData(Sound));
+
+        public WorkMediaApi Api => api;
+        public WebApplicationFactory<Program> Server => server;
+        public HttpClient Client { get; private set; } = null!;
+        public Draft Saved { get; private set; } = null!;
+        public string Builds => $"{Title}/builds";
+        private string Title => $"/api/workspaces/{api.WorkspaceId}/works/{work}";
+
+        public static async Task<Studio> OpenAsync(int files = 1000)
         {
             var api = await WorkMediaApi.StartAsync(projects: true);
             var work = await api.CreateWorkAsync(WorkAudience.Team, published: false);
@@ -83,60 +265,86 @@ public sealed class PrivateTestPostgresTests
             {
                 ["Projects:Enabled"] = "true", ["WorkDelivery:Enabled"] = "true", ["WorkDelivery:Scheme"] = "https",
                 ["WorkDelivery:RootDomain"] = "games.example.test", ["WorkDelivery:AppOrigin"] = "https://app.example.test"
-            }).WithWebHostBuilder(builder => builder.UseTestSubject(WorkMediaApi.Owner).ConfigureTestServices(services =>
-                services.AddSingleton(new SubjectRateLimits(files, 1, TimeSpan.FromHours(1)))));
-            var client = server.CreateClient(new() { AllowAutoRedirect = false, HandleCookies = false });
-            var running = new Running(api, server, client);
-
-            var draft = $"/api/workspaces/{api.WorkspaceId}/works/{work}/draft";
-            var sha = Convert.ToHexStringLower(SHA256.HashData(Sound));
-            using (var stored = await client.PutAsync($"{draft}/files/{sha}", new ByteArrayContent(Sound)))
+            }).WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+                services.AddSingleton(new SubjectRateLimits(files, 10, TimeSpan.FromHours(1)))));
+            var studio = new Studio(api, server, work);
+            studio.Client = studio.As(WorkMediaApi.Owner);
+            using (var stored = await studio.Client.PutAsync($"{studio.Title}/draft/files/{SoundSha256}", new ByteArrayContent(Sound)))
                 Assert.Equal(HttpStatusCode.NoContent, stored.StatusCode);
-            using var save = new HttpRequestMessage(HttpMethod.Put, draft)
+            await studio.SaveAsync(List);
+            return studio;
+        }
+
+        public HttpClient As(string subject) => server.WithWebHostBuilder(builder => builder.UseTestSubject(subject)).CreateClient();
+
+        public async Task SaveAsync(string list)
+        {
+            using var save = new HttpRequestMessage(HttpMethod.Put, Title + "/draft")
             {
                 Content = JsonContent.Create(new
                 {
                     content = new
                     {
-                        kit = "artifact-v1", recipe = "static-v1",
-                        files = new object[] { new { path = "index.html", text = "<h1>Tide</h1>" }, new { path = "sound.mp3", sha256 = sha } }
+                        kit = "artifact-v1", recipe = "static-v1", files = new object[]
+                        {
+                            new { path = "ayr.json", text = list }, new { path = "index.html", text = Page },
+                            new { path = "sound.mp3", sha256 = SoundSha256 }
+                        }
                     },
-                    files = new[] { sha }
+                    revision = Saved?.Revision, files = new[] { SoundSha256 }
                 })
             };
             save.Headers.Add("If-Ayrport-Release-Revision", "1");
-            using var saved = await client.SendAsync(save);
+            using var saved = await Client.SendAsync(save);
             Assert.True(saved.IsSuccessStatusCode, await saved.Content.ReadAsStringAsync());
-            var revision = (await saved.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("revision").GetGuid();
-            using var begun = await client.PostAsJsonAsync($"/api/workspaces/{api.WorkspaceId}/works/{work}/builds",
-                new { revision, releaseRevision = "1" });
-            Assert.True(begun.IsSuccessStatusCode, await begun.Content.ReadAsStringAsync());
-            var embed = new Uri((await begun.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("embedUrl").GetString()!);
-            running.origin = embed.GetLeftPart(UriPartial.Authority);
-
-            using var redeem = new HttpRequestMessage(HttpMethod.Post, running.origin + "/__session");
-            redeem.Headers.Add("Origin", running.origin);
-            redeem.Headers.Add("Ayrport-Test", embed.Fragment["#ticket=".Length..]);
-            using var session = await client.SendAsync(redeem);
-            Assert.Equal(HttpStatusCode.NoContent, session.StatusCode);
-            running.SetCookie = Assert.Single(session.Headers.GetValues("Set-Cookie"));
-            running.Cookie = running.SetCookie.Split(';')[0];
-            return running;
+            Saved = new((await saved.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("revision").GetGuid(), "1");
         }
 
-        private string origin = "";
+        public Task<WorkLaunchDto> StartedAsync() => LaunchedAsync(Builds, Saved);
+        public async Task<Opened> BeginAsync() => await EnterAsync(await StartedAsync());
 
-        public Task<HttpResponseMessage> GetAsync(string path, string? range = null, string? cookie = null)
+        /// <summary>The title's version, which the same person tries.</summary>
+        public async Task<Opened> LaunchVersionAsync()
         {
-            var request = new HttpRequestMessage(HttpMethod.Get, origin + path);
-            request.Headers.Add("Cookie", cookie ?? Cookie);
-            if (range is not null) request.Headers.Range = RangeHeaderValue.Parse(range);
-            return client.SendAsync(request);
+            var page = Encoding.UTF8.GetBytes(Page);
+            var release = (await api.WorkAsync(work)).ActiveReleaseId!.Value;
+            await api.DbAsync(db => db.ReleaseFiles.ExecuteUpdateAsync(set => set
+                .SetProperty(file => file.Bytes, page.Length)
+                .SetProperty(file => file.Sha256, Convert.ToHexStringLower(SHA256.HashData(page)))));
+            var path = WorkDeliveryConfig.LocalPath(api.Services, release, "index.html");
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            await File.WriteAllBytesAsync(path, page);
+            return await EnterAsync(await LaunchedAsync($"/api/works/{work}/launch", new { test = true }));
         }
+
+        private async Task<WorkLaunchDto> LaunchedAsync(string path, object body)
+        {
+            using var response = await Client.PostAsJsonAsync(path, body);
+            Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+            return (await response.Content.ReadFromJsonAsync<WorkLaunchDto>(WorkMediaApi.Json))!;
+        }
+
+        public static string Ticket(WorkLaunchDto launch)
+        {
+            Assert.StartsWith(launch.Origin + "/__ayr/open#", launch.Address);
+            return launch.Address.Split('#')[1];
+        }
+
+        public Task<HttpResponseMessage> RedeemAsync(string origin, string ticket) =>
+            Visitor().PostAsJsonAsync(origin + "/__ayr/session", new { ticket });
+
+        public async Task<Opened> EnterAsync(WorkLaunchDto launch)
+        {
+            using var session = await RedeemAsync(launch.Origin, Ticket(launch));
+            Assert.Equal(HttpStatusCode.NoContent, session.StatusCode);
+            return new(Visitor(), launch.LaunchId, launch.Origin, Assert.Single(session.Headers.GetValues("Set-Cookie")));
+        }
+
+        private HttpClient Visitor() => server.CreateClient(new() { AllowAutoRedirect = false, HandleCookies = false });
 
         public async ValueTask DisposeAsync()
         {
-            client.Dispose();
+            Client.Dispose();
             await server.DisposeAsync();
             await api.DisposeAsync();
         }

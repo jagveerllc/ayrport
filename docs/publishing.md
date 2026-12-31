@@ -294,7 +294,7 @@ Some uploads are refused before Ayrport checks them, and the studio says why at 
 | Code | What to change |
 |---|---|
 | `upload-too-large` | The file is over 256 MiB or your workspace's upload limit. See [`package-too-large`](#package-too-large) |
-| `invalid-request` | Choose the `.ayr` file itself, not an empty file or another kind of archive |
+| `file-type-required`, `empty-upload` | Choose the `.ayr` file itself, not an empty one or another kind of archive |
 | `publishing-plan-required` | Your workspace can't publish right now ([publishing rights](workspaces.md#publishing-rights)) |
 | `title-hidden` | A moderator hides the game; it takes no new versions until they show it again |
 | `uploads-unavailable` | Your Ayrport has no storage or processing configured: tell its operator |
@@ -347,7 +347,7 @@ The title has a version with this number already, also when you deleted it since
 
 ### `invalid-package`
 
-The file failed a check not listed above. Run `ayrport check`, then upload it again; if it keeps failing, tell your Ayrport's operator.
+The result of the check wasn't what it should be for this file. Upload it again; if it keeps failing, tell your Ayrport's operator.
 
 ### `processing-failed`
 
@@ -357,7 +357,7 @@ it again in a few minutes.
 ### `retained-quota-exceeded`
 
 The new version would take your workspace past its storage. Remove versions you no longer need (or
-delete games you no longer publish), then upload again.
+delete games you no longer publish), then upload again. A source part in the file counts too.
 
 ### `title-limit`
 
@@ -376,7 +376,8 @@ it again; if it keeps happening, tell your Ayrport's operator.
 
 ### `work-retired`
 
-The game was deleted while its upload waited. Upload the file with a new `id` to make a new title.
+The title was deleted, or a moderator hid it, while its upload waited. A deleted title gives its `id` back: upload the file again and it
+becomes a new one. A hidden title takes versions again once a moderator shows it.
 
 ## Try it with the sample game
 

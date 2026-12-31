@@ -8,8 +8,8 @@ using Jagveer.Platform.Contracts.Problems;
 namespace Ayrport.Tests.Application;
 
 /// <summary>
-/// The studio's work, publication, release activation (D5): access in the routes' order,
-/// the publishing rules, the quota lock and the conflicts each route answers.
+/// What Studio changes of a title, its publication and its active version: access in the routes' order, the publishing rules,
+/// the quota lock and the conflicts each route answers.
 /// </summary>
 public sealed class PublicationHandlersTests
 {
@@ -26,10 +26,7 @@ public sealed class PublicationHandlersTests
         .With(new PublishingEntitlement(Workspace, true, Now.AddDays(30)));
     private readonly FixedClock clock = new(Now);
     private readonly FakeWorkspaceDirectory directory = new();
-    private readonly FakeLiveDetails live;
     private readonly FakeMakers makers = new();
-
-    public PublicationHandlersTests() => live = new FakeLiveDetails(store);
 
     /// <summary>A work in the studio whose access snapshot (validated release, hidden) is as given.</summary>
     private EditableWork Work(WorkAudience audience = WorkAudience.Private, bool validated = true,
@@ -43,14 +40,14 @@ public sealed class PublicationHandlersTests
         return work;
     }
 
-    private static string Version(EditableWork work) => WorkExpectation.From(work).Token(work.Id);
+    private static string State(EditableWork work) => StateTokens.Of(work);
 
     private UpdateWorkCommandHandler Update() =>
-        new(store, works, memberships, entitlements, directory, makers, live, unitOfWork, clock, ExampleLabels.Catalog);
+        new(store, works, memberships, entitlements, directory, makers, unitOfWork, clock, ExampleLabels.Catalog);
     private SetPublicationCommandHandler Publication() =>
         new(store, works, memberships, entitlements, makers, unitOfWork, clock, ExampleLabels.Catalog);
     private ActivateReleaseCommandHandler Activation() =>
-        new(store, releases, memberships, entitlements, live, unitOfWork, clock);
+        new(store, releases, memberships, entitlements, unitOfWork, clock);
 
     [Fact]
     public async Task The_studio_leaves_out_labels_that_the_operator_removed_so_what_it_reads_can_be_sent_back()
@@ -61,7 +58,7 @@ public sealed class PublicationHandlersTests
             .Handle(new GetStudioWorkQuery("editor", Workspace, work.Id), CancellationToken.None);
         Assert.Equal(["genre:puzzle"], view.Value!.Labels);
 
-        var saved = await Update().Handle(new UpdateWorkCommand("editor", Workspace, work.Id, "A game", "About a game.",
+        var saved = await Update().Handle(new UpdateWorkCommand("editor", Workspace, work.Id,
             WorkAudience.Public, view.Value.StateToken, view.Value.Labels), CancellationToken.None);
         Assert.Equal(StudioOutcome.Ok, saved.Outcome);
     }
@@ -69,64 +66,54 @@ public sealed class PublicationHandlersTests
     [Fact]
     public async Task The_studio_work_is_for_editors_of_its_own_workspace()
     {
-        var work = Work(validated: true);
+        var work = Work(WorkAudience.Unlisted);
+        (work.FileId, work.Download, work.Color) = (Guid.NewGuid(), true, "#ffb224");
         var handler = new GetStudioWorkQueryHandler(store, works, memberships, new CatalogOptions());
+        async Task<StudioResult<StudioWorkView>> Read(string subject, string workspace, Guid id) =>
+            await handler.Handle(new GetStudioWorkQuery(subject, workspace, id), CancellationToken.None);
 
-        var view = await handler.Handle(new GetStudioWorkQuery("editor", Workspace, work.Id), CancellationToken.None);
-        Assert.Equal(new StudioWorkView(work.Id, Workspace, "a-game", "A game", "About a game.", WorkAudience.Private,
-            false, true, false, 1, work.ActiveReleaseId, [], "", [], false, WorkDisplayModes.Wide, 1,
-            Tags: []), view.Value);
-        Assert.Equal(StudioOutcome.NotFound,
-            (await handler.Handle(new GetStudioWorkQuery("viewer", Workspace, work.Id), CancellationToken.None)).Outcome);
-        Assert.Equal(StudioOutcome.NotFound,
-            (await handler.Handle(new GetStudioWorkQuery("editor", "ws_other", work.Id), CancellationToken.None)).Outcome);
-        Assert.Equal(StudioOutcome.NotFound, (await handler.Handle(new GetStudioWorkQuery("editor", Workspace,
-            Guid.NewGuid()), CancellationToken.None)).Outcome);
+        var view = (await Read("editor", Workspace, work.Id)).Value!;
+        Assert.Equal((work.Id, work.FileId, "A game", WorkAudience.Unlisted, true, "#ffb224"),
+            (view.Id, view.FileId, view.Title, view.Audience, view.Download, view.Color));
+        Assert.Equal((false, true, 1, work.ActiveReleaseId, State(work)),
+            (view.IsPublished, view.HasValidatedRelease, view.MetadataRevision, view.ActiveReleaseId, view.StateToken));
+        Assert.Equal(StudioOutcome.NotFound, (await Read("viewer", Workspace, work.Id)).Outcome);
+        Assert.Equal(StudioOutcome.NotFound, (await Read("editor", "ws_other", work.Id)).Outcome);
+        Assert.Equal(StudioOutcome.NotFound, (await Read("editor", Workspace, Guid.NewGuid())).Outcome);
         Assert.Equal([false, false, false, false], store.Finds);
     }
 
     [Fact]
-    public void Work_details_need_a_title_a_short_description_and_an_audience()
+    public void A_change_names_an_audience_that_there_is_and_a_whole_price()
     {
         var validator = new UpdateWorkCommandValidator();
-        var invalid = "Check the title, description and controls.";
-        var valid = new UpdateWorkCommand("editor", Workspace, Guid.NewGuid(), "Orbit", "", WorkAudience.Team, null);
-        Assert.Null(Validators.MessageOf(validator, valid));
-        Assert.Null(Validators.MessageOf(validator, valid with { Title = $" {new string('t', 200)} " }));
+        var valid = new UpdateWorkCommand("editor", Workspace, Guid.NewGuid(), WorkAudience.Team, null);
         foreach (var request in new[]
                  {
-                     valid with { Title = null }, valid with { Title = " " }, valid with { Title = new string('t', 201) },
-                     valid with { Description = null }, valid with { Description = new string('d', 2001) },
-                     valid with { Title = null, Description = null },
-                     valid with { Controls = new string('c', 1001) }, valid with { InputDevices = ["joystick"] },
-                     valid with { InputDevices = ["Keyboard"] }, valid with { DisplayMode = "square" },
-                     valid with { DisplayMode = "" }
+                     valid, valid with { Audience = null }, valid with { Paid = true, Price = 500 }, valid with { Paid = false, Price = 0 }
                  })
-            Assert.Equal(invalid, Validators.MessageOf(validator, request));
-        // One that is left out would take a live title offline.
-        foreach (var audience in new[] { (WorkAudience?)null, (WorkAudience)9 })
-            Assert.Equal("Choose who can open the title.",
-                Validators.MessageOf(validator, valid with { Audience = audience }));
-        Assert.Null(Validators.MessageOf(validator, valid with
-        {
-            Controls = $" {new string('c', 1000)} ", InputDevices = ["touch", "keyboard", "touch"],
-            MobileFriendly = true, DisplayMode = "portrait"
-        }));
-        foreach (var mode in WorkDisplayModes.All)
-            Assert.Null(Validators.MessageOf(validator, valid with { DisplayMode = mode }));
+            Assert.Null(Validators.MessageOf(validator, request));
+        Assert.Equal("Choose who can open the title.", Validators.MessageOf(validator, valid with { Audience = (WorkAudience)9 }));
+        foreach (var request in new[]
+                 {
+                     valid with { Paid = true }, valid with { Price = 500 }, valid with { Paid = true, Price = 0 },
+                     valid with { Paid = false, Price = -1 }, valid with { Paid = true, Price = 1_000_000 }
+                 })
+            Assert.Equal("Enter a price.", Validators.MessageOf(validator, request));
     }
 
     [Fact]
     public async Task Labels_are_stored_in_the_operators_order_and_changing_them_is_a_new_revision()
     {
         var work = Work(WorkAudience.Public, published: true);
-        var command = new UpdateWorkCommand("editor", Workspace, work.Id, "A game", "About a game.",
-            WorkAudience.Public, Version(work), ["multiplayer:false", "genre:word", "style:2d"]);
+        var command = new UpdateWorkCommand("editor", Workspace, work.Id, WorkAudience.Public, State(work),
+            ["multiplayer:false", "genre:word", "style:2d"]);
 
         var result = await Update().Handle(command, CancellationToken.None);
 
         Assert.Equal(["genre:word", "style:2d", "multiplayer:false"], result.Value!.Labels);
-        Assert.Equal((2, true, 2), (work.MetadataRevision, work.IsPublished, work.LiveMetadataRevision));
+        Assert.Equal((2, true, Now), (work.MetadataRevision, work.IsPublished, work.UpdatedAt));
+        Assert.Equal([SaveConflict.Concurrency], unitOfWork.Handled);
         command = command with { StateToken = result.Value.StateToken };
         // The same labels in another order, or none given, change nothing.
         await Update().Handle(command with { Labels = ["style:2d", "genre:word", "multiplayer:false"] }, CancellationToken.None);
@@ -138,37 +125,13 @@ public sealed class PublicationHandlersTests
     }
 
     [Fact]
-    public async Task Editing_a_public_listing_immediately_updates_the_details_players_see()
-    {
-        var work = Work(WorkAudience.Public, published: true);
-
-        var result = await Update().Handle(new UpdateWorkCommand("editor", Workspace, work.Id, "  New title ",
-            " Same. ", WorkAudience.Public, Version(work)), CancellationToken.None);
-
-        Assert.Equal(StudioOutcome.Ok, result.Outcome);
-        Assert.Equal(("New title", "Same.", 2, true, Now), (work.Title, work.Description, work.MetadataRevision,
-            work.IsPublished, work.UpdatedAt));
-        Assert.Equal([work.Id], live.WentLive);
-        Assert.Equal(2, result.Value!.LiveMetadataRevision);
-        Assert.Equal([SaveConflict.Concurrency], unitOfWork.Handled);
-        Assert.Equal([true], store.Finds);
-    }
-
-    [Fact]
     public async Task A_live_title_stays_live_when_it_opens_to_everyone()
     {
-        directory.With(Workspace, "Moonlit", "Team");
         var team = Work(WorkAudience.Team, published: true);
-        await Update().Handle(new UpdateWorkCommand("editor", Workspace, team.Id, "Renamed", "About a game.",
-            WorkAudience.Team, Version(team)), CancellationToken.None);
-        Assert.Equal((2, true), (team.LiveMetadataRevision, team.IsPublished));
-
-        var result = await Update().Handle(new UpdateWorkCommand("editor", Workspace, team.Id, "Renamed",
-            "About a game.", WorkAudience.Public, Version(team)), CancellationToken.None);
-        Assert.Equal((3, 3, true), (team.MetadataRevision, team.LiveMetadataRevision, team.IsPublished));
+        var result = await Update().Handle(new UpdateWorkCommand("editor", Workspace, team.Id, WorkAudience.Public, State(team)),
+            CancellationToken.None);
         Assert.Equal((WorkAudience.Public, true), (result.Value!.Audience, result.Value.IsPublished));
         Assert.Equal((clock.GetUtcNow(), clock.GetUtcNow()), (team.PublishedAt, team.FirstPublishedAt));
-        Assert.Equal([team.Id, team.Id], live.WentLive);
     }
 
     [Theory]
@@ -181,7 +144,7 @@ public sealed class PublicationHandlersTests
     {
         var work = Work(from, published: true);
         makers.Refusal = new RuleException(409, "Choose a handle.");
-        var change = new UpdateWorkCommand("editor", Workspace, work.Id, work.Title, work.Description, to, Version(work));
+        var change = new UpdateWorkCommand("editor", Workspace, work.Id, to, State(work));
         if (needsHandle)
         {
             await Assert.ThrowsAsync<RuleException>(() => Update().Handle(change, CancellationToken.None));
@@ -197,8 +160,7 @@ public sealed class PublicationHandlersTests
     {
         directory.With(Workspace, "Moonlit", "Team");
         var work = Work(WorkAudience.Public, published: true);
-        var details = new UpdateWorkCommand("editor", Workspace, work.Id, work.Title, work.Description,
-            WorkAudience.Private, Version(work));
+        var details = new UpdateWorkCommand("editor", Workspace, work.Id, WorkAudience.Private, State(work));
 
         var hidden = await Update().Handle(details, CancellationToken.None);
         Assert.Equal(StudioOutcome.Ok, hidden.Outcome);
@@ -210,7 +172,6 @@ public sealed class PublicationHandlersTests
         Assert.Equal(StudioOutcome.Ok, team.Outcome);
         Assert.Equal((WorkAudience.Team, false), (team.Value!.Audience, team.Value.IsPublished));
         Assert.False(work.IsPublished);
-        Assert.Equal([work.Id, work.Id], live.WentLive);
     }
 
     [Theory]
@@ -221,44 +182,12 @@ public sealed class PublicationHandlersTests
         if (kind is not null)
             directory.With(Workspace, "Ada", kind);
         var work = Work();
-        var details = new UpdateWorkCommand("editor", Workspace, work.Id, "Changed", work.Description,
-            WorkAudience.Team, Version(work));
+        var details = new UpdateWorkCommand("editor", Workspace, work.Id, WorkAudience.Team, State(work));
 
         var result = await Update().Handle(details, CancellationToken.None);
         Assert.Equal(StudioOutcome.TeamRequired, result.Outcome);
         Assert.Equal(WorkAudience.Private, work.Audience);
-        Assert.Equal("A game", work.Title);
         Assert.Equal(0, unitOfWork.Saved);
-        Assert.Empty(live.WentLive);
-    }
-
-    [Fact]
-    public async Task Page_details_create_a_revision_while_display_settings_do_not()
-    {
-        var work = Work(WorkAudience.Public, published: true);
-        var command = new UpdateWorkCommand("editor", Workspace, work.Id, "A game", "About a game.",
-            WorkAudience.Public, Version(work));
-
-        var result = await Update().Handle(command with
-        {
-            Controls = "  Arrow keys move.\nSpace jumps. ", InputDevices = ["touch", "keyboard", "touch"],
-            MobileFriendly = true
-        }, CancellationToken.None);
-        Assert.Equal(("Arrow keys move.\nSpace jumps.", true, 2),
-            (work.Controls, work.MobileFriendly, work.MetadataRevision));
-        Assert.Equal(["keyboard", "touch"], work.InputDevices);
-        Assert.Equal(["keyboard", "touch"], result.Value!.InputDevices);
-
-        // Leaving them out keeps them; the display setting alone is saved without a new revision.
-        result = await Update().Handle(command with
-            { DisplayMode = "portrait", StateToken = result.Value.StateToken }, CancellationToken.None);
-        Assert.Equal(("portrait", 2, 2), (work.DisplayMode, work.MetadataRevision, unitOfWork.Saved));
-        Assert.Equal("portrait", result.Value!.DisplayMode);
-        Assert.Equal("Arrow keys move.\nSpace jumps.", work.Controls);
-        command = command with { StateToken = result.Value.StateToken };
-        await Update().Handle(command, CancellationToken.None);
-        Assert.Equal(2, unitOfWork.Saved);
-        Assert.Equal([work.Id], live.WentLive);
     }
 
     [Theory]
@@ -278,16 +207,16 @@ public sealed class PublicationHandlersTests
         Assert.Equal(stored, SupportLink.Read(typed));
 
     [Fact]
-    public async Task A_support_link_is_a_listing_detail_like_any_other()
+    public async Task A_support_link_stays_until_it_is_taken_away()
     {
         var work = Work();
-        var command = new UpdateWorkCommand("editor", Workspace, work.Id, "A game", "About a game.",
-            WorkAudience.Private, Version(work), SupportUrl: " https://ko-fi.com/ada ");
+        var command = new UpdateWorkCommand("editor", Workspace, work.Id, WorkAudience.Private, State(work),
+            SupportUrl: " https://ko-fi.com/ada ");
         var saved = await Update().Handle(command, CancellationToken.None);
         Assert.Equal(("https://ko-fi.com/ada", 2), (saved.Value!.SupportUrl, saved.Value.MetadataRevision));
 
         // Leaving it out keeps it; empty takes it away.
-        command = command with { Title = "Another", SupportUrl = null, StateToken = saved.Value.StateToken };
+        command = command with { Labels = ["genre:word"], SupportUrl = null, StateToken = saved.Value.StateToken };
         saved = await Update().Handle(command, CancellationToken.None);
         Assert.Equal("https://ko-fi.com/ada", saved.Value!.SupportUrl);
         command = command with { SupportUrl = "", StateToken = saved.Value.StateToken };
@@ -297,46 +226,34 @@ public sealed class PublicationHandlersTests
         Assert.Contains("https", Assert.Single(refused.Errors).ErrorMessage);
     }
 
-    [Theory]
-    [InlineData("  ", "")]
-    [InlineData(" #FFB224 ", "#ffb224")]
-    [InlineData("#fb2", null)]
-    [InlineData("ffb2240", null)]
-    [InlineData("#ffb22g", null)]
-    [InlineData("#fff;}*{", null)]
-    public void A_color_is_six_digits(string typed, string? stored) => Assert.Equal(stored, TitleColor.Read(typed));
-
     [Fact]
-    public async Task A_color_is_a_listing_detail_like_any_other()
+    public async Task A_title_can_be_downloaded_once_its_maker_allows_it_unless_it_is_for_sale()
     {
-        var work = Work();
-        var command = new UpdateWorkCommand("editor", Workspace, work.Id, "A game", "About a game.",
-            WorkAudience.Private, Version(work), Color: "#FFB224");
-        var saved = await Update().Handle(command, CancellationToken.None);
-        Assert.Equal(("#ffb224", 2), (saved.Value!.Color, saved.Value.MetadataRevision));
+        var work = Work(WorkAudience.Public, published: true);
+        Task<StudioResult<StudioWorkView>> Set(bool? download) => Update().Handle(new UpdateWorkCommand("editor", Workspace, work.Id,
+            null, State(work), Download: download), CancellationToken.None);
 
-        // Leaving it out keeps it; empty takes it away.
-        command = command with { Title = "Another", Color = null, StateToken = saved.Value.StateToken };
-        saved = await Update().Handle(command, CancellationToken.None);
-        Assert.Equal("#ffb224", saved.Value!.Color);
-        command = command with { Color = "", StateToken = saved.Value.StateToken };
-        Assert.Equal("", (await Update().Handle(command, CancellationToken.None)).Value!.Color);
+        Assert.True((await Set(true)).Value!.Download);
+        Assert.True((await Set(null)).Value!.Download);
+        Assert.Equal((2, WorkAudience.Public, true), (work.MetadataRevision, work.Audience, work.IsPublished));
+        Assert.False((await Set(false)).Value!.Download);
 
-        var refused = new UpdateWorkCommandValidator().Validate(command with { Color = "orange" });
-        Assert.Contains("six digits", Assert.Single(refused.Errors).ErrorMessage);
+        work.CreatorSale = true;
+        Assert.Contains("for sale", (await Assert.ThrowsAsync<RuleException>(() => Set(true))).Message);
+        Assert.False(work.Download);
     }
 
     [Fact]
     public async Task Moving_a_team_work_to_people_keeps_it_published_and_an_unchanged_work_is_not_written()
     {
         var work = Work(WorkAudience.Team, published: true);
-        await Update().Handle(new UpdateWorkCommand("editor", Workspace, work.Id, "A game", "About a game.",
-            WorkAudience.People, Version(work)), CancellationToken.None);
+        await Update().Handle(new UpdateWorkCommand("editor", Workspace, work.Id, WorkAudience.People, State(work)),
+            CancellationToken.None);
         Assert.True(work.IsPublished);
         Assert.Equal(2, work.MetadataRevision);
 
-        await Update().Handle(new UpdateWorkCommand("editor", Workspace, work.Id, "A game", "About a game.",
-            WorkAudience.People, Version(work)), CancellationToken.None);
+        await Update().Handle(new UpdateWorkCommand("editor", Workspace, work.Id, WorkAudience.People, State(work)),
+            CancellationToken.None);
         Assert.Equal(2, work.MetadataRevision);
         Assert.Equal(1, unitOfWork.Saved);
     }
@@ -345,8 +262,7 @@ public sealed class PublicationHandlersTests
     public async Task Editing_needs_a_publishing_editor_and_a_concurrent_change_is_a_conflict()
     {
         var work = Work();
-        var command = new UpdateWorkCommand("editor", Workspace, work.Id, "Changed", "", WorkAudience.Private,
-            Version(work));
+        var command = new UpdateWorkCommand("editor", Workspace, work.Id, WorkAudience.Unlisted, State(work));
 
         Assert.Equal(StudioOutcome.NotFound, (await Update().Handle(command with { Subject = "stranger" },
             CancellationToken.None)).Outcome);
@@ -361,7 +277,7 @@ public sealed class PublicationHandlersTests
         work.IsHidden = false;
         entitlements.With(new PublishingEntitlement(Workspace, true, Now));
         Assert.Equal(StudioOutcome.PublisherOffline, (await Update().Handle(command, CancellationToken.None)).Outcome);
-        Assert.Equal("A game", work.Title);
+        Assert.Equal((WorkAudience.Private, 1), (work.Audience, work.MetadataRevision));
 
         entitlements.With(new PublishingEntitlement(Workspace, true, Now.AddDays(1)));
         unitOfWork.Saves.Enqueue(new SaveResult(SaveConflict.Concurrency));
@@ -377,46 +293,111 @@ public sealed class PublicationHandlersTests
             Validators.MessageOf(validator, new SetPublicationCommand("editor", Workspace, Guid.NewGuid(), null)));
     }
 
-    private static PublicationTarget Target(EditableWork work) =>
-        new(work.MetadataRevision, work.LiveMetadataRevision, work.Audience, work.ActiveReleaseId);
+    /// <summary>What another editor, a moderator or the plan can do to a title after somebody read it.</summary>
+    public static TheoryData<string> Changes => ["audience", "version", "published", "hidden", "later"];
 
-    [Fact]
-    public async Task A_reviewed_withdrawal_cannot_take_another_editors_release_offline()
+    [Theory, MemberData(nameof(Changes))]
+    public async Task Any_change_makes_the_state_that_somebody_read_old(string change)
     {
-        var work = Work(WorkAudience.Public, published: true);
-        var reviewed = Target(work) with { StateToken = WorkExpectation.From(work).Token(work.Id) };
-        work.ActiveReleaseId = Guid.NewGuid();
-        var request = new SetPublicationCommand("editor", Workspace, work.Id, false, Target: reviewed);
-        Assert.Equal(StudioOutcome.Conflict, (await Publication().Handle(request, default)).Outcome);
-        var mismatched = request with { Target = reviewed with { ActiveReleaseId = work.ActiveReleaseId } };
-        Assert.Equal(StudioOutcome.Conflict, (await Publication().Handle(mismatched, default)).Outcome);
-        Assert.True(work.IsPublished);
-        Assert.Equal(0, unitOfWork.Saved);
+        var work = Work(WorkAudience.Unlisted, published: change == "published");
+        var release = new EditableRelease(work.Id);
+        releases.Releases.Add(release);
+        var read = State(work);
+        switch (change)
+        {
+            case "audience":
+                await Update().Handle(new UpdateWorkCommand("editor", Workspace, work.Id, WorkAudience.Public, read), default);
+                break;
+            case "version":
+                await Activation().Handle(new ActivateReleaseCommand("editor", Workspace, work.Id, release.Id, read), default);
+                break;
+            case "published":
+                await Publication().Handle(new SetPublicationCommand("editor", Workspace, work.Id, false, read), default);
+                break;
+            case "hidden": work.IsHidden = true; break;
+            default: work.UpdatedAt = work.UpdatedAt.AddMicroseconds(1); break;
+        }
+        var (saved, before) = (unitOfWork.Saved, (work.Audience, work.ActiveReleaseId, work.IsPublished));
+
+        Assert.Equal(StudioOutcome.Conflict, (await Publication().Handle(
+            new SetPublicationCommand("editor", Workspace, work.Id, true, read), CancellationToken.None)).Outcome);
+        // Taking it offline needs no token, but one that is given has to be the current one.
+        Assert.Equal(StudioOutcome.Conflict, (await Publication().Handle(
+            new SetPublicationCommand("editor", Workspace, work.Id, false, read), CancellationToken.None)).Outcome);
+        Assert.Equal(StudioOutcome.Conflict, (await Activation().Handle(
+            new ActivateReleaseCommand("editor", Workspace, work.Id, release.Id, read), CancellationToken.None)).Outcome);
+        if (change != "hidden")
+            Assert.Equal(StudioOutcome.Conflict, (await Update().Handle(
+                new UpdateWorkCommand("editor", Workspace, work.Id, WorkAudience.People, read), CancellationToken.None)).Outcome);
+        Assert.Equal((saved, before), (unitOfWork.Saved, (work.Audience, work.ActiveReleaseId, work.IsPublished)));
     }
 
     [Fact]
-    public async Task Publishing_needs_the_editor_reviewed_listing_and_build()
+    public async Task Publishing_and_changing_a_title_need_its_state_and_taking_it_offline_does_not()
     {
         var work = Work(WorkAudience.Public);
-        var expected = Target(work);
-        foreach (var target in new PublicationTarget?[]
-                 {
-                     null, expected with { ActiveReleaseId = Guid.NewGuid() }, expected with { Audience = WorkAudience.Team },
-                     expected with { Revision = null }, expected with { LiveRevision = 3 }
-                 })
+        // PostgreSQL keeps no more than microseconds.
+        work.UpdatedAt = Now.AddTicks(9);
+        var read = State(work);
+        work.UpdatedAt = Now;
+        Assert.Equal(read, State(work));
+        Assert.NotEqual(read, State(new(Workspace, WorkAudience.Public) { UpdatedAt = Now, ActiveReleaseId = work.ActiveReleaseId }));
+
+        foreach (var token in new[] { null, "", "0" })
         {
-            var command = new SetPublicationCommand("editor", Workspace, work.Id, true, Target: target);
-            Assert.Equal(StudioOutcome.Conflict, (await Publication().Handle(command, CancellationToken.None)).Outcome);
+            Assert.Equal(StudioOutcome.Conflict, (await Publication().Handle(
+                new SetPublicationCommand("editor", Workspace, work.Id, true, token), CancellationToken.None)).Outcome);
+            Assert.Equal(StudioOutcome.Conflict, (await Update().Handle(
+                new UpdateWorkCommand("editor", Workspace, work.Id, WorkAudience.Team, token), CancellationToken.None)).Outcome);
         }
-        Assert.False(work.IsPublished);
+        // An API key always needs it.
+        Assert.Equal(StudioOutcome.Conflict, (await Publication().Handle(
+            new SetPublicationCommand("editor", Workspace, work.Id, false, ByKey: true), CancellationToken.None)).Outcome);
         Assert.Equal(0, unitOfWork.Saved);
+        Assert.Equal(StudioOutcome.Ok, (await Publication().Handle(
+            new SetPublicationCommand("editor", Workspace, work.Id, false), CancellationToken.None)).Outcome);
+    }
+
+    [Theory]
+    [InlineData(WorkAudience.People, true)]
+    [InlineData(WorkAudience.Team, true)]
+    [InlineData(WorkAudience.Unlisted, true)]
+    [InlineData(WorkAudience.Public, false)]
+    public async Task A_title_that_does_not_say_who_it_is_for_can_be_everything_but_public(WorkAudience audience, bool allowed)
+    {
+        directory.With(Workspace, "Moonlit", "Team");
+        var expected = allowed ? StudioOutcome.Ok : StudioOutcome.AudienceUnknown;
+        var unsaid = new ContentRating(ContentRating.NotSaid, []);
+
+        // It is published with this audience,
+        var work = Work(audience);
+        work.Content = unsaid;
+        Assert.Equal(expected, (await Publication().Handle(
+            new SetPublicationCommand("editor", Workspace, work.Id, true, State(work)), CancellationToken.None)).Outcome);
+        Assert.Equal(allowed, work.IsPublished);
+
+        // gets it while it is live,
+        var live = Work(WorkAudience.People, published: true);
+        live.Content = unsaid;
+        Assert.Equal(expected, (await Update().Handle(
+            new UpdateWorkCommand("editor", Workspace, live.Id, audience, State(live)), CancellationToken.None)).Outcome);
+        Assert.Equal(allowed ? audience : WorkAudience.People, live.Audience);
+
+        // or is live with it and gets a version that doesn't say.
+        var said = Work(audience, published: true);
+        var before = said.ActiveReleaseId;
+        var release = new EditableRelease(said.Id) { Contents = TestVersions.Says("Unsaid") with { Content = unsaid } };
+        releases.Releases.Add(release);
+        Assert.Equal(expected, (await Activation().Handle(
+            new ActivateReleaseCommand("editor", Workspace, said.Id, release.Id), CancellationToken.None)).Outcome);
+        Assert.Equal(allowed ? (release.Id, "Unsaid") : (before, "A game"), (said.ActiveReleaseId, said.Title));
     }
 
     [Fact]
     public async Task Publishing_requires_an_audience_a_validated_release_and_not_hidden()
     {
         async Task<StudioOutcome> Publish(EditableWork work) =>
-            (await Publication().Handle(new SetPublicationCommand("editor", Workspace, work.Id, true, Target: Target(work)),
+            (await Publication().Handle(new SetPublicationCommand("editor", Workspace, work.Id, true, State(work)),
                 CancellationToken.None)).Outcome;
 
         Assert.Equal(StudioOutcome.AudienceRequired, await Publish(Work()));
@@ -447,7 +428,7 @@ public sealed class PublicationHandlersTests
 
         entitlements.With(new PublishingEntitlement(Workspace, false, Now.AddDays(1)));
         Assert.Equal(StudioOutcome.PublisherOffline, (await Publication().Handle(
-            new SetPublicationCommand("editor", Workspace, work.Id, true, Target: Target(work)), CancellationToken.None)).Outcome);
+            new SetPublicationCommand("editor", Workspace, work.Id, true, State(work)), CancellationToken.None)).Outcome);
         // Unpublishing needs no publishing right.
         work.IsPublished = true;
         Assert.Equal(StudioOutcome.Ok, (await Publication().Handle(
@@ -464,7 +445,7 @@ public sealed class PublicationHandlersTests
         var work = Work(WorkAudience.Team);
         store.Published = 2;
 
-        var full = await Publication().Handle(new SetPublicationCommand("editor", Workspace, work.Id, true, Target: Target(work)),
+        var full = await Publication().Handle(new SetPublicationCommand("editor", Workspace, work.Id, true, State(work)),
             CancellationToken.None);
 
         Assert.Equal(StudioOutcome.PublishedWorkLimit, full.Outcome);
@@ -475,12 +456,12 @@ public sealed class PublicationHandlersTests
 
         store.Published = 1;
         Assert.Equal(StudioOutcome.Ok, (await Publication().Handle(
-            new SetPublicationCommand("editor", Workspace, work.Id, true, Target: Target(work)), CancellationToken.None)).Outcome);
+            new SetPublicationCommand("editor", Workspace, work.Id, true, State(work)), CancellationToken.None)).Outcome);
         Assert.Equal(1, unitOfWork.Committed);
 
         // Already published: nothing new counts against the limit.
         Assert.Equal(StudioOutcome.Ok, (await Publication().Handle(
-            new SetPublicationCommand("editor", Workspace, work.Id, true, Target: Target(work)), CancellationToken.None)).Outcome);
+            new SetPublicationCommand("editor", Workspace, work.Id, true, State(work)), CancellationToken.None)).Outcome);
         Assert.Equal(2, unitOfWork.Transactions.Count);
     }
 
@@ -490,16 +471,17 @@ public sealed class PublicationHandlersTests
         entitlements.With(new PublishingEntitlement(Workspace, true, Now.AddDays(1),
             Limits: new Dictionary<string, int?> { ["published_games"] = 5 }));
         var work = Work(WorkAudience.Team);
-        var publish = new SetPublicationCommand("editor", Workspace, work.Id, true, Target: Target(work));
+        var publish = new SetPublicationCommand("editor", Workspace, work.Id, true, State(work));
+        // Each request reads the row afresh; here the same object stands in for it.
+        void ReadAgain() => (work.IsPublished, work.UpdatedAt) = (false, default);
 
         unitOfWork.Saves.Enqueue(new SaveResult(SaveConflict.Concurrency));
         Assert.Equal(StudioOutcome.Conflict, (await Publication().Handle(publish, CancellationToken.None)).Outcome);
-        work.IsPublished = false;
+        ReadAgain();
         unitOfWork.Saves.Enqueue(new SaveResult(SaveConflict.SerializationFailure));
         Assert.Equal(StudioOutcome.PublicationConflict,
             (await Publication().Handle(publish, CancellationToken.None)).Outcome);
-        // Each request reads the row afresh; here the same object stands in for it.
-        work.IsPublished = false;
+        ReadAgain();
         unitOfWork.Commits.Enqueue(new SaveResult(SaveConflict.SerializationFailure));
         Assert.Equal(StudioOutcome.PublicationConflict,
             (await Publication().Handle(publish, CancellationToken.None)).Outcome);
@@ -546,6 +528,31 @@ public sealed class PublicationHandlersTests
     }
 
     [Fact]
+    public async Task The_page_says_what_the_active_version_says_and_its_previews_go_live()
+    {
+        var work = Work(WorkAudience.Public, published: true);
+        var release = new EditableRelease(work.Id)
+        {
+            Contents = TestVersions.Says("Night boat", "2.0.0") with
+            {
+                Color = "#123456", Content = new(ContentRating.ForAdults, ["Violence"]),
+                Previews = [TestVersions.Challenge(), TestVersions.Excerpt()]
+            }
+        };
+        releases.Releases.Add(release);
+
+        var result = await Activation().Handle(new ActivateReleaseCommand("editor", Workspace, work.Id, release.Id, State(work)),
+            CancellationToken.None);
+
+        Assert.Equal(new ActiveReleaseView(work.Id, release.Id, true, false), result.Value);
+        Assert.Equal(("Night boat", "A test game.", "#123456", ContentRating.ForAdults, 2),
+            (work.Title, work.Description, work.Color, work.Content.Audience, work.MetadataRevision));
+        var (shown, previews) = Assert.Single(releases.Shown);
+        Assert.Equal(release.Id, shown);
+        Assert.Equal(["five", "sample"], previews);
+    }
+
+    [Fact]
     public async Task A_release_the_retention_policy_removed_meanwhile_is_not_found_and_nothing_changes()
     {
         var work = Work(WorkAudience.Team);
@@ -561,6 +568,7 @@ public sealed class PublicationHandlersTests
         Assert.Equal(previous, work.ActiveReleaseId);
         Assert.Equal((0, 0), (unitOfWork.Saved, unitOfWork.Committed));
         Assert.Empty(releases.Deactivations);
+        Assert.Empty(releases.Shown);
     }
 
     [Fact]
@@ -584,54 +592,9 @@ public sealed class PublicationHandlersTests
         var activated = await Activate("editor", release.Id);
         Assert.Equal(StudioOutcome.Ok, activated.Outcome);
         Assert.False(activated.Value!.IsPublished);
-        Assert.Equal([work.Id], live.WentLive);
 
         unitOfWork.Saves.Enqueue(new SaveResult(SaveConflict.Concurrency));
         Assert.Equal(StudioOutcome.Conflict, (await Activate("editor", release.Id)).Outcome);
-    }
-
-    [Fact]
-    public async Task A_stale_listing_cannot_be_edited_published_or_switched_to_another_release()
-    {
-        var work = Work(WorkAudience.Public);
-        var release = new EditableRelease(work.Id);
-        releases.Releases.Add(release);
-        work.UpdatedAt = Now.AddTicks(9);
-        var expected = WorkExpectation.From(await StudioWorkView.OfAsync(work, works, new CatalogLabels(), CancellationToken.None));
-        work.UpdatedAt = Now;
-        Assert.True(expected.Matches(work)); // A read through PostgreSQL loses sub-microsecond precision.
-        work.UpdatedAt = Now.AddTicks(TimeSpan.TicksPerMicrosecond);
-
-        var edit = new UpdateWorkCommand("editor", Workspace, work.Id, "Stale title", "Old details",
-            WorkAudience.Public, expected.Token(work.Id));
-        var publish = new SetPublicationCommand("editor", Workspace, work.Id, true, expected);
-        var activate = new ActivateReleaseCommand("editor", Workspace, work.Id, release.Id, expected);
-        Assert.Equal(StudioOutcome.Conflict, (await Update().Handle(edit, CancellationToken.None)).Outcome);
-        Assert.Equal(StudioOutcome.Conflict, (await Publication().Handle(publish, CancellationToken.None)).Outcome);
-        Assert.Equal(StudioOutcome.Conflict, (await Activation().Handle(activate, CancellationToken.None)).Outcome);
-        Assert.Equal("A game", work.Title);
-        Assert.False(work.IsPublished);
-        Assert.Equal(expected.ActiveReleaseId, work.ActiveReleaseId);
-        Assert.Equal(0, unitOfWork.Saved);
-        Assert.Empty(releases.Claims);
-        Assert.Empty(live.WentLive);
-    }
-
-    [Fact]
-    public async Task Switching_a_published_work_to_a_validated_release_brings_the_latest_details_live()
-    {
-        var work = Work(WorkAudience.Public, published: true);
-        work.MetadataRevision = 3;
-        work.LiveMetadataRevision = 2;
-        var release = new EditableRelease(work.Id);
-        releases.Releases.Add(release);
-
-        var result = await Activation().Handle(new ActivateReleaseCommand("editor", Workspace, work.Id,
-            release.Id), CancellationToken.None);
-
-        Assert.Equal(new ActiveReleaseView(work.Id, release.Id, true, false), result.Value);
-        Assert.Equal((release.Id, 3), (work.ActiveReleaseId, work.LiveMetadataRevision));
-        Assert.Equal([work.Id], live.WentLive);
     }
 
     private sealed class FakeRetirement : IWorkRetirement

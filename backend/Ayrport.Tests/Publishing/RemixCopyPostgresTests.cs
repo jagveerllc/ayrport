@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using Ayrport.Api.Delivery;
 using Ayrport.Api.Remixes;
 using Ayrport.Application.Players;
 using Ayrport.Application.Publishing;
@@ -32,54 +34,89 @@ public sealed class RemixCopyPostgresTests
         using var owner = original.CreateClient();
         using var recipient = other.CreateClient();
         var path = $"/api/workspaces/{workspace}/remixes";
-        foreach (var kit in new[] { "artifact-v1" })
+        var source = await SeedAsync(api);
+        var offer = await GrantAsync(owner, api, source);
+        var accept = new
         {
-            var source = await SeedAsync(api, kit);
-            var offer = await GrantAsync(owner, api, source);
-            var accept = new
-            {
-                offer.GrantId, offer.Digest, offer.TermsVersion, requestId = Guid.NewGuid(),
-                accepted = true, title = "Independent " + kit, slug = "copy-" + kit
-            };
-            Assert.Equal(HttpStatusCode.BadRequest,
-                (await recipient.PostAsJsonAsync(path, accept with { accepted = false })).StatusCode);
-            Assert.Equal(HttpStatusCode.NotFound,
-                (await recipient.PostAsJsonAsync(path, accept with { Digest = new string('0', 64) })).StatusCode);
-            var pending = await Task.WhenAll(recipient.PostAsJsonAsync(path, accept), recipient.PostAsJsonAsync(path, accept));
-            foreach (var response in pending) response.EnsureSuccessStatusCode();
-            var made = await pending[0].Content.ReadFromJsonAsync<NewWork>(WorkMediaApi.Json);
-            var copy = (await pending[1].Content.ReadFromJsonAsync<NewWork>(WorkMediaApi.Json))!;
-            Assert.Equal(copy.Id, made!.Id);
-            Assert.NotEqual(source, copy.Id);
-            Assert.Equal(WorkAudience.Private, copy.Audience);
-            Assert.False(copy.IsPublished || copy.Paid || copy.HasValidatedRelease);
-            Assert.Equal(workspace, copy.WorkspaceId);
-            await api.DbAsync(async db =>
-            {
-                var link = await db.RemixCopies.SingleAsync(c => c.RequestId == accept.requestId);
-                Assert.Equal(copy.Id, link.WorkId);
-                Assert.Equal(source, link.SourceWorkId);
-                Assert.Equal(offer.Credit, link.Credit);
-                Assert.Equal(offer.Terms, link.Terms);
-                Assert.Equal(offer.Components, link.Components);
-                var draft = await db.WorkDrafts.SingleAsync(d => d.WorkId == copy.Id);
-                Assert.Null(draft.ReleaseId);
-                Assert.DoesNotContain(api.WorkspaceId, draft.Content);
-                Assert.DoesNotContain(source.ToString(), draft.Content);
-                var document = JsonSerializer.Deserialize<JsonElement>(draft.Content);
-                Assert.True(StarterContent.Valid(document));
-                Assert.False(await db.WorkReleases.AnyAsync(r => r.WorkId == copy.Id));
-            });
-            Assert.Equal(HttpStatusCode.Conflict,
-                (await recipient.PostAsJsonAsync(path, accept with { title = "A different title" })).StatusCode);
-            // Retirement prevents a fresh acceptance without confiscating or duplicating an earlier one.
-            await api.DbAsync(db => new WorkRetirement(db).RetireAsync(source, DateTimeOffset.UtcNow));
-            var replay = await recipient.PostAsJsonAsync(path, accept);
-            replay.EnsureSuccessStatusCode();
-            Assert.Equal(copy.Id, (await replay.Content.ReadFromJsonAsync<NewWork>(WorkMediaApi.Json))!.Id);
-            Assert.Equal(HttpStatusCode.NotFound,
-                (await recipient.PostAsJsonAsync(path, accept with { requestId = Guid.NewGuid() })).StatusCode);
-        }
+            offer.GrantId, offer.Digest, offer.TermsVersion, requestId = Guid.NewGuid(),
+            accepted = true, title = "Independent", slug = "copy"
+        };
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await recipient.PostAsJsonAsync(path, accept with { accepted = false })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await recipient.PostAsJsonAsync(path, accept with { Digest = new string('0', 64) })).StatusCode);
+        var pending = await Task.WhenAll(recipient.PostAsJsonAsync(path, accept), recipient.PostAsJsonAsync(path, accept));
+        foreach (var response in pending) response.EnsureSuccessStatusCode();
+        var made = await pending[0].Content.ReadFromJsonAsync<NewWork>(WorkMediaApi.Json);
+        var copy = (await pending[1].Content.ReadFromJsonAsync<NewWork>(WorkMediaApi.Json))!;
+        Assert.Equal(copy.Id, made!.Id);
+        Assert.NotEqual(source, copy.Id);
+        Assert.Equal(WorkAudience.Private, copy.Audience);
+        Assert.False(copy.IsPublished || copy.Paid || copy.HasValidatedRelease);
+        Assert.Equal(workspace, copy.WorkspaceId);
+        await api.DbAsync(async db =>
+        {
+            var link = await db.RemixCopies.SingleAsync(c => c.RequestId == accept.requestId);
+            Assert.Equal(copy.Id, link.WorkId);
+            Assert.Equal(source, link.SourceWorkId);
+            Assert.Equal(offer.Credit, link.Credit);
+            Assert.Equal(offer.Terms, link.Terms);
+            Assert.Equal(offer.Components, link.Components);
+            var draft = await db.WorkDrafts.SingleAsync(d => d.WorkId == copy.Id);
+            Assert.Null(draft.ReleaseId);
+            Assert.DoesNotContain(api.WorkspaceId, draft.Content);
+            Assert.DoesNotContain(source.ToString(), draft.Content);
+            var original = (await db.WorkReleases.SingleAsync(r => r.WorkId == source)).Contents!.Id;
+            await CreditsAsync(JsonSerializer.Deserialize<JsonElement>(draft.Content), copy.Id, original);
+            Assert.False(await db.WorkReleases.AnyAsync(r => r.WorkId == copy.Id));
+        });
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await recipient.PostAsJsonAsync(path, accept with { title = "A different title" })).StatusCode);
+        // Retirement prevents a fresh acceptance without confiscating or duplicating an earlier one.
+        await api.DbAsync(db => new WorkRetirement(db).RetireAsync(source, DateTimeOffset.UtcNow));
+        var replay = await recipient.PostAsJsonAsync(path, accept);
+        replay.EnsureSuccessStatusCode();
+        Assert.Equal(copy.Id, (await replay.Content.ReadFromJsonAsync<NewWork>(WorkMediaApi.Json))!.Id);
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await recipient.PostAsJsonAsync(path, accept with { requestId = Guid.NewGuid() })).StatusCode);
+    }
+
+    /// <summary>
+    /// The copy is another work: it names the original and has none of its rights, and a version of it has an id of its own.
+    /// </summary>
+    private static async Task CreditsAsync(JsonElement project, Guid copy, Guid original)
+    {
+        Assert.True(StarterContent.Valid(project));
+        var texts = project.GetProperty("files").EnumerateArray()
+            .ToDictionary(file => file.GetProperty("path").GetString()!, file => file.GetProperty("text").GetString()!);
+        Assert.Equal(["ayr.json", "index.html", "notes.txt"], texts.Keys.Order());
+        var list = JsonNode.Parse(texts["ayr.json"])!.AsObject();
+        foreach (var name in new[] { "id", "license", "copyright", "homepage", "date", "changes" })
+            Assert.False(list.ContainsKey(name), name);
+        Assert.Equal(("1.0.0", "Independent", River.Description, """[{"name":"@studio"}]"""),
+            ((string?)list["version"], (string?)list["title"], (string?)list["description"], list["creators"]!.ToJsonString()));
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse($$"""
+            [
+              { "title": "River", "creators": [{ "name": "Mara Example" }], "id": "{{original}}", "license": { "spdx": "CC-BY-4.0" },
+                "homepage": "https://river.example/" },
+              { "title": "Rain", "creators": [{ "name": "Jo Example" }] }
+            ]
+            """), list["basedOn"]), list["basedOn"]!.ToJsonString());
+        var version = await ArtifactTestFiles.ReadAsync(project, copy, _ => throw new InvalidOperationException("It has text files only."));
+        Assert.Equal((copy, "River"), (version.Contents.Id, version.Contents.BasedOn![0].Title));
+    }
+
+    [Fact]
+    public void A_copy_names_at_most_50_origins_the_newest_first()
+    {
+        var origins = string.Join(',', Enumerable.Range(1, 50).Select(i => $$"""{ "title": "Work {{i}}", "creators": [{ "name": "Jo" }] }"""));
+        var project = JsonSerializer.Serialize(new
+        {
+            files = new[] { new { path = "ayr.json", text = $$"""{ "title": "River", "basedOn": [{{origins}}] }""" } }
+        });
+        var copy = JsonNode.Parse(RemixManifest.Copy(project, TestVersions.Says("River"), "Delta", "@studio"))!;
+        var titles = JsonNode.Parse((string)copy["files"]![0]!["text"]!)!["basedOn"]!.AsArray().Select(one => (string?)one!["title"]).ToList();
+        Assert.Equal((50, "River", "Work 1", "Work 49"), (titles.Count, titles[0], titles[1], titles[^1]));
     }
 
     [PostgresFact]

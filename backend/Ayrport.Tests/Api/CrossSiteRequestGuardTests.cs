@@ -15,8 +15,7 @@ public sealed class CrossSiteRequestGuardTests
     // Development's settings: the app at http://app.ayrport.localhost:4200, works under games.ayrport.localhost.
     private const string AppOrigin = "http://app.ayrport.localhost:4200";
     private const string WorkOrigin = "http://g-l0123456789abcdef0123456789abcdef.games.ayrport.localhost:5084";
-    // An invalid release reaches the launch handler without needing a live database.
-    private static string LaunchPath => $"/api/works/{Guid.NewGuid()}/launch?release=invalid";
+    private static string LaunchPath => $"/api/works/{Guid.NewGuid()}/launch";
 
     [Theory]
     [InlineData("same-site", WorkOrigin)]
@@ -40,8 +39,9 @@ public sealed class CrossSiteRequestGuardTests
     {
         await using var factory = Factory();
         var response = await Send(factory, HttpMethod.Post, LaunchPath, site, origin);
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
-        Assert.Equal("not-found", await CodeAsync(response));
+        // The launch itself refuses what it was sent, which takes no database.
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("Only a preview can be loaded ahead.", await response.Content.ReadAsStringAsync());
     }
 
     [Fact]
@@ -122,7 +122,7 @@ public sealed class CrossSiteRequestGuardTests
         if (origin is not null)
             request.Headers.Add("Origin", origin);
         if (method == HttpMethod.Post)
-            request.Content = JsonContent.Create(new { url = "https://elsewhere.example" });
+            request.Content = JsonContent.Create(new { ahead = true });
         return factory.CreateClient().SendAsync(request);
     }
 

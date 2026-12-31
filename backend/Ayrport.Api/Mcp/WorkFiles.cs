@@ -30,6 +30,8 @@ internal static class WorkFiles
     private const int MaxBytes = 1024 * 1024;
     private const string Sdk = "ayrport.js";
     private static readonly JsonSerializerOptions Readable = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping, WriteIndented = true };
+    // A member that is there twice would otherwise come out only when something asks for it.
+    private static readonly JsonDocumentOptions Strict = new() { AllowDuplicateProperties = false };
     private static readonly byte[] SdkFile = ReadSdk();
 
     internal static void Check(WorkFile[] files)
@@ -115,7 +117,8 @@ internal static class WorkFiles
     {
         try
         {
-            return sent is null ? [] : JsonNode.Parse(sent) as JsonObject ?? throw new McpException("ayr.json is one JSON object.");
+            return sent is null ? [] : JsonNode.Parse(sent, documentOptions: Strict) as JsonObject
+                ?? throw new McpException("ayr.json is one JSON object.");
         }
         catch (Exception error) when (error is JsonException or ArgumentException) { throw new McpException($"ayr.json is no JSON: {error.Message}"); }
     }

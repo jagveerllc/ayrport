@@ -92,8 +92,9 @@ public sealed class UpdateWorkCommandHandler(
         var download = request.Download ?? work.Download;
         var paid = request.Paid ?? work.CreatorSale;
         var price = request.Price ?? work.CreatorPrice;
-        if (work.RemixCredit is not null && (paid || price != 0 || support.Length > 0))
-            throw new RuleException(403, "A community remix must stay free and keep its grant. Remove the price, tip or support link.");
+        if (work.RemixCredit is not null && (paid || price != 0 || support.Length > 0 || download))
+            throw new RuleException(403, "A community remix stays free and on this site, and keeps its grant. " +
+                "Remove the price, tip, support link or download.");
         if (download && (paid || market?.OperatorSale(work.Id) == true))
             throw new RuleException(409, "A title for sale can’t be downloaded. Turn off its price or its download.");
         var repriced = paid != work.CreatorSale || price != work.CreatorPrice;

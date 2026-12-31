@@ -9,6 +9,7 @@ using Ayrport.Application.Works;
 using Ayrport.Format;
 using Ayrport.Infrastructure.Database;
 using Ayrport.Infrastructure.Works;
+using Jagveer.Platform.Contracts.Problems;
 using Jagveer.Platform.Runtime.SignIn;
 using Microsoft.EntityFrameworkCore;
 
@@ -113,7 +114,7 @@ internal static class ArtifactTests
                     .FindAsync(http.RequestServices, run.WorkId, run.Revision, run.ReleaseRevision, ct) : null;
         }
         // It was right when the test began, so this is another draft.
-        catch (AyrException) { return ApiProblems.NotFound(); }
+        catch (RuleException) { return ApiProblems.NotFound(); }
         if (work?.Files.GetValueOrDefault(path) is not { } file) return ApiProblems.NotFound();
 
         if (!ByteRange.TryRead(http, $"\"{file.Sha256}\"", file.Bytes, out var range))

@@ -4,7 +4,6 @@ using Ayrport.Application.Discussion;
 using Ayrport.Application.Workspaces;
 using Ayrport.Domain.Access;
 using Ayrport.Infrastructure.Database;
-using Ayrport.Tests.Retention;
 using Ayrport.Tests.TestSupport;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
@@ -42,7 +41,7 @@ public sealed class DiscussionPostgresTests
     [PostgresFact]
     public async Task WithdrawingDoesNotRestoreThePostingBudget()
     {
-        var clock = new TestClock(DateTimeOffset.UtcNow);
+        var clock = new FixedClock(DateTimeOffset.UtcNow);
         await using var people = await People(clock);
         var (path, _, _) = await Seed(people);
         var alice = people.As("alice", "alice@example.org");
@@ -53,7 +52,7 @@ public sealed class DiscussionPostgresTests
         }
         await TeamPeople.AssertProblemAsync(await alice.PostAsJsonAsync(path, new { text = "Six", clientRequestId = Guid.NewGuid() }),
             HttpStatusCode.TooManyRequests, "comment-limit");
-        clock.Advance(TimeSpan.FromMinutes(1));
+        clock.Now += TimeSpan.FromMinutes(1);
         await Post(alice, path, "The next minute");
     }
 

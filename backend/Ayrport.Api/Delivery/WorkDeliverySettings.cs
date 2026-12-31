@@ -36,7 +36,7 @@ public sealed class WorkDeliverySettings
         LibrariesAhead = Enabled && RedirectSharedLibraries
             ? [.. config.SharedLibraries.DistinctBy(pin => pin.Kind).Select(pin => SharedOrigin + pin.Path)] : [];
 
-        // The policy of the format's player, and the engine files: a fetch may follow the redirect for either kind, and only a
+        // The policy of the format's player, with frames only for what the work makes itself, and the engine files: a fetch may follow the redirect for either kind, and only a
         // script pin needs script-src. blob: and data: are the work's own memory, which loaders fetch.
         var shared = SharedLibraries.Count > 0 ? $" {SharedOrigin}/_shared/" : "";
         var scripts = config.SharedLibraries.Any(pin => pin.Kind == "javascript") ? shared : "";
@@ -49,7 +49,7 @@ public sealed class WorkDeliverySettings
             "font-src 'self' blob: data:",
             $"connect-src 'self' blob: data:{shared}",
             "worker-src 'self'",
-            "frame-src 'self' blob:",
+            "frame-src blob:",
             "object-src 'none'",
             "base-uri 'self'",
             "form-action 'none'",

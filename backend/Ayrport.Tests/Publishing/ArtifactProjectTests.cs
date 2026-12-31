@@ -14,7 +14,7 @@ public sealed class ArtifactProjectTests
 
     [Theory]
     [InlineData("web-v1", "index.html")]
-    [InlineData("static-v1", "index.html")]
+    [InlineData("static-v1", "ayr.json")]
     [InlineData("godot-v1", "project.godot")]
     public void A_draft_can_be_saved_before_it_can_be_built(string recipe, string entry)
     {
@@ -63,7 +63,6 @@ public sealed class ArtifactProjectTests
     [InlineData("/dev/null")]
     [InlineData("image/ asset.png")]
     [InlineData("a/../main.js")]
-    [InlineData("img/.hidden")]
     [InlineData(".godot/imported/foo")]
     [InlineData("node_modules/lib/a.js")]
     [InlineData("private_key.json")]
@@ -83,10 +82,43 @@ public sealed class ArtifactProjectTests
     [InlineData("""{"kit":"artifact-v1","recipe":"web-v1","files":[{"path":"a","text":"x","sha256":null}]}""")]
     [InlineData("""{"kit":"artifact-v1","recipe":"web-v1","files":[{"path":"a","text":"\uD800"}]}""")]
     [InlineData("""{"kit":"artifact-v1","recipe":"unknown","files":[]}""")]
+    [InlineData("""{"kit":"\uDFFF","recipe":"web-v1","files":[]}""")]
     public void Unknown_and_ambiguous_fields_fail_closed(string json)
     {
         using var document = JsonDocument.Parse(json);
         Assert.False(ArtifactProject.Valid(document.RootElement));
         Assert.Null(ArtifactProject.CompilerFor(document.RootElement));
+    }
+
+    /// <summary>What a build starts from can have notes, drafts and settings, so it never becomes part of the work.</summary>
+    [Theory]
+    [InlineData("static-v1", "ayr.json index.html src/main.ts dist/index.html dist/ayr.json")]
+    [InlineData("web-v1", "ayr.json index.html")]
+    [InlineData("godot-v1", "ayr.json index.html")]
+    public void A_work_has_what_was_built_and_what_it_says_about_itself(string recipe, string expected)
+    {
+        var project = JsonSerializer.SerializeToElement(new
+        {
+            kit = "artifact-v1", recipe, files = new[] { "ayr.json", "index.html", "src/main.ts", "dist/index.html", "dist/ayr.json",
+                "project.godot" }
+                .Where(path => recipe == "godot-v1" || path != "project.godot").Select(path => new { path, text = path })
+        });
+        var files = ArtifactOutput.Files(project).ToArray();
+        Assert.Equal(expected.Split(' '), files.Select(file => file.Path));
+        Assert.Equal(recipe == "static-v1" ? "index.html" : "dist/index.html", files[1].File.GetProperty("text").GetString());
+        Assert.True(ArtifactOutput.Ready(project));
+    }
+
+    [Fact]
+    public void A_work_needs_a_contents_list_and_something_else()
+    {
+        static bool Ready(params object[] files) =>
+            ArtifactOutput.Ready(JsonSerializer.SerializeToElement(new { kit = "artifact-v1", recipe = "static-v1", files }));
+        object page = new { path = "index.html", text = "" };
+        Assert.True(Ready(new { path = "ayr.json", text = "{}" }, page));
+        Assert.False(Ready(new { path = "ayr.json", text = "{}" }));
+        Assert.False(Ready(new { path = "ayr.json", text = " " }, page));
+        Assert.False(Ready(new { path = "ayr.json", sha256 = new string('a', 64) }, page));
+        Assert.False(Ready(page));
     }
 }

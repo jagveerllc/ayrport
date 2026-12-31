@@ -25,7 +25,7 @@ public sealed class InstanceSwitchTests
             configure: builder => builder.UseTestSubject(null));
         using var client = app.CreateClient();
         var work = $"/api/works/{Guid.NewGuid()}";
-        foreach (var path in new[] { "/api/works?q=test", "/api/remixes", "/api/explore", "/api/explore/daily", "/api/jams", work,
+        foreach (var path in new[] { "/api/works?q=test", "/api/remixes", "/api/explore", "/api/explore/daily", "/api/jams", "/api/downloads/ticket", work,
             $"{work}/media/{Guid.NewGuid()}/cover", work + "/comments" })
         {
             using var response = await client.GetAsync(path);
@@ -57,8 +57,9 @@ public sealed class InstanceSwitchTests
             new[] { HttpStatusCode.NotFound, HttpStatusCode.MethodNotAllowed });
         Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync($"/api/works/{id}/launch", null)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync($"/api/works/{id}/services",
-            new { method = "player.get", payload = new { } })).StatusCode);
-        var response = await client.PutAsJsonAsync($"/api/workspaces/personal/works/{id}/publication", new { published = true });
+            new { service = "saves.list" })).StatusCode);
+        var response = await client.PutAsJsonAsync($"/api/workspaces/personal/works/{id}/publication",
+            new { published = true, stateToken = "any" });
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 

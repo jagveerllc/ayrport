@@ -104,7 +104,11 @@ public sealed partial class PackageUploadStorage(
     public async Task DiscardAsync(Guid uploadId, CancellationToken ct = default)
     {
         if (Local)
-            File.Delete(services.GetRequiredService<StoragePaths>().Upload(uploadId));
+        {
+            // Before the first upload there is no folder either.
+            var path = services.GetRequiredService<StoragePaths>().Upload(uploadId);
+            if (File.Exists(path)) File.Delete(path);
+        }
         else
             await DeleteSourceAsync(GcsWorkStorage.SourceKey(uploadId));
     }

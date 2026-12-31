@@ -54,13 +54,13 @@ public sealed partial class AdministrationEndpointsTests
             .SetProperty(g => g.CreatorSale, true));
         await db.Works.Where(g => g.Id == hidden).ExecuteUpdateAsync(set => set.SetProperty(g => g.HiddenAt, now));
         await db.Works.Where(g => g.Id == replaced).ExecuteUpdateAsync(set =>
-            set.SetProperty(g => g.ActiveReleaseId, Guid.NewGuid()).SetProperty(g => g.LiveTitle, "New edition"));
+            set.SetProperty(g => g.ActiveReleaseId, Guid.NewGuid()).SetProperty(g => g.Title, "New edition"));
         await db.Works.Where(g => g.Id == title).ExecuteUpdateAsync(set => set.SetProperty(g => g.IsPublished, false)
-            .SetProperty(g => g.LiveTitle, "Saved name").SetProperty(g => g.IsFeatured, true)
+            .SetProperty(g => g.Title, "Saved name").SetProperty(g => g.IsFeatured, true)
             .SetProperty(g => g.CreatorSale, false).SetProperty(g => g.CreatorTips, true));
         db.WorkSaves.Add(new WorkSaveRecord
         {
-            WorkId = title, Subject = "player", Slot = "main", DataJson = "{}", Revision = Guid.NewGuid(), UpdatedAt = now
+            WorkId = title, Subject = "player", Slot = "main", DataJson = "{}", Revision = 1, SavedBy = "1.0.0", UpdatedAt = now
         });
         await db.SaveChangesAsync();
         Assert.Empty((await ListAsync(client, Retired)).Items);

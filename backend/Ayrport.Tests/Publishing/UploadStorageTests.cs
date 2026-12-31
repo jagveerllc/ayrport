@@ -8,7 +8,7 @@ using Microsoft.Extensions.Options;
 
 namespace Ayrport.Tests.Publishing;
 
-/// <summary>Packages stream into the bucket without touching the disk; only joined parts take a turn in /tmp.</summary>
+/// <summary>Files stream into the bucket without touching the disk; only joined parts take a turn in /tmp.</summary>
 public sealed class UploadStorageTests
 {
     [Theory]
@@ -50,6 +50,21 @@ public sealed class UploadStorageTests
         await Assert.ThrowsAsync<HttpRequestException>(() =>
             Storage(bucket).StorePartAsync(id, new MemoryStream([1]), 10, CancellationToken.None));
         Assert.Equal([GcsWorkStorage.PartKey(id)], bucket.Deleted);
+    }
+
+    /// <summary>A file that the server packs is made on the disk first, where little fits.</summary>
+    [Fact]
+    public async Task A_file_that_is_made_here_reaches_the_bucket_unless_it_is_too_large()
+    {
+        var bucket = new Bucket();
+        var id = Guid.NewGuid();
+        Task WriteAsync(Stream to, CancellationToken ct) => to.WriteAsync(new byte[1000], ct).AsTask();
+
+        Assert.Equal(PackageStoreOutcome.TooLarge, (await Storage(bucket).MakeAsync(id, WriteAsync, 999, CancellationToken.None)).Outcome);
+        Assert.Empty(bucket.Objects);
+        var made = await Storage(bucket).MakeAsync(id, WriteAsync, 1000, CancellationToken.None);
+        Assert.Equal((PackageStoreOutcome.Stored, 1000L), (made.Outcome, made.Bytes));
+        Assert.Equal(new byte[1000], bucket.Objects[GcsWorkStorage.SourceKey(id)]);
     }
 
     [Fact]
@@ -114,6 +129,6 @@ public sealed class UploadStorageTests
             throw new NotSupportedException();
         public Task<string> SignWriteAsync(string bucket, string key, TimeSpan ttl, CancellationToken ct) =>
             throw new NotSupportedException();
-        public Task DeleteUnclaimedCopiesAsync(Guid uploadId, CancellationToken ct) => throw new NotSupportedException();
+        public Task DeleteReleaseAsync(Guid releaseId, CancellationToken ct) => throw new NotSupportedException();
     }
 }

@@ -15,7 +15,19 @@ namespace Ayrport.Tests.Access;
 /// </summary>
 public sealed class CatalogPagingPostgresTests
 {
-    private static readonly string PlayManifest = new ArtifactProfile("play", ["game"], [], [], []).ToJson();
+    /// <summary>A published title with an active version, whose words are those of the title.</summary>
+    private static WorkRecord Add(AyrportDbContext db, WorkContents says, DateTimeOffset published, string workspace = "ws_on",
+        DateTimeOffset? released = null)
+    {
+        var work = TestVersions.Work(workspace);
+        var release = TestVersions.Release(work.Id, says, at: released ?? published);
+        work.Describe(release);
+        (work.Audience, work.IsPublished, work.ActiveReleaseId) = (WorkAudience.Public, true, release.Id);
+        work.FirstPublishedAt = published;
+        db.Works.Add(work);
+        db.WorkReleases.Add(release);
+        return work;
+    }
 
     [PostgresFact]
     public async Task Every_page_is_the_right_slice_of_eligible_works_and_costs_the_same()
@@ -43,32 +55,17 @@ public sealed class CatalogPagingPostgresTests
             var lapsed = n % 7 == 3;
             var hidden = n % 11 == 5;
             var unvalidated = n % 13 == 8;
-            var missingManifest = n % 17 == 4;
-            var id = Guid.NewGuid();
-            var release = Guid.NewGuid();
-            db.Works.Add(new WorkRecord
-            {
-                Id = id, WorkspaceId = lapsed ? "ws_lapsed" : "ws_on", Slug = "paging-" + n, Title = "Game " + n,
-                Description = "", Audience = WorkAudience.Public, IsPublished = true,
-                HiddenAt = hidden ? now : null, ActiveReleaseId = release, CreatedAt = now, UpdatedAt = updatedAt,
-                FirstPublishedAt = updatedAt
-            });
+            var work = Add(db, TestVersions.Says("Game " + n), updatedAt, lapsed ? "ws_lapsed" : "ws_on");
+            work.HiddenAt = hidden ? now : null;
+            db.WorkReleases.Local.Single(r => r.Id == work.ActiveReleaseId).IsValidated = !unvalidated;
             if (n % 5 > 0)
-                db.WorkPlayDays.Add(new WorkPlayDayRecord { WorkId = id, Day = today, Plays = n % 5 });
-            db.WorkReleases.Add(new WorkReleaseRecord
-            {
-                Id = release, WorkId = id, Sha256 = new string('a', 64), StorageKey = "r", IsValidated = !unvalidated,
-                CreatedAt = now, ValidatedAt = now, ArtifactJson = missingManifest ? null : PlayManifest
-            });
-            if (!lapsed && !hidden && !unvalidated && !missingManifest)
-                eligible.Add((updatedAt, id));
+                db.WorkPlayDays.Add(new WorkPlayDayRecord { WorkId = work.Id, Day = today, Plays = n % 5 });
+            if (!lapsed && !hidden && !unvalidated)
+                eligible.Add((updatedAt, work.Id));
         }
         // A private work and an unpublished one never appear.
-        db.Works.Add(new WorkRecord
-        {
-            Id = Guid.NewGuid(), WorkspaceId = "ws_on", Slug = "paging-private", Title = "Private", Description = "",
-            Audience = WorkAudience.Private, IsPublished = true, CreatedAt = now, UpdatedAt = now.AddDays(1)
-        });
+        Add(db, TestVersions.Says("Game of our own"), now.AddDays(1)).Audience = WorkAudience.Private;
+        Add(db, TestVersions.Says("Game to come"), now.AddDays(1)).IsPublished = false;
         await db.SaveChangesAsync();
         // Popular this week: anonymous plays (under the cap here), then newest first. The database keeps
         // microseconds and orders ids its own way; order as it does.
@@ -109,19 +106,9 @@ public sealed class CatalogPagingPostgresTests
         Assert.Empty((await catalog.PageAsync(null, search: Search("game nothing-like-this"))).Items);
 
         // LIKE's wildcards are literal characters in a search.
-        var wild = Guid.NewGuid();
-        var wildRelease = Guid.NewGuid();
-        db.Works.Add(new WorkRecord
-        {
-            Id = wild, WorkspaceId = "ws_on", Slug = "paging-wild", Title = "Half Pipe",
-            Description = "Win 50% of_races.", Audience = WorkAudience.Public, IsPublished = true,
-            ActiveReleaseId = wildRelease, CreatedAt = now, UpdatedAt = now, Labels = ["genre:racing", "style:3d"]
-        });
-        db.WorkReleases.Add(new WorkReleaseRecord
-        {
-            Id = wildRelease, WorkId = wild, Sha256 = new string('a', 64), StorageKey = "r", IsValidated = true,
-            CreatedAt = now, ValidatedAt = now, ArtifactJson = PlayManifest
-        });
+        var half = Add(db, TestVersions.Says("Half Pipe") with { Description = "Win 50% of_races." }, now);
+        half.Labels = ["genre:racing", "style:3d"];
+        var wild = half.Id;
         await db.SaveChangesAsync();
         foreach (var query in new[] { "%", "_", "50%", "of_races", "half PIPE" })
             Assert.Equal([wild], (await catalog.PageAsync(null, search: Search(query))).Items.Select(g => g.Access.Id));
@@ -149,26 +136,15 @@ public sealed class CatalogPagingPostgresTests
         accounts.Add("ws_on", "on", "On");
         accounts.Publish("ws_on", now.AddYears(1));
         await db.KnowAsync("ws_on");
-        Guid Work(string title, int publishedDaysAgo, int releasedHoursAgo, string[] labels, bool mobile = false)
+        Guid Work(string title, int publishedDaysAgo, int releasedHoursAgo, string[] labels, string input = "keyboard")
         {
-            var id = Guid.NewGuid();
-            var release = Guid.NewGuid();
-            db.Works.Add(new WorkRecord
-            {
-                Id = id, WorkspaceId = "ws_on", Slug = title.ToLowerInvariant(), Title = title, Description = "",
-                Audience = WorkAudience.Public, IsPublished = true, ActiveReleaseId = release, Labels = labels,
-                MobileFriendly = mobile, CreatedAt = now.AddDays(-30), UpdatedAt = now,
-                FirstPublishedAt = now.AddDays(-publishedDaysAgo)
-            });
-            db.WorkReleases.Add(new WorkReleaseRecord
-            {
-                Id = release, WorkId = id, Sha256 = new string('a', 64), StorageKey = "r", IsValidated = true,
-                CreatedAt = now.AddDays(-30), ValidatedAt = now.AddHours(-releasedHoursAgo), ArtifactJson = PlayManifest
-            });
-            return id;
+            var work = Add(db, TestVersions.Says(title) with { Display = new(Inputs: [input]) }, now.AddDays(-publishedDaysAgo),
+                released: now.AddHours(-releasedHoursAgo));
+            work.Labels = labels;
+            return work.Id;
         }
         var a = Work("A", 3, 0, ["genre:puzzle"]);
-        var b = Work("B", 1, 2, ["genre:puzzle"], mobile: true);
+        var b = Work("B", 1, 2, ["genre:puzzle"], input: "touch");
         var c = Work("C", 2, 1, ["genre:racing"]);
         var d = Work("D", 0, 3, []);
         // A: two players this week (a third played eight days ago, outside it). B: 70 anonymous plays, counted as 50.
@@ -199,9 +175,10 @@ public sealed class CatalogPagingPostgresTests
         Assert.Equal([d, b, c, a], await List(CatalogSorts.New));
         Assert.Equal([a, c, b, d], await List(CatalogSorts.Updated));
         Assert.Equal([c, a, d, b], await List(CatalogSorts.Top));
-        Assert.Equal([b], await List(CatalogSorts.Top, new CatalogSearch([], MobileFriendly: true)));
+        Assert.Equal([b], await List(CatalogSorts.Top, new CatalogSearch([], Touch: true)));
         Assert.Equal([b], await List(null, new CatalogSearch([], Similar: new CatalogSimilar(a, new LabelFilter(["genre:puzzle"])))));
-        Assert.Equal([c, a], await List(null, new CatalogSearch([], Similar: new CatalogSimilar(b, new LabelFilter(["genre:puzzle", "genre:racing"])))));
+        Assert.Equal([c, a], await List(null, new CatalogSearch([],
+            Similar: new CatalogSimilar(b, new LabelFilter(["genre:puzzle", "genre:racing"])))));
         Assert.Equal([b], await List(null, count: 1));
 
         var counts = await new WorkLikesStore(db).CountAsync([a, b, c, d]);
@@ -223,28 +200,18 @@ public sealed class CatalogPagingPostgresTests
         accounts.Add("ws_on", "on", "On");
         accounts.Publish("ws_on", now.AddYears(1));
         await db.KnowAsync("ws_on", handle: "nightly", name: "Night Owls");
-        void Work(string title, string[] labels, string[] tags, string[] devices,
-            string description = "")
-        {
-            var release = new WorkReleaseRecord
+        void Work(string title, string[] labels, string[] tags, string[] inputs,
+            string description = "", string creator = "Mara Example") =>
+            Add(db, TestVersions.Says(title) with
             {
-                Id = Guid.NewGuid(), WorkId = Guid.NewGuid(), Sha256 = new string('a', 64), StorageKey = "r",
-                IsValidated = true, CreatedAt = now, ArtifactJson = PlayManifest
-            };
-            db.Works.Add(new WorkRecord
-            {
-                Id = release.WorkId, WorkspaceId = "ws_on", Slug = title.ToLowerInvariant().Replace(' ', '-'),
-                Title = title, Description = description, Audience = WorkAudience.Public, IsPublished = true,
-                ActiveReleaseId = release.Id, Labels = labels, Tags = tags, InputDevices = devices,
-                CreatedAt = now, UpdatedAt = now, FirstPublishedAt = now
-            });
-            db.WorkReleases.Add(release);
-        }
+                Description = description, Tags = tags, Display = new(Inputs: inputs), Creators = [new(creator)]
+            }, now).Labels = labels;
         Work("Moonstack", ["genre:puzzle", "genre:retired"], ["tetris", "falling blocks"], ["keyboard", "gamepad"]);
-        Work("Latchline", ["genre:role-playing", "style:2d", "multiplayer:false"], [], ["keyboard"], "Beat the moonlight.");
+        Work("Latchline", ["genre:role-playing", "style:2d", "multiplayer:false"], [], ["keyboard"], "Beat the moonlight.", "Ida Sample");
         Work("Harbor Chess", ["genre:strategy", "multiplayer:true"], ["chess"], ["mouse"]);
         await db.SaveChangesAsync();
-        var catalog = new CatalogService(new WorkRepository(db, db.People(), ExampleLabels.Catalog, new(() => false)), accounts, new Makers(db.People()), new FixedClock(now));
+        var catalog = new CatalogService(new WorkRepository(db, db.People(), ExampleLabels.Catalog, new(() => false)),
+            accounts, new Makers(db.People()), new FixedClock(now));
 
         async Task<string> Found(CatalogSearch search) =>
             string.Join(", ", (await catalog.PageAsync(null, search: search)).Items.Select(g => g.Title).Order());
@@ -258,6 +225,8 @@ public sealed class CatalogPagingPostgresTests
         Assert.Equal("", await Found(Search("stratgey")));
         Assert.Equal("Harbor Chess", await Found(Search("stratgey") with { Close = true }));
         Assert.Equal("Moonstack", await Found(Search("controller")));
+        // Who made it, as its file says, and who published it here.
+        Assert.Equal("Latchline", await Found(Search("ida sample")));
         Assert.Equal("Harbor Chess, Latchline, Moonstack", await Found(Search("night owls")));
         Assert.Equal("Harbor Chess, Latchline, Moonstack", await Found(Search("@nightly")));
         Assert.Equal("Harbor Chess", await Found(Search("", "multiplayer:true")));
@@ -294,9 +263,14 @@ public sealed class CatalogPagingPostgresTests
     {
         public int Calls { get; set; }
 
-        public Task<WorkDetails?> GetAsync(Guid workId, CancellationToken cancellationToken = default,
-            bool current = false) =>
-            inner.GetAsync(workId, cancellationToken, current);
+        public Task<WorkDetails?> GetAsync(Guid workId, CancellationToken cancellationToken = default) =>
+            inner.GetAsync(workId, cancellationToken);
+
+        public Task<Guid?> FindAsync(string workspaceId, string slug, CancellationToken cancellationToken = default) =>
+            inner.FindAsync(workspaceId, slug, cancellationToken);
+
+        public Task<ActiveVersion?> GetActiveAsync(Guid workId, CancellationToken cancellationToken = default) =>
+            inner.GetActiveAsync(workId, cancellationToken);
 
         public Task<IReadOnlyList<CatalogCandidate>> ListCatalogCandidatesAsync(string? viewer, CatalogOrder order,
             CatalogCursor? after, int take, CatalogSearch? search = null, CancellationToken cancellationToken = default)
@@ -304,9 +278,5 @@ public sealed class CatalogPagingPostgresTests
             Calls++;
             return inner.ListCatalogCandidatesAsync(viewer, order, after, take, search, cancellationToken);
         }
-
-        public Task<WorkReleaseNotes?> GetActiveReleaseNotesAsync(Guid workId,
-            CancellationToken cancellationToken = default) =>
-            inner.GetActiveReleaseNotesAsync(workId, cancellationToken);
     }
 }

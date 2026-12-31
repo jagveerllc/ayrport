@@ -24,7 +24,7 @@ public sealed class WorkReadServiceTests
     }
 
     [Fact]
-    public async Task InstanceSwitchRechecksPrivateMembershipOnOldSessionsAndLaunches()
+    public async Task A_private_instance_checks_membership_again_for_sessions_and_launches()
     {
         var access = new Fixture(WorkAudience.Public, admission: new OnlyMember()).Service;
         foreach (var visitor in new string?[] { null, "removed" })
@@ -97,10 +97,10 @@ public sealed class WorkReadServiceTests
     public async Task A_row_of_titles_asks_for_the_publishers_rights_once_and_stops_at_its_budget()
     {
         Guid[] ids = [Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()];
-        WorkDetails Work(Guid id) => new(new WorkSnapshot(id, WorkspaceId, WorkAudience.Public, true, true, false),
-            "game", "A game", "");
+        var works = new FakeWorks();
+        foreach (var id in ids) works.With(new WorkSnapshot(id, WorkspaceId, WorkAudience.Public, true, true, false));
         var entitlements = new RowEntitlements();
-        var service = new WorkReadService(new RowWorks(ids.ToDictionary(id => id, Work)), new FakeGrants(),
+        var service = new WorkReadService(works, new FakeGrants(),
             entitlements, new FakeMemberships(), new FakeMakers(), TimeProvider.System);
 
         var row = await service.ReadPlayableAsync([Guid.NewGuid(), .. ids], "player", 2, TimeSpan.FromMinutes(1),
@@ -115,19 +115,6 @@ public sealed class WorkReadServiceTests
         using var gone = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.ReadPlayableAsync(ids, "player", 2,
             TimeSpan.FromMinutes(1), gone.Token));
-    }
-
-    private sealed class RowWorks(Dictionary<Guid, WorkDetails> works) : IWorkRepository
-    {
-        public Task<WorkDetails?> GetAsync(Guid workId, CancellationToken cancellationToken = default,
-            bool current = false) => Task.FromResult(works.GetValueOrDefault(workId));
-
-        public Task<IReadOnlyList<CatalogCandidate>> ListCatalogCandidatesAsync(string? viewer, CatalogOrder order,
-            CatalogCursor? after, int take, CatalogSearch? search = null,
-            CancellationToken cancellationToken = default) => throw new NotSupportedException();
-
-        public Task<WorkReleaseNotes?> GetActiveReleaseNotesAsync(Guid workId,
-            CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
     private sealed class RowEntitlements : IWorkspaceEntitlements
@@ -285,7 +272,9 @@ public sealed class WorkReadServiceTests
             new CommerceClient(new StubAccounts(request =>
             {
                 if (request.RequestUri!.PathAndQuery == "/v1/commerce/offers?product=ayrport")
-                    return StubAccounts.Json("""{"offers":[{"resource":"winter-pass","label":"Winter pass","kind":"sale","amount":500,"currency":"usd"}]}""");
+                    return StubAccounts.Json("""
+                        {"offers":[{"resource":"winter-pass","label":"Winter pass","kind":"sale","amount":500,"currency":"usd"}]}
+                        """);
                 Assert.Equal("/v1/commerce/access", request.RequestUri!.AbsolutePath);
                 Assert.Equal("""{"product":"ayrport","resource":"winter-pass","accountSub":"buyer"}""",
                     request.Content!.ReadAsStringAsync().Result);
@@ -327,27 +316,11 @@ public sealed class WorkReadServiceTests
         {
             var work = new WorkDetails(
                 new WorkSnapshot(WorkId, WorkspaceId, audience, published, true, held, wasPublic),
-                "adventure", "An adventure", "Explore a world.");
-            Service = new WorkReadService(new FakeWorks(work), Grants, Entitlements, Memberships,
+                "adventure", "An adventure", "Explore a world.", new(ContentRating.ForEveryone, []));
+            Service = new WorkReadService(new FakeWorks().With(work), Grants, Entitlements, Memberships,
                 new FakeMakers(), new FixedClock(Now), Usage, purchases: sale?.Purchases, admission: admission,
                 operators: operators);
         }
-    }
-
-    private sealed class FakeWorks(WorkDetails work) : IWorkRepository
-    {
-        public Task<WorkDetails?> GetAsync(Guid workId, CancellationToken cancellationToken = default,
-            bool current = false) =>
-            Task.FromResult<WorkDetails?>(workId == work.Access.Id ? work : null);
-
-        public Task<IReadOnlyList<CatalogCandidate>> ListCatalogCandidatesAsync(string? viewer, CatalogOrder order,
-            CatalogCursor? after, int take, CatalogSearch? search = null,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<CatalogCandidate>>([]);
-
-        public Task<WorkReleaseNotes?> GetActiveReleaseNotesAsync(Guid workId,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult<WorkReleaseNotes?>(null);
     }
 
     private sealed class FakeGrants : IPlayGrantRepository
@@ -398,10 +371,5 @@ public sealed class WorkReadServiceTests
             return Task.FromResult<IReadOnlyDictionary<string, long>>(
                 workspaceIds.ToDictionary(id => id, _ => Bytes));
         }
-    }
-
-    private sealed class FixedClock(DateTimeOffset now) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => now;
     }
 }

@@ -82,22 +82,21 @@ public sealed class SharedLibraryDeliveryTests : IDisposable
             return Assert.Single(response.Headers.GetValues("Content-Security-Policy"));
         }
 
-        Assert.Contains("script-src 'nonce-", await PolicyAsync("/__launch", HttpStatusCode.OK));
-        Assert.Contains("script-src 'nonce-", await PolicyAsync("/__preview", HttpStatusCode.OK));
         // No session, an address of the app, a service worker, a host without a launch, and a failure: no database here.
-        const string refusal = "default-src 'none'; frame-ancestors http://app.ayrport.localhost:4200; " +
-            "base-uri 'none'; form-action 'none'; sandbox";
+        const string refusal = "default-src 'none'; sandbox";
         Assert.Equal(refusal, await PolicyAsync("/index.html", HttpStatusCode.NotFound));
         Assert.Equal(refusal, await PolicyAsync("/api/config", HttpStatusCode.NotFound));
         Assert.Equal(refusal, await PolicyAsync("/robots.txt", HttpStatusCode.NotFound));
-        Assert.Equal(refusal, await PolicyAsync("/index.html", HttpStatusCode.Forbidden, worker: true));
-        Assert.Equal(refusal, await PolicyAsync("/__launch", HttpStatusCode.NotFound, label: "g-x"));
+        Assert.Equal(refusal, await PolicyAsync("/index.html", HttpStatusCode.NotFound, worker: true));
+        Assert.Equal(refusal, await PolicyAsync("/__ayr/open", HttpStatusCode.NotFound, label: "g-x"));
         Assert.Equal(refusal, await PolicyAsync("/index.html", HttpStatusCode.InternalServerError,
             cookie: "ayrport-work=" + new string('A', 43)));
         // A private test's host is a work host too.
-        var test = "t-" + Guid.NewGuid().ToString("N");
-        Assert.Contains("script-src 'nonce-", await PolicyAsync("/__launch", HttpStatusCode.OK, label: test));
-        Assert.Equal(refusal, await PolicyAsync("/index.html", HttpStatusCode.NotFound, label: test));
+        foreach (var label in new[] { null, "t-" + Guid.NewGuid().ToString("N") })
+        {
+            Assert.Contains("script-src 'nonce-", await PolicyAsync("/__ayr/open", HttpStatusCode.OK, label: label));
+            Assert.Equal(refusal, await PolicyAsync("/index.html", HttpStatusCode.NotFound, label: label));
+        }
 
         // The app's own pages and API keep theirs.
         using var app = await client.GetAsync("http://app.ayrport.localhost:4200/api/config");
@@ -113,13 +112,14 @@ public sealed class SharedLibraryDeliveryTests : IDisposable
             services, NullLogger<SharedLibraryStore>.Instance);
         using var first = Replica();
         using var second = Replica();
-        var file = new WorkFileGrant(Guid.NewGuid(), "engine.wasm", Engine.Length, Digest(Engine), "ws_test", null, null);
+        var file = new WorkFileGrant(Guid.NewGuid(), "engine.wasm", new(Engine.Length, Digest(Engine), "application/wasm"),
+            "ws_test", null, null);
         var source = GcsWorkStorage.ReleaseKey(file.ReleaseId, file.Path);
-        var key = $"shared/sha256/{file.Sha256}";
+        var key = $"shared/sha256/{file.File.Sha256}";
         bucket.Files[source] = Engine;
 
-        Assert.Null((await second.OpenAsync(file.Sha256, true, default)).Content);
-        Assert.False(await first.EnsureAsync(file with { Bytes = SharedLibraryStore.MaxBytes + 1L }, default));
+        Assert.Null((await second.OpenAsync(file.File.Sha256, true, default)).Content);
+        Assert.False(await first.EnsureAsync(file with { File = file.File with { Bytes = SharedLibraryStore.MaxBytes + 1L } }, default));
         var fills = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => first.EnsureAsync(file, default)));
         Assert.All(fills, ok => Assert.True(ok));
         Assert.Equal(1, bucket.EngineWrites);
@@ -128,10 +128,10 @@ public sealed class SharedLibraryDeliveryTests : IDisposable
         // Neither a previous miss nor a broken compressed copy may change the bytes.
         bucket.Files.TryRemove(source, out _);
         bucket.Files[key + ".br"] = "broken"u8.ToArray();
-        var (content, encoded) = await second.OpenAsync(file.Sha256, true, default);
+        var (content, encoded) = await second.OpenAsync(file.File.Sha256, true, default);
         Assert.True(encoded);
         await using var decoded = new BrotliStream(content!, CompressionMode.Decompress);
-        Assert.Equal(file.Sha256, Convert.ToHexStringLower(await SHA256.HashDataAsync(decoded)));
+        Assert.Equal(file.File.Sha256, Convert.ToHexStringLower(await SHA256.HashDataAsync(decoded)));
     }
 
     private sealed class InMemoryStorage : IProcessingStorage
@@ -160,13 +160,14 @@ public sealed class SharedLibraryDeliveryTests : IDisposable
         public Task<string> SignWriteAsync(string bucket, string key, TimeSpan ttl, CancellationToken ct) =>
             throw new NotSupportedException();
         public Task DeleteAsync(string bucket, string key, CancellationToken ct) => throw new NotSupportedException();
-        public Task DeleteUnclaimedCopiesAsync(Guid uploadId, CancellationToken ct) => throw new NotSupportedException();
+        public Task DeleteReleaseAsync(Guid releaseId, CancellationToken ct) => throw new NotSupportedException();
     }
 
     [Fact]
     public async Task A_second_replica_serves_verified_bytes_without_the_source_release_or_any_player_credentials()
     {
-        var file = new WorkFileGrant(Guid.NewGuid(), "index.wasm", Engine.Length, Digest(Engine), "ws_test", null, null);
+        var file = new WorkFileGrant(Guid.NewGuid(), "index.wasm", new(Engine.Length, Digest(Engine), "application/wasm"),
+            "ws_test", null, null);
         var release = Directory.CreateDirectory(Path.Combine(root.FullName, "releases", file.ReleaseId.ToString("N")));
         var path = Path.Combine(release.FullName, file.Path);
         await using (var writer = Host())
@@ -211,17 +212,17 @@ public sealed class SharedLibraryDeliveryTests : IDisposable
         Assert.Empty(await head.Content.ReadAsByteArrayAsync());
 
         foreach (var url in new[] { EngineUrl + "?alias=1", EngineUrl.Replace(".wasm", ".js"),
-                     EngineUrl.Replace("shared.games", "other.games"), $"{Origin}/api/config", $"{Origin}/__launch" })
+                     EngineUrl.Replace("shared.games", "other.games"), $"{Origin}/api/config", $"{Origin}/__ayr/open" })
             Assert.Equal(HttpStatusCode.NotFound, (await browser.GetAsync(url)).StatusCode);
         var worker = new HttpRequestMessage(HttpMethod.Get, EngineUrl);
         worker.Headers.Add("Service-Worker", "script");
-        Assert.Equal(HttpStatusCode.Forbidden, (await browser.SendAsync(worker)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await browser.SendAsync(worker)).StatusCode);
         await using var unpinned = Host(enabled: false);
         using var disabled = Client(unpinned);
         Assert.Equal(HttpStatusCode.NotFound, (await disabled.GetAsync(EngineUrl)).StatusCode);
 
         // A new instance must verify the durable copy before publishing it, too.
-        await File.WriteAllBytesAsync(Path.Combine(root.FullName, "shared", "sha256", file.Sha256),
+        await File.WriteAllBytesAsync(Path.Combine(root.FullName, "shared", "sha256", file.File.Sha256),
             new byte[Engine.Length]);
         await using var fresh = Host();
         using var clean = Client(fresh);
@@ -243,25 +244,24 @@ public sealed class SharedLibraryDeliveryTests : IDisposable
         var work = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public);
         var release = await db.WorkReleases.Where(r => r.WorkId == work).Select(r => r.Id).SingleAsync();
         var dir = Directory.CreateDirectory(Path.Combine(root.FullName, "releases", release.ToString("N")));
-        foreach (var (path, data) in new[] { ("engine.wasm", Engine), ("scene.mjs", Script),
-                     ("main.js", "main()"u8.ToArray()), ("misnamed.js", Engine) })
+        const string javascript = "text/javascript";
+        foreach (var (path, type, data) in new[] { ("engine.wasm", "application/wasm", Engine), ("scene.mjs", javascript, Script),
+                     ("main.js", javascript, "main()"u8.ToArray()), ("misnamed.js", javascript, Engine) })
         {
             await File.WriteAllBytesAsync(Path.Combine(dir.FullName, path), data);
-            db.ReleaseFiles.Add(new ReleaseFileRecord
-            {
-                ReleaseId = release, Path = path, Sha256 = Digest(data), Bytes = data.Length
-            });
+            db.ReleaseFiles.Add(TestVersions.File(release, path, type, data.Length, Digest(data)));
         }
         await db.SaveChangesAsync();
 
-        var launch = await client.PostAsync($"/api/works/{work}/launch", null);
-        var embed = new Uri((await launch.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("embedUrl").GetString()!);
-        var session = await client.PostAsJsonAsync(new Uri(embed, "/__session"), new { ticket = embed.Fragment["#ticket=".Length..] });
-        var cookie = session.Headers.GetValues("Set-Cookie").Single().Split(';')[0];
+        var launch = await LaunchedWork.StartAsync(client, work);
+        // The size of a start leaves out the engine files, which each visitor gets once.
+        Assert.Equal("main()".Length + 10, launch.Bytes);
+        var cookie = await launch.OpenAsync(client);
+        Uri Address(string path) => new($"{launch.Origin}/{path}");
         Task<HttpResponseMessage> Request(string path, string dest = "empty", HttpMethod? method = null,
             bool range = false, string mode = "cors")
         {
-            var message = new HttpRequestMessage(method ?? HttpMethod.Get, new Uri(embed, path));
+            var message = new HttpRequestMessage(method ?? HttpMethod.Get, Address(path));
             message.Headers.Add("Cookie", cookie);
             message.Headers.Add("Sec-Fetch-Dest", dest);
             message.Headers.Add("Sec-Fetch-Mode", mode);
@@ -294,7 +294,7 @@ public sealed class SharedLibraryDeliveryTests : IDisposable
         await using var staged = Host(database.ConnectionString, redirect: false);
         staged.Accounts = host.Accounts;
         using var stagedClient = Client(staged);
-        var privateRequest = new HttpRequestMessage(HttpMethod.Get, new Uri(embed, "engine.wasm"));
+        var privateRequest = new HttpRequestMessage(HttpMethod.Get, Address("engine.wasm"));
         privateRequest.Headers.Add("Cookie", cookie);
         var direct = await stagedClient.SendAsync(privateRequest);
         Assert.Equal(HttpStatusCode.OK, direct.StatusCode);
@@ -305,7 +305,7 @@ public sealed class SharedLibraryDeliveryTests : IDisposable
         Assert.Equal("main()", await main.Content.ReadAsStringAsync());
         Assert.True(main.Headers.CacheControl?.NoStore);
         var policy = main.Headers.GetValues("Content-Security-Policy").Single();
-        Assert.Contains($"connect-src 'self' blob: data: {Origin}/_shared/; frame-src blob: data:; ", policy);
+        Assert.Contains($"connect-src 'self' blob: data: {Origin}/_shared/; ", policy);
         Assert.Contains($"{Origin}/_shared/*", main.Headers.GetValues("Connection-Allowlist").Single());
         Assert.Equal(HttpStatusCode.OK, (await Request("misnamed.js", "script")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await Request("scene.mjs", "worker")).StatusCode);
@@ -316,7 +316,7 @@ public sealed class SharedLibraryDeliveryTests : IDisposable
         Assert.Equal(Engine[..4], await partial.Content.ReadAsByteArrayAsync());
 
         // A public copy never authorizes the original work URL.
-        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(new Uri(embed, "engine.wasm"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(Address("engine.wasm"))).StatusCode);
         await db.Works.Where(g => g.Id == work).ExecuteUpdateAsync(set => set.SetProperty(g => g.IsPublished, false));
         Assert.Equal(HttpStatusCode.NotFound, (await Request("engine.wasm")).StatusCode);
     }

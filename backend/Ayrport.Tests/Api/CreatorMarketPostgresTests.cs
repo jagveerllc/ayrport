@@ -1,11 +1,9 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Ayrport.Application.Access;
-using Ayrport.Application.Previews;
 using Ayrport.Application.Publishing;
 using Ayrport.Application.Workspaces;
 using Ayrport.Domain.Access;
@@ -66,10 +64,15 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
             if (subject != KeyHolder) builder.UseTestSubject(subject, claims);
             builder.ConfigureTestServices(s =>
             {
-                var transport = new StubAccounts(Reply) { Before = request => slow && request.RequestUri!.AbsolutePath.EndsWith("/quote", StringComparison.Ordinal) ? Task.Delay(-1) : Task.CompletedTask }.Transport;
+                var transport = new StubAccounts(Reply)
+                {
+                    Before = request => slow && request.RequestUri!.AbsolutePath.EndsWith("/quote", StringComparison.Ordinal)
+                        ? Task.Delay(-1) : Task.CompletedTask
+                }.Transport;
                 s.AddSingleton(transport);
                 s.AddSingleton(new Jagveer.Platform.Accounts.Client.CommerceClient(transport, "ayrport"));
                 if (meter != null) s.AddSingleton(meter);
+                s.ConfigureDbContext<AyrportDbContext>(options => options.AddInterceptors(reads));
             });
         }));
 
@@ -136,11 +139,10 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
 
     /// <summary>Saves what a title costs with its other details, as Studio does.</summary>
     private static async Task<HttpResponseMessage> PriceAsync(HttpClient client, string workspace, Guid id, bool paid = true,
-        long price = 300, string? title = null, string? audience = null)
+        long price = 300, string? audience = null)
     {
         var path = $"/api/workspaces/{workspace}/works/{id}";
         var details = JsonNode.Parse(await client.GetStringAsync(path))!.AsObject();
-        if (title is not null) details["title"] = title;
         if (audience is not null) details["audience"] = audience;
         details["paid"] = paid;
         details["price"] = price;
@@ -233,7 +235,7 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
         Assert.Contains("its owner does that in Studio", await Refused(await Publish(key), HttpStatusCode.Forbidden));
         await using (var asked = people.Services.CreateAsyncScope())
             await Assert.ThrowsAsync<RuleException>(async () => await asked.ServiceProvider.GetRequiredService<ISender>().Send(
-                new SetPublicationCommand("owner", workspace, id, true, WorkExpectation.From(await db.Works.AsNoTracking().SingleAsync()),
+                new SetPublicationCommand("owner", workspace, id, true, StateTokens.Of(await db.Works.AsNoTracking().SingleAsync()),
                     Assisted: true)));
         Assert.False((await db.Works.AsNoTracking().SingleAsync()).IsPublished);
         Assert.DoesNotContain(calls, c => c.Path == "/v1/commerce/listings");
@@ -244,7 +246,7 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
             sent.GetProperty("artifactType").GetString(), sent.GetProperty("workspaceId").GetString()));
         Assert.Equal((TitleBinding.Resource(id), release.ToString(), 300, 1), (sent.GetProperty("resource").GetString(),
             sent.GetProperty("version").GetString(), sent.GetProperty("amount").GetInt64(), sent.GetProperty("policyRevision").GetInt32()));
-        Assert.Equal(ContentRating.General, sent.GetProperty("rating").GetString());
+        Assert.Equal("general", sent.GetProperty("rating").GetString());
         Assert.Equal("pending", (await Read(await owner.GetAsync(listing))).GetProperty("state").GetString());
         Approve();
         Assert.Equal("active", (await Read(await owner.GetAsync(listing))).GetProperty("state").GetString());
@@ -293,7 +295,7 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
     }
 
     [PostgresFact]
-    public async Task A_published_title_can_become_paid_change_its_price_and_its_name_and_become_free_again()
+    public async Task A_published_title_can_become_paid_change_its_price_and_become_free_again()
     {
         await using var people = await StartAsync();
         var workspace = people.Accounts.Team("works", "owner");
@@ -339,13 +341,9 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
             Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync(listing + "/sales")).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await owner.GetAsync(listing + "/sales?days=31")).StatusCode);
 
-        await Read(await PriceAsync(owner, workspace, id, price: 500, title: "Sail on"));
-        Assert.Contains(calls, c => c.Path == "/v1/commerce/listings/withdraw");
-        Assert.Equal(("offer", "pending", "Sail on"), (Sent(), state, label));
-
-        var withdrawals = calls.Count(c => c.Path == "/v1/commerce/listings/withdraw");
+        Assert.DoesNotContain(calls, c => c.Path == "/v1/commerce/listings/withdraw");
         await Read(await PriceAsync(owner, workspace, id, paid: false, price: 0));
-        Assert.Equal(withdrawals + 1, calls.Count(c => c.Path == "/v1/commerce/listings/withdraw"));
+        Assert.Single(calls, c => c.Path == "/v1/commerce/listings/withdraw");
         Assert.Equal(HttpStatusCode.OK, (await buyer.PostAsync(launch, null)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await owner.PostAsJsonAsync(listing, new { action = "offer" })).StatusCode);
 
@@ -360,80 +358,14 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
         Assert.Equal(("offer", 600), (Sent(), amount));
     }
 
-    [PostgresFact]
-    public async Task A_new_content_rating_sends_a_title_on_sale_back_to_review()
-    {
-        await using var people = await StartAsync();
-        await using var db = people.Db();
-        var workspace = people.Accounts.Team("works", "owner");
-        people.Accounts.Publish(workspace);
-        var id = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, title: "Sail");
-        var work = db.Works.Local.Single(g => g.Id == id);
-        work.CreatorProduct = "ayrport";
-        await db.SaveChangesAsync();
-        using var owner = people.As("owner");
-        await using var scope = people.Services.CreateAsyncScope();
-        var market = scope.ServiceProvider.GetRequiredService<CreatorMarket>();
-        work.LiveDescription = "Another description";
-        await db.SaveChangesAsync();
-        Assert.False(await market.Bindings.WaitingAsync(id, default));
-        (work.LiveSuitability, work.LiveContentNotes) = (ContentRating.Mature, "Violence");
-        await db.SaveChangesAsync();
-        Assert.True(await market.Bindings.WaitingAsync(id, default));
-    }
-
-    private async Task SeedPreviewFilesAsync(AyrportDbContext db, WorkReleaseRecord release, ArtifactProfile profile)
-    {
-        var folder = Path.Combine(root, release.StorageKey);
-        var files = new List<ProcessedFile>();
-        async Task Store(string path, string content)
-        {
-            var bytes = Encoding.UTF8.GetBytes(content);
-            var file = new ProcessedFile(path, bytes.Length, Convert.ToHexStringLower(SHA256.HashData(bytes)));
-            files.Add(file);
-            if (path == "index.html")
-            {
-                var entry = db.ReleaseFiles.Local.Single(f => f.ReleaseId == release.Id && f.Path == path);
-                entry.Bytes = file.Bytes;
-                entry.Sha256 = file.Sha256;
-            }
-            else db.ReleaseFiles.Add(new ReleaseFileRecord
-            {
-                ReleaseId = release.Id, Path = path, Bytes = file.Bytes, Sha256 = file.Sha256
-            });
-            var target = Path.Combine(folder, path);
-            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            await File.WriteAllBytesAsync(target, bytes);
-        }
-
-        await Store("index.html", "<article>Private page</article>");
-        await Store(WorkPackageManifest.FileName, profile.ToJson());
-        await Store("private.js", "/* Private file */");
-        await Store("previews/tide/index.html", "<article>Free demo</article>");
-        if (profile.Action == "listen")
-        {
-            await Store("recording.mp3", "Private recording");
-            await Store("previews/tide/sample.mp3", "Free clip");
-        }
-        if (profile.Action == "view")
-        {
-            await Store("cover.png", "Free cover");
-            await Store("previews/tide/cover.png", "Free cover");
-            await Store("second.png", "Private illustration");
-        }
-        var package = new ProcessedPackage("index.html", release.Sha256, files, files.Sum(f => f.Bytes));
-        var declaration = Assert.Single(new PackageDeclarations(profile).Samples);
-        db.Set<ReleasePreviewRecord>().Add(ReleasePreviewRecord.From(release.Id, declaration, 0, package));
-        await db.SaveChangesAsync();
-    }
-
+    /// <summary>Kinds of works, each with an excerpt or a challenge that has a folder of its own, as a sale needs.</summary>
     [PostgresTheory]
-    [InlineData("play", "game", "challenge")]
-    [InlineData("read", "story", "continue")]
-    [InlineData("read", "poem", "view")]
-    [InlineData("listen", "music", "clip")]
-    [InlineData("view", "graphics", "view")]
-    public async Task Paid_release_previews_are_free_but_serve_only_reviewed_files(string action, string category, string mode)
+    [InlineData("play", "game", null)]
+    [InlineData("read", "story", null)]
+    [InlineData("read", "poem", null)]
+    [InlineData("listen", "music", "audio/mpeg")]
+    [InlineData("view", "image", "image/png")]
+    public async Task The_previews_of_a_title_for_sale_are_free_and_open_nothing_else_of_it(string action, string category, string? type)
     {
         await using var people = await StartAsync();
         await using var db = people.Db();
@@ -442,94 +374,57 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
         using var guest = people.Anonymous();
         using var buyer = people.As("buyer");
         using var owner = people.As("owner");
-        var profile = new ArtifactProfile(action, [category], [], mode == "continue" ? ["start", "end"] : [],
-            [new("tide", mode, "Tide", 15, Objective: mode == "challenge" ? "Ride a wave" : null,
-                RouteId: mode == "continue" ? "start" : null)]);
-        var id = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, title: "Sail", profile: profile);
+        var mode = action == "play" ? WorkPreview.Challenge : WorkPreview.Excerpt;
+        string[] free = ["tide/index.html", .. type is null ? Array.Empty<string>() : ["tide/part"]];
+        var preview = new WorkPreview("tide", mode, "Tide", 15, "tide/index.html", mode == WorkPreview.Challenge ? "Ride a wave" : null,
+            ContinueAt: category == "story" ? "second" : null, Files: free);
+        var id = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, title: "Sail", change: says => says with
+        {
+            Action = action, Categories = [category], Previews = [preview], Entry = "index.html?from=start#top",
+            Chapters = category == "story" ? [new("first", "One", "index.html#1"), new("second", "Two", "index.html#2")] : []
+        });
         var release = db.WorkReleases.Local.Single();
-        await SeedPreviewFilesAsync(db, release, profile);
-        var studio = $"/api/workspaces/{workspace}/works/{id}/previews";
-        var draft = await Read(await owner.PostAsJsonAsync(studio, new PreviewDraft("project", release.Id, "tide")));
-        var slot = draft.GetProperty("id").GetGuid();
-        var revision = Assert.Single(draft.GetProperty("revisions").EnumerateArray());
-        var revisionId = revision.GetProperty("id").GetGuid();
-        // A complete preview inventory still needs a review for this release.
-        Assert.Equal(HttpStatusCode.BadRequest, (await PriceAsync(owner, workspace, id)).StatusCode);
-        var active = await Read(await owner.PutAsJsonAsync($"{studio}/{slot}/publication",
-            new { stateToken = draft.GetProperty("stateToken").GetGuid(), revisionId }));
+        await StoreAsync(db, release.Id, "index.html", "Private page");
+        await StoreAsync(db, release.Id, "whole", "Private work", type ?? "text/javascript");
+        foreach (var path in free) await StoreAsync(db, release.Id, path, "Free " + path, path.EndsWith("html") ? "text/html" : type!);
         reviewed = true;
         await Read(await PriceAsync(owner, workspace, id));
 
         var title = $"/api/works/{id}";
-        var clips = title + "/previews";
         var feed = await Read(await guest.GetAsync("/api/explore"));
         var card = Assert.Single(feed.GetProperty("items").EnumerateArray());
-        Assert.Equal(slot, card.GetProperty("previewId").GetGuid());
-        Assert.Equal(mode, card.GetProperty("mode").GetString());
+        Assert.Equal(("tide", mode), (card.GetProperty("preview").GetString(), card.GetProperty("mode").GetString()));
         Assert.Equal(JsonValueKind.Object, card.GetProperty("purchase").ValueKind);
-        Assert.DoesNotContain("Private", feed.GetRawText());
-        Assert.Equal(HttpStatusCode.PaymentRequired, (await guest.PostAsync(title + "/launch", null)).StatusCode);
-        var launch = await Read(await guest.PostAsJsonAsync($"{clips}/{slot}/launch", new { revisionId }));
-        var origin = launch.GetProperty("contentOrigin").GetString();
-        var ticket = new Uri(launch.GetProperty("embedUrl").GetString()!).Fragment["#ticket=".Length..];
-        using var session = await guest.PostAsJsonAsync(origin + "/__preview/session", new { ticket });
-        Assert.Equal(HttpStatusCode.NoContent, session.StatusCode);
-        Assert.Equal(mode == "challenge", session.Headers.Contains("X-Ayrport-Preview"));
-        var cookie = Assert.Single(session.Headers.GetValues("Set-Cookie")).Split(';')[0];
-        async Task<HttpResponseMessage> FileRequest(string path, bool range = false)
-        {
-            using var request = new HttpRequestMessage(HttpMethod.Get, origin + "/" + path);
-            request.Headers.Add("Cookie", cookie);
-            if (range) request.Headers.Range = new(0, 1);
-            return await guest.SendAsync(request);
-        }
-        using var entry = await FileRequest("index.html");
-        Assert.Equal("<article>Free demo</article>", await entry.Content.ReadAsStringAsync());
-        Assert.Equal(HttpStatusCode.NotFound, (await FileRequest("private.js")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await FileRequest("previews/tide/index.html")).StatusCode);
-        if (action is "listen" or "view")
-        {
-            var music = action == "listen";
-            using var sample = await FileRequest(music ? "sample.mp3" : "cover.png");
-            Assert.Equal(music ? "Free clip" : "Free cover", await sample.Content.ReadAsStringAsync());
-            using var full = await FileRequest(music ? "recording.mp3" : "second.png", range: true);
-            Assert.Equal(HttpStatusCode.NotFound, full.StatusCode);
-        }
+        await TeamPeople.AssertProblemAsync(await guest.PostAsync(title + "/launch", null),
+            HttpStatusCode.PaymentRequired, "purchase-required");
+        var frame = await WorkFrame.OpenAsync(guest, await Read(await guest.PostAsJsonAsync(title + "/launch", new { preview = "tide" })));
+        foreach (var path in free) Assert.Equal("Free " + path, await frame.ReadAsync(path));
+        foreach (var range in new[] { null, new RangeHeaderValue(0, 1) })
+            foreach (var path in new[] { "index.html", "whole" })
+                Assert.Equal(HttpStatusCode.NotFound, (await frame.GetAsync(path, range)).StatusCode);
 
-        // Reports capture the reviewed release and revision digest, never private package contents.
-        await using var scope = people.Services.CreateAsyncScope();
-        var reports = scope.ServiceProvider.GetRequiredService<IReportableContent>();
-        var report = await reports.CopyAsync("title", id.ToString(), "buyer", default);
-        Assert.Contains(release.Id.ToString(), report!.Text);
-        Assert.Contains(revision.GetProperty("sha256").GetString()!, report.Text);
-        Assert.DoesNotContain("Private", report.Text);
         bought.Add(TitleBinding.Resource(id));
-        Assert.Equal(HttpStatusCode.OK, (await buyer.PostAsync(title + "/launch", null)).StatusCode);
+        var whole = await WorkFrame.OpenAsync(guest, await Read(await buyer.PostAsync(title + "/launch", null)));
+        Assert.Equal("Private work", await whole.ReadAsync("whole"));
         bought.Clear();
         Assert.Equal(HttpStatusCode.PaymentRequired, (await buyer.PostAsync(title + "/launch", null)).StatusCode);
 
-        // Missing preview bytes block checkout even with a valid database inventory and an upstream offer.
-        var file = Path.Combine(root, release.StorageKey, "previews/tide/index.html");
-        File.Delete(file);
-        var unavailable = await Read(await guest.GetAsync(title));
-        Assert.Empty(unavailable.GetProperty("purchase").GetProperty("url").GetString()!);
-        await File.WriteAllTextAsync(file, "<article>Free demo</article>");
+        // Nobody pays while a file of the version is missing, whatever Accounts would offer.
+        var file = Path.Combine(root, release.StorageKey, "tide/index.html");
+        File.Move(file, file + ".gone");
+        Assert.Empty((await Read(await guest.GetAsync(title))).GetProperty("purchase").GetProperty("url").GetString()!);
+        File.Move(file + ".gone", file);
+        Assert.NotEmpty((await Read(await guest.GetAsync(title))).GetProperty("purchase").GetProperty("url").GetString()!);
 
-        // A crash between the local transaction and the Accounts call must leave a durable withdrawal.
-        if (mode == "challenge")
-            await db.Works.Where(g => g.Id == id).ExecuteUpdateAsync(s => s.SetProperty(g => g.HiddenAt, DateTimeOffset.UtcNow));
-        else
-        {
-            var retired = await new PreviewStudioStore(db).SaveAsync(new("owner", workspace, id, PreviewChange.Retire,
-                slot, StateToken: active.GetProperty("stateToken").GetGuid()), DateTimeOffset.UtcNow, default);
-            Assert.Equal(PreviewResult.Ok, retired.Result);
-        }
-        Assert.Equal(HttpStatusCode.NotFound, (await FileRequest("index.html")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync(clips)).StatusCode);
-        var withdrawals = scope.ServiceProvider.GetRequiredService<CreatorMarket>();
-        Assert.True(await withdrawals.Bindings.WaitingAsync(id, default));
-        await withdrawals.FlushAsync(null, default);
-        Assert.False(await withdrawals.Bindings.WaitingAsync(id, default));
+        // What was open closes when the title goes, and Accounts hears of it even after a crash in between.
+        await db.Works.Where(g => g.Id == id).ExecuteUpdateAsync(s => s.SetProperty(g => g.HiddenAt, DateTimeOffset.UtcNow));
+        Assert.Equal(HttpStatusCode.NotFound, (await frame.GetAsync("tide/index.html")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync(title + "/previews")).StatusCode);
+        await using var scope = people.Services.CreateAsyncScope();
+        var market = scope.ServiceProvider.GetRequiredService<CreatorMarket>();
+        Assert.True(await market.Bindings.WaitingAsync(id, default));
+        await market.FlushAsync(null, default);
+        Assert.False(await market.Bindings.WaitingAsync(id, default));
     }
 
     [PostgresFact]

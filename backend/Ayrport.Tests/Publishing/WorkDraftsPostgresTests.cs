@@ -4,7 +4,6 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Ayrport.Api.Storage;
-using Ayrport.Application.Works;
 using Ayrport.Domain.Access;
 using Ayrport.Infrastructure.Database;
 using Ayrport.Tests.Media;
@@ -153,12 +152,9 @@ public sealed class WorkDraftsPostgresTests
         var upload = Guid.NewGuid();
         await api.DbAsync(async db =>
         {
-            db.WorkReleases.Add(new WorkReleaseRecord
-            {
-                Id = upload, WorkId = story, ArtifactJson = ArtifactOutput.DefaultManifest,
-                Sha256 = new string('b', 64), StorageKey = "releases/late",
-                CreatedAt = previous.AddDays(days), IsValidated = true, ValidatedAt = now, InactiveSince = now
-            });
+            var release = TestVersions.Release(story, TestVersions.Says(version: "2.0.0"), upload, previous.AddDays(days));
+            release.InactiveSince = now;
+            db.WorkReleases.Add(release);
             await db.SaveChangesAsync();
         });
         await Refused(await Write("1", "lost", first), HttpStatusCode.Conflict, "draft-conflict");
@@ -192,6 +188,8 @@ public sealed class WorkDraftsPostgresTests
         await using var api = await StartAsync(projects: true);
         var story = await api.CreateWorkAsync(WorkAudience.Team, published: false);
         var sha = Sha(Picture);
+        Task<long> Used() => api.DbAsync(db => RetainedStorage.UsedBytesAsync(db, api.WorkspaceId, default));
+        var before = await Used();
         await Refused(await Save(api, story, "a", null, files: [sha]), HttpStatusCode.Conflict, "draft-files-missing");
         await Refused(await Send(api, story, Picture, sha: new string('0', 64)), HttpStatusCode.BadRequest, "invalid-request");
         await Refused(await Save(api, story, "a", null, files: [new string('0', 64)]), HttpStatusCode.Conflict, "draft-files-missing");
@@ -212,7 +210,7 @@ public sealed class WorkDraftsPostgresTests
         Task<int> Sweep() => api.Services.GetRequiredService<DraftFileCleanup>().SweepAsync(default);
         Assert.Equal(1, await Sweep());
         var draft = JsonSerializer.SerializeToUtf8Bytes(Content("a", [sha])).Length;
-        Assert.Equal(Picture.Length + draft, await api.DbAsync(db => RetainedStorage.UsedBytesAsync(db, api.WorkspaceId, default)));
+        Assert.Equal(before + Picture.Length + draft, await Used());
 
         // A version has it now. For an hour the next draft can use the file again without sending it.
         using (await DeleteDraft(api, story, revision)) { }
@@ -222,7 +220,7 @@ public sealed class WorkDraftsPostgresTests
         await api.DbAsync(db => db.WorkDraftFiles.ExecuteUpdateAsync(set => set.SetProperty(f => f.ExpiresAt, DateTimeOffset.UtcNow.AddMinutes(-1))));
         Assert.Equal(1, await Sweep());
         Assert.Empty(Directory.EnumerateFiles(Path.Combine(api.Root, "drafts")));
-        Assert.Equal(JsonSerializer.SerializeToUtf8Bytes(Content("c")).Length, await api.DbAsync(db => RetainedStorage.UsedBytesAsync(db, api.WorkspaceId, default)));
+        Assert.Equal(before + JsonSerializer.SerializeToUtf8Bytes(Content("c")).Length, await Used());
     }
 
     [PostgresFact]
@@ -232,12 +230,7 @@ public sealed class WorkDraftsPostgresTests
         var story = await api.CreateWorkAsync(WorkAudience.Team, published: false);
         var older = await api.DbAsync(async db =>
         {
-            var release = new WorkReleaseRecord
-            {
-                Id = Guid.NewGuid(), WorkId = story, ArtifactJson = ArtifactOutput.DefaultManifest,
-                Sha256 = new string('a', 64), StorageKey = "releases/older", IsValidated = true,
-                CreatedAt = DateTimeOffset.UtcNow.AddDays(-1), ValidatedAt = DateTimeOffset.UtcNow.AddDays(-1)
-            };
+            var release = TestVersions.Release(story, TestVersions.Says(version: "0.9.0"), at: DateTimeOffset.UtcNow.AddDays(-1));
             db.WorkReleases.Add(release);
             await db.SaveChangesAsync();
             return release.Id;

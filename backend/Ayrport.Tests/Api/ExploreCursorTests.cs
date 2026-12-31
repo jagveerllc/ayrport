@@ -6,7 +6,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Ayrport.Application.Common;
 using Ayrport.Application.Access;
 using Ayrport.Application.Previews;
-using Ayrport.Tests.Retention;
+using Ayrport.Application.Publishing;
+using Ayrport.Domain.Access;
 using Ayrport.Tests.TestSupport;
 
 namespace Ayrport.Tests.Api;
@@ -25,9 +26,12 @@ public sealed class ExploreCursorTests
             Seeds.Add(cursor.Seed);
             var count = (int)Math.Min(take, 257 - cursor.Turn);
             return Task.FromResult<IReadOnlyList<ExploreCandidate>>(Enumerable.Range(1, count).Select(offset =>
-                new ExploreCandidate(Guid.NewGuid(), "offline", "Title", "slug", Guid.NewGuid(), Guid.NewGuid(),
-                    "sample", "Sample", "", 15, null, "view", cursor.Turn + offset)).ToArray());
+                new ExploreCandidate(Guid.NewGuid(), "offline", "Title", "slug", Guid.NewGuid(), Guid.NewGuid(), "sample", NamesFiles: true,
+                    new(ContentRating.ForEveryone, []), cursor.Turn + offset)).ToArray());
         }
+
+        public Task<IReadOnlyDictionary<Guid, WorkContents>> ReadAsync(IReadOnlyCollection<Guid> releases, CancellationToken ct) =>
+            throw new InvalidOperationException("No card of an unavailable publisher is made.");
 
         public Task<IReadOnlyDictionary<string, long>> GetManyAsync(IReadOnlyCollection<string> workspaceIds,
             CancellationToken cancellationToken = default) =>
@@ -58,7 +62,8 @@ public sealed class ExploreCursorTests
         Assert.Single(offline.Seeds.Distinct());
         Assert.Equal(5, offline.Queries.Count);
         foreach (var query in new[] { "limit=0", "limit=21", "cursor=" + first.NextCursor[..32],
-            "cursor=" + ShuffleCursor.Start(1, DateTimeOffset.MinValue.AddDays(6)).Encode(), "sort=newest", "sort=", "hide=liked", "hide=seen," })
+            "cursor=" + ShuffleCursor.Start(1, DateTimeOffset.MinValue.AddDays(6)).Encode(), "sort=newest",
+            "sort=", "hide=liked", "hide=seen," })
             Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/api/explore?" + query)).StatusCode);
     }
 
@@ -66,7 +71,7 @@ public sealed class ExploreCursorTests
     public async Task Each_day_has_a_shuffle_of_its_own_and_no_challenge_while_every_work_is_offline()
     {
         var offline = new Offline();
-        var clock = new TestClock(new(2026, 12, 22, 23, 59, 0, TimeSpan.Zero));
+        var clock = new FixedClock(new(2026, 12, 22, 23, 59, 0, TimeSpan.Zero));
         await using var api = new AyrportApiFactory(new(), configure: web => web.ConfigureTestServices(services =>
         {
             services.AddSingleton<TimeProvider>(clock);
@@ -80,7 +85,7 @@ public sealed class ExploreCursorTests
         Assert.Equal(new DateOnly(2026, 12, 22), today.Day);
         Assert.Null(today.Challenge);
         var seed = Assert.Single(offline.Seeds.Distinct());
-        clock.Advance(TimeSpan.FromMinutes(2));
+        clock.Now += TimeSpan.FromMinutes(2);
         var next = (await client.GetFromJsonAsync<DailyChallenge>("/api/explore/daily"))!;
         Assert.Equal(new DateOnly(2026, 12, 23), next.Day);
         Assert.NotEqual(seed, offline.Seeds[^1]);

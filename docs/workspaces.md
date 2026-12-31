@@ -464,6 +464,7 @@ The ones about access and publishing:
 | 403 | `insufficient-scope` | An [API key](contracts.md#api-keys) or an assistant lacks the permission, or the action needs the person in the app |
 | 403 | `account-deleted` | The signed-in person deleted their account |
 | 409 | `title-hidden` | Changing, publishing or deleting a title that a [moderator](#moderation) has hidden |
+| 409 | `audience-unknown` | Opening a title to everyone, or activating a version of an open one, when the version's file doesn't say whether it is for everyone or for adults |
 | 409 | `handle-needed` | Publishing for everyone, commenting, sharing a collection or being named on scoreboards without a [handle](#handles-and-profiles). `links.welcome` is where to choose one |
 | 403 | `profile-hidden` | The same while a moderator hides the person or Team |
 | 429 | `rate-limited` | Too many requests of one kind. Try again after `Retry-After` seconds |
@@ -480,10 +481,10 @@ The ones about access and publishing:
 | 403 | `cross-site-request` | A browser sent a change (any method but GET and HEAD) from another site, or from an origin on this site other than the app's, such as a game's |
 | 404 | `not-found` | Missing, or not visible to the caller |
 | 503 | `package-unavailable` | A release's package download when storage can't be read |
-| 413 | `upload-too-large` | Over `upload_bytes_mb`, 256 MiB per ZIP or 8 MiB per part |
-| 415 | `part-type-required` | A [ZIP part](publishing.md#upload-a-file-in-parts) requires `Content-Type: application/octet-stream` |
-| 409 | `upload-in-progress` | Another request is assembling the same ZIP. Retry the identical completion request after a short delay |
-| 415 | `zip-required` | An upload whose `Content-Type` isn't `application/zip` |
+| 413 | `upload-too-large` | Over `upload_bytes_mb`, 256 MiB per `.ayr` file or 8 MiB per part |
+| 415 | `part-type-required` | A [part of a file](publishing.md#upload-a-file-in-parts) requires `Content-Type: application/octet-stream` |
+| 409 | `upload-in-progress` | Another request is assembling the same file. Retry the identical completion request after a short delay |
+| 415 | `file-type-required` | An upload whose `Content-Type` isn't `application/vnd.ayrport.ayr+zip` |
 | 400 | `empty-upload` | An upload with no bytes |
 | 404 | `title-offline` | everyone could open this title once; its publisher took it offline or may no longer publish |
 | 429 | `download-limit` | `monthly_delivery_mb` used up; play returns on the 1st |

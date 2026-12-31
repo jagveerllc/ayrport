@@ -23,7 +23,6 @@ public sealed class StartupValidationTests
 
     public static TheoryData<string, string, string?, string> Refused => new()
     {
-        { "Development", "ArtifactProtocol:Version", "2", "ArtifactProtocol:Version" },
         { "Development", "Links:documentation", "docs.example.test", "Links:documentation" },
         { "Development", "App:PublicUrl", "/relative", "App:PublicUrl" },
         { "Development", "Accounts:ClientSecret", "", "Accounts:ClientSecret" },

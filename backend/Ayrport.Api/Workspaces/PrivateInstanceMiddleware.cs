@@ -18,7 +18,7 @@ public sealed class PrivateInstanceMiddleware(RequestDelegate next)
     public sealed class TicketAdmits;
 
     private static readonly PathString[] Browsing =
-        ["/api/remixes", "/api/makers", "/api/works", "/api/collections", "/api/bookmarks", "/api/purchases", "/api/works", "/api/explore", "/api/continue",
+        ["/api/remixes", "/api/makers", "/api/works", "/api/collections", "/api/bookmarks", "/api/purchases", "/api/downloads", "/api/explore", "/api/continue",
             "/api/jams", "/api/me/recent-works", "/api/pages", "/api/profiles", "/api/reports", "/sitemap.xml", "/mcp"];
 
     public async Task InvokeAsync(HttpContext context)

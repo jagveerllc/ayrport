@@ -1,18 +1,9 @@
-using System.Net.Http.Json;
-using System.Net.WebSockets;
-using System.Text;
-using System.Text.Json;
 using Ayrport.Api.WorkServices;
 using Ayrport.Application.Access;
 using Ayrport.Application.WorkServices;
 using Ayrport.Domain.Access;
-using Ayrport.Infrastructure.Database;
 using Ayrport.Tests.TestSupport;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Ayrport.Tests.WorkServices;
@@ -30,117 +21,72 @@ public sealed class RealtimeRecheckTests
     [InlineData(true)]
     public async Task A_socket_rechecks_access_at_most_once_per_interval_and_still_fails_closed(bool lateAnswer)
     {
-        var connection = PostgresFactAttribute.ServerConnectionString;
-        await using (var migration = new AyrportDbContext(
-            new DbContextOptionsBuilder<AyrportDbContext>().UseNpgsql(connection).Options))
-            await migration.Database.MigrateAsync();
         var checks = new AccessChecks();
         var clock = new FixedClock(DateTimeOffset.UtcNow);
-        var accounts = new TestAccounts();
-        var workspace = accounts.Personal("realtime-player");
-        accounts.Publish(workspace);
-        await using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        TestAccounts? accounts = null;
+        await using var people = await LiveRooms.StartAsync(services => services.AddSingleton<TimeProvider>(clock)
+            .AddSingleton<IWorkspaceEntitlements>(_ => new CountingEntitlements(accounts!, checks)));
+        accounts = people.Accounts;
+        var work = await LiveRooms.SeedAsync(people, WorkAudience.Team);
+        var host = people.Host("maker");
+        var client = host.CreateClient();
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var room = (await client.AskAsync(work, "rooms.create")).GetProperty("roomId").GetGuid();
+        using var socket = await host.OpenAsync(work, room, await client.TicketAsync(work, room), deadline.Token);
+        Assert.Contains("connected", await socket.HearAsync(deadline.Token));
+
+        // Ten events, each relayed back to the sender, and five heartbeats: 15 messages, under 20 a second.
+        checks.Reset();
+        for (var i = 0; i < 10; i++)
         {
-            builder.UseEnvironment("Development");
-            builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["ConnectionStrings:Database"] = connection, ["Database:Migrate"] = "skip",
-                ["Processing:Mode"] = "disabled",
-                ["WorkDelivery:RootDomain"] = "games.localhost",
-                ["WorkDelivery:Enabled"] = "true", ["WorkDelivery:Scheme"] = "http",
-                ["WorkDelivery:AppOrigin"] = "http://localhost"
-            }));
-            builder.UseTestAccounts(accounts);
-            builder.UseTestSubject("realtime-player");
-            builder.ConfigureTestServices(services =>
-            {
-                services.AddSingleton<TimeProvider>(clock);
-                services.AddSingleton<IWorkspaceEntitlements>(new CountingEntitlements(accounts, checks));
-            });
-        });
-        var work = await SeedAsync(factory, workspace);
-        try
-        {
-            var client = factory.CreateClient();
-            async Task<JsonElement> Call(string method, object payload)
-            {
-                var response = await client.PostAsJsonAsync($"/api/works/{work}/services", new { method, payload });
-                response.EnsureSuccessStatusCode();
-                return await response.Content.ReadFromJsonAsync<JsonElement>();
-            }
-            var room = (await Call("createRoom", new { })).GetProperty("roomId").GetGuid();
-            var ticket = (await Call("socketTicket", new { roomId = room })).GetProperty("ticket").GetString()!;
-            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-            while (!factory.Services.GetRequiredService<WorkRealtimeRelay>().Available)
-                await Task.Delay(20, deadline.Token);
-            var socketClient = factory.Server.CreateWebSocketClient();
-            socketClient.ConfigureRequest = request => request.Headers["Origin"] = "http://localhost";
-            using var socket = await socketClient.ConnectAsync(
-                new Uri($"ws://localhost/api/works/{work}/rooms/{room}/socket"), deadline.Token);
-            await socket.SendAsync(Encoding.UTF8.GetBytes(ticket), WebSocketMessageType.Text, true, deadline.Token);
-            Assert.Contains("connected", await ReadAsync(socket, deadline.Token));
-
-            // Ten events, each relayed back to the sender, and five heartbeats: 15 messages, under 20 a second.
-            checks.Reset();
-            for (var i = 0; i < 10; i++)
-            {
-                await SendAsync(socket, $"{{\"type\":\"event\",\"data\":{{\"n\":{i}}}}}", deadline.Token);
-                if (i % 2 == 0) await SendAsync(socket, "{\"type\":\"ping\"}", deadline.Token);
-            }
-            for (var i = 0; i < 10; i++)
-                Assert.Equal(i, JsonDocument.Parse(await ReadAsync(socket, deadline.Token)).RootElement
-                    .GetProperty("data").GetProperty("n").GetInt32());
-            // Each sent and each relayed event used to be checked (20 checks), and each heartbeat (5 more).
-            Assert.True(checks.Count <= 2, $"{checks.Count} access checks within one interval");
-
-            // What a work sends arrives to the letter, also a text cut in the middle of an emoji.
-            const string cut = "{\"text\":\"cut \\ud83c\",\"n\":1.10}";
-            await SendAsync(socket, $"{{\"type\":\"event\",\"data\":{cut}}}", deadline.Token);
-            Assert.Contains($"\"data\":{cut}", await ReadAsync(socket, deadline.Token));
-
-            // The next check starts while the last one still counts, so an answer that takes long holds up no event.
-            var connectedAt = clock.Now;
-            clock.Now += WorkRealtimeRelay.MembershipRecheck / 2 + TimeSpan.FromMilliseconds(200);
-            var recheck = checks.HoldNextCheck();
-            for (var i = 20; i < 25; i++)
-            {
-                await SendAsync(socket, $"{{\"type\":\"event\",\"data\":{{\"n\":{i}}}}}", deadline.Token);
-                Assert.Contains($"\"n\":{i}", await ReadAsync(socket, deadline.Token));
-            }
-            // Delivery can finish before the background query reaches the entitlement service.
-            // Synchronize on that call, keeping its answer blocked through the whole burst.
-            await recheck.Started.Task.WaitAsync(deadline.Token);
-            Assert.Equal(1, checks.Count);
-            if (lateAnswer)
-            {
-                // Even a successful answer expires five seconds after the check began.
-                clock.Now += WorkRealtimeRelay.MembershipRecheck;
-                recheck.Answer.SetResult();
-            }
-            else
-            {
-                // Cross the original deadline. This event requires the new check to have succeeded.
-                clock.Now = connectedAt + WorkRealtimeRelay.MembershipRecheck;
-                recheck.Answer.SetResult();
-                await SendAsync(socket, "{\"type\":\"event\",\"data\":{\"n\":25}}", deadline.Token);
-                Assert.Contains("\"n\":25", await ReadAsync(socket, deadline.Token));
-
-                // After access is revoked and that check expires, the next event must close the socket.
-                await using var scope = factory.Services.CreateAsyncScope();
-                await scope.ServiceProvider.GetRequiredService<AyrportDbContext>().Works.Where(g => g.Id == work)
-                    .ExecuteUpdateAsync(set => set.SetProperty(g => g.HiddenAt, clock.Now), deadline.Token);
-                clock.Now += WorkRealtimeRelay.MembershipRecheck;
-                await SendAsync(socket, "{\"type\":\"event\",\"data\":{\"n\":99}}", deadline.Token);
-            }
-            await Assert.ThrowsAnyAsync<Exception>(() => ReadAsync(socket, deadline.Token));
-            Assert.False(deadline.IsCancellationRequested, "The socket must close before the test times out.");
+            await socket.SayAsync($"{{\"type\":\"event\",\"data\":{{\"n\":{i}}}}}", deadline.Token);
+            if (i % 2 == 0) await socket.SayAsync("{\"type\":\"ping\"}", deadline.Token);
         }
-        finally
+        for (var i = 0; i < 10; i++)
+            Assert.Equal(i, (await socket.HearJsonAsync(deadline.Token)).GetProperty("data").GetProperty("n").GetInt32());
+        Assert.True(checks.Count <= 2, $"{checks.Count} access checks within one interval");
+
+        // Texts and numbers arrive as the work wrote them.
+        await socket.SayAsync("""{"type":"event","data":{"text":"\u00e4 \ud83c\udf19 🌙","n":1.10}}""", deadline.Token);
+        var whole = (await socket.HearJsonAsync(deadline.Token)).GetProperty("data");
+        Assert.Equal(("ä 🌙 🌙", "1.10"), (whole.GetProperty("text").GetString(), whole.GetProperty("n").GetRawText()));
+
+        // The next check starts while the last one still counts, so an answer that takes long holds up no event.
+        var connectedAt = clock.Now;
+        clock.Now += WorkRealtimeRelay.MembershipRecheck / 2 + TimeSpan.FromMilliseconds(200);
+        var recheck = checks.HoldNextCheck();
+        for (var i = 20; i < 25; i++)
         {
-            await using var scope = factory.Services.CreateAsyncScope();
-            var db = scope.ServiceProvider.GetRequiredService<AyrportDbContext>();
-            await db.Works.Where(x => x.Id == work).ExecuteDeleteAsync();
+            await socket.SayAsync($"{{\"type\":\"event\",\"data\":{{\"n\":{i}}}}}", deadline.Token);
+            Assert.Contains($"\"n\":{i}", await socket.HearAsync(deadline.Token));
         }
+        // Delivery can finish before the background query reaches the entitlement service.
+        // Synchronize on that call, keeping its answer blocked through the whole burst.
+        await recheck.Started.Task.WaitAsync(deadline.Token);
+        Assert.Equal(1, checks.Count);
+        if (lateAnswer)
+        {
+            // Even a successful answer expires five seconds after the check began.
+            clock.Now += WorkRealtimeRelay.MembershipRecheck;
+            recheck.Answer.SetResult();
+        }
+        else
+        {
+            // Cross the original deadline. This event requires the new check to have succeeded.
+            clock.Now = connectedAt + WorkRealtimeRelay.MembershipRecheck;
+            recheck.Answer.SetResult();
+            await socket.SayAsync("{\"type\":\"event\",\"data\":{\"n\":25}}", deadline.Token);
+            Assert.Contains("\"n\":25", await socket.HearAsync(deadline.Token));
+
+            // After access is revoked and that check expires, the next event must close the socket.
+            await using var db = people.Db();
+            await db.Works.Where(g => g.Id == work)
+                .ExecuteUpdateAsync(set => set.SetProperty(g => g.HiddenAt, clock.Now), deadline.Token);
+            clock.Now += WorkRealtimeRelay.MembershipRecheck;
+            await socket.SayAsync("{\"type\":\"event\",\"data\":{\"n\":99}}", deadline.Token);
+        }
+        await Assert.ThrowsAnyAsync<Exception>(() => socket.HearAsync(deadline.Token));
+        Assert.False(deadline.IsCancellationRequested, "The socket must close before the test times out.");
     }
 
     /// <summary>
@@ -187,34 +133,6 @@ public sealed class RealtimeRecheckTests
         for (var i = 0; i < 200; i++) passing.Take(start);
         Assert.True(passing.Take(start.AddSeconds(5)));
         Assert.False(passing.Flooded(start.AddSeconds(30)));
-    }
-
-    private static Task SendAsync(WebSocket socket, string text, CancellationToken ct) =>
-        socket.SendAsync(Encoding.UTF8.GetBytes(text), WebSocketMessageType.Text, true, ct);
-
-    private static async Task<string> ReadAsync(WebSocket socket, CancellationToken ct)
-    {
-        var buffer = new byte[4096];
-        var read = await socket.ReceiveAsync(buffer, ct);
-        if (read.MessageType == WebSocketMessageType.Close) throw new WebSocketException("closed");
-        return Encoding.UTF8.GetString(buffer, 0, read.Count);
-    }
-
-    private static async Task<Guid> SeedAsync(WebApplicationFactory<Program> factory, string workspace)
-    {
-        await using var scope = factory.Services.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<AyrportDbContext>();
-        var now = DateTimeOffset.UtcNow;
-        var work = Guid.NewGuid();
-        var release = Guid.NewGuid();
-        db.Works.Add(new() { Id = work, WorkspaceId = workspace, Slug = "realtime-" + work.ToString("N"), Title = "Test",
-            Description = "Test", Audience = WorkAudience.Team, IsPublished = true, ActiveReleaseId = release,
-            CreatedAt = now, UpdatedAt = now });
-        db.WorkReleases.Add(new() { Id = release, WorkId = work, Sha256 = new string('a', 64), StorageKey = "test",
-            IsValidated = true,
-            ArtifactJson = Ayrport.Application.Works.ArtifactOutput.DefaultManifest, CreatedAt = now, ValidatedAt = now });
-        await db.SaveChangesAsync();
-        return work;
     }
 
     private sealed class AccessChecks

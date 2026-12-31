@@ -36,9 +36,9 @@ public sealed class PurchasedTitlesPostgresTests
         await using var db = people.Db();
         var work = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, title: "Waves");
         var linked = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Unlisted, title: "Tides",
-            profile: new("read", ["poem"], [], [], []));
+            change: TestVersions.Kind("read", "poem"));
         var mature = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, title: "Winter",
-            rating: new("mature", "Bereavement"), profile: new("read", ["story"], [], [], []));
+            rating: new("mature", ["Bereavement"]), change: TestVersions.Kind("read", "story"));
         var closed = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Private, title: "Closed");
         var offline = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, published: false, title: "Offline");
         var hidden = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, title: "Hidden");
@@ -56,7 +56,8 @@ public sealed class PurchasedTitlesPostgresTests
         Assert.Equal(["Waves", "Tides", "Winter"], await TitlesAsync(buyer, "/api/purchases"));
         // Only its name and its notice, as wherever a title with mature themes is listed.
         var notice = (await buyer.GetFromJsonAsync<JsonElement>("/api/purchases"))[2];
-        Assert.Equal(("", "Bereavement"), (notice.GetProperty("description").GetString(), notice.GetProperty("contentNotes").GetString()));
+        Assert.Equal(("", "Bereavement"), (notice.GetProperty("description").GetString(),
+            notice.GetProperty("content").GetProperty("notes")[0].GetString()));
         Assert.Empty(await TitlesAsync(buyer, "/api/bookmarks"));
 
         foreach (var id in new[] { mature, linked, work })

@@ -29,7 +29,7 @@ public sealed class DeliveryHealthTests
 
     [Theory]
     [InlineData(DeliveryAction.Save)]
-    [InlineData(DeliveryAction.Continue)]
+    [InlineData(DeliveryAction.Work)]
     public void Stop_on_sustained_failures_across_separate_windows_per_operation(DeliveryAction action)
     {
         var log = new RecordingLog();

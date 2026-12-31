@@ -1,8 +1,10 @@
 using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Encodings.Web;
 using Ayrport.Api.Storage;
+using Ayrport.Application.Publishing;
 using Ayrport.Application.Retention;
-using Ayrport.Application.Works;
 using Ayrport.Domain.Access;
 using Ayrport.Domain.Media;
 using Ayrport.Infrastructure.Database;
@@ -32,6 +34,7 @@ public sealed class RetentionApi : IAsyncDisposable
 
     private readonly AyrportApiFactory factory;
     private readonly TemporaryDatabase database;
+    private int versions;
 
     public string Root { get; } = Path.Combine(Path.GetTempPath(), "ayrport-retention-" + Guid.NewGuid().ToString("N"));
     public TestAccounts Accounts { get; } = new();
@@ -101,65 +104,60 @@ public sealed class RetentionApi : IAsyncDisposable
 
     public void Restore() => Accounts.Publish(WorkspaceId);
 
-    /// <summary>A Team work whose active release has <paramref name="files"/> on disk. Returns it and its release.</summary>
-    public async Task<(Guid Work, Guid Release)> WorkAsync(params (string Path, string Text)[] files)
+    /// <summary>A Team work whose active version has <paramref name="files"/> on disk. Returns it and its release.</summary>
+    public Task<(Guid Work, Guid Release)> WorkAsync(params (string Path, string Text)[] files) => WorkAsync(says => says, files);
+
+    /// <param name="change">What the version says about itself that others don't.</param>
+    public async Task<(Guid Work, Guid Release)> WorkAsync(Func<WorkContents, WorkContents> change,
+        params (string Path, string Text)[] files)
     {
-        var workId = Guid.NewGuid();
+        var work = TestVersions.Work(WorkspaceId, "Retained");
         var now = Clock.GetUtcNow();
+        (work.Audience, work.IsPublished, work.CreatedAt, work.UpdatedAt) = (WorkAudience.Team, true, now, now);
         await DbAsync(async db =>
         {
             await db.KnowAsync(WorkspaceId, handle: "retention");
-            db.Works.Add(new WorkRecord
-            {
-                Id = workId, WorkspaceId = WorkspaceId, Slug = "retained-" + workId.ToString("N")[..8],
-                Title = "Retained", Description = "A game", Audience = WorkAudience.Team, IsPublished = true,
-                CreatedAt = now, UpdatedAt = now
-            });
+            db.Works.Add(work);
             await db.SaveChangesAsync();
         });
-        var release = await ReleaseAsync(workId, files.Length == 0
-            ? [("index.html", "<html>game</html>"), ("ayrport-game.json", ArtifactOutput.DefaultManifest)]
-            : files);
-        await DbAsync(db => db.Works.Where(g => g.Id == workId)
-            .ExecuteUpdateAsync(set => set.SetProperty(g => g.ActiveReleaseId, release)));
-        await DbAsync(db => db.WorkReleases.Where(r => r.Id == release)
-            .ExecuteUpdateAsync(set => set.SetProperty(r => r.InactiveSince, (DateTimeOffset?)null)));
-        return (workId, release);
+        var releaseId = await ReleaseAsync(work.Id, change, files);
+        await DbAsync(async db =>
+        {
+            var release = await db.WorkReleases.SingleAsync(r => r.Id == releaseId);
+            release.InactiveSince = null;
+            var active = await db.Works.SingleAsync(w => w.Id == work.Id);
+            active.Describe(release);
+            active.ActiveReleaseId = releaseId;
+            TestVersions.ShowPreviews(db, release);
+            await db.SaveChangesAsync();
+        });
+        return (work.Id, releaseId);
     }
 
-    /// <summary>A validated release of the work (inactive from now), its files on disk.</summary>
-    public async Task<Guid> ReleaseAsync(Guid workId, params (string Path, string Text)[] files)
+    /// <summary>A checked version of the work (inactive from now), its files on disk.</summary>
+    public Task<Guid> ReleaseAsync(Guid workId, params (string Path, string Text)[] files) => ReleaseAsync(workId, says => says, files);
+
+    public async Task<Guid> ReleaseAsync(Guid workId, Func<WorkContents, WorkContents> change, params (string Path, string Text)[] files)
     {
-        var releaseId = Guid.NewGuid();
-        var now = Clock.GetUtcNow();
-        var directory = Path.Combine(Root, "releases", releaseId.ToString("N"));
-        foreach (var (path, text) in files.Length == 0
-            ? [("index.html", "<html>v2</html>"), ("ayrport-game.json", ArtifactOutput.DefaultManifest)]
-            : files)
+        var says = change(TestVersions.Says("Retained", $"1.0.{versions++}", id: workId));
+        var release = TestVersions.Release(workId, says, at: Clock.GetUtcNow());
+        release.InactiveSince = release.CreatedAt;
+        if (files.Length == 0) files = [("index.html", "<html>game</html>"), ("cover.png", "a boat")];
+        foreach (var (path, text) in files)
         {
-            var full = Path.Combine(directory, path.Replace('/', Path.DirectorySeparatorChar));
+            var full = Path.Combine(ReleaseDirectory(release.Id), path.Replace('/', Path.DirectorySeparatorChar));
             Directory.CreateDirectory(Path.GetDirectoryName(full)!);
             await File.WriteAllTextAsync(full, text);
         }
         await DbAsync(async db =>
         {
-            db.WorkReleases.Add(new WorkReleaseRecord
-            {
-                Id = releaseId, WorkId = workId, Sha256 = Convert.ToHexStringLower(releaseId.ToByteArray()).PadRight(64, '0'),
-                StorageKey = "releases/" + releaseId.ToString("N"), IsValidated = true, CreatedAt = now,
-                ArtifactJson = ArtifactOutput.DefaultManifest,
-                ValidatedAt = now, InactiveSince = now
-            });
-            foreach (var file in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories))
-                db.ReleaseFiles.Add(new ReleaseFileRecord
-                {
-                    ReleaseId = releaseId,
-                    Path = Path.GetRelativePath(directory, file).Replace(Path.DirectorySeparatorChar, '/'),
-                    Bytes = new FileInfo(file).Length, Sha256 = new string('b', 64)
-                });
+            db.WorkReleases.Add(release);
+            db.ReleaseFiles.AddRange(files.Select(file => TestVersions.File(release.Id, file.Path,
+                file.Path.EndsWith(".html", StringComparison.Ordinal) ? "text/html" : "application/octet-stream",
+                Encoding.UTF8.GetByteCount(file.Text), Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(file.Text))))));
             await db.SaveChangesAsync();
         });
-        return releaseId;
+        return release.Id;
     }
 
     /// <summary>A ready image of the work with one rendition on disk.</summary>

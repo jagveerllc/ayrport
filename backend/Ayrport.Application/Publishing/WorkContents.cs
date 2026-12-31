@@ -63,6 +63,9 @@ public sealed record WorkContents
     /// <summary>Some of it for an answer, in the format's words: a member that the file doesn't have is left out, not null.</summary>
     public static JsonElement Say<T>(T part) => JsonSerializer.SerializeToElement(part, Json);
 
+    /// <summary>The file that an address inside a work opens: an <c>entry</c> can have a query and a fragment after the name.</summary>
+    public static string Page(string entry) => entry.Split('?', '#')[0];
+
     /// <summary>Whether the work can use this service, or a part of an installation that has one.</summary>
     public bool Asks(string service) => Requires?.Contains(service) == true || Uses?.Contains(service) == true;
 
@@ -73,14 +76,14 @@ public sealed record WorkContents
     /// </summary>
     public string? CommercialType()
     {
-        var types = (Categories ?? []).Select(category => category.ToLowerInvariant() switch
+        var types = (Categories ?? []).Select(category => category switch
         {
-            "game" or "games" => CommercialTypes.Game,
-            "story" or "stories" or "book" or "fiction" => CommercialTypes.Story,
-            "poem" or "poetry" => CommercialTypes.Poem,
-            "music" or "track" or "audio" or "song" => CommercialTypes.Track,
-            "graphic" or "graphics" or "gallery" or "image" or "illustration" => CommercialTypes.Image,
-            "video" or "film" or "movie" or "animation" => "",
+            "game" => CommercialTypes.Game,
+            "story" => CommercialTypes.Story,
+            "poem" => CommercialTypes.Poem,
+            "music" or "audio" => CommercialTypes.Track,
+            "picture" => CommercialTypes.Image,
+            "film" or "animation" => "",
             _ => null
         }).Where(type => type is not null).Distinct().ToArray();
         if (types is not [{ Length: > 0 } type]) return null;

@@ -24,6 +24,9 @@ internal sealed record RemixManifest(string Content, string[] Components)
         "Existing authorized copies keep these rights subject to these terms and moderation. " +
         "Public access, purchases and downloads alone grant no remix rights.";
 
+    /// <summary>How many works a file can name in <c>basedOn</c>.</summary>
+    private const int MaxOrigins = 50;
+
     private static string Sha256(string text) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
 
     internal string Digest(WorkReleaseRecord release) =>
@@ -64,6 +67,8 @@ internal sealed record RemixManifest(string Content, string[] Components)
         list.Remove("basedOn");
         sources.Insert(0, JsonSerializer.SerializeToNode(new WorkOrigin(original.Title, original.Creators, original.Id,
             original.License?.Spdx is { } spdx ? new(spdx) : null, original.Homepage), WorkContents.Json));
+        // The works at the end are named by those that stay.
+        while (sources.Count > MaxOrigins) sources.RemoveAt(sources.Count - 1);
         list["basedOn"] = sources;
         file["text"] = list.ToJsonString(WorkContents.Json);
         return project.ToJsonString(WorkContents.Json);

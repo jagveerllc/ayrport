@@ -1,5 +1,8 @@
+using System.Data.Common;
 using System.Net;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Ayrport.Application.Access;
 using Ayrport.Application.Delivery;
@@ -7,12 +10,14 @@ using Ayrport.Domain.Access;
 using Ayrport.Infrastructure.Database;
 using Ayrport.Tests.TestSupport;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace Ayrport.Tests.Api;
 
 public sealed partial class CreatorMarketPostgresTests
 {
     private IDeliveryMeter? meter;
+    private readonly ReadCounter reads = new();
 
     private sealed class VisitorMeter : IDeliveryMeter
     {
@@ -25,12 +30,20 @@ public sealed partial class CreatorMarketPostgresTests
             CancellationToken ct = default) => Task.FromResult(subject != "buyer" || Available);
     }
 
-    private async Task SeedEntryPointAsync(AyrportDbContext db, Guid release)
+    private Task SeedEntryPointAsync(AyrportDbContext db, Guid release) => StoreAsync(db, release, "index.html", "A page");
+
+    /// <summary>A file of the version, in the database and in storage.</summary>
+    private async Task StoreAsync(AyrportDbContext db, Guid release, string path, string content, string type = "text/html")
     {
-        await PlayableWorks.StoreManifestAsync(db, root, release);
-        var file = await db.ReleaseFiles.SingleAsync(f => f.ReleaseId == release && f.Path == "index.html");
-        var folder = Directory.CreateDirectory(Path.Combine(root, "releases", release.ToString("N")));
-        await File.WriteAllTextAsync(Path.Combine(folder.FullName, file.Path), new string('a', checked((int)file.Bytes)));
+        var bytes = Encoding.UTF8.GetBytes(content);
+        await db.ReleaseFiles.Where(f => f.ReleaseId == release && f.Path == path).ExecuteDeleteAsync();
+        db.ChangeTracker.Entries<ReleaseFileRecord>().Where(f => f.Entity.ReleaseId == release && f.Entity.Path == path).ToList()
+            .ForEach(f => f.State = EntityState.Detached);
+        db.ReleaseFiles.Add(TestVersions.File(release, path, type, bytes.Length, Convert.ToHexStringLower(SHA256.HashData(bytes))));
+        await db.SaveChangesAsync();
+        var target = Path.Combine(root, "releases", release.ToString("N"), path);
+        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        await File.WriteAllBytesAsync(target, bytes);
     }
 
     [PostgresFact]
@@ -116,5 +129,58 @@ public sealed partial class CreatorMarketPostgresTests
         Assert.Equal(JsonValueKind.Null, Assert.Single((await Read(await buyer.GetAsync("/api/works"))).GetProperty("items").EnumerateArray())
             .GetProperty("purchase").ValueKind);
         Assert.Equal(2, Quotes());
+    }
+    /// <summary>Counts what the API reads from the database.</summary>
+    private sealed class ReadCounter : DbCommandInterceptor
+    {
+        private int reads;
+
+        internal int Take() => Interlocked.Exchange(ref reads, 0);
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData,
+            InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+        {
+            Interlocked.Increment(ref reads);
+            return ValueTask.FromResult(result);
+        }
+    }
+
+    [PostgresFact]
+    public async Task A_list_reads_no_more_from_the_database_for_many_titles_on_sale_than_for_one()
+    {
+        await using var people = await StartAsync();
+        var workspace = people.Accounts.Team("works", "owner");
+        people.Accounts.Publish(workspace);
+        await using var db = people.Db();
+
+        async Task SellAsync()
+        {
+            var id = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public);
+            var work = db.Works.Local.Single(w => w.Id == id);
+            await SeedEntryPointAsync(db, work.ActiveReleaseId!.Value);
+            (work.CreatorProduct, work.CreatorSale, work.CreatorPrice) = ("ayrport", true, 300);
+            await db.SaveChangesAsync();
+        }
+
+        // The first list of a host looks at what is in the versions, and later ones only at what can change.
+        async Task<(int First, int Later)> ReadsAsync(int titles)
+        {
+            using var guest = people.Anonymous();
+            var counts = new List<int>();
+            for (var visit = 0; visit < 2; visit++)
+            {
+                reads.Take();
+                var list = (await Read(await guest.GetAsync("/api/works"))).GetProperty("items").EnumerateArray().ToList();
+                counts.Add(reads.Take());
+                Assert.Equal(titles, list.Count(card => card.GetProperty("purchase").GetProperty("offers").GetArrayLength() == 1));
+            }
+            return (counts[0], counts[1]);
+        }
+
+        await SellAsync();
+        var one = await ReadsAsync(1);
+        for (var more = 0; more < 4; more++) await SellAsync();
+        Assert.Equal(one, await ReadsAsync(5));
+        Assert.True(one.Later < one.First);
     }
 }

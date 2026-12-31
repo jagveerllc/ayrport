@@ -30,7 +30,7 @@ public sealed class MakersPostgresTests
         using var guest = people.Anonymous();
         using var player = people.As(Player);
         using var owner = people.As("owner");
-        (await player.GetAsync("/api/me/player-name")).EnsureSuccessStatusCode();
+        (await player.GetAsync("/api/me/saves")).EnsureSuccessStatusCode();
         var me = people.Accounts.Personal(Player);
 
         await AssertSeesAsync(guest, team, work, true);
@@ -109,7 +109,7 @@ public sealed class MakersPostgresTests
         var elsewhere = await PlayableWorks.SeedAsync(db, other, WorkAudience.Public, title: "Dawn");
         using var guest = people.Anonymous();
         using var player = people.As(Player);
-        (await player.GetAsync("/api/me/player-name")).EnsureSuccessStatusCode();
+        (await player.GetAsync("/api/me/saves")).EnsureSuccessStatusCode();
 
         // Whoever has the address reads who made it, without a link to a page that isn't there.
         var maker = (await JsonAsync(guest, $"/api/works/{secret}")).GetProperty("maker");
@@ -143,7 +143,7 @@ public sealed class MakersPostgresTests
         using var member = people.As("member");
         using var guest = people.Anonymous();
         var comments = $"/api/works/{work}/comments";
-        foreach (var client in new[] { reader, member }) (await client.GetAsync("/api/me/player-name")).EnsureSuccessStatusCode();
+        foreach (var client in new[] { reader, member }) (await client.GetAsync("/api/me/saves")).EnsureSuccessStatusCode();
         Task<HttpResponseMessage> Say(string text) => player.PostAsJsonAsync(comments, new { text, clientRequestId = Guid.NewGuid() });
         (await Say("The jump is late")).EnsureSuccessStatusCode();
         var author = people.Accounts.Personal(Player);

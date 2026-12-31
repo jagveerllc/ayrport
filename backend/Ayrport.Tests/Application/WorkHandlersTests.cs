@@ -1,15 +1,17 @@
 using Ayrport.Application.Access;
 using Ayrport.Application.Media;
+using Ayrport.Application.Players;
 using Ayrport.Application.Publishing;
 using Ayrport.Domain.Access;
 using Ayrport.Domain.Media;
 using Ayrport.Tests.TestSupport;
 using Jagveer.Platform.Contracts;
 using Jagveer.Platform.Contracts.Problems;
+using Jagveer.Platform.Runtime.Profiles;
 
 namespace Ayrport.Tests.Application;
 
-/// <summary>Drafts in the studio, a work's card and the catalog (D5): the handlers' rules and the validators' answers.</summary>
+/// <summary>New titles in the studio, a title's page and the catalog: the handlers' rules and the validators' answers.</summary>
 public sealed class WorkHandlersTests
 {
     private const string Workspace = "ws_studio";
@@ -26,14 +28,14 @@ public sealed class WorkHandlersTests
         var validator = new CreateWorkCommandValidator();
         Assert.Null(Validators.MessageOf(validator, Create()));
         Assert.Null(Validators.MessageOf(validator, Create() with { Slug = null }));
-        Assert.Null(Validators.MessageOf(validator, Create(slug: "a-b-1", title: $"  {new string('t', 200)}  ",
-            description: new string('d', 2000))));
+        Assert.Null(Validators.MessageOf(validator, Create(slug: "a-b-1", title: $"  {new string('t', 120)}  ",
+            description: new string('d', 5000))));
         foreach (var invalid in new[]
                  {
                      Create(workspace: " "), Create(workspace: new string('w', 65)), Create(slug: ""),
                      Create(slug: "Orbit"), Create(slug: "orbit-"), Create(slug: new string('s', 121)),
-                     Create(title: "  "), Create(title: new string('t', 201)), Create(description: new string('d', 2001)),
-                     Create(slug: "", title: "", description: new string('d', 2001))
+                     Create(title: "  "), Create(title: new string('t', 121)), Create(description: new string('d', 5001)),
+                     Create(slug: "", title: "", description: new string('d', 5001))
                  })
             Assert.Equal(InvalidWork, Validators.MessageOf(validator, invalid));
     }
@@ -57,8 +59,7 @@ public sealed class WorkHandlersTests
         Assert.Equal(7, limit);
         Assert.Same(draft, result.Work);
         Assert.Equal(new NewWork(draft.Id, Workspace, "orbit", "Orbit", "Fly.", WorkAudience.Private, Now),
-            draft with { Labels = null, Tags = null });
-        Assert.Empty(draft.Tags!);
+            draft with { Labels = null });
         Assert.Equal(["genre:arcade", "multiplayer:false"], draft.Labels);
         await Assert.ThrowsAsync<ProblemException>(() =>
             handler.Handle(Create() with { Labels = ["genre:unheard-of"] }, CancellationToken.None));
@@ -186,9 +187,9 @@ public sealed class WorkHandlersTests
         Assert.Null(Validators.MessageOf(validator, new ListCatalogQuery(null, Labels: ["genre:word", "genre:puzzle"], Controller: "true")));
         Assert.Equal("“genre” isn't a label here. Use genre:…, style:…, multiplayer:….",
             Validators.MessageOf(validator, new ListCatalogQuery(null, Labels: ["genre"])));
-        Assert.Null(Validators.MessageOf(validator, new ListCatalogQuery(null, Category: "interactive-story")));
-        Assert.Equal("Choose one category using lowercase letters, digits and hyphens.",
-            Validators.MessageOf(validator, new ListCatalogQuery(null, Category: "story,music")));
+        Assert.Null(Validators.MessageOf(validator, new ListCatalogQuery(null, Category: "Interactive story, for 2")));
+        foreach (var category in new[] { "", new string('a', 101) })
+            Assert.NotNull(Validators.MessageOf(validator, new ListCatalogQuery(null, Category: category)));
         Assert.Equal("controller must be true or false.", Validators.MessageOf(validator, new ListCatalogQuery(null, Controller: "1")));
     }
 
@@ -307,11 +308,7 @@ public sealed class WorkHandlersTests
         media.Ready[shared.Id] = [Image(shared.Id, WorkMediaKind.Logo, 0)];
         media.Ready[open.Id] = [Image(open.Id, WorkMediaKind.Logo, 0)];
         media.Ready[draft.Id] = [Image(draft.Id, WorkMediaKind.Logo, 0)];
-        var handler = new GetWorkDetailsQueryHandler(
-            new WorkReadService(works, grants, entitlements, memberships, new FakeMakers(), new FixedClock(Now)), media,
-            new FakeWorkLikes(), works, new NothingFeatured(), new OperatorOptions(), new FixedClock(Now),
-            new AdministrationOptions());
-        works.Releases[open.Id] = new WorkReleaseNotes("1.2", "Faster.\nFewer bugs.");
+        var handler = Page(works, entitlements, media, memberships, grants);
 
         var friend = await handler.Handle(new GetWorkDetailsQuery("friend", shared.Id, false), CancellationToken.None);
         Assert.Equal(AccessDecision.Allowed, friend.Decision);
@@ -321,8 +318,7 @@ public sealed class WorkHandlersTests
 
         var anyone = await handler.Handle(new GetWorkDetailsQuery(null, open.Id, false), CancellationToken.None);
         Assert.True(anyone.Work!.Media.Logo!.Public);
-        Assert.Equal(new WorkReleaseNotes("1.2", "Faster.\nFewer bugs."), anyone.Work.Release);
-        Assert.Null(friend.Work!.Release);
+        Assert.Equal((true, false), (anyone.Work.Public, friend.Work.Public));
 
         var preview = await handler.Handle(new GetWorkDetailsQuery("editor", draft.Id, true), CancellationToken.None);
         Assert.False(preview.Work!.Media.Logo!.Public);
@@ -332,26 +328,93 @@ public sealed class WorkHandlersTests
     }
 
     [Fact]
+    public async Task The_page_repeats_what_the_file_says_without_telling_where_its_parts_are()
+    {
+        var works = new FakeWorks();
+        var entitlements = new FakeEntitlements().With(new PublishingEntitlement(Workspace, true, Now.AddDays(1)));
+        var adults = new ContentRating(ContentRating.ForAdults, ["Violence"]);
+        WorkSnapshot Add(ContentRating content, bool download)
+        {
+            var snapshot = new WorkSnapshot(Guid.NewGuid(), Workspace, WorkAudience.Public, true, true, false);
+            works.With(new WorkDetails(snapshot, content.IsMature ? "adults" : "night-boat", "Night boat", "About a boat.",
+                content) { Download = download });
+            works.Versions[snapshot.Id] = new(Guid.NewGuid(), TestVersions.Says("Night boat", "1.2.0") with
+            {
+                Content = content, Entry = "secret/start.html", License = new("CC-BY-4.0", File: "secret/license.txt"),
+                BasedOn = [new("Boat", [new("Ada Example")], License: new(File: "secret/other.txt"))],
+                Translations = new Dictionary<string, WorkTranslation> { ["de"] = new("Nachtboot", "Ein Boot.") },
+                Chapters = [new("two", "Chapter two", "secret/two.html")], Previews = [TestVersions.Challenge("secret")],
+                Boards = [new("points", "Points", "highest", "number")], Achievements = [new("won", "Won", "Win once.", true)]
+            }, new string('f', 64), 1234);
+            return snapshot;
+        }
+        var open = Add(new(ContentRating.ForEveryone, []), download: true);
+        var mature = Add(adults, download: false);
+        var handler = Page(works, entitlements, names: new Names { [(open.Id, "fan")] = true });
+
+        var page = (await handler.Handle(new FindWorkDetailsQuery("fan", "h-" + Workspace, "night-boat"), default)).Work!;
+        Assert.Equal((open.Id, true, true, true), (page.Id, page.Public, page.Download, page.ShowsName));
+        var file = page.File!.Value;
+        Assert.Equal(("1.2.0", 1234, $"/api/works/{open.Id}/license"), (file.GetProperty("version").GetString(),
+            file.GetProperty("bytes").GetInt64(), file.GetProperty("license").GetProperty("text").GetString()));
+        Assert.Equal("Chapter two", file.GetProperty("chapters")[0].GetProperty("title").GetString());
+        Assert.Equal("Ein Boot.", file.GetProperty("translations").GetProperty("de").GetProperty("description").GetString());
+        Assert.DoesNotContain("secret", file.GetRawText());
+        foreach (var left in new[] { "entry", "previews", "boards", "achievements", "files", "homepage" })
+            Assert.False(file.TryGetProperty(left, out _), left);
+
+        // Somebody who was never asked, and a visitor.
+        async Task<WorkView> Read(string? subject, Guid id) =>
+            (await handler.Handle(new GetWorkDetailsQuery(subject, id, false), default)).Work!;
+        Assert.Null((await Read("other", open.Id)).ShowsName);
+        Assert.Null((await Read(null, open.Id)).ShowsName);
+        Assert.Equal(AccessDecision.NotFound,
+            (await handler.Handle(new FindWorkDetailsQuery("fan", "somebody", "night-boat"), default)).Decision);
+
+        // A mature title tells what it is before somebody agrees to see it, and no more.
+        var notice = await Read(null, mature.Id);
+        Assert.Equal((true, "", true), (notice.RequiresAcknowledgement, notice.Description, notice.Public));
+        Assert.NotEqual(true, notice.Download);
+        Assert.Equal(["Violence"], notice.Content.Notes);
+        Assert.Null(notice.File);
+    }
+
+    [Fact]
     public async Task The_page_of_a_work_whose_traffic_is_spent_stays_up_and_says_when_play_returns()
     {
         var open = new WorkSnapshot(Guid.NewGuid(), Workspace, WorkAudience.Public, true, true, false);
         var entitlements = new FakeEntitlements().With(new PublishingEntitlement(Workspace, true, Now.AddDays(1),
             Limits: new Dictionary<string, int?> { ["monthly_delivery_mb"] = 0 }));
-        var handler = new GetWorkDetailsQueryHandler(new WorkReadService(new FakeWorks().With(open), new FakeGrants(),
-            entitlements, new FakeMemberships(), new FakeMakers(), new FixedClock(Now), new NoDownloads()), new FakeReadyMedia(),
-            new FakeWorkLikes(), new FakeWorks(), new NothingFeatured(), new OperatorOptions(), new FixedClock(Now),
-            new AdministrationOptions());
 
-        var read = await handler.Handle(new GetWorkDetailsQuery(null, open.Id, false), CancellationToken.None);
+        var read = await Page(new FakeWorks().With(open), entitlements).Handle(new GetWorkDetailsQuery(null, open.Id, false),
+            CancellationToken.None);
 
         Assert.Equal(AccessDecision.Allowed, read.Decision);
         Assert.Equal(new DateTimeOffset(Now.Year, Now.Month, 1, 0, 0, 0, TimeSpan.Zero).AddMonths(1),
             read.Work!.PlayReturnsAt);
     }
 
+    private static GetWorkDetailsQueryHandler Page(FakeWorks works, FakeEntitlements entitlements, FakeReadyMedia? media = null,
+        FakeMemberships? memberships = null, FakeGrants? grants = null, Names? names = null) =>
+        new(new WorkReadService(works, grants ?? new(), entitlements, memberships ?? new(), new FakeMakers(), new FixedClock(Now),
+                new NoDownloads()), media ?? new(), new FakeWorkLikes(), works, new FakeMakers(), names ?? new(), new NothingFeatured(),
+            new OperatorOptions(), new FixedClock(Now), new AdministrationOptions());
+
     private static WorkMediaItem Image(Guid workId, WorkMediaKind kind, int position) =>
         new(Guid.NewGuid(), workId, kind, position, "An image", null, WorkMediaStatus.Ready, null, ImageFormat.Png,
             640, 360, Now, [new WorkMediaRendition("w640", 640, 360, 1000, new string('a', 64))]);
+
+    /// <summary>Who chose to show their name in which title.</summary>
+    private sealed class Names : Dictionary<(Guid, string), bool>, IWorkNameStore
+    {
+        public Task<bool?> FindChoiceAsync(Guid workId, string subject, CancellationToken ct = default) =>
+            Task.FromResult(TryGetValue((workId, subject), out var shown) ? shown : (bool?)null);
+
+        public Task SetAsync(Guid workId, string subject, bool shown, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task HideAllAsync(string subject, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<IReadOnlyDictionary<string, ProfileSummary>> FindAsync(Guid workId, IReadOnlyCollection<string> subjects,
+            string? viewer, CancellationToken ct = default) => throw new NotSupportedException();
+    }
 
     private sealed class NothingFeatured : IFeaturedTitles
     {

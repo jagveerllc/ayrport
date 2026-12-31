@@ -31,13 +31,13 @@ public sealed class PlayerErasureCoveragePostgresTests
     /// <summary>Columns that name a person and are erased (deleted or cleared).</summary>
     private static readonly string[] Erased =
     [
-        "WorkSaves.Subject", "WorkSaveMutations.Subject", "WorkPreferences.Subject", "WorkScores.Subject",
-        "WorkScores.PlayerId", "WorkPlayGrants.Subject", "WorkPlayGrants.Email", "WorkLaunches.Subject",
-        "ArtifactTests.Subject", "WorkSocketTickets.Subject", "WorkRooms.Creator", "WorkRoomPlayers.Subject", "WorkRoomMessages.PlayerId",
+        "WorkSaves.Subject", "WorkSettings.Subject", "WorkNames.Subject", "WorkScores.Subject", "WorkScores.PlayerId",
+        "WorkPlayGrants.Subject", "WorkPlayGrants.Email", "WorkLaunches.Subject", "WorkDownloads.Subject", "ArtifactTests.Subject",
+        "WorkSocketTickets.Subject", "WorkRooms.Creator", "WorkRoomPlayers.Subject", "WorkRoomMessages.PlayerId",
         "WorkAchievementUnlocks.SubjectHash", "WorkDayPlayers.SubjectHash", "PlayerRecentWorks.Subject",
-        "WorkLikes.Subject", "JamVotes.Subject", "AgentKeys.Subject", "NamedPlayers.Subject",
-        "PreviewLaunches.Subject", "PreviewCompletions.Subject", "SeenCards.Subject", "WorkComments.AuthorSubject", "WorkComments.Body",
-        "CommentLikes.Subject", "Exhibitions.Owner", "Bookmarks.Owner", "SavedCollections.Owner", "WorkShareInvitations.Email", "WorkShareInvitations.InvitedByName",
+        "WorkLikes.Subject", "JamVotes.Subject", "AgentKeys.Subject", "PreviewCompletions.Subject", "SeenCards.Subject",
+        "WorkComments.AuthorSubject", "WorkComments.Body", "CommentLikes.Subject", "Exhibitions.Owner", "Bookmarks.Owner",
+        "SavedCollections.Owner", "WorkShareInvitations.Email", "WorkShareInvitations.InvitedByName",
         "NotificationStates.Subject", "NotificationReads.Subject", "PendingVersions.Subject", "MediaJobs.Subject", "MediaJobs.Prompt"
     ];
 
@@ -67,13 +67,15 @@ public sealed class PlayerErasureCoveragePostgresTests
         ["WorkspaceAssets.Name"] = "a workspace asset label, removed with its workspace",
         ["AgentKeys.Name"] = "the user-supplied API key label",
         ["WorkMediaRenditions.Name"] = "a rendition's size",
+        ["Previews.Name"] = "a preview's ID in the title's file",
+        ["Works.Creators"] = "whom the title's file names as its makers. It is the workspace's, and goes with the title",
         ["Profiles.Name"] = "a copy of a public profile in Accounts, which goes when Accounts deletes the profile"
     };
 
     private static bool CanNameAPerson(string property) =>
         property.Contains("Subject", StringComparison.Ordinal) ||
         property.Contains("Email", StringComparison.Ordinal) || property.EndsWith("Name", StringComparison.Ordinal) ||
-        property is "Creator" or "Owner" or "PlayerId" or "Grantor" or "Recipient";
+        property is "Creator" or "Creators" or "Owner" or "PlayerId" or "Grantor" or "Recipient";
 
     [Fact]
     public void Every_column_that_can_name_a_person_is_erased_or_kept_for_a_reason()
@@ -137,7 +139,9 @@ public sealed class PlayerErasureCoveragePostgresTests
             Assert.Equal(1, await db.WorkPlayGrants.CountAsync(g => g.Subject == Other));
             Assert.Equal(1, await db.WorkLikes.CountAsync(l => l.Subject == Other));
             Assert.Equal(1, await db.WorkScores.CountAsync(s => s.Subject == Other));
-            Assert.Equal(1, await db.NamedPlayers.CountAsync(n => n.Subject == Other));
+            Assert.Equal(1, await db.WorkSettings.CountAsync(s => s.Subject == Other));
+            Assert.Equal(1, await db.WorkAchievementUnlocks.CountAsync());
+            Assert.True((await db.WorkNames.SingleAsync()) is { Subject: Other, Shown: true });
             Assert.Equal(1, await db.WorkShareInvitations.CountAsync(i => i.Email == "olive@example.com"));
             Assert.Equal(1, await db.WorkRoomPlayers.CountAsync(p => p.Subject == Other));
             Assert.Null((await db.Works.AsNoTracking().SingleAsync(g => g.Id == work)).RetiredAt);
@@ -191,15 +195,7 @@ public sealed class PlayerErasureCoveragePostgresTests
         });
         db.Jams.Add(new JamRecord { Id = work, Title = "Jam", Theme = "Light", Description = "" });
         db.JamEntries.Add(new JamEntryRecord { JamId = work, WorkId = work, WorkspaceId = Team, EnteredAt = Now });
-        db.WorkReleases.Add(new WorkReleaseRecord
-        {
-            Id = release, WorkId = work, Sha256 = Hash('1'), StorageKey = "releases/erasure", IsValidated = true,
-            CreatedAt = Now, ValidatedAt = Now
-        });
-        db.WorkBoards.Add(new WorkBoardRecord
-        {
-            WorkId = work, Board = "main", Order = "descending", Format = "integer", CreatedAt = Now, UpdatedAt = Now
-        });
+        db.WorkReleases.Add(TestVersions.Release(work, id: release, at: Now));
         foreach (var subject in new[] { Person, Other })
         {
             db.ArtifactTests.Add(new ArtifactTestRecord
@@ -209,8 +205,14 @@ public sealed class PlayerErasureCoveragePostgresTests
             });
             db.WorkSaves.Add(new WorkSaveRecord
             {
-                WorkId = work, Subject = subject, Slot = "main", DataJson = "{}", Revision = Guid.NewGuid(),
+                WorkId = work, Subject = subject, Slot = "main", DataJson = "{}", Revision = 1, SavedBy = "1.0.0",
                 UpdatedAt = Now
+            });
+            db.WorkSettings.Add(new WorkSettingsRecord { WorkId = work, Subject = subject, DataJson = "{}", UpdatedAt = Now });
+            db.WorkNames.Add(new WorkNameRecord { WorkId = work, Subject = subject, Shown = true });
+            db.WorkAchievementUnlocks.Add(new WorkAchievementUnlockRecord
+            {
+                WorkId = work, SubjectHash = PlayStatsStore.SubjectHash(subject), Achievement = "first", UnlockedAt = Now
             });
             db.WorkScores.Add(new WorkScoreRecord
             {
@@ -219,32 +221,39 @@ public sealed class PlayerErasureCoveragePostgresTests
             });
             db.WorkLikes.Add(new WorkLikeRecord { WorkId = work, Subject = subject, CreatedAt = Now });
             db.JamVotes.Add(new JamVoteRecord { JamId = work, WorkId = work, Subject = subject, VotedAt = Now });
-            db.NamedPlayers.Add(new NamedPlayerRecord { Subject = subject });
             db.WorkRoomPlayers.Add(new WorkRoomPlayerRecord { RoomId = room, Subject = subject, SeenAt = Now });
             db.NotificationStates.Add(new NotificationStateRecord { Subject = subject, SeenAt = Now, ReadUpTo = Now });
             db.NotificationReads.Add(new NotificationReadRecord { Subject = subject, ItemId = work, ReadAt = Now });
         }
+        // As a maker, they tried this version too.
+        db.WorkScores.Add(new WorkScoreRecord
+        {
+            WorkId = work, Test = true, Board = "main", Subject = Person, PlayerId = WorkPlayerIds.For(work, Person), Score = 9,
+            UpdatedAt = Now
+        });
+        db.WorkAchievementUnlocks.Add(new WorkAchievementUnlockRecord
+        {
+            WorkId = work, Test = true, SubjectHash = PlayStatsStore.SubjectHash(Person), Achievement = "first", UnlockedAt = Now
+        });
         db.WorkPlayGrants.AddRange(
             new WorkPlayGrantRecord { Id = Guid.NewGuid(), WorkId = work, Subject = Person, Email = OldAddress },
             new WorkPlayGrantRecord
             {
                 Id = Guid.NewGuid(), WorkId = work, Subject = Other, Email = "olive@example.com"
             });
-        db.WorkSaveMutations.Add(new WorkSaveMutationRecord
-        {
-            WorkId = work, Subject = Person, RequestKey = "k", Slot = "main", DataSha256 = Hash('2'),
-            Precondition = "*", Revision = Guid.NewGuid(), UpdatedAt = Now, CreatedAt = Now
-        });
-        db.WorkPreferences.Add(new WorkPreferencesRecord
-        {
-            WorkId = work, Subject = Person, DataJson = "{}", Revision = 1, UpdatedAt = Now
-        });
         db.WorkLaunches.Add(new WorkLaunchRecord
         {
             Id = Guid.NewGuid(), WorkId = work, ReleaseId = release, Subject = Person, TicketHash = Hash('3'),
             TicketExpiresAt = Now.AddMinutes(1)
         });
-        db.PendingVersions.Add(new PendingVersionRecord { Id = Guid.NewGuid(), WorkId = work, Subject = Person, PlanJson = "{}", LinkHash = Hash('5') });
+        db.WorkDownloads.Add(new WorkDownloadRecord
+        {
+            TokenHash = Hash('2'), WorkId = work, ReleaseId = release, Subject = Person, ExpiresAt = Now.AddMinutes(5)
+        });
+        db.PendingVersions.Add(new PendingVersionRecord
+        {
+            Id = Guid.NewGuid(), WorkId = work, Subject = Person, PlanJson = "{}", LinkHash = Hash('5')
+        });
         db.WorkRooms.Add(new WorkRoomRecord
         {
             Id = room, WorkId = work, Creator = Person, ExpiresAt = Now.AddHours(2)
@@ -256,10 +265,6 @@ public sealed class PlayerErasureCoveragePostgresTests
         db.WorkSocketTickets.Add(new WorkSocketTicketRecord
         {
             Hash = Hash('4'), WorkId = work, RoomId = room, Subject = Person, ExpiresAt = Now.AddMinutes(1)
-        });
-        db.WorkAchievementUnlocks.Add(new WorkAchievementUnlockRecord
-        {
-            WorkId = work, SubjectHash = PlayStatsStore.SubjectHash(Person), Achievement = "first", UnlockedAt = Now
         });
         db.WorkDayPlayers.Add(new WorkDayPlayerRecord
         {

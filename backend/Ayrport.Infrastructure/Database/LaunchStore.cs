@@ -1,4 +1,5 @@
 using Ayrport.Application.Delivery;
+using Ayrport.Application.Publishing;
 using Microsoft.EntityFrameworkCore;
 
 namespace Ayrport.Infrastructure.Database;
@@ -53,7 +54,7 @@ public sealed class LaunchStore(AyrportDbContext db) : ILaunchStore
 
     public async Task<string?> FindEntryAsync(Guid workId, Guid releaseId, CancellationToken ct = default) =>
         (await db.WorkReleases.AsNoTracking().SingleOrDefaultAsync(r => r.Id == releaseId && r.WorkId == workId && r.IsValidated, ct))
-        ?.Contents?.Entry;
+        ?.Contents is { } contents ? WorkContents.Page(contents.Entry) : null;
 
     public async Task<long> SizeAsync(Guid releaseId, IReadOnlyCollection<string>? files, IReadOnlyCollection<string> except,
         CancellationToken ct = default) =>

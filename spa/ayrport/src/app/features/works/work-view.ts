@@ -8,8 +8,8 @@ import { formatNumber } from '@jagveerllc/platform/i18n';
 export type Layout = 'any' | 'wide' | 'tall';
 
 /** The catalog's filter by device; each key is the parameter that asks for it. */
-export const DEVICE_FILTERS: readonly { key: 'mobile' | 'controller'; label: string }[] = [
-  { key: 'mobile', label: $localize`Works on phones` },
+export const DEVICE_FILTERS: readonly { key: 'touch' | 'controller'; label: string }[] = [
+  { key: 'touch', label: $localize`Works on phones` },
   { key: 'controller', label: $localize`Works with a controller` },
 ];
 

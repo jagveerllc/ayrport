@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Ayrport.Application.Players;
+using Ayrport.Application.WorkServices;
 using Ayrport.Domain.Access;
 using Ayrport.Infrastructure.Database;
 using Ayrport.Tests.TestSupport;
@@ -21,40 +22,44 @@ public sealed class PlayerDataPostgresTests
 
     private static WorkSaveRecord Save(Guid work, string subject, string slot, string data = "{\"level\":1}") => new()
     {
-        WorkId = work, Subject = subject, Slot = slot, DataJson = data, Revision = Guid.NewGuid(), UpdatedAt = Now
+        WorkId = work, Subject = subject, Slot = slot, DataJson = data, Revision = 1, SavedBy = "1.0.0", UpdatedAt = Now
     };
 
     private static Task<HttpResponseMessage> DeleteMyDataAsync(HttpClient client, string? confirm) =>
         client.PostAsJsonAsync("/api/me/data/delete", new { confirm });
 
     [PostgresFact]
-    public async Task An_existing_slot_still_conflicts_when_the_player_is_at_the_save_limit()
+    public async Task Of_two_devices_that_save_at_once_one_has_to_load_the_others_save_first()
     {
         await using var people = await TeamPeople.CreateAsync();
-        var publisher = people.As("pub-1");
-        var player = people.As("player-1");
-        var workspace = await PlayableWorks.PersonalAsync(publisher);
-        await using var db = people.Db();
-        people.Accounts.Publish(workspace);
-        var work = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public);
-        db.WorkSaves.AddRange(Enumerable.Range(0, SaveSlots.MaxSlots).Select(i => Save(work, "player-1", $"s{i}")));
-        await db.SaveChangesAsync();
-
-        // The SDK can merge a newer checkpoint after a conflict. A quota error means it cannot retry.
-        async Task<HttpStatusCode> CreateAsync(string slot)
+        var work = await SeedAsync(people);
+        var devices = new[] { people.As("player-1"), people.As("player-1") };
+        async Task<string> SaveAsync(int device, object data, long? revision, string slot = "main")
         {
-            using var request = new HttpRequestMessage(HttpMethod.Put, $"/api/works/{work}/saves/{slot}")
-            {
-                Content = JsonContent.Create(new { data = new { level = 2 } })
-            };
-            request.Headers.IfNoneMatch.Add(System.Net.Http.Headers.EntityTagHeaderValue.Any);
-            using var response = await player.SendAsync(request);
-            return response.StatusCode;
+            var (result, error) = await devices[device % 2].RequestAsync(work,
+                JsonSerializer.Serialize(new { service = "saves.save", with = new { slot, data, revision } }));
+            return error ?? result!.Value.GetProperty("revision").GetRawText();
         }
 
-        Assert.Equal(HttpStatusCode.PreconditionFailed, await CreateAsync("s0"));
-        Assert.Equal(HttpStatusCode.Conflict, await CreateAsync("other"));
-        Assert.Equal(SaveSlots.MaxSlots, await db.WorkSaves.CountAsync());
+        var answers = await Task.WhenAll(Enumerable.Range(0, 6).Select(i => SaveAsync(i, new { from = i }, null)));
+        Assert.Equal(5, answers.Count(answer => answer == "conflict"));
+        var first = long.Parse(answers.Single(answer => answer != "conflict"));
+        // The same save again, from wherever, is done already.
+        answers = await Task.WhenAll(Enumerable.Range(0, 6).Select(i => SaveAsync(i, new { level = 2 }, first)));
+        var second = long.Parse(Assert.Single(answers.Distinct()));
+        Assert.True(second > first);
+
+        // A number never comes again, so nobody takes a new save for the one that they deleted.
+        await devices[0].AskAsync(work, "saves.delete", new { slot = "main", revision = second });
+        Assert.Equal("conflict", await SaveAsync(1, new { level = 3 }, second));
+        Assert.True(long.Parse(await SaveAsync(1, new { level = 3 }, null)) > second);
+
+        // With every slot in use, one that exists still says that it changed: what is new there can be merged, and a full title can't.
+        for (var i = 1; i < WorkSaves.MaxSlots; i++) await SaveAsync(0, i, null, $"s{i}");
+        Assert.Equal("conflict", await SaveAsync(0, 0, null, "s1"));
+        Assert.Equal("full", await SaveAsync(0, 0, null, "other"));
+        await using var db = people.Db();
+        Assert.Equal(WorkSaves.MaxSlots, await db.WorkSaves.CountAsync());
     }
 
     /// <summary>One account can't fill the database with ten full slots of every title there is.</summary>
@@ -62,86 +67,64 @@ public sealed class PlayerDataPostgresTests
     public async Task What_a_player_saves_in_all_titles_together_has_a_limit()
     {
         await using var people = await TeamPeople.CreateAsync();
-        var workspace = await PlayableWorks.PersonalAsync(people.As("pub-1"));
-        await using var db = people.Db();
-        people.Accounts.Publish(workspace);
-        var works = new[]
+        var (work, other) = (await SeedAsync(people), await SeedAsync(people));
+        var (player, somebody) = (people.As("player-1"), people.As("player-2"));
+        await using (var db = people.Db())
         {
-            await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public),
-            await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public)
-        };
-        var store = new WorkSaveStore(db);
-        // Random text, so that the database can't store it much smaller. The limit here is 1 MiB for both titles.
-        async Task<(SaveWriteOutcome, Guid)> SaveAsync(string player, int work, string slot, int kib, Guid? replaces = null)
-        {
-            var data = $"\"{Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(kib * 512))}\"";
-            var revision = Guid.NewGuid();
-            db.ChangeTracker.Clear();
-            return (await store.WriteAsync(new SaveWrite(works[work], player, slot, data, revision, DateTimeOffset.UtcNow,
-                replaces, SaveSlots.MaxSlots, 1024 * 1024, null, new string('0', 64), "*")), revision);
+            // Without compression, so that a text takes the room of its letters.
+            await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "WorkSaves" ALTER COLUMN "DataJson" SET STORAGE EXTERNAL""");
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO "WorkSaves" ("WorkId", "Subject", "Slot", "DataJson", "Revision", "SavedBy", "UpdatedAt")
+                VALUES ({other}, 'player-1', 'full', '"' || repeat('a', {WorkSaves.MaxPlayerBytes - 1000}) || '"', 1, '1.0.0', now())
+                """);
         }
+        object Save(string slot, int letters, long? revision = null) => new { slot, data = new string('b', letters), revision };
 
-        var (first, revision) = await SaveAsync("player-1", 0, "a", 500);
-        Assert.Equal(SaveWriteOutcome.Written, first);
-        Assert.Equal(SaveWriteOutcome.Written, (await SaveAsync("player-1", 1, "a", 500)).Item1);
-        Assert.Equal(SaveWriteOutcome.PlayerLimit, (await SaveAsync("player-1", 1, "b", 700)).Item1);
-        // A slot can't grow past it either, and stays as it was. One that exists still conflicts, so that a work can merge.
-        Assert.Equal(SaveWriteOutcome.PlayerLimit, (await SaveAsync("player-1", 0, "a", 1000, revision)).Item1);
-        Assert.Equal(revision, (await store.GetAsync(works[0], "player-1", "a"))!.Revision);
-        Assert.Equal(SaveWriteOutcome.RevisionChanged, (await SaveAsync("player-1", 0, "a", 1000)).Item1);
-        // Replacing it with less, and everybody else, goes on.
-        Assert.Equal(SaveWriteOutcome.Written, (await SaveAsync("player-1", 0, "a", 1, revision)).Item1);
-        Assert.Equal(SaveWriteOutcome.Written, (await SaveAsync("player-2", 1, "b", 700)).Item1);
+        var small = (await player.AskAsync(work, "saves.save", Save("main", 500))).GetProperty("revision").GetInt64();
+        Assert.Equal("full", await player.RefusedAsync(work, "saves.save", Save("more", 600)));
+        // A slot can't grow past it either, and stays as it was. One that changed says so, and one can get smaller.
+        Assert.Equal("full", await player.RefusedAsync(work, "saves.save", Save("main", 1100, small)));
+        Assert.Equal("conflict", await player.RefusedAsync(work, "saves.save", Save("main", 1100, small + 1)));
+        Assert.Equal(500, (await player.AskAsync(work, "saves.load", new { slot = "main" })).GetProperty("data").GetString()!.Length);
+        await player.AskAsync(work, "saves.save", Save("main", 900, small));
+        await somebody.AskAsync(work, "saves.save", Save("main", 1100));
     }
 
-    /// <summary>
-    /// A work can cut a text in the middle of an emoji or keep a zero character. What it saves, it gets back, to the
-    /// letter: anything else would keep it from ever loading again.
-    /// </summary>
+    /// <summary>What a work saves, it gets back: every number as it was written, and texts with a zero character too.</summary>
     [PostgresFact]
     public async Task Whatever_a_work_saves_loads_and_exports_exactly_as_it_was_sent()
     {
-        const string data = "{\"b\":1.10,\"a\":\"cut \\ud83c\",\"\\ud83c\":\"zero \\u0000\",\"a b\":[1e2,{\"é\":\"\\u00e9\"}],\"b2\":-0}";
+        const string data = """{"b":1.10,"a":"moon \ud83c\udf19","🌙":"zero \u0000","a b":[1e2,{"é":"\u00e9"}],"b2":-0}""";
         await using var people = await TeamPeople.CreateAsync();
-        var workspace = await PlayableWorks.PersonalAsync(people.As("pub-1"));
-        var player = people.As("player-1", "player@example.com");
-        await using var db = people.Db();
-        people.Accounts.Publish(workspace);
-        var work = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public);
-        async Task SaveAsync()
+        var work = await SeedAsync(people);
+        var player = people.As("player-1");
+        async Task<JsonElement> AskAsync(string service, string with)
         {
-            using var request = new HttpRequestMessage(HttpMethod.Put, $"/api/works/{work}/saves/main");
-            request.Content = new StringContent($"{{\"data\":{data},\"requestKey\":\"key-1\"}}",
-                System.Text.Encoding.UTF8, "application/json");
-            request.Headers.IfNoneMatch.Add(System.Net.Http.Headers.EntityTagHeaderValue.Any);
-            using var response = await player.SendAsync(request);
-            Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+            var (result, error) = await player.RequestAsync(work, $$"""{"service":"{{service}}","with":{{with}}}""");
+            Assert.Null(error);
+            return result!.Value;
         }
-        await SaveAsync();
-        await SaveAsync(); // The same request again is no conflict.
-        Assert.Contains($"\"data\":{data}", await player.GetStringAsync($"/api/works/{work}/saves/main"));
+        void Same(JsonElement found)
+        {
+            Assert.True(JsonElement.DeepEquals(JsonElement.Parse(data), found), found.GetRawText());
+            Assert.Equal(("1.10", "1e2", "-0"), (found.GetProperty("b").GetRawText(), found.GetProperty("a b")[0].GetRawText(),
+                found.GetProperty("b2").GetRawText()));
+        }
+
+        await AskAsync("saves.save", $$"""{"slot":"main","revision":null,"data":{{data}}}""");
+        Same((await AskAsync("saves.load", """{"slot":"main"}""")).GetProperty("data"));
+        Same((await player.GetFromJsonAsync<JsonElement>($"/api/me/saves/{work}/main")).GetProperty("data"));
         Assert.Contains($"\"data\":{data}", await player.GetStringAsync("/api/me/saves/export"));
 
-        // A preference and a room message take the same way.
-        async Task<string> CallAsync(string method, string payload)
-        {
-            using var response = await player.PostAsync($"/api/works/{work}/services", new StringContent(
-                $"{{\"method\":\"{method}\",\"payload\":{payload}}}", System.Text.Encoding.UTF8, "application/json"));
-            var body = await response.Content.ReadAsStringAsync();
-            Assert.True(response.IsSuccessStatusCode, body);
-            return body;
-        }
-        await CallAsync("updatePreferences", "{\"patch\":{\"label\":\"cut \\ud83c\",\"size\":1.50}}");
-        await CallAsync("updatePreferences", "{\"patch\":{\"other\":true}}");
-        Assert.Contains("{\"label\":\"cut \\ud83c\",\"size\":1.50,\"other\":true}", await CallAsync("loadPreferences", "{}"));
-
-        var room = JsonDocument.Parse(await CallAsync("createRoom", "{}")).RootElement.GetProperty("roomId").GetGuid();
-        var message = $"{{\"roomId\":\"{room}\",\"requestId\":\"r-1\",\"data\":{data}}}";
-        await CallAsync("sendMessage", message);
-        await CallAsync("sendMessage", message);
-        var read = await CallAsync("readRoom", $"{{\"roomId\":\"{room}\",\"after\":0}}");
-        Assert.Equal(read.IndexOf(data, StringComparison.Ordinal), read.LastIndexOf(data, StringComparison.Ordinal));
-        Assert.Contains($"\"data\":{data}", read);
+        // Settings and the messages of a room take the same way.
+        await AskAsync("settings.update", """{"changes":{"label":"moon \ud83c\udf19","size":1.50}}""");
+        var settings = (await AskAsync("settings.update", """{"changes":{"other":true}}""")).GetProperty("settings");
+        Assert.Equal(("moon 🌙", "1.50"), (settings.GetProperty("label").GetString(), settings.GetProperty("size").GetRawText()));
+        var room = (await AskAsync("rooms.create", "{}")).GetProperty("roomId").GetGuid();
+        await AskAsync("rooms.send", $$"""{"roomId":"{{room}}","requestId":"r-1","data":{{data}}}""");
+        await AskAsync("rooms.send", $$"""{"roomId":"{{room}}","requestId":"r-1","data":{{data}}}""");
+        var messages = (await AskAsync("rooms.read", $$"""{"roomId":"{{room}}","after":0}""")).GetProperty("messages");
+        Same(Assert.Single(messages.EnumerateArray()).GetProperty("data"));
     }
 
     [PostgresFact]
@@ -159,12 +142,6 @@ public sealed class PlayerDataPostgresTests
             lapsed = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, title: "Lapsed Game");
             db.WorkSaves.AddRange(Save(hidden, "player-1", "main"), Save(hidden, "player-1", "extra"),
                 Save(lapsed, "player-1", "main", "{\"level\":7}"), Save(hidden, "player-2", "main"));
-            db.WorkSaveMutations.Add(new WorkSaveMutationRecord
-            {
-                WorkId = hidden, Subject = "player-1", RequestKey = "k1", Slot = "main",
-                DataSha256 = new string('c', 64), Precondition = "*", Revision = Guid.NewGuid(), UpdatedAt = Now,
-                CreatedAt = Now
-            });
             await db.SaveChangesAsync();
             // A moderator hides one work; the other's workspace loses publishing.
             await db.Works.Where(g => g.Id == hidden).ExecuteUpdateAsync(set => set
@@ -200,10 +177,7 @@ public sealed class PlayerDataPostgresTests
         var left = await player.GetFromJsonAsync<JsonElement[]>("/api/me/saves") ?? [];
         Assert.Equal(lapsed.ToString(), Assert.Single(left).GetProperty("workId").GetString());
         await using (var db = people.Db())
-        {
             Assert.True(await db.WorkSaves.AnyAsync(s => s.WorkId == hidden && s.Subject == "player-2"));
-            Assert.False(await db.WorkSaveMutations.AnyAsync(m => m.Subject == "player-1"));
-        }
 
         Assert.Equal(HttpStatusCode.NoContent, (await player.DeleteAsync("/api/me/saves")).StatusCode);
         Assert.Empty(await player.GetFromJsonAsync<JsonElement[]>("/api/me/saves") ?? []);
@@ -246,11 +220,7 @@ public sealed class PlayerDataPostgresTests
     [PostgresFact]
     public async Task Deleting_my_data_removes_it_ends_access_at_once_and_repeats_as_a_no_op()
     {
-        await using var people = await TeamPeople.CreateAsync((connection, subject, claims) =>
-            new AyrportApiFactory(new()
-            {
-                ["ConnectionStrings:Database"] = connection
-            }, configure: builder => builder.UseTestSubject(subject, claims)));
+        await using var people = await TeamPeople.CreateAsync();
         var publisher = people.As("pub-1", "pub@example.com", name: "Pat Publisher");
         var player = people.As("player-1", "Player@Example.com", name: "Ada Player");
         var other = people.As("player-2", "other@example.com");
@@ -286,20 +256,9 @@ public sealed class PlayerDataPostgresTests
         await using (var db = people.Db())
         {
             db.WorkSaves.AddRange(Save(publicWork, "player-1", "main"), Save(mine, "player-2", "main"));
-            db.WorkSaveMutations.Add(new WorkSaveMutationRecord
+            db.WorkSettings.Add(new WorkSettingsRecord
             {
-                WorkId = publicWork, Subject = "player-1", RequestKey = "k1", Slot = "main",
-                DataSha256 = new string('c', 64), Precondition = "*", Revision = Guid.NewGuid(), UpdatedAt = Now,
-                CreatedAt = Now
-            });
-            db.WorkPreferences.Add(new WorkPreferencesRecord
-            {
-                WorkId = publicWork, Subject = "player-1", DataJson = "{\"volume\":3}", Revision = 1, UpdatedAt = Now
-            });
-            db.WorkBoards.Add(new WorkBoardRecord
-            {
-                WorkId = sharedWork, Board = "main", Order = "descending", Format = "integer", CreatedAt = Now,
-                UpdatedAt = Now
+                WorkId = publicWork, Subject = "player-1", DataJson = "{\"volume\":3}", UpdatedAt = Now
             });
             db.WorkScores.Add(new WorkScoreRecord
             {
@@ -329,7 +288,7 @@ public sealed class PlayerDataPostgresTests
         var answer = await response.Content.ReadFromJsonAsync<JsonElement>();
         var deleted = answer.GetProperty("deleted");
         Assert.Equal((1, 1, 1, 2, 1, 1, 1), (deleted.GetProperty("saves").GetInt32(),
-            deleted.GetProperty("preferences").GetInt32(), deleted.GetProperty("scores").GetInt32(),
+            deleted.GetProperty("settings").GetInt32(), deleted.GetProperty("scores").GetInt32(),
             deleted.GetProperty("rooms").GetInt32(), deleted.GetProperty("playGrants").GetInt32(),
             deleted.GetProperty("invitations").GetInt32(), deleted.GetProperty("launches").GetInt32()));
 
@@ -341,15 +300,14 @@ public sealed class PlayerDataPostgresTests
 
         // Access ends at once: the shared work is gone for them, and so is the open launch.
         Assert.Equal(HttpStatusCode.NotFound, (await player.GetAsync($"/api/works/{sharedWork}")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await player.PostAsync($"/api/works/{sharedWork}/launch", null))
+        Assert.Equal(HttpStatusCode.NotFound, (await player.PostAsJsonAsync($"/api/works/{sharedWork}/launch", new { }))
             .StatusCode);
         Assert.Empty(await player.GetFromJsonAsync<JsonElement[]>("/api/share-invitations") ?? []);
 
         await using (var db = people.Db())
         {
             Assert.False(await db.WorkSaves.AnyAsync(x => x.Subject == "player-1"));
-            Assert.False(await db.WorkSaveMutations.AnyAsync(x => x.Subject == "player-1"));
-            Assert.False(await db.WorkPreferences.AnyAsync(x => x.Subject == "player-1"));
+            Assert.False(await db.WorkSettings.AnyAsync(x => x.Subject == "player-1"));
             Assert.False(await db.WorkScores.AnyAsync(x => x.Subject == "player-1"));
             Assert.False(await db.WorkPlayGrants.AnyAsync(x => x.Subject == "player-1"));
             Assert.False(await db.WorkLaunches.AnyAsync(x => x.Id == launch));
@@ -375,6 +333,16 @@ public sealed class PlayerDataPostgresTests
             Assert.Equal((true, (DateTimeOffset?)null), (kept.IsPublished, kept.RetiredAt));
         }
         Assert.Equal(HttpStatusCode.OK, (await other.GetAsync($"/api/works/{mine}")).StatusCode);
+    }
+
+    /// <summary>A public title of a team that has rooms.</summary>
+    private static async Task<Guid> SeedAsync(TeamPeople people)
+    {
+        var team = people.Accounts.Team("makers", "maker");
+        people.Accounts.Publish(team);
+        await using var db = people.Db();
+        return await PlayableWorks.SeedAsync(db, team, WorkAudience.Public,
+            change: says => says with { Uses = [WorkServiceRequests.Rooms] });
     }
 
     private static void AddRoom(AyrportDbContext db, Guid id, Guid work, string creator)

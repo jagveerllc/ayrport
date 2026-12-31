@@ -384,12 +384,12 @@ public sealed class FindWorkFileSessionQueryHandler(
 /// The rest of every <c>GET</c> and <c>HEAD /{path}</c> on a launch's own origin, for a found session: it rechecks
 /// access to the work and the file's presence in the validated release. A session keeps its release after
 /// the publisher activates another one, so a work in progress can still load its files. Deleting the release
-/// or hiding the work ends access.
+/// or hiding the work ends access, and so does turning off the preview that a session opened.
 /// </summary>
 public sealed record GetWorkFileQuery(WorkFileSession Session) : IRequest<DeliveryResult<WorkFileGrant>>;
 
 public sealed class GetWorkFileQueryHandler(
-    IWorkDeliveryConfig delivery, WorkReadService access, ILaunchStore launches)
+    IWorkDeliveryConfig delivery, WorkReadService access, ILaunchStore launches, IPreviewStore previews)
     : IRequestHandler<GetWorkFileQuery, DeliveryResult<WorkFileGrant>>
 {
     public async Task<DeliveryResult<WorkFileGrant>> Handle(GetWorkFileQuery request,
@@ -397,8 +397,9 @@ public sealed class GetWorkFileQueryHandler(
     {
         var (launch, path, _) = request.Session;
         var read = await access.ReadLaunchedAsync(launch, cancellationToken);
-        // A preview gets only what it names, for everyone, also for a maker who tests it.
+        // A preview gets only what it names, for everyone, also for a maker who tests it. It ends when its maker turns it off.
         if (read.Work is null || launch.Files?.Contains(path) == false ||
+            launch is { Preview: { } preview, Test: false } && !await previews.IsShownAsync(launch.WorkId, preview, cancellationToken) ||
             await launches.FindFileAsync(launch.WorkId, launch.ReleaseId, path, cancellationToken) is not { } file)
             return DeliveryOutcome.NotFound;
         if (!delivery.HasFile(launch.ReleaseId, path))
