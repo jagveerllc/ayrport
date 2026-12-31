@@ -131,6 +131,45 @@ public sealed class AyrFileTests
         Assert.Null(await AnswerAsync(new MemoryStream(bytes)));
     }
 
+    /// <summary>
+    /// A later version may have other rules for a ZIP. So its version is the answer as soon as the first two entries are
+    /// found, whatever is wrong with the others (VER-2).
+    /// </summary>
+    [Fact]
+    public async Task A_later_version_is_told_before_faults_in_other_entries()
+    {
+        await using var file = AyrBuilder.Build(new JsonObject { ["format"] = "1.0" }, [("a.txt", Bytes(40))]);
+        Assert.Equal(AyrAnswer.Version, await AnswerAsync(file));
+        var bytes = file.ToArray();
+        var header = bytes.AsSpan().LastIndexOf("PK\u0003\u0004"u8);
+        foreach (var at in new[] { header, header + 26, bytes.Length - 12 }) // its signature, its name's length, the count
+        {
+            bytes[at]++;
+            Assert.Equal(AyrAnswer.Version, await AnswerAsync(new MemoryStream(bytes)));
+        }
+        bytes[bytes.AsSpan().IndexOf("PK\u0001\u0002"u8)]++; // the central directory
+        Assert.Equal(AyrAnswer.Refuse, await AnswerAsync(new MemoryStream(bytes)));
+    }
+
+    /// <summary>65,535 in the end record means that the number is in a record of ZIP64 (ZIP-9), whatever a caller's limits are.</summary>
+    [Theory]
+    [InlineData(65_534, null)]
+    [InlineData(65_535, AyrAnswer.Refuse)]
+    public async Task The_number_of_ZIP64_is_no_number_of_entries(int count, AyrAnswer? answer)
+    {
+        await using var small = AyrBuilder.Work([]);
+        var others = count - (await AyrFile.OpenAsync(small)).Entries.Count - 2;
+        await using var file = AyrBuilder.Work([],
+            unlisted: Enumerable.Range(0, others).Select(number => ($"META-INF/{number}", Array.Empty<byte>())));
+        Assert.Equal(answer, await AnswerAsync(file, new AyrLimits(Entries: 100_000)));
+    }
+
+    /// <summary>A .NET with a later Unicode needs more in <c>Names.Newer</c>.</summary>
+    [Fact]
+    public void Names_have_the_characters_of_Unicode_15_1() =>
+        // 149,813 characters, 65 controls and 137,468 for private use.
+        Assert.Equal(287_346, Enumerable.Range(0, 0x110000).Where(Rune.IsValid).Count(value => Names.IsKnown(new(value))));
+
     [Fact]
     public async Task A_long_name_is_refused_also_where_no_list_has_it()
     {
@@ -229,9 +268,9 @@ public sealed class AyrFileTests
     }
 
     /// <summary>Why the file isn't opened or an entry is damaged, or null.</summary>
-    private static async Task<AyrAnswer?> AnswerAsync(Stream file)
+    private static async Task<AyrAnswer?> AnswerAsync(Stream file, AyrLimits? limits = null)
     {
-        try { await (await AyrFile.OpenAsync(file)).CompareAllAsync(); }
+        try { await (await AyrFile.OpenAsync(file, limits)).CompareAllAsync(); }
         catch (AyrException error) { return error.Answer; }
         return null;
     }

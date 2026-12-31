@@ -7,7 +7,7 @@ namespace Ayrport.Format;
 /// <summary>What the contents list has to say about the entries, and what a schema can't check of it.</summary>
 internal static partial class ContentsRules
 {
-    [GeneratedRegex(@"\A[0-9]+\.[0-9]+\z")]
+    [GeneratedRegex(@"\A(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\z")]
     private static partial Regex FormatVersion();
 
     /// <summary>VER-1 and VER-2, before any other rule for the list.</summary>

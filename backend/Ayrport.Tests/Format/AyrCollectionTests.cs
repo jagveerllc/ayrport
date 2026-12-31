@@ -75,10 +75,10 @@ public sealed class AyrCollectionTests
         }
     }
 
-    /// <summary>names.json says only whether a name is right. A later Unicode may allow more of them.</summary>
+    /// <summary>names.json says only whether a name is right.</summary>
     private static string[] Expected(JsonNode test) =>
         test["answer"]?.AsArray().Select(answer => answer!.GetValue<string>()).ToArray() ??
-        (test["valid"]!.GetValue<bool>() ? ["open"] : test["later"] is null ? ["refuse"] : ["refuse", "open"]);
+        [test["valid"]!.GetValue<bool>() ? "open" : "refuse"];
 
     private static IEnumerable<JsonNode> Tests(string folder, string list) =>
         JsonNode.Parse(File.ReadAllBytes(Path.Combine(folder, list)))!["tests"]!.AsArray().Select(test => test!);

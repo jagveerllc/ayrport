@@ -69,8 +69,7 @@ public sealed class AyrFile
         var container = await Container.ReadAsync(file, ct);
         var all = container.Entries;
         var mediaType = new byte[MediaType.Length];
-        if (all is not [{ Name: "mimetype", Stored: true } type, ..] ||
-            type.Size != mediaType.Length || type.PackedSize != mediaType.Length)
+        if (all is not [{ Name: "mimetype", Stored: true } type, ..] || type.PackedSize != mediaType.Length)
             throw AyrException.Refuse("ZIP-1", "The file doesn't begin with the media type of the format.");
         await type.Open(file).ReadExactlyAsync(mediaType, ct);
         if (Encoding.Latin1.GetString(mediaType) != MediaType)

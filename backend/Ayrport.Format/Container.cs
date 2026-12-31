@@ -10,8 +10,8 @@ namespace Ayrport.Format;
 /// </summary>
 /// <param name="Entries">Every entry, in the order of the file.</param>
 /// <param name="Fault">
-/// The first broken rule that doesn't keep a reader from finding the entries. It counts only after the version of the
-/// format is known, because another version may have other rules (VER-2).
+/// The first broken rule that doesn't keep a reader from finding the first two entries. It counts only after the version of
+/// the format is known, because another version may have other rules (VER-2). When there is one, the others may be missing.
 /// </param>
 internal sealed record Container(IReadOnlyList<AyrEntry> Entries, AyrException? Fault)
 {
@@ -19,7 +19,7 @@ internal sealed record Container(IReadOnlyList<AyrEntry> Entries, AyrException? 
 
     private static readonly UTF8Encoding StrictUtf8 = new(false, throwOnInvalidBytes: true);
 
-    /// <exception cref="AyrException">The entries can't be found.</exception>
+    /// <exception cref="AyrException">The central directory or one of the first two entries can't be found.</exception>
     public static async Task<Container> ReadAsync(Stream file, CancellationToken ct)
     {
         AyrException? fault = null;
@@ -38,8 +38,6 @@ internal sealed record Container(IReadOnlyList<AyrEntry> Entries, AyrException? 
             throw NotFound("The file doesn't end with the end record of a ZIP.");
         int count = U16(end, 10);
         long directoryAt = U32(end, 16);
-        if (count == ushort.MaxValue)
-            throw AyrException.Refuse("ZIP-9", "The ZIP has more entries than the format allows.");
         if (directoryAt + U32(end, 12) != endAt)
             throw NotFound("The end record doesn't fit the file.");
         if (U16(end, 4) != 0 || U16(end, 6) != 0)
@@ -48,15 +46,19 @@ internal sealed record Container(IReadOnlyList<AyrEntry> Entries, AyrException? 
             Broken("ZIP-6", "The end record has two numbers of entries.");
         if (U16(end, 20) != 0)
             Broken("ZIP-7", "The ZIP has a comment.");
+        if (count == ushort.MaxValue)
+            Broken("ZIP-9", "The ZIP has more entries than the format allows.");
 
         // The central directory.
         var records = new List<(byte[] Record, byte[] Name)>();
         input.Position = directoryAt;
         for (var at = directoryAt; at < endAt;)
         {
-            var record = new byte[DirectoryBytes];
-            if (records.Count == count || at + DirectoryBytes > endAt)
+            if (records.Count == ushort.MaxValue)
+                throw AyrException.Refuse("ZIP-9", "The ZIP has more entries than the format allows.");
+            if (at + DirectoryBytes > endAt)
                 throw NotFound("The central directory has another size than its entries.");
+            var record = new byte[DirectoryBytes];
             await input.ReadExactlyAsync(record, ct);
             int nameBytes = U16(record, 28), behind = U16(record, 30) + U16(record, 32);
             at += DirectoryBytes + nameBytes + behind;
@@ -77,10 +79,10 @@ internal sealed record Container(IReadOnlyList<AyrEntry> Entries, AyrException? 
                 Broken("ZIP-7", "The ZIP is split into parts.");
         }
         if (records.Count != count)
-            throw NotFound("The number of entries is wrong.");
+            Broken("ZIP-6", "The number of entries is wrong.");
 
         // The entries themselves, each where the one before it ends.
-        var entries = new List<AyrEntry>(count);
+        var entries = new List<AyrEntry>(records.Count);
         var header = new byte[HeaderBytes];
         long next = 0;
         foreach (var (record, nameBytes) in records)
@@ -88,13 +90,21 @@ internal sealed record Container(IReadOnlyList<AyrEntry> Entries, AyrException? 
             var name = Name(nameBytes);
             int flags = U16(record, 8), method = U16(record, 10);
             long packed = U32(record, 20), size = U32(record, 24), headerAt = U32(record, 42);
-            if (headerAt + HeaderBytes > directoryAt)
-                throw NotFound("An entry isn't where the central directory says.", name);
-            input.Position = headerAt;
-            await input.ReadExactlyAsync(header, ct);
+            var isThere = headerAt + HeaderBytes <= directoryAt;
+            if (isThere)
+            {
+                input.Position = headerAt;
+                await input.ReadExactlyAsync(header, ct);
+            }
             var dataAt = headerAt + HeaderBytes + U16(header, 26) + U16(header, 28);
-            if (U32(header, 0) != 0x04034b50 || dataAt + packed > directoryAt)
-                throw NotFound("An entry isn't where the central directory says.", name);
+            if (!isThere || U32(header, 0) != 0x04034b50 || dataAt + packed > directoryAt)
+            {
+                const string message = "An entry isn't where the central directory says.";
+                if (entries.Count < 2)
+                    throw NotFound(message, name);
+                Broken("ZIP-6", message, name);
+                break;
+            }
             var sameName = U16(header, 26) == U16(record, 28);
             if (sameName)
             {
@@ -120,6 +130,8 @@ internal sealed record Container(IReadOnlyList<AyrEntry> Entries, AyrException? 
                 Broken("ZIP-7", "A name outside ASCII isn't marked as UTF-8.", name);
             if (method is not (0 or 8))
                 Broken("ZIP-3", "An entry is compressed with another method than Deflate.", name);
+            if (packed == uint.MaxValue || size == uint.MaxValue)
+                Broken("ZIP-9", "An entry has its size in ZIP64.", name);
             if (method == 0 && packed != size)
                 Broken("ZIP-8", "A stored entry has two sizes.", name);
             // The Unix file type: none, a regular file, or a folder for the one name that may end with a slash.

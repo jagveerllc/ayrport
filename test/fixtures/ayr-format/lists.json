@@ -3,7 +3,7 @@
   "base": {"format": "0.9", "id": "3b1f8a52-7c4e-4d0a-9f26-5e8c1a7d4b90", "version": "1.0.0", "title": "A work", "description": "What it is.", "language": "en", "creators": [{"name": "Mara Example"}], "cover": {"file": "media/cover.png", "alt": "A white circle on black"}, "entry": "index.html", "content": {"audience": "everyone", "notes": []}, "accessibility": {"features": ["none"], "hazards": ["none"], "controls": ["fullKeyboardControl"]}, "files": [{"path": "index.html", "type": "text/html", "size": 161, "sha256": "f1e4a770490c755f69c6792b2b9ba91eeb95282a3c62d8679629a233f050d464"}, {"path": "media/cover.png", "type": "image/png", "size": 791, "sha256": "d83020f95d428bbe84298c4a1bb4b935caabb51690d457d19630c885e70c1552"}, {"path": "second.html", "type": "text/html", "size": 166, "sha256": "df7bfd027d8772672901777536a1ba409ffa6331f4dd894b029ae2d8d7b846ee"}, {"path": "texts/license.txt", "type": "text/plain", "size": 34, "sha256": "8348d134318cb1ddb9ce9b49e542c836760a29d2e21f98dd553d825edbac452a"}]},
   "tests": [
     {"id": "contents-1", "rules": ["LIST-2"], "about": "Nothing is changed", "valid": true, "answer": ["open"]},
-    {"id": "contents-2", "rules": ["LIST-2"], "about": "format is missing", "without": ["format"], "valid": false, "answer": ["refuse", "version"]},
+    {"id": "contents-2", "rules": ["LIST-2"], "about": "format is missing", "without": ["format"], "valid": false, "answer": ["refuse"]},
     {"id": "contents-3", "rules": ["LIST-2"], "about": "id is missing", "without": ["id"], "valid": false, "answer": ["refuse"]},
     {"id": "contents-4", "rules": ["LIST-2"], "about": "version is missing", "without": ["version"], "valid": false, "answer": ["refuse"]},
     {"id": "contents-5", "rules": ["LIST-2"], "about": "title is missing", "without": ["title"], "valid": false, "answer": ["refuse"]},
@@ -14,12 +14,12 @@
     {"id": "contents-10", "rules": ["LIST-2"], "about": "entry is missing", "without": ["entry"], "valid": false, "answer": ["refuse"]},
     {"id": "contents-11", "rules": ["LIST-2"], "about": "content is missing", "without": ["content"], "valid": false, "answer": ["refuse"]},
     {"id": "contents-12", "rules": ["LIST-2"], "about": "accessibility is missing", "without": ["accessibility"], "valid": false, "answer": ["refuse"]},
-    {"id": "contents-13", "rules": ["VER-1", "LIST-2"], "about": "format is a number", "with": {"format": 0.9}, "valid": false, "answer": ["refuse", "version"]},
-    {"id": "contents-14", "rules": ["VER-1", "LIST-2"], "about": "format has three numbers", "with": {"format": "0.9.0"}, "valid": false, "answer": ["refuse", "version"]},
-    {"id": "contents-15", "rules": ["VER-1", "LIST-2"], "about": "format begins with a zero too many", "with": {"format": "00.9"}, "valid": false, "answer": ["refuse", "version"]},
-    {"id": "contents-16", "rules": ["VER-1", "LIST-2"], "about": "format has a letter", "with": {"format": "v0.9"}, "valid": false, "answer": ["refuse", "version"]},
-    {"id": "contents-17", "rules": ["VER-1", "LIST-2"], "about": "format has a space", "with": {"format": " 0.9"}, "valid": false, "answer": ["refuse", "version"]},
-    {"id": "contents-18", "rules": ["VER-1", "LIST-2"], "about": "format is empty", "with": {"format": ""}, "valid": false, "answer": ["refuse", "version"]},
+    {"id": "contents-13", "rules": ["VER-1", "LIST-2"], "about": "format is a number", "with": {"format": 0.9}, "valid": false, "answer": ["refuse"]},
+    {"id": "contents-14", "rules": ["VER-1", "LIST-2"], "about": "format has three numbers", "with": {"format": "0.9.0"}, "valid": false, "answer": ["refuse"]},
+    {"id": "contents-15", "rules": ["VER-1", "LIST-2"], "about": "format begins with a zero too many", "with": {"format": "00.9"}, "valid": false, "answer": ["refuse"]},
+    {"id": "contents-16", "rules": ["VER-1", "LIST-2"], "about": "format has a letter", "with": {"format": "v0.9"}, "valid": false, "answer": ["refuse"]},
+    {"id": "contents-17", "rules": ["VER-1", "LIST-2"], "about": "format has a space", "with": {"format": " 0.9"}, "valid": false, "answer": ["refuse"]},
+    {"id": "contents-18", "rules": ["VER-1", "LIST-2"], "about": "format is empty", "with": {"format": ""}, "valid": false, "answer": ["refuse"]},
     {"id": "contents-19", "rules": ["LIST-2"], "about": "id has capitals", "with": {"id": "3B1F8A52-7C4E-4D0A-9F26-5E8C1A7D4B90"}, "valid": false, "answer": ["refuse"]},
     {"id": "contents-20", "rules": ["LIST-2"], "about": "id has no dashes", "with": {"id": "3b1f8a527c4e4d0a9f265e8c1a7d4b90"}, "valid": false, "answer": ["refuse"]},
     {"id": "contents-21", "rules": ["LIST-2"], "about": "id is in braces", "with": {"id": "{3b1f8a52-7c4e-4d0a-9f26-5e8c1a7d4b90}"}, "valid": false, "answer": ["refuse"]},
@@ -332,6 +332,9 @@
     {"id": "contents-328", "rules": ["VER-10", "VER-7", "VER-4", "LIST-10"], "about": "The maker wrote licence where license belongs. A reader ignores it, and to it the work has no license", "with": {"licence": {"spdx": "MIT"}}, "valid": false, "answer": ["open"]},
     {"id": "contents-329", "rules": ["LIST-14"], "about": "date is in the year 0000, which isn’t in the calendar", "with": {"date": "0000-01-01"}, "valid": false, "answer": ["refuse"]},
     {"id": "contents-330", "rules": ["LIST-14"], "about": "date is the first day of the calendar", "with": {"date": "0001-01-01"}, "valid": true, "answer": ["open"]},
-    {"id": "contents-331", "rules": ["PRE-9"], "about": "A preview begins with the page of a chapter and a query of its own", "with": {"previews": [{"id": "a", "mode": "excerpt", "title": "A preview", "seconds": 10, "entry": "index.html?preview=a#one"}], "chapters": [{"id": "one", "title": "One", "entry": "index.html#one"}]}, "valid": true, "answer": ["open"]}
+    {"id": "contents-331", "rules": ["PRE-9"], "about": "A preview begins with the page of a chapter and a query of its own", "with": {"previews": [{"id": "a", "mode": "excerpt", "title": "A preview", "seconds": 10, "entry": "index.html?preview=a#one"}], "chapters": [{"id": "one", "title": "One", "entry": "index.html#one"}]}, "valid": true, "answer": ["open"]},
+    {"id": "contents-332", "rules": ["LIST-4"], "about": "The license of a work in basedOn has its text in a file that isn’t there", "with": {"basedOn": [{"title": "Older", "creators": [{"name": "Mara Example"}], "license": {"name": "My own license", "file": "texts/older.txt"}}]}, "valid": false, "answer": ["refuse"]},
+    {"id": "contents-333", "rules": ["LIST-14"], "about": "date is February 29 in 2000, which is a leap year although 1900 and 2100 aren’t", "with": {"date": "2000-02-29"}, "valid": true, "answer": ["open"]},
+    {"id": "contents-334", "rules": ["VER-1", "LIST-2"], "about": "The second number of format has a zero in front", "with": {"format": "1.00"}, "valid": false, "answer": ["refuse"]}
   ]
 }
