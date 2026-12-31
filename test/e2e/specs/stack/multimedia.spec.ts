@@ -61,7 +61,7 @@ test('The Last Ferry works in a private desktop preview and a public phone playe
   expect((await publisher.game(workspace, title.id)).activeReleaseId).toBeNull();
   expect(await publisher.releases(workspace, title.id)).toMatchObject([{
     id: upload.releaseId,
-    artifact: { action: 'explore', categories: ['story', 'puzzle', 'illustration'] },
+    artifact: { action: 'explore', categories: ['story', 'puzzle'] },
   }]);
   await publisher.activate(workspace, title.id, upload.releaseId!);
   const game = await publisher.game(workspace, title.id);

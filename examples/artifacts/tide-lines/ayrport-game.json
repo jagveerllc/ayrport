@@ -3,5 +3,5 @@
   "runtime": "web",
   "entrypoint": "index.html",
   "action": "read",
-  "categories": ["poem", "illustration"]
+  "categories": ["poem"]
 }

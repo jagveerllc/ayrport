@@ -4,6 +4,7 @@
   "entrypoint": "index.html",
   "action": "play",
   "categories": [
+    "game",
     "adventure"
   ]
 }
