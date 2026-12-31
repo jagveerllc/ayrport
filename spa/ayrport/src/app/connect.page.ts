@@ -10,7 +10,7 @@ import { Instance } from '@/core/instance';
     <app-connect-page
       subtitle="Put what you make in a chat on Ayrport: games, stories, poems, graphics and music."
       i18n-subtitle
-      access="Your assistant can search the public games. It can also read the studio of the workspace you choose, if you are an editor there."
+      access="Your assistant can search the public titles. It can also read the studio of the workspace you choose, if you are an editor there."
       i18n-access
       permissions="With the permission to write, it saves private drafts and edits listings. Nobody outside the workspace sees them. Publishing needs a separate permission and an eligible plan. Look at the preview first, then ask for it."
       i18n-permissions

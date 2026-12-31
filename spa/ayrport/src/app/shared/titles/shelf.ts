@@ -4,7 +4,7 @@ import { type Params, RouterLink } from '@angular/router';
 /**
  * A row of titles with a heading, and the way to all of them. On a phone the row goes on to the side.
  *
- * `<app-shelf name="Games" link="/games">` with an `<app-title-tile>` for each title.
+ * `<app-shelf name="Featured" link="/artifacts">` with an `<app-title-tile>` for each title.
  */
 @Component({
   selector: 'app-shelf',
