@@ -8,6 +8,8 @@ from uuid import UUID
 
 NAMESPACE = "ayrport-artifact-builds"
 PROFILES = {"web-v1": 180, "godot-v1": 480, "play-v1": 210}
+# Relative to the kubelet's folder for filters. Chromium's own sandbox needs calls that the runtime's filter holds back.
+PLAY_FILTER = {"type": "Localhost", "localhostProfile": "ayrport/play-seccomp.json"}
 IMAGE = re.compile(r"[a-z0-9][a-z0-9.-]*(?::[0-9]+)?(?:/[a-z0-9]+(?:[._-][a-z0-9]+)*)+@sha256:[0-9a-f]{64}")
 
 
@@ -48,6 +50,7 @@ def render(pins, recipe, attempt):
         "securityContext": {
             "privileged": False, "allowPrivilegeEscalation": False,
             "readOnlyRootFilesystem": True, "capabilities": {"drop": ["ALL"]},
+            **({"seccompProfile": PLAY_FILTER} if recipe == "play-v1" else {}),
         },
         "resources": {
             "requests": {"cpu": "500m", "memory": "1Gi", "ephemeral-storage": "1Gi"},

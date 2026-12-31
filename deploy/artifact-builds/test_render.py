@@ -69,12 +69,38 @@ class BuildPolicyTests(unittest.TestCase):
                 self.assertFalse(security["allowPrivilegeEscalation"])
                 self.assertFalse(security["privileged"])
                 self.assertTrue(security["readOnlyRootFilesystem"])
+                self.assertEqual(security.get("seccompProfile"), {
+                    "type": "Localhost", "localhostProfile": "ayrport/play-seccomp.json"} if recipe == "play-v1" else None)
                 source, destination, scratch = pod["volumes"]
                 self.assertEqual(source["persistentVolumeClaim"],
                                  {"claimName": "input-" + attempt.hex, "readOnly": True})
                 self.assertEqual(destination["persistentVolumeClaim"]["claimName"], "output-" + attempt.hex)
                 self.assertTrue(runner["volumeMounts"][0]["readOnly"])
                 self.assertEqual(scratch["emptyDir"], {"sizeLimit": "2Gi"})
+
+    def test_filter_for_playing_adds_three_calls(self):
+        rules = json.loads((ROOT / "play-seccomp.json").read_text())
+        self.assertEqual(rules["defaultAction"], "SCMP_ACT_ERRNO")
+        # Kubernetes ignores Docker's conditions, so one would allow what it holds back.
+        self.assertEqual(set(rules), {"defaultAction", "defaultErrnoRet", "architectures", "syscalls"})
+        for rule in rules["syscalls"]:
+            self.assertLessEqual(set(rule), {"names", "action", "errnoRet", "args"})
+
+        def none_of(flags):
+            return [{"index": 0, "value": flags, "valueTwo": 0, "op": "SCMP_CMP_MASKED_EQ"}]
+        new = {"mount": 0x20000, "cgroup": 0x2000000, "uts": 0x4000000, "ipc": 0x8000000, "user": 0x10000000}
+        *rest, clone, unshare, chroot = rules["syscalls"]
+        self.assertEqual(clone, {"names": ["clone"], "action": "SCMP_ACT_ALLOW",
+                                 "args": none_of(new["mount"] | new["cgroup"] | new["uts"] | new["ipc"])})
+        self.assertEqual(unshare, {"names": ["unshare"], "action": "SCMP_ACT_ALLOW", "args": none_of(0xFFFFFFFF ^ new["user"])})
+        self.assertEqual(chroot, {"names": ["chroot"], "action": "SCMP_ACT_ALLOW"})
+        # What a container without capabilities may not call stays out, and clone without new namespaces is all that Docker allows.
+        free = [name for rule in rest if rule["action"] == "SCMP_ACT_ALLOW" and "args" not in rule for name in rule["names"]]
+        self.assertFalse({"clone", "clone3", "unshare", "setns", "chroot", "pivot_root", "mount", "umount", "umount2", "fsopen", "fsmount",
+                          "move_mount", "open_tree", "bpf", "perf_event_open", "keyctl", "add_key", "request_key", "init_module",
+                          "finit_module", "kexec_load", "open_by_handle_at", "io_uring_setup", "userfaultfd", "syslog", "reboot",
+                          "socket"} & set(free))
+        self.assertEqual([rule["action"] for rule in rest if "clone3" in rule["names"]], ["SCMP_ACT_ERRNO"])
 
     def test_namespace_is_offline(self):
         docs = list(yaml.safe_load_all((ROOT / "isolation.yaml").read_text()))
