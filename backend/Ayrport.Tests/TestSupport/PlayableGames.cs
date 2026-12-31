@@ -1,9 +1,12 @@
 using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Ayrport.Application.Publishing;
 using Ayrport.Domain.Access;
 using Ayrport.Domain.Media;
 using Ayrport.Infrastructure.Database;
+using Microsoft.EntityFrameworkCore;
 
 namespace Ayrport.Tests.TestSupport;
 
@@ -42,6 +45,22 @@ public static class PlayableGames
         });
         await db.SaveChangesAsync();
         return gameId;
+    }
+
+    public static async Task StoreManifestAsync(AyrportDbContext db, string root, Guid releaseId)
+    {
+        var manifest = await db.GameReleases.Where(r => r.Id == releaseId).Select(r => r.ArtifactJson).SingleAsync();
+        var bytes = Encoding.UTF8.GetBytes(manifest!);
+        var folder = Directory.CreateDirectory(Path.Combine(root, "releases", releaseId.ToString("N")));
+        await File.WriteAllBytesAsync(Path.Combine(folder.FullName, GamePackageManifest.FileName), bytes);
+        if (await db.ReleaseFiles.AnyAsync(f => f.ReleaseId == releaseId && f.Path == GamePackageManifest.FileName))
+            return;
+        db.ReleaseFiles.Add(new ReleaseFileRecord
+        {
+            ReleaseId = releaseId, Path = GamePackageManifest.FileName, Bytes = bytes.Length,
+            Sha256 = Convert.ToHexStringLower(SHA256.HashData(bytes))
+        });
+        await db.SaveChangesAsync();
     }
 
     /// <summary>A picture that players see of the title: its cover, without files.</summary>

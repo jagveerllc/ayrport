@@ -41,6 +41,7 @@ public sealed class PaidTitlesPostgresTests : IDisposable
         var release = db.GameReleases.Local.Single(r => r.GameId == id);
         release.ArtifactJson = (profile ?? new ArtifactProfile("play", ["game"], [], [], [])).ToJson();
         await db.SaveChangesAsync();
+        await PlayableGames.StoreManifestAsync(db, root, release.Id);
         var folder = Directory.CreateDirectory(Path.Combine(root, "releases", release.Id.ToString("N")));
         await File.WriteAllTextAsync(Path.Combine(folder.FullName, "index.html"), "whole game");
         return id;

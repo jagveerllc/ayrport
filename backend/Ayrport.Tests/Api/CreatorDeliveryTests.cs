@@ -27,6 +27,7 @@ public sealed partial class CreatorMarketPostgresTests
 
     private async Task SeedEntryPointAsync(AyrportDbContext db, Guid release)
     {
+        await PlayableGames.StoreManifestAsync(db, root, release);
         var file = await db.ReleaseFiles.SingleAsync(f => f.ReleaseId == release && f.Path == "index.html");
         var folder = Directory.CreateDirectory(Path.Combine(root, "releases", release.ToString("N")));
         await File.WriteAllTextAsync(Path.Combine(folder.FullName, file.Path), new string('a', checked((int)file.Bytes)));

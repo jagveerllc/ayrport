@@ -90,6 +90,25 @@ public sealed class ArtifactSalePolicyTests
         public bool HasGraphic(Guid mediaId, bool svg) => false;
     }
 
+    [Fact]
+    public void The_original_manifest_byte_limit_is_not_reapplied_to_escaped_database_text()
+    {
+        var previews = Enumerable.Range(0, 20).Select(i => new ArtifactPreview($"round-{i}", "challenge",
+            new string('星', 80), 10, new string('空', 200))).ToArray();
+        var profile = new ArtifactProfile("play", ["game"], [], [], previews);
+        var persisted = profile.ToJson();
+        Assert.True(persisted.Length > GamePackageInspector.MaxManifestBytes);
+        var original = System.Text.Encoding.UTF8.GetBytes(persisted
+            .Replace(@"\u661F", "星").Replace(@"\u7A7A", "空"));
+        Assert.True(original.Length <= GamePackageInspector.MaxManifestBytes);
+        var files = previews.Select(p => File($"previews/{p.Slug}/index.html", 'c'))
+            .Append(Entry).Append(File(GamePackageManifest.FileName, 'a') with { Bytes = original.Length }).ToArray();
+        using var stream = new MemoryStream(original);
+        var parsed = GamePackageManifest.Parse(stream, files.Select(f => f.Path).ToArray());
+        var stored = GamePackageManifest.ValidateStored(ArtifactProfile.Read(persisted)!, files);
+        Assert.Equal(parsed.Samples.ToArray(), stored.Samples.ToArray());
+    }
+
     [PostgresFact]
     public async Task Live_sales_recheck_the_exact_digest_of_every_approved_slot_and_its_dependencies()
     {
@@ -98,7 +117,8 @@ public sealed class ArtifactSalePolicyTests
         var game = await PlayableGames.SeedAsync(db, people.Accounts.Team("books", "owner"), GameAudience.Public);
         var release = await db.GameReleases.SingleAsync(r => r.GameId == game);
         var profile = new ArtifactProfile("read", ["story"], [], ["opening", "end"], [Start]);
-        var files = new[] { Entry, File("previews/start/index.html", 'd'), File("previews/start/light.js", 'e') };
+        var files = new[] { Entry, File("previews/start/index.html", 'd'), File("previews/start/light.js", 'e'),
+            File(GamePackageManifest.FileName, 'a') };
         var package = new ProcessedPackage("index.html", release.Sha256, files, files.Sum(f => f.Bytes));
         var sample = new PackageDeclarations(profile).Samples.Single();
         var declaration = ReleaseGameletRecord.From(release.Id, sample, 0, package);
@@ -121,6 +141,17 @@ public sealed class ArtifactSalePolicyTests
         Assert.Null(await Check(false));
         Assert.NotNull(await Check());
         slot.ActiveRevisionId = revision.Id;
+        await db.SaveChangesAsync();
+        Assert.Null(await Check());
+        var manifest = db.ReleaseFiles.Where(f => f.ReleaseId == release.Id && f.Path == GamePackageManifest.FileName);
+        await manifest.ExecuteUpdateAsync(update => update.SetProperty(f => f.Bytes, 0L));
+        Assert.NotNull(await Check(false));
+        Assert.NotNull(await Check());
+        await manifest.ExecuteDeleteAsync();
+        Assert.NotNull(await Check(false));
+        Assert.NotNull(await Check());
+        var row = db.ReleaseFiles.Local.Single(f => f.ReleaseId == release.Id && f.Path == GamePackageManifest.FileName);
+        db.Entry(row).State = EntityState.Added;
         await db.SaveChangesAsync();
         Assert.Null(await Check());
         storage.Missing = files[2].Path;

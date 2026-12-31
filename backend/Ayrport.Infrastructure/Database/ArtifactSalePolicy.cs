@@ -1,4 +1,3 @@
-using System.Text;
 using Ayrport.Application.Delivery;
 using Ayrport.Application.Publishing;
 using Ayrport.Domain.Access;
@@ -32,10 +31,9 @@ public static class ArtifactSalePolicy
             .OrderBy(s => s.Position).ToArrayAsync(ct);
         try
         {
-            var manifest = profile.ToJson();
-            if (ArtifactProfile.Read(release.ArtifactJson)?.ToJson() != manifest) return Inventory;
-            using var declaration = new MemoryStream(Encoding.UTF8.GetBytes(manifest));
-            var samples = GamePackageManifest.Parse(declaration, files.Select(f => f.Path).ToArray()).Samples.ToArray();
+            var stored = ArtifactProfile.Read(release.ArtifactJson);
+            if (stored is null || stored.ToJson() != profile.ToJson()) return Inventory;
+            var samples = GamePackageManifest.ValidateStored(stored, files).Samples.ToArray();
             var verified = new ProcessedPackage("index.html", release.Sha256, files, files.Sum(f => f.Bytes));
             if (samples.Length != slots.Length || samples.Where((d, i) => slots[i].Position != i ||
                 d != slots[i].Declaration() || slots[i].Sha256 != d.PreviewDigest(releaseId, verified)).Any())
