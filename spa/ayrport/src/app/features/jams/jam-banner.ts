@@ -39,6 +39,9 @@ import { type Jam, type JamList, whenOf } from './jam';
 })
 export class JamBanner {
   private readonly jams = signal<JamList | null>(null);
+  private readonly lists = inject(Instance).lists;
+  /** It is known whether there is one. */
+  readonly settled = signal(!this.lists);
   /** Links to the list of jams when none is on. */
   readonly listed = input(false, { transform: booleanAttribute });
   protected readonly when = whenOf;
@@ -53,10 +56,13 @@ export class JamBanner {
   });
 
   constructor() {
-    if (!inject(Instance).lists) return;
+    if (!this.lists) return;
     inject(HttpClient)
       .get<JamList>('/api/jams', inlineErrors())
-      .pipe(takeUntilDestroyed())
+      .pipe(
+        takeUntilDestroyed(),
+        finalize(() => this.settled.set(true))
+      )
       .subscribe({ next: (jams) => this.jams.set(jams), error: () => undefined });
   }
 }

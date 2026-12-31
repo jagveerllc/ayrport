@@ -18,6 +18,17 @@ class Observer {
   }
 }
 
+/** What has arrived in this visit: size, begin and end. */
+type File = [transferSize: number, responseStart: number, responseEnd: number];
+/** 600 KB within 480 ms, which is 10 Mbit/s: two at once, a break, and one from the browser's cache. */
+const FAST: File[] = [
+  [300_000, 100, 340],
+  [150_000, 100, 340],
+  [150_000, 900, 1140],
+  [0, 2000, 9000],
+];
+let files = FAST;
+
 function visit(loadAhead: string | undefined = page, connection?: object): WorkLibraries {
   Object.defineProperty(navigator, 'connection', { configurable: true, value: connection });
   TestBed.resetTestingModule();
@@ -45,6 +56,13 @@ describe('WorkLibraries', () => {
     localStorage.clear();
     vi.useFakeTimers({ now: new Date('2026-12-24T12:00:00') });
     vi.stubGlobal('PerformanceObserver', Observer);
+    files = FAST;
+    vi.spyOn(performance, 'getEntriesByType').mockImplementation(() =>
+      files.map(
+        ([transferSize, responseStart, responseEnd]) =>
+          ({ transferSize, responseStart, responseEnd }) as PerformanceResourceTiming
+      )
+    );
   });
   afterEach(() => {
     for (const frame of frames()) frame.remove();
@@ -133,17 +151,33 @@ describe('WorkLibraries', () => {
     expect(frames(), 'it is there').toEqual([]);
   });
 
-  it('leaves scarce data and slow lines alone, and instances without a shared engine', () => {
+  it('goes by how fast the page came, and by what the browser says only when hardly anything came', () => {
+    const slow: File[] = [[600_000, 100, 1100]];
+    for (const [arrived, downlink, loads] of [
+      [slow, 10, 0],
+      [FAST, 1.4, 1],
+      [[], 1.4, 0],
+      [[], undefined, 0],
+      [[], 10, 1],
+    ] as const) {
+      localStorage.clear();
+      files = [...arrived];
+      rest(page, { downlink });
+      expect(frames(), `${arrived.length} files, ${downlink}`).toHaveLength(loads);
+      for (const frame of frames()) frame.remove();
+    }
+  });
+
+  it('leaves scarce data alone, and instances without a shared engine', () => {
     rest(page, { saveData: true });
     rest(page, { effectiveType: '3g' });
-    rest(page, { effectiveType: '4g', downlink: 1.6 });
-    rest(page, { effectiveType: '4g', downlink: 10, type: 'cellular' });
+    rest(page, { effectiveType: '4g', type: 'cellular' });
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({ providers: [provideTestInstance()] });
     TestBed.inject(WorkLibraries).soon(true);
     vi.advanceTimersByTime(QUIET * 3);
     expect(frames()).toEqual([]);
-    rest(page, { effectiveType: '4g', downlink: 10, type: 'wifi' });
+    rest(page, { effectiveType: '4g', type: 'wifi' });
     expect(frames()).toHaveLength(1);
   });
 });

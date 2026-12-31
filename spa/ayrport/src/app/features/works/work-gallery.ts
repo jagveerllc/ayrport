@@ -35,7 +35,7 @@ import { MediaImage, MediaSrcDirective, kindLabel, still } from './work-media';
                 [attr.lang]="language()"
                 [width]="stage(shot).width"
                 [height]="stage(shot).height"
-                loading="lazy"
+                mediaNear
                 decoding="async"
               />
             </button>

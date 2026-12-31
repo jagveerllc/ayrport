@@ -77,14 +77,14 @@ describe('PreviewFrameComponent', () => {
     const preview = setup();
     const { work, request, el } = preview;
     expect(request.request.body).toEqual({ preview: 'moon' });
-    expect(work.frame.className).toContain('opacity-0');
+    expect(work.frame.className).toContain('work-starting');
     expect(el.textContent).toContain('Starting');
     // How far it is is only there to see. A screen reader says it once.
     expect(el.querySelector('[role="status"]')!.textContent).toBe('Loading Moon');
     await preview.play(work);
     expect(work.welcome).toMatchObject({ preview: 'moon', services: [], sound: true });
     expect(await work.ask('saves.list')).toEqual({ error: 'unavailable' });
-    expect(work.frame.className).not.toContain('opacity-0');
+    expect(work.frame.className).not.toContain('work-starting');
     expect(work.frame.title).toBe('Moon base');
     expect(work.frame.lang).toBe('de');
     expect(el.querySelector('[role="status"]')).toBeNull();

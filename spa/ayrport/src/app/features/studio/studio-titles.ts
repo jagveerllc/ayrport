@@ -132,10 +132,13 @@ const same = (...values: string[]) => values.map((value) => ({ value, label: val
           @let status = statusOf(title);
           <article class="card" data-testid="studio-title">
             <div class="flex flex-wrap items-start justify-between gap-3">
-              <h3 class="card-title">{{ title.title }}</h3>
+              <h3 class="card-title" [attr.lang]="title.language">{{ title.title }}</h3>
               <span class="badge" [class]="status.look">{{ status.name }}</span>
             </div>
-            <p class="mt-2 line-clamp-3 text-fg-2">
+            <p
+              class="mt-2 line-clamp-3 text-fg-2"
+              [attr.lang]="title.description ? title.language : null"
+            >
               {{ title.description || 'No description yet.' }}
             </p>
             <p class="mt-3 text-sm text-fg-3">
@@ -147,7 +150,7 @@ const same = (...values: string[]) => values.map((value) => ({ value, label: val
               [routerLink]="path(workspace().slug, title)"
               (click)="leave(title.id)"
             >
-              Open<span class="sr-only"> {{ title.title }}</span>
+              Open<span class="sr-only" [attr.lang]="title.language"> {{ title.title }}</span>
             </a>
           </article>
         }

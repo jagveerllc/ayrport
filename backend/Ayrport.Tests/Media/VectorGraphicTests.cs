@@ -129,7 +129,7 @@ public sealed class VectorGraphicTests
             Assert.Null(result.RejectionCode);
             var checkedOutput = await ProcessedMediaVerifier.VerifyAsync(output, MediaProfile.Svg, 200, 100,
                 sourceFormat: ImageFormat.SvgAnim);
-            Assert.Equal([("full", 200, 100), ("preview", 960, 480), ("thumb", 480, 270)],
+            Assert.Equal([("full", 200, 100), ("preview", 960, 480), ("thumb", 480, 270), ("tile", 480, 480)],
                 checkedOutput.Inventory!.Renditions.Select(r => (r.Name, r.Width, r.Height)));
             using var bitmap = SKBitmap.Decode(Path.Combine(output, "preview.webp"));
             Assert.True(bitmap.GetPixel(480, 240).Blue > 100);

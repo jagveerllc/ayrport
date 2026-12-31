@@ -124,6 +124,9 @@ import { formatDuration } from '@/shared/utils/duration';
 export class DailyChallengePanel {
   private readonly streak = inject(DailyStreak);
   private readonly today = signal<DailyChallenge<ExploreCard> | null>(null);
+  private readonly lists = inject(Instance).lists;
+  /** It is known whether there is one. */
+  readonly settled = signal(!this.lists);
   protected readonly thumbnail = thumbnail;
   protected readonly card = computed(() => this.today()?.challenge ?? null);
   protected readonly label = computed(() => {
@@ -139,10 +142,13 @@ export class DailyChallengePanel {
   });
 
   constructor() {
-    if (!inject(Instance).lists) return;
+    if (!this.lists) return;
     inject(HttpClient)
       .get<DailyChallenge<ExploreCard>>('/api/explore/daily', inlineErrors())
-      .pipe(takeUntilDestroyed())
+      .pipe(
+        takeUntilDestroyed(),
+        finalize(() => this.settled.set(true))
+      )
       .subscribe({ next: (today) => this.today.set(today), error: () => undefined });
   }
 }

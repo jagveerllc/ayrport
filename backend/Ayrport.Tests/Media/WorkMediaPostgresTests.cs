@@ -129,7 +129,7 @@ public sealed class WorkMediaPostgresTests
         var ready = (await item.Content.ReadFromJsonAsync<StudioMediaView>(Json))!;
         Assert.Equal(WorkMediaStatus.Ready, ready.Status);
         Assert.False(ready.Image!.Public);
-        Assert.Equal(["full", "preview", "thumb"], ready.Image.Renditions.Keys);
+        Assert.Equal(["full", "preview", "thumb", "tile"], ready.Image.Renditions.Keys);
         Assert.Equal((1600, 900), (ready.Image.Renditions["full"].Width, ready.Image.Renditions["full"].Height));
         Assert.Equal((480, 270), (ready.Image.Renditions["thumb"].Width, ready.Image.Renditions["thumb"].Height));
         Assert.False(File.Exists(Path.Combine(api.Root, "media-sources", pending.Id.ToString("N"))));
@@ -691,7 +691,7 @@ public sealed class WorkMediaPostgresTests
         var pending = (await pendingUpload.Content.ReadFromJsonAsync<StudioMediaView>(Json))!.Id;
         var readyFiles = Path.Combine(api.Root, "media", ready.ToString("N"));
         var pendingSource = Path.Combine(api.Root, "media-sources", pending.ToString("N"));
-        Assert.Equal(3, Directory.EnumerateFiles(readyFiles).Count());
+        Assert.Equal(4, Directory.EnumerateFiles(readyFiles).Count());
 
         foreach (var id in new[] { ready, pending })
             using (var delete = await api.SendAsync(HttpMethod.Delete, $"{api.StudioBase(workId)}/{id}", Owner))

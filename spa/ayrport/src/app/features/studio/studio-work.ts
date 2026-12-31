@@ -23,6 +23,8 @@ export interface StudioWork {
   fileId?: string | null;
   title: string;
   description: string;
+  /** The language of these two. */
+  language?: string | null;
   content?: WorkContent;
   audience: Audience;
   isPublished: boolean;
@@ -117,6 +119,7 @@ export type StudioTitle = Pick<
   | 'slug'
   | 'title'
   | 'description'
+  | 'language'
   | 'audience'
   | 'isPublished'
   | 'isHidden'

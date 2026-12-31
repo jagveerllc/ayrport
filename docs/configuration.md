@@ -490,8 +490,8 @@ list in one place. The chart requires game delivery and rejects a second list in
 
 The web app loads the first entry of each kind ahead, so that the first game finds its engine in the browser's cache. It waits until
 Discover, Explore or the page of a title that needs WebAssembly has loaded and nothing more arrives, and stops when somebody opens a
-title that doesn't need it. It tries once a day, and skips browsers that save data, use a phone's network or say that their connection
-is slower than 5 Mbit/s. Put the build that most of your games use first.
+title that doesn't need it. It tries once a day, and skips browsers that save data or use a phone's network, and visits in which
+the page itself came at less than 5 Mbit/s. Put the build that most of your games use first.
 
 1. Check that the [game wildcard](self-hosting.md#game-delivery) routes `shared.<RootDomain>`
    to the API. Deploy the list to every replica with redirects disabled. This prepares the

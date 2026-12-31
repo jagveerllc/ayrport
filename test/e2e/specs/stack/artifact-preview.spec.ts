@@ -56,6 +56,24 @@ test('Explore shows a preview as soon as its title is public, pauses it and open
   expect((await visitor.launch(work.id)).status).toBe(200);
 });
 
+test('a title opens without one part of the app asking for the next', async ({ page: tab }) => {
+  const maker = new Api('publisher');
+  const file = await ayrFile({ title: titleOf('quick'), action: 'read', categories: ['story'] }, { 'index.html': page('The end', '') });
+  const work = await publishPublic(maker, await readyWork(maker, await publishingWorkspace(maker), 'quick', file));
+  const path = `/artifacts/${work.id}/open`;
+  const named = [...(await (await tab.request.get(APP + path)).text()).matchAll(/<link rel="modulepreload" href="([^"]+)">/g)].map(([, name]) => name);
+  const parts: string[] = [];
+  tab.on('request', (request) => {
+    const { origin, pathname } = new URL(request.url());
+    if (origin === APP && /\/chunk-[^/]+\.js$/.test(pathname)) parts.push(pathname.slice(1));
+  });
+  await spend('launch', 1);
+  await tab.goto(APP + path);
+  await expect(tab.getByTestId('work-frame').contentFrame().getByRole('heading')).toHaveText('The end', { timeout: 30_000 });
+  expect(named.length).toBeGreaterThan(10);
+  expect(parts.toSorted()).toEqual(named.toSorted());
+});
+
 test('a maker tries the previews and sees the scoreboards of a version before anybody else gets it', async ({ browser }) => {
   const maker = new Api('publisher');
   const workspace = await publishingWorkspace(maker);
