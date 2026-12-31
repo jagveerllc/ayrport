@@ -109,6 +109,20 @@ class DesktopUploadTests(unittest.TestCase):
             with self.subTest(key=key), self.assertRaises(uploader.Refused):
                 check_previews([dict(entry, **{key: bad})])
 
+    def test_a_preview_shares_only_files_the_release_has_and_its_folder_lacks(self):
+        def check(shared, *own):
+            manifest = dict(json.loads(MANIFEST), previews=[dict(slug="run", mode="challenge", title="Run",
+                                                                 objective="Finish", durationSeconds=10, shared=shared)])
+            uploader.check_artifact(manifest, {"index.html", "ayrport-game.json", "index.js", "data/index.pck",
+                                               "previews/run/index.html", *own})
+        check(["index.js", "data/index.pck"])
+        for shared in ([], "index.js", None, ["index.js", "index.js"], [1], ["missing.js"], ["Index.js"], ["*.js"],
+                       ["index.html"], ["ayrport-game.json"], ["previews/run/index.html"], ["index.js"] * 101):
+            with self.subTest(shared=shared), self.assertRaises(uploader.Refused):
+                check(shared)
+        with self.assertRaises(uploader.Refused):
+            check(["index.js"], "previews/run/Index.js")
+
     def test_bad_args_do_not_attempt_authorization(self):
         with patch.object(uploader, "sign_in", side_effect=AssertionError("unexpected login")):
             for extra in (["--url", "http://app.example.org"], ["--url", APP + "/mcp"],

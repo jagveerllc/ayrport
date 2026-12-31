@@ -18,6 +18,7 @@ const launch = {
   contentOrigin: origin,
   bridgeNonce: nonce,
   canSave: true,
+  mode: 'challenge' as const,
 };
 
 const round = (outcome: string) => ({ outcome, seconds: expect.any(Number) });

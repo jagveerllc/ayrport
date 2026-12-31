@@ -122,7 +122,8 @@ build. Do not mount signing keys in the builder or expose them to the applicatio
 ## Explore and the full title
 
 A preview is a separate, runnable website in the release. For example, put a short
-intro in `previews/first-steps/index.html` with its own relative assets. Keep the
+intro in `previews/first-steps/index.html` with its own relative assets, or
+[share files of the full page](gamelets.md#share-files-with-the-full-title). Keep the
 full page at the root. Declare the handoff in `ayrport-game.json`.
 
 ```json
@@ -141,7 +142,7 @@ In Manage, activate the version, then use Previews to select and test a revision
 privately. After the title is public, approve the revision for Explore. Repeat for
 each new release. A previous approval cannot expose new bytes, even at the same
 path. The manifest and separate preview folders are unavailable on full public
-launches. The preview host sees only the files in its folder, even for owners.
+launches. The preview host sees only the files in its folder and those it shares, even for owners.
 Use local relative URLs and standard playback controls. Stopping or leaving a
 preview destroys its frame, so restarting begins a new session. Do not rely on
 localStorage surviving across sessions.

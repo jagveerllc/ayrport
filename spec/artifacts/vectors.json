@@ -7,7 +7,8 @@
     "previews":[
       {"mode":"clip","slug":"ocean","title":"Surf","durationSeconds":12},
       {"mode":"continue","slug":"dusk","title":"Dusk","routeId":"harbor","durationSeconds":30},
-      {"mode":"challenge","slug":"beacon","title":"Beacon","durationSeconds":60,"objective":"Signal the ferry"},
+      {"mode":"challenge","slug":"beacon","title":"Beacon","durationSeconds":60,"objective":"Signal the ferry",
+       "shared":["index.js","index.wasm","data/index.pck"]},
       {"mode":"view","slug":"cover","title":"Sunset","durationSeconds":10}
     ]}},
   {"name":"external entry", "valid":false, "release":{"schemaVersion":3,"runtime":"web","entrypoint":"https://example.org"}},
@@ -17,5 +18,9 @@
   {"name":"ambiguous preview", "valid":false, "release":{"schemaVersion":3,"runtime":"web","entrypoint":"index.html","previews":[{"mode":"view","slug":"cover","title":"Sunset","durationSeconds":10,"routeId":"anywhere"}]}},
   {"name":"unknown route", "valid":false, "release":{"schemaVersion":3,"runtime":"web","entrypoint":"index.html","previews":[{"mode":"continue","slug":"read","title":"Dusk","durationSeconds":20,"routeId":"lost"}]}},
   {"name":"repeated slot", "valid":false, "release":{"schemaVersion":3,"runtime":"web","entrypoint":"index.html","previews":[{"mode":"view","slug":"cover","title":"A","durationSeconds":30},{"mode":"clip","slug":"cover","title":"B","durationSeconds":9}]}},
-  {"name":"duration", "valid":false, "release":{"schemaVersion":3,"runtime":"web","entrypoint":"index.html","previews":[{"mode":"challenge","slug":"rush","title":"Rush","durationSeconds":4,"objective":"Find a path"}]}}
+  {"name":"duration", "valid":false, "release":{"schemaVersion":3,"runtime":"web","entrypoint":"index.html","previews":[{"mode":"challenge","slug":"rush","title":"Rush","durationSeconds":4,"objective":"Find a path"}]}},
+  {"name":"no shared files", "valid":false, "release":{"schemaVersion":3,"runtime":"web","entrypoint":"index.html","previews":[{"mode":"view","slug":"cover","title":"Sunset","durationSeconds":10,"shared":[]}]}},
+  {"name":"shared file twice", "valid":false, "release":{"schemaVersion":3,"runtime":"web","entrypoint":"index.html","previews":[{"mode":"view","slug":"cover","title":"Sunset","durationSeconds":10,"shared":["index.js","index.js"]}]}},
+  {"name":"shared entry", "valid":false, "release":{"schemaVersion":3,"runtime":"web","entrypoint":"index.html","previews":[{"mode":"view","slug":"cover","title":"Sunset","durationSeconds":10,"shared":["index.html"]}]}},
+  {"name":"shared preview", "valid":false, "release":{"schemaVersion":3,"runtime":"web","entrypoint":"index.html","previews":[{"mode":"view","slug":"cover","title":"Sunset","durationSeconds":10,"shared":["previews/cover/index.html"]}]}}
 ]

@@ -3,14 +3,15 @@ title: Previews and gamelets
 description: "Publish independent previews of a multimedia title, including playable challenges and reading excerpts."
 ---
 
-A public preview is a separate short website. Every file in its folder should be safe to
-share for free, even when the full title requires a purchase. The full title and all its
-previews share the same audience, moderation, discussion and likes.
+A public preview is a separate short website. Every file in its folder, and every file that it
+[shares with the full title](#share-files-with-the-full-title), should be safe to give away, even when the full title
+requires a purchase. The full title and all its previews share the same audience, moderation, discussion and likes.
 
 ## Prepare a challenge
 
 Put the full page in `index.html` and a playable challenge in
-`previews/five-lights/index.html`. Give the challenge its own relative assets and scripts.
+`previews/five-lights/index.html`. Give the challenge its own relative assets and scripts, or
+[share the full page's](#share-files-with-the-full-title).
 Declare both in the ZIP's root `ayrport-game.json`.
 
 ```json
@@ -37,13 +38,44 @@ allow 1–120 seconds. A `clip` can play a short film or audio excerpt, `view` c
 cover and `continue` targets an approved route. [Paid titles](paid-artifacts.md) have
 additional conditions including a separate media file for each clip.
 
-### Route the launch
+### Share files with the full title
+
+A preview has its own origin, with the files of its folder at the root. It can also load files of the full release that
+its declaration names in `shared`. A game engine and its data then ship once instead of once in every preview.
+
+```json
+{
+  "slug": "five-lights",
+  "mode": "challenge",
+  "title": "Five lights",
+  "objective": "Light five stars in ten seconds",
+  "durationSeconds": 10,
+  "shared": ["index.js", "index.wasm", "index.pck"]
+}
+```
+
+- Each entry is the exact path of one file in the release, up to 100 for a preview. Patterns and folders don't work.
+- The preview loads a shared file at the path that it has in the release: `index.wasm` is `/index.wasm` in both.
+- `index.html`, `ayrport-game.json` and files under `previews/` can't be shared. The page of a preview is always its own.
+  It may be a copy of the full page that [starts another round](#start-the-right-round).
+- Ayrport refuses the package when the release doesn't have the file, or when the preview's folder has a file of the
+  same path.
+- Approving a preview approves these files too. Everybody can then download them without buying the title. In a
+  [paid title](paid-artifacts.md#preparing-a-release), only engine files, styles and fonts can be shared.
+
+### Start the right round
 
 Each preview starts at its own `index.html`. Do not redirect to a full page, depend on
-saved data or try to read sibling folders. Only challenges can record wins. Use the
-[host protocol](#host-protocol) for a challenge. For continuation see
-[declared routes](artifacts.md#explore-and-the-full-title). Support keyboard and touch,
+saved data or try to read sibling folders. Support keyboard and touch,
 start muted and respect pauses and reduced motion.
+
+Only a challenge talks to Ayrport and can record a win. Its page opens with a fragment that has its slug, as
+`#ayrport_gamelet=five-lights&ayrport_origin=…&ayrport_nonce=…`. A page that loads the [SDK](game-services.md) reads the
+slug from `Ayrport.game.gamelet`, which is `null` everywhere else. Start that round and follow the
+[host protocol](#host-protocol). One page can so hold the full game and every challenge. Send `error` for a slug it doesn't know.
+
+The other modes open without a fragment and are shown at once. For `continue`, see
+[declared routes](artifacts.md#explore-and-the-full-title).
 
 ## Publish
 
@@ -90,7 +122,7 @@ See the [HTTP contract](contracts.md#gamelet-publishing) for revisions, rollback
 
 ## Opening Explore
 
-Check the approved card as a guest. Only the selected folder should load. The full
+Check the approved card as a guest. Only the selected folder and its shared files should load. The full
 artifact still requires a separate authorized launch. See [Explore](playing.md#explore)
 for discovery and [the API contract](contracts.md#the-explore-feed) for paging.
 

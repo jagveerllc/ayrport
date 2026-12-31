@@ -23,12 +23,11 @@ public sealed class ReleaseGameletRecord
         RouteId, Suitability, ContentNotes, Mode);
 
     public static ReleaseGameletRecord From(Guid releaseId, GameletDeclaration d, int position,
-        ProcessedPackage? verified = null) => new()
+        ProcessedPackage verified) => new()
     {
         ReleaseId = releaseId, Slug = d.Slug, Title = d.Title, Objective = d.Objective, Position = position,
         DurationSeconds = d.DurationSeconds, AchievementId = d.AchievementId, Mode = d.Mode,
-        Sha256 = d.Mode is null ? d.Digest() :
-            d.PreviewDigest(releaseId, verified ?? throw new ArgumentNullException(nameof(verified))),
+        Sha256 = d.PreviewDigest(releaseId, verified),
         RouteId = d.RouteId, Suitability = d.Suitability, ContentNotes = d.ContentNotes
     };
 }

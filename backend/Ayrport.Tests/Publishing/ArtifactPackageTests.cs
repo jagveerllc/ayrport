@@ -33,6 +33,43 @@ public sealed class ArtifactPackageTests
         {
             Files = [preview with { Bytes = 0 }, clip]
         }));
+
+        // A shared file is part of what was approved: which one it is, and its bytes. The rest of the release isn't.
+        var engine = new ProcessedFile("engine.js", 9, new string('d', 64));
+        var game = package with { Files = [preview, clip, engine] };
+        Assert.Equal(digest, declaration.PreviewDigest(release, game));
+        var shares = declaration with { Shared = [engine.Path] };
+        Assert.NotEqual(digest, shares.PreviewDigest(release, game));
+        Assert.NotEqual(shares.PreviewDigest(release, game), shares.PreviewDigest(release, game with
+        {
+            Files = [preview, clip, engine with { Sha256 = new string('e', 64) }]
+        }));
+    }
+
+    private static string Sharing(string path) =>
+        Manifest.Replace("\"mode\":\"clip\"", $"\"mode\":\"clip\",\"shared\":[\"{path}\"]");
+
+    [Fact]
+    public void A_preview_shares_a_file_of_the_release_by_its_exact_path()
+    {
+        using var archive = Archive(Sharing("engine/index.wasm"), Preview, "engine/index.wasm");
+        GamePackageInspector.Inspect(archive);
+    }
+
+    [Theory]
+    [InlineData("missing.js")]
+    [InlineData("Engine.js")]
+    [InlineData("engine.*")]
+    [InlineData("/engine.js")]
+    [InlineData("index.html")]
+    [InlineData("ayrport-game.json")]
+    [InlineData("previews/ferry/own.js")]
+    [InlineData("OWN.js")]
+    public void A_shared_file_the_release_lacks_or_the_preview_has_itself_is_refused(string path)
+    {
+        using var archive = Archive(Sharing(path), Preview, "engine.js", "OWN.js", "previews/ferry/own.js");
+        Assert.Equal(PackageRejections.InvalidManifest,
+            Assert.Throws<PackageRejectedException>(() => GamePackageInspector.Inspect(archive)).Code);
     }
 
     [Fact]

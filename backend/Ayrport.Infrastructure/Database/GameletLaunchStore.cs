@@ -9,6 +9,9 @@ namespace Ayrport.Infrastructure.Database;
 
 public sealed class GameletLaunchStore(AyrportDbContext db, IGameAchievementStore achievements) : IGameletLaunchStore
 {
+    /// <summary>Godot's data file, which the app may fetch before its card is on screen.</summary>
+    private const string Package = "index.pck";
+
     // A release switch immediately hides removed or changed challenges without erasing progression.
     // The feed filters by the same rule before drawing a shuffle round.
     private IQueryable<GameletRevisionRecord> Eligible(bool challenge = false) =>
@@ -23,33 +26,42 @@ public sealed class GameletLaunchStore(AyrportDbContext db, IGameAchievementStor
         select r;
 
     // The exact revision must still belong to the requested gamelet, even for a Studio preview.
-    private IQueryable<GameletEntry> Visible(Guid gameId, Guid? cardId, Guid revisionId,
-        bool preview, string? keyWorkspace) =>
-        from r in Eligible()
-        join t in db.Gamelets on r.GameletId equals t.Id
-        join g in db.Games on t.GameId equals g.Id
-        join d in db.Set<ReleaseGameletRecord>()
-            on new { ReleaseId = g.ActiveReleaseId!.Value, t.Slug } equals new { d.ReleaseId, d.Slug }
-        where (cardId == null || t.Id == cardId) && t.GameId == gameId && t.RetiredAt == null &&
-              r.Id == revisionId && g.RetiredAt == null && g.HiddenAt == null &&
-              (keyWorkspace == null || g.WorkspaceId == keyWorkspace) &&
-              (preview || t.ActiveRevisionId == r.Id && g.IsPublished && g.Audience == GameAudience.Public)
-        select new GameletEntry(t.Slug, g.ActiveReleaseId!.Value,
-            null, false, db.ReleaseFiles.Any(f => f.ReleaseId == g.ActiveReleaseId && f.Bytes > 0 &&
-                f.Path == "previews/" + t.Slug + "/index.html"), null, d.Mode, d.RouteId);
+    private async Task<GameletEntry?> VisibleAsync(Guid gameId, Guid? cardId, Guid revisionId, bool preview,
+        string? keyWorkspace, CancellationToken ct)
+    {
+        var found = await (
+            from r in Eligible()
+            join t in db.Gamelets on r.GameletId equals t.Id
+            join g in db.Games on t.GameId equals g.Id
+            join b in db.GameReleases on g.ActiveReleaseId equals b.Id
+            join d in db.Set<ReleaseGameletRecord>() on new { ReleaseId = b.Id, t.Slug } equals new { d.ReleaseId, d.Slug }
+            where (cardId == null || t.Id == cardId) && t.GameId == gameId && t.RetiredAt == null &&
+                  r.Id == revisionId && g.RetiredAt == null && g.HiddenAt == null &&
+                  (keyWorkspace == null || g.WorkspaceId == keyWorkspace) &&
+                  (preview || t.ActiveRevisionId == r.Id && g.IsPublished && g.Audience == GameAudience.Public)
+            select new
+            {
+                t.Slug, ReleaseId = b.Id, b.ArtifactJson, d.Mode, d.RouteId,
+                Packages = db.ReleaseFiles.Where(f => f.ReleaseId == b.Id &&
+                    (f.Path == Package || f.Path == "previews/" + t.Slug + "/" + Package)).ToList()
+            }).SingleOrDefaultAsync(ct);
+        if (found is null) return null;
+        // The approved digest covers the shared files, so the immutable manifest may say here which they are.
+        var shared = ArtifactProfile.Read(found.ArtifactJson)!.Previews.Single(p => p.Slug == found.Slug).Shared ?? [];
+        var entry = new GameletEntry(found.Slug, found.ReleaseId, null, found.Mode!, found.RouteId, shared);
+        return entry with { PackageBytes = found.Packages.Find(f => f.Path == entry.PathOf(Package))?.Bytes };
+    }
 
     public Task<GameletEntry?> ResolveAsync(GameletAttempt attempt, string? keyWorkspace, CancellationToken ct) =>
-        Visible(attempt.GameId, attempt.GameletId, attempt.RevisionId, attempt.Preview, keyWorkspace)
-            .SingleOrDefaultAsync(ct);
+        VisibleAsync(attempt.GameId, attempt.GameletId, attempt.RevisionId, attempt.Preview, keyWorkspace, ct);
 
     // The same visibility check runs at Continue and at ticket redemption. A revision has exactly
     // one parent slot. Resolve its declared slug from the server, never from a URL or reader message.
     public async Task<string?> ContinuationAsync(Guid storyId, Guid releaseId, Guid? excerptId, Guid revisionId,
         bool preview, CancellationToken ct)
     {
-        var entry = await Visible(storyId, excerptId, revisionId, preview, null).SingleOrDefaultAsync(ct);
-        if (entry == null || entry.ReleaseId != releaseId) return null;
-        return entry is { Mode: "continue", Available: true } ? entry.RouteId : null;
+        var entry = await VisibleAsync(storyId, excerptId, revisionId, preview, null, ct);
+        return entry is { Mode: "continue" } && entry.ReleaseId == releaseId ? entry.RouteId : null;
     }
 
     public async Task<bool> AddAsync(GameletAttempt attempt, string ticketHash, CancellationToken ct)

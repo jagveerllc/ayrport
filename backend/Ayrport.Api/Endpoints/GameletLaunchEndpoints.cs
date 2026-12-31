@@ -1,3 +1,4 @@
+using System.Globalization;
 using Jagveer.Platform.Runtime.Measurement;
 using Ayrport.Api.Auth;
 using Ayrport.Api.Delivery;
@@ -104,8 +105,13 @@ public static class GameletLaunchEndpoints
         var redeemed = await sender.Send(new RedeemGamelet(attempt), ct);
         if (redeemed.Value is not { } session) return Refuse(redeemed.Outcome, http);
         http.Response.Headers.CacheControl = "no-store";
-        if (session.Entry.Mode is not { } mode) return ApiProblems.NotFound();
-        http.Response.Headers["X-Ayrport-Preview"] = mode;
+        // A challenge learns which round it is and talks to the app. Any other preview is a page of its own.
+        if (session.Entry.Challenge)
+        {
+            http.Response.Headers["X-Ayrport-Gamelet"] = session.Entry.Slug;
+            if (session.Entry.PackageBytes is { } bytes)
+                http.Response.Headers["X-Ayrport-Package-Bytes"] = bytes.ToString(CultureInfo.InvariantCulture);
+        }
         http.Response.Cookies.Append(Cookie(delivery), session.Token,
             GameDeliveryEndpoints.SessionCookieOptions(delivery, session.ExpiresAt));
         return Results.NoContent();

@@ -130,6 +130,9 @@ class Artifacts(unittest.TestCase):
                     folder.mkdir(parents=True, exist_ok=True)
                     (folder / "index.html").write_text("preview")
                 if fixture["valid"]:
+                    for path in (path for sample in release.get("previews", []) for path in sample.get("shared", [])):
+                        (root / path).parent.mkdir(exist_ok=True)
+                        (root / path).write_text("shared")
                     with self.build(root) as package:
                         self.assertEqual(package.read(artifact["MANIFEST"]), manifest)
                 else:

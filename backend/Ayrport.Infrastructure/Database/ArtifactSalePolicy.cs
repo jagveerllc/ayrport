@@ -36,7 +36,7 @@ public static class ArtifactSalePolicy
             var samples = GamePackageManifest.ValidateStored(stored, files).Samples.ToArray();
             var verified = new ProcessedPackage("index.html", release.Sha256, files, files.Sum(f => f.Bytes));
             if (samples.Length != slots.Length || samples.Where((d, i) => slots[i].Position != i ||
-                d != slots[i].Declaration() || slots[i].Sha256 != d.PreviewDigest(releaseId, verified)).Any())
+                d with { Shared = null } != slots[i].Declaration() || slots[i].Sha256 != d.PreviewDigest(releaseId, verified)).Any())
                 return Review;
         }
         catch (PackageRejectedException)
@@ -45,7 +45,7 @@ public static class ArtifactSalePolicy
         }
 
         if (files.Any(f => !delivery.HasFile(releaseId, f.Path))) return Inventory;
-        var issue = OfferingIssue(profile, files);
+        var issue = OfferingIssue(profile, files, delivery.IsEngineFile);
         if (!live || issue != null) return issue;
 
         // All and only these slots must be live. Neither a stale revision with the same slug nor an
@@ -59,7 +59,8 @@ public static class ArtifactSalePolicy
     }
 
     /// <summary>Content checks over a previously verified v3 inventory. Semantic review remains mandatory.</summary>
-    public static string? OfferingIssue(ArtifactProfile profile, IReadOnlyList<ProcessedFile> files)
+    /// <param name="isEngine">Whether a digest is one of the operator's shared engine files, which are nobody's work to sell.</param>
+    public static string? OfferingIssue(ArtifactProfile profile, IReadOnlyList<ProcessedFile> files, Func<string, bool> isEngine)
     {
         bool Tagged(params string[] names) => names.Any(profile.Categories.Contains);
         var poem = Tagged("poem", "poetry");
@@ -69,15 +70,15 @@ public static class ArtifactSalePolicy
         var graphics = Tagged("graphic", "graphics", "gallery", "image", "illustration") || profile.Action == "view";
         var full = files.Where(f => !f.Path.StartsWith("previews/", StringComparison.Ordinal) && f.Bytes > 0).ToArray();
         if (!full.Any(f => f.Path == GamePackageManifest.EntryPoint)) return Inventory;
-        var samples = files.Where(f => f.Path.StartsWith("previews/", StringComparison.Ordinal) && f.Bytes > 0)
-            .ToLookup(f => f.Path.Split('/')[1], StringComparer.Ordinal);
+        // What each preview gives away: its own folder and the files it shares.
+        var samples = new PackageDeclarations(profile).Samples.ToDictionary(d => d.Slug,
+            d => d.Files(files).Where(f => f.Bytes > 0).ToArray(), StringComparer.Ordinal);
         var previews = profile.Previews;
-        if (samples.Count != previews.Count || previews.Any(p => !samples[p.Slug].Any(f =>
-            f.Path == $"previews/{p.Slug}/index.html"))) return Inventory;
-        var bundles = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var slot in samples)
-            if (!bundles.Add(string.Join(",", slot.Select(f => f.Sha256).Order(StringComparer.Ordinal))))
-                return "Each preview needs its own distinct content.";
+        if (samples.Any(s => !s.Value.Any(f => f.Path == $"previews/{s.Key}/index.html")) || files.Any(f =>
+                f.Path.Split('/') is ["previews", var slug, ..] && !samples.ContainsKey(slug))) return Inventory;
+        if (samples.Values.Select(slot => string.Join(",", slot.Select(f => f.Sha256).Order(StringComparer.Ordinal)))
+                .Distinct(StringComparer.Ordinal).Count() != samples.Count)
+            return "Each preview needs its own distinct content.";
 
         var excerpts = previews.Where(p => p.Mode == "continue").ToArray();
         if (story && excerpts.Length == 0) return "Include a free story excerpt with a continuation.";
@@ -105,11 +106,11 @@ public static class ArtifactSalePolicy
 
         // A script or Wasm module may contain the entire work. A second engine file is
         // not evidence that a module is safe to share. Detect renamed copies by digest.
-        var exposed = samples.SelectMany(s => s).Select(f => f.Sha256).ToHashSet(StringComparer.Ordinal);
+        var exposed = samples.SelectMany(s => s.Value).Select(f => f.Sha256).ToHashSet(StringComparer.Ordinal);
         foreach (var file in full)
         {
             if (!exposed.Contains(file.Sha256) || Image(file) && file.Sha256 == cover) continue;
-            if (Extension(file) is ".css" or ".woff" or ".woff2" or ".ttf" or ".otf") continue;
+            if (isEngine(file.Sha256) || Extension(file) is ".css" or ".woff" or ".woff2" or ".ttf" or ".otf") continue;
             return "A preview includes an entire protected file. Replace that copy with a separate excerpt.";
         }
         return null;

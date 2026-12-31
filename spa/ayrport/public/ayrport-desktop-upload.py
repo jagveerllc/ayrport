@@ -95,8 +95,11 @@ def valid_slug(value):
             re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", value) is not None)
 
 
-def check_artifact(data, paths):
-    """Mirror the version 3 declaration and the release inventory rules without dependencies."""
+def check_artifact(data, paths, compiled=True):
+    """Mirror the version 3 declaration and the release inventory rules without dependencies.
+
+    Before it is compiled, a project doesn't have the files that its previews share.
+    """
     if (set(data) - {"schemaVersion", "runtime", "entrypoint", "action", "categories", "routes",
                      "capabilities", "previews"} or data.get("runtime") != "web"
             or data.get("entrypoint") != "index.html"
@@ -124,7 +127,7 @@ def check_artifact(data, paths):
     seen = set()
     for index, preview in enumerate(previews, 1):
         if not isinstance(preview, dict) or set(preview) - {
-                "slug", "mode", "title", "durationSeconds", "objective", "routeId"}:
+                "slug", "mode", "title", "durationSeconds", "objective", "routeId", "shared"}:
             raise Refused(f"Preview {index} contains invalid fields.")
         slug, mode = preview.get("slug"), preview.get("mode")
         if not valid_slug(slug) or slug in seen or not label(preview.get("title"), 80):
@@ -142,6 +145,18 @@ def check_artifact(data, paths):
             raise Refused("Only continuation previews require a declared route.")
         if f"previews/{slug}/index.html" not in paths:
             raise Refused(f"Include previews/{slug}/index.html.")
+        if "shared" not in preview:
+            continue
+        shared = preview["shared"]
+        if (not isinstance(shared, list) or not 1 <= len(shared) <= 100
+                or not all(isinstance(path, str) for path in shared) or len(set(shared)) != len(shared)):
+            raise Refused(f"Name 1 to 100 different files in shared of preview {index}, or leave it out.")
+        own = {path.lower() for path in paths}
+        for path in shared:
+            if (compiled and path not in paths or path in ("index.html", "ayrport-game.json") or path.startswith("previews/")
+                    or f"previews/{slug}/{path}".lower() in own):
+                raise Refused(f"Preview {index} can't share {path!r}. Name files that the release has outside previews/ "
+                              "and the preview's own folder doesn't have.")
 
     names = {}
     for path in paths:
@@ -164,7 +179,7 @@ def check_artifact(data, paths):
             raise Refused(f"Invalid or undeclared preview path: {path!r}.")
 
 
-def check_manifest(archive, prefix, paths):
+def check_manifest(archive, prefix, paths, compiled=True):
     """Validate the release manifest with the processor's size and shape limits."""
     manifest = prefix + "ayrport-game.json"
     if manifest not in paths:
@@ -197,7 +212,7 @@ def check_manifest(archive, prefix, paths):
         raise Refused("The game manifest is unreadable or invalid JSON.") from error
     check_depth(data)
     if isinstance(data, dict) and type(data.get("schemaVersion")) is int and data["schemaVersion"] == 3:
-        check_artifact(data, {path.removeprefix(prefix) for path in paths})
+        check_artifact(data, {path.removeprefix(prefix) for path in paths}, compiled)
         for preview in data.get("previews", []):
             entry = prefix + f"previews/{preview['slug']}/index.html"
             if archive.getinfo(entry).file_size == 0:

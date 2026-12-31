@@ -4,6 +4,7 @@ import { config, signedIn } from '../../lib/browser-app.ts';
 const cards = ['Firefly', 'Night flight', 'Go for gold'].map((title, i) => ({
   gameId: 'orbit',
   kind: 'game',
+  mode: 'challenge',
   entry:'project',
   gameTitle: 'Orbit',
   gameletId: String(i),
@@ -160,7 +161,7 @@ test.beforeEach(async ({ page }) => {
       const id = path.split('/').at(-2);
       expect(route.request().postDataJSON()).toEqual({ revisionId: 'revision-' + id, preview: false });
       return route.fulfill({ json: {
-        launchId: 'test-' + id,
+        launchId: 'test-' + id, mode: 'challenge',
         entry:'project', packageBytes:5,expiresAt:new Date(Date.now()+60000).toISOString(),
         contentOrigin: 'https://frame-'+id+'.example.test',
         embedUrl: 'https://frame-'+id+'.example.test/__gamelet#ticket=test',
@@ -510,7 +511,7 @@ test('isolated web previews launch only when their card is visible', async ({ pa
   // Even a device with room to prefetch must not run an upcoming web document.
   await device(page, { downlink: 12, rtt: 30 });
   const previews = cards.map((card, i) => ({
-    ...card, mode: ['view', 'clip', 'challenge'][i], slug: 'slot-' + i, warmupAllowed: true,
+    ...card, mode: ['view', 'clip', 'continue'][i], slug: 'slot-' + i, warmupAllowed: true,
   }));
   const launches: string[] = [];
   await page.route('**/api/explore?*', route => route.fulfill({ json: { items: previews, nextCursor: null } }));
@@ -641,7 +642,7 @@ test('skipping the reward keeps its signed-in win acknowledgment on the previous
   await signedIn(page);
   await device(page,{saveData:true});
   await page.route('**/api/games/orbit/gamelets/0/launch',route=>route.fulfill({json:{
-    launchId:'winning',entry:'project',packageBytes:5,canSave:true,
+    launchId:'winning',entry:'project',mode:'challenge',packageBytes:5,canSave:true,
     contentOrigin:'https://frame-0.example.test',embedUrl:'https://frame-0.example.test/__gamelet#ticket=test',
     bridgeNonce:'test_nonce_0123456789',
   }}));

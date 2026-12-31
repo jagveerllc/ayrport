@@ -19,6 +19,7 @@ public sealed class GameletLaunchTests : IDisposable
 {
     private const string Index = "test index";
     private const string PreviewIndex = "tide index";
+    private const string Engine = "test engine";
     private readonly string root = Directory.CreateTempSubdirectory().FullName;
 
     public void Dispose() => Directory.Delete(root, recursive: true);
@@ -31,8 +32,14 @@ public sealed class GameletLaunchTests : IDisposable
         ["GameDelivery:Enabled"] = "true",
         ["GameDelivery:RootDomain"] = "games.example.test",
         ["GameDelivery:Scheme"] = "https",
-        ["GameDelivery:AppOrigin"] = "https://app.example.test"
+        ["GameDelivery:AppOrigin"] = "https://app.example.test",
+        ["GameDelivery:SharedLibraries:0:Name"] = "Engine",
+        ["GameDelivery:SharedLibraries:0:Kind"] = "wasm",
+        ["GameDelivery:SharedLibraries:0:Sha256"] = Digest(Engine)
     };
+
+    private static string Digest(string content) =>
+        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(content)));
 
     private Task<TeamPeople> People() => TeamPeople.CreateAsync((connection, subject, claims) =>
         new AyrportApiFactory(Settings(connection), configure: builder => builder.UseTestSubject(subject, claims)));
@@ -53,7 +60,7 @@ public sealed class GameletLaunchTests : IDisposable
     }
 
     private async Task<Challenge> SeedAsync(TeamPeople people, AyrportDbContext db, string workspace,
-        bool active = true)
+        bool active = true, string[]? shared = null)
     {
         people.Accounts.Publish(workspace);
         var game = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public);
@@ -67,7 +74,7 @@ public sealed class GameletLaunchTests : IDisposable
         };
         db.Gamelets.Add(card);
         var release = db.GameReleases.Local.Single(r => r.Id == parent.ActiveReleaseId);
-        var revision = await ReviewChallengeAsync(db, release, card.Id);
+        var revision = await ReviewChallengeAsync(db, release, card.Id, shared);
         await db.SaveChangesAsync();
         if (active)
         {
@@ -77,18 +84,20 @@ public sealed class GameletLaunchTests : IDisposable
         return new(game, card.Id, revision.Id);
     }
 
-    private async Task<GameletRevisionRecord> ReviewChallengeAsync(AyrportDbContext db, GameReleaseRecord release, Guid slot)
+    private async Task<GameletRevisionRecord> ReviewChallengeAsync(AyrportDbContext db, GameReleaseRecord release,
+        Guid slot, string[]? shared = null)
     {
         var profile = new ArtifactProfile("play", ["game"], ["achievements"], [],
-            [new("tide", "challenge", "Tide", 30, "Ride a wave")]);
+            [new("tide", "challenge", "Tide", 30, "Ride a wave", Shared: shared)]);
         release.ArtifactJson = profile.ToJson();
         var files = new List<ProcessedFile>();
         foreach (var (name, content) in new[]
         {
             ("index.html", Index), ("index.pck", "full package"), ("private.txt", "Full release only"),
-            ("previews/tide/index.html", PreviewIndex), ("previews/tide/index.pck", "test package")
+            ("engine.wasm", Engine), ("previews/tide/index.html", PreviewIndex), ("previews/tide/index.pck", "test package")
         })
         {
+            if (shared != null && name == "previews/tide/index.pck") continue;
             var path = Path.Combine(root, release.StorageKey, name);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             var bytes = Encoding.UTF8.GetBytes(content);
@@ -137,9 +146,10 @@ public sealed class GameletLaunchTests : IDisposable
         using var response = await frame.PostAsJsonAsync(play.Session, new { play.Ticket });
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         Assert.Equal("challenge", play.Mode);
-        Assert.Equal(play.Mode, Assert.Single(response.Headers.GetValues("X-Ayrport-Preview")));
-        Assert.False(response.Headers.Contains("X-Ayrport-Gamelet"));
-        Assert.False(response.Headers.Contains("X-Ayrport-Package-Bytes"));
+        // The page that starts the round hands the slug to the game, which can't tell its rounds apart without it.
+        Assert.Equal(play.Slug, Assert.Single(response.Headers.GetValues("X-Ayrport-Gamelet")));
+        Assert.Equal(play.PackageBytes?.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            Assert.Single(response.Headers.GetValues("X-Ayrport-Package-Bytes")));
         var cookie = Assert.Single(response.Headers.GetValues("Set-Cookie"));
         Assert.StartsWith("__Host-ayrport-gamelet=", cookie);
         Assert.Contains("httponly", cookie, StringComparison.OrdinalIgnoreCase);
@@ -376,6 +386,41 @@ public sealed class GameletLaunchTests : IDisposable
         Assert.Empty(await db.GameAchievementUnlocks.ToListAsync());
     }
 
+    [PostgresFact]
+    public async Task A_challenge_loads_the_files_that_its_manifest_shares_and_nothing_else_of_the_release()
+    {
+        await using var people = await People();
+        await using var db = people.Db();
+        var card = await SeedAsync(people, db, await PlayableGames.PersonalAsync(people.As("publisher")),
+            shared: ["index.pck", "engine.wasm"]);
+        var frame = people.Anonymous();
+        var play = await LaunchAsync(frame, card);
+        Assert.Equal("full package".Length, play.PackageBytes);
+        var cookie = await RedeemAsync(frame, play);
+        async Task<string> Read(string path) =>
+            await (await OpenAsync(frame, play.ContentOrigin + "/" + path, cookie)).Content.ReadAsStringAsync();
+        Assert.Equal("full package", await Read("index.pck"));
+        // The page is always the preview's own.
+        Assert.Equal(PreviewIndex, await Read("index.html"));
+        foreach (var path in new[] { "private.txt", "ayrport-game.json", "INDEX.pck", "previews/tide/index.html" })
+            Assert.Equal(HttpStatusCode.NotFound,
+                (await OpenAsync(frame, play.ContentOrigin + "/" + path, cookie)).StatusCode);
+        // The operator's engine file comes from its one shared address, as in the whole game.
+        using var engine = await OpenAsync(frame, play.ContentOrigin + "/engine.wasm", cookie);
+        Assert.Equal(HttpStatusCode.Redirect, engine.StatusCode);
+        Assert.Equal("shared.games.example.test", engine.Headers.Location!.Host);
+        Assert.Equal($"/_shared/{Digest(Engine)}/library.wasm", engine.Headers.Location.AbsolutePath);
+        // The approval covers the shared files: another release that shares more isn't the reviewed one.
+        var release = await db.GameReleases.SingleAsync(r => r.Id == play.ReleaseId);
+        var before = (await db.GameletRevisions.SingleAsync(r => r.Id == card.RevisionId)).Sha256;
+        db.Set<ReleaseGameletRecord>().RemoveRange(db.Set<ReleaseGameletRecord>().Where(d => d.ReleaseId == release.Id));
+        await db.SaveChangesAsync();
+        var wider = await ReviewChallengeAsync(db, release, card.Id, ["index.pck", "engine.wasm", "private.txt"]);
+        Assert.NotEqual(before, wider.Sha256);
+        await db.SaveChangesAsync();
+        Assert.Equal(HttpStatusCode.NotFound, (await OpenAsync(frame, play.ContentOrigin + "/index.pck", cookie)).StatusCode);
+    }
+
     private static async Task SeedDeliveryUsageAsync(TestAccounts accounts, AyrportDbContext db, string workspace,
         long baseline)
     {
@@ -400,7 +445,7 @@ public sealed class GameletLaunchTests : IDisposable
         var b = await LaunchAsync(player, card);
         Assert.Equal("project", a.Entry);
         Assert.Equal("tide", a.Slug);
-        Assert.Null(a.PackageBytes);
+        Assert.Equal("test package".Length, a.PackageBytes);
         Assert.Equal((await db.Games.SingleAsync(g => g.Id == card.GameId)).ActiveReleaseId, a.ReleaseId);
         var cookie = await RedeemAsync(frame, a);
         var pack = a.ContentOrigin + "/index.pck";

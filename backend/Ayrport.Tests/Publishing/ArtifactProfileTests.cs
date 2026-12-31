@@ -30,6 +30,7 @@ public sealed class ArtifactProfileTests
             Assert.Equal("progress", Assert.Single(profile.Capabilities));
             Assert.Equal("harbor", profile.Previews[1].RouteId);
             Assert.Equal("Signal the ferry", profile.Previews[2].Objective);
+            Assert.Equal(["index.js", "index.wasm", "data/index.pck"], profile.Previews[2].Shared!);
         }
     }
 

@@ -31,7 +31,7 @@ even when the release is unavailable.
 
 ## Preparing a release
 
-Keep assets for buyers outside `previews/`. Each preview is an independent website at `previews/{slug}/index.html` with local relative URLs. Only the files below that one folder are served on its preview origin. Never ship a full recording and hide it with a seek limit or crop. Generate a separate file for the public clip. See [the artifact guide](artifacts.md) for the manifest and publication steps.
+Keep assets for buyers outside `previews/`. Each preview is an independent website at `previews/{slug}/index.html` with local relative URLs. Its preview origin serves the files below that one folder and the [files it shares](gamelets.md#share-files-with-the-full-title), to everybody. Never ship a full recording and hide it with a seek limit or crop. Generate a separate file for the public clip. See [the artifact guide](artifacts.md) for the manifest and publication steps.
 
 The inventory checks below apply together. The checker also validates previews of proposed films and mixed releases. Passing those checks alone does not make a release eligible for sale.
 
@@ -44,7 +44,7 @@ The inventory checks below apply together. The checker also validates previews o
 | Film | A `clip` containing a separate video file with a declared length of 5 to 30 seconds | Full film, longer than the clip |
 | Gallery or illustration | The first `view` preview includes the exact cover image. Name it `cover.png` or an equivalent supported image extension. Without a named cover, the first image by ordinal path is used. | At least one different graphic |
 
-Use distinct content for each preview. The server checks required modes, matching indexed files, independent launch paths, release-specific digests and exact slot approvals. It rejects duplicate preview bundles and renamed copies of protected files across the entire set of previews. Shared styles and fonts are allowed. Use a separate preview runtime. A preview cannot contain an identical copy of a full JavaScript or WebAssembly file, even if the full package also contains a Godot pack file. The free graphic is intentionally shared. The full game page, work data and commercial files should only be in the full package.
+Use distinct content for each preview. The server checks required modes, matching indexed files, independent launch paths, release-specific digests and exact slot approvals. It rejects duplicate preview bundles, and any file of the full work in a preview, whether `shared` names it or the folder has a copy under another name. Three kinds of files may be in both: styles, fonts, and the engine files that the operator [serves for every game](configuration.md#shared-libraries), by their exact digest. Any other JavaScript, WebAssembly or Godot pack file of a preview must be its own build. The free graphic is intentionally shared. The full game page, work data and commercial files should only be in the full package.
 
 ## Review before sale
 
@@ -84,7 +84,7 @@ creator's workspace. Do not use a draft or a link supplied separately by a selle
    ```
 
 4. Inspect the reviewed copy without credentials, in a disposable sandbox isolated from other
-   sites, host files and the network. Serve each preview with just its own folder as root.
+   sites, host files and the network. Serve each preview with just its own folder as root, plus the files it shares.
    Test the full entry separately. Never run arbitrary project scripts on the operator machine.
    Check the permissions, disclosures and sample rules above. Destroy the review copy when
    finished in accordance with local evidence retention policy.

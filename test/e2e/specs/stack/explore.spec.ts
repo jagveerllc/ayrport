@@ -61,8 +61,13 @@ test('the feed has only creators whom the person follows, nothing twice, and mat
   const seen = page.waitForResponse((r) => r.url().includes('/api/explore/seen/') && r.status() === 204);
   await page.getByRole('button', { name: 'Show this artifact' }).click();
   await expect(page.getByRole('heading', { name: 'Quick Catch' })).toBeVisible();
-  await expect(page.locator('app-gamelet-frame iframe').contentFrame().locator('#rocket')).toBeVisible({ timeout: 30_000 });
+  // The challenge is told which round it is and to start. Its files but the page come from the game itself.
+  const challenge = page.locator('app-gamelet-frame iframe').contentFrame();
+  await expect(challenge.getByText('Launches: 0 / 3')).toBeVisible({ timeout: 30_000 });
   await seen;
+  const won = page.waitForResponse((r) => r.url().endsWith('/complete') && r.ok());
+  for (let caught = 0; caught < 3; caught += 1) await challenge.locator('#rocket').click();
+  expect(await (await won).json()).toMatchObject({ completed: true, firstWin: true });
 
   await page.goto(`${APP}/explore`);
   await expect(nothing).toBeVisible();

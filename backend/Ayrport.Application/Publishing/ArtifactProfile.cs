@@ -5,9 +5,14 @@ using System.Text.RegularExpressions;
 
 namespace Ayrport.Application.Publishing;
 
+/// <param name="Shared">Files of the release, outside its own folder, that the preview may load at their usual paths.</param>
 public sealed record ArtifactPreview(string Slug, string Mode, string Title, int DurationSeconds,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Objective = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RouteId = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RouteId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Shared = null)
+{
+    public const int MaxShared = 100;
+}
 
 /// <summary>Release metadata. Requested capabilities are hints and never grant permissions.</summary>
 public sealed partial record ArtifactProfile(string Action, IReadOnlyList<string> Categories,
@@ -71,7 +76,8 @@ public sealed partial record ArtifactProfile(string Action, IReadOnlyList<string
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var item in values.EnumerateArray())
         {
-            RequireFields(item, "slug", "mode", "title", "durationSeconds", "objective", "routeId");
+            RequireFields(item, "slug", "mode", "title", "durationSeconds", "objective", "routeId",
+                "shared");
             var slug = Text(item, "slug");
             if (slug is null || !IsSlug(slug) || !seen.Add(slug))
                 throw Invalid("Each preview needs a unique slug.");
@@ -90,9 +96,24 @@ public sealed partial record ArtifactProfile(string Action, IReadOnlyList<string
             var route = Text(item, "routeId");
             if (mode == "continue" ? route is null || !routes.Contains(route) : route is not null)
                 throw Invalid("Only continuation previews require a declared route.");
-            previews.Add(new(slug, mode, title, seconds, objective, route));
+            previews.Add(new(slug, mode, title, seconds, objective, route, SharedFiles(item)));
         }
         return previews.AsReadOnly();
+    }
+
+    // Exact paths only. ArtifactInventory checks that the release has each of them.
+    private static IReadOnlyList<string>? SharedFiles(JsonElement preview)
+    {
+        if (!preview.TryGetProperty("shared", out var values)) return null;
+        if (values.ValueKind != JsonValueKind.Array || values.GetArrayLength() is < 1 or > ArtifactPreview.MaxShared ||
+            values.EnumerateArray().Any(v => v.ValueKind != JsonValueKind.String))
+            throw Invalid($"shared must list 1 to {ArtifactPreview.MaxShared} files of the release.");
+        var paths = values.EnumerateArray().Select(v => v.GetString()!).ToArray();
+        if (paths.Distinct(StringComparer.Ordinal).Count() != paths.Length || paths.Any(path =>
+                path is "" or GamePackageManifest.EntryPoint or GamePackageManifest.FileName ||
+                path.StartsWith("previews/", StringComparison.Ordinal)))
+            throw Invalid("shared must name each file once, and neither a page of a preview nor the manifest.");
+        return paths.AsReadOnly();
     }
 
     private static IReadOnlyList<string> Slugs(JsonElement root, string name, int limit)

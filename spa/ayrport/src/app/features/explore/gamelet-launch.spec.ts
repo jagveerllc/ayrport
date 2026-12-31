@@ -7,12 +7,14 @@ import { canStartAhead, CHANNEL, GameletLaunchService, warmCount } from './gamel
 
 const card = {
   kind: 'game',
+  mode: 'challenge' as const,
   gameId: 'orbit',
   gameletId: 'stars',
   revisionId: 'revision',
 } as GameCard;
 const ticket = {
   entry: 'project',
+  mode: 'challenge' as const,
   launchId: 'launch',
   packageBytes: 5,
   contentOrigin: 'https://game.example.test',
@@ -75,6 +77,18 @@ describe('adaptive gamelet prefetch', () => {
     expect(
       warmCount({ connection: Object.assign(new EventTarget(), { effectiveType: 'slow-2g' }) })
     ).toBe(0);
+  });
+
+  it('prepares challenges only: any other preview is a page that starts on its card', () => {
+    const pool = TestBed.inject(GameletLaunchService);
+    pool.prepare(
+      [
+        { ...card, mode: 'clip' },
+        { ...card, mode: null },
+      ],
+      'pilot'
+    );
+    TestBed.inject(HttpTestingController).expectNone(path);
   });
 
   it('cancels a pending ticket on suspension or account change', () => {

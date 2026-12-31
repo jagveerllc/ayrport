@@ -59,7 +59,7 @@
     } catch { return false; }
   }
   function configure(origin, nonce) {
-    if (excerpt || gamelet || configuration || !validRoute(origin, nonce)) return false;
+    if (gamelet || configuration || !validRoute(origin, nonce)) return false;
     configuration = { origin, nonce };
     return true;
   }
@@ -355,13 +355,11 @@
   const fragment = new URLSearchParams(window.location.hash.slice(1));
   // Explore addresses the same entrypoint, but its nonce scopes a lifecycle-only
   // channel. Never use it for full-game requests or fall back to a previous session.
-  // Even a malformed story sample must not inherit an earlier full-reader grant.
-  const excerpt = ['ayrport_excerpt', 'excerpt_origin', 'excerpt_nonce'].some(key => fragment.has(key));
   const slug = fragment.get('ayrport_gamelet');
   const gamelet = slug && slug.length <= 64 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) &&
     ['ayrport_gamelet', 'ayrport_origin', 'ayrport_nonce'].every(key => fragment.getAll(key).length === 1) &&
     validRoute(fragment.get('ayrport_origin'), fragment.get('ayrport_nonce')) ? slug : null;
-  if (!gamelet && !excerpt) {
+  if (!gamelet) {
     if (fragment.has('ayrport_origin')) configure(fragment.get('ayrport_origin'), fragment.get('ayrport_nonce'));
     else try { configure(window.sessionStorage.getItem('ayrport.bridge.v1.origin'), window.sessionStorage.getItem('ayrport.bridge.v1.nonce')); } catch { /* Storage may be blocked. */ }
   }

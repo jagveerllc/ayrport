@@ -457,7 +457,7 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
         var ticket = new Uri(launch.GetProperty("embedUrl").GetString()!).Fragment["#ticket=".Length..];
         using var session = await guest.PostAsJsonAsync(origin + "/__gamelet/session", new { ticket });
         Assert.Equal(HttpStatusCode.NoContent, session.StatusCode);
-        Assert.Equal(mode, Assert.Single(session.Headers.GetValues("X-Ayrport-Preview")));
+        Assert.Equal(mode == "challenge", session.Headers.Contains("X-Ayrport-Gamelet"));
         var cookie = Assert.Single(session.Headers.GetValues("Set-Cookie")).Split(';')[0];
         async Task<HttpResponseMessage> FileRequest(string path, bool range = false)
         {

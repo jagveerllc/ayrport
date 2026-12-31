@@ -22,6 +22,9 @@ public interface IGameDeliveryConfig
     /// <summary>The release's file is in storage now. A bucket is trusted to have what a release lists.</summary>
     bool HasFile(Guid releaseId, string path);
 
+    /// <summary>The digest is one of the operator's engine files (<c>GameDelivery:SharedLibraries</c>).</summary>
+    bool IsEngineFile(string sha256);
+
     bool HasTrack(Guid audioId);
     bool HasGraphic(Guid mediaId, bool svg);
 }
@@ -374,11 +377,9 @@ public sealed class GetGameFileQueryHandler(
             return DeliveryOutcome.NotFound;
         if (sample is not null)
         {
-            if (sample.Mode == null || !sample.Available || sample.ReleaseId != launch.ReleaseId || !GameletDeclaration.IsSlug(sample.Slug) ||
-                !await access.OpensPartAsync(read.Game, sample.Standalone, launch.Subject, launch.Preview, cancellationToken, launch.ApprovedNotice))
-                return DeliveryOutcome.NotFound;
-            // A free preview is isolated just like a paid one, including when the viewer owns the title.
-            path = $"previews/{sample.Slug}/" + path;
+            if (sample.ReleaseId != launch.ReleaseId) return DeliveryOutcome.NotFound;
+            // Its own folder and the files it names, for everyone, also when the viewer owns the title.
+            path = sample.PathOf(path);
             if (!PackagePath.IsSafe(path)) return DeliveryOutcome.NotFound;
         }
         var file = await launches.FindFileAsync(launch.GameId, launch.ReleaseId, path, cancellationToken);

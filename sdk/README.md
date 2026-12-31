@@ -26,9 +26,10 @@ rest of Ayrport: include it in your game whatever the game's own license, and ke
 
 ## Include gamelets in a release
 
-Each gamelet is a `challenge` in the release's `previews` array. Ship an independent build
-under `previews/{slug}/index.html` with every file it needs. The full package is not visible
-inside that preview. See [the API](../docs/artifact-api.md) and [paid previews](../docs/paid-artifacts.md).
+Each gamelet is a `challenge` in the release's `previews` array, with a page of its own at
+`previews/{slug}/index.html`. It sees the files of that folder and those of the release that it names in `shared`, such as
+the engine and the game's pack. `Ayrport.game.gamelet` is the slug of the round to start (`Ayrport.gamelet_slug` in Godot).
+See [the guide](../docs/gamelets.md) and [paid previews](../docs/paid-artifacts.md).
 
 ## Uploading a local build
 

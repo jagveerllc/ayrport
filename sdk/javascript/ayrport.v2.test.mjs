@@ -780,21 +780,3 @@ test('the web example uses only the parent gamelet channel, pauses its timer and
   assert.equal(timers.pending, 0);
   assert.equal(handler, null);
 });
-
-test('story excerpts never inherit a full SDK session or enable player services', async () => {
-  for (const hash of [
-    '#ayrport_excerpt=signal&excerpt_origin=' + encodeURIComponent(APP) + '&excerpt_nonce=' + NONCE,
-    '#ayrport_excerpt=&ayrport_origin=' + encodeURIComponent(APP) + '&ayrport_nonce=' + NONCE,
-    '#excerpt_origin=' + encodeURIComponent(APP), '#excerpt_nonce=stale',
-  ]) {
-    const f = frame({ hash });
-    assert.equal(f.sdk.configure(APP, NONCE), false);
-    assert.equal(f.sdk.game.ready(), false);
-    await assert.rejects(f.sdk.saves.load({ slot: 'autosave' }), { code: 'unavailable' });
-    await assert.rejects(f.sdk.saves.save({ slot: 'autosave', data: {} }), { code: 'unavailable' });
-    await assert.rejects(f.sdk.achievements.unlock('won'), { code: 'unavailable' });
-    assert.equal(f.sent.length, 0);
-  }
-  const full = frame({ hash: '#ayrport_continue=signal' });
-  assert.equal(full.sdk.game.ready(), true);
-});

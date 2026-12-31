@@ -15,28 +15,13 @@
       headers:{'Content-Type':'application/json'}, body:JSON.stringify({ticket})
     });
     if (!r.ok) throw Error();
-    const mode = r.headers.get('X-Ayrport-Preview');
-    if (mode) {
-      // Plain HTML previews need no injected runtime. The host starts them only on demand.
-      if (params.has('ayrport_prefetch')) return;
-      const fragment = new URLSearchParams({ayrport_preview:mode});
-      if (mode === 'challenge') {
-        fragment.set('ayrport_origin', origin);
-        fragment.set('ayrport_nonce', nonce);
-      }
+    const slug = r.headers.get('X-Ayrport-Gamelet');
+    if (!slug) {
+      // Only a challenge talks to the app. Any other preview is a page of its own, which the app shows at once.
       parent.postMessage({type:'ayrport.gamelet.v1',event:'ready',nonce,payload:{audio:false}}, origin);
-      return location.replace('/index.html#' + fragment);
+      return location.replace('/index.html');
     }
-    const excerpt = r.headers.get('X-Ayrport-Excerpt');
-    if (excerpt) {
-      // A fresh origin and the neutral message channel only. Never expose the game SDK,
-      // a save capability, or any warm-up data to an excerpt.
-      if (params.has('ayrport_prefetch')) return;
-      const sample = new URLSearchParams({ayrport_excerpt:excerpt, excerpt_origin:origin, excerpt_nonce:nonce});
-      return location.replace('/index.html#' + sample);
-    }
-    const bridge = new URLSearchParams({ayrport_origin:origin, ayrport_nonce:nonce});
-    bridge.set('ayrport_gamelet', r.headers.get('X-Ayrport-Gamelet'));
+    const bridge = new URLSearchParams({ayrport_gamelet:slug, ayrport_origin:origin, ayrport_nonce:nonce});
     if (params.get('ayrport_prefetch') === '1') {
       const size = Number(r.headers.get('X-Ayrport-Package-Bytes'));
       const bytes = await warm(size);

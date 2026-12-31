@@ -128,7 +128,6 @@ public sealed class PlayerApiPostgresTests
             var ticket = embed.Split("#ticket=", 2)[1];
             var redeem = await RedeemAsync(client, gameHost, ticket);
             Assert.Equal(HttpStatusCode.NoContent, redeem.StatusCode);
-            Assert.False(redeem.Headers.Contains("X-Ayrport-Story"));
             var cookie = redeem.Headers.GetValues("Set-Cookie").Single().Split(';')[0];
             Assert.StartsWith("ayrport-game=", cookie);
             Assert.Equal(HttpStatusCode.NotFound, (await RedeemAsync(client, gameHost, ticket)).StatusCode);

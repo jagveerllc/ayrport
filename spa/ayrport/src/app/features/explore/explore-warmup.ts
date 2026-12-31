@@ -4,7 +4,7 @@ import { Observable, Subscription, shareReplay, timeout } from 'rxjs';
 import { inlineErrors } from '@jagveerllc/platform/http';
 import { AuthService } from '@jagveerllc/platform/auth';
 import { thumbnail } from '../games/game-media';
-import { type ExplorePageResult, isGame } from './explore-card';
+import { type ExplorePageResult, isChallenge } from './explore-card';
 import { FeedChoice } from './feed-choice';
 import { Instance } from '@/core/instance';
 import {
@@ -133,7 +133,7 @@ export class ExploreWarmup {
             art.src = (first.cover.renditions.preview ?? thumbnail(first.cover)).url;
             cached.artwork = art;
           }
-          const next = ready.find(isGame);
+          const next = ready.find(isChallenge);
           if (next && this.canWarmPackage()) this.pool.prepare([next], cached.owner);
         },
         error: () => this.discard(),

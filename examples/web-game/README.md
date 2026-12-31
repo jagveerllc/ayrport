@@ -15,10 +15,8 @@ Ayrport for this. When the first release is ready, select **Open private preview
 For later builds, use **Preview this release** before activating. Catch the rocket ten times, then restart. Both the JavaScript module and CSS
 are loaded from the game's own origin.
 
-The manifest uses schema v2, `runtime: "web"`, and the root `index.html` entrypoint.
-`engine` is optional descriptive metadata; it does not select permissions or validation rules.
-The manifest itself is optional: a ZIP with `index.html` at its root, or inside one folder that
-holds everything, is the same game ([contracts](../../docs/contracts.md#browser-game-package-and-processing)).
+The [manifest](ayrport-game.json) uses schema 3, which every release needs
+([contracts](../../docs/contracts.md#browser-game-package-and-processing)).
 
 The packaging script includes the shared `sdk/javascript/ayrport.v2.js`. The service panel
 lets you save/load progress, submit/read best scores, create/join rooms, send durable turns,
@@ -39,7 +37,9 @@ Run `python3 examples/web-game/package.py --gamelets` to build
 `examples/web-game/dist/rocket-run-gamelets.zip`. The optional package declares
 `quick-catch` in its release manifest. Preview the challenge in Studio after uploading.
 The same rocket and click handler now ask for three catches in 20 seconds.
-The default package keeps the regular ten-catch game and service panel. This is a free example. For paid versions, supply a separate challenge with no protected code or assets.
+The challenge has a page of its own and [shares](../../docs/gamelets.md#share-files-with-the-full-title) the game's
+script and styles. That works for a free title. A paid one needs a challenge without any of the game's code or assets.
+The default package keeps the regular ten-catch game and service panel.
 
 [game.mjs](game.mjs) reads `Ayrport.game.gamelet` before connecting services.
 [gamelet.mjs](gamelet.mjs) checks the host window, exact origin, protocol and launch

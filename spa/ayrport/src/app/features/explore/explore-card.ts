@@ -59,4 +59,6 @@ export function cardsUrl({ gameId }: Pick<ExploreCard, 'kind' | 'gameId'>): stri
 
 export const cardId = (card: ExploreCard): string => card.gameletId;
 
-export const isGame = (card: ExploreCard): card is GameCard => card.kind === 'game';
+/** Only a challenge is a round of the game: it has sound, can be paused and won, and can start ahead of its card. */
+export const isChallenge = (preview: { mode?: PreviewMode | null }): boolean =>
+  preview.mode === 'challenge';

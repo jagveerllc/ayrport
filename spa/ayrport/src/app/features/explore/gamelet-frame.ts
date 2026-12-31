@@ -13,6 +13,7 @@ import { timeout } from 'rxjs';
 import { ToastService } from '@jagveerllc/platform/ui';
 import { inlineErrors } from '@jagveerllc/platform/http';
 import { CardFrame, type FrameSession, type GameletState } from './card-frame';
+import { isChallenge } from './explore-card';
 import { RoundClock } from './round-clock';
 import {
   CHANNEL,
@@ -115,8 +116,8 @@ export class GameletFrameComponent extends CardFrame<ActiveLaunch> {
     () => this.state() === 'ready' || this.state() === 'started'
   );
   private deadline?: ReturnType<typeof setTimeout>;
-  // Plain web previews need no SDK. Stop their browsing context when covered or hidden.
-  // A fresh one-use launch on return prevents background audio and stale sessions.
+  // Only a challenge talks to the app. Any other preview is a page that can't be paused, so its browsing context
+  // stops when it is covered or hidden, and a fresh one-use launch shows it again.
   private readonly independent = signal(false);
   private readonly stopped = computed(() => this.independent() && this.suspended());
   private recording = false;
@@ -145,7 +146,7 @@ export class GameletFrameComponent extends CardFrame<ActiveLaunch> {
           next: (session) => {
             if (this.auth.userId() !== slot.owner) return;
             try {
-              this.independent.set(!!session.launch.mode);
+              this.independent.set(!isChallenge(session.launch));
               if (this.stopped()) return;
               const { frame, received } = session;
               this.frame = frame;
@@ -183,7 +184,7 @@ export class GameletFrameComponent extends CardFrame<ActiveLaunch> {
   }
 
   private direct(paused: boolean, muted: boolean): void {
-    if (!this.session || this.session.launch.mode) return;
+    if (!this.session || this.independent()) return;
     if (this.frame) this.frame.tabIndex = paused ? -1 : 0;
     this.send('mute', { muted: muted || paused });
     this.send(paused ? 'pause' : 'resume');
@@ -235,11 +236,7 @@ export class GameletFrameComponent extends CardFrame<ActiveLaunch> {
 
   protected initialize(): void {
     // The ticket exchange and the final document can both fire load. Only the final runtime answers.
-    if (
-      !this.session ||
-      this.session.launch.mode ||
-      this.frame?.contentWindow !== this.session.child
-    )
+    if (!this.session || this.independent() || this.frame?.contentWindow !== this.session.child)
       return;
     if (this.state() === 'loading' && !this.handshake)
       this.handshake = setInterval(() => this.initialize(), 1000);
@@ -294,7 +291,7 @@ export class GameletFrameComponent extends CardFrame<ActiveLaunch> {
       }
       return;
     }
-    if (session.launch.mode && session.launch.mode !== 'challenge') return;
+    if (this.independent()) return;
     if (message.event === 'audioState') {
       clearTimeout(this.deadline);
       const state = message.payload?.state;

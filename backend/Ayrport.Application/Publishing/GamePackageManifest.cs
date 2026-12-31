@@ -9,7 +9,8 @@ public sealed record PackageDeclarations(ArtifactProfile? Artifact)
 
     public IEnumerable<GameletDeclaration> Samples =>
         Artifact?.Previews.Select(preview => new GameletDeclaration(preview.Slug, preview.Title,
-            preview.Objective ?? "", preview.DurationSeconds, null, RouteId: preview.RouteId, Mode: preview.Mode)) ?? [];
+            preview.Objective ?? "", preview.DurationSeconds, null, RouteId: preview.RouteId, Mode: preview.Mode,
+            Shared: preview.Shared)) ?? [];
 
     public void RequireCompatible(string kind)
     {

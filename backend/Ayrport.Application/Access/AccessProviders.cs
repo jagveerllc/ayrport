@@ -260,24 +260,14 @@ public sealed class GameReadService(
         ReadCoreAsync(gameId, subject, preview, toPlay: true, cancellationToken, approvedNotice, offer: offer);
 
     /// <summary>
-    /// All the checks but the purchase, for what a title shows before it: its pictures, gamelets and excerpts. The narrow
-    /// session of a gamelet or an excerpt can only read its own files when its parent is paid.
+    /// All the checks but the purchase, for what a title shows before it: its pictures and previews. The narrow session of
+    /// a preview can only read its own folder and the files its manifest entry names.
     /// </summary>
     internal Task<GameReadResult> ReadSampleAsync(Guid gameId, string? subject, bool preview, bool toPlay,
         CancellationToken ct, string? approvedNotice = null) =>
         ReadCoreAsync(gameId, subject, preview, toPlay, ct, approvedNotice, sample: true);
 
     internal bool Paid(GameDetails game) => game.Binding?.Sale == true || purchases.Sells(game.Access.Id);
-
-    /// <summary>
-    /// Whether a gamelet or an excerpt opens. A standalone one of a paid title does for everyone, with its own files only.
-    /// Any other is played from the whole title, which its creator can't sell then, and which the operator
-    /// (<c>Commerce:Resources</c>) sells to those who play it.
-    /// </summary>
-    internal async Task<bool> OpensPartAsync(GameDetails game, bool standalone, string? subject, bool preview,
-        CancellationToken ct, string? approvedNotice = null) =>
-        standalone || !Paid(game) || game.Binding?.Sale != true &&
-            (await ReadAsync(game.Access.Id, subject, preview, ct, approvedNotice)).Game is not null;
 
     /// <summary>
     /// The title before its content notice is confirmed: to show that notice, or to report it. Never use it to grant a

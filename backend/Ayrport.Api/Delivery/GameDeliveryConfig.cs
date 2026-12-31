@@ -19,6 +19,8 @@ public sealed class GameDeliveryConfig(
     public bool HasFile(Guid releaseId, string path) =>
         storage.Value.Mode != StorageMode.Local || File.Exists(LocalPath(services, releaseId, path));
 
+    public bool IsEngineFile(string sha256) => delivery.SharedLibraries.ContainsKey(sha256);
+
     public bool HasTrack(Guid audioId) => HasObject(AudioStorage.Key(audioId, "stream.mp3"));
 
     public bool HasGraphic(Guid mediaId, bool svg) =>

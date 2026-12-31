@@ -24,7 +24,13 @@ import { ReportButton, ReportDialogComponent } from '@jagveerllc/platform/accoun
 import { DiscussionComponent } from '../discussion/discussion';
 import { ContentNoticeComponent } from '../games/content-notice';
 import { MediaSrcDirective, type MediaImage, thumbnail } from '../games/game-media';
-import { cardId, cardsUrl, type ExploreCard, type ExplorePageResult, isGame } from './explore-card';
+import {
+  cardId,
+  cardsUrl,
+  type ExploreCard,
+  type ExplorePageResult,
+  isChallenge,
+} from './explore-card';
 import type { GameletState } from './card-frame';
 import { beatOf, cardLink, cardParams, challenge } from './challenge';
 import { DailyStreak, type DailyChallenge } from './daily-streak';
@@ -83,8 +89,8 @@ export class ExplorePage implements OnDestroy {
   /** The card's title has mature themes, and it waits for the person to say that they want to see it. */
   protected readonly asks = computed(() => this.current()?.requiresAcknowledgement === true);
   protected readonly stays = computed(() => {
-    const mode = this.current()?.mode;
-    return !!mode && mode !== 'challenge';
+    const card = this.current();
+    return !!card?.mode && !isChallenge(card);
   });
   protected readonly plays = computed(() => !!this.current() && !this.asks());
   protected readonly reportLabel = $localize`Report this artifact`;
@@ -131,7 +137,7 @@ export class ExplorePage implements OnDestroy {
   protected readonly playbackLabel = computed(() =>
     this.status() === 'completed'
       ? $localize`Replay`
-      : this.current()?.mode
+      : this.stays()
         ? this.paused()
           ? $localize`Restart preview`
           : $localize`Stop preview`
@@ -172,13 +178,13 @@ export class ExplorePage implements OnDestroy {
       // Past the last one it says that everything was seen.
       this.choice.hidesSeen()
   );
-  /** The next games, however many other cards are before them: they take longest to start. */
+  /** The next challenges, however many other cards are before them: they take longest to start. */
   protected readonly upcoming = computed(() =>
     this.hidden()
       ? []
       : this.cards()
           .slice(this.index() + 1)
-          .filter(isGame)
+          .filter(isChallenge)
           .filter((card) => card.warmupAllowed !== false)
           .slice(0, this.warmLimit())
   );
@@ -227,7 +233,7 @@ export class ExplorePage implements OnDestroy {
       if (this.hidden()) this.launches.prepare([], owner);
       // A phone can’t load two games at once.
       if (!games.length || this.status() === 'loading') return;
-      const start = canStartAhead(this.device, this.current()?.kind === 'game');
+      const start = canStartAhead(this.device, isChallenge(this.current() ?? {}));
       const surface = this.surface()?.nativeElement;
       const timer = setTimeout(() => this.launches.prepare(games, owner, surface, start), 300);
       cleanup(() => clearTimeout(timer));

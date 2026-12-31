@@ -496,7 +496,8 @@ public sealed class WorkspaceErasurePostgresTests
                 InactiveSince = release == active ? null : Start
             });
             db.Set<ReleaseGameletRecord>().Add(ReleaseGameletRecord.From(release,
-                new("five", words, words, 30, null), 0));
+                new("five", words, words, 30, null, Mode: "challenge"), 0,
+                new ProcessedPackage("index.html", Hash(), [new("previews/five/index.html", 10, Hash())], 10)));
             db.ReleaseFiles.Add(new ReleaseFileRecord
             {
                 ReleaseId = release, Path = "index.html", Bytes = 10, Sha256 = Hash()

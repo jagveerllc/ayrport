@@ -56,6 +56,7 @@ describe('Explore preparation on Home and Games', () => {
     const cover = { public: true, renditions: { full: { url: '/project.webp' } } };
     const first = {
       kind: 'game',
+      mode: 'challenge',
       entry: 'project',
       gameletId: 'direct',
       warmupAllowed: false,
@@ -80,6 +81,7 @@ describe('Explore preparation on Home and Games', () => {
       const [moon, sun] = ['moon', 'sun'].map((id) => ({
         gameId: 'tides',
         kind: 'game',
+        mode: 'challenge',
         gameletId: id,
         cover: null,
       }));

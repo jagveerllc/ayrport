@@ -1046,8 +1046,8 @@ a [personal API key](#api-keys) for that workspace. The caller must be an editor
 
 Use a declaration from the current verified release. The server derives the slot's
 mode, display metadata and file inventory. The approval digest binds the release ID,
-archive hash, slug, mode, title, objective, duration, destination and ordered preview file
-records. A reused slug or identical archive never transfers approval to a new release.
+archive hash, slug, mode, title, objective, duration, destination and ordered file
+records, of the preview's folder and of the files it [shares](gamelets.md#share-files-with-the-full-title). A reused slug or identical archive never transfers approval to a new release.
 Recheck availability before serving, replacing or withdrawing a slot. See
 [paid activation](paid-artifacts.md#configuration-and-activation).
 
@@ -1059,25 +1059,28 @@ Recheck availability before serving, replacing or withdrawing a slot. See
 A story uses a `continue` preview. The permitted route comes from the verified declaration.
 [Hand off to a full title](artifacts.md#explore-and-the-full-title) only after normal access checks.
 
-Archived excerpt diagnostics can name `excerpt-limit` or `excerpt-conflict`. Current preview
-slots use `gamelet-limit` and `gamelet-conflict` for capacity and stale state.
-
 ### Playing a gamelet
 
 The Ayrport player calls `POST /api/games/{gameId}/gamelets/{gameletId}/launch` with
 `{revisionId,preview:false}` for a public, active revision. An editor may set `preview:true`
 for a draft, including with a Read key for that workspace. The response carries `launchId`,
 `embedUrl`, `contentOrigin`, `bridgeNonce`, `expiresAt`, `canSave`, `entry`, `slug`, `releaseId` and
-`packageBytes` (the uncompressed `index.pck` length if present). Keep the ticket in
+`packageBytes` (the uncompressed length of the `index.pck` it loads, its own or a shared one, or null). Keep the ticket in
 the URL fragment. Append the app origin and bridge nonce as `ayrport_origin` and
 `ayrport_nonce` fragment fields. Embed in an iframe with `sandbox="allow-scripts allow-same-origin"`
 and `referrerpolicy="no-referrer"` on the returned per-launch game origin.
 
 The bootstrap redeems the ticket once within one minute, then opens the document with a separate
-HTTP-only session cookie. An attempt lasts up to 30 minutes. Each preview origin serves only files inside its authorized `previews/{slug}/` folder. A release change revokes the attempt. No full-game launch, play count, save token
+HTTP-only session cookie. An attempt lasts up to 30 minutes. A preview origin serves the files of `previews/{slug}/` at
+its root, and the files that the declaration shares at their paths in the release. Any other path is a 404. A release
+change revokes the attempt. No full-game launch, play count, save token
 or game services session is created. Every private response remains uncached.
 
-For eligible connections, the player can request `ayrport_prefetch=1` in the bootstrap fragment.
+A challenge opens at `/index.html#ayrport_gamelet={slug}&ayrport_origin={origin}&ayrport_nonce={nonce}`, with
+`&ayrport_package=1` when the player already holds its `index.pck`. The other modes open at `/index.html`. They get no
+nonce, the bootstrap reports `ready` for them, and what they send is ignored.
+
+For a challenge on an eligible connection, the player can request `ayrport_prefetch=1` in the bootstrap fragment.
 The trusted bootstrap can fetch up to 20 MiB of `index.pck` into a single-use memory buffer and
 transfer it to the player with the `warmed` event. It waits for `activate` before loading any game
 document. The activated project may request the buffer once with `package` and receive a `package`

@@ -15,18 +15,20 @@ public sealed class ArtifactSalePolicyTests
     private static readonly ArtifactPreview Clip = new("short", "clip", "A few notes", 10);
     private static readonly ArtifactPreview Cover = new("front", "view", "Cover", 10);
     private static readonly ArtifactProfile Game = new("play", ["game"], [], [], []);
+    private static string? Issue(ArtifactProfile profile, IReadOnlyList<ProcessedFile> files) =>
+        ArtifactSalePolicy.OfferingIssue(profile, files, digest => digest == new string('9', 64));
 
     [Fact]
     public void A_game_can_omit_challenges_but_each_one_present_is_independent()
     {
-        Assert.Null(ArtifactSalePolicy.OfferingIssue(Game, [Entry]));
+        Assert.Null(Issue(Game, [Entry]));
         var challenge = Game with { Previews = [new("run", "challenge", "Run", 10, "Cross the line")] };
         var files = new[] { Entry, File("previews/run/index.html", 'c'), File("theme.css", 'd'),
             File("previews/run/theme.css", 'd') };
-        Assert.NotNull(ArtifactSalePolicy.OfferingIssue(challenge, [Entry]));
-        Assert.Null(ArtifactSalePolicy.OfferingIssue(challenge, files));
-        Assert.NotNull(ArtifactSalePolicy.OfferingIssue(challenge, [..files, File("previews/run/copy.txt", 'b')]));
-        Assert.NotNull(ArtifactSalePolicy.OfferingIssue(Game, files));
+        Assert.NotNull(Issue(challenge, [Entry]));
+        Assert.Null(Issue(challenge, files));
+        Assert.NotNull(Issue(challenge, [..files, File("previews/run/copy.txt", 'b')]));
+        Assert.NotNull(Issue(Game, files));
     }
 
     [Theory]
@@ -38,23 +40,40 @@ public sealed class ArtifactSalePolicyTests
         var challenge = Game with { Previews = [new("run", "challenge", "Run", 10, "Cross the line")] };
         var files = new[] { Entry, File("previews/run/index.html", 'c'), File("index.pck", 'd'),
             File(executable, 'e') };
-        Assert.Null(ArtifactSalePolicy.OfferingIssue(challenge, [..files, File("previews/run/demo.js", 'f')]));
-        Assert.NotNull(ArtifactSalePolicy.OfferingIssue(challenge, [..files, File("previews/run/copy.css", 'e')]));
+        Assert.Null(Issue(challenge, [..files, File("previews/run/demo.js", 'f')]));
+        Assert.NotNull(Issue(challenge, [..files, File("previews/run/copy.css", 'e')]));
+    }
+
+    [Fact]
+    public void A_free_challenge_of_a_paid_game_shares_the_operators_engine_styles_and_fonts_only()
+    {
+        var files = new[] { Entry, File("previews/run/index.html", 'c'), File("index.wasm", '9'), File("theme.css", 'd'),
+            File("text.woff2", 'e'), File("index.pck", 'f'), File("own-engine.wasm", '8') };
+        ArtifactProfile Sharing(params string[] shared) => Game with
+        {
+            Previews = [new("run", "challenge", "Run", 10, "Cross the line", Shared: shared)]
+        };
+        Assert.Null(Issue(Sharing("index.wasm", "theme.css", "text.woff2"), files));
+        Assert.NotNull(Issue(Sharing("index.wasm", "index.pck"), files));
+        Assert.NotNull(Issue(Sharing("own-engine.wasm"), files));
+        // The same goes for a copy in the preview's folder.
+        Assert.Null(Issue(Sharing("theme.css"), [..files, File("previews/run/index.wasm", '9')]));
+        Assert.NotNull(Issue(Sharing("theme.css"), [..files, File("previews/run/index.pck", 'f')]));
     }
 
     [Fact]
     public void Literature_keeps_a_protected_remainder_and_does_not_force_a_poem_excerpt()
     {
         var poem = new ArtifactProfile("read", ["poem"], [], [], []);
-        Assert.Null(ArtifactSalePolicy.OfferingIssue(poem, [Entry]));
+        Assert.Null(Issue(poem, [Entry]));
         var story = poem with { Categories = ["poem", "story"], Routes = ["opening", "ending"] };
-        Assert.NotNull(ArtifactSalePolicy.OfferingIssue(story, [Entry]));
+        Assert.NotNull(Issue(story, [Entry]));
         story = story with { Previews = [Start] };
         var files = new[] { Entry, File("previews/start/index.html", 'c') };
-        Assert.Null(ArtifactSalePolicy.OfferingIssue(story, files));
+        Assert.Null(Issue(story, files));
         var all = story with { Previews = [Start, Start with { Slug = "finish", RouteId = "ending" }] };
-        Assert.NotNull(ArtifactSalePolicy.OfferingIssue(all, [..files, File("previews/finish/index.html", 'd')]));
-        Assert.NotNull(ArtifactSalePolicy.OfferingIssue(story,
+        Assert.NotNull(Issue(all, [..files, File("previews/finish/index.html", 'd')]));
+        Assert.NotNull(Issue(story,
             [..files, File("text.js", 'd'), File("previews/start/part.js", 'd')]));
     }
 
@@ -69,13 +88,13 @@ public sealed class ArtifactSalePolicyTests
             File("previews/short/index.html", '1'), File("previews/short/clip.mp3", '2'),
             File("previews/short/clip.webm", '3'), File("previews/start/index.html", '4')
         };
-        Assert.Null(ArtifactSalePolicy.OfferingIssue(mixed, files));
+        Assert.Null(Issue(mixed, files));
         foreach (var omitted in files)
-            Assert.NotNull(ArtifactSalePolicy.OfferingIssue(mixed, files.Except([omitted]).ToArray()));
+            Assert.NotNull(Issue(mixed, files.Except([omitted]).ToArray()));
         foreach (var hash in new[] { 'a', 'c', 'e' })
-            Assert.NotNull(ArtifactSalePolicy.OfferingIssue(mixed, [..files, File("previews/start/free.bin", hash)]));
+            Assert.NotNull(Issue(mixed, [..files, File("previews/start/free.bin", hash)]));
         foreach (var seconds in new[] { 4, 31 })
-            Assert.NotNull(ArtifactSalePolicy.OfferingIssue(mixed with {
+            Assert.NotNull(Issue(mixed with {
                 Previews = [Clip with { DurationSeconds = seconds }, Cover, Start]
             }, files));
     }
@@ -86,6 +105,7 @@ public sealed class ArtifactSalePolicyTests
         public bool CanServeFiles => true;
         public string? Missing { get; set; }
         public bool HasFile(Guid releaseId, string path) => path != Missing;
+        public bool IsEngineFile(string sha256) => false;
         public bool HasTrack(Guid audioId) => false;
         public bool HasGraphic(Guid mediaId, bool svg) => false;
     }
@@ -116,9 +136,9 @@ public sealed class ArtifactSalePolicyTests
         await using var db = people.Db();
         var game = await PlayableGames.SeedAsync(db, people.Accounts.Team("books", "owner"), GameAudience.Public);
         var release = await db.GameReleases.SingleAsync(r => r.GameId == game);
-        var profile = new ArtifactProfile("read", ["story"], [], ["opening", "end"], [Start]);
+        var profile = new ArtifactProfile("read", ["story"], [], ["opening", "end"], [Start with { Shared = ["page.css"] }]);
         var files = new[] { Entry, File("previews/start/index.html", 'd'), File("previews/start/light.js", 'e'),
-            File(GamePackageManifest.FileName, 'a') };
+            File(GamePackageManifest.FileName, 'a'), File("page.css", '7') };
         var package = new ProcessedPackage("index.html", release.Sha256, files, files.Sum(f => f.Bytes));
         var sample = new PackageDeclarations(profile).Samples.Single();
         var declaration = ReleaseGameletRecord.From(release.Id, sample, 0, package);

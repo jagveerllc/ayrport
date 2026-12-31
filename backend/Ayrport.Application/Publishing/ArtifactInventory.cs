@@ -33,11 +33,16 @@ internal static partial class ArtifactInventory
                 throw new PackageRejectedException(PackageRejections.InvalidManifest, "Unexpected preview file.");
         }
 
-        foreach (var slug in previews)
+        bool Has(string path) => paths.TryGetValue(path, out var actual) && actual == path;
+        foreach (var preview in profile.Previews)
         {
-            var entry = $"previews/{slug}/{GamePackageManifest.EntryPoint}";
-            if (!paths.TryGetValue(entry, out var actual) || actual != entry)
+            var folder = $"previews/{preview.Slug}/";
+            if (!Has(folder + GamePackageManifest.EntryPoint))
                 throw new PackageRejectedException(PackageRejections.InvalidManifest, "Each preview needs its own index.html.");
+            // A shared file has the same address in the preview as in the release, so the folder can't have it too.
+            if (preview.Shared?.Any(path => !Has(path) || paths.Contains(folder + path)) == true)
+                throw new PackageRejectedException(PackageRejections.InvalidManifest,
+                    "A preview can share only files that the release has and its own folder doesn't have.");
         }
     }
 
