@@ -53,11 +53,11 @@ public sealed class RemotePackageProcessorTests
         Assert.Equal(pageAlone ? page : [.. page, "index.js", "index.wasm", "index.pck"], names);
     }
 
-    /// <summary>A path of the most characters, each of which JSON escapes to six bytes.</summary>
-    internal static string LongestPath(int number)
+    /// <summary>Stress JSON escaping with & for inventory bounds, or use a portable character for real uploads.</summary>
+    internal static string LongestPath(int number, char fill = '&')
     {
-        var name = new string('&', PackagePath.MaxNameBytes);
-        return $"{name}/{name[..^4]}{number:D4}";
+        var name = new string(fill, PackagePath.MaxNameBytes);
+        return $"{name}/a/{name[..^5]}{number:D4}";
     }
 
     [Fact]
@@ -69,7 +69,7 @@ public sealed class RemotePackageProcessorTests
             Write(zip, "index.html", "x");
             Write(zip, "ayrport-game.json", GamePackageInspectorTests.WebManifest);
             for (var i = 2; i < GamePackageInspector.MaxFiles; i++)
-                Write(zip, LongestPath(i), "x");
+                Write(zip, LongestPath(i, 'a'), "x");
         }
         long uploaded = 0;
         using var handler = new Handler(async (request, ct) =>

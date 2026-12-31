@@ -248,7 +248,9 @@ public sealed class ConnectorStudioTests : ConnectorWorkshop
         async Task<(int Total, string[] Titles, int? Next)> Find(object args)
         {
             var found = await Call("ayrport_titles", args);
-            return (found.GetProperty("total").GetInt32(), [.. found.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("title").GetString()!)],
+            var items = found.GetProperty("items").EnumerateArray();
+            Assert.All(items, item => Assert.Equal("artifact", item.GetProperty("kind").GetString()));
+            return (found.GetProperty("total").GetInt32(), [.. items.Select(item => item.GetProperty("title").GetString()!)],
                 found.GetProperty("nextOffset") is { ValueKind: JsonValueKind.Number } next ? next.GetInt32() : null);
         }
 
@@ -267,6 +269,8 @@ public sealed class ConnectorStudioTests : ConnectorWorkshop
         Assert.Equal(["Tide 41"], (await Find(new { query = "tide 41", state = "draft" })).Titles);
         Assert.Equal(0, (await Find(new { state = "Published" })).Total);
         Assert.Contains("Draft, Published", await RefusalAsync(mcp, "ayrport_titles", new { state = "lost" }));
-        Assert.Contains("kind", await RefusalAsync(mcp, "ayrport_titles", new { kind = "novel" }));
+        Assert.Contains("offset", await RefusalAsync(mcp, "ayrport_titles", new { offset = -1 }));
+        var tool = (await mcp.ListToolsAsync()).Single(t => t.Name == "ayrport_titles");
+        Assert.False(tool.JsonSchema.GetProperty("properties").TryGetProperty("kind", out _));
     }
 }

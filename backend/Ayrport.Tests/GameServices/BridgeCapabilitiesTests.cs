@@ -13,21 +13,11 @@ public sealed class BridgeCapabilitiesTests
     {
         var bridge = File.ReadAllText(Path.Combine(Repository.Root, "spa", "ayrport", "src", "app", "core",
             "player-bridge.ts"));
-        // Studio previews have one in-memory bookmark, separate from a player's slots.
-        var previewStart = bridge.IndexOf("private storyPreview(", StringComparison.Ordinal);
-        Assert.True(previewStart >= 0);
-        var previewEnd = bridge.IndexOf("\n  }", previewStart, StringComparison.Ordinal);
-        Assert.True(previewEnd > previewStart);
-        var preview = bridge[previewStart..previewEnd];
-        Assert.Contains("maxSlots: 1,", preview);
-        Assert.Contains("canSave: false", preview);
-        Assert.Equal(1, Count(preview, "maxSlots: "));
-        var hosted = bridge.Remove(previewStart, preview.Length);
-        Assert.Contains($"maxSlots: {SaveSlots.MaxSlots},", hosted);
-        Assert.Equal(1, Count(hosted, "maxSlots: "));
         foreach (var (key, value) in new[]
                  {
-                     ("maxPlayers", GameRooms.MaxPlayers), ("messageBytes", GameRooms.MaxMessageBytes),
+                     ("maxSlots", SaveSlots.MaxSlots),
+                     ("maxPlayers", GameRooms.MaxPlayers),
+                     ("messageBytes", GameRooms.MaxMessageBytes),
                      ("eventsPerSecond", GameRooms.MaxEventsPerSecond)
                  })
         {

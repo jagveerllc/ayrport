@@ -15,6 +15,8 @@ public sealed class CrossSiteRequestGuardTests
     // Development's settings: the app at http://app.ayrport.localhost:4200, games under games.ayrport.localhost.
     private const string AppOrigin = "http://app.ayrport.localhost:4200";
     private const string GameOrigin = "http://g-l0123456789abcdef0123456789abcdef.games.ayrport.localhost:5084";
+    // An invalid release reaches the launch handler without needing a live database.
+    private static string LaunchPath => $"/api/games/{Guid.NewGuid()}/launch?release=invalid";
 
     [Theory]
     [InlineData("same-site", GameOrigin)]
@@ -25,7 +27,7 @@ public sealed class CrossSiteRequestGuardTests
     public async Task A_game_or_another_site_cannot_post(string site, string? origin)
     {
         await using var factory = Factory();
-        var response = await Send(factory, HttpMethod.Post, $"/api/games/{Guid.NewGuid()}/launch", site, origin);
+        var response = await Send(factory, HttpMethod.Post, LaunchPath, site, origin);
         await AssertRefusedAsync(response);
     }
 
@@ -37,10 +39,9 @@ public sealed class CrossSiteRequestGuardTests
     public async Task The_app_and_other_clients_pass(string? site, string? origin)
     {
         await using var factory = Factory();
-        // Past the guard, what a reader's page may not send is the first thing refused.
-        var response = await Send(factory, HttpMethod.Post, $"/api/stories/{Guid.NewGuid()}/launch", site, origin);
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.Equal("invalid-request", await CodeAsync(response));
+        var response = await Send(factory, HttpMethod.Post, LaunchPath, site, origin);
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal("not-found", await CodeAsync(response));
     }
 
     [Fact]
