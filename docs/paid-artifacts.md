@@ -13,44 +13,60 @@ The reviewer must inspect the delivered work and confirm the descriptor and its
 configured tax treatment before approval. The underlying storage kind is shared
 by every artifact and cannot identify what a customer buys.
 
-| Category examples | Matching action | Proposed Accounts descriptor |
+| Category in the file | Matching action | Proposed Accounts descriptor |
 | --- | --- | --- |
-| `game`, `games` | `play` | `game` |
-| `story`, `stories`, `book`, `fiction` | `read` | `story` |
-| `poem`, `poetry` | `read` | `poem` |
-| `music`, `track`, `audio`, `song` | `listen` | `track` |
-| `graphic`, `graphics`, `gallery`, `image`, `illustration` | `view` | `image` |
+| `game` | `play` | `game` |
+| `story` | `read` | `story` |
+| `poem` | `read` | `poem` |
+| `music`, `audio` | `listen` | `track` |
+| `picture` | `view` | `image` |
 
-The neutral `explore` action is also valid. Multiple labels for one class are fine.
-Genre labels cannot establish a class on their own. Films, animations, mixed
-commercial classes and conflicting actions remain free until a suitable
-commercial descriptor and review procedure exist. Do not omit a category to
-bypass review. Existing purchase grants survive closure. Changing a category
-does not change the original listing's binding. An owner may pause a listing
-even when the release is unavailable.
+The action `explore`, or none, is valid with each of them. Films, animations, comics, lessons, tools, works with
+categories of two descriptors and conflicting actions remain free until a suitable commercial descriptor and review
+procedure exist. Do not omit a category to bypass review. Existing purchase grants survive closure. Changing a
+category does not change the original listing's binding. An owner may pause a listing even when the release is unavailable.
 
 ## Preparing a release
 
-Keep assets for buyers outside `previews/`. Each preview is an independent website at `previews/{slug}/index.html` with local relative URLs. Its preview origin serves the files below that one folder and the [files it shares](gamelets.md#titles-for-sale), to everybody. Never ship a full recording and hide it with a seek limit or crop. Generate a separate file for the public clip. See [the artifact guide](artifacts.md) for the manifest and publication steps.
+Everybody can download what a [preview](gamelets.md) loads. So a file for sale says in `files` of each preview what that is, and the preview
+gets nothing else. Neither does it get the contents list. Give each preview a page of its own in a folder that holds no page of the whole work,
+such as `previews/first-level/`:
 
-The inventory checks below apply together. The checker also validates previews of proposed films and mixed releases. Passing those checks alone does not make a release eligible for sale.
+```json
+"previews": [{
+  "id": "first-level",
+  "mode": "challenge",
+  "title": "The first door",
+  "objective": "Open the door before the light goes out.",
+  "seconds": 40,
+  "entry": "previews/first-level/index.html",
+  "files": ["previews/first-level/index.html", "previews/first-level/game.js", "previews/first-level/door.webp"]
+}]
+```
+
+Never put a full recording into a preview and hide it with a seek limit or a crop. Make a separate file for the public clip.
+
+The checks below apply together. Ayrport also makes them for films. Passing them alone does not make a title eligible for sale.
 
 | Offering | Free material | Kept for buyers |
 | --- | --- | --- |
-| Game | Every supplied challenge is free. A game may have none. | Full game, levels and private content files |
-| Story | At least one `continue` preview with a declared destination | At least one route outside the union of the destinations, with protected scene content |
-| Poem | Optional shorter excerpt. An interactive continuation also needs a reserved route. | Complete poem |
-| Music | A `clip` containing a separate audio file with a declared length of 5 to 30 seconds | Full recording, longer than the clip |
-| Film | A `clip` containing a separate video file with a declared length of 5 to 30 seconds | Full film, longer than the clip |
-| Gallery or illustration | The first `view` preview includes the exact cover image. Name it `cover.png` or an equivalent supported image extension. Without a named cover, the first image by ordinal path is used. | At least one different graphic |
+| Game | Every challenge is free. A game may have none. | The full game, its levels and private content files |
+| Story | At least one excerpt that says in `continueAt` with which chapter the story goes on | At least one chapter that no excerpt leads to |
+| Poem | An excerpt, if you like | The complete poem |
+| Music | An excerpt of 5 to 30 seconds with an audio file of its own | The full recording |
+| Film | An excerpt of 5 to 30 seconds with a video file of its own | The full film |
+| Picture | An excerpt with one of the pictures | At least one other picture, besides the cover |
 
-Use distinct content for each preview. The server checks required modes, matching indexed files, independent launch paths, release-specific digests and exact slot approvals. It rejects duplicate preview bundles, and any file of the full work in a preview, whether `shared` names it or the folder has a copy under another name. Three kinds of files may be in both: styles, fonts, and the engine files that the operator [serves for every game](configuration.md#shared-libraries), by their exact digest. Any other JavaScript, WebAssembly or Godot pack file of a preview must be its own build. The free graphic is intentionally shared. The full game page, work data and commercial files should only be in the full package.
+A preview can't have a file of the whole work, neither under its own name nor as a copy. The exceptions are the cover, styles, fonts, and the
+engine files that the operator [serves for every game](configuration.md#shared-libraries), by their exact digest. Of several pictures, one can
+be seen whole. Any other JavaScript, WebAssembly or Godot pack file of a preview must be its own build. The title, the description, the names of
+the chapters and the rest of what the maker says are on the title's page for everybody.
 
 ## Review before sale
 
 1. Confirm the descriptor, seller eligibility, rights and pricing. Confirm that all media and modes present in the work are represented in the review. If the commercial classification is uncertain, leave sales closed.
 2. Inspect the full build and the files in every preview, including scripts, data URLs, captions, alternate encodings and shared libraries. Play the previews together and verify that their combined content does not reconstruct the full work. Compare the actual decoded clip lengths against the advertised lengths and the master. Verify the ordering of graphics and the continuation paths in the rendered title.
-3. Check the exact release and preview approvals again before opening sales. Replacing a release invalidates its former preview approvals, even if a slug and title did not change. Recheck every preview before a replacement goes live.
+3. Check the exact release again before opening sales. An approval is for one version with all of its previews, so another version needs a new one, even if its previews have the same names. Recheck every preview before a replacement goes live.
 
 The server cannot infer the contents of arbitrary JavaScript, decode every user-defined format, detect all re-encodings or prove ownership. A passing inventory check does not replace review. Keep the sale closed when the review cannot establish these conditions. The same access and moderation checks apply to paid and free previews.
 
@@ -84,7 +100,7 @@ creator's workspace. Do not use a draft or a link supplied separately by a selle
    ```
 
 4. Inspect the reviewed copy without credentials, in a disposable sandbox isolated from other
-   sites, host files and the network. Serve each preview with just its own folder as root, plus the files it shares.
+   sites, host files and the network. Serve each preview with only the files that it lists.
    Test the full entry separately. Never run arbitrary project scripts on the operator machine.
    Check the permissions, disclosures and sample rules above. Destroy the review copy when
    finished in accordance with local evidence retention policy.
@@ -102,14 +118,12 @@ the operator check uses the resource and `operator-v1` for the current contents
 of a pass. A creator checkout instead uses its immutable release ID. Keep ordinary
 subscriptions and marketplace tips separate from these title purchases.
 
-For a first publication, review and publish the free previews from Manage.
-The title may remain locked while the sale is unavailable. For a replacement
-submitted for review, activation checks the approval for the exact archive,
-including its free previews. The active release and approved slots switch within
-one database transaction. A retired slot name cannot be reassigned. Resolve
-slot conflicts before attempting activation again. Removing an approved preview
-from a paid title queues withdrawal and blocks new sales while existing buyer
-access is still decided by the original grant.
+Everybody gets the previews of the active version as soon as the title is public,
+until its maker turns one off in Studio. The title may remain locked while the
+sale is unavailable. For a replacement submitted for review, activation checks
+the approval for the exact version, including its free previews, and all of them
+switch within one database transaction. Turning a preview off changes neither
+the approved version nor its sale.
 
 ## Verify before enabling payments
 
@@ -124,9 +138,9 @@ namespace for creator listings. A resource name in this namespace cannot be an o
    the guest. Verify that the full launch and a request for a buyer-only file
    both fail. A public catalog price must not by itself permit checkout.
 3. Open the detail page as the customer. Open and resume a test checkout.
-   Repeat after removing one required preview from the second title of the
-   pass. Both the direct offer link and the catalog must now close the offer.
-   Restore the preview and repeat after disabling the delivery check endpoint.
+   Repeat with a version of the pass's second title that lacks a required
+   preview. Both the direct offer link and the catalog must now close the offer.
+   Go back to the version before and repeat after disabling the delivery check endpoint.
    The server must reject checkout, including retries.
 4. Complete a test purchase. Check the receipt and the grant for that exact
    resource. Test a replacement with changed preview bytes. While it awaits
