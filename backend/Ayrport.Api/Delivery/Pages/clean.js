@@ -2,6 +2,13 @@
 // Ayrport's own can't be seen from here. The browser keeps this page, so it opens whatever they are.
 (async () => {
   const loaded = new Promise((done) => addEventListener('load', done, { once: true }));
+  // On a site of their own a start begins without any cookie at all. Chrome sees to that with the next page. Other browsers would do
+  // so for one host only, but Firefox keeps no more than 180 for a site and lets the oldest go: new ones push out all the others.
+  if (__OWN_SITE__ && !navigator.userAgent.includes(' Chrome/'))
+    for (const age of [60, 0])
+      for (const kind of ['; Partitioned', ''])
+        for (let i = 0; i < 180; i++)
+          document.cookie = `ayrport-${i}=; Max-Age=${age}; Path=/__ayr/; Domain=${__DOMAINS__[0]}; Secure; SameSite=None${kind}`;
   const names = document.cookie.split('; ').map((pair) => pair.slice(0, Math.max(0, pair.indexOf('='))));
   if (document.cookie)
     for (const name of new Set(['', ...names]))

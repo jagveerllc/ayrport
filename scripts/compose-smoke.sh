@@ -9,6 +9,7 @@ set -euo pipefail
 
 base=${1:-http://app.ayrport.localhost:8080}
 port=${base##*:}
+works=${WORK_ROOT_DOMAIN:-games.example.localhost}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
@@ -52,6 +53,6 @@ expect_status "a 15 KB invalid bearer token is refused by authentication" 401 \
 # None of the hosts of works may fall back to the web app or serve its API.
 for host in "g-l$(printf '%032d' 0)" start shared; do
   for path in api/config health/ready _shared/missing.wasm; do
-    expect_status "$host.games.ayrport.localhost has no /$path" 404 "http://$host.games.ayrport.localhost:$port/$path"
+    expect_status "$host.$works has no /$path" 404 "http://$host.$works:$port/$path"
   done
 done

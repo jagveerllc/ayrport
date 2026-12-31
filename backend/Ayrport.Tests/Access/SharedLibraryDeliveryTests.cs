@@ -32,7 +32,7 @@ public sealed class SharedLibraryDeliveryTests : IDisposable
     public void Dispose() => root.Delete(recursive: true);
 
     private AyrportApiFactory Host(string connection = AyrportApiFactory.UnusedDatabase, bool enabled = true,
-        bool redirect = true)
+        bool redirect = true, string works = "games.ayrport.localhost")
     {
         var settings = new Dictionary<string, string?>
         {
@@ -41,7 +41,7 @@ public sealed class SharedLibraryDeliveryTests : IDisposable
             ["Storage:Root"] = root.FullName,
             ["Processing:Mode"] = "disabled",
             ["WorkDelivery:Enabled"] = "true",
-            ["WorkDelivery:RootDomain"] = "games.ayrport.localhost",
+            ["WorkDelivery:RootDomain"] = works,
             ["WorkDelivery:Scheme"] = "http",
             ["WorkDelivery:Port"] = "5084",
             ["WorkDelivery:AppOrigin"] = "http://app.ayrport.localhost:4200"
@@ -114,6 +114,21 @@ public sealed class SharedLibraryDeliveryTests : IDisposable
         // The app's own pages and API keep theirs.
         using var app = await client.GetAsync("http://app.ayrport.localhost:4200/api/config");
         Assert.False(app.Headers.Contains("Connection-Allowlist"));
+    }
+
+    /// <summary>Both ways are about the whole site. On the app's own site they would sign people out.</summary>
+    [Theory]
+    [InlineData("games.ayrport.localhost", false)]
+    [InlineData("games.example.localhost", true)]
+    public async Task A_start_begins_without_any_cookie_where_works_have_a_site_of_their_own(string works, bool own)
+    {
+        await using var host = Host(works: works);
+        using var client = Client(host);
+        using var open = await client.GetAsync($"http://g-l{Guid.NewGuid():N}.{works}:5084/__ayr/any/open");
+        Assert.Equal(HttpStatusCode.OK, open.StatusCode);
+        Assert.Equal(own ? ["\"cookies\""] : [], open.Headers.TryGetValues("Clear-Site-Data", out var clears) ? clears : []);
+        var clean = await client.GetStringAsync(host.Services.GetRequiredService<LaunchPages>().CleanAddress);
+        Assert.Contains($"if ({(own ? "true" : "false")} && ", clean);
     }
 
     /// <summary>
