@@ -77,9 +77,7 @@ type PendingDelete =
         @if (games().length === 0) {
           <div class="panel empty-state mt-6" data-testid="no-saves">
             <p class="empty-title" i18n>No cloud saves yet</p>
-            <p class="empty-text" i18n>
-              Your progress appears here when an artifact saves it.
-            </p>
+            <p class="empty-text" i18n>Your progress appears here when an artifact saves it.</p>
           </div>
         } @else {
           @if (cut()) {

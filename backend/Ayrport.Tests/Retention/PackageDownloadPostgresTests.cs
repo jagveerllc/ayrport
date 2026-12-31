@@ -3,6 +3,7 @@ using System.IO.Compression;
 using System.Net;
 using System.Text;
 using Ayrport.Api.Storage;
+using Ayrport.Application.Works;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using static Ayrport.Tests.Retention.RetentionApi;
@@ -19,7 +20,7 @@ public sealed class PackageDownloadPostgresTests
     private static readonly (string Path, string Text)[] Files =
     [
         ("index.html", "<!doctype html><title>Game</title>"),
-        ("ayrport-game.json", "{\"schemaVersion\":2,\"runtime\":\"web\",\"entrypoint\":\"index.html\"}"),
+        ("ayrport-game.json", ArtifactOutput.DefaultManifest),
         ("assets/levels/one.json", "{\"level\":1}")
     ];
 

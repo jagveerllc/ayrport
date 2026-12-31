@@ -2,6 +2,7 @@ using System.Security.Claims;
 using System.Text.Encodings.Web;
 using Ayrport.Api.Storage;
 using Ayrport.Application.Retention;
+using Ayrport.Application.Works;
 using Ayrport.Domain.Access;
 using Ayrport.Domain.Media;
 using Ayrport.Infrastructure.Database;
@@ -117,7 +118,7 @@ public sealed class RetentionApi : IAsyncDisposable
             await db.SaveChangesAsync();
         });
         var release = await ReleaseAsync(gameId, files.Length == 0
-            ? [("index.html", "<html>game</html>"), ("ayrport-game.json", "{\"schemaVersion\":2}")]
+            ? [("index.html", "<html>game</html>"), ("ayrport-game.json", ArtifactOutput.DefaultManifest)]
             : files);
         await DbAsync(db => db.Games.Where(g => g.Id == gameId)
             .ExecuteUpdateAsync(set => set.SetProperty(g => g.ActiveReleaseId, release)));
@@ -132,7 +133,9 @@ public sealed class RetentionApi : IAsyncDisposable
         var releaseId = Guid.NewGuid();
         var now = Clock.GetUtcNow();
         var directory = Path.Combine(Root, "releases", releaseId.ToString("N"));
-        foreach (var (path, text) in files.Length == 0 ? [("index.html", "<html>v2</html>")] : files)
+        foreach (var (path, text) in files.Length == 0
+            ? [("index.html", "<html>v2</html>"), ("ayrport-game.json", ArtifactOutput.DefaultManifest)]
+            : files)
         {
             var full = Path.Combine(directory, path.Replace('/', Path.DirectorySeparatorChar));
             Directory.CreateDirectory(Path.GetDirectoryName(full)!);
@@ -144,7 +147,7 @@ public sealed class RetentionApi : IAsyncDisposable
             {
                 Id = releaseId, GameId = gameId, Sha256 = Convert.ToHexStringLower(releaseId.ToByteArray()).PadRight(64, '0'),
                 StorageKey = "releases/" + releaseId.ToString("N"), IsValidated = true, CreatedAt = now,
-                ArtifactJson = Ayrport.Application.Works.ArtifactOutput.DefaultManifest,
+                ArtifactJson = ArtifactOutput.DefaultManifest,
                 ValidatedAt = now, InactiveSince = now
             });
             foreach (var file in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories))

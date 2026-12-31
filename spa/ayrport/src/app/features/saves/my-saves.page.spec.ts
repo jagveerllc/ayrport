@@ -211,7 +211,9 @@ describe('MySavesPage', () => {
 
     element.querySelector<HTMLButtonElement>('[data-testid="delete-all"]')!.click();
     await settle();
-    expect(element.querySelector('[role="alertdialog"]')!.textContent).toContain('Every artifact save');
+    expect(element.querySelector('[role="alertdialog"]')!.textContent).toContain(
+      'Every artifact save'
+    );
     element
       .querySelector<HTMLButtonElement>('[role="alertdialog"] [data-testid="confirm"]')!
       .click();

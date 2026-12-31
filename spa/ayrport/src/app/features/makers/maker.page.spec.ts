@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideTestApp } from '@jagveerllc/platform/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 import { provideTestInstance } from '@/core/instance.testing';
-import { testCard } from '../collections/collections.testing';
+import { testCard, testWork } from '../collections/collections.testing';
 import { MakerPage } from './maker.page';
 
 const profile = {
@@ -21,7 +21,7 @@ const profile = {
   hidden: false,
   editUrl: null,
 };
-const poem = { id: 'p1', kind: 'poem', title: 'Tide', description: 'At sea', tags: [] };
+const poem = testWork('p1', { title: 'Tide', description: 'At sea' });
 
 describe('MakerPage', () => {
   afterEach(() => TestBed.inject(HttpTestingController).verify());
@@ -57,7 +57,7 @@ describe('MakerPage', () => {
     http.expectOne('/api/bookmarks').flush([]);
     http.expectOne('/api/bookmarks/collections').flush([]);
     expect(element.querySelector('h1')!.textContent).toBe('Moonlit');
-    expect(element.querySelector('app-work-card h3 a')!.getAttribute('href')).toBe('/poetry/p1');
+    expect(element.querySelector('app-work-card h3 a')!.getAttribute('href')).toBe('/artifacts/p1');
     const link = element.querySelector('[data-testid="maker-collections"] h3 a')!;
     expect(link.textContent.trim()).toBe('Night songs');
     expect(link.getAttribute('href')).toBe('/collections/c1');

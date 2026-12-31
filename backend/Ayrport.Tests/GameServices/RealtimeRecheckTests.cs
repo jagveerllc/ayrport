@@ -193,7 +193,8 @@ public sealed class RealtimeRecheckTests
             Description = "Test", Audience = GameAudience.Team, IsPublished = true, ActiveReleaseId = release,
             CreatedAt = now, UpdatedAt = now });
         db.GameReleases.Add(new() { Id = release, GameId = game, Sha256 = new string('a', 64), StorageKey = "test",
-            IsValidated = true, CreatedAt = now, ValidatedAt = now });
+            IsValidated = true,
+            ArtifactJson = Ayrport.Application.Works.ArtifactOutput.DefaultManifest, CreatedAt = now, ValidatedAt = now });
         await db.SaveChangesAsync();
         return game;
     }

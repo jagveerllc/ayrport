@@ -321,7 +321,8 @@ public sealed class GameServicesTests
             var now = DateTimeOffset.UtcNow; var game = Guid.NewGuid(); var release = Guid.NewGuid();
             db.Games.Add(new() { Id = game, WorkspaceId = workspace, Slug = "services-" + game.ToString("N"), Title = "Test", Description = "Test",
                 Audience = GameAudience.Public, IsPublished = true, ActiveReleaseId = release, MetadataRevision = 1, CreatedAt = now, UpdatedAt = now });
-            db.GameReleases.Add(new() { Id = release, GameId = game, Sha256 = new string('a', 64), StorageKey = "test", IsValidated = true, CreatedAt = now, ValidatedAt = now });
+            db.GameReleases.Add(new() { Id = release, GameId = game, Sha256 = new string('a', 64), StorageKey = "test", IsValidated = true,
+                ArtifactJson = Ayrport.Application.Works.ArtifactOutput.DefaultManifest, CreatedAt = now, ValidatedAt = now });
             await db.SaveChangesAsync();
             return new(factory, accounts, game);
         }
