@@ -3,18 +3,18 @@ import { expect, test, type Browser } from '@playwright/test';
 import { team, usageOf } from '../../lib/accounts.ts';
 import { signIn } from '../../lib/session.ts';
 
-async function start(browser: Browser, idea: string) {
-  const { id, slug } = await team('ideas', 'Ideas', 'publisher');
+async function start(browser: Browser, name: string, idea: string) {
+  const { id, slug } = await team(name.toLowerCase(), name, 'publisher');
   const { page, context } = await signIn(browser, 'publisher', { path: '/w/' + slug });
   await page.getByLabel('What do you want to make?').fill(idea);
   await page.getByRole('button', { name: /^Plan it, about / }).click();
-  const button = (name: string | RegExp) => page.getByRole('button', { name });
+  const button = (name: RegExp) => page.getByRole('button', { name });
   const shown = page.frameLocator('iframe[title="Private preview"]').getByRole('heading');
   return { page, context, workspace: id, button, shown, asks: page.getByTestId('asks').locator('> li') };
 }
 
 test('an idea becomes a plan, a version and a changed version, and each step can be undone', async ({ browser }, info) => {
-  const { page, context, workspace, button, shown, asks } = await start(browser, 'The tide, in one button');
+  const { page, context, workspace, button, shown, asks } = await start(browser, 'Tides', 'The tide, in one button');
   const plan = page.getByTestId('plan');
   await expect(plan.getByRole('heading', { name: 'High tide' })).toBeVisible({ timeout: 30_000 });
   await plan.getByLabel('At night').check();
@@ -27,16 +27,16 @@ test('an idea becomes a plan, a version and a changed version, and each step can
   await expect(asks.first()).toContainText('The tide is out now.');
   await page.screenshot({ path: info.outputPath('changed.png'), fullPage: true });
 
-  await button('Undo: Let it go out').click();
+  await button(/^Undo ?: Let it go out/).click();
   await expect(shown).toHaveText('High tide', { timeout: 30_000 });
-  await button('Bring it back: Let it go out').click();
+  await button(/^Bring it back ?: Let it go out/).click();
   await expect(shown).toHaveText('Low tide', { timeout: 30_000 });
 
   // The files are what the last step left, for everybody and after a while too.
   await expect(page.getByTestId('draft-state')).toHaveText('Saved', { timeout: 30_000 });
   await page.reload();
   await expect(shown).toHaveText('Low tide', { timeout: 30_000 });
-  await expect(button('Undo: Let it go out')).toBeVisible();
+  await expect(button(/^Undo ?: Let it go out/)).toBeVisible();
 
   // Three requests of 1,000 tokens in and 200 out were paid for, and nothing is held back any more.
   const used = await usageOf(workspace);
@@ -47,7 +47,7 @@ test('an idea becomes a plan, a version and a changed version, and each step can
 });
 
 test('a request that fails says so, and costs nothing', async ({ browser }) => {
-  const { page, context, workspace, asks, button } = await start(browser, 'Break off');
+  const { page, context, workspace, asks, button } = await start(browser, 'Breaks', 'Break off');
   await expect(asks.first()).toContainText('It cost nothing.', { timeout: 60_000 });
   await expect(button(/^Plan it, about /)).toBeEnabled();
   expect((await usageOf(workspace)).filter(({ state }) => state !== 'released')).toEqual([]);

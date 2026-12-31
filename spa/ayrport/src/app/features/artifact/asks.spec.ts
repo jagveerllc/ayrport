@@ -234,6 +234,29 @@ describe('What people ask the AI model for', () => {
     expect(text()).toBe(before);
   });
 
+  it('puts the words of a failed one back into the box, unless there are others', async () => {
+    const { it, load, settle, http, found } = setup();
+    const failed = { state: 'Failed', step: null, note: 'Try again.' } as const;
+    await load();
+    for (const [id, written, left] of [
+      ['a1', '', 'Write it as a digit.'],
+      ['a2', 'And larger.', 'And larger.'],
+    ]) {
+      it.brief.set('Write it as a digit.');
+      void it.send('Change');
+      await settle();
+      http.expectOne({ method: 'POST', url }).flush(ask({ id }));
+      await settle();
+      expect(it.brief()).toBe('');
+      it.brief.set(written);
+      await settle(2000);
+      await found(ask({ id, ...failed }), []);
+      http.expectOne({ method: 'GET', url }).flush({ enabled: true, asks: [] });
+      await settle();
+      expect(it.brief()).toBe(left);
+    }
+  });
+
   it('asks again after a while when the server doesn’t answer, and forgets one that is gone', async () => {
     const { it, load, settle, http } = setup([ask()]);
     await load();

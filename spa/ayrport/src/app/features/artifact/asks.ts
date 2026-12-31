@@ -231,6 +231,8 @@ export class Asks {
         if (waits(ask) && this.own !== id && !seen) return this.look(id, LOOK_AGAIN_MS, true);
         this.changes.set(id, changes);
         this.put({ ask, costUsd });
+        // For another try, unless they are writing something else already.
+        if (ask.state === 'Failed' && this.own === id && !this.brief()) this.brief.set(ask.brief);
         if (waits(ask)) this.due.set(ask);
         else this.refresh();
       } catch (error) {
