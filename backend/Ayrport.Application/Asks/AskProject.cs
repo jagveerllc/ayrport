@@ -65,6 +65,49 @@ public sealed class AskProject
     /// <summary>The files that aren't text, which the model knows only by their names.</summary>
     public IEnumerable<string> Others => others.Keys;
 
+    /// <summary>
+    /// The pictures and recordings, but for those that a build made, under the names that a page has for them, with what they show or say.
+    /// </summary>
+    public IReadOnlyList<(string Path, string Says)> Media
+    {
+        get
+        {
+            var said = About(WorkProject.Contents, "").Concat(About(WorkProject.SourceList, WorkProject.Source))
+                .GroupBy(file => file.Path).ToDictionary(files => files.Key, files => files.First().Says, StringComparer.Ordinal);
+            return [.. others.Keys.Where(path => MediaFiles.Contains(System.IO.Path.GetExtension(path)) && !made.Contains(path)).Order(StringComparer.Ordinal)
+                // Words that look as if they had a key or a password in them stay here.
+                .Select(path => (Named(path), said.GetValueOrDefault(path, "") is var says && ProviderInputs.Sensitive(says) ? "" : says))];
+
+            // What builds a page copies this folder to where the page is.
+            static string Named(string path) => path.StartsWith("source/public/", StringComparison.Ordinal) ? path["source/public/".Length..] : path;
+
+            // Each list has its own names for its files (SRC-2).
+            IEnumerable<(string Path, string Says)> About(string list, string folder) =>
+                (AskContents.Read(texts.GetValueOrDefault(list))?["files"] as JsonArray ?? []).OfType<JsonObject>().Select(file => (folder + Text(file, "path"),
+                    string.Join(' ', new[] { Text(file, "description"), texts.GetValueOrDefault(folder + Text(file, "transcript")) is { } words ? $"It says: “{words.Trim()}”" : "" }
+                        .Where(part => part.Length > 0))));
+
+            static string Text(JsonObject file, string name) => file[name] is JsonValue value && value.TryGetValue<string>(out var text) ? text : "";
+        }
+    }
+
+    /// <summary>What the work says about one of its files. Null: that can't be read, or is more than any program would write.</summary>
+    public static SaidOfFile? Said(JsonElement project, string path)
+    {
+        var (name, folder) = path.StartsWith(WorkProject.Source, StringComparison.Ordinal) ? (WorkProject.SourceList, WorkProject.Source) : (WorkProject.Contents, "");
+        if (AskContents.Read(WorkProject.Text(project, name)) is not { } list) return null;
+        var cover = folder.Length == 0 && list["cover"] is JsonObject shown && shown["file"]?.ToString() == path ? shown["alt"]?.ToString() : null;
+        var said = new SaidOfFile(AskContents.File(list, path[folder.Length..]), cover ?? "");
+        return (said.File?.ToJsonString().Length ?? 0) + said.Alt.Length > MaxSaid ? null : said;
+    }
+
+    private const int MaxSaid = 40_000;
+
+    private static readonly HashSet<string> MediaFiles = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".png", ".jpg", ".jpeg", ".webp", ".avif", ".gif", ".mp3", ".wav", ".ogg", ".m4a", ".flac", ".mp4", ".webm"
+    };
+
     /// <summary>What the model may read and write.</summary>
     public IEnumerable<KeyValuePair<string, string>> Open => texts.Where(file => Refusal(file.Key) is null);
 
@@ -260,13 +303,15 @@ internal static class AskContents
     {
         foreach (var (path, isNew) in written)
         {
-            var entry = Files(list).FirstOrDefault(file => Path(file) == path);
+            var entry = File(list, path);
             if (entry is null) Entries(list).Add(entry = new JsonObject { ["path"] = path });
             if (isNew) entry["digitalSourceType"] = "trainedAlgorithmicMedia";
             else if (entry["digitalSourceType"]?.ToString() != "trainedAlgorithmicMedia")
                 entry["digitalSourceType"] = "compositeWithTrainedAlgorithmicMedia";
         }
     }
+
+    internal static JsonObject? File(JsonObject list, string path) => Files(list).FirstOrDefault(file => Path(file) == path);
 
     private static JsonArray Entries(JsonObject list)
     {

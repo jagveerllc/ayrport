@@ -16,7 +16,7 @@ namespace Ayrport.Application.Asks;
 /// their page takes it over.
 /// </summary>
 public sealed record StartAskCommand(string? Subject, string WorkspaceId, Guid WorkId, AskKind Kind, string Brief, Guid Revision,
-    string ReleaseRevision, string? Model, AskPoint? Point, AskOpenFile? Open) : IRequest<DraftResult<Ask>>;
+    string ReleaseRevision, string? Model, AskPoint? Point, AskOpenFile? Open, AskPicture? Picture = null, AskVoice? Voice = null) : IRequest<DraftResult<Ask>>;
 
 public sealed class StartAskCommandValidator : AbstractValidator<StartAskCommand>
 {
@@ -35,10 +35,27 @@ public sealed class StartAskCommandValidator : AbstractValidator<StartAskCommand
         RuleFor(x => x.Open).Must(open => open is null || open is { Path.Length: > 0 and <= PackagePath.MaxLength } &&
                 PackagePath.Refusal(open.Path) is null && open.From.HasValue == open.To.HasValue && open.From is null or >= 1 && !(open.To < open.From))
             .WithMessage("Name the open file, and the first and last line that are selected in it.");
+        RuleFor(x => x.Brief).Must(brief => brief is null || brief.Length <= AskMedia.MaxText).When(x => x.Kind is AskKind.Picture or AskKind.Voice)
+            .WithMessage($"This can have up to {AskMedia.MaxText} characters.");
+        RuleFor(x => x.Picture).Must((ask, picture) => ask.Kind == AskKind.Picture ? picture is not null && Drawable(picture) : picture is null)
+            .WithMessage($"Say in “picture” which shape a new one has, or which one of the work to change, and name up to {AskMedia.MaxLike} others that it goes with.");
+        RuleFor(x => x.Voice).Must((ask, voice) => ask.Kind == AskKind.Voice
+                ? voice is not null && AskMedia.Voices.Any(offered => offered.Name == voice.Name) && (voice.Style is null || voice.Style.Length <= AskMedia.MaxStyle && !voice.Style.Any(char.IsControl))
+                : voice is null)
+            .WithMessage($"Choose one of the offered voices, and say how it speaks in up to {AskMedia.MaxStyle} characters.")
+            .Must(voice => voice?.Style is null || !ProviderInputs.Sensitive(voice.Style)).WithMessage("Leave keys and passwords out.");
+
+        static bool Drawable(AskPicture picture) =>
+            // A new one has a shape, and one that is changed has it already. Three styles are for the first picture of a work.
+            (picture.Change is null ? picture.Shape is not null && AskMedia.Shapes.ContainsKey(picture.Shape) : picture.Shape is null && Named(picture.Change)) &&
+            (picture.Like is null || picture.Like.Count <= AskMedia.MaxLike && picture.Like.All(Named)) &&
+            !(picture.Styles && (picture.Change is not null || picture.Like is { Count: > 0 }));
+
+        static bool Named(string? path) => path is { Length: > 0 and <= PackagePath.MaxLength } && PackagePath.Refusal(path) is null;
     }
 }
 
-public sealed class StartAskCommandHandler(DraftAccess access, IDraftStore drafts, IAskStore asks, IAskQueue queue, AiModels models,
+public sealed class StartAskCommandHandler(DraftAccess access, IDraftStore drafts, IDraftFiles files, IAskStore asks, IAskQueue queue, AiModels models, MediaRates rates,
     IWorkspacePlans plans, FoundingCatalogOptions founding, TimeProvider clock) : IRequestHandler<StartAskCommand, DraftResult<Ask>>
 {
     /// <summary>For one person, in all their titles.</summary>
@@ -48,7 +65,12 @@ public sealed class StartAskCommandHandler(DraftAccess access, IDraftStore draft
     {
         if (await access.OpenAsync(request.WorkspaceId, request.WorkId, request.Subject, cancellationToken) is not { } title ||
             !models.Enabled || !founding.Allows(request.Subject, request.WorkspaceId) || !AskRules.Helps(title)) return DraftOutcome.NotFound;
-        var model = models.Choose(request.Model);
+        // Of those that draw and read aloud there is one each, and only where files can be stored.
+        var model = request.Kind switch
+        {
+            AskKind.Picture => files.Enabled ? rates.Draws : null, AskKind.Voice => files.Enabled ? rates.Speaks : null, _ => models.Choose(request.Model).Id
+        };
+        if (model is null) throw new FeatureDisabledException("ai");
         // The run checks it again. Here the page can say it at once, with the way to another plan.
         if (await plans.GetAsync(request.Subject!, request.WorkspaceId, cancellationToken) is not { } plan) return DraftOutcome.NotFound;
         plan.RequireFeature("ai", "This workspace's plan doesn't include AI.");
@@ -60,15 +82,17 @@ public sealed class StartAskCommandHandler(DraftAccess access, IDraftStore draft
 
         var earlier = await asks.ListAsync(request.WorkId, cancellationToken);
         var now = clock.GetUtcNow();
-        var ask = new NewAsk(Guid.NewGuid(), request.WorkId, request.Subject!, request.Kind, request.Brief.Trim(), model.Id, now, now + AskRun.StepTime);
+        var ask = new NewAsk(Guid.NewGuid(), request.WorkId, request.Subject!, request.Kind, request.Brief.Trim(), model, now, now + AskRun.StepTime,
+            request.Picture, request.Voice);
         // So that nobody keeps the workers that play the results for themselves.
         var start = await asks.StartAsync(ask, AtOnce, cancellationToken);
         if (start != AskStart.Begun)
             throw new AskRunningException(start == AskStart.PersonBusy
                 ? "The AI model is working on other titles of yours. Wait until one of them is done."
                 : "The AI model is still working on the last request for this title. Wait for it, or stop it.");
-        queue.Add(new(ask.Id, ask.Subject, request.WorkspaceId, request.WorkId, ask.Kind, ask.Brief, model, draft.Content, request.Point, request.Open, earlier));
-        return new(DraftOutcome.Ok, new Ask(ask.Id, ask.Kind, AskState.Working, AskStep.Writing, ask.Brief, ask.Model, null, null, null, [], null, 0, null, now, null));
+        queue.Add(new(ask.Id, ask.Subject, request.WorkspaceId, request.WorkId, ask.Kind, ask.Brief,
+            request.Kind is AskKind.Picture or AskKind.Voice ? models.Default : models.Choose(model), draft.Content, request.Point, request.Open, earlier, ask.Picture, ask.Voice));
+        return new(DraftOutcome.Ok, new Ask(ask.Id, ask.Kind, AskState.Working, AskStep.Writing, ask.Brief, ask.Model, null, null, null, [], null, 0, null, now, null, ask.Picture, ask.Voice));
     }
 }
 

@@ -104,6 +104,7 @@
         [project]="files"
         [read]="state.read"
         [asks]="hasAi && asks().enabled()"
+        [drawn]="asks().made()"
         [(selected)]="state.file"
         [(importing)]="importing"
         [disabled]="locked()"
@@ -120,12 +121,7 @@
             [disabled]="!!pending() || importing()"
             (play)="show('preview')"
           />
-          @if (hasMedia && left() === 'ask') {
-            <ayrport-media-jobs [session]="state" [disabled]="locked() || importing()" />
-          }
         </div>
-      } @else if (hasMedia) {
-        <ayrport-media-jobs [session]="state" [disabled]="locked() || importing()" />
       }
     </div>
     <ng-template #plan>

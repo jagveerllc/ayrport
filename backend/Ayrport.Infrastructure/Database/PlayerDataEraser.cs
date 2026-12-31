@@ -21,11 +21,8 @@ public sealed class PlayerDataEraser(AyrportDbContext db) : IPlayerDataEraser
         try
         {
             var deleted = await ErasePlayerAsync(scope, await AddressesAsync(scope, ct), ct);
-            // Clearing player data must not reset a creator's daily budget or concurrent requests.
             if (scope.AccountDeleted)
             {
-                await db.Set<MediaCharge>().Where(c => c.Person == MediaCharge.Hash(scope.Subject))
-                    .ExecuteUpdateAsync(s => s.SetProperty(c => c.Person, (string?)null), ct);
                 await RemixGrant.LockGrantorAsync(db, scope.Subject, ct);
                 await db.RemixGrants.Where(g => g.Grantor == scope.Subject)
                     .ExecuteUpdateAsync(s => s.SetProperty(g => g.WithdrawnAt, g => g.WithdrawnAt ?? DateTimeOffset.UtcNow)
@@ -84,7 +81,6 @@ public sealed class PlayerDataEraser(AyrportDbContext db) : IPlayerDataEraser
         await db.WorkSocketTickets.Where(t => t.Subject == subject).ExecuteDeleteAsync(ct);
         // What they asked an assistant to add, while files are missing or being checked.
         await db.PendingVersions.Where(w => w.Subject == subject).ExecuteDeleteAsync(ct);
-        await db.Set<MediaJob>().Where(j => j.Subject == subject).ExecuteDeleteAsync(ct);
         await db.WorkAsks.Where(a => a.Subject == subject).ExecuteDeleteAsync(ct);
         // Their "Recently played", and their place in the works' daily player counts (the counts stay).
         var playHistory = await db.PlayerRecentWorks.Where(r => r.Subject == subject).ExecuteDeleteAsync(ct);

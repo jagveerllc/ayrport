@@ -50,6 +50,10 @@ title with an editor, an address and rules each.
   computer and a phone and repairs it before you get it. You see what changed, line by line, and can undo it and bring it back. The price is on the button, a request
   that fails costs nothing, and workspaces pay from the usage that they have already. It never publishes, sets a price or deletes a title. It is off
   by default. The suggestions of 0.58.0, with a service, a price and a list of workspaces of their own, are gone.
+- **Pictures and voices from an AI model**, where the installation has [models for them](docs/configuration.md#ai-in-studio): in one of three styles, going with the pictures that are there, or as a
+  change of one, and with one of 30 invented voices. You [look at each](docs/native-studio.md#pictures-and-voices) before it goes into the work. They are paid from the same usage. The media jobs
+  with a daily budget of the operator's are gone, and so are their settings.
+- **A title's page says which files AI made**, wholly or in part, and whose single files are when they are somebody else's, beside the license and from the file.
 - **A refused file** says which rule of the format it breaks, and where. Keys, passwords, databases and source maps have [a reason of their own](docs/publishing.md#package-private-file).
 - **An upload whose plan ended meanwhile** [says so](docs/publishing.md#publishing-ended). The cleanup of old versions keeps the newest version of a title that has none in use.
 - **"Game" is "work" in the API, the settings and the database**, because it can be anything. `/api/games…` is `/api/works…`, also under a workspace,
@@ -111,7 +115,7 @@ Studio is where titles are made now, not only where they are uploaded ([Creating
   story is built from the scenes and files that you approve, and nothing else is in it.
 - **Games, when the operator turns on [game projects](docs/configuration.md#game-projects)**: design a 2D platformer (Lantern Run) or a 3D downhill game (Ember Pass),
   try it at once on a host of its own, and build it as a normal version. The editable source stays with the version, and can be exported.
-- **Artwork and sound, when the operator turns on [private media](docs/configuration.md#private-media)**: layered and animated graphics, a piano roll, recording,
+- **Artwork and sound, when the operator turns on private media**: layered and animated graphics, a piano roll, recording,
   mixing, and a private library that the workspace shares.
 - **Community remixes, when the operator [turns them on](docs/configuration.md#community-remixes)**: the owner of a poem or a free game made in Studio can let others make
   a free copy of one version. The credit stays with the copy for good.

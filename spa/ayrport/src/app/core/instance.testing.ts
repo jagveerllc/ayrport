@@ -14,7 +14,6 @@ export type TestInstance = Omit<TestSettings, 'settings'> & {
   projectsEnabled?: boolean;
   artifactStudioEnabled?: boolean;
   remixesEnabled?: boolean;
-  studioMediaEnabled?: boolean;
   /** The AI models that people can choose. Without any, AI is off. */
   aiModels?: AiModel[];
 };
@@ -44,7 +43,6 @@ export function provideTestInstance(options: TestInstance = {}): Provider {
     titles = true,
     catalog,
     labels = [],
-    studioMediaEnabled = false,
     projectsEnabled = false,
     artifactStudioEnabled = false,
     remixesEnabled = false,
@@ -63,7 +61,6 @@ export function provideTestInstance(options: TestInstance = {}): Provider {
     projectsEnabled,
     artifactStudioEnabled,
     remixesEnabled,
-    studioMediaEnabled,
     loadAhead,
     ...(aiModels && {
       ai: {

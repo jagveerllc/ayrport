@@ -1,7 +1,9 @@
 import { Component, computed, input, signal } from '@angular/core';
 import { type List, fileIn, textIn, withFile } from './contents';
 import { LicenseField, PeopleField } from './fields';
-import { KeptMedia, mediaKind } from './kept-media';
+import { KeptMedia } from './kept-media';
+import { BY_AI, PARTLY_BY_AI } from './made';
+import { mediaKind } from './media-type';
 import { SOURCE } from './project';
 import type { ProjectSession } from './project-session';
 
@@ -10,9 +12,11 @@ const MADE = [
   ['', 'Not stated'],
   ['digitalCreation', 'A person made it on a computer'],
   ['digitalCapture', 'It is a photo or a recording'],
-  ['compositeWithTrainedAlgorithmicMedia', 'Parts of it are from AI'],
-  ['trainedAlgorithmicMedia', 'AI made it'],
+  [PARTLY_BY_AI, 'Parts of it are from AI'],
+  [BY_AI, 'AI made it'],
 ] as const;
+
+const isByAi = (made: string) => made === BY_AI || made === PARTLY_BY_AI;
 
 /** What the file says about each of its pictures, sounds and videos. */
 @Component({
@@ -99,10 +103,10 @@ const MADE = [
                         <select
                           #made
                           class="select mt-2"
-                          [disabled]="locked()"
+                          [disabled]="locked() || (file.known && file.byAi)"
                           (change)="write(file.path, { digitalSourceType: made.value })"
                         >
-                          @for (one of madeFor(file.entry); track one[0]) {
+                          @for (one of madeFor(file.entry, file.known); track one[0]) {
                             <option
                               [value]="one[0]"
                               [selected]="one[0] === textIn(file.entry, 'digitalSourceType')"
@@ -111,6 +115,13 @@ const MADE = [
                             </option>
                           }
                         </select>
+                        @if (file.known) {
+                          <span class="mt-1 block font-normal text-fg-3">{{
+                            file.byAi
+                              ? 'Studio knows it, because you asked for it here.'
+                              : 'You asked the AI model for it here, so say that.'
+                          }}</span>
+                        }
                       </label>
                       <app-people-field
                         label="Made by somebody else than the work"
@@ -170,6 +181,8 @@ export class MediaForm {
           kind,
           entry,
           said: textIn(entry, 'description'),
+          known: 'sha256' in file && this.session().asks.made().has(file.sha256),
+          byAi: isByAi(textIn(entry, 'digitalSourceType')),
         },
       ];
     });
@@ -181,9 +194,11 @@ export class MediaForm {
   protected toggle(path: string, open: boolean) {
     if (open) this.opened.update((all) => new Set([...all, path]));
   }
-  protected madeFor(entry: List): readonly (readonly [string, string])[] {
+  /** @param known That the AI model made it here. Then only that is left to say. */
+  protected madeFor(entry: List, known: boolean): readonly (readonly [string, string])[] {
     const made = textIn(entry, 'digitalSourceType');
-    return MADE.some(([word]) => word === made) ? MADE : [...MADE, [made, made]];
+    const all = MADE.some(([word]) => word === made) ? MADE : [...MADE, [made, made] as const];
+    return known ? all.filter(([word]) => word === made || isByAi(word)) : all;
   }
   protected write(path: string, change: List) {
     this.session().write((list) => withFile(list, path, change));

@@ -318,8 +318,6 @@ public sealed class WorkspaceErasurePostgresTests
         ["ReleaseRevisions"] = "1",
         ["RemixGrants"] = "0",
         ["RemixCopies"] = "0",
-        ["MediaJobs"] = "0",
-        ["MediaCharges"] = "0",
         ["AiCallDays"] = "0",
         ["MediaAssetOrigins"] = "0",
         ["WorkspaceAssets"] = "0",
@@ -385,8 +383,6 @@ public sealed class WorkspaceErasurePostgresTests
         ["RemixGrants"] = (db, workspace, _) => Count(db.RemixGrants.Where(g => g.WorkspaceId == workspace)),
         ["RemixCopies"] = (db, workspace, _) => Count(db.RemixCopies.Where(c => c.WorkspaceId == workspace)),
         ["WorkAsks"] = (db, _, work) => Count(db.WorkAsks.Where(ask => ask.WorkId == work)),
-        ["MediaJobs"] = (db, workspace, _) => Count(db.Set<MediaJob>().Where(j => j.WorkspaceId == workspace)),
-        ["MediaCharges"] = (db, workspace, _) => Count(db.Set<MediaCharge>().Where(c => c.Workspace == MediaCharge.Hash(workspace))),
         ["AiCallDays"] = (db, workspace, _) => Count(db.AiCallDays.Where(d => d.WorkspaceId == workspace)),
         ["MediaAssetOrigins"] = (db, _, work) => Count(db.Set<MediaAssetOrigin>().Where(o =>
             db.WorkMedia.Any(m => m.WorkId == work && m.Id == o.MediaId))),
@@ -610,19 +606,10 @@ public sealed class WorkspaceErasurePostgresTests
         });
         var source = Guid.NewGuid();
         var attachment = Guid.NewGuid();
-        db.Set<MediaJob>().Add(new MediaJob
-        {
-            Id = Guid.NewGuid(), WorkId = work, WorkspaceId = workspaceId, Subject = Owner,
-            Operation = "image", Model = "test", Notice = "test", Prompt = words, CreatedAt = Start, ExpiresAt = Start.AddDays(1)
-        });
         db.WorkAsks.Add(new WorkAskRecord
         {
             Id = Guid.NewGuid(), WorkId = work, Subject = Owner, Kind = AskKind.Change, State = AskState.Ready, Brief = words, Model = "test", Note = words, Changes = words,
             CreatedAt = Start
-        });
-        db.Set<MediaCharge>().Add(new MediaCharge
-        {
-            Id = Guid.NewGuid(), Workspace = MediaCharge.Hash(workspaceId), Request = MediaCharge.Hash(words), CreatedAt = Start
         });
         db.AiCallDays.Add(new AiCallDay { WorkspaceId = workspaceId, Day = DateOnly.FromDateTime(Start.UtcDateTime), Calls = 2 });
         db.WorkDraftFiles.Add(new WorkDraftFileRecord

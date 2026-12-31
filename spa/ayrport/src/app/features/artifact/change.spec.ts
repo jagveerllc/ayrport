@@ -196,6 +196,12 @@ describe('A plan', () => {
   it('is there before anything plays', () => {
     expect(isIdea(idea)).toBe(true);
     expect(isIdea(project)).toBe(false);
+    // Pictures for it, and the words of a recording, are nothing to play yet.
+    const picture = { path: 'pictures/fox.jpg', sha256: 'b'.repeat(64) };
+    const words = { path: 'voices/fox.txt', text: 'Sleep.' };
+    expect(isIdea({ files: [...idea.files, picture, words] })).toBe(true);
+    const shown = { path: 'ayr.json', text: '{"entry":"pictures/fox.jpg"}' };
+    expect(isIdea({ files: [shown, picture] })).toBe(false);
     expect(isIdea(null)).toBe(false);
     // A game that was opened and not built yet.
     expect(isIdea(putFile(idea, { path: 'source/main.gd', text: 'pass' }))).toBe(false);

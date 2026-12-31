@@ -26,6 +26,7 @@ import {
   buildOf,
   isProject,
   projectHashes,
+  bringFiles,
   putFile,
   textOf,
 } from './project';
@@ -255,7 +256,7 @@ export class ProjectSession {
     const { project, attachments } = await this.packer.run('readFiles', files);
     this.ensure();
     this.edit({
-      project: project.files.reduce(putFile, this.project() ?? { files: [] }),
+      project: bringFiles(this.project() ?? { files: [] }, project.files, this.asks.made()),
       attachments,
     });
   }

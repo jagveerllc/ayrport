@@ -85,7 +85,7 @@ through the work is in `source/route.json`. Works that have to be [built](#sourc
 **Undo** takes a change out again, also an older one, and leaves what you and others wrote since. **Bring it back** puts it in again. When the same lines have changed twice, you say which
 of the two stays. The last 50 requests of a title are kept with it, for the editors of your workspace, and go when it is deleted.
 
-- **A request that fails costs nothing**, also when the model had answered already and something broke after that. When you **Stop** one, you pay only for what the model had answered by then, and not for the answer that it was still writing.
+- **A request that fails costs nothing**, also when the model had answered already and something broke after that. When you **Stop** one, you pay only for what the model had answered by then, and not for the answer that it was still writing. A picture or a recording that you stop costs nothing, and nobody keeps it.
 - **The model can't publish, set a price or delete a title.** It never changes the license of the work, whom it is for or its version. That is yours to say. Who made it changes only when you say so.
 - **What it wrote is marked** in `ayr.json`, file by file, as the format asks, and so is code that is built from it. For the source, `source/source.json` says it. The mark stays when you edit
   the file, and goes when you undo everything that the model wrote in it. Whoever has the file can read it there.
@@ -95,9 +95,28 @@ of the two stays. The last 50 requests of a title are kept with it, for the edit
 
 It doesn't help with a title for adults only, with one that is hidden, or with a [remix](#make-your-own).
 
-Optional image, instrumental audio and synthetic voice jobs have separate disclosures and rights
-checks. For narration, use one exact line from a saved `.txt` or `.md` file. Review the result
-before inserting it. What a model made is marked so in the file. See [optional media](artifact-api.md#optional-media).
+### Pictures and voices
+
+Where your host offers them, **Ask** also has **Picture** and **Voice**. They count as the same usage, and their buttons say what they cost too.
+
+**A picture.** Say what it shows, and choose wide, tall, portrait or square. The first one can come in three styles, and you choose the one that fits. Later pictures go with
+the last one, so that a person or a place stays the same in all of them. You can choose other pictures of the work that it should go with, or none. Under **What to draw** you can also choose one
+that is there, also your own, and say what should be different in it. **Without a background** is for a figure that stands on something else.
+
+**A voice.** Write or paste up to 2,000 characters, choose one of 30 invented voices, and say how it speaks if you like: "slowly, like a bedtime story". Nobody's real voice
+can be imitated. The words come along as a text file, for people who can't hear them.
+
+**Look first.** What the model made isn't in your work until you choose **Use this picture** or **Use this recording**. Then it is a file of the
+work like any other, with a description for people who can't see it. Read that, because the model wrote it. **Say where it goes** opens **Ask** for the change that puts it on a page. A picture can also become the cover.
+**Undo** takes it out again, or puts the picture back that it had taken the place of, with what you had written about that one.
+
+- **What you don't use goes after seven days.** Until then it counts as storage of your workspace, like your other files.
+- **It is marked as made by AI**, or as partly so when it is your own picture that was changed. `ayr.json` says it, and so does
+  [the title's page](playing.md#play-games) beside the license. A file that you bring gets no mark, also in the place of one that AI made. You can say how it was made under **Publish**.
+- **Your request goes to the AI provider**, with the title, the description and the plan of the work, unless one looks as if it had a key or a password in it, and with the pictures that you change or that the new one goes with. Send no picture of somebody who doesn't want that.
+- **Not everything is drawn or read.** Nothing that isn't fit for everybody, nobody famous, and no recording that could deceive somebody. A picture that shows something else than you asked for is thrown away too. None of that costs anything.
+- **Only your request says what a picture shows.** The plan is there for its look. Words are in it only when you ask for them, such as "with the title in big letters".
+
 [Assistants that you connect](agents.md) have their own workspace permissions.
 
 ## Working together, and going back

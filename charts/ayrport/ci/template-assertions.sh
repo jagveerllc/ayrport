@@ -40,15 +40,15 @@ expect_refused "no unreviewed remix flag override" "config.remixes" --set 'confi
 
 echo "# Multimedia Studio"
 studio="$chart/examples/authoring"
-for env in Projects__Enabled StudioMedia__Enabled StudioMedia__Jobs__Enabled; do
+for env in Projects__Enabled StudioMedia__Enabled; do
   expect_has "API defaults $env off" "$(grep -A1 "name: $env" <<<"$backend")" 'value: "false"'
 done
-expect_lacks "no paid or build secrets by default" "$published" media-api-key artifact-build-token
+expect_lacks "no paid or build secrets by default" "$published" artifact-build-token
 expect_refused "Studio requires publishing" "config.projects.enabled" -f "$studio/manual.yaml"
 manual=("${publishing[@]}" -f "$studio/manual.yaml")
 selection=$(render "${manual[@]}")
 expect_has "the API enables Studio" "$(grep -A1 'name: Projects__Enabled' <<<"$selection")" 'value: "true"'
-expect_lacks "manual editing needs no gateway" "$selection" ArtifactBuilds__Token StudioMedia__Jobs__ApiKey ProviderBudget__
+expect_lacks "manual editing needs no gateway" "$selection" ArtifactBuilds__Token
 expect_refused "authoring must be available" "config.features.authoring" "${manual[@]}" --set config.features.authoring=false
 expect_refused "cannot shadow projects" "config.projects" --set 'config.extraAppSettings.Projects:Enabled=true'
 builds=("${manual[@]}" -f "$studio/builds.yaml")
@@ -57,35 +57,20 @@ expect_refused "HTTPS build root" "config.artifactBuilds" "${builds[@]}" --set c
 expect_refused "no embedded build credentials" "config.artifactBuilds" "${builds[@]}" --set config.artifactBuilds.gateway=https://user@example.invalid/
 expect_refused "no raw build keys" "config.artifactBuilds" --set 'backend.extraEnv[0].name=ArtifactBuilds__Token,backend.extraEnv[0].value=bad'
 
-echo "# Optional media and selected text"
-expect_refused "gateway requires configured budgets" "config.studioMedia.jobs" --set config.studioMedia.jobs.enabled=true
-expect_refused "gateway key cannot be in app settings" "config.studioMedia" --set 'config.extraAppSettings.StudioMedia:Jobs:ApiKey=invalid'
-media=("${manual[@]}" -f "$studio/media.yaml")
-selection=$(render "${media[@]}")
-expect_has "generation requires distinct credentials" "$(doc Deployment t-ayrport-backend <<<"$selection")" \
-  'name: StudioMedia__Jobs__ApiKey' 'key: media-api-key' 'name: StudioMedia__Jobs__Workspaces__0' 'name: StudioMedia__Jobs__Installation__CostMicros'
-expect_refused "media respects shared budget" "config.providerBudget" "${media[@]}" --set config.providerBudget.workspaceMicros=9999
-voice=(--set config.studioMedia.jobs.voice.enabled=true --set config.studioMedia.jobs.voice.model=example
-  --set config.studioMedia.jobs.voice.disclosure=test --set config.studioMedia.jobs.voice.maxCostMicros=8500)
-expect_refused "a voice needs an approved list" "approved voices and languages" "${media[@]}" "${voice[@]}"
-voice+=(--set 'config.studioMedia.jobs.voice.voices[0]=studio-1' --set 'config.studioMedia.jobs.voice.languages[0]=en-US')
-expect_has "audio-only deployment" "$(render "${media[@]}" "${voice[@]}" --set-string config.studioMedia.jobs.model=)" \
-  'name: StudioMedia__Jobs__Voice__Voices__0' 'name: StudioMedia__Jobs__Voice__Languages__0'
-expect_refused "the most expensive provider must fit" "spending allowance" "${media[@]}" "${voice[@]}" --set config.studioMedia.jobs.voice.maxCostMicros=300000
-
-expect_refused "closed without a spending ceiling" "config.providerBudget" "${media[@]}" --set config.providerBudget.installationMicros=0
+echo "# AI in Studio"
 assistant=("${manual[@]}" -f "$studio/ai.yaml" --set secrets.aiApiKey=key)
 expect_has "Studio asks a model" "$(setting Ai__Provider "${assistant[@]}")" 'value: "gemini"'
 expect_has "...so many times a day" "$(setting Ai__MaxModelCallsPerWorkspacePerDay "${assistant[@]}")" 'value: "100"'
 expect_has "...at a price that people see" "$(setting Ai__TokenPricePerMillionUsd "${assistant[@]}")" 'value: "2"'
 expect_refused "...or as often as usage lasts, and never less" "maxModelCallsPerWorkspacePerDay" "${assistant[@]}" --set config.ai.maxModelCallsPerWorkspacePerDay=-1
-selection=$(render "${assistant[@]}" -f "$studio/builds.yaml" -f "$studio/media.yaml")
-expect_has "only API receives paid grants" "$(doc Deployment t-ayrport-backend <<<"$selection")" \
-  'name: StudioMedia__Jobs__ApiKey' \
-  'name: ProviderBudget__PersonMicros' 'name: ProviderBudget__WorkspaceMicros' 'name: ProviderBudget__InstallationMicros'
-expect_lacks "worker cannot spend or build" "$(doc Deployment t-ayrport-processing-worker <<<"$selection")" \
-  Projects__ ProviderBudget__ ArtifactBuilds__ StudioMedia__ media-api-key artifact-build-token
-expect_refused "cannot shadow budget" "config.providerBudget" --set 'config.extraAppSettings.ProviderBudget:PersonMicros=9000000'
+expect_has "...that draws" "$(setting Ai__Pictures__Model "${assistant[@]}")" 'value: "a-model-that-draws"'
+expect_has "...for so much" "$(setting Ai__Pictures__PictureMultiplier "${assistant[@]}")" 'value: "20"'
+expect_has "...and one that reads aloud" "$(setting Ai__Voice__Model "${assistant[@]}")" 'value: "a-model-that-speaks"'
+expect_refused "...never for nothing" "/config/ai/voice/soundMultiplier" "${assistant[@]}" --set config.ai.voice.soundMultiplier=0
+selection=$(render "${assistant[@]}" -f "$studio/builds.yaml")
+expect_has "the API can build" "$(doc Deployment t-ayrport-backend <<<"$selection")" 'name: ArtifactBuilds__Token'
+expect_lacks "the worker can't" "$(doc Deployment t-ayrport-processing-worker <<<"$selection")" \
+  Projects__ ArtifactBuilds__ StudioMedia__ artifact-build-token
 expect_refused "cannot shadow the model's key" "set it in config" --set 'processingWorker.extraEnv[0].name=Ai__ApiKey' --set 'processingWorker.extraEnv[0].value=test'
 
 echo "# Founding catalog"

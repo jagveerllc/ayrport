@@ -253,7 +253,7 @@ public sealed class AskEndpointsTests
         public decimal Cost => Whole.GetProperty("costUsd").GetDecimal();
     }
 
-    private static async Task UntilAsync(Func<Task<bool>> holds)
+    internal static async Task UntilAsync(Func<Task<bool>> holds)
     {
         for (var tries = 0; tries < 40; tries++)
         {

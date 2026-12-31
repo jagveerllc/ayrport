@@ -11,8 +11,11 @@ namespace Ayrport.Application.Asks;
 /// <param name="Most">It never costs more: with every repair, and each answer as long as it can be.</param>
 public sealed record AskPrice(string Model, decimal About, decimal Most);
 
+/// <summary>What it costs to have a text read aloud. It depends on the length, so there is a part for every 1,000 bytes of it in UTF-8.</summary>
+public sealed record VoicePrice(string Model, decimal About, decimal AboutEach, decimal Most, decimal MostEach);
+
 /// <summary>What an ask will cost, said before it is sent.</summary>
-public sealed class AskPrices(AiModels models, IOptions<AiLimits> limits)
+public sealed class AskPrices(AiModels models, MediaRates rates, IOptions<AiLimits> limits)
 {
     /// <summary>
     /// Tokens of a usual ask, as measured with the twenty ideas and twenty changes of the format's <c>eval/</c>. Code and text are about
@@ -26,6 +29,20 @@ public sealed class AskPrices(AiModels models, IOptions<AiLimits> limits)
     private const int MadeFiles = 24_000;
 
     public decimal Usd(long units) => units * (limits.Value.TokenPricePerMillionUsd ?? 0) / 1_000_000;
+
+    /// <summary>What a picture costs, or three in different styles. Null: nothing here draws.</summary>
+    public AskPrice? Picture(bool styles) => rates.Draws is not { } model ? null
+        : new(model, Usd(AskMedia.UsuallyToDraw(rates, models, styles)), Usd(AskMedia.MostToDraw(rates, models, 4 * AskMedia.MaxText, styles ? 0 : AskMedia.MaxLike + 1, styles)));
+
+    /// <summary>Null: nothing here reads aloud.</summary>
+    public VoicePrice? Voice()
+    {
+        if (rates.Speaks is not { } model) return null;
+        // From two lengths, because the parts of a price aren't said twice.
+        const int far = 3_000;
+        var (about, most) = (AskMedia.UsuallyToSpeak(rates, models, 0), AskMedia.MostToSpeak(rates, models, 0));
+        return new(model, Usd(about), Usd(AskMedia.UsuallyToSpeak(rates, models, far) - about) * 1000 / far, Usd(most), Usd(AskMedia.MostToSpeak(rates, models, far) - most) * 1000 / far);
+    }
 
     /// <param name="project">Null: there is nothing but an idea.</param>
     public IReadOnlyList<AskPrice> Of(AskKind kind, AskProject? project = null) => [.. models.Offered.Select(model => Of(kind, project, model))];

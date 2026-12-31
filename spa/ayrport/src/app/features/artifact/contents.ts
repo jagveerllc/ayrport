@@ -80,6 +80,12 @@ export function withFile(list: List, path: string, change: List): List {
   };
 }
 
+/** The work with this picture on its page and in lists. */
+export const withCover = (list: List, file: string, alt: string): List => ({
+  ...list,
+  cover: { ...listIn(list, 'cover'), file, alt },
+});
+
 export const fileIn = (list: List | null, path: string): List | undefined =>
   listsIn(list, 'files').find((file) => file['path'] === path);
 

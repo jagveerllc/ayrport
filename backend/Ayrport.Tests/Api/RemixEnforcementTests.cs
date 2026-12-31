@@ -2,7 +2,6 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Ayrport.Api.Endpoints;
-using Ayrport.Api.MediaJobs;
 using Ayrport.Application.Publishing;
 using Ayrport.Application.Workspaces;
 using Ayrport.Domain.Access;
@@ -138,35 +137,15 @@ public sealed class RemixEnforcementTests : ConnectorWorkshop
 public sealed class RemixProviderTests
 {
     [PostgresFact]
-    public async Task A_remix_refuses_the_assistant_raw_builds_and_media_including_an_already_queued_job()
+    public async Task A_remix_refuses_the_AI_model_and_raw_uploads()
     {
         await using var api = await WorkMediaApi.StartAsync();
         var work = await api.CreateWorkAsync(WorkAudience.Private, published: false);
-        var path = $"/api/workspaces/{api.WorkspaceId}/works/{work}";
-        var assistant = path + "/draft/asks";
-        var jobs = path + "/media-jobs";
-        const string media = "StudioMedia:Jobs:";
-        var settings = new Dictionary<string, string?>(ScriptedAi.Settings)
-        {
-            ["Projects:Enabled"] = "true", ["StudioMedia:Enabled"] = "true",
-            [media + "Enabled"] = "true", [media + "Workspaces:0"] = api.WorkspaceId, [media + "ApiKey"] = "not-used",
-            [media + "Model"] = "licensed", [media + "Disclosure"] = "For testing",
-            [media + "Endpoint"] = "https://gateway.example.test/render", [media + "MaxCostMicros"] = "100"
-        };
-        foreach (var scope in new[] { "Installation", "Workspace", "Person" })
-        {
-            settings[$"{media}{scope}:Concurrent"] = "1";
-            settings[$"{media}{scope}:Requests"] = "10";
-            settings[$"ProviderBudget:{scope}Micros"] = settings[$"{media}{scope}:CostMicros"] = "1000";
-        }
-        await using var server = api.KeyServer(settings: settings);
+        var asks = $"/api/workspaces/{api.WorkspaceId}/works/{work}/draft/asks";
+        await using var server = api.KeyServer(settings: new Dictionary<string, string?>(ScriptedAi.Settings) { ["Projects:Enabled"] = "true" });
         await using var host = server.WithWebHostBuilder(b => b.UseTestSubject(WorkMediaApi.Owner));
         using var client = host.CreateClient();
-        var image = await client.GetFromJsonAsync<MediaOffers>(jobs);
-        Assert.True((await client.GetFromJsonAsync<JsonElement>(assistant)).GetProperty("enabled").GetBoolean());
-        Assert.True(image!.Capability.Enabled);
-        var input = new MediaRequest(Guid.NewGuid(), image.Capability.Notice!, true, "A shore", Rights: true);
-        Assert.Equal(HttpStatusCode.Accepted, (await client.PostAsJsonAsync(jobs, input)).StatusCode);
+        Assert.True((await client.GetFromJsonAsync<JsonElement>(asks)).GetProperty("enabled").GetBoolean());
 
         async Task<HttpStatusCode> Upload()
         {
@@ -175,21 +154,14 @@ public sealed class RemixProviderTests
         }
         Assert.Equal(HttpStatusCode.Accepted, await Upload());
 
-        // What the browser still offers, and a job that was queued before.
         await api.DbAsync(db => AcceptedRemix.AddAsync(db, work, api.WorkspaceId));
-        Assert.False((await client.GetFromJsonAsync<JsonElement>(assistant)).GetProperty("enabled").GetBoolean());
-        Assert.False((await client.GetFromJsonAsync<MediaOffers>(jobs))!.Capability.Enabled);
-        var prompt = new { kind = "change", brief = "A shore", revision = Guid.NewGuid(), releaseRevision = "1" };
-        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync(assistant, prompt)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync(jobs, input)).StatusCode);
+        Assert.False((await client.GetFromJsonAsync<JsonElement>(asks)).GetProperty("enabled").GetBoolean());
+        foreach (var ask in new object[]
+                 {
+                     new { kind = "change", brief = "A shore", revision = Guid.NewGuid(), releaseRevision = "1" },
+                     new { kind = "picture", brief = "A shore", revision = Guid.NewGuid(), releaseRevision = "1", picture = new { shape = "wide" } }
+                 })
+            Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync(asks, ask)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, await Upload());
-        await using var scopeForWorker = host.Services.CreateAsyncScope();
-        var worker = scopeForWorker.ServiceProvider.GetRequiredService<MediaJobRunner>();
-        var claim = await worker.ClaimAsync(default);
-        Assert.NotNull(claim);
-        Assert.Null(await worker.DispatchAsync(claim, default));
-        var row = await api.DbAsync(db => db.Set<MediaJob>().SingleAsync());
-        Assert.False(row.Dispatched);
-        Assert.Null(row.Prompt);
     }
 }

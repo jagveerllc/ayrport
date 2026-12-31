@@ -10,19 +10,21 @@ import {
   type Problem,
 } from '@jagveerllc/ayrport-file';
 import {
+  fileIn,
   inHtml,
   type List,
   listIn,
   listsIn,
   markIn,
-  marksIn,
   newContents,
   parseList,
   printList,
   textIn,
   textsIn,
+  withFile,
   withMarks,
 } from './contents';
+import { BY_AI, PARTLY_BY_AI, inWork } from './made';
 import {
   BUILD,
   CONTENTS,
@@ -33,6 +35,7 @@ import {
   SOURCE_LIST,
   WEB_BUILD,
   buildOf,
+  contentOf,
   encode,
   isProject,
   isTextFile,
@@ -388,7 +391,7 @@ export async function withBuild(
       ...made.files,
     ],
   };
-  const next = sayWhoMade(built, list[BUILD].files, BUILD in source);
+  const next = sayWhoMade(built, list[BUILD].files, project);
   if (!isProject(next))
     throw new StudioProblem(
       'What the build made and the source together are more than a draft can have.'
@@ -397,30 +400,60 @@ export async function withBuild(
 }
 
 /**
- * Code that is built from what a model wrote, wholly or in part, says so too (LIST-13), for as long as there is such a part.
- * Pictures and sound come through a build as they are.
- * @param again Studio built it last time too, so a mark on it is Studio's.
+ * Code that is built from what a model wrote, wholly or in part, says so too (LIST-13), for as long as there is such a part. A picture or a
+ * sound that comes through a build as it is takes along what the source says about it. While it stays the same, what somebody wrote about
+ * the copy itself counts.
+ * @param last The project as it was before this build.
  */
 function sayWhoMade(
   project: ArtifactProject,
   built: readonly string[],
-  again: boolean
+  last: ArtifactProject
 ): ArtifactProject {
   const text = textOf(project, CONTENTS);
-  const list = parseList(text ?? '');
-  if (text === null || !list) return project;
-  const source = marksIn(parseList(textOf(project, SOURCE_LIST) ?? '') ?? {});
-  const mark = [...source.values()].some((one) => AI.has(one)) ? AI_IN_PART : '';
-  const code = built.filter(
-    (path) =>
-      /\.(html|m?js|css|pck)$/.test(path) && ['', again && AI_IN_PART].includes(markIn(list, path))
+  const before = parseList(text ?? '');
+  const source = parseList(textOf(project, SOURCE_LIST) ?? '');
+  if (text === null || !before || !source) return project;
+  // Studio built it last time too, so a mark on its code is Studio's.
+  const again = BUILD in (parseList(textOf(last, SOURCE_LIST) ?? '') ?? {});
+  const said = (path: string) => fileIn(source, path.slice(SOURCE.length));
+  const sources = project.files.filter(({ path }) => path.startsWith(SOURCE));
+  const byAi = sources.filter(({ path }) => AI.has(textIn(said(path), 'digitalSourceType')));
+  // Of two that are the same, the one that something is said about counts.
+  const whole = new Map(
+    [...sources.filter(({ path }) => !said(path)), ...sources.filter(({ path }) => said(path))].map(
+      (file) => [contentOf(file), file.path]
+    )
   );
-  const said = withMarks(list, new Map(code.map((path) => [path, mark])));
-  return said === list
+  let list = before;
+  for (const path of built) {
+    const now = markIn(before, path);
+    const [file, old] = [project, last].map(({ files }) => files.find((one) => one.path === path));
+    const same = contentOf(file) === contentOf(old);
+    const from = whole.get(contentOf(file));
+    if (from && said(from)) {
+      const about = { ...said(from) };
+      delete about['path'];
+      // Its words were copied too, or they stay with the source.
+      const words = inWork(SOURCE + textIn(about, 'transcript'));
+      list = withFile(list, path, {
+        ...about,
+        transcript: built.includes(words) ? words : undefined,
+        ...(same && fileIn(before, path)),
+        digitalSourceType: textIn(about, 'digitalSourceType') || (same ? now : ''),
+      });
+    } else if (!now || (again && AI.has(now))) {
+      const code = /\.(html|m?js|css|pck)$/.test(path);
+      // A package has the pictures and sounds in it as well.
+      // What the build only copied is what it was.
+      const byModel = !from && code && byAi.some((one) => path.endsWith('.pck') || 'text' in one);
+      if (code || !same) list = withMarks(list, new Map([[path, byModel ? PARTLY_BY_AI : '']]));
+    }
+  }
+  return list === before
     ? project
-    : putFile(project, { path: CONTENTS, text: printList(said, text) });
+    : putFile(project, { path: CONTENTS, text: printList(list, text) });
 }
-const AI_IN_PART = 'compositeWithTrainedAlgorithmicMedia';
-const AI = new Set(['trainedAlgorithmicMedia', AI_IN_PART]);
+const AI = new Set([BY_AI, PARTLY_BY_AI]);
 
 export type { Problem };

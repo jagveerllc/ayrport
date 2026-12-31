@@ -1,4 +1,14 @@
-import { isLinked, moveInContents, parseList, printList } from './contents';
+import {
+  type List,
+  fileIn,
+  isLinked,
+  listIn,
+  moveInContents,
+  parseList,
+  printList,
+  withFile,
+  withMembers,
+} from './contents';
 import { StudioProblem } from './problem';
 
 /** A file of a work: its text, or for a picture, a sound and everything else the SHA-256 of what the title keeps. */
@@ -14,6 +24,12 @@ export const CONTENTS = 'ayr.json';
 /** What the work was made from, with a list of its own. */
 export const SOURCE = 'source/';
 export const SOURCE_LIST = 'source/source.json';
+/** The lists that say something about each file, and the folder that the names in them are in. */
+export const LISTS = [
+  [CONTENTS, ''],
+  [SOURCE_LIST, SOURCE],
+] as const;
+export const listFor = (path: string) => LISTS[path.startsWith(SOURCE) ? 1 : 0];
 
 export const MAX_DRAFT = 2 * 1024 * 1024;
 export const MAX_FILE = 64 * 1024 * 1024;
@@ -126,17 +142,106 @@ export function putFile(project: ArtifactProject, file: ArtifactFile): ArtifactP
   return checked(files);
 }
 
-/** Renames a file, also where `ayr.json` and the list of the source name it. A page or a script that names it stays as it is. */
+/** What the work says about one of its files. */
+export function aboutFile(project: ArtifactProject | null, path: string): List | undefined {
+  const [list, folder] = listFor(path);
+  return fileIn(parseList(textOf(project, list) ?? ''), path.slice(folder.length));
+}
+
+/** The project where the work says this about one of its files, beside what it says already. */
+export function describeFile(project: ArtifactProject, path: string, about: List): ArtifactProject {
+  const [name, folder] = listFor(path);
+  const text = textOf(project, name);
+  const list = parseList(text ?? '');
+  if (text === null || !list)
+    throw new StudioProblem(
+      `${name} has a mistake in it, so it can’t say what this is and who made it. Repair it first.`
+    );
+  const next = withFile(list, path.slice(folder.length), about);
+  return putFile(project, { path: name, text: printList(next, text) });
+}
+
+/** The picture that the work shows on its page, and what it says about it. */
+export const coverOf = (project: ArtifactProject): List =>
+  listIn(parseList(textOf(project, CONTENTS) ?? ''), 'cover');
+
+export function withCoverAlt(project: ArtifactProject, alt: string): ArtifactProject {
+  const text = textOf(project, CONTENTS)!;
+  const list = parseList(text)!;
+  list['cover'] = { ...listIn(list, 'cover'), alt };
+  return putFile(project, { path: CONTENTS, text: printList(list, text) });
+}
+
+/** To compare two files: the text, or the SHA-256. */
+export const contentOf = (file: ArtifactFile | undefined): string | undefined =>
+  file && ('text' in file ? file.text : file.sha256);
+
+/** What an AI model said about each picture that it drew, by the SHA-256 of the picture. */
+export type Drawn = ReadonlyMap<string, { made: { description: string | null } }>;
+
+/**
+ * The project with files that somebody brings, each in the place of one with the same name. Another file than the one that was there isn't
+ * what an AI model made, and doesn't show what the model said about that one.
+ */
+export function bringFiles(
+  project: ArtifactProject,
+  files: readonly ArtifactFile[],
+  drawn: Drawn = new Map()
+): ArtifactProject {
+  const brought = new Map(files.map((file) => [file.path, file]));
+  return project.files.reduce(
+    (now, old) => {
+      const { path } = old;
+      if (!brought.has(path) || contentOf(brought.get(path)) === contentOf(old)) return now;
+      const said = ('sha256' in old && drawn.get(old.sha256)?.made.description) || null;
+      const { digitalSourceType: made, description } = aboutFile(now, path) ?? {};
+      // A list that comes along can say something new about it.
+      if (made !== aboutFile(project, path)?.['digitalSourceType']) return now;
+      const next =
+        made || (said && description === said)
+          ? describeFile(now, path, {
+              digitalSourceType: undefined,
+              ...(description === said && { description: undefined }),
+            })
+          : now;
+      const { file, alt } = coverOf(next);
+      return said && file === path && alt === said ? withCoverAlt(next, '') : next;
+    },
+    files.reduce(putFile, project)
+  );
+}
+
+/**
+ * Renames a file, also where `ayr.json` and the list of the source name it. What one of them says about it goes along into the other. A page
+ * or a script that names it stays as it is.
+ */
 export function renameFile(project: ArtifactProject, from: string, to: string): ArtifactProject {
   if (!project.files.some((file) => file.path === from))
     throw new StudioProblem('This file isn’t there.');
-  return checked(
+  const renamed = checked(
     relink(
       project.files.map((file) => (file.path === from ? { ...file, path: to } : file)),
       from,
       to
     )
   );
+  const [list] = listFor(to);
+  const { file, alt } = coverOf(project);
+  const said: List = {
+    ...(file === from && { description: alt }),
+    ...aboutFile(project, from),
+  };
+  if (list === listFor(from)[0] || !Object.keys(said).length) return renamed;
+  // Each list names only the files on its own side.
+  const about: List = { ...said, transcript: undefined };
+  delete about['path'];
+  if (listIn(said, 'license')['file'])
+    about['license'] = withMembers(listIn(said, 'license'), { file: undefined });
+  const listed =
+    list === SOURCE_LIST && textOf(renamed, list) === null
+      ? putFile(renamed, { path: list, text: printList({ kind: 'web' }) })
+      : renamed;
+  return describeFile(listed, to, about);
 }
 
 export function removeFile(project: ArtifactProject, path: string): ArtifactProject {
@@ -155,7 +260,9 @@ function relink(files: ArtifactFile[], from: string, to: string | null): Artifac
     const folder = file.path === SOURCE_LIST ? SOURCE : '';
     const inside = (path: string | null) =>
       path?.startsWith(folder) ? path.slice(folder.length) : null;
-    const [before, after] = [inside(from), inside(to)];
+    const before = inside(from);
+    // The work doesn't name what is in its source.
+    const after = !folder && to?.startsWith(SOURCE) ? null : inside(to);
     if (before === null || !isLinked(file.text, before)) return file;
     const list = parseList(file.text);
     return list

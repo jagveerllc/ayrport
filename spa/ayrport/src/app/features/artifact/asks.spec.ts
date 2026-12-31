@@ -5,7 +5,7 @@ import { TestBed } from '@angular/core/testing';
 import { Announcer } from '@jagveerllc/platform/ui';
 import { provideTestInstance } from '@/core/instance.testing';
 import { type Ask, Asks, about, money } from './asks';
-import { readyAsk as ready, testAsk as ask, testPrices as prices } from './asks.testing';
+import { drawnAsk, readyAsk as ready, testAsk as ask, testPrices as prices } from './asks.testing';
 import type { FileChange } from './change';
 import type { ArtifactProject } from './project';
 import type { Change, ProjectSession } from './project-session';
@@ -318,6 +318,50 @@ describe('What people ask the AI model for', () => {
       await settle();
       expect(it.brief()).toBe(left);
     }
+  });
+
+  it('says that a picture is here, and fills in its form again when there is none', async () => {
+    const { it, load, settle, http, found, announce, session } = setup();
+    await load();
+    const wish = {
+      shape: 'wide' as const,
+      clear: false,
+      like: [],
+      change: null,
+      styles: false,
+    };
+    for (const id of ['a1', 'a2']) {
+      it.nextPicture.set({ ...wish, brief: 'A fox asleep.' });
+      void it.draw();
+      await settle();
+      const post = http.expectOne({ method: 'POST', url });
+      expect(post.request.body).toMatchObject({
+        kind: 'Picture',
+        brief: 'A fox asleep.',
+        picture: wish,
+      });
+      post.flush(ask({ id, kind: 'Picture', brief: 'A fox asleep.', picture: wish }));
+      await settle();
+      expect(it.nextPicture().brief).toBe('');
+      it.mode.set('words');
+      await settle(2000);
+      if (id === 'a1') {
+        await found(drawnAsk({ id }), []);
+        expect(announce).toHaveBeenLastCalledWith(
+          'The picture is here. Look at it before you use it.'
+        );
+        expect(it.mode()).toBe('words');
+      } else {
+        const note = 'Ask in other words.';
+        await found(drawnAsk({ id, state: 'Failed', note, made: undefined }), []);
+        expect(it.nextPicture().brief).toBe('A fox asleep.');
+        expect([it.mode(), it.brief()]).toEqual(['picture', '']);
+      }
+      http.expectOne({ method: 'GET', url }).flush({ enabled: true, asks: [] });
+      await settle();
+    }
+    // Nothing goes into the work before somebody has looked at it.
+    expect(session.edit).not.toHaveBeenCalled();
   });
 
   it('asks again after a while when the server doesn’t answer, and forgets one that is gone', async () => {

@@ -11,58 +11,85 @@
 } @else if (!all.enabled()) {
   <p class="text-fg-2">The AI model doesn’t help with this title. Its files are under Files.</p>
 } @else {
-  <form class="card min-w-0" (submit)="send($event)">
-    <label for="ask-brief" class="section-title">{{ words().label }}</label>
-    <textarea
-      #box
-      id="ask-brief"
-      class="input mt-3 w-full"
-      rows="3"
-      maxlength="4000"
-      autocomplete="off"
-      [placeholder]="words().example"
-      [disabled]="all.moving()"
-      [value]="all.brief()"
-      (input)="all.brief.set(box.value)"
-      (keydown.control.enter)="send($event)"
-      (keydown.meta.enter)="send($event)"
-    ></textarea>
-    @if (all.open(); as file) {
-      <p class="mt-2 flex items-center gap-1 text-sm text-fg-2">
-        <span class="min-w-0 wrap-anywhere"
-          >About <span class="font-mono text-xs">{{ file.path }}</span>{{ lines(file) }}</span
-        >
-        <button
-          type="button"
-          class="btn btn-ghost btn-sm"
-          aria-label="Ask about the whole work"
-          (click)="all.open.set(null)"
-        >
-          <app-icon name="close" [size]="14" />
-        </button>
-      </p>
+  <div class="card min-w-0">
+    @if (modes().length > 1) {
+      <div class="segmented mb-4" role="group" aria-label="Ask for">
+        @for (one of modes(); track one[0]) {
+          <button
+            type="button"
+            class="segment"
+            [class.segment-active]="mode() === one[0]"
+            [attr.aria-pressed]="mode() === one[0]"
+            (click)="all.mode.set(one[0])"
+          >
+            {{ one[1] }}
+          </button>
+        }
+      </div>
     }
-    <div class="mt-3 flex flex-wrap items-center gap-2">
-      <button
-        type="submit"
-        class="btn btn-primary min-h-11"
-        [disabled]="locked() || !all.brief().trim()"
-      >
-        {{ words().send }}{{ about(price()) }}
-      </button>
-      <app-model-select [disabled]="locked()" />
-    </div>
-    <p class="mt-3 text-xs text-fg-3">
-      @if (money(price()?.most ?? 0); as most) {
-        It never costs more than {{ most }}.
+    @switch (mode()) {
+      @case ('picture') {
+        <app-picture-form [session]="session()" [disabled]="locked()" />
       }
-      {{ model() }} gets your request and the texts of this work. Leave out passwords and personal
-      data.
-    </p>
+      @case ('voice') {
+        <app-voice-form [session]="session()" [disabled]="locked()" />
+      }
+      @default {
+        <form (submit)="send($event)">
+          <label for="ask-brief" class="section-title">{{ words().label }}</label>
+          <textarea
+            #box
+            id="ask-brief"
+            class="input mt-3 w-full"
+            rows="3"
+            maxlength="4000"
+            autocomplete="off"
+            [placeholder]="words().example"
+            [disabled]="all.moving()"
+            [value]="all.brief()"
+            (input)="all.brief.set(box.value)"
+            (keydown.control.enter)="send($event)"
+            (keydown.meta.enter)="send($event)"
+          ></textarea>
+          @if (all.open(); as file) {
+            <p class="mt-2 flex items-center gap-1 text-sm text-fg-2">
+              <span class="min-w-0 wrap-anywhere"
+                >About <span class="font-mono text-xs">{{ file.path }}</span>{{ lines(file) }}</span
+              >
+              <button
+                type="button"
+                class="btn btn-ghost btn-sm"
+                aria-label="Ask about the whole work"
+                (click)="all.open.set(null)"
+              >
+                <app-icon name="close" [size]="14" />
+              </button>
+            </p>
+          }
+          <div class="mt-3 flex flex-wrap items-center gap-2">
+            <button
+              type="submit"
+              class="btn btn-primary min-h-11"
+              [disabled]="locked() || !all.brief().trim()"
+            >
+              {{ words().send }}{{ about(price()) }}
+            </button>
+            <app-model-select [disabled]="locked()" />
+          </div>
+          <p class="mt-3 text-xs text-fg-3">
+            @if (money(price()?.most ?? 0); as most) {
+              It never costs more than {{ most }}.
+            }
+            {{ model() }} gets your request and the texts of this work. Leave out passwords and
+            personal data.
+          </p>
+        </form>
+      }
+    }
     @if (all.problem(); as problem) {
       <p class="mt-3 text-sm wrap-anywhere text-danger-fg" role="alert">{{ problem }}</p>
     }
-  </form>
+  </div>
   @if (all.clash(); as clash) {
     <div class="notice notice-info mt-4 flex-col" role="alert" data-testid="ask-clash">
       <p class="wrap-anywhere">
@@ -136,6 +163,15 @@
                 </button>
               }
             }
+          }
+          @if (ask.made?.length) {
+            <app-made-files
+              [session]="session()"
+              [ask]="ask"
+              [open]="first"
+              [disabled]="locked()"
+              (asking)="focus()"
+            />
           }
           @if (ask.files.length) {
             <app-changed-lines class="mt-3 block" [asks]="all" [ask]="ask" />

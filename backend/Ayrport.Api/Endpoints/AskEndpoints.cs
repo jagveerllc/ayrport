@@ -10,10 +10,10 @@ namespace Ayrport.Api.Endpoints;
 
 /// <summary>
 /// <c>POST /api/workspaces/{workspaceId}/works/{workId}/draft/asks</c>'s body. <paramref name="Model"/> is one of
-/// <c>settings.ai.models</c> of <c>/api/config</c>, or null for the default.
+/// <c>settings.ai.models</c> of <c>/api/config</c>, or null for the default. A picture and a voice have their own.
 /// </summary>
 public sealed record StartAskBody(AskKind Kind, string? Brief, Guid Revision, string ReleaseRevision, string? Model = null, AskPoint? Point = null,
-    AskOpenFile? Open = null);
+    AskOpenFile? Open = null, AskPicture? Picture = null, AskVoice? Voice = null);
 
 public sealed record AskOutcomeBody(AskOutcome Outcome);
 
@@ -32,7 +32,7 @@ public static class AskEndpoints
         asks.MapPost("", async (string workspaceId, Guid workId, StartAskBody body, HttpContext http, IMediator mediator, CancellationToken ct) =>
         {
             var result = await mediator.Send(new StartAskCommand(http.User.Subject(), workspaceId, workId, body.Kind, body.Brief ?? "", body.Revision,
-                body.ReleaseRevision, body.Model, body.Point, body.Open), ct);
+                body.ReleaseRevision, body.Model, body.Point, body.Open, body.Picture, body.Voice), ct);
             return result.Outcome == DraftOutcome.Ok
                 ? Results.Accepted($"/api/workspaces/{Uri.EscapeDataString(workspaceId)}/works/{workId}/draft/asks/{result.Value!.Id}", result.Value)
                 : DraftEndpoints.Problem(result.Outcome);

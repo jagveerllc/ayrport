@@ -56,7 +56,7 @@ public sealed class AskRunTests : IWorkspacePlans, IAiCallCounter, IUsageMeter, 
         _units = 0;
         var models = new AiModels(Options.Create(new AiOptions { Provider = AiProvider.OpenAI, BaseUrl = "https://ai.example.test/v1", Model = "plain" }));
         var ai = new AiRequests(this, this, this, _ai, models, Options.Create(new AiLimits()), TimeProvider.System, NullLogger<AiRequests>.Instance);
-        await new AskRun(ai, this, this, TimeProvider.System, NullLogger<AskRun>.Instance)
+        await new AskRun(ai, null!, this, this, TimeProvider.System, NullLogger<AskRun>.Instance)
             .RunAsync(new(Guid.NewGuid(), "person", "ws_1", Guid.NewGuid(), kind, brief, models.Default, project ?? Shore, point, open, earlier ?? []), CancellationToken.None);
         Assert.Equal(_charged.Sum(), _units);
         Assert.Empty(_answers);
@@ -316,6 +316,23 @@ public sealed class AskRunTests : IWorkspacePlans, IAiCallCounter, IUsageMeter, 
     }
 
     [Fact]
+    public async Task The_model_hears_of_pictures_only_where_there_are_some()
+    {
+        Edits("There.", new AskEdit("main.js", "let moons = 1;", "let moons = 2;"));
+        await RunAsync(AskKind.Change, "Two moons", JsonSerializer.SerializeToElement(new
+        {
+            files = new[] { new { path = "ayr.json", text = Contents }, new { path = "index.html", text = Page }, new { path = "main.js", text = "let moons = 1;\n" } }
+        }));
+        Assert.DoesNotContain("pictures and recordings", _ai.Requests[^1].Instruction + _ai.Requests[^1].Prompt, StringComparison.Ordinal);
+
+        Edits("There.", new AskEdit("main.js", "let moons = 1;", "let moons = 2;"));
+        await RunAsync(AskKind.Change, "Show the fox", AskProjectTests.Project(("ayr.json", Contents[..^2] + """, "files": [{ "path": "fox.jpg", "description": "A fox." }] }"""),
+            ("index.html", Page), ("main.js", "let moons = 1;\n"), ("fox.jpg", null)));
+        Assert.Contains("fox.jpg: A fox.\n", _ai.Requests[^1].Prompt, StringComparison.Ordinal);
+        Assert.Contains("The part \"pictures and recordings\" names files", _ai.Requests[^1].Instruction, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task In_a_large_project_the_model_says_first_what_it_reads()
     {
         var project = AskProjectTests.Project(("ayr.json", Contents), ("index.html", Page), ("main.js", "let moons = 1;\n"),
@@ -338,9 +355,10 @@ public sealed class AskRunTests : IWorkspacePlans, IAiCallCounter, IUsageMeter, 
         {
             Provider = AiProvider.OpenAI, BaseUrl = "https://ai.example.test/v1", Model = "plain", Models = [new() { Id = "large", UsageMultiplier = 3, OutputMultiplier = 5 }]
         }));
-        var prices = new AskPrices(models, Options.Create(new AiLimits { TokenPricePerMillionUsd = 2 }));
+        var limits = Options.Create(new AiLimits { TokenPricePerMillionUsd = 2 });
+        var prices = new AskPrices(models, new(models, limits), limits);
         Assert.Equal(0.0022m, prices.Usd(Cost));
-        foreach (var kind in Enum.GetValues<AskKind>())
+        foreach (var kind in new[] { AskKind.Plan, AskKind.Make, AskKind.Change })
         {
             var (plain, large) = (prices.Of(kind, new(Shore))[0], prices.Of(kind, new(Shore))[1]);
             Assert.True(plain.About > 0 && plain.About < plain.Most && plain.About < large.About, $"{kind}: {plain}, {large}");

@@ -71,16 +71,17 @@ public sealed class DraftStore(AyrportDbContext db) : IDraftStore
                 "ReleaseRevision" = EXCLUDED."ReleaseRevision"
             """, ct);
 
-    public async Task<bool> KeepFilesAsync(Guid workId, IReadOnlyCollection<string> files, DateTimeOffset now,
-        DateTimeOffset until, CancellationToken ct = default)
+    public async Task<bool> KeepFilesAsync(Guid workId, IReadOnlyCollection<string> files, DateTimeOffset now, CancellationToken ct = default)
     {
         var held = Held(workId, now);
         if (await held.Where(f => files.Contains(f.Sha256)).Select(f => f.Sha256).Distinct().CountAsync(ct) != files.Count)
             return false;
         await held.Where(f => f.ExpiresAt != null && files.Contains(f.Sha256))
             .ExecuteUpdateAsync(set => set.SetProperty(f => f.ExpiresAt, (DateTimeOffset?)null), ct);
-        await held.Where(f => f.ExpiresAt == null && !files.Contains(f.Sha256))
-            .ExecuteUpdateAsync(set => set.SetProperty(f => f.ExpiresAt, until), ct);
+        var (soon, later) = (now + WorkDrafts.FileGrace, now + WorkDrafts.MadeGrace);
+        await held.Where(f => f.ExpiresAt == null && !files.Contains(f.Sha256)).ExecuteUpdateAsync(set => set.SetProperty(f => f.ExpiresAt,
+            // An ask names the hash of what the model made, and of the picture before it.
+            f => db.WorkAsks.Any(ask => ask.WorkId == f.WorkId && ask.Made != null && ask.Made.Contains(f.Sha256)) ? later : soon), ct);
         return true;
     }
 
@@ -95,7 +96,7 @@ public sealed class DraftStore(AyrportDbContext db) : IDraftStore
         DateTimeOffset until, CancellationToken ct = default)
     {
         var held = Held(workId, now).Where(f => files.Contains(f.Sha256));
-        await held.Where(f => f.ExpiresAt != null).ExecuteUpdateAsync(set => set.SetProperty(f => f.ExpiresAt, until), ct);
+        await held.Where(f => f.ExpiresAt < until).ExecuteUpdateAsync(set => set.SetProperty(f => f.ExpiresAt, until), ct);
         return (await held.Select(f => f.Sha256).ToListAsync(ct)).ToHashSet(StringComparer.Ordinal);
     }
 

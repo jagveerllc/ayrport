@@ -29,6 +29,12 @@ public static class WorkDrafts
     /// </summary>
     public static readonly TimeSpan FileGrace = TimeSpan.FromHours(1);
 
+    /// <summary>
+    /// The same for what an AI model made, and for the picture that it took the place of, so that somebody can choose, and change their
+    /// mind, on another day.
+    /// </summary>
+    public static readonly TimeSpan MadeGrace = TimeSpan.FromDays(7);
+
     public static bool IsSha256(string? value) =>
         value is { Length: 64 } && value.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f');
 }
@@ -83,17 +89,18 @@ public interface IDraftStore
     Task SaveAsync(NewDraft draft, CancellationToken ct = default);
 
     /// <summary>
-    /// Keeps these files for as long as the draft names them, and the title's others until <paramref name="until"/>. False when
-    /// one of these isn't here.
+    /// Keeps these files for as long as the draft names them, and the title's others for <see cref="WorkDrafts.FileGrace"/> or
+    /// <see cref="WorkDrafts.MadeGrace"/>. False when one of these isn't here.
     /// </summary>
-    Task<bool> KeepFilesAsync(Guid workId, IReadOnlyCollection<string> files, DateTimeOffset now, DateTimeOffset until,
-        CancellationToken ct = default);
+    Task<bool> KeepFilesAsync(Guid workId, IReadOnlyCollection<string> files, DateTimeOffset now, CancellationToken ct = default);
 
     Task DeleteAsync(Guid workId, CancellationToken ct = default);
 
     Task<DraftFile?> FileAsync(Guid workId, string sha256, DateTimeOffset now, CancellationToken ct = default);
 
-    /// <summary>Which of these files are here already. Those that no draft names are kept until <paramref name="until"/>.</summary>
+    /// <summary>
+    /// Which of these files are here already. Those that no draft names are kept until <paramref name="until"/>, or longer if they were.
+    /// </summary>
     Task<IReadOnlySet<string>> RenewFilesAsync(Guid workId, IReadOnlyCollection<string> files, DateTimeOffset now, DateTimeOffset until,
         CancellationToken ct = default);
 
@@ -223,8 +230,7 @@ public sealed class SaveDraftCommandHandler(DraftAccess access, IDraftStore draf
         if (request.ReleaseId is { } version && !await drafts.HasVersionAsync(request.WorkId, version, cancellationToken))
             return DraftOutcome.FilesMissing;
         var now = clock.GetUtcNow();
-        if (!await drafts.KeepFilesAsync(request.WorkId, [.. (files ?? []).Distinct()], now,
-                now + WorkDrafts.FileGrace, cancellationToken)) return DraftOutcome.FilesMissing;
+        if (!await drafts.KeepFilesAsync(request.WorkId, [.. (files ?? []).Distinct()], now, cancellationToken)) return DraftOutcome.FilesMissing;
         var draft = new NewDraft(request.WorkId, content, bytes, request.ReleaseId, Guid.NewGuid(), now,
             current.ReleaseRevision);
         await drafts.SaveAsync(draft, cancellationToken);
@@ -254,7 +260,7 @@ public sealed class DeleteDraftCommandHandler(DraftAccess access, IDraftStore dr
         if (!current.Matches(request.Revision, request.ReleaseRevision)) return DraftOutcome.Conflict;
         if (current.Revision is null) return DraftOutcome.Ok;
         var now = clock.GetUtcNow();
-        await drafts.KeepFilesAsync(request.WorkId, [], now, now + WorkDrafts.FileGrace, cancellationToken);
+        await drafts.KeepFilesAsync(request.WorkId, [], now, cancellationToken);
         await drafts.DeleteAsync(request.WorkId, cancellationToken);
         await transaction.CommitAsync(SaveConflict.None, cancellationToken);
         return DraftOutcome.Ok;
@@ -263,10 +269,10 @@ public sealed class DeleteDraftCommandHandler(DraftAccess access, IDraftStore dr
 
 /// <summary>
 /// <c>PUT /api/workspaces/{workspaceId}/works/{workId}/draft/files/{sha256}</c>: a binary asset, before
-/// the draft names it. Sending one again that is still here changes nothing.
+/// the draft names it. Sending one again that is still here changes nothing. An AI model made it when <paramref name="Made"/>.
 /// </summary>
 public sealed record SaveDraftFileCommand(string? Subject, string WorkspaceId, Guid WorkId, string Sha256,
-    long? Bytes, Stream Content) : IRequest<DraftOutcome>;
+    long? Bytes, Stream Content, bool Made = false) : IRequest<DraftOutcome>;
 
 public sealed class SaveDraftFileCommandHandler(DraftAccess access, IDraftStore drafts, IDraftFiles files,
     IProjectQuota quota, IWorkspaceEntitlements entitlements, IUnitOfWork unitOfWork, TimeProvider clock)
@@ -285,7 +291,8 @@ public sealed class SaveDraftFileCommandHandler(DraftAccess access, IDraftStore 
             if (!await access.LockForEditAsync(request.WorkspaceId, request.WorkId, request.Subject, cancellationToken))
                 return DraftOutcome.NotFound;
             var now = clock.GetUtcNow();
-            var here = await drafts.RenewFilesAsync(request.WorkId, [request.Sha256], now, now + WorkDrafts.FileGrace, cancellationToken);
+            var until = now + (request.Made ? WorkDrafts.MadeGrace : WorkDrafts.FileGrace);
+            var here = await drafts.RenewFilesAsync(request.WorkId, [request.Sha256], now, until, cancellationToken);
             if (here.Count > 0)
             {
                 await transaction.CommitAsync(SaveConflict.None, cancellationToken);
@@ -294,8 +301,7 @@ public sealed class SaveDraftFileCommandHandler(DraftAccess access, IDraftStore 
             var limits = await entitlements.GetAsync(request.WorkspaceId, cancellationToken);
             if (!await quota.FitsAsync(request.WorkspaceId, file.Bytes, limits?.Limit("retained_bytes_mb"), cancellationToken))
                 return DraftOutcome.StorageFull;
-            await drafts.AddFilesAsync(request.WorkId, new Dictionary<string, DraftFile> { [request.Sha256] = file },
-                now + WorkDrafts.FileGrace, cancellationToken);
+            await drafts.AddFilesAsync(request.WorkId, new Dictionary<string, DraftFile> { [request.Sha256] = file }, until, cancellationToken);
             await transaction.CommitAsync(SaveConflict.None, cancellationToken);
         }
         var saved = false;

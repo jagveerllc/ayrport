@@ -190,17 +190,7 @@ counts. The titles of a [deleted workspace](workspaces.md#a-deleted-workspace) d
 
 [Manual assets](artifacts.md#editing-and-recovering-a-project) belong to a private project.
 A version serves only its own files. The [pictures of the page](media.md) are separate, except the cover, which comes from the file.
-For generated assets, read [media jobs](artifact-api.md#optional-media) first.
-
-On the workspace title's `/media-jobs` route, GET the current disclosures, offers and
-requests. POST a fresh `requestId`, matching `notice`, `approved: true`, `rights: true`,
-`operation` and `prompt`. Image edits also need `image` and `mask`. Speech requires an
-allowed `voice`, `language` and `pace` and an exact saved line. The gateway must issue a
-[safe licensed receipt](configuration.md#image-generation).
-
-Use GET `/{id}` for status, GET `/{id}/result` for verified bytes and POST
-`/{id}/accept` or `/{id}/cancel` to decide. A job never changes project source on its
-own. If `chargePending` is true, reconcile the reference before trying again.
+Pictures and voices that an AI model makes are [requests to it](artifact-api.md#pictures-and-voices).
 
 ### Studio media problems
 
@@ -210,9 +200,6 @@ own. If `chargePending` is true, reconcile the reference before trying again.
 | 409 | `asset-in-use` | Check which title or saved version still uses the asset. Remove those references before deleting it. |
 | 409 | `asset-limit-reached` | This workspace has reached 2,000 versions. Remove an unused asset before adding another. |
 | 503 | `asset-unavailable` | Private storage is unavailable. Keep the local file and try later. |
-| 409 | `media-job-conflict` | Review the current job and provider terms again before confirming. |
-| 429 | `media-job-limit` | The provider allowance is unavailable. Check pending jobs and wait for capacity. |
-| 429 | `media-job-charge-pending` | Wait for settlement. If the receipt is missing, have an operator [reconcile the charge](media-reconciliation.md). Do not replay the request. |
 
 ## Community remix grants
 
@@ -288,6 +275,7 @@ Only a person who may edit the title can ask, in the app. An API key gets 403 `i
 | 400 | `invalid-request` | Say what you want in up to 4,000 characters, without keys or passwords, and name a model that people can choose |
 | 402 | `feature-not-included` | The workspace's plan has no AI. `links.upgrade` leads to the plans |
 | 409 | `draft-conflict` | The draft changed. Load it again, and ask about what is there now |
+| 404 | `feature-disabled` | The installation has no model that draws, or none that reads aloud |
 | 409 | `ask-running` | The model works on another request for this title, or on three for this person. Wait, or stop one |
 | 429 | `rate-limited` | Too many requests this minute |
 
@@ -298,7 +286,8 @@ What goes wrong later is in the `code` and the `note` of an ask that is `Failed`
 | `usage-limit` | The workspace's usage is used up. What the page shows leads to where it gets more |
 | `usage-forbidden`, `product-not-included` | The person's role can't use what is charged, or Accounts' catalog has no Ayrport for this workspace |
 | `usage-rejected` | Accounts doesn't know the meter. Whoever runs the installation [adds it](configuration.md#ai-in-studio) |
-| `invalid-request` | The model declined, or its answer couldn't be used, twice. Try once more, ask in other words, or about less |
+| `invalid-request` | The model declined, its answer couldn't be used, twice, or a picture isn't fit for everybody. Try once more, ask in other words, or about less |
+| `storage-quota-exceeded` | The workspace has no room for the file. Make some, and ask again |
 | `rate-limited` | Too many requests today, or the provider's quota is used up |
 | `accounts-unavailable`, `usage-unavailable`, `unavailable` | Accounts or the model didn't answer. Try again |
 | `stopped` | A person stopped it |
@@ -412,6 +401,10 @@ which the page sends when it opens. `POST /api/notifications/read` with `{ids}` 
 - **`file`** has the members of `ayr.json` as they are, and only those that the file has: `id`, `version`, `language`, `translations`, `creators`, `copyright`, `license`, `cover`
   (its `alt`), `date`, `changes`, `homepage`, `basedOn`, `action`, `categories`, `content`, `accessibility`, `display`, `requires`, `uses` and `chapters`. Ayrport adds the
   `fingerprint` and the `bytes` of the download. It never says where a file of the work is. `license.text` is the address of the license's text, as `text/plain`.
+- **`file.files`** sums up what `ayr.json` says about single files, and is there only when it says something. `byAi` counts the ones that an AI model made
+  (`digitalSourceType` is `trainedAlgorithmicMedia`), and `partlyByAi` the ones that have something in them that one made: `{picture: 5, sound: 1}`, with `picture`, `sound`, `film`,
+  `game` (the pack of a Godot game), `page`, `text` (JSON too), `code`, `font` and `other`. `credits` has the files that are somebody else's, together where the same is said about them: `{files, creators, copyright, license, origins}`.
+  `files` counts them in the same way, and `origins` has up to 20 addresses that they were taken from. After 50 credits, `more` says how many are left out.
 
 All of it is the maker's text: show it as such, and never as HTML.
 

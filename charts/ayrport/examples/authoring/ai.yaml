@@ -4,3 +4,6 @@ config:
     provider: gemini # needs the Secret key ai-api-key, or secrets.aiApiKey
     tokenPricePerMillionUsd: 2 # of ayrport.ai_tokens in the catalog of your Accounts
     maxModelCallsPerWorkspacePerDay: 100
+    # Optional, and only with gemini or vertex. What a token of each model costs, in tokens of the default model:
+    pictures: { model: a-model-that-draws, inputMultiplier: 1, outputMultiplier: 5, pictureMultiplier: 20 }
+    voice: { model: a-model-that-speaks, inputMultiplier: 0.67, soundMultiplier: 12 }

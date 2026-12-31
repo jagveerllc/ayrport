@@ -39,7 +39,7 @@ public sealed class PlayerErasureCoveragePostgresTests
         "WorkLikes.Subject", "JamVotes.Subject", "AgentKeys.Subject", "PreviewCompletions.Subject", "SeenCards.Subject",
         "WorkComments.AuthorSubject", "WorkComments.Body", "CommentLikes.Subject", "Exhibitions.Owner", "Bookmarks.Owner",
         "SavedCollections.Owner", "WorkShareInvitations.Email", "WorkShareInvitations.InvitedByName",
-        "NotificationStates.Subject", "NotificationReads.Subject", "PendingVersions.Subject", "MediaJobs.Subject", "MediaJobs.Prompt", "WorkAsks.Subject"
+        "NotificationStates.Subject", "NotificationReads.Subject", "PendingVersions.Subject", "WorkAsks.Subject"
     ];
 
     /// <summary>Columns that keep a person's subject on purpose (never a name or an address), and why.</summary>
@@ -188,11 +188,6 @@ public sealed class PlayerErasureCoveragePostgresTests
             Id = work, WorkspaceId = Team, Slug = "erasure-game", Title = "Erasure", Description = "A game",
             Audience = WorkAudience.Public, IsPublished = true, ActiveReleaseId = release, CreatedAt = Now,
             UpdatedAt = Now
-        });
-        db.Set<MediaJob>().Add(new MediaJob
-        {
-            Id = Guid.NewGuid(), Subject = Person, WorkId = work, WorkspaceId = Team, Prompt = PersonName,
-            Model = "test", Notice = "test", Operation = "image", CreatedAt = Now, ExpiresAt = Now.AddMinutes(5)
         });
         db.WorkAsks.Add(new WorkAskRecord
         {

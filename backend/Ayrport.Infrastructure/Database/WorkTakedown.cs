@@ -85,8 +85,6 @@ public static class WorkTakedown
         var works = await db.Works.Where(g => g.WorkspaceId == workspaceId).Select(g => g.Id).ToArrayAsync(ct);
         await EndUploadsAsync(db.WorkUploads.Where(u => u.WorkspaceId == workspaceId), now, ct);
         await EraseAsync(db, works, now, ct);
-        await db.Set<MediaCharge>().Where(c => c.Workspace == MediaCharge.Hash(workspaceId))
-            .ExecuteUpdateAsync(s => s.SetProperty(c => c.Workspace, (string?)null), ct);
         await db.AiCallDays.Where(d => d.WorkspaceId == workspaceId).ExecuteDeleteAsync(ct);
         await db.Downloads.Where(u => u.WorkspaceId == workspaceId).ExecuteDeleteAsync(ct);
         await db.WorkspaceRetention.Where(w => w.WorkspaceId == workspaceId).ExecuteDeleteAsync(ct);
@@ -106,7 +104,6 @@ public static class WorkTakedown
         await db.Set<WorkComment>().Where(c => works.Contains(c.WorkId)).ExecuteDeleteAsync(ct);
         await db.Set<DiscussionSetting>().Where(s => works.Contains(s.WorkId)).ExecuteDeleteAsync(ct);
         await EndUploadsAsync(db.WorkUploads.Where(u => works.Contains(u.WorkId!.Value)), now, ct);
-        await db.Set<MediaJob>().Where(j => works.Contains(j.WorkId)).ExecuteDeleteAsync(ct);
         await db.PendingVersions.Where(w => works.Contains(w.WorkId)).ExecuteDeleteAsync(ct);
         await db.WorkDrafts.Where(d => works.Contains(d.WorkId)).ExecuteDeleteAsync(ct);
         await db.WorkAsks.Where(a => works.Contains(a.WorkId)).ExecuteDeleteAsync(ct);
