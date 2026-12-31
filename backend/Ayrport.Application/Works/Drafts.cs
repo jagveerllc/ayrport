@@ -115,7 +115,8 @@ public interface IDraftFiles
     /// <summary>Streams the upload to storage and compares it with what was announced.</summary>
     Task<DraftFileSave> SaveAsync(Guid id, Stream content, long bytes, string sha256, CancellationToken ct = default);
 
-    Task CopyAsync(Guid id, Stream destination, CancellationToken ct = default);
+    /// <summary>The whole file, or the part from <paramref name="start"/> to <paramref name="end"/>, both included.</summary>
+    Task CopyAsync(Guid id, Stream destination, CancellationToken ct = default, long? start = null, long? end = null);
 
     Task DeleteAsync(Guid id, CancellationToken ct = default);
 }

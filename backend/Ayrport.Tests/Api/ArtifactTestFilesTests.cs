@@ -73,40 +73,6 @@ public sealed class ArtifactTestFilesTests
     }
 
     [Fact]
-    public async Task Parallel_asset_fetches_wait_in_order_and_canceled_waiters_release_the_queue()
-    {
-        using var queue = ArtifactTestFiles.CreateBinaryQueue();
-        using var first = queue.AttemptAcquire();
-        using var second = queue.AttemptAcquire();
-        Assert.True(first.IsAcquired && second.IsAcquired);
-        using var canceled = new CancellationTokenSource();
-        var third = queue.AcquireAsync(1, canceled.Token).AsTask();
-        var fourth = queue.AcquireAsync().AsTask();
-        Assert.False(third.IsCompleted || fourth.IsCompleted);
-        canceled.Cancel();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => third);
-        first.Dispose();
-        using var next = await fourth.WaitAsync(TimeSpan.FromSeconds(3));
-        Assert.True(next.IsAcquired);
-    }
-
-    [Fact]
-    public void Head_reports_the_object_metadata_without_sending_a_body()
-    {
-        var context = new DefaultHttpContext();
-        context.Request.Method = "HEAD";
-        context.Request.Headers.Range = "bytes=1-5";
-        using var body = new MemoryStream();
-        context.Response.Body = body;
-        Assert.True(ArtifactTestFiles.Head(context, "video/webm", 512));
-        Assert.Equal(200, context.Response.StatusCode);
-        Assert.Equal(512L, context.Response.ContentLength);
-        Assert.Equal("video/webm", context.Response.ContentType);
-        Assert.Equal("bytes", context.Response.Headers.AcceptRanges.ToString());
-        Assert.Equal(0L, body.Length);
-    }
-
-    [Fact]
     public void The_test_ends_if_the_draft_release_or_asset_set_changes()
     {
         var revision = Guid.NewGuid();

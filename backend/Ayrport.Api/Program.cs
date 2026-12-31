@@ -100,9 +100,9 @@ try
 
     app.UseHosting();
     app.UseRouting();
+    app.UseProblems();
     // Game content hosts never reach the API, health endpoints or a service worker.
     app.UseGameHostIsolation();
-    app.UseProblems();
     // A state-changing API request from another site, or from a game's origin, is refused.
     app.UseCrossSiteRequestGuard();
     app.MapHealth();

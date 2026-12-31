@@ -116,32 +116,13 @@ public sealed class ReleaseFiles(GameDeliverySettings delivery, IMediator mediat
         CancellationToken ct)
     {
         var response = http.Response;
-        var etag = '"' + file.Sha256 + '"';
-        response.Headers.ETag = etag;
-        // Files are immutable and have a strong digest validator. We do not emit a
-        // Last-Modified validator, so dates, weak tags and stale tags require a full body.
-        var ifRange = http.Request.Headers.IfRange.ToString();
-        var wanted = ifRange.Length > 0 && !string.Equals(ifRange, etag, StringComparison.Ordinal)
-            ? "" : http.Request.Headers.Range.ToString();
-        (long Start, long End)? range = null;
-        if (wanted.Length > 0)
-        {
-            range = ByteRange.Parse(wanted, file.Bytes);
-            if (range is null)
-            {
-                response.Headers.ContentRange = $"bytes */{file.Bytes}";
-                return (Results.StatusCode(StatusCodes.Status416RangeNotSatisfiable), false);
-            }
-        }
+        if (!ByteRange.TryRead(http, $"\"{file.Sha256}\"", file.Bytes, out var range))
+            return (Results.StatusCode(StatusCodes.Status416RangeNotSatisfiable), false);
         var bytes = range is { } part ? part.End - part.Start + 1 : file.Bytes;
         var head = HttpMethods.IsHead(http.Request.Method);
         if (!head && await mediator.Send(new ReserveDeliveryCommand(file, bytes), ct) is not DownloadRoom.Counted and var room)
             return (ApiProblems.NoRoom(room, file.Subject), false);
-        response.StatusCode = range is null ? StatusCodes.Status200OK : StatusCodes.Status206PartialContent;
-        response.ContentType = ArtifactMime.For(file.Path);
-        response.ContentLength = bytes;
-        if (range is not null)
-            response.Headers.ContentRange = $"bytes {range.Value.Start}-{range.Value.End}/{file.Bytes}";
+        var (start, _) = ByteRange.Describe(response, ArtifactMime.For(file.Path), file.Bytes, range);
         if (head) return (null, false);
         if (InBucket)
         {
@@ -152,8 +133,7 @@ public sealed class ReleaseFiles(GameDeliverySettings delivery, IMediator mediat
         else
             // Send the exact slice we metered; do not let a second range evaluator
             // turn a one-byte reservation into a full-file response.
-            await response.SendFileAsync(GameDeliveryConfig.LocalPath(services, file.ReleaseId, file.Path),
-                range?.Start ?? 0, bytes, ct);
+            await response.SendFileAsync(GameDeliveryConfig.LocalPath(services, file.ReleaseId, file.Path), start, bytes, ct);
         return (null, range is null);
     }
 
