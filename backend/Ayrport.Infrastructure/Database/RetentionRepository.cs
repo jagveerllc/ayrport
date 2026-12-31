@@ -33,21 +33,6 @@ public sealed class RetentionStore(AyrportDbContext db) : IRetentionStore
         return new WorkRetentionFacts(work.WorkspaceId, work.HasBuilds, work.HiddenAt, lostAt, inactive,
             await RetentionRepository.PolicySinceAsync(db, ct));
     }
-
-    public async Task<ReleasePackageFiles?> GetPackageAsync(Guid workId, Guid releaseId,
-        CancellationToken ct = default)
-    {
-        // The community grant allows restoration in Studio, not exporting the work for redistribution.
-        var slug = await db.Works.AsNoTracking().Where(g => g.Id == workId && g.RetiredAt == null &&
-                !db.RemixCopies.Any(c => c.WorkId == g.Id) &&
-                db.WorkReleases.Any(r => r.Id == releaseId && r.WorkId == g.Id && r.IsValidated))
-            .Select(g => g.Slug).SingleOrDefaultAsync(ct);
-        if (slug is null)
-            return null;
-        var files = await db.ReleaseFiles.AsNoTracking().Where(f => f.ReleaseId == releaseId)
-            .OrderBy(f => f.Path).Select(f => new PackageFile(f.Path, f.Bytes)).ToListAsync(ct);
-        return new ReleasePackageFiles(releaseId, slug, files);
-    }
 }
 
 /// <summary>
@@ -202,7 +187,7 @@ public sealed class RetentionRepository(AyrportDbContext db)
         if (ids.Length == 0) return 0;
         var releases = await db.WorkReleases.Where(r => ids.Contains(r.WorkId) && r.IsValidated)
             .ExecuteUpdateAsync(set => set.SetProperty(r => r.IsValidated, false)
-                .SetProperty(r => r.ArtifactJson, (string?)null), ct);
+                .SetProperty(r => r.ContentsJson, (string?)null), ct);
         await db.Works.Where(g => ids.Contains(g.Id))
             .ExecuteUpdateAsync(set => set.SetProperty(g => g.ActiveReleaseId, (Guid?)null)
                 .SetProperty(g => g.IsPublished, false).SetProperty(g => g.UpdatedAt, now), ct);
@@ -230,7 +215,7 @@ public sealed class RetentionRepository(AyrportDbContext db)
         if (due.Count == 0) return 0;
         var removed = await Unpinned(db).Where(r => due.Contains(r.Id))
             .ExecuteUpdateAsync(set => set.SetProperty(r => r.IsValidated, false)
-                .SetProperty(r => r.ArtifactJson, (string?)null), ct);
+                .SetProperty(r => r.ContentsJson, (string?)null), ct);
         await transaction.CommitAsync(ct);
         return removed;
     }
@@ -266,7 +251,7 @@ public sealed class RetentionRepository(AyrportDbContext db)
     /// media cleanup deletes their source and then their rows. Returns how many.
     /// </summary>
     public Task<int> ExpireMediaUploadsAsync(DateTimeOffset cutoff, DateTimeOffset now, CancellationToken ct) =>
-        db.WorkMedia.Where(m => m.DeletedAt == null && m.CreatedAt <= cutoff && !m.IsLive &&
+        db.WorkMedia.Where(m => m.DeletedAt == null && m.CreatedAt <= cutoff &&
                 (m.StartedAt == null || m.StartedAt <= cutoff) &&
                 !db.WorkMediaRenditions.Any(r => r.MediaId == m.Id) &&
                 (m.Status == WorkMediaStatus.Pending ||
@@ -298,14 +283,18 @@ public static class UploadTransitions
 
     /// <summary>
     /// Records a processing upload's result (<see cref="WorkUploadStatus.Ready"/> with its release, or
-    /// <see cref="WorkUploadStatus.Failed"/> with an error code). In the commit's transaction it holds the upload's row
+    /// <see cref="WorkUploadStatus.Failed"/> with what is wrong). In the commit's transaction it holds the upload's row
     /// until the commit. False when the upload is no longer processing (it expired meanwhile): nothing is written.
     /// </summary>
     public static async Task<bool> FinishAsync(AyrportDbContext db, Guid uploadId, WorkUploadStatus status,
-        string? errorCode, Guid? releaseId, DateTimeOffset now, CancellationToken ct, string? errorFile = null) =>
+        PackageRejection? error, Guid? releaseId, DateTimeOffset now, CancellationToken ct, Guid? workId = null) =>
         await db.WorkUploads.Where(u => u.Id == uploadId && u.Status == WorkUploadStatus.Processing)
-            .ExecuteUpdateAsync(set => set.SetProperty(u => u.Status, status).SetProperty(u => u.ErrorCode, errorCode)
-                .SetProperty(u => u.ErrorFile, errorFile).SetProperty(u => u.ReleaseId, releaseId).SetProperty(u => u.FinishedAt, now), ct) == 1;
+            .ExecuteUpdateAsync(set => set.SetProperty(u => u.Status, status)
+                .SetProperty(u => u.ErrorCode, error == null ? null : error.Code)
+                .SetProperty(u => u.ErrorPlace, error == null ? null : error.Place)
+                .SetProperty(u => u.ErrorRule, error == null ? null : error.Rule)
+                .SetProperty(u => u.WorkId, u => workId ?? u.WorkId)
+                .SetProperty(u => u.ReleaseId, releaseId).SetProperty(u => u.FinishedAt, now), ct) == 1;
 
     /// <summary>Puts a processing upload back in the queue (the control plane was down); false when it changed.</summary>
     public static async Task<bool> RequeueAsync(AyrportDbContext db, Guid uploadId, CancellationToken ct) =>

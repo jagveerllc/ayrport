@@ -76,6 +76,14 @@ public static class WorkEndpoints
             return read.Work is null ? ApiProblems.Unavailable(read.Decision) : Results.Ok(read.Work);
         }).LimitCatalog();
 
+        // The address of its page, /u/{handle}/{slug}. A handle that its maker had before leads there too.
+        app.MapGet("/api/makers/{handle}/works/{slug}", async (string handle, string slug, HttpContext http, IMediator mediator,
+            CancellationToken ct) =>
+        {
+            var read = await mediator.Send(new FindWorkDetailsQuery(http.User.Subject(), handle, slug), ct);
+            return read.Work is null ? ApiProblems.Unavailable(read.Decision) : Results.Ok(read.Work);
+        }).LimitCatalog();
+
         // The work's scoreboards for its page: totals and the caller's own best, with the work's own access.
         app.MapGet("/api/works/{workId:guid}/scores", async (Guid workId, HttpContext http, IMediator mediator,
             CancellationToken ct) =>

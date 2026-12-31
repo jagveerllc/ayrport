@@ -38,7 +38,7 @@ public sealed class UpdateWorkMediaCommandHandler(
         if (access != MediaOutcome.Ok)
             return access;
         var item = await media.GetAsync(request.WorkId, request.MediaId, cancellationToken);
-        if (item is null)
+        if (item is null or { Kind: WorkMediaKind.Cover })
             return MediaOutcome.NotFound;
         var caption = MediaText.Caption(request.Caption);
         if (item.Kind == WorkMediaKind.Logo && (request.Kind is not null || caption is not null))

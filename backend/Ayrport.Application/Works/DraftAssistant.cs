@@ -56,7 +56,7 @@ public static class DraftAssistant
 
     // Whoever moderates decides about these first, and the text of a copy is also its first maker's.
     public static bool Helps(IEditableWork title) =>
-        title.RemixCredit is null && !title.IsHidden && title.Rating.Suitability == "general";
+        title.RemixCredit is null && !title.IsHidden && !title.Content.IsMature;
 
     /// <summary>Null when a part isn't there, is too much, or looks private.</summary>
     public static SelectedText[]? Select(JsonElement project, IReadOnlyList<AssistantSelection> selections)

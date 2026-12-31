@@ -23,8 +23,8 @@ public sealed class PublicPeople(AyrportDbContext db, FoundingCatalogOptions? fo
                 Titles.Any(g => g.Id == c.WorkId)) ||
             db.Set<ExhibitionRecord>().Any(c => c.Owner == p.Sub && c.Visibility == CollectionVisibility.Public &&
                 c.HiddenAt == null) ||
-            db.NamedPlayers.Any(n => n.Subject == p.Sub) &&
-                db.WorkScores.Any(s => s.Subject == p.Sub && !s.Preview && Titles.Any(g => g.Id == s.WorkId))))
+            db.WorkScores.Any(s => s.Subject == p.Sub && !s.Test && Titles.Any(g => g.Id == s.WorkId) &&
+                db.WorkNames.Any(n => n.WorkId == s.WorkId && n.Subject == p.Sub && n.Shown))))
         .Select(p => p.Id));
 
     /// <summary>

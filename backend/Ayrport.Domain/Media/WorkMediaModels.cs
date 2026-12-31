@@ -1,8 +1,8 @@
 namespace Ayrport.Domain.Media;
 
 /// <summary>
-/// What an image is for. A work has one logo and an ordered gallery of illustrations and screenshots. A collection has a
-/// cover, which goes through the same processing.
+/// What an image is for. A work has the cover of its file, one logo and an ordered gallery of illustrations and screenshots.
+/// A collection has a cover that its owner sends.
 /// </summary>
 public enum WorkMediaKind { Logo, Illustration, Screenshot, Cover }
 
@@ -31,7 +31,10 @@ public static class WorkMediaKinds
         _ => "gallery"
     };
 
-    /// <summary>The wire name, as the API and the multipart <c>kind</c> field spell it. No title has a cover of its own.</summary>
+    /// <summary>Its editors order it with others: everything but a logo and a cover.</summary>
+    public static bool IsArranged(this WorkMediaKind kind) => kind is not (WorkMediaKind.Logo or WorkMediaKind.Cover);
+
+    /// <summary>The wire name, as the API and the multipart <c>kind</c> field spell it. Nobody uploads the cover of a title.</summary>
     public static string ToWire(this WorkMediaKind kind) => kind switch
     {
         WorkMediaKind.Logo => "logo",

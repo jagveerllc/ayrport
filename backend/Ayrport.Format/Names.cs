@@ -71,7 +71,7 @@ internal static class Names
         }
     }
 
-    private static void CheckOne(string name)
+    internal static void CheckOne(string name)
     {
         // Names over 240 bytes are refused where the records are read.
         var parts = name == "META-INF/" ? ["META-INF"] : name.Split('/');

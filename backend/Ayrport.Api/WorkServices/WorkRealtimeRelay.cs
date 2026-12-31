@@ -2,7 +2,6 @@ using Jagveer.Platform.Contracts.Problems;
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -34,8 +33,7 @@ public sealed class WorkRealtimeRelay(IServiceScopeFactory scopes, TimeProvider 
     private readonly LivePeers peers = new();
 
     /// <summary>An event as the players of a room get it: the data is the text that the sender's work sent.</summary>
-    private sealed record RoomEvent(string Type, Guid RoomId, string PlayerId,
-        [property: JsonConverter(typeof(WorkJsonConverter))] JsonElement Data);
+    private sealed record RoomEvent(string Type, Guid RoomId, string PlayerId, JsonElement Data);
 
     /// <summary>
     /// What one socket may send: <see cref="WorkRooms.MaxEventsPerSecond"/> over time, and <see cref="WorkRooms.EventBurst"/>
@@ -116,7 +114,7 @@ public sealed class WorkRealtimeRelay(IServiceScopeFactory scopes, TimeProvider 
     /// </summary>
     public async Task Run(WebSocket socket, SocketTicket ticket, CancellationToken requestAborted)
     {
-        var peer = new LivePeer(ticket.WorkId, ticket.RoomId, ticket.Subject, ticket.Preview,
+        var peer = new LivePeer(ticket.WorkId, ticket.RoomId, ticket.Subject, ticket.Test,
             clock.GetUtcNow() + MembershipRecheck);
         if (!peers.TryAdd(peer))
         {
@@ -221,8 +219,8 @@ public sealed class WorkRealtimeRelay(IServiceScopeFactory scopes, TimeProvider 
             if (allowance.Flooded(now)) return;
             using var document = JsonDocument.Parse(buffer.AsMemory(0, length), new JsonDocumentOptions { MaxDepth = 16 });
             var root = document.RootElement;
-            WorkServiceMethods.Keys(root, "type", "data");
-            var type = WorkServiceMethods.Text(root, "type");
+            if (root.ValueKind != JsonValueKind.Object || !WorkJson.IsWhole(root)) return;
+            var type = WorkServiceRequests.Text(root, "type");
             if (type == "ping")
             {
                 // A heartbeat keeps the player in the room (as readRoom does, renewing their presence at most every 10
@@ -239,7 +237,7 @@ public sealed class WorkRealtimeRelay(IServiceScopeFactory scopes, TimeProvider 
             if (!allowed) continue;
             if (!await StillMemberAsync(peer, ct)) return;
             using var scope = scopes.CreateScope();
-            var data = WorkServiceMethods.MessageData(root);
+            var data = WorkServiceRequests.MessageData(root);
             var payload = JsonSerializer.Serialize(new RoomEvent("message", peer.Room,
                 WorkPlayerIds.For(peer.Caller.WorkId, peer.Caller.Subject), data), JsonSerializerOptions.Web);
             // NOTIFY is transient. Durable moves use sendMessage/readRoom instead.

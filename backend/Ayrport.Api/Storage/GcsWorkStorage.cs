@@ -5,6 +5,7 @@ using Google;
 using Google.Apis.Auth.OAuth2;
 using Google.Cloud.Storage.V1;
 using Microsoft.EntityFrameworkCore;
+using Ayrport.Format;
 using Ayrport.Infrastructure.Database;
 
 namespace Ayrport.Api.Storage;
@@ -23,7 +24,9 @@ public interface IProcessingStorage
     Task<string> SignReadAsync(string bucket, string key, TimeSpan ttl, CancellationToken ct);
     Task<string> SignWriteAsync(string bucket, string key, TimeSpan ttl, CancellationToken ct);
     Task DeleteAsync(string bucket, string key, CancellationToken ct);
-    Task DeleteUnclaimedCopiesAsync(Guid uploadId, CancellationToken ct);
+
+    /// <summary>Everything that is stored of a release, or was copied for one that never came.</summary>
+    Task DeleteReleaseAsync(Guid releaseId, CancellationToken ct);
 }
 
 /// <summary>Private object storage; raw bucket URLs are never sent to players.</summary>
@@ -39,7 +42,7 @@ public sealed class GcsWorkStorage(IOptions<StorageOptions> options) : IProcessi
     public string UploadBucket => Required(options.Value.UploadBucket, "Storage:UploadBucket");
     public string ReleaseBucket => Required(options.Value.ReleaseBucket, "Storage:ReleaseBucket");
 
-    public static string SourceKey(Guid uploadId) => $"uploads/{uploadId:N}/source.zip";
+    public static string SourceKey(Guid uploadId) => $"uploads/{uploadId:N}/source.ayr";
     public static string PartKey(Guid id) => $"upload-parts/{id:N}/part";
     public static string OutputKey(Guid uploadId) => $"uploads/{uploadId:N}/validated.tar";
     public static string ReleaseKey(Guid releaseId, string path) => $"releases/{releaseId:N}/{path}";
@@ -54,12 +57,12 @@ public sealed class GcsWorkStorage(IOptions<StorageOptions> options) : IProcessi
     }
 
     // Concurrent assembly of the same ordered parts must never overwrite an upload the processor is reading.
-    public async Task<bool> TryCreateSourceAsync(Guid id, Stream zip, CancellationToken ct)
+    public async Task<bool> TryCreateSourceAsync(Guid id, Stream file, CancellationToken ct)
     {
         var (storage, _) = await ClientsAsync(ct);
         try
         {
-            await storage.UploadObjectAsync(UploadBucket, SourceKey(id), "application/zip", zip,
+            await storage.UploadObjectAsync(UploadBucket, SourceKey(id), AyrFile.MediaType, file,
                 new UploadObjectOptions { IfGenerationMatch = 0 }, cancellationToken: ct);
             return true;
         }
@@ -134,10 +137,10 @@ public sealed class GcsWorkStorage(IOptions<StorageOptions> options) : IProcessi
         return false;
     }
 
-    public async Task DeleteUnclaimedCopiesAsync(Guid uploadId, CancellationToken ct)
+    public async Task DeleteReleaseAsync(Guid releaseId, CancellationToken ct)
     {
         var (storage, _) = await ClientsAsync(ct);
-        foreach (var prefix in new[] { ReleaseKey(uploadId, ""), ReleaseEncodings.ObjectKey(uploadId, "") })
+        foreach (var prefix in new[] { ReleaseKey(releaseId, ""), ReleaseEncodings.ObjectKey(releaseId, "") })
             await foreach (var item in storage.ListObjectsAsync(ReleaseBucket, prefix).WithCancellation(ct))
                 await DeleteAsync(ReleaseBucket, item.Name, ct);
     }

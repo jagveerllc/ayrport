@@ -1,18 +1,15 @@
 using Ayrport.Api.Auth;
 using Ayrport.Api.Startup;
 using Ayrport.Application.Previews;
-using Ayrport.Application.Publishing;
 using Ayrport.Application.Workspaces;
 using Jagveer.Platform.Runtime.SignIn;
 using MediatR;
-using Microsoft.AspNetCore.Mvc;
 
 namespace Ayrport.Api.Endpoints;
 
 public static class PreviewEndpoints
 {
-    private const int MaxBody = 2048;
-    public sealed record Publication(Guid StateToken, [property: System.Text.Json.Serialization.JsonRequired] Guid? RevisionId);
+    public sealed record ShowBody([property: System.Text.Json.Serialization.JsonRequired] bool Shown);
 
     public static void MapPreviewEndpoints(this WebApplication app)
     {
@@ -48,49 +45,19 @@ public static class PreviewEndpoints
             return page is null ? ApiProblems.NotFound() : Results.Ok(page.Items);
         }).LimitCatalog();
 
-        var studio = app.MapGroup("/api/workspaces/{workspaceId}" + route)
-            .RequireAuthorization().LimitCatalog();
-        studio.MapGet("", async (HttpContext http, string workspaceId, Guid workId, ISender sender,
-            CancellationToken ct) =>
-        {
-            var result = await sender.Send(new StudioPreviews(http.User.Subject(), workspaceId, workId), ct);
-            return result == null ? ApiProblems.NotFound() : Results.Ok(result);
-        }).AllowKeys(AgentScopes.Read);
+        app.MapGet("/api" + route + "/progress", async (HttpContext http, Guid workId, ISender sender, CancellationToken ct) =>
+            http.User.Subject() is { } subject && await sender.Send(new ReadPreviewProgressQuery(subject, workId), ct) is { } progress
+                ? Results.Ok(progress) : ApiProblems.NotFound()).RequireAuthorization().LimitPlayerData();
 
-        studio.MapPost("", async (HttpContext http, string workspaceId, Guid workId,
-            PreviewDraft body, ISender sender, CancellationToken ct) => Answer(await sender.Send(
-                new ChangePreview(http.User.Subject(), workspaceId, workId, PreviewChange.Create, Draft: body), ct), 201))
-            .WithMetadata(new RequestSizeLimitAttribute(MaxBody)).AllowKeys(AgentScopes.Write).LimitEdits();
-        studio.MapPost("/{previewId:guid}/revisions", async (HttpContext http, string workspaceId, Guid workId,
-            Guid previewId, PreviewDraft body, ISender sender, CancellationToken ct) => Answer(await sender.Send(
-                new ChangePreview(http.User.Subject(), workspaceId, workId, PreviewChange.Revise, previewId, body,
-                    body.StateToken), ct), 201))
-            .WithMetadata(new RequestSizeLimitAttribute(MaxBody)).AllowKeys(AgentScopes.Write).LimitEdits();
-
-        studio.MapPut("/{previewId:guid}/publication", async (HttpContext http, string workspaceId, Guid workId,
-            Guid previewId, Publication body, ISender sender, CancellationToken ct) =>
-        {
-            if (http.DraftOnly()) return ApiProblems.PublishedWorkEditForbidden();
-            return Answer(await sender.Send(new ChangePreview(http.User.Subject(), workspaceId, workId,
-                PreviewChange.Publish, previewId, StateToken: body.StateToken, RevisionId: body.RevisionId), ct), 200);
-        }).AllowKeys(AgentScopes.Write).LimitEdits();
-
-        studio.MapDelete("/{previewId:guid}", async (HttpContext http, string workspaceId, Guid workId,
-            Guid previewId, Guid stateToken, ISender sender, CancellationToken ct) => Answer(await sender.Send(
-                new ChangePreview(http.User.Subject(), workspaceId, workId, PreviewChange.Retire, previewId,
-                    StateToken: stateToken), ct), 204)).LimitEdits();
+        // The previews are in the title's file. Studio only says which of them Explore shows.
+        var studio = app.MapGroup("/api/workspaces/{workspaceId}" + route).RequireAuthorization();
+        studio.MapGet("", async (HttpContext http, string workspaceId, Guid workId, ISender sender, CancellationToken ct) =>
+            StudioProblems.Answer(await sender.Send(new ListStudioPreviewsQuery(http.User.Subject(), workspaceId, workId), ct)))
+            .AllowKeys(AgentScopes.Read).LimitCatalog();
+        studio.MapPut("/{preview}", async (HttpContext http, string workspaceId, Guid workId, string preview, ShowBody body,
+            ISender sender, CancellationToken ct) =>
+            StudioProblems.Answer(await sender.Send(new ShowPreviewCommand(http.User.Subject(), workspaceId, workId, preview, body.Shown,
+                DraftOnly: http.DraftOnly()), ct)))
+            .AllowKeys(AgentScopes.Write).LimitEdits();
     }
-
-    private static IResult Answer(PreviewAnswer answer, int status) => answer.Result switch
-    {
-        PreviewResult.Ok => status == 204 ? Results.NoContent() : Results.Json(answer.Item, statusCode: status),
-        PreviewResult.Forbidden => StudioProblems.For(StudioOutcome.Forbidden),
-        PreviewResult.Offline => StudioProblems.For(StudioOutcome.PublisherOffline),
-        PreviewResult.Held => StudioProblems.For(StudioOutcome.Hidden),
-        PreviewResult.Invalid => ApiProblems.Invalid("Choose a preview declared by the current release."),
-        PreviewResult.Limit => ApiProblems.Problem(409, "preview-limit", "The release already has 20 previews."),
-        PreviewResult.Conflict => ApiProblems.Problem(409, "preview-conflict",
-            "Check the slug, parent publication and current preview state before retrying."),
-        _ => ApiProblems.NotFound()
-    };
 }

@@ -1,4 +1,5 @@
 using System.Data;
+using System.Text.Json;
 using Ayrport.Application.Access;
 using Ayrport.Application.Common;
 using Ayrport.Domain.Access;
@@ -6,8 +7,12 @@ using MediatR;
 
 namespace Ayrport.Application.Publishing;
 
-public sealed record WorkReleaseView(Guid Id, DateTimeOffset CreatedAt, string Sha256, long Bytes,
-    string? Version = null, string? Notes = null, ArtifactProfile? Artifact = null);
+/// <summary>A version of a title for its editors.</summary>
+/// <param name="Bytes">What its files weigh together, as players get them.</param>
+/// <param name="PackageBytes">The size of its file, without a source part.</param>
+/// <param name="Source">Its uploaded file is kept, because it has a source part.</param>
+public sealed record WorkReleaseView(Guid Id, DateTimeOffset CreatedAt, string Version, string Fingerprint, string Sha256, long Bytes,
+    long PackageBytes, bool Source, string Title, string Description, string? Date, string? Changes, ContentRating Content, JsonElement File);
 
 internal static class ReleaseViews
 {
@@ -15,8 +20,13 @@ internal static class ReleaseViews
         IReadOnlyList<IEditableRelease> releases, IWorkReleaseStore store, CancellationToken ct)
     {
         var sizes = await store.ReleaseSizesAsync(releases.Select(r => r.Id).ToList(), ct);
-        return releases.Select(release => new WorkReleaseView(release.Id, release.CreatedAt, release.Sha256,
-            sizes.GetValueOrDefault(release.Id), release.Version, release.Notes, ArtifactProfile.Read(release.ArtifactJson))).ToList();
+        return [.. from release in releases
+            where release.Contents is not null
+            let contents = release.Contents
+            select new WorkReleaseView(release.Id, release.CreatedAt, release.Version, release.Fingerprint, release.Sha256,
+                sizes.GetValueOrDefault(release.Id), release.PackageBytes, release.SourceBytes > 0, contents.Title,
+                contents.Description, contents.Date, contents.Changes, contents.Content,
+                WorkFileView.Of(release.WorkId, new(release.Id, contents, release.Fingerprint, release.PackageBytes), notice: false))];
     }
 }
 
@@ -34,7 +44,7 @@ internal static class StudioViewers
 
 /// <summary>
 /// <c>GET /api/workspaces/{workspaceId}/works/{workId}/releases</c>: the work's validated releases, newest first,
-/// with sizes, version labels and notes.
+/// with their sizes and what changed in them.
 /// </summary>
 public sealed record ListReleasesQuery(string? Subject, string WorkspaceId, Guid WorkId,
     int Offset = 0, int Limit = int.MaxValue)
@@ -56,6 +66,23 @@ public sealed class ListReleasesQueryHandler(
         return StudioResult<IReadOnlyList<WorkReleaseView>>.Ok(
             await ReleaseViews.ListAsync(releases, releaseStore, cancellationToken));
     }
+}
+
+/// <summary>What is in a version: its contents list without the list of its files, and its files.</summary>
+public sealed record StoredVersion(Guid Id, JsonElement List, IReadOnlyList<ReleaseFile> Files);
+
+/// <summary>A version for its editors to go on from. Null for the newest one.</summary>
+public sealed record ReadVersionQuery(string? Subject, string WorkspaceId, Guid WorkId, Guid? ReleaseId = null)
+    : IRequest<StudioResult<StoredVersion>>;
+
+public sealed class ReadVersionQueryHandler(IStudioWorkStore store, IWorkReleaseStore releaseStore, IWorkspaceMemberships memberships)
+    : IRequestHandler<ReadVersionQuery, StudioResult<StoredVersion>>
+{
+    public async Task<StudioResult<StoredVersion>> Handle(ReadVersionQuery request, CancellationToken cancellationToken) =>
+        await StudioViewers.FindAsync(store, memberships, request.Subject, request.WorkspaceId, request.WorkId, edit: false,
+            cancellationToken) is null ? StudioOutcome.NotFound
+            : await releaseStore.ReadAsync(request.WorkId, request.ReleaseId, cancellationToken) is { } version
+                ? StudioResult<StoredVersion>.Ok(version) : StudioOutcome.ReleaseNotFound;
 }
 
 /// <summary>

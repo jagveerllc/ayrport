@@ -2,6 +2,7 @@ using Ayrport.Api.Startup;
 using Ayrport.Application.Media;
 using Ayrport.Application.Publishing;
 using Ayrport.Application.Works;
+using Ayrport.Format;
 using Jagveer.Platform.Contracts.Problems;
 using MediatR;
 
@@ -23,7 +24,7 @@ public sealed class VersionFiles(ISender sender, SubjectRateLimits limits)
         {
             VersionFileKinds.Picture => await PictureAsync(version, file, body, length, ct),
             VersionFileKinds.Build => await BuildAsync(version, body, length, ct),
-            _ => throw new RuleException(400, "Use an artifact archive or listing artwork.")
+            _ => throw new RuleException(400, "Send an .ayr file or a picture.")
         };
         if (await sender.Send(new AttachVersionFileCommand(version.Id, index, id), CancellationToken.None) is { } changed)
             return changed;
@@ -58,7 +59,7 @@ public sealed class VersionFiles(ISender sender, SubjectRateLimits limits)
     {
         if (!limits.TryUpload("sub:" + version.Subject)) throw new RateLimitedException(TimeSpan.FromMinutes(1));
         var result = await sender.Send(new UploadPackageCommand(version.Subject, version.WorkspaceId, version.WorkId, length,
-            "application/zip", body, version.Plan.Version, ReleaseSchema: WorkPackageManifest.ArtifactSchemaVersion), ct);
+            AyrFile.MediaType, body), ct);
         return result.Outcome == StudioOutcome.Ok ? result.Value!.Id : throw ApiProblems.Of(StudioProblems.For(result.Outcome));
     }
 }

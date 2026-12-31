@@ -18,7 +18,7 @@ public sealed class RemixOptions
     public bool Enabled { get; set; }
 }
 
-public sealed record RemixSource(RemixGrant Grant, string Title, string Content);
+public sealed record RemixSource(RemixGrant Grant, WorkContents Contents, string Content);
 
 /// <summary>One eligibility decision for preview, discovery, grant, review and the copy transaction.</summary>
 public sealed class RemixSources(AyrportDbContext db, IOptionsMonitor<RemixOptions> options, IServiceProvider services,
@@ -28,7 +28,7 @@ public sealed class RemixSources(AyrportDbContext db, IOptionsMonitor<RemixOptio
 {
     private const int PageSize = 24;
 
-    internal sealed record Selection(RemixOffer Offer, RemixGrant? Grant, string Content);
+    internal sealed record Selection(RemixOffer Offer, RemixGrant? Grant, WorkContents Contents, string Content);
 
     internal async Task<bool> OwnsAsync(string workspaceId, string? subject, CancellationToken ct) =>
         subject != null && await memberships.GetAsync(workspaceId, subject, ct) is { Role: WorkspaceRole.Owner } owner &&
@@ -54,7 +54,7 @@ public sealed class RemixSources(AyrportDbContext db, IOptionsMonitor<RemixOptio
                 """, ct);
         }
         var found = (await SelectAsync(ct, grantId: grantId)).Items.SingleOrDefault();
-        return found?.Grant is { } grant ? new(grant, found.Offer.Title, found.Content) : null;
+        return found?.Grant is { } grant ? new(grant, found.Contents, found.Content) : null;
     }
 
     internal async Task<ListPage<RemixOffer>?> OffersAsync(string? cursor, CancellationToken ct)
@@ -89,17 +89,14 @@ public sealed class RemixSources(AyrportDbContext db, IOptionsMonitor<RemixOptio
                 && (through == null || grant.CreatedAt <= through)
                 && (grant == null || grant.ReleaseId == release.Id && grant.WorkspaceId == work.WorkspaceId &&
                     !db.DeletedAccounts.Any(a => a.Subject == grant.Grantor))
-                && work.IsPublished && work.Audience == WorkAudience.Public && work.LiveSuitability == ContentRating.General
+                && work.IsPublished && work.Audience == WorkAudience.Public && work.ContentAudience == ContentRating.ForEveryone
                 && work.RetiredAt == null && work.HiddenAt == null && !work.CreatorSale && !work.CreatorTips && work.CreatorPrice == 0
                 && !db.RemixCopies.Any(c => c.WorkId == work.Id)
                 && release.IsValidated && release.InactiveSince == null && release.WorkId == work.Id
-                && (works && release.ArtifactJson != null && source != null &&
-                    !db.ProjectSourceFiles.Any(f => f.SourceId == source.Id) &&
-                    db.ReleaseFiles.Any(f => f.ReleaseId == release.Id && f.Path == "index.html" && f.Bytes > 0))
+                && (works && release.ContentsJson != null && source != null &&
+                    !db.ProjectSourceFiles.Any(f => f.SourceId == source.Id))
             orderby grant.CreatedAt descending, work.Id
-            select new { work.Id, work.WorkspaceId, work.Slug, work.LiveTitle, release, grant, source,
-                files = db.ReleaseFiles.Where(file => file.ReleaseId == release.Id)
-                    .Select(file => new ProcessedFile(file.Path, file.Bytes, file.Sha256)).ToArray() })
+            select new { work.Id, work.WorkspaceId, work.Slug, work.Title, release, grant, source })
             .AsNoTracking().Skip((cursor?.Page ?? 0) * PageSize).Take(PageSize + 1).ToListAsync(ct);
         if (rows.Count == 0) return new([], null);
 
@@ -129,8 +126,8 @@ public sealed class RemixSources(AyrportDbContext db, IOptionsMonitor<RemixOptio
                 !visible.TryGetValue(ws, out var maker) || !maker.ForEveryone ||
                 rights.GetValueOrDefault(ws) is not { } right || right.WorkspaceId != ws ||
                 !right.IsActiveAt(clock.GetUtcNow()) || !right.HasDeliveryLeft(used.GetValueOrDefault(ws)) ||
-                !delivery.HasFile(row.release.Id, "index.html") ||
-                RemixManifest.From(row.release, row.source, row.files) is not { } manifest) continue;
+                row.release.Contents is not { } contents || !delivery.HasFile(row.release.Id, contents.Entry) ||
+                RemixManifest.From(row.release, row.source) is not { } manifest) continue;
 
             var digest = manifest.Digest(row.release);
             if (grant != null && (grant.TermsVersion != RemixManifest.Version || grant.Terms != RemixManifest.Terms ||
@@ -139,8 +136,8 @@ public sealed class RemixSources(AyrportDbContext db, IOptionsMonitor<RemixOptio
             if (!verified.Contains((ws, owner)) && !await OwnsAsync(ws, owner, ct)) continue;
             verified.Add((ws, owner));
             var credit = grant?.Credit ?? maker.Profile.Byline() ?? "";
-            result.Add(new(new RemixOffer(grant?.Id, row.Id, row.release.Id, row.LiveTitle, row.Slug,
-                credit, RemixManifest.Version, RemixManifest.Terms, manifest.Components, digest), grant, manifest.Content));
+            result.Add(new(new RemixOffer(grant?.Id, row.Id, row.release.Id, row.Title, row.Slug,
+                credit, RemixManifest.Version, RemixManifest.Terms, manifest.Components, digest), grant, contents, manifest.Content));
         }
         return new(result, next);
     }

@@ -6,8 +6,6 @@ using Ayrport.Application.Publishing;
 
 namespace Ayrport.Api.Endpoints;
 
-public sealed record UpdateReleaseBody(string? Version, string? Notes, string? StateToken = null);
-
 public static class WorkReleaseEndpoints
 {
     public static void MapWorkReleaseEndpoints(this WebApplication app)
@@ -20,15 +18,6 @@ public static class WorkReleaseEndpoints
             var result = await mediator.Send(new ListReleasesQuery(http.User.Subject(), workspaceId, workId), ct);
             return StudioProblems.Answer(result);
         }).AllowKeys(AgentScopes.Read);
-
-        studio.MapPatch("/releases/{releaseId:guid}", async (string workspaceId, Guid workId,
-            Guid releaseId, UpdateReleaseBody? body, HttpContext http, IMediator mediator, CancellationToken ct) =>
-        {
-            var result = await mediator.Send(new UpdateReleaseDetailsCommand(http.User.Subject(), workspaceId, workId,
-                releaseId, body?.Version, body?.Notes, DraftOnly: http.DraftOnly(),
-                StateToken: http.User.IsKey() ? body?.StateToken ?? "" : null), ct);
-            return StudioProblems.Answer(result);
-        }).AllowKeys(AgentScopes.Write);
 
         studio.MapDelete("/releases/{releaseId:guid}", async (string workspaceId, Guid workId, Guid releaseId,
             HttpContext http, IMediator mediator, CancellationToken ct) =>

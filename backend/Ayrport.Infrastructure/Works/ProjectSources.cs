@@ -1,56 +1,50 @@
+using System.IO.Pipelines;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Ayrport.Application.Access;
 using Ayrport.Application.Publishing;
 using Ayrport.Application.Works;
+using Ayrport.Format;
 using Ayrport.Infrastructure.Database;
+using Jagveer.Platform.Contracts.Problems;
 using Microsoft.EntityFrameworkCore;
 
 namespace Ayrport.Infrastructure.Works;
 
 /// <summary>
-/// Reserve an immutable copy and its exact file IDs under the workspace lock. No transaction spans body I/O.
-/// A committed upload owns its reservation until the release/failure triggers in the ProjectSources migration run.
+/// Reserve an immutable copy and its exact file IDs under the workspace lock. No transaction spans the packing.
+/// A committed upload owns its reservation until the release/failure triggers of the first migration run.
 /// </summary>
-public sealed class ProjectSources(AyrportDbContext db, DraftAccess access, IDraftStore drafts,
+public sealed class ProjectSources(AyrportDbContext db, DraftAccess access, IDraftStore drafts, IDraftFiles files,
     IWorkUploadStore uploads, IPackageUploadStorage storage, IWorkspaceEntitlements entitlements, TimeProvider clock)
     : IProjectSources
 {
-    public async Task<StudioResult<UploadView>> UploadAsync(UploadPackageCommand request, ProjectRevision revision,
-        long maxBytes, CancellationToken ct)
+    public async Task<StudioResult<UploadView>> UploadAsync(MakeVersionCommand request, long maxBytes, CancellationToken ct)
     {
-        if (await access.OpenAsync(request.WorkspaceId, request.WorkId, request.Subject, ct)
-            is not { }) return StudioOutcome.NotFound;
+        if (await access.OpenAsync(request.WorkspaceId, request.WorkId, request.Subject, ct) is null) return StudioOutcome.NotFound;
         var id = Guid.NewGuid();
-        if (await ReserveAsync(id, request, revision, ct) is { } result) return result;
+        if (await ReserveAsync(id, request, ct) is { } result) return result;
         var queued = false;
         try
         {
-            var body = await storage.StoreAsync(id, request.Body, maxBytes, ct);
-            if (body.Outcome == PackageStoreOutcome.TooLarge) return StudioOutcome.PackageTooLarge;
-            if (body.Outcome != PackageStoreOutcome.Stored) return StudioOutcome.EmptyPackage;
+            var body = await PackAsync(id, request.WorkId, maxBytes, ct);
+            if (body.Outcome != PackageStoreOutcome.Stored)
+                return body.Outcome == PackageStoreOutcome.Busy ? StudioOutcome.UploadsBusy : StudioOutcome.PackageTooLarge;
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
             var now = clock.GetUtcNow();
             if (!await access.LockForEditAsync(request.WorkspaceId, request.WorkId, request.Subject, ct))
                 return StudioOutcome.NotFound;
-            if (!(await drafts.StateAsync(request.WorkId, ct)).Matches(revision.Draft, revision.Releases))
-                return StudioOutcome.DraftConflict;
-            // Claim the same redeemed test only once. Cancellation or an edit wins before this transaction.
-            if (revision.BuildId is { } buildId && await db.ArtifactTests.Where(r =>
-                    r.Id == buildId && r.WorkId == request.WorkId && r.WorkspaceId == request.WorkspaceId &&
-                    r.Subject == request.Subject && r.SessionHash != null && r.ServedAt != null && r.ExpiresAt > now &&
-                    r.Revision == revision.Draft && r.ReleaseRevision == revision.Releases)
-                .ExecuteDeleteAsync(ct) != 1) return StudioOutcome.TestExpired;
-            if (await db.ProjectSources.Where(s => s.Id == id && s.ExpiresAt > now)
-                .ExecuteUpdateAsync(set => set.SetProperty(s => s.OutputSha256, body.Sha256)
-                    .SetProperty(s => s.ExpiresAt, (DateTimeOffset?)null), ct) != 1) return StudioOutcome.DraftConflict;
+            if (!(await drafts.StateAsync(request.WorkId, ct)).Matches(request.Revision, request.ReleaseRevision) ||
+                await db.ProjectSources.Where(s => s.Id == id && s.ExpiresAt > now)
+                    .ExecuteUpdateAsync(set => set.SetProperty(s => s.OutputSha256, body.Sha256)
+                        .SetProperty(s => s.ExpiresAt, (DateTimeOffset?)null), ct) != 1) return StudioOutcome.DraftConflict;
             uploads.Add(new NewUpload(id, request.WorkId, request.WorkspaceId, request.Subject!, body.Bytes,
-                body.Sha256, body.ArchivePath, now, ReleaseDetails.Version(request.Version), request.ReleaseSchema));
+                body.Sha256, body.ArchivePath, now));
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
             queued = true;
-            return StudioResult<UploadView>.Ok(new UploadView(id, request.WorkId, "Pending", body.Bytes, null, null));
+            return StudioResult<UploadView>.Ok(new UploadView(id, "Pending", body.Bytes, request.WorkId));
         }
         finally
         {
@@ -64,34 +58,72 @@ public sealed class ProjectSources(AyrportDbContext db, DraftAccess access, IDra
         }
     }
 
-    private async Task<StudioResult<UploadView>?> ReserveAsync(Guid id, UploadPackageCommand request,
-        ProjectRevision revision, CancellationToken ct)
+    private async Task<StoredPackage> PackAsync(Guid id, Guid workId, long maxBytes, CancellationToken ct)
+    {
+        var content = await db.ProjectSources.AsNoTracking().Where(s => s.Id == id).Select(s => s.Content).SingleAsync(ct);
+        var pinned = await (from pin in db.ProjectSourceFiles.AsNoTracking()
+                            join file in db.WorkDraftFiles on pin.FileId equals file.Id
+                            where pin.SourceId == id
+                            select new { file.Sha256, file.Id, file.Bytes })
+            .ToDictionaryAsync(file => file.Sha256, file => new DraftFile(file.Id, file.Bytes), StringComparer.Ordinal, ct);
+        var title = await db.Works.Where(g => g.Id == workId).Select(g => g.FileId ?? g.Id).SingleAsync(ct);
+        var parts = ProjectParts.Of(JsonSerializer.Deserialize<JsonElement>(content), title, Stored);
+        try
+        {
+            return await storage.MakeAsync(id, async (to, token) =>
+            {
+                var made = await AyrPack.WriteAsync(parts, to, new AyrLimits(File: maxBytes), token);
+                await RefuseOtherVersionAsync(workId, made, token);
+            }, maxBytes, ct);
+        }
+        catch (AyrException error) when (error.Answer == AyrAnswer.Size) { return new StoredPackage(PackageStoreOutcome.TooLarge); }
+        catch (AyrException error) { throw ProjectParts.Refusal(error); }
+
+        AyrPart Stored(string path, string sha256) => new(path, token => Task.FromResult(Read(pinned[sha256].Id, token)))
+            { Known = (pinned[sha256].Bytes, sha256) };
+    }
+
+    /// <summary>A stored file as something to read, without keeping all of it in memory or on the disk.</summary>
+    private Stream Read(Guid file, CancellationToken ct)
+    {
+        var pipe = new Pipe();
+        _ = Task.Run(async () =>
+        {
+            Exception? failed = null;
+            try { await files.CopyAsync(file, pipe.Writer.AsStream(leaveOpen: true), ct); }
+            catch (Exception error) { failed = error; }
+            await pipe.Writer.CompleteAsync(failed);
+        }, CancellationToken.None);
+        return pipe.Reader.AsStream();
+    }
+
+    /// <summary>The check would refuse it later. Said now, the maker is still looking.</summary>
+    private async Task RefuseOtherVersionAsync(Guid workId, AyrFile made, CancellationToken ct)
+    {
+        var version = made.Contents.GetProperty("version").GetString()!;
+        if (await db.WorkReleases.AnyAsync(r => r.WorkId == workId && r.Version == version && r.Fingerprint != made.Fingerprint, ct))
+            throw new RuleException(400, PackageRejections.Explain(PackageRejections.VersionExists, version));
+    }
+
+    private async Task<StudioResult<UploadView>?> ReserveAsync(Guid id, MakeVersionCommand request, CancellationToken ct)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var workId = request.WorkId;
         if (!await access.LockForEditAsync(request.WorkspaceId, workId, request.Subject, ct)) return StudioOutcome.NotFound;
         var now = clock.GetUtcNow();
-        var same = db.ProjectSources.Where(s => s.WorkId == workId && s.Revision == revision.Draft &&
-            s.ReleaseRevision == revision.Releases);
+        var same = db.ProjectSources.Where(s => s.WorkId == workId && s.Revision == request.Revision &&
+            s.ReleaseRevision == request.ReleaseRevision);
         await same.Where(s => s.ExpiresAt <= now).ExecuteDeleteAsync(ct);
-        if (await same.Select(s => new { s.Id, s.Compiler }).SingleOrDefaultAsync(ct) is { } existing)
-        {
-            if (!existing.Compiler.EndsWith("/" + revision.Mode, StringComparison.Ordinal)) return StudioOutcome.DraftConflict;
-            var upload = await uploads.GetAsync(existing.Id, workId, request.WorkspaceId, ct);
-            if (upload is null) return StudioOutcome.UploadInProgress;
-            if (!await db.WorkUploads.AnyAsync(row => row.Id == existing.Id &&
-                    row.ReleaseSchema == request.ReleaseSchema, ct))
-                return StudioOutcome.DraftConflict;
-            return StudioResult<UploadView>.Ok(upload);
-        }
-        if (!(await drafts.StateAsync(workId, ct)).Matches(revision.Draft, revision.Releases))
+        if (await same.Select(s => (Guid?)s.Id).SingleOrDefaultAsync(ct) is { } existing)
+            return await uploads.GetAsync(existing, request.WorkspaceId, ct) is { } upload
+                ? StudioResult<UploadView>.Ok(upload) : StudioOutcome.UploadInProgress;
+        if (!(await drafts.StateAsync(workId, ct)).Matches(request.Revision, request.ReleaseRevision))
             return StudioOutcome.DraftConflict;
         var draft = await db.WorkDrafts.AsNoTracking().SingleAsync(d => d.WorkId == workId, ct);
         var project = JsonSerializer.Deserialize<JsonElement>(draft.Content);
-        var kit = ArtifactProject.CompilerFor(project);
-        if (request.ReleaseSchema != WorkPackageManifest.ArtifactSchemaVersion || revision.Mode != "full" ||
-            draft.ReleaseRevision != revision.Releases || kit is null || !ArtifactOutput.Ready(project))
-            return StudioOutcome.DraftConflict;
+        if (draft.ReleaseRevision != request.ReleaseRevision) return StudioOutcome.DraftConflict;
+        if (ArtifactProject.CompilerFor(project) is not { } recipe || !ArtifactOutput.Ready(project))
+            throw new RuleException(400, "The project isn't ready to become a version: it needs an ayr.json and the work's own files. Build it first if it is made by a build.");
         var limits = await entitlements.GetAsync(request.WorkspaceId, ct);
         if (!await RetainedStorage.FitsAsync(db, request.WorkspaceId, draft.Bytes, limits?.Limit("retained_bytes_mb"), ct))
             return StudioOutcome.StorageFull;
@@ -99,18 +131,18 @@ public sealed class ProjectSources(AyrportDbContext db, DraftAccess access, IDra
         // Only files named by the draft have a null expiry. Concurrent identical uploads may have duplicate rows.
         var held = await db.WorkDraftFiles.AsNoTracking().Where(f => f.WorkId == workId && f.Stored && f.ExpiresAt == null)
             .Select(f => new { f.Id, f.Sha256 }).ToArrayAsync(ct);
-        var files = held.DistinctBy(f => f.Sha256).OrderBy(f => f.Sha256, StringComparer.Ordinal).ToArray();
-        if (!ArtifactProject.MatchesFiles(project, files.Select(f => f.Sha256).ToArray()))
+        var pins = held.DistinctBy(f => f.Sha256).OrderBy(f => f.Sha256, StringComparer.Ordinal).ToArray();
+        if (!ArtifactProject.MatchesFiles(project, pins.Select(f => f.Sha256).ToArray()))
             return StudioOutcome.DraftConflict;
-        var input = string.Join('\n', new[] { draft.Content }.Concat(files.Select(f => f.Sha256)));
+        var input = string.Join('\n', new[] { draft.Content }.Concat(pins.Select(f => f.Sha256)));
         db.ProjectSources.Add(new ProjectSourceRecord
         {
-            Id = id, WorkId = workId, Revision = draft.Revision, ReleaseRevision = revision.Releases,
+            Id = id, WorkId = workId, Revision = draft.Revision, ReleaseRevision = request.ReleaseRevision,
             BaseReleaseId = draft.ReleaseId, Content = draft.Content, Bytes = draft.Bytes,
-            Compiler = $"{kit}/{revision.Mode}", ExpiresAt = now.AddHours(1),
+            Compiler = recipe, ExpiresAt = now.AddHours(1),
             InputSha256 = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(input)))
         });
-        db.ProjectSourceFiles.AddRange(files.Select(file => new ProjectSourceFileRecord { SourceId = id, FileId = file.Id }));
+        db.ProjectSourceFiles.AddRange(pins.Select(file => new ProjectSourceFileRecord { SourceId = id, FileId = file.Id }));
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return null;
@@ -131,9 +163,7 @@ public sealed class ProjectSources(AyrportDbContext db, DraftAccess access, IDra
                                       orderby file.Sha256
                                       select file.Sha256).ToArray()
                          }).SingleOrDefaultAsync(ct);
-        if (row is not { Source: var s }) return null;
-        var compiler = s.Compiler.Split('/', 2);
-        return new ProjectSource(JsonSerializer.Deserialize<JsonElement>(s.Content), row.Files,
-            s.Revision, s.BaseReleaseId, compiler[0], compiler[1], s.InputSha256, s.OutputSha256!);
+        return row is { Source: var s } ? new ProjectSource(JsonSerializer.Deserialize<JsonElement>(s.Content), row.Files,
+            s.Revision, s.BaseReleaseId, s.Compiler, s.InputSha256, s.OutputSha256!) : null;
     }
 }

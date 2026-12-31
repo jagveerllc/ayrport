@@ -14,21 +14,21 @@ public static class PublicTitleHtml
         var schema = new Dictionary<string, object>
         {
             ["@context"] = "https://schema.org",
-            ["@type"] = work.Artifact?.Action switch
+            ["@type"] = work.Action switch
             {
                 "play" => "VideoGame",
                 "view" => "VisualArtwork",
-                "listen" when work.Artifact.Categories.Contains("music") => "MusicRecording",
+                "listen" when work.Categories.Contains("music") => "MusicRecording",
                 "listen" => "AudioObject",
                 "watch" => "VideoObject",
                 _ => "CreativeWork"
             },
             ["name"] = work.Title,
-            ["url"] = PageAddresses.Title(site, work.Id),
+            ["url"] = PageAddresses.Title(site, work),
             ["description"] = work.Description
         };
         if (schema["@type"] is "VideoGame") schema["gamePlatform"] = "Web browser";
-        if (work.Artifact?.Categories is { Count: > 0 } categories) schema["keywords"] = categories;
+        if (work.Categories.Count > 0) schema["keywords"] = work.Categories;
         if (work.RemixCredit is { } credit) schema["creditText"] = credit;
         if (work.PublishedAt is { } published) schema["datePublished"] = published;
         if (work.CoverUrl is { } path) schema["image"] = site.PublicUrl + path;
@@ -45,14 +45,14 @@ public static class PublicTitleHtml
             html.Append("<p dir=\"auto\">").Append(Html(credit)).Append("</p>");
         html.Append("<p dir=\"auto\">").Append(Html(work.Description)).Append("</p>");
         if (work.CoverUrl is { } cover) Picture(cover, work.Alt ?? "");
-        if (!string.IsNullOrWhiteSpace(preview.Controls))
-            html.Append("<h2>Controls</h2><p dir=\"auto\">").Append(Html(preview.Controls)).Append("</p>");
+        if (!string.IsNullOrWhiteSpace(preview.HowTo))
+            html.Append("<h2>Controls</h2><p dir=\"auto\">").Append(Html(preview.HowTo)).Append("</p>");
         foreach (var picture in preview.Pictures) Picture(picture.Url, picture.Alt);
         if (preview.Related.Count > 0)
         {
             html.Append("<h2>More artifacts</h2><ul>");
             foreach (var other in preview.Related)
-                html.Append("<li><a dir=\"auto\" href=\"").Append(Html(PageAddresses.Title(site, other.Id)))
+                html.Append("<li><a dir=\"auto\" href=\"").Append(Html(PageAddresses.Title(site, other)))
                     .Append("\">").Append(Html(other.Title)).Append("</a></li>");
             html.Append("</ul>");
         }

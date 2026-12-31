@@ -120,11 +120,10 @@ public sealed class TitleSales(CreatorMarket market, IWorkspaceMemberships membe
             work.ActiveReleaseId is not null && (work.IsPublished ? await access.ReadNoticeAsync(work.Id, null, ct)
                 : await access.ReadAsync(work.Id, subject, preview: true, cancellationToken: ct)).Work is null)
             return "This title can’t be opened right now, so it can’t be sold.";
-        if (work.Title.Length > 120) return "Shorten the title to 120 characters.";
         if (work.CreatorSale)
             return await market.Bindings.SampleIssueAsync(work.Id, release,
                 live: work.IsPublished && release == work.ActiveReleaseId, ct, opening);
-        return await market.Bindings.CommercialTypeAsync(work.Id, release, ct) is null
+        return await market.Bindings.OfferingAsync(work.Id, release, ct) is null
             ? ITitleBindings.ClassificationIssue : null;
     }
 
@@ -181,8 +180,10 @@ public sealed class TitleSales(CreatorMarket market, IWorkspaceMemberships membe
         if (work.CreatorSale && await market.Bindings.SampleIssueAsync(work.Id, offered,
                 live: work.IsPublished && offered == work.ActiveReleaseId, ct) is { } issue)
             throw new RuleException(409, issue);
-        return status.State is "pending" or "active" && status.Amount == work.CreatorPrice && status.Label == work.Title &&
-            status.Version == (release ?? work.ActiveReleaseId)?.ToString()
+        // A version is offered under the title that it has itself, which is the title's own once it is active.
+        var label = (await market.Bindings.OfferingAsync(work.Id, offered, ct))?.Title ?? work.Title;
+        return status.State is "pending" or "active" && status.Amount == work.CreatorPrice && status.Label == label &&
+            status.Version == offered.ToString()
             ? status : await market.SendAsync(work, subject, "offer", status, ct, release);
     }
 

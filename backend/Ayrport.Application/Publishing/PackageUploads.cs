@@ -1,14 +1,13 @@
-using System.Text.Json.Serialization;
 using Ayrport.Application.Access;
 using Ayrport.Application.Common;
-using Ayrport.Application.Works;
 using Ayrport.Domain.Access;
+using Ayrport.Format;
 using FluentValidation;
 using MediatR;
 
 namespace Ayrport.Application.Publishing;
 
-/// <summary><see cref="Busy"/>: too many ZIPs are being joined from parts; the same request works in a moment.</summary>
+/// <summary><see cref="Busy"/>: too many files are being joined from parts; the same request works in a moment.</summary>
 public enum PackageStoreOutcome { Stored, TooLarge, Empty, InvalidParts, Conflict, Busy }
 
 /// <summary>What storing an upload's body kept: its size, SHA-256 and where the processor finds it.</summary>
@@ -16,12 +15,12 @@ public sealed record StoredPackage(PackageStoreOutcome Outcome, long Bytes = 0, 
     string ArchivePath = "");
 
 /// <summary>
-/// Where uploaded packages go before the processor checks them: the local filesystem (with the local processor, in
+/// Where uploaded files go before the processor checks them: the local filesystem (with the local processor, in
 /// Development) or the private upload bucket (with processor Jobs). The API never unpacks them.
 /// </summary>
 public interface IPackageUploadStorage : IPackagePartStorage
 {
-    /// <summary>Storage and processing can take packages in this deployment.</summary>
+    /// <summary>Storage and processing can take files in this deployment.</summary>
     bool CanUpload { get; }
 
     /// <summary>
@@ -31,92 +30,105 @@ public interface IPackageUploadStorage : IPackagePartStorage
     /// </summary>
     Task<StoredPackage> StoreAsync(Guid uploadId, Stream body, long maxBytes, CancellationToken ct = default);
 
+    /// <summary>
+    /// Stores a file that <paramref name="write"/> makes in scratch space first, of which there is little:
+    /// <see cref="PackageStoreOutcome.Busy"/> when others need it for too long.
+    /// </summary>
+    Task<StoredPackage> MakeAsync(Guid uploadId, Func<Stream, CancellationToken, Task> write, long maxBytes, CancellationToken ct = default);
+
     /// <summary>Removes what <see cref="StoreAsync"/> kept, when the upload couldn't be recorded. Best effort.</summary>
     Task DiscardAsync(Guid uploadId, CancellationToken ct = default);
 }
 
-/// <summary>An upload as the studio polls it; <see cref="Status"/> is Pending, Processing, Ready or Failed.</summary>
-public sealed record UploadView(Guid Id, Guid WorkId, string Status, long ArchiveBytes, Guid? ReleaseId,
-    string? ErrorCode, [property: JsonIgnore] string? ErrorFile = null)
+/// <summary>
+/// An upload as its workspace polls it; <see cref="Status"/> is Pending, Processing, Ready or Failed. A ready one names the
+/// title and the version that it became, or that was there already.
+/// </summary>
+/// <param name="ErrorPlace">What in the file the error is about.</param>
+/// <param name="ErrorRule">The rule of the format that it breaks.</param>
+public sealed record UploadView(Guid Id, string Status, long Bytes, Guid? WorkId = null, Guid? ReleaseId = null, string? Version = null,
+    string? Fingerprint = null, string? ErrorCode = null, string? ErrorPlace = null, string? ErrorRule = null)
 {
-    /// <summary>Why it failed and what to change, for the publisher.</summary>
-    public string? Detail => ErrorCode is null ? null : PackageRejections.Explain(ErrorCode, ErrorFile);
+    /// <summary>Why it failed and what to change, for the maker.</summary>
+    public string? Detail => ErrorCode is null ? null : PackageRejections.Explain(ErrorCode, ErrorPlace, ErrorRule);
 }
 
-/// <summary>A stored package's upload row; its release takes <see cref="Version"/> (<see cref="ReleaseDetails"/>).</summary>
-public sealed record NewUpload(Guid Id, Guid WorkId, string WorkspaceId, string CreatedBySubject, long ArchiveBytes,
-    string ArchiveSha256, string ArchivePath, DateTimeOffset CreatedAt, string? Version = null, int? ReleaseSchema = null);
+/// <summary>A stored file's upload row.</summary>
+/// <param name="WorkId">The title that it has to be a version of; null when the file's <c>id</c> decides.</param>
+public sealed record NewUpload(Guid Id, Guid? WorkId, string WorkspaceId, string CreatedBySubject, long ArchiveBytes,
+    string ArchiveSha256, string ArchivePath, DateTimeOffset CreatedAt);
 
 public interface IWorkUploadStore
 {
     /// <summary>Adds a Pending upload, written by <see cref="IUnitOfWork.SaveAsync"/>.</summary>
     void Add(NewUpload upload);
 
-    /// <summary>The upload when it is the work's, in that workspace.</summary>
-    Task<UploadView?> GetAsync(Guid uploadId, Guid workId, string workspaceId, CancellationToken ct = default);
+    /// <summary>The upload when it is one of that workspace.</summary>
+    Task<UploadView?> GetAsync(Guid uploadId, string workspaceId, CancellationToken ct = default);
 }
 
 /// <summary>
-/// <c>POST /api/workspaces/{workspaceId}/works/{workId}/uploads</c>: an editor of a workspace that may publish
-/// uploads a ZIP package for the processor. A title that a moderator hid takes no new packages. The body is checked only after
-/// access, so nobody learns about a work they can't edit: its declared length against the workspace's
+/// <c>POST /api/workspaces/{workspaceId}/uploads</c>: an editor of a workspace that may publish uploads an <c>.ayr</c> file for
+/// the isolated check. It becomes a version of the title with the file's <c>id</c>, or a new private title. The body is
+/// checked only after access, so nobody learns about a work they can't edit: its declared length against the workspace's
 /// <c>upload_bytes_mb</c> (at most 256 MiB), its type, then its actual length as it streams into storage.
-/// <see cref="Version"/> (the <c>version</c> query parameter) becomes the release's version label.
 /// </summary>
-public sealed record UploadPackageCommand(string? Subject, string WorkspaceId, Guid WorkId, long? ContentLength,
-    string? ContentType, Stream Body, string? Version = null, UploadParts? Parts = null, ProjectRevision? Project = null,
-    int? ReleaseSchema = null)
+/// <param name="WorkId">The title that the file has to be a version of.</param>
+public sealed record UploadPackageCommand(string? Subject, string WorkspaceId, Guid? WorkId, long? ContentLength,
+    string? ContentType, Stream Body, UploadParts? Parts = null)
     : IRequest<StudioResult<UploadView>>;
 
 public sealed class UploadPackageCommandValidator : AbstractValidator<UploadPackageCommand>
 {
-    public UploadPackageCommandValidator()
-    {
-        RuleFor(x => x.Version).Must(ReleaseDetails.IsValidVersion)
-            .WithMessage(UpdateReleaseDetailsCommandValidator.InvalidVersion);
-        RuleFor(x => x.ReleaseSchema).Equal(WorkPackageManifest.ArtifactSchemaVersion)
-            .WithMessage("Only release schema 3 is supported for multimedia artifacts.");
+    public UploadPackageCommandValidator() =>
         RuleFor(x => x.Parts).Must(p => p is null || p.Valid)
-            .WithMessage("Supply ordered, distinct part IDs and the ZIP's lowercase SHA-256.");
-    }
+            .WithMessage("Supply ordered, distinct part IDs and the file's lowercase SHA-256.");
 }
 
-public sealed class UploadPackageCommandHandler(
-    IPackageUploadStorage storage, IStudioWorkStore store, IWorkUploadStore uploads,
-    IWorkspaceMemberships memberships, IWorkspaceEntitlements entitlements, IUnitOfWork unitOfWork,
-    TimeProvider clock, IProjectSources? sources = null) : IRequestHandler<UploadPackageCommand, StudioResult<UploadView>>,
-    IRequestHandler<StoreUploadPartCommand, StudioResult<UploadPartView>>
+/// <summary>Who may send a file to a workspace, and how large it may be.</summary>
+public sealed class UploadAccess(IPackageUploadStorage storage, IStudioWorkStore store, IWorkspaceMemberships memberships,
+    IWorkspaceEntitlements entitlements, TimeProvider clock)
 {
-    private async Task<StudioResult<long>> LimitAsync(string? subject, string workspaceId, Guid workId,
-        CancellationToken ct, bool project = false)
+    /// <param name="project">The server packs it from the title's own project, which is all that a remix takes.</param>
+    public async Task<StudioResult<long>> LimitAsync(string? subject, string workspaceId, Guid? workId, CancellationToken ct,
+        bool project = false)
     {
         if (!storage.CanUpload)
             return StudioOutcome.UploadsUnavailable;
-        var work = await store.FindAsync(workId, edit: false, ct);
-        if (work is null || work.WorkspaceId != workspaceId || work.RemixCredit is not null && !project)
-            return StudioOutcome.NotFound;
+        var hidden = false;
+        if (workId is { } id)
+        {
+            var work = await store.FindAsync(id, edit: false, ct);
+            if (work is null || work.WorkspaceId != workspaceId || work.RemixCredit is not null && !project)
+                return StudioOutcome.NotFound;
+            hidden = work.IsHidden;
+        }
         var membership = await memberships.GetAsync(workspaceId, subject!, ct);
         var entitlement = await entitlements.GetAsync(workspaceId, ct);
         var decision = WorkAccess.CanPublish(workspaceId, subject, membership, entitlement, clock.GetUtcNow());
         if (decision != AccessDecision.Allowed)
             return StudioAccess.Refusal(decision);
-        if (work.IsHidden)
+        if (hidden)
             return StudioOutcome.Hidden;
-        return StudioResult<long>.Ok(Math.Min(WorkPackageInspector.MaxArchiveBytes,
+        return StudioResult<long>.Ok(Math.Min(new AyrLimits().File,
             (long)(entitlement?.Limit("upload_bytes_mb") ?? 256) * 1024 * 1024));
     }
+}
 
+public sealed class UploadPackageCommandHandler(IPackageUploadStorage storage, IWorkUploadStore uploads, UploadAccess rights,
+    IUnitOfWork unitOfWork, TimeProvider clock) : IRequestHandler<UploadPackageCommand, StudioResult<UploadView>>,
+    IRequestHandler<StoreUploadPartCommand, StudioResult<UploadPartView>>
+{
     public async Task<StudioResult<UploadPartView>> Handle(StoreUploadPartCommand request, CancellationToken ct)
     {
-        var access = await LimitAsync(request.Subject, request.WorkspaceId, request.WorkId, ct);
+        var access = await rights.LimitAsync(request.Subject, request.WorkspaceId, workId: null, ct);
         if (access.Outcome != StudioOutcome.Ok) return access.Outcome;
         var max = Math.Min(access.Value, UploadParts.MaxBytes);
         if (request.ContentLength > max) return StudioOutcome.PackageTooLarge;
         if (!string.Equals(request.ContentType, "application/octet-stream", StringComparison.OrdinalIgnoreCase))
             return StudioOutcome.PartTypeRequired;
         var id = Guid.CreateVersion7(clock.GetUtcNow());
-        var key = UploadParts.Key(request.Subject, request.WorkspaceId, request.WorkId, id);
-        var stored = await storage.StorePartAsync(key, request.Body, max, ct);
+        var stored = await storage.StorePartAsync(UploadParts.Key(request.Subject, request.WorkspaceId, id), request.Body, max, ct);
         if (stored.Outcome == PackageStoreOutcome.TooLarge) return StudioOutcome.PackageTooLarge;
         if (stored.Outcome == PackageStoreOutcome.Empty) return StudioOutcome.EmptyPackage;
         return StudioResult<UploadPartView>.Ok(new UploadPartView(id, stored.Bytes, stored.Sha256));
@@ -125,27 +137,22 @@ public sealed class UploadPackageCommandHandler(
     public async Task<StudioResult<UploadView>> Handle(UploadPackageCommand request,
         CancellationToken cancellationToken)
     {
-        var access = await LimitAsync(request.Subject, request.WorkspaceId, request.WorkId, cancellationToken, request.Project is not null);
+        var access = await rights.LimitAsync(request.Subject, request.WorkspaceId, request.WorkId, cancellationToken);
         if (access.Outcome != StudioOutcome.Ok) return access.Outcome;
         var max = access.Value;
         if (request.ContentLength is > 0 && request.ContentLength > max)
             return StudioOutcome.PackageTooLarge;
-        if (!string.Equals(request.ContentType, "application/zip", StringComparison.OrdinalIgnoreCase))
-            return StudioOutcome.ZipRequired;
-
-        if (request.Project is { } project)
-            return sources is null || request.Parts is not null ? StudioOutcome.NotFound :
-                await sources.UploadAsync(request, project, max, cancellationToken);
+        if (request.Parts is null && !string.Equals(request.ContentType?.Split(';')[0].Trim(), AyrFile.MediaType, StringComparison.OrdinalIgnoreCase))
+            return StudioOutcome.PackageTypeRequired;
 
         Guid id;
         StoredPackage stored;
         Guid[]? keys = null;
         if (request.Parts is { } parts)
         {
-            keys = parts.PartIds!.Select(part =>
-                UploadParts.Key(request.Subject, request.WorkspaceId, request.WorkId, part)).ToArray();
-            id = parts.UploadId(keys, ReleaseDetails.Version(request.Version), request.ReleaseSchema);
-            var existing = await uploads.GetAsync(id, request.WorkId, request.WorkspaceId, cancellationToken);
+            keys = [.. parts.PartIds!.Select(part => UploadParts.Key(request.Subject, request.WorkspaceId, part))];
+            id = parts.UploadId(keys, request.WorkId);
+            var existing = await uploads.GetAsync(id, request.WorkspaceId, cancellationToken);
             if (existing != null) return StudioResult<UploadView>.Ok(existing);
             var now = clock.GetUtcNow();
             if (!parts.PartIds!.All(part => UploadParts.Current(part, now))) return StudioOutcome.InvalidUploadParts;
@@ -154,7 +161,7 @@ public sealed class UploadPackageCommandHandler(
             if (stored.Outcome is PackageStoreOutcome.InvalidParts or PackageStoreOutcome.Conflict)
             {
                 // A concurrent completion may already have committed and removed the parts.
-                existing = await uploads.GetAsync(id, request.WorkId, request.WorkspaceId, cancellationToken);
+                existing = await uploads.GetAsync(id, request.WorkspaceId, cancellationToken);
                 if (existing != null) return StudioResult<UploadView>.Ok(existing);
                 return stored.Outcome == PackageStoreOutcome.Conflict
                     ? StudioOutcome.UploadInProgress : StudioOutcome.InvalidUploadParts;
@@ -172,7 +179,7 @@ public sealed class UploadPackageCommandHandler(
         try
         {
             uploads.Add(new NewUpload(id, request.WorkId, request.WorkspaceId, request.Subject!, stored.Bytes, stored.Sha256,
-                stored.ArchivePath, clock.GetUtcNow(), ReleaseDetails.Version(request.Version), request.ReleaseSchema));
+                stored.ArchivePath, clock.GetUtcNow()));
             await unitOfWork.SaveAsync(SaveConflict.None, cancellationToken);
         }
         catch
@@ -183,28 +190,19 @@ public sealed class UploadPackageCommandHandler(
         }
         if (keys is not null)
             await storage.DiscardPartsAsync(keys);
-        return StudioResult<UploadView>.Ok(new UploadView(id, request.WorkId, "Pending", stored.Bytes, null, null));
+        return StudioResult<UploadView>.Ok(new UploadView(id, "Pending", stored.Bytes, request.WorkId));
     }
 }
 
 /// <summary>
-/// <c>GET /api/workspaces/{workspaceId}/works/{workId}/uploads/{uploadId}</c>: an upload's processing state, for the
-/// workspace's editors.
+/// <c>GET /api/workspaces/{workspaceId}/uploads/{uploadId}</c>: how far the check of a file is, for the workspace's editors.
 /// </summary>
-public sealed record GetUploadQuery(string? Subject, string WorkspaceId, Guid WorkId, Guid UploadId)
-    : IRequest<UploadView?>;
+public sealed record GetUploadQuery(string? Subject, string WorkspaceId, Guid UploadId) : IRequest<UploadView?>;
 
-public sealed class GetUploadQueryHandler(
-    IStudioWorkStore store, IWorkUploadStore uploads, IWorkspaceMemberships memberships)
+public sealed class GetUploadQueryHandler(IWorkUploadStore uploads, IWorkspaceMemberships memberships)
     : IRequestHandler<GetUploadQuery, UploadView?>
 {
-    public async Task<UploadView?> Handle(GetUploadQuery request, CancellationToken cancellationToken)
-    {
-        var work = await store.FindAsync(request.WorkId, edit: false, cancellationToken);
-        if (work is null || work.WorkspaceId != request.WorkspaceId ||
-            await memberships.GetAsync(work.WorkspaceId, request.Subject!, cancellationToken) is not
-                { Role: not WorkspaceRole.Viewer })
-            return null;
-        return await uploads.GetAsync(request.UploadId, request.WorkId, request.WorkspaceId, cancellationToken);
-    }
+    public async Task<UploadView?> Handle(GetUploadQuery request, CancellationToken cancellationToken) =>
+        await StudioAccess.IsEditorAsync(memberships, request.WorkspaceId, request.Subject, cancellationToken)
+            ? await uploads.GetAsync(request.UploadId, request.WorkspaceId, cancellationToken) : null;
 }

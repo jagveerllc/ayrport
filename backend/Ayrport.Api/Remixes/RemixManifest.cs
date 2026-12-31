@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Ayrport.Application.Publishing;
 using Ayrport.Application.Works;
 using Ayrport.Infrastructure.Database;
@@ -31,19 +32,40 @@ internal sealed record RemixManifest(string Content, string[] Components)
             release.WorkId, release.Id, release.Sha256, Components, ContentSha256 = Sha256(Content), Version, Terms
         }));
 
-    internal static RemixManifest? From(WorkReleaseRecord release, ProjectSourceRecord? project,
-        ProcessedFile[] files)
+    internal static RemixManifest? From(WorkReleaseRecord release, ProjectSourceRecord? project)
     {
         // Only a fully public text project may be offered. No build-only files, draft attachments,
-        // hidden sources, or generated outputs can become part of a remix.
-        if (release.ArtifactJson is null || project is null ||
+        // or hidden sources can become part of a remix.
+        if (release.ContentsJson is null || project is null ||
             project.Id != release.Id || project.WorkId != release.WorkId || project.ReleaseId != release.Id ||
-            project.ExpiresAt != null || project.Compiler != "static-v1/full" ||
+            project.ExpiresAt != null || project.Compiler != "static-v1" ||
             project.InputSha256 != Sha256(project.Content) || project.OutputSha256 != release.Sha256 ||
-            !WorkDrafts.IsSha256(release.Sha256) || !ArtifactOutput.Matches(project.Compiler, project.Content, files))
+            !WorkDrafts.IsSha256(release.Sha256))
             return null;
         using var source = JsonDocument.Parse(project.Content);
         if (!StarterContent.Valid(source.RootElement)) return null;
         return new(project.Content, [$"All {source.RootElement.GetProperty("files").GetArrayLength()} text files of this web artifact"]);
+    }
+
+    /// <summary>
+    /// What the copy starts from: the same files, with a contents list that names the original. It is another work, so it has no
+    /// <c>id</c> yet, and it can't give away the rights that its owner got for this copy alone.
+    /// </summary>
+    internal static string Copy(string content, WorkContents original, string title, string maker)
+    {
+        var project = JsonNode.Parse(content)!;
+        var file = project["files"]!.AsArray().First(one => (string?)one!["path"] == ArtifactProject.Contents)!;
+        var list = JsonNode.Parse((string)file["text"]!)!.AsObject();
+        foreach (var name in new[] { "id", "license", "copyright", "homepage", "date", "changes" }) list.Remove(name);
+        list["version"] = "1.0.0";
+        list["title"] = title;
+        list["creators"] = new JsonArray(new JsonObject { ["name"] = maker });
+        var sources = list["basedOn"] as JsonArray ?? [];
+        list.Remove("basedOn");
+        sources.Insert(0, JsonSerializer.SerializeToNode(new WorkOrigin(original.Title, original.Creators, original.Id,
+            original.License?.Spdx is { } spdx ? new(spdx) : null, original.Homepage), WorkContents.Json));
+        list["basedOn"] = sources;
+        file["text"] = list.ToJsonString(WorkContents.Json);
+        return project.ToJsonString(WorkContents.Json);
     }
 }

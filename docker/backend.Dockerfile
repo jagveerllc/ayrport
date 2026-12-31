@@ -4,6 +4,7 @@
 FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0@sha256:20ea3ff66cb468380b277c332b64cf816a385e44179a11f43fbd9385de4b0f60 AS build
 WORKDIR /src
 COPY backend/NuGet.Config ./
+COPY backend/Ayrport.Format/Ayrport.Format.csproj backend/Ayrport.Format/packages.lock.json Ayrport.Format/
 COPY backend/Ayrport.Domain/Ayrport.Domain.csproj backend/Ayrport.Domain/packages.lock.json Ayrport.Domain/
 COPY backend/Ayrport.Application/Ayrport.Application.csproj backend/Ayrport.Application/packages.lock.json Ayrport.Application/
 COPY backend/Ayrport.Infrastructure/Ayrport.Infrastructure.csproj backend/Ayrport.Infrastructure/packages.lock.json Ayrport.Infrastructure/
@@ -12,7 +13,6 @@ COPY backend/Ayrport.Processor/Ayrport.Processor.csproj backend/Ayrport.Processo
 RUN dotnet restore Ayrport.Api/Ayrport.Api.csproj --locked-mode
 RUN dotnet restore Ayrport.Processor/Ayrport.Processor.csproj --locked-mode
 COPY backend/ ./
-COPY spa/ayrport/public/sdk/ayrport.v2.js /spa/ayrport/public/sdk/
 ARG VERSION=0.0.0-dev
 RUN dotnet publish Ayrport.Api/Ayrport.Api.csproj \
       --configuration Release --self-contained false --no-restore \

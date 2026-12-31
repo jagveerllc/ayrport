@@ -11,18 +11,12 @@ using Ayrport.Domain.Access;
 
 namespace Ayrport.Api.Endpoints;
 
-public sealed record UpdateWorkBody(string? Title, string? Description, WorkAudience? Audience,
-    [property: JsonConverter(typeof(LabelsJson))] IReadOnlyList<string>? Labels, string? Controls = null, string[]? InputDevices = null, bool? MobileFriendly = null, string? DisplayMode = null,
-    string? StateToken = null,
-    string[]? Tags = null, string? Suitability = null, string? ContentNotes = null, string? SupportUrl = null, string? Color = null,
-    bool? Paid = null, long? Price = null)
-{
-    /// <summary>Null leaves the title's rating as it is.</summary>
-    public ContentRating? Rating => Suitability is null && ContentNotes is null
-        ? null : new(Suitability ?? "", ContentNotes?.Trim() ?? "");
-}
+/// <summary>What isn't in the title's file. What is missing stays as it is.</summary>
+public sealed record UpdateWorkBody(string? StateToken, WorkAudience? Audience = null,
+    [property: JsonConverter(typeof(LabelsJson))] IReadOnlyList<string>? Labels = null, string? SupportUrl = null,
+    bool? Download = null, bool? Paid = null, long? Price = null);
 
-public sealed record SetPublicationBody(bool? Published, PublicationTarget? Expected = null);
+public sealed record SetPublicationBody(bool? Published, string? StateToken = null);
 public sealed record DeleteWorkBody(string? Confirm);
 
 /// <summary>
@@ -59,17 +53,15 @@ public static class PublicationEndpoints
             HttpContext http, IMediator mediator, CancellationToken ct) =>
             http.User.IsKey() && (body?.Paid is not null || body?.Price is not null)
                 ? throw new RuleException(403, "An API key can’t change what a title costs. Its owner does that in Studio.")
-            : StudioProblems.Answer(await mediator.Send(new UpdateWorkCommand(http.User.Subject(), workspaceId, workId, body?.Title,
-                body?.Description, body?.Audience, body?.StateToken, body?.Labels, body?.Controls,
-                body?.InputDevices, body?.MobileFriendly, body?.DisplayMode, DraftOnly: http.DraftOnly(),
-                Tags: body?.Tags, Rating: body?.Rating,
-                SupportUrl: body?.SupportUrl, Color: body?.Color, Paid: body?.Paid, Price: body?.Price), ct)))
+            : StudioProblems.Answer(await mediator.Send(new UpdateWorkCommand(http.User.Subject(), workspaceId, workId, body?.Audience,
+                body?.StateToken, body?.Labels, body?.SupportUrl, body?.Download, body?.Paid, body?.Price,
+                DraftOnly: http.DraftOnly()), ct)))
             .AllowKeys(AgentScopes.Write).LimitTitleChanges();
 
         studio.MapPut("/{workId:guid}/publication", async (string workspaceId, Guid workId,
             SetPublicationBody? body, HttpContext http, IMediator mediator, CancellationToken ct) =>
             StudioProblems.Answer(await mediator.Send(new SetPublicationCommand(http.User.Subject(), workspaceId, workId,
-                body?.Published, Target: body?.Expected, RequireTarget: http.User.IsKey()), ct))).MeasureOnSuccess("publication_completed", (answer, _) => answer is StudioWorkView { IsPublished: true })
+                body?.Published, body?.StateToken, ByKey: http.User.IsKey()), ct))).MeasureOnSuccess("publication_completed", (answer, _) => answer is StudioWorkView { IsPublished: true })
             .AllowKeys(AgentScopes.Publish).LimitTitleChanges();
 
         studio.MapPost("/return", async (string workspaceId, HttpContext http, ISender sender, CancellationToken ct) =>
@@ -87,7 +79,7 @@ public static class PublicationEndpoints
                             "Only an Owner or Admin of this workspace can delete a title."),
                     WorkDeletionOutcome.Hidden => StudioProblems.For(StudioOutcome.Hidden),
                     WorkDeletionOutcome.ConfirmationMismatch => ApiProblems.Problem(400, "confirmation-mismatch",
-                        "Type the game's slug exactly to confirm."),
+                        "Type the title's slug exactly to confirm."),
                     _ => ApiProblems.NotFound()
                 }).LimitTitleChanges();
     }

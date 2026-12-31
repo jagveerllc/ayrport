@@ -10,8 +10,9 @@ namespace Ayrport.Application.Works;
 /// <param name="Listed">False for an unlisted title or collection: anyone with its link may open it, but no search may find it.</param>
 public sealed record PageHead(PublicPage Page, bool Listed = true, WorkCard? Title = null);
 
-/// <summary>A public work's address and when it last got a new release.</summary>
-public sealed record WorkPage(Guid Id, DateTimeOffset UpdatedAt);
+/// <summary>The address of a public work's page and when it last got a new release.</summary>
+/// <param name="Handle">Whose page it is on.</param>
+public sealed record WorkPage(string Handle, string Slug, DateTimeOffset UpdatedAt);
 
 /// <summary>A public collection's address and when it last changed.</summary>
 public sealed record CollectionPage(Guid Id, DateTimeOffset UpdatedAt);
@@ -25,12 +26,22 @@ public sealed class GetTitleHeadQueryHandler(IWorkCatalog works, AppInstance app
     public async Task<PageHead?> Handle(GetTitleHeadQuery request, CancellationToken cancellationToken)
     {
         if (await works.FindOpenAsync(request.Id, cancellationToken) is not var (work, listed)) return null;
-        return new(new PublicPage(work.Title, work.Description, PageAddresses.Title(app, work.Id))
+        return new(new PublicPage(work.Title, work.Description, PageAddresses.Title(app, work))
         {
             Image = PageAddresses.Picture(app, work), ImageText = work.Alt,
-            PublishedAt = work.Artifact?.Action == "read" ? work.PublishedAt : null
+            PublishedAt = work.Action == "read" ? work.PublishedAt : null
         }, listed, listed ? work : null);
     }
+}
+
+/// <summary>The title at <c>/u/{handle}/{slug}</c>. What anyone may see of it is another question.</summary>
+public sealed record FindTitleQuery(string Handle, string Slug) : IRequest<Guid?>;
+
+public sealed class FindTitleQueryHandler(IMakers makers, IWorkRepository works) : IRequestHandler<FindTitleQuery, Guid?>
+{
+    public async Task<Guid?> Handle(FindTitleQuery request, CancellationToken cancellationToken) =>
+        await makers.FindWorkspaceAsync(request.Handle, viewer: null, cancellationToken) is { } workspace
+            ? await works.FindAsync(workspace, request.Slug, cancellationToken) : null;
 }
 
 /// <summary><c>GET /api/pages/titles/{id}/card</c>: null for a title that isn't public.</summary>
@@ -105,7 +116,7 @@ public sealed class GetSitemapQueryHandler(IWorkCatalog works, ICollectionStore 
     {
         var titles = await works.ListPublicAsync(SearchFiles.MaxPages, cancellationToken);
         var lists = await collections.ListPublicAsync(SearchFiles.MaxPages, cancellationToken);
-        return SearchFiles.Sitemap(titles.Select(t => (PageAddresses.Title(app, t.Id), t.UpdatedAt))
+        return SearchFiles.Sitemap(titles.Select(t => (PageAddresses.Title(app, t.Handle, t.Slug), t.UpdatedAt))
             .Concat(lists.Select(c => (PageAddresses.Collection(app, c.Id), c.UpdatedAt)))
             .OrderByDescending(p => p.UpdatedAt));
     }
@@ -114,7 +125,15 @@ public sealed class GetSitemapQueryHandler(IWorkCatalog works, ICollectionStore 
 /// <summary>Full addresses of the app's public pages.</summary>
 public static class PageAddresses
 {
-    public static string Title(AppInstance app, Guid id) => $"{app.PublicUrl}/artifacts/{id}";
+    public static string Title(AppInstance app, string handle, string slug) => $"{app.PublicUrl}/u/{handle}/{slug}";
+
+    /// <summary>On its maker's page, or under its id where the maker isn't named: a title that isn't public.</summary>
+    public static string Title(AppInstance app, WorkCard work) =>
+        Title(app, work.Maker?.Handle, work.Slug, work.Id);
+
+    /// <inheritdoc cref="Title(AppInstance, WorkCard)"/>
+    public static string Title(AppInstance app, string? handle, string slug, Guid id) =>
+        handle is null ? $"{app.PublicUrl}/artifacts/{id}" : Title(app, handle, slug);
 
     public static string Collection(AppInstance app, Guid id) => $"{app.PublicUrl}/collections/{id}";
 

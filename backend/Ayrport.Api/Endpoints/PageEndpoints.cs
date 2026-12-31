@@ -23,6 +23,7 @@ public static class PageEndpoints
         User-agent: *
         Disallow: /explore
         Disallow: /artifacts/*/open
+        Disallow: /u/*/*/open
         Disallow: /me/
         Disallow: /settings/
         Disallow: /shares
@@ -38,14 +39,14 @@ public static class PageEndpoints
         pages.MapGet("/titles/{id:guid}", async (Guid id, HttpContext http, AppInstance site, IMediator mediator, CancellationToken ct) =>
             Head(http, await mediator.Send(new GetTitleHeadQuery(id), ct), name, site));
         pages.MapGet("/titles/{id:guid}/preview", async (Guid id, HttpContext http, AppInstance site, IMediator mediator, CancellationToken ct) =>
-        {
-            var preview = await mediator.Send(new GetTitlePreviewQuery(id), ct);
-            if (preview is null) return ApiProblems.NotFound();
-            http.Response.Headers.ContentSecurityPolicy = "default-src 'none'; sandbox";
-            http.Response.Headers.CacheControl = "no-store";
-            http.Response.Headers["X-Robots-Tag"] = "noindex";
-            return Results.Text(PublicTitleHtml.Body(preview, site), "text/html", Encoding.UTF8);
-        });
+            Preview(http, await mediator.Send(new GetTitlePreviewQuery(id), ct), site));
+        // The same two for the address on its maker's page.
+        pages.MapGet("/makers/{handle}/{slug}", async (string handle, string slug, HttpContext http, AppInstance site, IMediator mediator,
+            CancellationToken ct) => Head(http, await mediator.Send(new FindTitleQuery(handle, slug), ct) is { } id
+                ? await mediator.Send(new GetTitleHeadQuery(id), ct) : null, name, site));
+        pages.MapGet("/makers/{handle}/{slug}/preview", async (string handle, string slug, HttpContext http, AppInstance site,
+            IMediator mediator, CancellationToken ct) => Preview(http, await mediator.Send(new FindTitleQuery(handle, slug), ct) is { } id
+                ? await mediator.Send(new GetTitlePreviewQuery(id), ct) : null, site));
         pages.MapGet("/collections/{id:guid}", async (Guid id, HttpContext http, IMediator mediator,
             CancellationToken ct) => Head(http, await mediator.Send(new GetCollectionHeadQuery(id), ct), name));
         pages.MapGet("/jams/{id:guid}", async (Guid id, HttpContext http, IMediator mediator, CancellationToken ct) =>
@@ -66,6 +67,15 @@ public static class PageEndpoints
         app.MapGet("/sitemap.xml", async (IMediator mediator) =>
                 Results.Text(await mediator.Send(new GetSitemapQuery(), CancellationToken.None), "application/xml", Encoding.UTF8))
             .CacheOutput(policy => policy.Expire(TimeSpan.FromMinutes(10)).SetVaryByQuery([]).SetVaryByHost(false)).LimitPages();
+    }
+
+    private static IResult Preview(HttpContext http, PublicTitlePreview? preview, AppInstance site)
+    {
+        if (preview is null) return ApiProblems.NotFound();
+        http.Response.Headers.ContentSecurityPolicy = "default-src 'none'; sandbox";
+        http.Response.Headers.CacheControl = "no-store";
+        http.Response.Headers["X-Robots-Tag"] = "noindex";
+        return Results.Text(PublicTitleHtml.Body(preview, site), "text/html", Encoding.UTF8);
     }
 
     private static IResult Head(HttpContext http, PageHead? head, string app, AppInstance? site = null)

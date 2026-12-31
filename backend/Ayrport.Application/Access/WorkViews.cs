@@ -1,6 +1,8 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using Ayrport.Application.Common;
 using Ayrport.Application.Media;
+using Ayrport.Application.Players;
 using Ayrport.Application.Publishing;
 using Ayrport.Domain.Access;
 using FluentValidation;
@@ -12,99 +14,161 @@ using MediatR;
 namespace Ayrport.Application.Access;
 
 /// <summary>
-/// A work for players, as they see it (its live details). <see cref="Media"/> holds ready images only; the
-/// catalog's gallery is at most the cover, and only the work's page carries <see cref="Controls"/> and, for a signed-in
-/// caller, <see cref="Liked"/>. <see cref="Maker"/> is who publishes it (null when the caller may not see them),
-/// <see cref="ReleasedAt"/> when its active release was made, <see cref="DisplayMode"/> how the play page frames it,
-/// <see cref="Plays"/> its plays of all time and <see cref="Likes"/> its signed-in players' likes. The page also has
-/// <see cref="Release"/>, its active release's version label and notes (null when it has neither), and
-/// <see cref="SupportUrl"/>, its publisher's page for tips or a shop (null for none). <see cref="Color"/> is what its page stands
-/// on (<see cref="TitleColor"/>, null for none). <see cref="Featured"/> is for operators only: whether they chose it for the first page.
-/// <see cref="Purchase"/> is what it costs and where to buy it, for a caller who has to before they can open it.
+/// A work for players. <see cref="Media"/> holds ready images only; a list's gallery is at most the cover, and only the work's page
+/// says more of it. <see cref="Maker"/> is who publishes it (null when the caller may not see them), <see cref="ReleasedAt"/> when its
+/// active release was made, <see cref="Creators"/> the first <see cref="MaxCreators"/> who made it, <see cref="Plays"/> its plays of all
+/// time and <see cref="Likes"/> its signed-in players' likes. <see cref="Purchase"/> is what it costs and where to buy it, for a caller
+/// who has to before they can open it.
 /// </summary>
 public sealed record WorkView(Guid Id, string Slug, string Title, string Description, WorkMediaView Media,
-    [property: JsonConverter(typeof(LabelsJson))] IReadOnlyList<string> Labels, IReadOnlyList<string> InputDevices,
-    bool MobileFriendly, string DisplayMode, ProfileSummary? Maker, DateTimeOffset? ReleasedAt, long Plays, int Likes, string? Controls = null, bool? Liked = null,
-    WorkReleaseNotes? Release = null,
-    bool RequiresAcknowledgement = false, IReadOnlyList<string>? Tags = null,
-    DateTimeOffset? PlayReturnsAt = null, string Suitability = ContentRating.General, string ContentNotes = "",
-    string? SupportUrl = null, bool? Featured = null, string? Color = null, PartForSale? Purchase = null, PartForSale? Tip = null,
-    string? RemixCredit = null, ArtifactCard? Artifact = null)
+    [property: JsonConverter(typeof(LabelsJson))] IReadOnlyList<string> Labels, string? Action, IReadOnlyList<string> Categories,
+    IReadOnlyList<string> Creators, ContentRating Content, string Layout, IReadOnlyList<string> Inputs, string? Color,
+    ProfileSummary? Maker, DateTimeOffset? ReleasedAt, long Plays, int Likes)
 {
-    /// <summary>What a title with mature themes shows until someone chooses to see it: its name and its notes.</summary>
-    public static WorkView Notice(WorkDetails work) =>
-        new(work.Access.Id, work.Slug, work.Title, "", WorkMediaView.Empty, [], [], false, work.DisplayMode, null,
-            null, 0, 0, RequiresAcknowledgement: true, Suitability: work.Rating.Suitability,
-            ContentNotes: work.Rating.Notes);
+    public const int MaxCreators = 3;
+
+    public bool RequiresAcknowledgement { get; init; }
+    public PartForSale? Purchase { get; init; }
+    public PartForSale? Tip { get; init; }
+    public string? RemixCredit { get; init; }
+
+    // The rest is only on its page.
+    public IReadOnlyList<string>? Tags { get; init; }
+
+    /// <summary>For a signed-in caller.</summary>
+    public bool? Liked { get; init; }
+
+    /// <summary>Anybody can find and open it.</summary>
+    public bool? Public { get; init; }
+
+    /// <summary>The caller can keep its file now.</summary>
+    public bool? Download { get; init; }
 
     /// <summary>
-    /// The card of <paramref name="work"/>; with <paramref name="page"/>, everything its page shows (whether the
-    /// caller likes it, when <paramref name="liked"/> is known, and its active <paramref name="release"/>'s notes).
+    /// Whether a signed-in caller agreed to give this work their name. Null when they weren't asked yet, or it has no use for one.
     /// </summary>
-    public static WorkView Of(WorkDetails work, WorkMediaView media, WorkCounts? counts = null,
-        bool page = false, bool? liked = null, WorkReleaseNotes? release = null) =>
-        new(work.Access.Id, work.Slug, work.Title, work.Description, media, work.Labels ?? [],
-            work.InputDevices ?? [], work.MobileFriendly, work.DisplayMode,
-            work.Maker, work.ReleasedAt,
-            (counts ?? WorkCounts.None).Plays, (counts ?? WorkCounts.None).Likes,
-            page ? work.Controls : null, page ? liked : null, page ? release : null,
-            Tags: page ? work.Tags : null,
-            Suitability: work.Rating.Suitability, ContentNotes: work.Rating.Notes,
-            SupportUrl: page && work.SupportUrl is { Length: > 0 } support ? support : null,
-            Color: TitleColor.Shown(work.Color), Purchase: work.Purchase, Tip: work.Tip, RemixCredit: work.RemixCredit,
-            Artifact: work.Artifact);
+    public bool? ShowsName { get; init; }
+
+    /// <summary>Its publisher's page for tips or a shop; null for none.</summary>
+    public string? SupportUrl { get; init; }
+    public DateTimeOffset? PlayReturnsAt { get; init; }
+
+    /// <summary>For operators only: whether they chose it for the first page.</summary>
+    public bool? Featured { get; init; }
+
+    /// <summary>What the active version says about itself (<see cref="WorkFileView"/>).</summary>
+    public JsonElement? File { get; init; }
+
+    /// <summary>What a title with mature themes shows until someone chooses to see it: its name and its notes.</summary>
+    public static WorkView Notice(WorkDetails work) => new(work.Access.Id, work.Slug, work.Title, "", WorkMediaView.Empty, [], work.Action,
+        [], [], work.Content, work.Layout, [], null, work.Maker, null, 0, 0) { RequiresAcknowledgement = true };
+
+    public static WorkView Card(WorkDetails work, WorkMediaView media, WorkCounts? counts = null) => new(work.Access.Id, work.Slug,
+        work.Title, work.Description, media, work.Labels, work.Action, work.Categories, [.. work.Creators.Take(MaxCreators)], work.Content,
+        work.Layout, work.Inputs, work.Color, work.Maker, work.ReleasedAt, (counts ?? WorkCounts.None).Plays, (counts ?? WorkCounts.None).Likes)
+    {
+        Purchase = work.Purchase, Tip = work.Tip, RemixCredit = work.RemixCredit
+    };
+}
+
+/// <summary>
+/// The statement of a version about itself, in the words of its file, which its maker wrote. It leaves out where its files are,
+/// because a title for sale has the same page, and its boards and achievements, which have addresses of their own.
+/// </summary>
+/// <param name="Bytes">Of the file that people download.</param>
+public sealed record WorkFileView(Guid Id, string Version, string Fingerprint, long Bytes, string Language,
+    IReadOnlyDictionary<string, WorkTranslation>? Translations, IReadOnlyList<WorkCreator> Creators, string? Copyright,
+    WorkFileView.LicenseView? License, WorkFileView.CoverView Cover, string? Date, string? Changes, string? Homepage,
+    IReadOnlyList<WorkOrigin>? BasedOn, string? Action, IReadOnlyList<string>? Categories, ContentRating Content,
+    WorkAccessibility? Accessibility, WorkDisplay? Display, IReadOnlyList<string>? Requires, IReadOnlyList<string>? Uses,
+    IReadOnlyList<ChapterName>? Chapters)
+{
+    /// <param name="Text">The address of its text, when the file has it.</param>
+    public sealed record LicenseView(string? Spdx, string? Name, string? Text);
+    public sealed record CoverView(string Alt);
+
+    /// <param name="notice">Somebody who hasn't agreed to see it yet, so no description in any language.</param>
+    public static JsonElement Of(Guid workId, ActiveVersion active, bool notice)
+    {
+        var says = active.Contents;
+        return WorkContents.Say(new WorkFileView(says.Id, says.Version, active.Fingerprint, active.Bytes, says.Language,
+            notice ? null : says.Translations, says.Creators, says.Copyright,
+            says.License is { } license
+                ? new(license.Spdx, license.Name, license.File is null ? null : $"/api/works/{workId}/license") : null,
+            new(says.Cover.Alt), says.Date, says.Changes, says.Homepage,
+            says.BasedOn is { } sources ? [.. sources.Select(one => one with { License = one.License is { } of ? of with { File = null } : null })] : null,
+            says.Action, says.Categories, says.Content, says.Accessibility, says.Display, says.Requires, says.Uses,
+            says.Chapters.Count > 0 ? [.. says.Chapters.Select(ChapterName.Of)] : null));
+    }
 }
 
 /// <summary>The caller's view of one work: its card when they may play (or preview) it, otherwise why not.</summary>
 public sealed record WorkDetailsResult(AccessDecision Decision, WorkView? Work = null);
 
 /// <summary>
-/// <c>GET /api/works/{workId}[?preview=true]</c>: the work's card for anyone who may play it now (anonymous callers
+/// <c>GET /api/works/{workId}[?preview=true]</c>: the work's page for anyone who may play it now (anonymous callers
 /// too) or once they have bought it, or its publisher's collaborators' private preview. Its image URLs carry the same preview flag, so the bytes
 /// have exactly this read's access; they are public only when anonymous play is allowed.
 /// </summary>
 public sealed record GetWorkDetailsQuery(string? Subject, Guid WorkId, bool Preview)
     : IRequest<WorkDetailsResult>;
 
+/// <summary>
+/// <c>GET /api/makers/{handle}/works/{slug}</c>: the same for the address of its page. A handle that its maker had before works too.
+/// </summary>
+public sealed record FindWorkDetailsQuery(string? Subject, string Handle, string Slug) : IRequest<WorkDetailsResult>;
+
 public sealed class GetWorkDetailsQueryHandler(WorkReadService access, IWorkMediaRepository media, IWorkLikes likes,
-    IWorkRepository works, IFeaturedTitles featured, OperatorOptions operators, TimeProvider clock,
+    IWorkRepository works, IMakers makers, IWorkNameStore names, IFeaturedTitles featured, OperatorOptions operators, TimeProvider clock,
     AdministrationOptions administration)
-    : IRequestHandler<GetWorkDetailsQuery, WorkDetailsResult>
+    : IRequestHandler<GetWorkDetailsQuery, WorkDetailsResult>, IRequestHandler<FindWorkDetailsQuery, WorkDetailsResult>
 {
+    public async Task<WorkDetailsResult> Handle(FindWorkDetailsQuery request, CancellationToken cancellationToken) =>
+        await makers.FindWorkspaceAsync(request.Handle, request.Subject, cancellationToken) is { } workspace &&
+        await works.FindAsync(workspace, request.Slug, cancellationToken) is { } id
+            ? await Handle(new GetWorkDetailsQuery(request.Subject, id, Preview: false), cancellationToken)
+            : new(AccessDecision.NotFound);
+
     public async Task<WorkDetailsResult> Handle(GetWorkDetailsQuery request, CancellationToken cancellationToken)
     {
-        var read = await access.ReadAsync(request.WorkId, request.Subject, preview: request.Preview,
+        var (subject, id) = (request.Subject, request.WorkId);
+        var read = await access.ReadAsync(id, subject, preview: request.Preview,
             cancellationToken: cancellationToken, offer: OfferWanted.SaleOrTip);
         var title = read.Work ?? read.Unbought;
         if (!request.Preview && title is null &&
-            (await access.ReadNoticeAsync(request.WorkId, request.Subject, cancellationToken)).Work is
-                { Rating.IsMature: true } mature)
-            return new(AccessDecision.Allowed, WorkView.Notice(mature));
+            (await access.ReadNoticeAsync(id, subject, cancellationToken)).Work is { Content.IsMature: true } mature)
+            return new(AccessDecision.Allowed, WorkView.Notice(mature) with
+            {
+                Public = mature.Access.Audience == WorkAudience.Public,
+                File = await works.GetActiveAsync(id, cancellationToken) is { } warned ? WorkFileView.Of(id, warned, notice: true) : null
+            });
         if (title is null)
             return new(read.Decision);
-        var images = request.Preview
-            ? await media.ListReadyAsync([request.WorkId], cancellationToken)
-            : await media.ListLiveAsync([request.WorkId], cancellationToken);
-        var isPublic = !request.Preview && !title.Rating.IsMature &&
-            WorkMediaAccess.IsPublic(read, clock.GetUtcNow());
-        var counts = await likes.CountAsync([request.WorkId], cancellationToken);
-        bool? liked = request.Subject is null
-            ? null
-            : await likes.IsLikedAsync(request.WorkId, request.Subject, cancellationToken);
-        var release = await works.GetActiveReleaseNotesAsync(request.WorkId, cancellationToken);
-        return new(AccessDecision.Allowed, WorkView.Of(title, WorkMediaViews.Work(images[request.WorkId],
-            (image, rendition) => WorkMediaViews.PlayerUrl(request.WorkId, image.Id, rendition, request.Preview),
-            isPublic), counts.GetValueOrDefault(request.WorkId), page: true, liked: liked, release: release) with
+        var images = await media.ListShownAsync([id], cancellationToken);
+        var isPublic = !request.Preview && !title.Content.IsMature && WorkMediaAccess.IsPublic(read, clock.GetUtcNow());
+        var counts = await likes.CountAsync([id], cancellationToken);
+        var active = await works.GetActiveAsync(id, cancellationToken);
+        return new(AccessDecision.Allowed, WorkView.Card(title, WorkMediaViews.Work(images[id],
+            (image, rendition) => WorkMediaViews.PlayerUrl(id, image.Id, rendition, request.Preview), isPublic),
+            counts.GetValueOrDefault(id)) with
         {
-            PlayReturnsAt = await access.PlayReturnsAtAsync(read.Entitlement, request.Subject, cancellationToken),
-            Featured = !administration.Enabled && !request.Preview && operators.IsOperator(request.Subject)
-                ? await featured.HasAsync(request.WorkId, cancellationToken) : null
+            Tags = title.Tags,
+            Liked = subject is null ? null : await likes.IsLikedAsync(id, subject, cancellationToken),
+            Public = title.Access.Audience == WorkAudience.Public,
+            Download = !request.Preview && active is not null && access.MayDownload(read),
+            ShowsName = subject is not null && active is { Contents: { } contents } && (contents.Asks("person") || contents.Boards.Count > 0)
+                ? await names.FindChoiceAsync(id, subject, cancellationToken) : null,
+            SupportUrl = title.SupportUrl is { Length: > 0 } support ? support : null,
+            PlayReturnsAt = await access.PlayReturnsAtAsync(read.Entitlement, subject, cancellationToken),
+            Featured = !administration.Enabled && !request.Preview && operators.IsOperator(subject)
+                ? await featured.HasAsync(id, cancellationToken) : null,
+            File = active is null ? null : WorkFileView.Of(id, active, notice: false)
         });
     }
 }
 
 /// <summary>
-/// One page of public artifacts, in one of the <see cref="CatalogSorts">orders</see>.
+/// One page of public works, in one of the <see cref="CatalogSorts">orders</see>.
 /// Null when checking the publishers takes longer than <see cref="Budget"/>. <see cref="Viewer"/> is null for a visitor.
 /// </summary>
 public sealed record ListCatalogQuery(string? Viewer, string? Cursor = null, string? Query = null, IReadOnlyList<string>? Labels = null, string? Sort = null,
@@ -119,8 +183,7 @@ public sealed class ListCatalogQueryValidator : AbstractValidator<ListCatalogQue
 {
     public ListCatalogQueryValidator(CatalogOptions catalog)
     {
-        RuleFor(x => x.Category).Must(category => category is null || ArtifactProfile.IsSlug(category))
-            .WithMessage("Choose one category using lowercase letters, digits and hyphens.");
+        RuleFor(x => x.Category).Length(1, CatalogSearch.MaxLength);
         RuleFor(x => x.Cursor).Must((query, cursor) =>
             cursor is null || CatalogCursor.Parse(cursor, query.Category, query.Sort) is not null)
             .WithMessage("This cursor is not one from an earlier page.");
@@ -212,17 +275,17 @@ public sealed class ListSimilarWorksQueryHandler(WorkReadService access, Catalog
 
 public static class WorkViews
 {
-    /// <summary>Catalog cards use live artwork.</summary>
+    /// <summary>What a list shows of each: its cover, and little of a title with mature themes.</summary>
     public static async Task<IReadOnlyList<WorkView>> CatalogAsync(IReadOnlyList<WorkDetails> works,
         IWorkMediaRepository media, IWorkLikes likes, CancellationToken ct)
     {
         if (works.Count == 0)
             return [];
         var ids = works.Select(work => work.Access.Id).ToList();
-        var images = await media.ListLiveAsync(ids, ct);
+        var images = await media.ListShownAsync(ids, ct);
         var counts = await likes.CountAsync(ids, ct);
-        return works.Select(work => work.Rating.IsMature ? WorkView.Notice(work)
-            : WorkView.Of(work, WorkMediaViews.Work(images[work.Access.Id],
+        return works.Select(work => work.Content.IsMature ? WorkView.Notice(work)
+            : WorkView.Card(work, WorkMediaViews.Work(images[work.Access.Id],
                 (image, rendition) => WorkMediaViews.PlayerUrl(work.Access.Id, image.Id, rendition, false),
                 isPublic: work.Access.Audience == WorkAudience.Public, galleryLimit: 1), counts.GetValueOrDefault(work.Access.Id)))
             .ToList();

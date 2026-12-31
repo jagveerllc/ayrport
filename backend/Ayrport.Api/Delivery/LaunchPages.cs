@@ -4,52 +4,33 @@ using Ayrport.Application.Delivery;
 namespace Ayrport.Api.Delivery;
 
 /// <summary>
-/// The first page on a launch's own origin (<c>Pages/work.html</c> and <c>Pages/preview.html</c>): it takes the
-/// one-use ticket out of the address before any work code runs, redeems it for the session cookie and moves on.
-/// Only the app's origin and a nonce for the message channel go further.
+/// The first page at a launch's address (<c>Pages/open.html</c>): it takes the one-use ticket out of the address before anything of
+/// the work runs, trades it for the session's cookie and tells the app. The app then leads the frame to the work's own page.
 /// </summary>
 public static class LaunchPages
 {
-    private static readonly string WorkPage = Read("work");
-    private static readonly string PreviewPage = Read("preview");
+    public const string Open = "/__ayr/open";
+    public const string Session = "/__ayr/session";
 
-    public static IResult Work(HttpContext http, WorkDeliverySettings delivery) =>
-        Show(http, delivery, WorkPage.Replace("__STATUS__", "Opening artifact…",
-            StringComparison.Ordinal));
+    private static readonly string Page = Read();
 
-    public static IResult Preview(HttpContext http, WorkDeliverySettings delivery) => Show(http, delivery, PreviewPage);
+    /// <summary>The whole address of the page. A browser sends no server what comes after the <c>#</c>.</summary>
+    public static string Address(string origin, string ticket) => $"{origin}{Open}#{Uri.EscapeDataString(ticket)}";
 
-    /// <summary>
-    /// What every answer on a launch's origin carries. An agent cluster (and, where the browser can, a process) per
-    /// origin rather than per site, and no document.domain: a work shares nothing with the app or other works even on
-    /// the app's own site.
-    /// </summary>
-    public static void Protect(HttpContext http)
+    public static IResult Show(HttpContext http, WorkDeliverySettings delivery)
     {
-        var headers = http.Response.Headers;
-        headers.CacheControl = "no-store";
-        headers["Referrer-Policy"] = "no-referrer";
-        headers["X-Content-Type-Options"] = "nosniff";
-        headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=(), usb=(), document-domain=()";
-        headers["Origin-Agent-Cluster"] = "?1";
-    }
-
-    private static IResult Show(HttpContext http, WorkDeliverySettings delivery, string page)
-    {
-        Protect(http);
         var nonce = LaunchTokens.Create();
         http.Response.Headers.ContentSecurityPolicy =
-            $"default-src 'none'; script-src 'nonce-{nonce}'; style-src 'nonce-{nonce}'; connect-src 'self'; " +
-            $"frame-ancestors {delivery.AppOrigin}; base-uri 'none'; form-action 'none'";
-        return Results.Content(page.Replace("__NONCE__", nonce, StringComparison.Ordinal)
+            $"default-src 'none'; script-src 'nonce-{nonce}'; connect-src 'self'; frame-ancestors {delivery.AppOrigin}; " +
+            "base-uri 'none'; form-action 'none'; sandbox allow-scripts allow-same-origin";
+        return Results.Content(Page.Replace("__NONCE__", nonce, StringComparison.Ordinal)
             .Replace("__APP_ORIGIN__", JsonSerializer.Serialize(delivery.AppOrigin), StringComparison.Ordinal),
             "text/html; charset=utf-8");
     }
 
-    private static string Read(string page)
+    private static string Read()
     {
-        using var stream = typeof(LaunchPages).Assembly
-            .GetManifestResourceStream($"Ayrport.Api.Delivery.Pages.{page}.html")!;
+        using var stream = typeof(LaunchPages).Assembly.GetManifestResourceStream("Ayrport.Api.Delivery.Pages.open.html")!;
         using var reader = new StreamReader(stream);
         return reader.ReadToEnd();
     }

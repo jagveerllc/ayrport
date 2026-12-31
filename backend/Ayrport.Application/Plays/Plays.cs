@@ -67,9 +67,9 @@ public sealed class ListRecentWorksQueryHandler(
         if (playable.Count == 0)
             return [];
         var ids = playable.Select(p => p.Work.Access.Id).ToList();
-        var images = await media.ListLiveAsync(ids, cancellationToken);
+        var images = await media.ListShownAsync(ids, cancellationToken);
         var counts = await likes.CountAsync(ids, cancellationToken);
-        return playable.Select(p => new RecentWorkView(WorkView.Of(p.Work, WorkMediaViews.Work(
+        return playable.Select(p => new RecentWorkView(WorkView.Card(p.Work, WorkMediaViews.Work(
             images[p.Work.Access.Id],
             (image, rendition) => WorkMediaViews.PlayerUrl(p.Work.Access.Id, image.Id, rendition, false),
             p.IsPublic, galleryLimit: 1), counts.GetValueOrDefault(p.Work.Access.Id)), p.Play.LastPlayedAt)).ToList();

@@ -4,7 +4,7 @@ using MediatR;
 namespace Ayrport.Application.Media;
 
 /// <summary>
-/// <c>DELETE …/media/{mediaId}</c>: hides the image at once; the cleanup worker removes its files. Like
+/// <c>DELETE …/media/{mediaId}</c>: hides the image at once; the cleanup worker removes its files. The cover isn't found: it goes with its version. Like
 /// removing a release, this needs an editing role but no publishing plan. Deleting a ready image is a change to
 /// the work's metadata.
 /// </summary>

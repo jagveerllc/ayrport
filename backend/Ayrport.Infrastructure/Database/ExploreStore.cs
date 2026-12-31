@@ -1,5 +1,6 @@
 using Ayrport.Application.Access;
 using Ayrport.Application.Previews;
+using Ayrport.Application.Publishing;
 using Ayrport.Domain.Access;
 using Jagveer.Platform.Runtime.Profiles;
 using Microsoft.EntityFrameworkCore;
@@ -7,9 +8,9 @@ using Microsoft.EntityFrameworkCore;
 namespace Ayrport.Infrastructure.Database;
 
 /// <summary>
-/// Shuffle reviewed previews with one preview per title in each round. The same seed gives the same shuffle on any
+/// Shuffles the previews of open titles, with one of each title in every round. The same seed gives the same shuffle on any
 /// replica, so a page only needs to know where the last one ended.
-/// Source documents never enter the query. The caller authenticates workId before requesting a specific publication.
+/// The caller checks who may open a title before it asks for the previews of that one.
 /// </summary>
 /// <remarks>
 /// The order is a weighted draw: a title comes before another as often as its weight says, so a new start is always a new feed. Plays
@@ -31,30 +32,23 @@ public sealed class ShuffledExploreSelector(AyrportDbContext db, ProfileDirector
         var (at, week, today) = (cursor.At, cursor.At.AddDays(-CatalogSorts.PopularDays), DateOnly.FromDateTime(cursor.At.UtcDateTime));
         var firstDay = today.AddDays(-CatalogSorts.PopularDays);
         var (suited, taste) = (feed.Taste.Keys.ToArray(), feed.Taste.Values.ToArray());
-        return await db.Database.SqlQuery<ExploreCandidate>($"""
+        var rows = await db.Database.SqlQuery<Row>($"""
             WITH open AS (
               SELECT g."Id", g."ActiveReleaseId", COALESCE(g."FirstPublishedAt", g."CreatedAt") AS "Since"
               FROM "Works" g
               JOIN "WorkReleases" b ON b."Id" = g."ActiveReleaseId" AND b."WorkId" = g."Id" AND b."IsValidated"
               WHERE g."IsPublished" AND g."HiddenAt" IS NULL AND g."RetiredAt" IS NULL AND g."Audience" = 'Public'
-                AND b."ArtifactJson"->>'schemaVersion' = '3'
-                AND (g."LiveSuitability" = 'general' OR {feed.IncludeMature})
+                AND (g."ContentAudience" <> 'mature' OR {feed.IncludeMature})
                 AND (NOT {single} OR g."Id" = {work})
                 AND (NOT {feed.Following} OR EXISTS (SELECT 1 FROM "ProfileRelations" f
                     WHERE f."SourceId" = {me ?? ""} AND f."Kind" = 'follow' AND f."TargetId" = g."WorkspaceId"))
             ), playable AS (
-              SELECT g."Id" AS "WorkId", t."Id" AS "PreviewId", t."ActiveRevisionId" AS "RevisionId"
+              SELECT g."Id" AS "WorkId", p."Id" AS "PreviewId"
               FROM open g
-              JOIN "Previews" t ON t."WorkId" = g."Id" AND t."RetiredAt" IS NULL
-              JOIN "PreviewRevisions" active ON active."Id" = t."ActiveRevisionId" AND active."PreviewId" = t."Id"
-              JOIN "ReleasePreviews" d ON d."ReleaseId" = g."ActiveReleaseId" AND d."Slug" = t."Slug"
-                  AND d."Sha256" = active."Sha256"
-              WHERE active."ReleaseId" = g."ActiveReleaseId" AND d."Mode" IN ('challenge', 'view', 'clip', 'continue')
-                AND EXISTS (SELECT 1 FROM "ReleaseFiles" f WHERE f."ReleaseId" = d."ReleaseId"
-                    AND f."Path" = 'previews/' || d."Slug" || '/index.html' AND f."Bytes" > 0)
-                AND (NOT {feed.ChallengesOnly} OR d."Mode" = 'challenge')
-                AND NOT ({feed.HideWon} AND d."Mode" = 'challenge' AND EXISTS (SELECT 1 FROM "PreviewCompletions" won
-                    WHERE won."Subject" = {viewer} AND won."PreviewId" = t."Id" AND won."CompletedAt" <= {at}))
+              JOIN "Previews" p ON p."WorkId" = g."Id" AND p."ReleaseId" = g."ActiveReleaseId" AND p."HiddenAt" IS NULL
+              WHERE (NOT {feed.ChallengesOnly} OR p."Mode" = 'challenge')
+                AND NOT ({feed.HideWon} AND p."Mode" = 'challenge' AND EXISTS (SELECT 1 FROM "PreviewCompletions" won
+                    WHERE won."Subject" = {viewer} AND won."PreviewId" = p."Id" AND won."CompletedAt" <= {at}))
             ), cards AS (
               SELECT p.*, row_number() OVER (PARTITION BY p."WorkId" ORDER BY
                   hashtextextended(p."PreviewId"::text, {cursor.Seed}), p."PreviewId") AS "Round"
@@ -91,22 +85,27 @@ public sealed class ShuffledExploreSelector(AyrportDbContext db, ProfileDirector
               SELECT p.*, row_number() OVER (ORDER BY p."Round", LEAST(5 * p."Place", 20 * p."Chance"), p."WorkId") AS "Turn"
               FROM placed p
             )
-            SELECT s."WorkId", g."WorkspaceId", g."LiveTitle" AS "WorkTitle", g."Slug" AS "WorkSlug",
-                   s."PreviewId", s."RevisionId", t."Slug", r."Title", r."Objective", r."DurationSeconds", r."AchievementId",
-                   s."Turn", g."CreatorSale" AS "Paid", d."Mode", d."RouteId",
-                   g."LiveColor" AS "Color", g."LiveSuitability" AS "Suitability", g."LiveContentNotes" AS "ContentNotes",
-                   remix."Credit" AS "RemixCredit"
+            SELECT s."WorkId", g."WorkspaceId", g."Title" AS "WorkTitle", g."Slug" AS "WorkSlug", p."ReleaseId",
+                   s."PreviewId", p."Name" AS "Preview", p."NamesFiles", g."ContentAudience" AS "Audience", g."ContentNotes" AS "Notes",
+                   s."Turn", g."CreatorSale" AS "Paid", remix."Credit" AS "RemixCredit"
             FROM shuffled s
             JOIN "Works" g ON g."Id" = s."WorkId"
+            JOIN "Previews" p ON p."Id" = s."PreviewId"
             LEFT JOIN "RemixCopies" remix ON remix."WorkId" = g."Id"
-            JOIN "Previews" t ON t."Id" = s."PreviewId"
-            JOIN "PreviewRevisions" r ON r."Id" = s."RevisionId" AND r."PreviewId" = s."PreviewId"
-            JOIN "ReleasePreviews" d ON d."ReleaseId" = g."ActiveReleaseId" AND d."Slug" = t."Slug"
             WHERE s."Turn" > {cursor.Turn}
             ORDER BY s."Turn"
             LIMIT {take}
             """).ToListAsync(ct);
+        return [.. rows.Select(row => new ExploreCandidate(row.WorkId, row.WorkspaceId, row.WorkTitle, row.WorkSlug, row.ReleaseId,
+            row.PreviewId, row.Preview, row.NamesFiles, new ContentRating(row.Audience, row.Notes), row.Turn, row.Paid, row.RemixCredit))];
     }
+
+    private sealed record Row(Guid WorkId, string WorkspaceId, string WorkTitle, string WorkSlug, Guid ReleaseId, Guid PreviewId,
+        string Preview, bool NamesFiles, string Audience, string[] Notes, long Turn, bool Paid, string? RemixCredit);
+
+    public async Task<IReadOnlyDictionary<Guid, WorkContents>> ReadAsync(IReadOnlyCollection<Guid> releases, CancellationToken ct) =>
+        await db.WorkReleases.AsNoTracking().Where(r => releases.Contains(r.Id) && r.IsValidated)
+            .Select(r => new { r.Id, r.ContentsJson }).ToDictionaryAsync(r => r.Id, r => WorkContents.Read(r.ContentsJson!), ct);
 }
 
 /// <summary>
@@ -137,15 +136,15 @@ public sealed class FeedTaste(AyrportDbContext db, ProfileDirectory people) : IF
             ), followed AS (
               SELECT "TargetId" FROM "ProfileRelations" WHERE "SourceId" = {me} AND "Kind" = 'follow'
             ), open AS (
-              SELECT g."Id", g."WorkspaceId", g."LiveLabels" FROM "Works" g
+              SELECT g."Id", g."WorkspaceId", g."Labels" FROM "Works" g
               WHERE g."IsPublished" AND g."HiddenAt" IS NULL AND g."RetiredAt" IS NULL AND g."Audience" = 'Public'
             ), labels AS (
-              SELECT g."Id", l AS "Label" FROM open g CROSS JOIN LATERAL unnest(g."LiveLabels") l WHERE l NOT LIKE '%:false'
+              SELECT g."Id", l AS "Label" FROM open g CROSS JOIN LATERAL unnest(g."Labels") l WHERE l NOT LIKE '%:false'
             ), rarity AS (
               SELECT "Label", 1.0::float8 / count(*) AS "Weight" FROM labels GROUP BY "Label"
             ), enjoyed AS (
               SELECT l AS "Label", sum(h."Points")::float8 AS "Points"
-              FROM history h JOIN "Works" g ON g."Id" = h."WorkId" CROSS JOIN LATERAL unnest(g."LiveLabels") l GROUP BY l
+              FROM history h JOIN "Works" g ON g."Id" = h."WorkId" CROSS JOIN LATERAL unnest(g."Labels") l GROUP BY l
             ), matched AS (
               SELECT l."Id", sum(COALESCE(e."Points", 0) * r."Weight") / sqrt(sum(r."Weight")) /
                 NULLIF((SELECT sqrt(sum(x."Points" ^ 2 * y."Weight")) FROM enjoyed x JOIN rarity y USING ("Label")), 0) AS "Match"

@@ -52,23 +52,11 @@ public sealed class TitleBindings(AyrportDbContext db, IWorkDeliveryConfig deliv
             FROM "Works" g WHERE g."Id"=ANY({ids}) AND (g."CreatorSale" OR g."CreatorTips")
             """).ToDictionaryAsync(g => g.Id, ct);
 
-    private async Task<ArtifactProfile?> ProfileAsync(Guid id, Guid release, CancellationToken ct)
-    {
-        var json = await db.WorkReleases.AsNoTracking()
-            .Where(r => r.Id == release && r.WorkId == id && r.IsValidated)
-            .Select(r => r.ArtifactJson).SingleOrDefaultAsync(ct);
-        try { return ArtifactProfile.Read(json); }
-        catch (PackageRejectedException) { return null; }
-    }
+    public async Task<TitleOffering?> OfferingAsync(Guid id, Guid release, CancellationToken ct) =>
+        (await db.WorkReleases.AsNoTracking().SingleOrDefaultAsync(r => r.Id == release && r.WorkId == id && r.IsValidated, ct))
+            ?.Contents is { } contents && contents.CommercialType() is { } type ? new(type, contents.Title) : null;
 
-    public async Task<string?> CommercialTypeAsync(Guid id, Guid release, CancellationToken ct) =>
-        await ProfileAsync(id, release, ct) is { } profile ? profile.ProposedType() : null;
-
-    public async Task<string?> SampleIssueAsync(Guid id, Guid release, bool live, CancellationToken ct, bool opening = false)
-    {
-        if (await ProfileAsync(id, release, ct) is not { } profile)
-            return "Choose a validated multimedia release of this title.";
-        if (profile.ProposedType() is null) return ITitleBindings.ClassificationIssue;
-        return await ArtifactSalePolicy.IssueAsync(db, delivery, id, release, profile, live, ct, cache, opening);
-    }
+    public async Task<string?> SampleIssueAsync(Guid id, Guid release, bool live, CancellationToken ct, bool opening = false) =>
+        await OfferingAsync(id, release, ct) is null ? ITitleBindings.ClassificationIssue
+            : await SalePolicy.IssueAsync(db, delivery, id, release, live, ct, cache, opening);
 }

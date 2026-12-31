@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Ayrport.Application.Publishing;
 using Microsoft.EntityFrameworkCore;
 
@@ -35,7 +36,7 @@ public sealed class StudioWorkStore(AyrportDbContext db, TitleReader reader) : I
     }
 }
 
-/// <summary>Validated builds and release details (<see cref="IWorkReleaseStore"/>).</summary>
+/// <summary>A title's versions (<see cref="IWorkReleaseStore"/>).</summary>
 public sealed class WorkReleaseStore(AyrportDbContext db) : IWorkReleaseStore
 {
     public async Task<IEditableRelease?> FindReleaseAsync(Guid workId, Guid releaseId, bool validatedOnly, bool edit,
@@ -49,6 +50,14 @@ public sealed class WorkReleaseStore(AyrportDbContext db) : IWorkReleaseStore
             .Where(r => r.WorkId == workId && r.IsValidated)
             .OrderByDescending(r => r.CreatedAt).ThenBy(r => r.Id).Skip(offset).Take(limit).ToListAsync(ct);
 
+    public async Task<StoredVersion?> ReadAsync(Guid workId, Guid? releaseId, CancellationToken ct = default) =>
+        await db.WorkReleases.AsNoTracking()
+            .Where(r => r.WorkId == workId && r.IsValidated && (releaseId == null || r.Id == releaseId))
+            .OrderByDescending(r => r.CreatedAt).ThenBy(r => r.Id).Select(r => new { r.Id, r.ContentsJson }).FirstOrDefaultAsync(ct)
+            is { ContentsJson: { } list } release
+            ? new(release.Id, JsonElement.Parse(list), await db.ReleaseFiles.AsNoTracking().Where(f => f.ReleaseId == release.Id)
+                .OrderBy(f => f.Path).Select(f => new ReleaseFile(f.Path, f.Bytes, f.Sha256, f.Type, f.IsOpen)).ToListAsync(ct)) : null;
+
     public async Task<IReadOnlyDictionary<Guid, long>> ReleaseSizesAsync(IReadOnlyCollection<Guid> releaseIds,
         CancellationToken ct = default) =>
         await db.ReleaseFiles.AsNoTracking()
@@ -61,8 +70,19 @@ public sealed class WorkReleaseStore(AyrportDbContext db) : IWorkReleaseStore
         await db.WorkReleases.Where(r => r.Id == releaseId && r.WorkId == workId && r.IsValidated)
             .ExecuteUpdateAsync(set => set.SetProperty(r => r.InactiveSince, (DateTimeOffset?)null), ct) == 1;
 
-    public Task<bool> BindApprovedPreviewsAsync(Guid workId, Guid releaseId, DateTimeOffset now, CancellationToken ct) =>
-        ApprovedPreviews.ApplyAsync(db, workId, releaseId, now, ct);
+    public async Task ShowPreviewsAsync(Guid workId, Guid releaseId, IReadOnlyList<WorkPreview> previews, CancellationToken ct = default)
+    {
+        var before = await db.Previews.Where(p => p.WorkId == workId).ToDictionaryAsync(p => p.Name, StringComparer.Ordinal, ct);
+        foreach (var preview in previews)
+        {
+            if (before.GetValueOrDefault(preview.Id) is not { } row)
+                db.Previews.Add(row = new PreviewRecord { Id = Guid.CreateVersion7(), WorkId = workId, Name = preview.Id, Mode = preview.Mode });
+            row.ReleaseId = releaseId;
+            row.Mode = preview.Mode;
+            row.NamesFiles = preview.Files is not null;
+        }
+        await db.SaveChangesAsync(ct);
+    }
 
     public Task DeactivateAsync(Guid releaseId, DateTimeOffset now, CancellationToken ct = default) =>
         ReleaseActivity.DeactivateAsync(db, releaseId, now, ct);

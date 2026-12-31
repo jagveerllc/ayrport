@@ -22,17 +22,30 @@ internal static class DeliveryModel
         });
         model.Entity<WorkLaunchRecord>(b =>
         {
-            b.Property(x => x.ApprovedNotice).HasMaxLength(64);
             b.ToTable("WorkLaunches");
             b.HasKey(x => x.Id);
             b.Property(x => x.Id).ValueGeneratedNever();
             b.Property(x => x.TicketHash).HasMaxLength(64).IsRequired();
             b.Property(x => x.SessionHash).HasMaxLength(64);
             b.Property(x => x.Subject).HasMaxLength(256);
+            b.Property(x => x.Preview).HasMaxLength(64);
+            b.Property(x => x.ApprovedNotice).HasMaxLength(64);
             b.HasOne<WorkRecord>().WithMany().HasForeignKey(x => x.WorkId).OnDelete(DeleteBehavior.Cascade);
             b.HasIndex(x => x.TicketHash).IsUnique();
             b.HasIndex(x => x.SessionHash).IsUnique();
             b.HasIndex(x => x.SessionExpiresAt);
+            b.HasIndex(x => x.Subject);
+        });
+        model.Entity<WorkDownloadRecord>(b =>
+        {
+            b.ToTable("WorkDownloads");
+            b.HasKey(x => x.TokenHash);
+            b.Property(x => x.TokenHash).HasMaxLength(64);
+            b.Property(x => x.Subject).HasMaxLength(256);
+            b.Property(x => x.ApprovedNotice).HasMaxLength(64);
+            b.HasOne<WorkReleaseRecord>().WithMany().HasForeignKey(x => x.ReleaseId).OnDelete(DeleteBehavior.Cascade);
+            b.HasIndex(x => x.ExpiresAt);
+            b.HasIndex(x => x.Subject);
         });
         model.AddDownloadTable();
         model.Entity<WorkPlayDayRecord>(b =>

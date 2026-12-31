@@ -74,10 +74,10 @@ public sealed record NotificationEvent
     public required DateTimeOffset At { get; init; }
     public DateTimeOffset? ReadAt { get; init; }
 
-    /// <summary>The name of the title, or of the collection.</summary>
+    /// <summary>The name of the title, or of the collection. Empty for an upload that didn't become a title.</summary>
     public required string Title { get; init; }
 
-    /// <summary>The title. Null for a collection.</summary>
+    /// <summary>The title. Null for a collection, and for an upload that didn't become one.</summary>
     public Guid? WorkId { get; init; }
     public string? WorkspaceId { get; init; }
 
@@ -89,7 +89,8 @@ public sealed record NotificationEvent
 
     /// <summary>Why an upload was refused. Null when it is ready.</summary>
     public string? ErrorCode { get; init; }
-    public string? ErrorFile { get; init; }
+    public string? ErrorPlace { get; init; }
+    public string? ErrorRule { get; init; }
 }
 
 /// <param name="Editing">The workspaces whose titles the person edits.</param>
@@ -167,6 +168,8 @@ public sealed class ListNotificationsQueryHandler(IWorkspaceDirectory directory,
             NotificationKinds.Comment => ($"{by} commented on {title}", page + "#comments"),
             NotificationKinds.Reply => ($"{by} replied to your comment on {title}", page + "#comments"),
             NotificationKinds.Upload when happened.ErrorCode is null => ($"The new version of {title} is ready", studio),
+            NotificationKinds.Upload when happened.WorkId is null =>
+                ("The file that you uploaded can't be used", $"/w/{workspace?.Slug}"),
             NotificationKinds.Upload => ($"The new version of {title} can't be used", studio),
             NotificationKinds.InvitationAsked => ($"{by} asks for a new invitation to {title}", studio),
             NotificationKinds.TitleHidden => ($"A moderator hid {title}", studio),
@@ -178,7 +181,7 @@ public sealed class ListNotificationsQueryHandler(IWorkspaceDirectory directory,
         {
             Kind = kind,
             By = happened.By,
-            Quote = happened.ErrorCode is { } code ? PackageRejections.Explain(code, happened.ErrorFile) : happened.Body,
+            Quote = happened.ErrorCode is { } code ? PackageRejections.Explain(code, happened.ErrorPlace, happened.ErrorRule) : happened.Body,
             Place = workspace is { Kind: "Team" } ? workspace.Name : null,
             Url = url
         };

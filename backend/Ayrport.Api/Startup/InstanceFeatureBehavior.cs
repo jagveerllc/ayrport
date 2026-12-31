@@ -5,6 +5,7 @@ using Ayrport.Application.Previews;
 using Ayrport.Application.WorkServices;
 using Ayrport.Application.Jams;
 using Ayrport.Application.Media;
+using Ayrport.Application.Players;
 using Ayrport.Application.Plays;
 using Ayrport.Application.Publishing;
 using Ayrport.Application.Sharing;
@@ -46,18 +47,17 @@ internal sealed class InstanceFeatureBehavior<TRequest, TResponse>(InstanceConfi
                 configuration.Enabled("discovery") && configuration.Enabled("delivery"),
             // Comments go with the title they are about. Deleting or hiding one stays possible.
             ReadCommentsQuery or ChangeDiscussionCommand { Action: LikeComment }
-                or GetWorkDetailsQuery or ConfirmNoticeCommand or ReadWorkMediaQuery or LaunchWorkCommand
-                or ListRecentWorksQuery or CallWorkServiceCommand
+                or GetWorkDetailsQuery or FindWorkDetailsQuery or GetLicenseTextQuery or ConfirmNoticeCommand or ReadWorkMediaQuery
+                or LaunchWorkCommand or ShowLaunchCommand or WinPreviewCommand or PrepareDownloadCommand
+                or ListRecentWorksQuery or CallWorkServiceCommand or SetWorkNameCommand { Shown: true }
                 or FindLaunchTicketQuery or RedeemLaunchCommand or FindWorkFileSessionQuery or GetWorkFileQuery
-                or RenewWorkSessionCommand or ReserveDeliveryCommand or LaunchPreview or FindPreviewTicket or RedeemPreview
-                or FindProjectFileSession => configuration.Enabled("delivery"),
-            UploadPackageCommand or StoreUploadPartCommand or UploadWorkMediaCommand or UploadCollectionCoverCommand or StartVersionCommand =>
+                or RenewWorkSessionCommand => configuration.Enabled("delivery"),
+            UploadPackageCommand or StoreUploadPartCommand or MakeVersionCommand or UploadWorkMediaCommand or UploadCollectionCoverCommand or StartVersionCommand =>
                 configuration.Enabled("publishing") && configuration.Enabled("processing"),
-            CreateWorkCommand or UpdateWorkCommand or ActivateReleaseCommand or UpdateReleaseDetailsCommand
-                or UpdateWorkMediaCommand or ReorderWorkMediaCommand or SaveBoardCommand or SaveAchievementsCommand
+            CreateWorkCommand or UpdateWorkCommand or ActivateReleaseCommand
+                or UpdateWorkMediaCommand or ReorderWorkMediaCommand
                 or CreateShareInvitationCommand or RenewShareInvitationCommand or AcceptShareInvitationCommand
-                or SetPublicationCommand { Published: true } or ChangePreview { Action: PreviewChange.Create or PreviewChange.Revise }
-                or ChangePreview { Action: PreviewChange.Publish, RevisionId: not null } => configuration.Enabled("publishing"),
+                or SetPublicationCommand { Published: true } or ShowPreviewCommand { Shown: true } => configuration.Enabled("publishing"),
             _ => true
         };
         if (!allowed || request is CreateWorkCommand { InitialDraft: not null } && !configuration.Enabled("authoring")) throw Unavailable();

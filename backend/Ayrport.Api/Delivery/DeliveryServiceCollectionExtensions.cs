@@ -29,6 +29,8 @@ public static class DeliveryServiceCollectionExtensions
         services.AddScoped<IDeliveryMeter, VisitorDownloads>();
         services.AddScoped<IWorkDeliveryConfig, WorkDeliveryConfig>();
         services.AddScoped<ILaunchStore, LaunchStore>();
+        services.AddScoped<IDownloadStore, DownloadStore>();
+        services.AddSingleton<ArtifactTestFiles>();
         if (ProcessingOptions.IsWorker(configuration)) return services;
         services.AddDownloads();
         services.AddHostedService(provider => provider.GetRequiredService<DeliveryHealth>());

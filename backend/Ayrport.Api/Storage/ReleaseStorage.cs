@@ -29,6 +29,19 @@ public sealed class ReleaseStorage(IOptions<StorageOptions> storage, IServicePro
         await file.CopyToAsync(destination, ct);
     }
 
+    /// <summary><paramref name="bytes"/> bytes of the file from <paramref name="start"/> on, as an answer's body.</summary>
+    public async Task SendAsync(Guid releaseId, string path, HttpResponse response, long start, long bytes, CancellationToken ct)
+    {
+        if (Local is { } local)
+            await response.SendFileAsync(LocalPath(local, releaseId, path), start, bytes, ct);
+        else
+        {
+            var bucket = services.GetRequiredService<IProcessingStorage>();
+            await bucket.DownloadAsync(bucket.ReleaseBucket, GcsWorkStorage.ReleaseKey(releaseId, path), response.Body, ct, start,
+                start + bytes - 1);
+        }
+    }
+
     private static string LocalPath(StoragePaths paths, Guid releaseId, string path) =>
         Path.Combine(paths.Release(releaseId), path.Replace('/', Path.DirectorySeparatorChar));
 }

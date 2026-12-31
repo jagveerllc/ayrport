@@ -28,7 +28,7 @@ internal sealed class MediaJobAccess(AyrportDbContext db, DraftAccess drafts, ID
         if (!studio.Enabled || await deleted.ContainsAsync(actor, ct) ||
             await drafts.OpenAsync(workspace, workId, actor, ct) is not { } work) return null;
         if (!options.Configured || !options.Workspaces.Contains(workspace) || !founding.Allows(actor, workspace) ||
-            work.RemixCredit is not null || work.IsHidden || work.Rating.Suitability != "general" ||
+            work.RemixCredit is not null || work.IsHidden || work.Content.IsMature ||
             !services.GetRequiredService<InstanceConfiguration>().Enabled("processing") ||
             !services.GetRequiredService<IOptions<ProcessingOptions>>().Value.PublishingAvailable ||
             !WebSettings.Read(services).Catalog.Publishable ||

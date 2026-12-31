@@ -38,12 +38,12 @@ public sealed class WorkspaceAssetStore(AyrportDbContext db) : IWorkspaceAssetSt
         from origin in db.Set<MediaAssetOrigin>()
         join media in db.WorkMedia on origin.MediaId equals media.Id
         join work in db.Works on media.WorkId equals work.Id
-        where media.Status != WorkMediaStatus.Failed && (media.DeletedAt == null || media.IsLive) &&
+        where media.Status != WorkMediaStatus.Failed && media.DeletedAt == null &&
             work.WorkspaceId == workspaceId && work.RetiredAt == null
         select new Placement
         {
             VersionId = origin.VersionId, MediaId = media.Id, WorkId = work.Id, Title = work.Title,
-            Live = work.IsPublished && media.IsLive
+            Live = work.IsPublished && media.Status == WorkMediaStatus.Ready
         };
 
     private static AssetVersion View(WorkspaceAsset asset, Guid[] uses, AssetTitleUse[] titles) =>

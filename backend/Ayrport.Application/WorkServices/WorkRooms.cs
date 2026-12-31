@@ -1,10 +1,8 @@
 using System.Security.Cryptography;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using Jagveer.Platform.Runtime.SignIn;
 using MediatR;
 using Ayrport.Application.Players;
-using Ayrport.Application.Common;
 
 namespace Ayrport.Application.WorkServices;
 
@@ -117,7 +115,7 @@ public interface IWorkRoomStore
 public sealed record RoomPlayerView(string PlayerId);
 
 public sealed record RoomMessageView(long Sequence, string PlayerId,
-    [property: JsonConverter(typeof(WorkJsonConverter))] JsonElement Data);
+    JsonElement Data);
 
 public sealed record RoomView(Guid RoomId, DateTimeOffset ExpiresAt, int MaxPlayers, long Cursor, bool ResetRequired,
     IReadOnlyList<RoomPlayerView> Players, IReadOnlyList<RoomMessageView> Messages)
@@ -138,12 +136,12 @@ internal static class RoomProblems
 {
     public static WorkServiceException For(RoomOutcome outcome) => outcome switch
     {
-        RoomOutcome.NotFound => new(404, "room-not-found", "Room unavailable."),
-        RoomOutcome.NotJoined => new(404, "room-not-found", "Join the room first."),
-        RoomOutcome.Full => new(409, "room-full", "Room has eight players."),
-        RoomOutcome.RequestKeyReused => new(409, "request-key-reused", "Message request ID was reused."),
-        RoomOutcome.WorkLimit => new(409, "room-limit", "All rooms are full. Try again in a few minutes."),
-        RoomOutcome.CreatorLimit => new(409, "room-limit", $"You already have {WorkRooms.MaxRoomsPerCreator} rooms " +
+        RoomOutcome.NotFound => new(ServiceErrors.NotFound, "This room isn't there any more."),
+        RoomOutcome.NotJoined => new(ServiceErrors.NotFound, "Join the room first."),
+        RoomOutcome.Full => new(ServiceErrors.Full, $"A room has up to {WorkRooms.MaxPlayers} players."),
+        RoomOutcome.RequestKeyReused => new(ServiceErrors.Conflict, "Another message already had this \"requestId\"."),
+        RoomOutcome.WorkLimit => new(ServiceErrors.Full, "All rooms are taken. Try again in a few minutes."),
+        RoomOutcome.CreatorLimit => new(ServiceErrors.Full, $"You already have {WorkRooms.MaxRoomsPerCreator} rooms " +
             "open. Each closes an hour after a player was last there."),
         _ => throw new ArgumentOutOfRangeException(nameof(outcome))
     };
@@ -152,7 +150,7 @@ internal static class RoomProblems
         result.Outcome == RoomOutcome.Ok ? result.Room! : throw For(result.Outcome);
 }
 
-/// <summary><c>createRoom</c>: a new room with the player in it.</summary>
+/// <summary><c>rooms.create</c>: a new room with the player in it.</summary>
 public sealed record CreateRoomCommand(WorkServiceCaller Caller) : IRequest<RoomView>;
 
 public sealed class CreateRoomCommandHandler(IWorkRoomStore rooms, TimeProvider clock)
@@ -170,7 +168,7 @@ public sealed class CreateRoomCommandHandler(IWorkRoomStore rooms, TimeProvider 
     }
 }
 
-/// <summary><c>joinRoom</c>: the player joins a room by its id (or renews their presence in it).</summary>
+/// <summary><c>rooms.join</c>: the player joins a room by its id (or renews their presence in it).</summary>
 public sealed record JoinRoomCommand(WorkServiceCaller Caller, Guid RoomId) : IRequest<RoomView>;
 
 public sealed class JoinRoomCommandHandler(IWorkRoomStore rooms, TimeProvider clock)
@@ -182,7 +180,7 @@ public sealed class JoinRoomCommandHandler(IWorkRoomStore rooms, TimeProvider cl
 }
 
 /// <summary>
-/// <c>readRoom</c>: the room and its messages after the cursor, for a player who joined it. Polling it doesn't write:
+/// <c>rooms.read</c>: the room and its messages after the cursor, for a player who joined it. Polling it doesn't write:
 /// presence is renewed at most every <see cref="WorkRooms.PresenceRenewal"/>.
 /// </summary>
 public sealed record ReadRoomCommand(WorkServiceCaller Caller, Guid RoomId, long? After) : IRequest<RoomView>;
@@ -196,12 +194,12 @@ public sealed class ReadRoomCommandHandler(IWorkRoomStore rooms, TimeProvider cl
         var room = RoomProblems.Require(await rooms.VisitAsync(request.Caller, request.RoomId, after,
             clock.GetUtcNow(), WorkRooms.PresenceRenewal, cancellationToken));
         if (after > room.Sequence)
-            throw WorkServiceMethods.InvalidCursor();
+            throw WorkServiceRequests.Invalid("\"after\" is the cursor of an earlier answer.");
         return RoomView.Of(room, after);
     }
 }
 
-/// <summary><c>sendMessage</c>: a durable message to the room (retried safely with the same request id).</summary>
+/// <summary><c>rooms.send</c>: a durable message to the room (retried safely with the same request id).</summary>
 public sealed record SendRoomMessageCommand(WorkServiceCaller Caller, Guid RoomId, string RequestId, JsonElement Data)
     : IRequest<RoomView>;
 
@@ -213,7 +211,7 @@ public sealed class SendRoomMessageCommandHandler(IWorkRoomStore rooms, TimeProv
             request.Data, clock.GetUtcNow(), cancellationToken)), 0);
 }
 
-/// <summary><c>leaveRoom</c>: the player leaves the room.</summary>
+/// <summary><c>rooms.leave</c>: the player leaves the room.</summary>
 public sealed record LeaveRoomCommand(WorkServiceCaller Caller, Guid RoomId) : IRequest<LeftRoomView>;
 
 public sealed class LeaveRoomCommandHandler(IWorkRoomStore rooms, TimeProvider clock)
@@ -227,7 +225,7 @@ public sealed class LeaveRoomCommandHandler(IWorkRoomStore rooms, TimeProvider c
 }
 
 /// <summary>
-/// <c>socketTicket</c> (the app's own, never the work's): a single-use ticket for the room's socket, valid for
+/// <c>rooms.ticket</c> (the app's own, never the work's): a single-use ticket for the room's socket, valid for
 /// <see cref="WorkRooms.TicketLifetime"/>, for a player who joined it (whose presence it renews).
 /// </summary>
 public sealed record CreateSocketTicketCommand(WorkServiceCaller Caller, Guid RoomId) : IRequest<SocketTicketView>;

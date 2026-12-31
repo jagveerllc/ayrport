@@ -14,11 +14,11 @@ public sealed record ActiveReleaseView(Guid WorkId, Guid ReleaseId, bool IsPubli
 /// <c>PUT /api/workspaces/{workspaceId}/works/{workId}/active-release</c>: an editor of a workspace that may publish
 /// makes one of the work's validated releases the one players get. Ownership comes from the work's row; the path's
 /// workspace is only a consistency check, never the authority for an entitlement lookup. A title that a moderator hid takes no
-/// new active bytes.
+/// new active bytes. The title's page says from then on what this version says, and Explore shows its previews.
 /// <see cref="ReleaseId"/> is null when the request had no body.
 /// </summary>
 public sealed record ActivateReleaseCommand(string? Subject, string WorkspaceId, Guid WorkId, Guid? ReleaseId,
-    WorkExpectation? Expected = null, string? StateToken = null)
+    string? StateToken = null)
     : IRequest<StudioResult<ActiveReleaseView>>;
 
 public sealed class ActivateReleaseCommandValidator : AbstractValidator<ActivateReleaseCommand>
@@ -30,7 +30,7 @@ public sealed class ActivateReleaseCommandValidator : AbstractValidator<Activate
 
 public sealed class ActivateReleaseCommandHandler(
     IStudioWorkStore store, IWorkReleaseStore releases, IWorkspaceMemberships memberships,
-    IWorkspaceEntitlements entitlements, IWorkLiveDetails live, IUnitOfWork unitOfWork, TimeProvider clock,
+    IWorkspaceEntitlements entitlements, IUnitOfWork unitOfWork, TimeProvider clock,
     CreatorMarket? market = null, TitleSales? sales = null)
     : IRequestHandler<ActivateReleaseCommand, StudioResult<ActiveReleaseView>>
 {
@@ -40,14 +40,12 @@ public sealed class ActivateReleaseCommandHandler(
         var work = await store.FindAsync(request.WorkId, edit: true, cancellationToken);
         if (work is null || work.WorkspaceId != request.WorkspaceId || request.Subject is null)
             return StudioOutcome.NotFound;
-        if (request.Expected is { } expected && !expected.Matches(work))
-            return StudioOutcome.Conflict;
         var permission = await StudioAccess.CanPublishAsync(memberships, entitlements, clock, work.WorkspaceId,
             request.Subject, cancellationToken);
         if (permission != AccessDecision.Allowed)
             return StudioAccess.Refusal(permission);
 
-        if (request.StateToken is { } token && token != WorkExpectation.From(work).Token(work.Id))
+        if (request.StateToken is { } token && !StateTokens.Matches(token, work))
             return StudioOutcome.Conflict;
 
         // A hidden work keeps its release until a moderator shows it again.
@@ -56,12 +54,13 @@ public sealed class ActivateReleaseCommandHandler(
 
         var release = await releases.FindReleaseAsync(work.Id, request.ReleaseId!.Value, validatedOnly: true,
             edit: false, cancellationToken);
-        if (release?.ArtifactJson is null)
+        if (release?.Contents is not { } contents)
             return StudioOutcome.ReleaseNotFound;
+        if (work.IsPublished && Publicity.Refusal(work, work.Audience, contents.Content) is { } unsaid)
+            return unsaid;
 
         // What people bought follows the title. Once a review approved a release, they get no other that it hasn't
         // approved. The prior one stays active, and exempt from retention, during a review or an outage.
-        var activatePreviews = false;
         if (work.CreatorSale && work.FirstPublishedAt is not null && work.ActiveReleaseId != release.Id)
         {
             if (sales is null || market is null) return StudioOutcome.NotFound;
@@ -71,7 +70,6 @@ public sealed class ActivateReleaseCommandHandler(
                 live: false, cancellationToken) is { } issue)
                 throw new RuleException(400, issue);
             var approved = (await sales.ReadAsync(work, request.Subject, cancellationToken)).Approved;
-            activatePreviews = true;
             if (approved != release.Id.ToString())
                 throw new RuleException(409,
                     "People may have bought this title, so a new version needs a review first. Send it for review, and publish it once it is approved.");
@@ -86,12 +84,10 @@ public sealed class ActivateReleaseCommandHandler(
         var now = clock.GetUtcNow();
         work.ActiveReleaseId = release.Id;
         work.UpdatedAt = now;
-        await live.GoLiveAsync(work.Id, cancellationToken);
+        work.Describe(release);
         if (!(await unitOfWork.SaveAsync(SaveConflict.Concurrency, cancellationToken)).IsSaved)
             return StudioOutcome.Conflict;
-        // The title write also locks out manual slot changes and moderation until commit.
-        if (activatePreviews && !await releases.BindApprovedPreviewsAsync(work.Id, release.Id, now, cancellationToken))
-            throw new RuleException(409, "Check the approved previews. Retired names cannot be reused and at most 20 slots can be open.");
+        await releases.ShowPreviewsAsync(work.Id, release.Id, contents.Previews, cancellationToken);
         if (previous is { } inactive && inactive != release.Id)
             await releases.DeactivateAsync(inactive, now, cancellationToken);
         if (!(await transaction.CommitAsync(SaveConflict.None, cancellationToken)).IsSaved)

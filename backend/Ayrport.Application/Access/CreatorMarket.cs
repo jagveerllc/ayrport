@@ -35,11 +35,17 @@ public interface ITitleBindings
     Task WithdrawDisabledAsync(string product, bool unavailable, CancellationToken ct);
     Task<bool> WaitingAsync(Guid id, CancellationToken ct);
     Task<IReadOnlyDictionary<Guid, TitleBinding>> FindAsync(Guid[] ids, CancellationToken ct);
-    const string ClassificationIssue = "For seller review, declare one supported commercial category and a matching release action. Mixed or unclassified titles must stay free.";
-    Task<string?> CommercialTypeAsync(Guid id, Guid release, CancellationToken ct);
+    const string ClassificationIssue = "Say in the title’s file what it is: one of the categories game, story, poem, music or image, and the action that goes with it. A title that is several of them, or none, stays free.";
+
+    /// <summary>What this version is sold as; null when it doesn't say it, or says several.</summary>
+    Task<TitleOffering?> OfferingAsync(Guid id, Guid release, CancellationToken ct);
     /// <param name="opening">The title becomes public with the change that this check is for.</param>
     Task<string?> SampleIssueAsync(Guid id, Guid release, bool live, CancellationToken ct, bool opening = false);
 }
+
+/// <param name="Type">One of <see cref="CommercialTypes"/>.</param>
+/// <param name="Title">What this version calls the title.</param>
+public sealed record TitleOffering(string Type, string Title);
 
 /// <summary>Where the sale or the tips of a title stand, for its seller.</summary>
 public sealed record TitleListing : CommerceListing
@@ -83,7 +89,7 @@ public sealed class CreatorMarket(ITitleBindings bindings, AppInstance app, Acco
         {
             if (!Guid.TryParseExact(part, "D", out var id) || !OperatorSale(id)) return false;
             var read = await access.ReadNoticeAsync(id, subject, ct);
-            if (read.Work is not { Binding: null, Artifact: not null, Access.Audience: WorkAudience.Public } work ||
+            if (read.Work is not { Binding: null, Access: { HasValidatedRelease: true, Audience: WorkAudience.Public } } work ||
                 read.Maker == null || await access.PlayReturnsAtAsync(read.Entitlement, null, ct) != null ||
                 await bindings.WaitingAsync(id, ct)) return false;
             var current = await works.FindAsync(id, edit: false, ct);
@@ -112,7 +118,7 @@ public sealed class CreatorMarket(ITitleBindings bindings, AppInstance app, Acco
         title.Version is { } release &&
         (title.Sale
             ? await bindings.SampleIssueAsync(title.Id, release, live: true, ct) is null
-            : title.Tips && await bindings.CommercialTypeAsync(title.Id, release, ct) is not null);
+            : title.Tips && await bindings.OfferingAsync(title.Id, release, ct) is not null);
 
     public string Product => app.Id;
     public ITitleBindings Bindings => bindings;
@@ -132,9 +138,8 @@ public sealed class CreatorMarket(ITitleBindings bindings, AppInstance app, Acco
             !CanDeliver || title.Pending || title.Version is not { } release ||
             grant is null || grant.WorkspaceId != title.WorkspaceId || !grant.IsActiveAt(clock.GetUtcNow()) ||
             !await meter.MayStartAsync(grant.WorkspaceId, grant.DeliveryLimitMb, subject, ct)) return false;
-        // Use the same validated inventory and local storage check as delivery.
-        return delivery.HasFile(release, "index.html") &&
-            await launches.FindFileAsync(title.Id, release, "index.html", ct) is { Bytes: > 0 };
+        // The same check as delivery's: the page that it begins with is there.
+        return await launches.FindEntryAsync(title.Id, release, ct) is { } entry && delivery.HasFile(release, entry);
     }
 
     /// <param name="tips">Whether the answer needs the title's tip too, or only what it costs.</param>
@@ -224,18 +229,18 @@ public sealed class CreatorMarket(ITitleBindings bindings, AppInstance app, Acco
 
         // A price change follows the existing listing, even while another version is in review.
         // Accounts pauses by its original binding, including after retention removed the files.
-        string? proposed = null;
+        TitleOffering? proposed = null;
         if (action != "pause")
         {
             var version = action == "price" ? status!.Version : listing.Version;
             if (!Guid.TryParse(version, out var release) ||
-                (proposed = await bindings.CommercialTypeAsync(title.Id, release, ct)) is null)
+                (proposed = await bindings.OfferingAsync(title.Id, release, ct)) is null)
                 throw new RuleException(409, ITitleBindings.ClassificationIssue);
         }
         return await commerce.ChangeListingAsync(listing with
         {
-            Action = action, Label = title.Title, ArtifactType = proposed, Amount = title.CreatorPrice, Revision = status!.Revision,
-            Rating = title.Rating.Suitability, PolicyRevision = status.Policy.Revision
+            Action = action, Label = proposed?.Title ?? title.Title, ArtifactType = proposed?.Type, Amount = title.CreatorPrice, Revision = status!.Revision,
+            Rating = title.Content.IsMature ? "mature" : "general", PolicyRevision = status.Policy.Revision
         }, ct);
     }
 

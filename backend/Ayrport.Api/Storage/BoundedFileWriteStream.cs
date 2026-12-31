@@ -1,9 +1,9 @@
 namespace Ayrport.Api.Storage;
 
-/// <summary>Prevents an unexpectedly large trusted-storage response from filling scratch space.</summary>
+/// <summary>A scratch file that takes no more than it may, whatever is written to it.</summary>
 public sealed class BoundedFileWriteStream(FileStream file, long maxBytes) : Stream
 {
-    public override bool CanRead => false;
+    public override bool CanRead => file.CanRead;
     public override bool CanSeek => file.CanSeek;
     public override bool CanWrite => file.CanWrite;
     public override long Length => file.Length;
@@ -14,11 +14,15 @@ public sealed class BoundedFileWriteStream(FileStream file, long maxBytes) : Str
     public override long Seek(long offset, SeekOrigin origin) => file.Seek(offset, origin);
     public override void SetLength(long value)
     {
-        if (value > maxBytes) throw new InvalidDataException("The processor output is too large.");
+        if (value > maxBytes) throw new InvalidDataException("The file is too large.");
         file.SetLength(value);
     }
-    public override int Read(byte[] buffer, int offset, int count) =>
-        throw new NotSupportedException();
+    public override int Read(byte[] buffer, int offset, int count) => file.Read(buffer, offset, count);
+    public override int Read(Span<byte> buffer) => file.Read(buffer);
+    public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
+        file.ReadAsync(buffer, cancellationToken);
+    public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+        file.ReadAsync(buffer, offset, count, cancellationToken);
     public override void Write(byte[] buffer, int offset, int count)
     {
         Check(count);
@@ -54,6 +58,6 @@ public sealed class BoundedFileWriteStream(FileStream file, long maxBytes) : Str
     private void Check(int bytes)
     {
         if (file.Position > maxBytes - bytes)
-            throw new InvalidDataException("The processor output is too large.");
+            throw new InvalidDataException("The file is too large.");
     }
 }

@@ -1,16 +1,18 @@
 using Ayrport.Application.Publishing;
+using Ayrport.Format;
 using Ayrport.Infrastructure.Database;
-using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.EntityFrameworkCore;
 
 namespace Ayrport.Api.Storage;
 
 /// <summary>
 /// The processing worker's package pipeline: one restricted processor Job per upload with two signed URLs, then the
-/// processor's TAR verified again in trusted code, its files copied to the release bucket and the release committed.
+/// processor's TAR checked against the file's own contents list (<see cref="ProcessorOutput"/>), its files copied to the
+/// release bucket and the release committed.
 /// The Job is deleted as soon as the upload's result is recorded (ready, or failed for any reason), so finished Jobs
 /// don't hold the processor namespace's Job quota; a transient failure keeps it, so the output can be collected on
-/// the next pass, until the upload has been processed for <see cref="MaxProcessingTime"/>. Then the upload's source ZIP and processor output leave the upload bucket: a release keeps its
+/// the next pass, until the upload has been processed for <see cref="MaxProcessingTime"/>. Then the uploaded file and the
+/// processor output leave the upload bucket: a release keeps its
 /// validated files in the release bucket, and a refused package has nothing worth keeping. A delete that fails is
 /// retried by <see cref="SweepArtifactsAsync"/>. Every status change is conditional on the status read
 /// (<see cref="UploadTransitions"/>): an upload the retention policy expired meanwhile stays expired, and the files
@@ -22,8 +24,6 @@ public sealed class HostedPackageProcessing(
 {
     /// <summary>An upload that still fails this long after its processing started ends as failed.</summary>
     public static readonly TimeSpan MaxProcessingTime = TimeSpan.FromHours(1);
-
-    private static readonly FileExtensionContentTypeProvider ContentTypes = new();
 
     /// <summary>False when every place for a Job is taken, so the upload waits.</summary>
     public async Task<bool> ProcessOneAsync(Guid uploadId, CancellationToken ct)
@@ -72,25 +72,18 @@ public sealed class HostedPackageProcessing(
         }
 
         var scratch = Path.Combine(Path.GetTempPath(), "ayrport-" + upload.Id.ToString("N"));
-        var tarPath = scratch + ".tar";
+        var (tar, original, files) = (Path.Combine(scratch, "output.tar"), Path.Combine(scratch, "upload.ayr"), Path.Combine(scratch, "files"));
         var workerToken = ct;
         try
         {
-            Directory.CreateDirectory(scratch);
-            await using (var output = new BoundedFileWriteStream(
-                new FileStream(tarPath, FileMode.Create, FileAccess.Write,
-                    FileShare.None, 64 * 1024, FileOptions.Asynchronous),
-                600L * 1024 * 1024))
-                await storage.DownloadAsync(storage.UploadBucket,
-                    GcsWorkStorage.OutputKey(upload.Id), output, ct);
-            await HostedArtifactExtractor.ExtractAsync(tarPath, scratch, ct);
-            var package = await ProcessedOutputVerifier.VerifyAsync(scratch,
-                upload.ArchiveSha256, ct);
-            package.Declarations.RequireArtifact();
-            await committer.RequireTitleAsync(upload, ct);
+            Directory.CreateDirectory(files);
+            await DownloadAsync(GcsWorkStorage.OutputKey(upload.Id), tar, ProcessorOutput.MaxBytes, ct);
+            await DownloadAsync(GcsWorkStorage.SourceKey(upload.Id), original, new AyrLimits().File, ct);
+            var taken = await ProcessorOutput.TakeAsync(tar, original, upload.ArchiveSha256, files, Path.Combine(scratch, "work.ayr"), ct);
+            File.Delete(tar);
+            var work = taken.Work;
             // A cheap check before copying anything; the commit checks again under the quota lock.
-            await RetainedStorageQuota.EnsureFitsAsync(db, upload.WorkspaceId, package.TotalBytes,
-                (await committer.RightsAsync(upload, ct)).RetainedLimitMb, ct);
+            await committer.RequireRoomAsync(upload, work, await committer.RightsAsync(upload, ct), ct);
             await using var lease = await ProcessingLease.TryTakeAsync(db, $"release:{upload.Id:N}", ct);
             if (lease is null) return true;
             ct = lease.Token;
@@ -99,37 +92,29 @@ public sealed class HostedPackageProcessing(
             if (await db.WorkUploads.Where(u => u.Id == upload.Id && u.Status == WorkUploadStatus.Processing)
                     .ExecuteUpdateAsync(s => s.SetProperty(u => u.ReleaseCopiesPending, true), ct) != 1)
                 return true;
-            await Parallel.ForEachAsync(package.Files,
-                new ParallelOptions { MaxDegreeOfParallelism = 6, CancellationToken = ct },
-                async (file, token) =>
-                {
-                    var path = Path.Combine(scratch, file.Path.Replace('/', Path.DirectorySeparatorChar));
-                    await using var input = File.OpenRead(path);
-                    if (!ContentTypes.TryGetContentType(file.Path, out var contentType))
-                        contentType = "application/octet-stream";
-                    await storage.UploadAsync(storage.ReleaseBucket,
-                        GcsWorkStorage.ReleaseKey(upload.Id, file.Path), input, contentType, token);
-                });
-            // Brotli copies of the verified files (ReleaseEncodings), beside them in the release bucket.
-            var brotli = await ReleaseEncodings.EncodeAsync(scratch, package.Files, scratch + ".encoding",
+            var cover = await committer.SendCoverAsync(upload, work, files, ct);
+            await Parallel.ForEachAsync(work.Files, new ParallelOptions { MaxDegreeOfParallelism = 6, CancellationToken = ct },
+                async (file, token) => await KeepAsync(Path.Combine(files, file.Path.Replace('/', Path.DirectorySeparatorChar)),
+                    GcsWorkStorage.ReleaseKey(upload.Id, file.Path), file.Type, token));
+            await KeepAsync(taken.Package, GcsWorkStorage.ReleaseKey(upload.Id, ReleasePackages.Work), AyrFile.MediaType, ct);
+            if (taken.Source is { } source)
+                await KeepAsync(source, GcsWorkStorage.ReleaseKey(upload.Id, ReleasePackages.Source), AyrFile.MediaType, ct);
+            // Brotli copies of the checked files (ReleaseEncodings), beside them in the release bucket.
+            var brotli = await ReleaseEncodings.EncodeAsync(files, work.Files, Path.Combine(scratch, "encoding"),
                 async (file, temporary, token) =>
-                {
-                    await using var input = File.OpenRead(temporary);
-                    if (!ContentTypes.TryGetContentType(file.Path, out var contentType))
-                        contentType = "application/octet-stream";
-                    await storage.UploadAsync(storage.ReleaseBucket,
-                        ReleaseEncodings.ObjectKey(upload.Id, file.Path), input, contentType, token);
-                }, ct);
+                    await KeepAsync(temporary, ReleaseEncodings.ObjectKey(upload.Id, file.Path), file.Type, token), ct);
             var rights = await committer.RightsAsync(upload, ct);
             await using var commit = await db.Database.BeginTransactionAsync(ct);
             if (!await lease.StillHeldAsync(ct)) return true;
             // CommitAsync checks the upload status atomically. An expired upload follows the
             // refusal path below so its copies, processor job and temporary objects are removed.
-            await committer.CommitAsync(upload, package, brotli, $"releases/{upload.Id:N}", rights, ct);
-            await db.WorkUploads.Where(u => u.Id == upload.Id)
-                .ExecuteUpdateAsync(s => s.SetProperty(u => u.ReleaseCopiesPending, false), ct);
+            var release = await committer.CommitAsync(upload, work, cover, brotli, $"releases/{upload.Id:N}", rights, ct);
+            // The same version may be there already. Then nothing claims the copies, and CleanUpAsync removes them.
+            if (release == upload.Id)
+                await db.WorkUploads.Where(u => u.Id == upload.Id)
+                    .ExecuteUpdateAsync(s => s.SetProperty(u => u.ReleaseCopiesPending, false), ct);
             await commit.CommitAsync(ct);
-            logger.LogInformation("Validated hosted upload {UploadId} for work {WorkId}", upload.Id, upload.WorkId);
+            logger.LogInformation("Upload {UploadId} is version {ReleaseId}", upload.Id, release);
         }
         catch (Exception error)
         {
@@ -138,14 +123,26 @@ public sealed class HostedPackageProcessing(
         }
         finally
         {
-            if (File.Exists(tarPath)) File.Delete(tarPath);
+            await committer.DropCoverAsync();
             if (Directory.Exists(scratch)) Directory.Delete(scratch, recursive: true);
-            if (Directory.Exists(scratch + ".encoding")) Directory.Delete(scratch + ".encoding", recursive: true);
         }
         // Reached only once the result is recorded; any other failure leaves the upload Processing and its Job in
         // place (and its source and output in the bucket) for the next pass.
         await CleanUpAsync(upload.Id, workerToken);
         return true;
+    }
+
+    private async Task DownloadAsync(string key, string path, long maxBytes, CancellationToken ct)
+    {
+        await using var file = new BoundedFileWriteStream(new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None,
+            64 * 1024, FileOptions.Asynchronous), maxBytes);
+        await storage.DownloadAsync(storage.UploadBucket, key, file, ct);
+    }
+
+    private async Task KeepAsync(string path, string key, string type, CancellationToken ct)
+    {
+        await using var file = File.OpenRead(path);
+        await storage.UploadAsync(storage.ReleaseBucket, key, file, type, ct);
     }
 
     private async Task CleanUpAsync(Guid uploadId, CancellationToken ct)
@@ -186,11 +183,10 @@ public sealed class HostedPackageProcessing(
         return cleaned;
     }
 
-    // Failed is terminal. Never remove a prefix with a committed release, even if a stale
-    // marker survives a rolling upgrade. The caller rechecks after acquiring the lease.
+    // Both results are final. Never remove a prefix with a committed release. The caller rechecks after acquiring the lease.
     private static IQueryable<WorkUploadRecord> AbandonedCopies(AyrportDbContext db) =>
-        db.WorkUploads.Where(u => u.ReleaseCopiesPending && u.Status == WorkUploadStatus.Failed &&
-            u.ReleaseId == null && !db.WorkReleases.Any(r => r.Id == u.Id));
+        db.WorkUploads.Where(u => u.ReleaseCopiesPending && (u.Status == WorkUploadStatus.Failed || u.Status == WorkUploadStatus.Ready) &&
+            u.ReleaseId != u.Id && !db.WorkReleases.Any(r => r.Id == u.Id));
 
     private async Task RecoverCopiesAsync(Guid uploadId, CancellationToken ct)
     {
@@ -202,7 +198,7 @@ public sealed class HostedPackageProcessing(
             if (lease is null) return;
             ct = lease.Token;
             if (!await AbandonedCopies(db).AnyAsync(u => u.Id == uploadId, ct)) return;
-            await storage.DeleteUnclaimedCopiesAsync(uploadId, ct);
+            await storage.DeleteReleaseAsync(uploadId, ct);
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
             if (!await lease.StillHeldAsync(ct)) return;
             await AbandonedCopies(db).Where(u => u.Id == uploadId)
@@ -216,7 +212,7 @@ public sealed class HostedPackageProcessing(
     }
 
     /// <summary>
-    /// Deletes an upload's source ZIP and processor output (deleting a missing object succeeds) and records it. A
+    /// Deletes an uploaded file and its processor output (deleting a missing object succeeds) and records it. A
     /// failure is logged and left to <see cref="SweepArtifactsAsync"/>: the result is already recorded.
     /// </summary>
     private async Task<bool> DeleteArtifactsAsync(Guid uploadId, CancellationToken ct)

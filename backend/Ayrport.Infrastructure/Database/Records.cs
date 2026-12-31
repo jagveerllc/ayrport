@@ -2,6 +2,7 @@ using Ayrport.Application.Publishing;
 using Ayrport.Application.Sharing;
 using Ayrport.Application.Works;
 using Ayrport.Domain.Access;
+using Microsoft.EntityFrameworkCore;
 
 namespace Ayrport.Infrastructure.Database;
 
@@ -13,30 +14,46 @@ public sealed class WorkRecord : IEditableWork
     [System.ComponentModel.DataAnnotations.Schema.NotMapped]
     public bool HasRemixGrant { get; internal set; }
 
-    public string Suitability { get; set; } = ContentRating.General;
-    public string ContentNotes { get; set; } = "";
-    public string LiveSuitability { get; set; } = ContentRating.General;
-    public string LiveContentNotes { get; set; } = "";
-
-    public ContentRating Rating
-    {
-        get => new(Suitability, ContentNotes);
-        set => (Suitability, ContentNotes) = (value.Suitability, value.Notes);
-    }
-
-    public string SupportUrl { get; set; } = "";
-    public string LiveSupportUrl { get; set; } = "";
-    public string Color { get; set; } = "";
-    public string LiveColor { get; set; } = "";
-
     public Guid Id { get; set; }
     public required string WorkspaceId { get; set; }
     public required string Slug { get; set; }
+
+    /// <inheritdoc/>
+    public Guid? FileId { get; set; }
+
+    // From here to CoverAlt, what the file says (Describe).
     public required string Title { get; set; }
     public required string Description { get; set; }
+    public string? Language { get; set; }
+
+    /// <summary>The names of those who made it, in the file's order.</summary>
+    public string[] Creators { get; set; } = [];
+    public string? Action { get; set; }
+    public string[] Categories { get; set; } = [];
+    public string[] Tags { get; set; } = [];
+    public string ContentAudience { get; set; } = ContentRating.NotSaid;
+    public string[] ContentNotes { get; set; } = [];
+    public string Layout { get; set; } = WorkDisplay.AnyLayout;
+    public string[] Inputs { get; set; } = [];
+    public string? Color { get; set; }
+
+    /// <summary>Its cover among its pictures: the one with these bytes.</summary>
+    public string? CoverSha256 { get; set; }
+    public string CoverAlt { get; set; } = "";
+
+    /// <summary>What the catalog's search reads besides the description.</summary>
+    public string Names { get => CatalogNames.Of(this); private set { } }
+
+    public ContentRating Content => new(ContentAudience, ContentNotes);
+
     public WorkAudience Audience { get; set; } = WorkAudience.Private;
     public bool IsPublished { get; set; }
     public Guid? ActiveReleaseId { get; set; }
+
+    /// <summary>What it is sorted by (<see cref="CatalogLabels"/>), in the operator's order.</summary>
+    public string[] Labels { get; set; } = [];
+    public string SupportUrl { get; set; } = "";
+    public bool Download { get; set; }
 
     /// <summary>
     /// When a moderator hid it (Accounts has the queue and decides); null while it isn't hidden. Nothing else changes, so
@@ -57,60 +74,10 @@ public sealed class WorkRecord : IEditableWork
     public int MetadataRevision { get; set; } = 1;
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
-
-    /// <summary>What it is sorted by (<see cref="CatalogLabels"/>), in the operator's order.</summary>
-    public string[] Labels { get; set; } = [];
-
-    public string Controls { get; set; } = "";
-    public string[] InputDevices { get; set; } = [];
-    public string[] Tags { get; set; } = [];
-    public bool MobileFriendly { get; set; }
-    public string DisplayMode { get; set; } = WorkDisplayModes.Wide;
     public DateTimeOffset? FirstPublishedAt { get; set; }
 
     /// <summary>When its editor last published it; null once they take it offline.</summary>
     public DateTimeOffset? PublishedAt { get; set; }
-
-    /// <summary>
-    /// What players see (<c>IWorkLiveDetails</c>): the details of <see cref="LiveMetadataRevision"/>, copied from the
-    /// current ones when they go live. Players, the catalog and its search read only these.
-    /// </summary>
-    public int LiveMetadataRevision { get; set; } = 1;
-    public string LiveTitle { get; set; } = "";
-    public string LiveDescription { get; set; } = "";
-    public string[] LiveLabels { get; set; } = [];
-    public string LiveControls { get; set; } = "";
-    public string[] LiveInputDevices { get; set; } = [];
-    public string[] LiveTags { get; set; } = [];
-
-    /// <summary>What the catalog's search reads besides the description (<see cref="CatalogNames"/>).</summary>
-    public string LiveNames { get; set; } = "";
-    public bool LiveMobileFriendly { get; set; }
-
-    /// <summary>Its achievements as the studio edits them (<c>WorkAchievements</c>, JSON); null for none.</summary>
-    public string? AchievementsJson { get; set; }
-
-    /// <summary>The achievements players get (<c>IWorkLiveDetails</c>): copied from the edited ones when they go live.</summary>
-    public string? LiveAchievementsJson { get; set; }
-
-    /// <summary>Shows players its current details.</summary>
-    public void GoLive()
-    {
-        LiveMetadataRevision = MetadataRevision;
-        LiveTitle = Title;
-        LiveSuitability = Suitability;
-        LiveContentNotes = ContentNotes;
-        LiveSupportUrl = SupportUrl;
-        LiveColor = Color;
-        LiveDescription = Description;
-        LiveLabels = Labels;
-        LiveControls = Controls;
-        LiveInputDevices = InputDevices;
-        LiveTags = Tags;
-        LiveMobileFriendly = MobileFriendly;
-        LiveAchievementsJson = AchievementsJson;
-        LiveNames = CatalogNames.Of(this);
-    }
 
     /// <summary>
     /// When it was taken down for good (<see cref="WorkTakedown"/>): its publisher deleted it, or Accounts deleted its
@@ -118,26 +85,51 @@ public sealed class WorkRecord : IEditableWork
     /// what belongs to players: their saves show its title.
     /// </summary>
     public DateTimeOffset? RetiredAt { get; set; }
+
+    /// <summary>The row, for editing. Whoever else wants to change it waits until the transaction ends.</summary>
+    public static Task<WorkRecord?> LockAsync(AyrportDbContext db, Guid workId, CancellationToken ct) =>
+        db.Works.FromSql($"""SELECT *, xmin FROM "Works" WHERE "Id" = {workId} FOR NO KEY UPDATE""").SingleOrDefaultAsync(ct);
+
+    public void Describe(IEditableRelease version)
+    {
+        var says = version.Contents!;
+        FileId ??= says.Id;
+        Title = says.Title;
+        Description = says.Description;
+        Language = says.Language;
+        Creators = [.. says.Creators.Select(creator => creator.Name)];
+        Action = says.Action;
+        Categories = [.. says.Categories ?? []];
+        Tags = [.. says.Tags ?? []];
+        ContentAudience = says.Content.Audience;
+        ContentNotes = [.. says.Content.Notes];
+        Layout = says.Display?.Layout ?? WorkDisplay.AnyLayout;
+        Inputs = [.. says.Display?.Inputs ?? []];
+        Color = says.Color;
+        CoverSha256 = version.CoverSha256;
+        CoverAlt = says.Cover.Alt;
+        MetadataRevision++;
+    }
 }
 
 public sealed class WorkReleaseRecord : IEditableRelease
 {
-    public void Invalidate()
-    {
-        IsValidated = false;
-        ArtifactJson = null;
-    }
-
-    /// <summary>Verified release declaration for a web artifact. Never populated from an editable listing or draft.</summary>
-    public string? ArtifactJson { get; set; }
+    private WorkContents? _contents;
 
     public Guid Id { get; set; }
     public Guid WorkId { get; set; }
+    public required string Version { get; set; }
+    public required string Fingerprint { get; set; }
+
+    /// <summary>What the file says about the version (<see cref="WorkContents.Keep"/>). Null once it was deleted.</summary>
+    public string? ContentsJson { get; set; }
+    public required string CoverSha256 { get; set; }
     public required string Sha256 { get; set; }
+    public long PackageBytes { get; set; }
+    public long SourceBytes { get; set; }
     public required string StorageKey { get; set; }
     public bool IsValidated { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
-    public DateTimeOffset? ValidatedAt { get; set; }
 
     /// <summary>
     /// When this validated release became inactive. The retention policy counts from here.
@@ -145,11 +137,13 @@ public sealed class WorkReleaseRecord : IEditableRelease
     /// </summary>
     public DateTimeOffset? InactiveSince { get; set; }
 
-    /// <summary>The publisher's label for it (<see cref="ReleaseDetails.MaxVersion"/>), such as "1.2.0".</summary>
-    public string? Version { get; set; }
+    public WorkContents? Contents => ContentsJson is { } json ? _contents ??= WorkContents.Read(json) : null;
 
-    /// <summary>What changed in it, plain text with line breaks (<see cref="ReleaseDetails.MaxNotes"/>).</summary>
-    public string? Notes { get; set; }
+    public void Invalidate()
+    {
+        IsValidated = false;
+        ContentsJson = null;
+    }
 }
 
 public sealed class ReleaseFileRecord
@@ -158,6 +152,12 @@ public sealed class ReleaseFileRecord
     public required string Path { get; set; }
     public long Bytes { get; set; }
     public required string Sha256 { get; set; }
+
+    /// <summary>The media type that browsers get.</summary>
+    public required string Type { get; set; }
+
+    /// <inheritdoc cref="ReleaseFile.IsOpen"/>
+    public bool IsOpen { get; set; }
 
     /// <summary>The size of the file's Brotli copy, when the release has one (served as <c>br</c>).</summary>
     public long? BrotliBytes { get; set; }
@@ -168,31 +168,32 @@ public enum WorkUploadStatus { Pending, Processing, Ready, Failed }
 public sealed class WorkUploadRecord
 {
     public Guid Id { get; set; }
-    public Guid WorkId { get; set; }
+
+    /// <summary>The title it is for. Null until its file was read, when the upload didn't say.</summary>
+    public Guid? WorkId { get; set; }
     public required string WorkspaceId { get; set; }
     public required string CreatedBySubject { get; set; }
     public WorkUploadStatus Status { get; set; }
     public long ArchiveBytes { get; set; }
     public required string ArchiveSha256 { get; set; }
     public required string ArchivePath { get; set; }
+
+    /// <summary>The version it became, or that the title had already with the same content.</summary>
     public Guid? ReleaseId { get; set; }
     public string? ErrorCode { get; set; }
 
-    /// <summary>The path in the package that the error is about, as people read it.</summary>
-    public string? ErrorFile { get; set; }
+    /// <summary>The place in the file that the error is about, as people read it.</summary>
+    public string? ErrorPlace { get; set; }
 
-    /// <summary>The requested release contract, checked again after processing the archive.</summary>
-    public int? ReleaseSchema { get; set; }
-
-    /// <summary>The version label given with the package, which its release takes.</summary>
-    public string? Version { get; set; }
+    /// <summary>The rule of the format that it breaks.</summary>
+    public string? ErrorRule { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset? StartedAt { get; set; }
     public DateTimeOffset? FinishedAt { get; set; }
 
     /// <summary>
-    /// When the processing worker removed the upload's source ZIP and processor output from the upload bucket, once
+    /// When the processing worker removed the upload's file and processor output from the upload bucket, once
     /// its result was recorded. Null while they may still be there (and always with local storage, whose cleanup
     /// worker removes the files a day after the result).
     /// </summary>
@@ -247,40 +248,58 @@ public sealed class WorkSaveRecord
     public required string Subject { get; set; }
     public required string Slot { get; set; }
     public required string DataJson { get; set; }
-    public Guid Revision { get; set; }
+
+    /// <summary>From one sequence for all saves, so that a slot never gets a number again that it had before it was emptied.</summary>
+    public long Revision { get; set; }
+
+    /// <summary>The revision that this one replaced, by which the same write is known when it comes again.</summary>
+    public long? Before { get; set; }
+
+    /// <summary>The version of the work that wrote it.</summary>
+    public required string SavedBy { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
 }
 
-public sealed class WorkSaveMutationRecord
-{
-    public Guid WorkId { get; set; }
-    public required string Subject { get; set; }
-    public required string RequestKey { get; set; }
-    public required string Slot { get; set; }
-    public required string DataSha256 { get; set; }
-    public required string Precondition { get; set; }
-    public Guid Revision { get; set; }
-    public DateTimeOffset UpdatedAt { get; set; }
-    public DateTimeOffset CreatedAt { get; set; }
-}
-
+/// <summary>
+/// Somebody opened a work, a chapter, a preview or a version to try. A ticket that works once becomes a session on an address of its
+/// own. Only the hashes of both are kept.
+/// </summary>
 public sealed class WorkLaunchRecord
 {
-    public string? ApprovedNotice { get; set; }
-    public Guid? ContinueRevisionId { get; set; }
-
     public Guid Id { get; set; }
     public Guid WorkId { get; set; }
     public Guid ReleaseId { get; set; }
     public string? Subject { get; set; }
-    public bool Preview { get; set; }
 
+    /// <summary>A maker tries it.</summary>
+    public bool Test { get; set; }
+
+    /// <summary>The name of the preview that it opened. Null for the whole work.</summary>
+    public string? Preview { get; set; }
+
+    /// <summary>The only files that the preview can load. Null for all.</summary>
+    public string[]? Files { get; set; }
+
+    /// <summary>The content notice that was confirmed before it started. Null for a title without one.</summary>
+    public string? ApprovedNotice { get; set; }
     public required string TicketHash { get; set; }
     public string? SessionHash { get; set; }
     public DateTimeOffset TicketExpiresAt { get; set; }
     public DateTimeOffset? SessionExpiresAt { get; set; }
     public DateTimeOffset? RedeemedAt { get; set; }
 
-    /// <summary>Set after serving the complete entry document. Needed for an in-work challenge win.</summary>
-    public DateTimeOffset? ServedAt { get; set; }
+    /// <summary>When the person got to it. Later than its start for what was loaded ahead.</summary>
+    public DateTimeOffset? ShownAt { get; set; }
+}
+
+/// <summary>A file of a version that somebody may fetch for a few minutes. Only the hash of its token is kept.</summary>
+public sealed class WorkDownloadRecord
+{
+    public required string TokenHash { get; set; }
+    public Guid WorkId { get; set; }
+    public Guid ReleaseId { get; set; }
+    public string? Subject { get; set; }
+    public bool ForEditors { get; set; }
+    public string? ApprovedNotice { get; set; }
+    public DateTimeOffset ExpiresAt { get; set; }
 }

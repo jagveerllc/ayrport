@@ -46,10 +46,9 @@ public sealed class SharedLibraryOptions
     internal string Path => $"/_shared/{Sha256}/library.{(Kind == "wasm" ? "wasm" : "js")}";
     internal string MediaType => Kind == "wasm" ? "application/wasm" : "application/javascript";
 
-    internal bool MatchesType(string path) =>
-        Kind == "wasm" ? path.EndsWith(".wasm", StringComparison.OrdinalIgnoreCase)
-            : path.EndsWith(".js", StringComparison.OrdinalIgnoreCase) ||
-              path.EndsWith(".mjs", StringComparison.OrdinalIgnoreCase);
+    /// <summary>Whether a file with this type is the same to a browser when it comes from the shared address.</summary>
+    internal bool MatchesType(string type) =>
+        Kind == "wasm" ? type == "application/wasm" : type is "text/javascript" or "application/javascript";
 }
 
 /// <summary>

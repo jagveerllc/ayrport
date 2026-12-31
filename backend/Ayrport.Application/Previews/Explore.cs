@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using Jagveer.Platform.Contracts;
 using Jagveer.Platform.Runtime.Accounts;
+using Jagveer.Platform.Runtime.Profiles;
 using MediatR;
 using Ayrport.Application.Access;
 using Ayrport.Application.Common;
@@ -16,13 +17,18 @@ public sealed record ExploreOptions(bool DisableWarmup);
 
 public sealed record Engagement(long Plays, int Likes, int Comments);
 
-/// <summary>A reviewed preview of the active release. A blocked preview shows only its parent title and content notes.</summary>
-public sealed record ExploreCard(Guid WorkId, Guid PreviewId, Guid RevisionId, string Slug, string Title,
-    string Objective, int DurationSeconds, string WorkTitle, string WorkSlug, MediaImageView? Cover,
-    Engagement Counts, bool? Liked, string? AchievementId, bool DiscussionEnabled, bool Completed, string? Entry,
-    bool WarmupAllowed = true, string? Color = null, bool ForEveryone = false,
-    bool RequiresAcknowledgement = false, string? ContentNotes = null, PartForSale? Purchase = null, string? RemixCredit = null,
-    string? Mode = null, string? RouteId = null);
+/// <summary>
+/// A preview of a title's active version, with what its file says about it and the title. Before somebody agreed to see a title with
+/// mature themes, it has only the title's name and what to know about it.
+/// </summary>
+/// <param name="PreviewId">The key for what was seen and won. <paramref name="Preview"/> is its name in the file.</param>
+/// <param name="Seconds">How long it takes about.</param>
+/// <param name="ContinueAt">The chapter that goes on where an excerpt ends.</param>
+public sealed record ExploreCard(Guid WorkId, Guid PreviewId, string Preview, string Mode, string Title, string Objective, int Seconds,
+    string? ContinueAt, string WorkTitle, string WorkSlug, ProfileSummary? Maker, IReadOnlyList<WorkCreator> Creators, ContentRating Content,
+    WorkAccessibility? Accessibility, IReadOnlyList<string> Requires, MediaImageView? Cover, Engagement Counts, bool? Liked,
+    bool DiscussionEnabled, bool Completed, bool WarmupAllowed, bool ForEveryone, bool RequiresAcknowledgement = false,
+    PartForSale? Purchase = null, string? RemixCredit = null);
 
 /// <summary>
 /// The feed's orders (<c>?sort=</c>). Every start is a new shuffle, and one card in five is drawn as in
@@ -72,12 +78,10 @@ public sealed record ExploreQuery(string? Subject, int Limit, string? Cursor = n
     Guid? WorkId = null, string Sort = FeedSorts.Random, bool IncludeMature = false, bool Following = false,
     IReadOnlyCollection<string>? Hide = null, bool ChallengesOnly = false) : IRequest<ListPage<ExploreCard>?>;
 
-/// <summary>A release-bound preview from the shuffle. Only the approved metadata enters the feed.</summary>
-public sealed record ExploreCandidate(Guid WorkId, string WorkspaceId, string WorkTitle, string WorkSlug,
-    Guid PreviewId, Guid RevisionId, string Slug, string Title, string Objective, int DurationSeconds,
-    string? AchievementId, string Mode, long Turn, string Color = "",
-    string Suitability = ContentRating.General, string ContentNotes = "", bool Paid = false,
-    string? RemixCredit = null, string? RouteId = null);
+/// <summary>A preview from the shuffle.</summary>
+/// <param name="NamesFiles">It says what it loads, so that it can be opened before the title is bought.</param>
+public sealed record ExploreCandidate(Guid WorkId, string WorkspaceId, string WorkTitle, string WorkSlug, Guid ReleaseId,
+    Guid PreviewId, string Preview, bool NamesFiles, ContentRating Content, long Turn, bool Paid = false, string? RemixCredit = null);
 
 /// <summary>
 /// Where a feed continues: after <see cref="Turn"/> of the shuffle that <see cref="Seed"/> makes of what was
@@ -124,6 +128,9 @@ public interface IExploreSelector
 {
     /// <summary>The cards after <paramref name="cursor"/>, of one title or of all.</summary>
     Task<IReadOnlyList<ExploreCandidate>> SelectAsync(FeedSelection feed, ShuffleCursor cursor, int take, CancellationToken ct);
+
+    /// <summary>What these versions say about themselves, by their id.</summary>
+    Task<IReadOnlyDictionary<Guid, WorkContents>> ReadAsync(IReadOnlyCollection<Guid> releases, CancellationToken ct);
 }
 
 /// <summary>What a person is likely to enjoy, from what Ayrport keeps for them anyway.</summary>
@@ -149,7 +156,7 @@ public sealed class ExploreHandler(IExploreSelector selector, IExploreViewerStor
     CreatorMarket? market = null)
     : IRequestHandler<ExploreQuery, ListPage<ExploreCard>?>
 {
-    private sealed record Pick(ExploreCandidate Row, bool Warmup, bool ForEveryone);
+    private sealed record Pick(ExploreCandidate Row, bool Warmup, Maker Maker);
 
     public async Task<ListPage<ExploreCard>?> Handle(ExploreQuery query, CancellationToken ct)
     {
@@ -191,14 +198,14 @@ public sealed class ExploreHandler(IExploreSelector selector, IExploreViewerStor
             foreach (var row in candidates)
             {
                 var spent = used.GetValueOrDefault(row.WorkspaceId);
-                if (row.Mode is "view" or "clip" or "continue" or "challenge" &&
-                    grants.GetValueOrDefault(row.WorkspaceId) is { } grant && grant.WorkspaceId == row.WorkspaceId &&
-                    grant.IsActiveAt(now) && seen.ContainsKey(row.WorkspaceId) && grant.HasDeliveryLeft(spent) &&
-                    (row.RemixCredit is null || !(row.Paid || purchases.Sells(row.WorkId))))
+                var sold = row.Paid || purchases.Sells(row.WorkId);
+                if (grants.GetValueOrDefault(row.WorkspaceId) is { } grant && grant.WorkspaceId == row.WorkspaceId &&
+                    grant.IsActiveAt(now) && seen.TryGetValue(row.WorkspaceId, out var maker) && grant.HasDeliveryLeft(spent) &&
+                    (!sold || row.NamesFiles && row.RemixCredit is null))
                 {
                     if (picks.Count == query.Limit) return (picks, after);
                     picks.Add(new(row, DeliveryBudget.AllowWarmup(spent, grant.DeliveryLimitMb, options.DisableWarmup),
-                        seen[row.WorkspaceId].ForEveryone));
+                        maker));
                 }
                 after = after with { Turn = row.Turn };
             }
@@ -209,37 +216,45 @@ public sealed class ExploreHandler(IExploreSelector selector, IExploreViewerStor
 
     private async Task<ExploreCard[]> CardsAsync(List<Pick> picks, string? subject, CancellationToken ct)
     {
+        bool Warns(ExploreCandidate row) =>
+            row.Content.NoticeVersion() is { } notice && !notices.Confirmed(row.WorkId, notice, subject);
         var titles = picks.Select(p => p.Row.WorkId).Distinct().ToArray();
-        var scenes = picks.Select(p => p.Row.PreviewId).ToArray();
-        var prices = await purchases.UnboughtAsync(picks.Where(p =>
-            new ContentRating(p.Row.Suitability, p.Row.ContentNotes).NoticeVersion() is not { } notice ||
-            notices.Confirmed(p.Row.WorkId, notice, subject)).Select(p => p.Row.WorkId), subject, ct, market, access: access);
-        var pictures = await media.ListLiveAsync(titles, ct);
+        var versions = await selector.ReadAsync(picks.Select(p => p.Row.ReleaseId).Distinct().ToArray(), ct);
+        var prices = await purchases.UnboughtAsync(picks.Where(p => !Warns(p.Row)).Select(p => p.Row.WorkId), subject, ct, market,
+            access: access);
+        var pictures = await media.ListShownAsync(titles, ct);
         var totals = await likes.CountAsync(titles, ct);
         var comments = await discussions.GetAsync(titles, subject, ct);
-        var viewer = subject is null ? default : await viewers.StateAsync(subject, titles, scenes, ct);
-        return picks.Select(pick =>
+        var viewer = subject is null ? default : await viewers.StateAsync(subject, titles, [.. picks.Select(p => p.Row.PreviewId)], ct);
+        var cards = new List<ExploreCard>(picks.Count);
+        foreach (var (row, warmup, maker) in picks)
         {
-            var (row, warmup, forEveryone) = pick;
-            var rating = new ContentRating(row.Suitability, row.ContentNotes);
-            if (rating.NoticeVersion() is { } notice && !notices.Confirmed(row.WorkId, notice, subject))
-                return new ExploreCard(row.WorkId, row.PreviewId, row.RevisionId, row.WorkSlug, row.WorkTitle, "", 0, row.WorkTitle,
-                    row.WorkSlug, null, new(0, 0, 0), null, null, false, false, null, WarmupAllowed: false,
-                    RequiresAcknowledgement: true, ContentNotes: rating.Notes);
-            var isPublic = forEveryone && !rating.IsMature;
+            // Its version can go between the two questions.
+            if (versions.GetValueOrDefault(row.ReleaseId) is not { } says ||
+                says.Previews.FirstOrDefault(one => one.Id == row.Preview) is not { } preview) continue;
+            var profile = maker.NextTo(WorkAudience.Public);
+            if (Warns(row))
+            {
+                cards.Add(new(row.WorkId, row.PreviewId, row.Preview, preview.Mode, row.WorkTitle, "", preview.Seconds, null,
+                    row.WorkTitle, row.WorkSlug, profile, says.Creators, row.Content, says.Accessibility, says.Requires ?? [], null, new(0, 0, 0),
+                    null, DiscussionEnabled: false, Completed: false, WarmupAllowed: false, ForEveryone: false,
+                    RequiresAcknowledgement: true));
+                continue;
+            }
+            var isPublic = maker.ForEveryone && !row.Content.IsMature;
             var covers = WorkMediaViews.Work(pictures.GetValueOrDefault(row.WorkId),
                 (image, rendition) => WorkMediaViews.PlayerUrl(row.WorkId, image.Id, rendition, false), isPublic, 1);
             var counts = totals.GetValueOrDefault(row.WorkId) ?? WorkCounts.None;
             var discussion = comments.GetValueOrDefault(row.WorkId);
             var price = prices.GetValueOrDefault(row.WorkId);
-            return new ExploreCard(row.WorkId, row.PreviewId, row.RevisionId, row.Slug, row.Title, row.Objective,
-                row.DurationSeconds, row.WorkTitle, row.WorkSlug, covers.Gallery.FirstOrDefault() ?? covers.Logo,
-                new(counts.Plays, counts.Likes, discussion?.Comments ?? 0), viewer.Liked?.Contains(row.WorkId), row.AchievementId,
-                price is null && (discussion?.Enabled ?? true),
-                row.Mode == "challenge" && viewer.Completed?.Contains(row.PreviewId) == true,
-                "project", warmup, TitleColor.Shown(row.Color), isPublic, Purchase: price, RemixCredit: row.RemixCredit,
-                Mode: row.Mode, RouteId: row.Mode == "continue" ? row.RouteId : null);
-        }).ToArray();
+            cards.Add(new(row.WorkId, row.PreviewId, row.Preview, preview.Mode, preview.Title, preview.Objective ?? "", preview.Seconds,
+                preview.ContinueAt, row.WorkTitle, row.WorkSlug, profile, says.Creators, row.Content, says.Accessibility, says.Requires ?? [],
+                covers.Gallery.FirstOrDefault() ?? covers.Logo, new(counts.Plays, counts.Likes, discussion?.Comments ?? 0),
+                viewer.Liked?.Contains(row.WorkId), DiscussionEnabled: price is null && (discussion?.Enabled ?? true),
+                Completed: preview.IsChallenge && viewer.Completed?.Contains(row.PreviewId) == true, warmup, isPublic,
+                Purchase: price, RemixCredit: row.RemixCredit));
+        }
+        return [.. cards];
     }
 }
 

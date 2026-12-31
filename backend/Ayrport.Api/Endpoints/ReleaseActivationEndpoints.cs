@@ -6,7 +6,7 @@ using Ayrport.Application.Publishing;
 
 namespace Ayrport.Api.Endpoints;
 
-public sealed record ActivateReleaseBody(Guid ReleaseId, string? StateToken = null);
+public sealed record ActivateReleaseBody(Guid? ReleaseId, string? StateToken = null);
 
 /// <summary>Choosing the release players get (<see cref="ActivateReleaseCommand"/>).</summary>
 public static class ReleaseActivationEndpoints

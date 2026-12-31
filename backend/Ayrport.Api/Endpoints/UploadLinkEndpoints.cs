@@ -19,7 +19,7 @@ public static class UploadLinkEndpoints
     public const string Header = "X-Upload-Link";
 
     /// <param name="Kind">See <see cref="VersionFileKinds"/>.</param>
-    /// <param name="Role">What a picture is for a game or story; null for the files of a version.</param>
+    /// <param name="Role">What a picture is for; null for the files of a version.</param>
     private sealed record FileView(string Kind, string? Role, string? Description, bool Received);
 
     /// <param name="Artwork">The files are pictures for the listing, not a version that waits for its publication.</param>
@@ -38,7 +38,7 @@ public static class UploadLinkEndpoints
         group.MapPost("/files/{index:int}", async (int index, HttpContext http, ISender sender, VersionFiles files,
             CancellationToken ct) => await FindAsync(http, sender, ct) is { } version
             ? Results.Ok(View(await files.TakeAsync(version, index, http.Request.Body, http.Request.ContentLength, ct))) : Ended())
-            .LimitMediaUploads().WithMetadata(new RequestSizeLimitAttribute(WorkPackageInspector.MaxArchiveBytes + 1));
+            .LimitMediaUploads().WithMetadata(new RequestSizeLimitAttribute(UploadEndpoints.MaxBody));
     }
 
     private static Task<PendingVersion?> FindAsync(HttpContext http, ISender sender, CancellationToken ct)

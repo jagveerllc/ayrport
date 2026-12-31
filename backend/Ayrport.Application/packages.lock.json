@@ -388,6 +388,9 @@
       },
       "ayrport.domain": {
         "type": "Project"
+      },
+      "ayrport.format": {
+        "type": "Project"
       }
     }
   }

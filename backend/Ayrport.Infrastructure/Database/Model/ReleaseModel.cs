@@ -19,8 +19,8 @@ internal static class ReleaseModel
             b.Property(x => x.ArchiveSha256).HasMaxLength(64).IsRequired();
             b.Property(x => x.ArchivePath).HasMaxLength(512).IsRequired();
             b.Property(x => x.ErrorCode).HasMaxLength(64);
-            b.Property(x => x.ErrorFile).HasMaxLength(PackagePath.MaxShown);
-            b.Property(x => x.Version).HasMaxLength(ReleaseDetails.MaxVersion);
+            b.Property(x => x.ErrorPlace).HasMaxLength(PackagePath.MaxShown);
+            b.Property(x => x.ErrorRule).HasMaxLength(32);
             b.HasOne<WorkRecord>().WithMany().HasForeignKey(x => x.WorkId).OnDelete(DeleteBehavior.Restrict);
             b.HasIndex(x => new { x.Status, x.CreatedAt });
             b.HasIndex(x => new { x.WorkId, x.CreatedAt });
@@ -34,18 +34,17 @@ internal static class ReleaseModel
         });
         model.Entity<WorkReleaseRecord>(b =>
         {
-            b.Property(x => x.ArtifactJson).HasColumnType("jsonb");
-            // Catalog lookups join on ActiveReleaseId and test containment of a category in the verified document.
-            b.HasIndex(x => x.ArtifactJson).HasMethod("gin").HasOperators("jsonb_path_ops")
-                .HasFilter("\"ArtifactJson\" IS NOT NULL");
-            b.ToTable("WorkReleases", table => table.HasCheckConstraint("CK_WorkReleases_Declaration",
-                "\"ArtifactJson\" IS NULL OR jsonb_typeof(\"ArtifactJson\") = 'object'"));
+            b.ToTable("WorkReleases");
             b.HasKey(x => x.Id);
             b.Property(x => x.Id).ValueGeneratedNever();
-            b.Property(x => x.Sha256).HasMaxLength(64).IsRequired();
-            b.Property(x => x.StorageKey).HasMaxLength(512).IsRequired();
-            b.Property(x => x.Version).HasMaxLength(ReleaseDetails.MaxVersion);
-            b.Property(x => x.Notes).HasMaxLength(ReleaseDetails.MaxNotes);
+            b.Ignore(x => x.Contents);
+            b.Property(x => x.Version).HasMaxLength(64);
+            b.Property(x => x.Fingerprint).HasMaxLength(64);
+            b.Property(x => x.CoverSha256).HasMaxLength(64);
+            b.Property(x => x.Sha256).HasMaxLength(64);
+            b.Property(x => x.StorageKey).HasMaxLength(512);
+            // A version that was deleted can come back, with the same content (ReleaseCommitter).
+            b.HasIndex(x => new { x.WorkId, x.Version }).IsUnique().HasFilter("\"IsValidated\"");
             b.HasOne<WorkRecord>().WithMany().HasForeignKey(x => x.WorkId).OnDelete(DeleteBehavior.Cascade);
             b.HasIndex(x => new { x.WorkId, x.CreatedAt });
             // The retention worker's inactive releases.

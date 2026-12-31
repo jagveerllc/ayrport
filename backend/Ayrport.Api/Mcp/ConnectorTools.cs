@@ -4,6 +4,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Ayrport.Api.Auth;
+using Ayrport.Api.Delivery;
 using Ayrport.Api.Endpoints;
 using Ayrport.Api.Startup;
 using Ayrport.Api.Storage;
@@ -12,7 +13,9 @@ using Ayrport.Application.Media;
 using Ayrport.Application.Plays;
 using Ayrport.Application.Publishing;
 using Ayrport.Application.Works;
+using Ayrport.Application.WorkServices;
 using Ayrport.Application.Workspaces;
+using Ayrport.Format;
 using FluentValidation;
 using Jagveer.Platform.Contracts;
 using Jagveer.Platform.Contracts.Problems;
@@ -31,9 +34,9 @@ namespace Ayrport.Api.Mcp;
 /// Each workspace operation sends Studio commands under the connection's current permissions.
 /// </summary>
 [McpServerToolType]
-public sealed partial class ConnectorTools(ISender sender, IHttpContextAccessor accessor, AppInstance app,
+internal sealed partial class ConnectorTools(ISender sender, IHttpContextAccessor accessor, AppInstance app,
     IOptions<ProcessingOptions> processing, CatalogOptions catalog, InstanceConfiguration instance,
-    VersionFiles versionFiles, ChatFiles chatFiles, SubjectRateLimits limits, ReleaseStorage releases,
+    VersionFiles versionFiles, ChatFiles chatFiles, SubjectRateLimits limits, ReleaseStorage releases, ArtifactTestFiles tests, IMakers makers,
     FoundingCatalogOptions founding)
 {
     private const string Read = """[{"type":"oauth2","scopes":["ayrport.read"]}]""";
@@ -128,12 +131,18 @@ public sealed partial class ConnectorTools(ISender sender, IHttpContextAccessor 
         catch (ProblemException) { return new { state = "unknown", reason = "The sale can't be read right now." }; }
     }
 
+    /// <summary>The boards and achievements of the active version's file, with how many players they have.</summary>
+    private async Task<object> ScoringAsync(AgentGrant grant, Guid titleId, CancellationToken ct) => new
+    {
+        boards = Value(await sender.Send(new ListStudioBoardsQuery(grant.Subject, grant.WorkspaceId, titleId), ct)),
+        achievements = Value(await sender.Send(new ListStudioAchievementsQuery(grant.Subject, grant.WorkspaceId, titleId), ct))
+    };
+
     private object Title(AgentGrant grant, StudioWorkView title) => new
     {
         title.Id, kind = "artifact", title.Title, title.Description, labels = LabelsJson.Write(title.Labels),
-        tags = title.Tags is { Count: > 0 } ? title.Tags : null, title.Audience, price = Cost(title.Paid, title.Price), title.IsPublished, title.IsHidden, title.StateToken, title.ActiveReleaseId,
-        title.Suitability, title.ContentNotes, title.SupportUrl, title.Color,
-        play = new { title.Controls, title.InputDevices, title.MobileFriendly, title.DisplayMode },
+        title.Audience, price = Cost(title.Paid, title.Price), title.IsPublished, title.IsHidden, title.StateToken, title.ActiveReleaseId,
+        title.Content, title.SupportUrl, title.Color, title.Download,
         url = StudioUrl(grant, title.Id),
         previewUrl = title.ActiveReleaseId is { } active ? PreviewUrl(title.Id, active) : null,
         publicUrl = title.IsPublished && !title.IsHidden ? PublicUrl(title.Id) : null
@@ -141,19 +150,18 @@ public sealed partial class ConnectorTools(ISender sender, IHttpContextAccessor 
 
     private object Release(StudioWorkView title, WorkReleaseView release) => new
     {
-        release.Id, release.Version, release.Notes, release.Bytes, release.CreatedAt, active = release.Id == title.ActiveReleaseId,
+        release.Id, release.Version, release.Changes, release.Title, release.Bytes, release.CreatedAt, active = release.Id == title.ActiveReleaseId,
         previewUrl = PreviewUrl(title.Id, release.Id)
     };
 
     [McpServerTool(Name = "ayrport_context", Title = "Check the workspace and its limits", ReadOnly = true, Destructive = false, OpenWorld = false)]
     [McpMeta("securitySchemes", JsonValue = Read)]
-    [Description("Check the connected workspace, what this connection may do, its limits and use, and which release schema and private project tools are available.")]
+    [Description("Check the connected workspace, what this connection may do, its limits and use, and which files and private project tools are available.")]
     public Task<CallToolResult> Context(CancellationToken ct) => Execute(async grant =>
     {
         var usage = grant.Editor ? await sender.Send(new GetWorkspaceUsageQuery(grant.Subject, grant.WorkspaceId), ct) : null;
         var publishing = instance.Enabled("publishing");
         var takesFiles = publishing && instance.Enabled("processing") && processing.Value.PublishingAvailable && grant.CanWrite;
-        var desktop = takesFiles && !grant.IsApiKey;
         return Result(new
         {
             workspace = grant.Name, grant.Slug, grant.Kind, grant.Role, grant.Scopes, studio = usage != null,
@@ -161,17 +169,14 @@ public sealed partial class ConnectorTools(ISender sender, IHttpContextAccessor 
             usage = usage == null ? null : new { titles = usage.Works, publishedTitles = usage.PublishedWorks, usage.RetainedBytes, usage.DeliveredBytesThisMonth, usage.Limits },
             artifact = new
             {
-                releaseSchema = WorkPackageManifest.ArtifactSchemaVersion, projectFormat = ArtifactProject.Kit,
+                fileType = AyrFile.MediaType, format = AyrFile.Format, projectFormat = ArtifactProject.Kit,
                 canEditProject = ConnectorServer.MayEditProject(grant, accessor.HttpContext!.RequestServices),
                 releaseTool = "ayrport_save_artifact"
             },
             labelTypes = catalog.Labels.Types.Select(type => new
             {
                 type.Key, type.Name, type.Boolean, values = type.Values.Select(value => new { value.Key, value.Name })
-            }),
-            inputDevices = WorkFacts.InputDevices.All, displayModes = WorkDisplayModes.All,
-            desktopUploader = desktop ? $"{app.PublicUrl}/ayrport-desktop-upload.py" : null,
-            desktopCommand = desktop ? $"python3 -I ayrport-desktop-upload.py --url {app.PublicUrl} --game TITLE_ID dist" : null
+            })
         });
     });
 
@@ -181,8 +186,8 @@ public sealed partial class ConnectorTools(ISender sender, IHttpContextAccessor 
     private object Card(WorkView card, bool detailed = false) => new
     {
         card.Id, card.Title, description = detailed ? card.Description : Summary(card.Description),
-        labels = LabelsJson.Write(card.Labels), card.InputDevices, card.Tags, card.MobileFriendly, card.DisplayMode, maker = card.Maker.Byline(), card.Plays, card.Likes,
-        card.Controls, card.Release, card.Artifact, subtitle = string.Join(" · ", LabelNames(card.Labels).Concat(card.InputDevices)),
+        labels = LabelsJson.Write(card.Labels), card.Action, card.Categories, card.Inputs, card.Layout, card.Creators, maker = card.Maker.Byline(),
+        card.Plays, card.Likes, card.File, subtitle = string.Join(" · ", LabelNames(card.Labels).Concat(card.Inputs)),
         // A work for sale opens on its page, which has the price and the way to buy it.
         needsPurchase = card.Purchase is not null, url = $"{PublicUrl(card.Id)}{(card.Purchase is null ? "/open" : "")}"
     };

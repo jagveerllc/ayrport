@@ -1,10 +1,10 @@
-namespace Ayrport.Application.Publishing;
+namespace Ayrport.Application.Works;
 
 /// <summary>
-/// The color that a title's page stands on: its publisher's choice, usually one of its cover. Readers get black or white
+/// The color that a collection stands on: its owner's choice, usually one of its cover. Readers get black or white
 /// words on it, whichever is easier to read, so every color works.
 /// </summary>
-public static class TitleColor
+public static class CollectionColor
 {
     public const int Length = 7;
 

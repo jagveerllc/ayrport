@@ -165,7 +165,7 @@ public sealed class PlayStatsStore(AyrportDbContext db, ILogger<PlayStatsStore> 
     {
         // Discard unavailable versions before limiting the list. The query handler still
         // checks current audience and purchase rights for each returned candidate.
-        var published = db.Works.PublishedArtifacts(db.WorkReleases);
+        var published = db.Works.Published(db.WorkReleases);
         return await db.PlayerRecentWorks.AsNoTracking()
             .Where(r => r.Subject == subject && published.Any(g => g.Id == r.WorkId))
             .OrderByDescending(r => r.LastPlayedAt).ThenBy(r => r.WorkId)

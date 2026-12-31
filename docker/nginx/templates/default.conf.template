@@ -43,6 +43,7 @@ map "${PAGE_HEAD_UPSTREAM}" $page_head_upstream {
 }
 map $request_uri $page_head {
     "~^/artifacts/(?<page_title>[0-9a-f-]{36})(?:/open)?/?(?:\?.*)?$" titles/$page_title;
+    "~^/u/(?<page_maker>[A-Za-z0-9_-]{1,64})/(?<page_work>[a-z0-9-]{1,120})(?:/open)?/?(?:\?.*)?$" makers/$page_maker/$page_work;
     "~^/explore/?\?(?:.*&)?work=(?<page_start>[0-9a-f-]{36})(?:&.*)?$" titles/$page_start;
     "~^/collections/(?<page_list>[0-9a-f-]{36})/?(?:\?.*)?$" collections/$page_list;
     "~^/u/(?<page_profile>[A-Za-z0-9_-]{1,64})/?(?:\?.*)?$" profiles/$page_profile;
@@ -54,6 +55,7 @@ map $request_uri $page_head {
 # routes must not issue another request. The SSI subrequest carries no cookies.
 map $request_uri $title_preview {
     "~^/artifacts/(?<preview_title>[0-9a-f-]{36})/?(?:\?.*)?$" titles/$preview_title/preview;
+    "~^/u/(?<preview_maker>[A-Za-z0-9_-]{1,64})/(?<preview_work>[a-z0-9-]{1,120})/?(?:\?.*)?$" makers/$preview_maker/$preview_work/preview;
     default "";
 }
 

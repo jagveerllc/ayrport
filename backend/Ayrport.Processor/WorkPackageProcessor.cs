@@ -1,117 +1,64 @@
-using System.IO.Compression;
-using System.Security.Cryptography;
+using System.Formats.Tar;
 using System.Text.Json;
 using Ayrport.Application.Publishing;
+using Ayrport.Format;
 
 namespace Ayrport.Processor;
 
-/// <summary>A processed package, or the code it was refused with.</summary>
-public sealed record PackageProcessingResult(ProcessedPackage? Package, string? RejectionCode);
-
-/// <summary>One-shot bounded extraction. Run only in an isolated process with no application credentials.</summary>
+/// <summary>
+/// Checks one <c>.ayr</c> file and unpacks the files of its work. Run only in an isolated process with no application
+/// credentials: a stranger made the file.
+/// </summary>
 public static class WorkPackageProcessor
 {
     /// <summary>
-    /// Writes <paramref name="outputDirectory"/> (which must not exist): the release's files and their inventory, or,
-    /// when the package is refused, its <see cref="PackageRejection"/> alone. Throws only for I/O and other processing
-    /// failures.
+    /// Writes a TAR: the files of the work under <see cref="PackageRejection.Files"/>, in the order of the file, or its
+    /// <see cref="PackageRejection"/> alone. Throws only for I/O and other processing failures.
     /// </summary>
-    public static async Task<PackageProcessingResult> ProcessOrRejectAsync(string archivePath,
-        string outputDirectory, CancellationToken ct = default)
+    /// <param name="tar">Empty, with a position that can be set.</param>
+    /// <param name="scratch">A folder that has room for the largest file.</param>
+    public static async Task<PackageRejection?> ProcessAsync(Stream file, Stream tar, string scratch, CancellationToken ct = default)
     {
         try
         {
-            return new(await ProcessAsync(archivePath, outputDirectory, ct), null);
+            await UnpackAsync(file, tar, scratch, ct);
+            return null;
         }
-        catch (PackageRejectedException rejected)
+        catch (Exception error) when (PackageRejection.Of(error) is { } rejection)
         {
-            // ProcessAsync removed whatever it had written.
-            await WriteRejectionAsync(outputDirectory, new(rejected.Code, rejected.File), ct);
-            return new(null, rejected.Code);
+            await RejectAsync(rejection, tar, ct);
+            return rejection;
         }
     }
 
-    /// <summary>A new directory holding only the rejection's descriptor.</summary>
-    public static async Task WriteRejectionAsync(string outputDirectory, PackageRejection rejection, CancellationToken ct)
+    /// <summary>A TAR with nothing but the rejection, whatever was written before.</summary>
+    public static async Task RejectAsync(PackageRejection rejection, Stream tar, CancellationToken ct)
     {
-        Directory.CreateDirectory(outputDirectory);
-        await File.WriteAllTextAsync(Path.Combine(outputDirectory, PackageRejection.FileName),
-            JsonSerializer.Serialize(rejection, ProcessedOutputVerifier.Json), ct);
+        tar.SetLength(0);
+        await using var writer = new TarWriter(tar, leaveOpen: true);
+        using var content = new MemoryStream(JsonSerializer.SerializeToUtf8Bytes(rejection, JsonSerializerOptions.Web));
+        await writer.WriteEntryAsync(new PaxTarEntry(TarEntryType.RegularFile, PackageRejection.FileName) { DataStream = content }, ct);
     }
 
-    /// <exception cref="PackageRejectedException">The package is refused; nothing is left in the output.</exception>
-    public static async Task<ProcessedPackage> ProcessAsync(
-        string archivePath, string outputDirectory, CancellationToken ct = default)
+    private static async Task UnpackAsync(Stream file, Stream tar, string scratch, CancellationToken ct)
     {
-        if (Directory.Exists(outputDirectory) || File.Exists(outputDirectory))
-            throw new IOException("The output directory already exists.");
+        var work = await AyrFile.OpenAsync(file, ct: ct);
+        foreach (var entry in work.Entries)
+            if (entry.Type is not null && PackagePath.IsPrivate(entry.Name))
+                throw new PackageRejectedException(PackageRejections.PrivateFile, "A file has a private name.", entry.Name);
 
-        await using var input = File.OpenRead(archivePath);
-        var inspection = WorkPackageInspector.Inspect(input);
-        input.Position = 0;
-        var archiveHash = Convert.ToHexStringLower(await SHA256.HashDataAsync(input, ct));
-        input.Position = 0;
-
-        var root = Path.GetFullPath(outputDirectory) + Path.DirectorySeparatorChar;
-        Directory.CreateDirectory(outputDirectory);
-        var results = new List<ProcessedFile>(inspection.Files.Count);
-        try
+        var unpacked = Path.Combine(scratch, "entry");
+        await using var writer = new TarWriter(tar, leaveOpen: true);
+        foreach (var entry in work.Entries.Where(entry => entry.Type is not null))
         {
-            using var zip = new ZipArchive(input, ZipArchiveMode.Read, leaveOpen: true);
-            foreach (var entry in zip.Entries)
-            {
-                ct.ThrowIfCancellationRequested();
-                // Folders, macOS's own files and anything outside the package's root folder aren't the work's.
-                if (entry.FullName.EndsWith('/') ||
-                    WorkPackageInspector.IsMacMetadata(entry.FullName) ||
-                    !entry.FullName.StartsWith(inspection.Root, StringComparison.Ordinal))
-                    continue;
-                var path = entry.FullName[inspection.Root.Length..];
-                var destination = Path.GetFullPath(Path.Combine(outputDirectory,
-                    path.Replace('/', Path.DirectorySeparatorChar)));
-                if (!destination.StartsWith(root, StringComparison.Ordinal))
-                    throw new PackageRejectedException(PackageRejections.UnsafePath,
-                        "The package contains a path outside its release directory.");
-                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-                await using var target = new FileStream(destination, FileMode.CreateNew, FileAccess.Write,
-                    FileShare.None, 64 * 1024, FileOptions.Asynchronous);
-                await using var source = WorkPackageInspector.OpenEntry(entry);
-                using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-                var buffer = new byte[64 * 1024];
-                long written = 0;
-                while (true)
-                {
-                    var count = await source.ReadAsync(buffer, ct);
-                    if (count == 0) break;
-                    written += count;
-                    if (written > entry.Length || written > WorkPackageInspector.MaxExpandedBytes)
-                        throw Damaged("An entry exceeded its declared size.");
-                    await target.WriteAsync(buffer.AsMemory(0, count), ct);
-                    hash.AppendData(buffer, 0, count);
-                }
-                if (written != entry.Length)
-                    throw Damaged("An entry did not match its declared size.");
-                results.Add(new(path, written, Convert.ToHexStringLower(hash.GetHashAndReset())));
-            }
-            // A version 3 release pins all dependencies, including its SDK, in the submitted archive.
-            var package = new ProcessedPackage(inspection.EntryPoint, archiveHash, results,
-                results.Sum(f => f.Bytes)) { Declarations = inspection.Declarations };
-            await File.WriteAllTextAsync(Path.Combine(outputDirectory, "release-inventory.json"),
-                JsonSerializer.Serialize(package), ct);
-            return package;
+            await using var content = new FileStream(unpacked, FileMode.Create, FileAccess.ReadWrite, FileShare.None,
+                64 * 1024, FileOptions.Asynchronous | FileOptions.DeleteOnClose);
+            await work.CopyAsync(entry, content, ct);
+            content.Position = 0;
+            await writer.WriteEntryAsync(
+                new PaxTarEntry(TarEntryType.RegularFile, PackageRejection.Files + entry.Name) { DataStream = content }, ct);
         }
-        catch (InvalidDataException error)
-        {
-            // A damaged entry (a bad checksum or compressed stream) is an unreadable ZIP.
-            Directory.Delete(outputDirectory, recursive: true);
-            throw Damaged(error.Message);
-        }
-        catch
-        {
-            Directory.Delete(outputDirectory, recursive: true);
-            throw;
-        }
+        // The rest: the source part, which goes only to the people who edit the title.
+        await work.CompareAllAsync(ct);
     }
-
-    private static PackageRejectedException Damaged(string message) => new(PackageRejections.NotZip, message);
 }

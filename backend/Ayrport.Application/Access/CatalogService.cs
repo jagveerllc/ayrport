@@ -7,7 +7,7 @@ using Jagveer.Platform.Runtime.Accounts;
 namespace Ayrport.Application.Access;
 
 /// <summary>
-/// Public artifacts in a <see cref="CatalogSorts">sort</see> (popular this week by default), each checked against its publisher's current availability and delivery allowance, and whether the viewer may see them. Reads on in batches after the last
+/// Public titles in a <see cref="CatalogSorts">sort</see> (popular this week by default), each checked against its publisher's current availability and delivery allowance, and whether the viewer may see them. Reads on in batches after the last
 /// title it read, so a page deep in the catalog costs what the first one does.
 /// </summary>
 public sealed class CatalogService(
@@ -51,7 +51,7 @@ public sealed class CatalogService(
             foreach (var candidate in candidates)
             {
                 var work = candidate.Work;
-                if (work.Rating.IsMature && search?.IncludeMature != true) continue;
+                if (work.Content.IsMature && search?.IncludeMature != true) continue;
                 // Editors can play many audiences. Never surface drafts or invited works here.
                 if (work.Access.Audience != WorkAudience.Public ||
                     work.RemixCredit is not null && (work.Binding is not null || purchases.Sells(work.Access.Id))) continue;
@@ -70,7 +70,7 @@ public sealed class CatalogService(
             if (candidates.Count < Batch) break;
             after = candidates[^1].Cursor;
         }
-        var unbought = await purchases.UnboughtAsync(result.Where(c => !c.Work.Rating.IsMature).Select(c => c.Work.Access.Id), viewer, ct, market, access: access);
+        var unbought = await purchases.UnboughtAsync(result.Where(c => !c.Work.Content.IsMature).Select(c => c.Work.Access.Id), viewer, ct, market, access: access);
         return unbought.Count == 0 ? result : result.ConvertAll(c => c with
         {
             Work = c.Work with { Purchase = unbought.GetValueOrDefault(c.Work.Access.Id) }

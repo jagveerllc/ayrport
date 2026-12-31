@@ -9,7 +9,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Ayrport.Api.Endpoints;
 
-public sealed record ConfirmNoticeBody(string? ContentNotes);
+public sealed record ConfirmNoticeBody(IReadOnlyList<string>? Notes);
 
 /// <summary>
 /// A choice to see a title, never a right to it and no check of someone's age. A host-only session cookie holds the title,
@@ -38,7 +38,7 @@ public static class NoticeEndpoints
     public static void MapNoticeEndpoints(this WebApplication app) =>
         app.MapPost("/api/works/{workId:guid}/acknowledge", async (Guid workId, ConfirmNoticeBody? body, HttpContext http,
             IMediator mediator, CancellationToken ct) =>
-            await mediator.Send(new ConfirmNoticeCommand(workId, http.User.Subject(), body?.ContentNotes), ct)
+            await mediator.Send(new ConfirmNoticeCommand(workId, http.User.Subject(), body?.Notes), ct)
                 ? Results.NoContent() : ApiProblems.NotFound()).LimitCatalog()
             .WithMetadata(new RequestSizeLimitAttribute(16 * 1024));
 }

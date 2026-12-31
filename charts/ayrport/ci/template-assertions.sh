@@ -44,9 +44,6 @@ for env in Projects__Enabled StudioMedia__Enabled StudioMedia__Jobs__Enabled; do
   expect_has "API defaults $env off" "$(grep -A1 "name: $env" <<<"$backend")" 'value: "false"'
 done
 expect_lacks "no paid or build secrets by default" "$published" media-api-key artifact-build-token
-for deployment in "$backend" "$worker"; do
-  expect_has "one release protocol" "$(grep -A1 'name: ArtifactProtocol__Version' <<<"$deployment")" 'value: "3"'
-done
 expect_refused "Studio requires publishing" "config.projects.enabled" -f "$studio/manual.yaml"
 manual=("${publishing[@]}" -f "$studio/manual.yaml")
 selection=$(render "${manual[@]}")

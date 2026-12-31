@@ -13,17 +13,11 @@ public sealed record WorkRetentionFacts(
     DateTimeOffset? PublishingLostAt, IReadOnlyList<InactiveRelease> InactiveReleases,
     IReadOnlyDictionary<RetentionCategory, DateTimeOffset> PolicySince);
 
-/// <summary>A validated release's files, for the editors' package download.</summary>
-public sealed record ReleasePackageFiles(Guid ReleaseId, string WorkSlug, IReadOnlyList<PackageFile> Files);
-
 /// <summary>The retention policy's reads for the studio.</summary>
 public interface IRetentionStore
 {
     /// <summary>The facts for a work that isn't retired, or null.</summary>
     Task<WorkRetentionFacts?> GetWorkAsync(Guid workId, CancellationToken ct = default);
-
-    /// <summary>A validated release of a work that isn't retired, with its files, or null.</summary>
-    Task<ReleasePackageFiles?> GetPackageAsync(Guid workId, Guid releaseId, CancellationToken ct = default);
 
     /// <summary>The owning workspace of a work that isn't retired, or null.</summary>
     Task<string?> WorkspaceOfAsync(Guid workId, CancellationToken ct = default);

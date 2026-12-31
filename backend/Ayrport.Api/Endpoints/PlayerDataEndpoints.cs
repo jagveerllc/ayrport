@@ -23,11 +23,8 @@ public static class PlayerDataEndpoints
     {
         var group = app.MapGroup("/api/me/saves").RequireAuthorization().LimitPlayerData();
         group.MapGet("", async (HttpContext http, IMediator mediator, CancellationToken ct) =>
-        {
-            var saves = await mediator.Send(new ListMySavesQuery(http.User.Subject()), ct);
-            if (saves is null) return ApiProblems.SignInRequired();
-            return Results.Ok(saves);
-        });
+            http.User.Subject() is { } subject ? Results.Ok(await mediator.Send(new ListMySavesQuery(subject), ct))
+                : ApiProblems.SignInRequired());
 
         // Every save, or one work's (?workId=), as one JSON document: read and sent one save at a time, so an export
         // of any length holds one save (at most 1 MB) in memory.
@@ -91,17 +88,18 @@ public static class PlayerDataEndpoints
 
         group.MapGet("/{workId:guid}/{slot}", async (Guid workId, string slot, HttpContext http,
             IMediator mediator, CancellationToken ct) =>
-        {
-            var result = await mediator.Send(new GetMySaveQuery(http.User.Subject(), workId, slot), ct);
-            return result.Outcome == WorkSaveOutcome.Ok
-                ? WorkSaveEndpoints.Save(http, result.Value!)
-                : WorkSaveEndpoints.Problem(result.Outcome);
-        });
+            http.User.Subject() is not { } subject ? ApiProblems.SignInRequired()
+                : await mediator.Send(new GetMySaveQuery(subject, workId, slot), ct) is { } save ? Results.Ok(save) : NoSave());
 
-        group.MapDelete("/{workId:guid}/{slot}", async (Guid workId, string slot, HttpContext http,
-            IMediator mediator, CancellationToken ct) => WorkSaveEndpoints.Deleted(await mediator.Send(
-                new DeleteMySaveCommand(http.User.Subject(), workId, slot, http.Request.Headers.IfMatch.ToString()),
-                ct)));
+        group.MapDelete("/{workId:guid}/{slot}", async (Guid workId, string slot, long revision, HttpContext http,
+            IMediator mediator, CancellationToken ct) =>
+            http.User.Subject() is not { } subject ? ApiProblems.SignInRequired()
+                : await mediator.Send(new DeleteMySaveCommand(subject, workId, slot, revision), ct) switch
+                {
+                    MySaveDeletion.Deleted => Results.NoContent(),
+                    MySaveDeletion.Changed => ApiProblems.Problem(409, "conflict", "This save changed on another device."),
+                    _ => NoSave()
+                });
 
         app.MapPost("/api/me/data/delete", async (DeleteMyDataBody? body, HttpContext http, IMediator mediator,
                 CancellationToken ct) =>
@@ -117,13 +115,15 @@ public static class PlayerDataEndpoints
             .LimitSensitive();
     }
 
+    private static IResult NoSave() => ApiProblems.Problem(404, "save-not-found", "There is no save here.");
+
     private static void WriteSave(Utf8JsonWriter writer, SaveExportItem row)
     {
         writer.WriteStartObject();
         writer.WriteString("workId", row.WorkId);
         writer.WriteString("workTitle", row.WorkTitle);
         writer.WriteString("slot", row.Slot);
-        writer.WriteString("revision", SaveRevisions.Etag(row.Revision));
+        writer.WriteNumber("revision", row.Revision);
         writer.WriteString("updatedAt", row.UpdatedAt);
         writer.WritePropertyName("data");
         writer.WriteRawValue(row.DataJson, skipInputValidation: true);

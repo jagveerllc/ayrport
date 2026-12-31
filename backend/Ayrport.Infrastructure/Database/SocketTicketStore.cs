@@ -12,7 +12,7 @@ public sealed class SocketTicketStore(AyrportDbContext db) : ISocketTicketStore
         var ticket = await db.WorkSocketTickets.AsNoTracking().SingleOrDefaultAsync(x => x.Hash == hash &&
             x.WorkId == workId && x.RoomId == roomId && x.ExpiresAt > now, ct);
         return ticket is null ? null : new SocketTicket(ticket.Hash, ticket.WorkId, ticket.RoomId, ticket.Subject,
-            ticket.Preview, now);
+            ticket.Test, now);
     }
 
     public async Task<bool> RedeemAsync(string hash, DateTimeOffset now, CancellationToken ct = default) =>

@@ -1,10 +1,7 @@
 using System.Text.Json;
 using Jagveer.Platform.Runtime.SignIn;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 using Ayrport.Application.WorkServices;
-using Ayrport.Application.Common;
-using Ayrport.Application.Players;
 
 namespace Ayrport.Infrastructure.Database;
 
@@ -13,13 +10,12 @@ internal static class WorkServiceLocks
 {
     public static string Room(Guid roomId) => $"room:{roomId}";
 
-    public static string Rooms(Guid workId, bool preview) => $"rooms:{workId}:{preview}";
+    public static string Rooms(Guid workId, bool test) => $"rooms:{workId}:{test}";
 
-    /// <summary>Making a board: one at a time per work, for its board limit.</summary>
-    public static string Boards(Guid workId) => $"boards:{workId}";
+    /// <summary>The writes of one player in one title.</summary>
+    public static string Saves(Guid workId, string subject) => $"saves:{workId}:{SecretTokens.Hash(subject)}";
 
-    public static string Preferences(Guid workId, string subject) =>
-        $"preferences:{workId}:{SecretTokens.Hash(subject)}";
+    public static string Settings(Guid workId, string subject) => $"settings:{workId}:{SecretTokens.Hash(subject)}";
 
     /// <summary>Making a collection or a bookmark: one at a time per person, for their limits.</summary>
     public static string Collections(string owner) => $"collections:{SecretTokens.Hash(owner)}";
@@ -29,141 +25,6 @@ internal static class WorkServiceLocks
     /// <summary>Takes <paramref name="key"/> until the current transaction ends.</summary>
     public static Task TakeAsync(AyrportDbContext db, string key, CancellationToken ct) =>
         db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))", ct);
-}
-
-/// <summary>Players' best scores per board (<see cref="IWorkScoreStore"/>).</summary>
-public sealed class WorkScoreStore(AyrportDbContext db, IPlayerNameStore names) : IWorkScoreStore
-{
-    public async Task<BoardSettings?> FindBoardAsync(Guid workId, string board, CancellationToken ct = default) =>
-        (await db.WorkBoards.AsNoTracking().SingleOrDefaultAsync(b => b.WorkId == workId && b.Board == board, ct))
-        ?.Settings();
-
-    public async Task<IReadOnlyList<ScoreView>> TopAsync(Guid workId, bool preview, string board,
-        BoardSettings settings, int take, string viewer, CancellationToken ct = default)
-    {
-        var scores = db.WorkScores.AsNoTracking().Where(x => x.WorkId == workId && x.Preview == preview && x.Board == board);
-        var top = await (settings.Ascending ? scores.OrderBy(x => x.Score) : scores.OrderByDescending(x => x.Score))
-            .ThenBy(x => x.UpdatedAt).ThenBy(x => x.PlayerId)
-            .Take(take)
-            .Select(x => new { x.Subject, x.PlayerId, x.Score, x.UpdatedAt })
-            .ToListAsync(ct);
-        var named = await names.FindAsync(top.Select(x => x.Subject).ToArray(), viewer, ct);
-        return [.. top.Select(x =>
-            new ScoreView(x.PlayerId, x.Score, x.UpdatedAt, named.GetValueOrDefault(x.Subject)?.Handle))];
-    }
-
-    public async Task<MyScoreView?> FindAsync(Guid workId, bool preview, string board, BoardSettings settings,
-        string subject, CancellationToken ct = default)
-    {
-        var scores = db.WorkScores.AsNoTracking()
-            .Where(x => x.WorkId == workId && x.Preview == preview && x.Board == board);
-        var ascending = settings.Ascending;
-        return await scores.Where(x => x.Subject == subject)
-            .Select(x => new MyScoreView(x.PlayerId, x.Score, x.UpdatedAt,
-                scores.Count(o => ascending ? o.Score < x.Score : o.Score > x.Score) + 1))
-            .SingleOrDefaultAsync(ct);
-    }
-
-    public async Task<(ScoreSubmission Outcome, SubmittedScoreView? Best)> SubmitAsync(WorkServiceCaller caller,
-        string board, long score, DateTimeOffset now, CancellationToken ct = default)
-    {
-        // A board deleted in the studio between finding it and keeping the score: look once more.
-        for (var attempt = 0; ; attempt++)
-        {
-            try
-            {
-                var settings = await FindBoardAsync(caller.WorkId, board, ct);
-                if (settings is null && !caller.Preview)
-                    return (ScoreSubmission.UnknownBoard, null);
-                if (settings is null)
-                {
-                    await using var transaction = await db.Database.BeginTransactionAsync(ct);
-                    var made = await WorkBoardStore.MakeAsync(db, caller.WorkId, board, BoardSettings.Default, now,
-                        ct);
-                    if (made is null)
-                        return (ScoreSubmission.BoardLimit, null);
-                    var improved = await KeepBestAsync(caller, board, made, score, now, ct);
-                    await transaction.CommitAsync(ct);
-                    return (ScoreSubmission.Kept, await BestAsync(caller, board, improved, ct));
-                }
-                var better = await KeepBestAsync(caller, board, settings, score, now, ct);
-                return (ScoreSubmission.Kept, await BestAsync(caller, board, better, ct));
-            }
-            catch (PostgresException error) when (error.SqlState == PostgresErrorCodes.ForeignKeyViolation &&
-                attempt == 0)
-            {
-                db.ChangeTracker.Clear();
-            }
-        }
-    }
-
-    private async Task<SubmittedScoreView> BestAsync(WorkServiceCaller caller, string board, bool improved,
-        CancellationToken ct)
-    {
-        var best = await db.WorkScores.AsNoTracking().SingleAsync(x => x.WorkId == caller.WorkId &&
-            x.Preview == caller.Preview && x.Board == board && x.Subject == caller.Subject, ct);
-        return new SubmittedScoreView(best.PlayerId, best.Score, best.UpdatedAt, improved);
-    }
-
-    /// <summary>
-    /// One statement: the player's first score on the board, or a better one by its order. True when it was kept.
-    /// </summary>
-    private async Task<bool> KeepBestAsync(WorkServiceCaller caller, string board, BoardSettings settings, long score,
-        DateTimeOffset now, CancellationToken ct) => settings.Ascending
-        ? await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "WorkScores" ("WorkId", "Preview", "Board", "Subject", "PlayerId", "Score", "UpdatedAt")
-            VALUES ({caller.WorkId}, {caller.Preview}, {board}, {caller.Subject}, {caller.PlayerId}, {score}, {now})
-            ON CONFLICT ("WorkId", "Preview", "Board", "Subject") DO UPDATE
-                SET "Score" = excluded."Score", "UpdatedAt" = excluded."UpdatedAt"
-                WHERE excluded."Score" < "WorkScores"."Score"
-            """, ct) == 1
-        : await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "WorkScores" ("WorkId", "Preview", "Board", "Subject", "PlayerId", "Score", "UpdatedAt")
-            VALUES ({caller.WorkId}, {caller.Preview}, {board}, {caller.Subject}, {caller.PlayerId}, {score}, {now})
-            ON CONFLICT ("WorkId", "Preview", "Board", "Subject") DO UPDATE
-                SET "Score" = excluded."Score", "UpdatedAt" = excluded."UpdatedAt"
-                WHERE excluded."Score" > "WorkScores"."Score"
-            """, ct) == 1;
-}
-
-/// <summary>Players' preferences per work (<see cref="IWorkPreferencesStore"/>).</summary>
-public sealed class WorkPreferencesStore(AyrportDbContext db) : IWorkPreferencesStore
-{
-    public async Task<WorkPreferencesView> LoadAsync(Guid workId, string subject, CancellationToken ct = default) =>
-        View(await db.WorkPreferences.AsNoTracking()
-            .SingleOrDefaultAsync(row => row.WorkId == workId && row.Subject == subject, ct));
-
-    public async Task<WorkPreferencesView> UpdateAsync(Guid workId, string subject,
-        Func<JsonElement, JsonElement> merge, DateTimeOffset now, CancellationToken ct = default)
-    {
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        // Serializes creation and read/merge/write across API replicas. Distinct keys cannot overwrite each other;
-        // concurrent writes to the same key land in commit order.
-        await WorkServiceLocks.TakeAsync(db, WorkServiceLocks.Preferences(workId, subject), ct);
-        var current = await db.WorkPreferences.SingleOrDefaultAsync(row => row.WorkId == workId &&
-            row.Subject == subject, ct);
-        var previous = View(current);
-        var merged = merge(previous.Data);
-        if (WorkPreferences.Same(previous.Data, merged))
-        {
-            await transaction.CommitAsync(ct);
-            return previous;
-        }
-        if (current is null)
-        {
-            current = new WorkPreferencesRecord { WorkId = workId, Subject = subject, DataJson = "{}" };
-            db.WorkPreferences.Add(current);
-        }
-        current.DataJson = merged.GetRawText();
-        current.Revision++;
-        current.UpdatedAt = now;
-        await db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
-        return View(current);
-    }
-
-    private static WorkPreferencesView View(WorkPreferencesRecord? row) => new(
-        JsonSerializer.Deserialize<JsonElement>(row?.DataJson ?? "{}"), row?.Revision ?? 0, row?.UpdatedAt);
 }
 
 /// <summary>
@@ -177,8 +38,8 @@ public sealed class WorkRoomStore(AyrportDbContext db) : IWorkRoomStore
         CancellationToken ct = default)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        await WorkServiceLocks.TakeAsync(db, WorkServiceLocks.Rooms(creator.WorkId, creator.Preview), ct);
-        var rooms = db.WorkRooms.Where(x => x.WorkId == creator.WorkId && x.Preview == creator.Preview &&
+        await WorkServiceLocks.TakeAsync(db, WorkServiceLocks.Rooms(creator.WorkId, creator.Test), ct);
+        var rooms = db.WorkRooms.Where(x => x.WorkId == creator.WorkId && x.Test == creator.Test &&
             x.ExpiresAt > now);
         if (await rooms.CountAsync(x => x.Creator == creator.Subject, ct) >= WorkRooms.MaxRoomsPerCreator)
             return RoomOutcome.CreatorLimit;
@@ -186,7 +47,7 @@ public sealed class WorkRoomStore(AyrportDbContext db) : IWorkRoomStore
             return RoomOutcome.WorkLimit;
         db.WorkRooms.Add(new WorkRoomRecord
         {
-            Id = roomId, WorkId = creator.WorkId, Preview = creator.Preview, Creator = creator.Subject,
+            Id = roomId, WorkId = creator.WorkId, Test = creator.Test, Creator = creator.Subject,
             ExpiresAt = now + WorkRooms.Lifetime
         });
         db.WorkRoomPlayers.Add(new WorkRoomPlayerRecord { RoomId = roomId, Subject = creator.Subject, SeenAt = now });
@@ -272,7 +133,7 @@ public sealed class WorkRoomStore(AyrportDbContext db) : IWorkRoomStore
     {
         db.WorkSocketTickets.Add(new WorkSocketTicketRecord
         {
-            Hash = hash, WorkId = caller.WorkId, RoomId = roomId, Subject = caller.Subject, Preview = caller.Preview,
+            Hash = hash, WorkId = caller.WorkId, RoomId = roomId, Subject = caller.Subject, Test = caller.Test,
             ExpiresAt = expiresAt
         });
         await db.SaveChangesAsync(ct);
@@ -280,7 +141,7 @@ public sealed class WorkRoomStore(AyrportDbContext db) : IWorkRoomStore
 
     /// <summary>The room, while it is open, for a player of its work and partition.</summary>
     private IQueryable<WorkRoomRecord> Live(WorkServiceCaller caller, Guid roomId, DateTimeOffset now) =>
-        db.WorkRooms.Where(x => x.Id == roomId && x.WorkId == caller.WorkId && x.Preview == caller.Preview &&
+        db.WorkRooms.Where(x => x.Id == roomId && x.WorkId == caller.WorkId && x.Test == caller.Test &&
             x.ExpiresAt > now);
 
     /// <summary><see cref="AdmitAsync"/>, then the room's messages after <paramref name="after"/>.</summary>

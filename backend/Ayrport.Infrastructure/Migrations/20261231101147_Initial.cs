@@ -15,6 +15,9 @@ namespace Ayrport.Infrastructure.Migrations
             migrationBuilder.AlterDatabase()
                 .Annotation("Npgsql:PostgresExtension:pg_trgm", ",,");
 
+            migrationBuilder.CreateSequence(
+                name: "SaveRevisions");
+
             migrationBuilder.CreateTable(
                 name: "AgentKeys",
                 columns: table => new
@@ -160,17 +163,6 @@ namespace Ayrport.Infrastructure.Migrations
                 });
 
             migrationBuilder.CreateTable(
-                name: "NamedPlayers",
-                columns: table => new
-                {
-                    Subject = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: false)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_NamedPlayers", x => x.Subject);
-                });
-
-            migrationBuilder.CreateTable(
                 name: "NotificationReads",
                 columns: table => new
                 {
@@ -276,49 +268,41 @@ namespace Ayrport.Infrastructure.Migrations
                 columns: table => new
                 {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
-                    Suitability = table.Column<string>(type: "character varying(16)", maxLength: 16, nullable: false, defaultValue: "general"),
-                    ContentNotes = table.Column<string>(type: "character varying(500)", maxLength: 500, nullable: false, defaultValue: ""),
-                    LiveSuitability = table.Column<string>(type: "character varying(16)", maxLength: 16, nullable: false, defaultValue: "general"),
-                    LiveContentNotes = table.Column<string>(type: "character varying(500)", maxLength: 500, nullable: false, defaultValue: ""),
-                    SupportUrl = table.Column<string>(type: "character varying(500)", maxLength: 500, nullable: false, defaultValue: ""),
-                    LiveSupportUrl = table.Column<string>(type: "character varying(500)", maxLength: 500, nullable: false, defaultValue: ""),
-                    Color = table.Column<string>(type: "character varying(7)", maxLength: 7, nullable: false, defaultValue: ""),
-                    LiveColor = table.Column<string>(type: "character varying(7)", maxLength: 7, nullable: false, defaultValue: ""),
                     WorkspaceId = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
                     Slug = table.Column<string>(type: "character varying(120)", maxLength: 120, nullable: false),
-                    Title = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
-                    Description = table.Column<string>(type: "character varying(2000)", maxLength: 2000, nullable: false),
+                    FileId = table.Column<Guid>(type: "uuid", nullable: true),
+                    Title = table.Column<string>(type: "text", nullable: false),
+                    Description = table.Column<string>(type: "text", nullable: false),
+                    Language = table.Column<string>(type: "text", nullable: true),
+                    Creators = table.Column<string[]>(type: "text[]", nullable: false),
+                    Action = table.Column<string>(type: "text", nullable: true),
+                    Categories = table.Column<string[]>(type: "text[]", nullable: false),
+                    Tags = table.Column<string[]>(type: "text[]", nullable: false),
+                    ContentAudience = table.Column<string>(type: "character varying(16)", maxLength: 16, nullable: false),
+                    ContentNotes = table.Column<string[]>(type: "text[]", nullable: false),
+                    Layout = table.Column<string>(type: "character varying(16)", maxLength: 16, nullable: false),
+                    Inputs = table.Column<string[]>(type: "text[]", nullable: false),
+                    Color = table.Column<string>(type: "character varying(7)", maxLength: 7, nullable: true),
+                    CoverSha256 = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: true),
+                    CoverAlt = table.Column<string>(type: "text", nullable: false),
+                    Names = table.Column<string>(type: "text", nullable: false),
                     Audience = table.Column<string>(type: "character varying(16)", maxLength: 16, nullable: false),
                     IsPublished = table.Column<bool>(type: "boolean", nullable: false),
                     ActiveReleaseId = table.Column<Guid>(type: "uuid", nullable: true),
+                    Labels = table.Column<string[]>(type: "text[]", nullable: false),
+                    SupportUrl = table.Column<string>(type: "character varying(500)", maxLength: 500, nullable: false),
+                    Download = table.Column<bool>(type: "boolean", nullable: false),
                     HiddenAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
                     IsFeatured = table.Column<bool>(type: "boolean", nullable: false),
                     CreatorProduct = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: true),
-                    CreatorSale = table.Column<bool>(type: "boolean", nullable: false, defaultValue: false),
-                    CreatorTips = table.Column<bool>(type: "boolean", nullable: false, defaultValue: false),
-                    CreatorPrice = table.Column<long>(type: "bigint", nullable: false, defaultValue: 0L),
-                    MetadataRevision = table.Column<int>(type: "integer", nullable: false, defaultValue: 1),
+                    CreatorSale = table.Column<bool>(type: "boolean", nullable: false),
+                    CreatorTips = table.Column<bool>(type: "boolean", nullable: false),
+                    CreatorPrice = table.Column<long>(type: "bigint", nullable: false),
+                    MetadataRevision = table.Column<int>(type: "integer", nullable: false),
                     CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     UpdatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
-                    Labels = table.Column<string[]>(type: "text[]", nullable: false, defaultValueSql: "'{}'::text[]"),
-                    Controls = table.Column<string>(type: "character varying(1000)", maxLength: 1000, nullable: false, defaultValue: ""),
-                    InputDevices = table.Column<string[]>(type: "text[]", nullable: false, defaultValueSql: "'{}'::text[]"),
-                    Tags = table.Column<string[]>(type: "text[]", nullable: false, defaultValueSql: "'{}'::text[]"),
-                    MobileFriendly = table.Column<bool>(type: "boolean", nullable: false),
-                    DisplayMode = table.Column<string>(type: "character varying(16)", maxLength: 16, nullable: false, defaultValue: "wide"),
                     FirstPublishedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
                     PublishedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
-                    LiveMetadataRevision = table.Column<int>(type: "integer", nullable: false, defaultValue: 1),
-                    LiveTitle = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false, defaultValue: ""),
-                    LiveDescription = table.Column<string>(type: "character varying(2000)", maxLength: 2000, nullable: false, defaultValue: ""),
-                    LiveLabels = table.Column<string[]>(type: "text[]", nullable: false, defaultValueSql: "'{}'::text[]"),
-                    LiveControls = table.Column<string>(type: "character varying(1000)", maxLength: 1000, nullable: false, defaultValue: ""),
-                    LiveInputDevices = table.Column<string[]>(type: "text[]", nullable: false, defaultValueSql: "'{}'::text[]"),
-                    LiveTags = table.Column<string[]>(type: "text[]", nullable: false, defaultValueSql: "'{}'::text[]"),
-                    LiveNames = table.Column<string>(type: "text", nullable: false, defaultValue: ""),
-                    LiveMobileFriendly = table.Column<bool>(type: "boolean", nullable: false),
-                    AchievementsJson = table.Column<string>(type: "text", nullable: true),
-                    LiveAchievementsJson = table.Column<string>(type: "text", nullable: true),
                     RetiredAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
                     xmin = table.Column<uint>(type: "xid", rowVersion: true, nullable: false)
                 },
@@ -399,8 +383,7 @@ namespace Ayrport.Infrastructure.Migrations
                     ReleaseRevision = table.Column<long>(type: "bigint", nullable: false),
                     ExpiresAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     TicketHash = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
-                    SessionHash = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: true),
-                    ServedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
+                    SessionHash = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: true)
                 },
                 constraints: table =>
                 {
@@ -566,6 +549,29 @@ namespace Ayrport.Infrastructure.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "Previews",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    WorkId = table.Column<Guid>(type: "uuid", nullable: false),
+                    Name = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
+                    ReleaseId = table.Column<Guid>(type: "uuid", nullable: false),
+                    Mode = table.Column<string>(type: "character varying(16)", maxLength: 16, nullable: false),
+                    NamesFiles = table.Column<bool>(type: "boolean", nullable: false),
+                    HiddenAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_Previews", x => x.Id);
+                    table.ForeignKey(
+                        name: "FK_Previews_Works_WorkId",
+                        column: x => x.WorkId,
+                        principalTable: "Works",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Cascade);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "ReleaseRevisions",
                 columns: table => new
                 {
@@ -666,40 +672,16 @@ namespace Ayrport.Infrastructure.Migrations
                 columns: table => new
                 {
                     WorkId = table.Column<Guid>(type: "uuid", nullable: false),
-                    Preview = table.Column<bool>(type: "boolean", nullable: false),
+                    Test = table.Column<bool>(type: "boolean", nullable: false),
                     SubjectHash = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
-                    Achievement = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false),
+                    Achievement = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
                     UnlockedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey("PK_WorkAchievementUnlocks", x => new { x.WorkId, x.Preview, x.SubjectHash, x.Achievement });
+                    table.PrimaryKey("PK_WorkAchievementUnlocks", x => new { x.WorkId, x.Test, x.SubjectHash, x.Achievement });
                     table.ForeignKey(
                         name: "FK_WorkAchievementUnlocks_Works_WorkId",
-                        column: x => x.WorkId,
-                        principalTable: "Works",
-                        principalColumn: "Id",
-                        onDelete: ReferentialAction.Cascade);
-                });
-
-            migrationBuilder.CreateTable(
-                name: "WorkBoards",
-                columns: table => new
-                {
-                    WorkId = table.Column<Guid>(type: "uuid", nullable: false),
-                    Board = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false),
-                    Title = table.Column<string>(type: "character varying(320)", maxLength: 320, nullable: true),
-                    Order = table.Column<string>(type: "character varying(16)", maxLength: 16, nullable: false),
-                    Format = table.Column<string>(type: "character varying(16)", maxLength: 16, nullable: false),
-                    Decimals = table.Column<int>(type: "integer", nullable: false),
-                    CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
-                    UpdatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_WorkBoards", x => new { x.WorkId, x.Board });
-                    table.ForeignKey(
-                        name: "FK_WorkBoards_Works_WorkId",
                         column: x => x.WorkId,
                         principalTable: "Works",
                         principalColumn: "Id",
@@ -838,18 +820,19 @@ namespace Ayrport.Infrastructure.Migrations
                 columns: table => new
                 {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
-                    ApprovedNotice = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: true),
-                    ContinueRevisionId = table.Column<Guid>(type: "uuid", nullable: true),
                     WorkId = table.Column<Guid>(type: "uuid", nullable: false),
                     ReleaseId = table.Column<Guid>(type: "uuid", nullable: false),
                     Subject = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: true),
-                    Preview = table.Column<bool>(type: "boolean", nullable: false),
+                    Test = table.Column<bool>(type: "boolean", nullable: false),
+                    Preview = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: true),
+                    Files = table.Column<string[]>(type: "text[]", nullable: true),
+                    ApprovedNotice = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: true),
                     TicketHash = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
                     SessionHash = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: true),
                     TicketExpiresAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     SessionExpiresAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
                     RedeemedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
-                    ServedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
+                    ShownAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
                 },
                 constraints: table =>
                 {
@@ -906,11 +889,6 @@ namespace Ayrport.Infrastructure.Migrations
                     ProcessedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
                     ArtifactsDeletedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
                     DeletedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
-                    IsLive = table.Column<bool>(type: "boolean", nullable: false),
-                    LiveKind = table.Column<string>(type: "character varying(16)", maxLength: 16, nullable: false),
-                    LivePosition = table.Column<int>(type: "integer", nullable: false),
-                    LiveAltText = table.Column<string>(type: "character varying(250)", maxLength: 250, nullable: false, defaultValue: ""),
-                    LiveCaption = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: true),
                     xmin = table.Column<uint>(type: "xid", rowVersion: true, nullable: false)
                 },
                 constraints: table =>
@@ -923,6 +901,25 @@ namespace Ayrport.Infrastructure.Migrations
                         principalTable: "Works",
                         principalColumn: "Id",
                         onDelete: ReferentialAction.Restrict);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "WorkNames",
+                columns: table => new
+                {
+                    WorkId = table.Column<Guid>(type: "uuid", nullable: false),
+                    Subject = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: false),
+                    Shown = table.Column<bool>(type: "boolean", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_WorkNames", x => new { x.WorkId, x.Subject });
+                    table.ForeignKey(
+                        name: "FK_WorkNames_Works_WorkId",
+                        column: x => x.WorkId,
+                        principalTable: "Works",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Cascade);
                 });
 
             migrationBuilder.CreateTable(
@@ -993,46 +990,26 @@ namespace Ayrport.Infrastructure.Migrations
                 });
 
             migrationBuilder.CreateTable(
-                name: "WorkPreferences",
-                columns: table => new
-                {
-                    WorkId = table.Column<Guid>(type: "uuid", nullable: false),
-                    Subject = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: false),
-                    DataJson = table.Column<string>(type: "json", nullable: false),
-                    Revision = table.Column<long>(type: "bigint", nullable: false),
-                    UpdatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_WorkPreferences", x => new { x.WorkId, x.Subject });
-                    table.ForeignKey(
-                        name: "FK_WorkPreferences_Works_WorkId",
-                        column: x => x.WorkId,
-                        principalTable: "Works",
-                        principalColumn: "Id",
-                        onDelete: ReferentialAction.Cascade);
-                });
-
-            migrationBuilder.CreateTable(
                 name: "WorkReleases",
                 columns: table => new
                 {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
-                    ArtifactJson = table.Column<string>(type: "jsonb", nullable: true),
                     WorkId = table.Column<Guid>(type: "uuid", nullable: false),
+                    Version = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
+                    Fingerprint = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
+                    ContentsJson = table.Column<string>(type: "text", nullable: true),
+                    CoverSha256 = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
                     Sha256 = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
+                    PackageBytes = table.Column<long>(type: "bigint", nullable: false),
+                    SourceBytes = table.Column<long>(type: "bigint", nullable: false),
                     StorageKey = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: false),
                     IsValidated = table.Column<bool>(type: "boolean", nullable: false),
                     CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
-                    ValidatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
-                    InactiveSince = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
-                    Version = table.Column<string>(type: "character varying(40)", maxLength: 40, nullable: true),
-                    Notes = table.Column<string>(type: "character varying(2000)", maxLength: 2000, nullable: true)
+                    InactiveSince = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_WorkReleases", x => x.Id);
-                    table.CheckConstraint("CK_WorkReleases_Declaration", "\"ArtifactJson\" IS NULL OR jsonb_typeof(\"ArtifactJson\") = 'object'");
                     table.ForeignKey(
                         name: "FK_WorkReleases_Works_WorkId",
                         column: x => x.WorkId,
@@ -1047,7 +1024,7 @@ namespace Ayrport.Infrastructure.Migrations
                 {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     WorkId = table.Column<Guid>(type: "uuid", nullable: false),
-                    Preview = table.Column<bool>(type: "boolean", nullable: false),
+                    Test = table.Column<bool>(type: "boolean", nullable: false),
                     Creator = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: false),
                     ExpiresAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     Sequence = table.Column<long>(type: "bigint", nullable: false)
@@ -1064,39 +1041,16 @@ namespace Ayrport.Infrastructure.Migrations
                 });
 
             migrationBuilder.CreateTable(
-                name: "WorkSaveMutations",
-                columns: table => new
-                {
-                    WorkId = table.Column<Guid>(type: "uuid", nullable: false),
-                    Subject = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: false),
-                    RequestKey = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false),
-                    Slot = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
-                    DataSha256 = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
-                    Precondition = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
-                    Revision = table.Column<Guid>(type: "uuid", nullable: false),
-                    UpdatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
-                    CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_WorkSaveMutations", x => new { x.WorkId, x.Subject, x.RequestKey });
-                    table.ForeignKey(
-                        name: "FK_WorkSaveMutations_Works_WorkId",
-                        column: x => x.WorkId,
-                        principalTable: "Works",
-                        principalColumn: "Id",
-                        onDelete: ReferentialAction.Cascade);
-                });
-
-            migrationBuilder.CreateTable(
                 name: "WorkSaves",
                 columns: table => new
                 {
                     WorkId = table.Column<Guid>(type: "uuid", nullable: false),
                     Subject = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: false),
                     Slot = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
-                    DataJson = table.Column<string>(type: "json", nullable: false),
-                    Revision = table.Column<Guid>(type: "uuid", nullable: false),
+                    DataJson = table.Column<string>(type: "text", nullable: false),
+                    Revision = table.Column<long>(type: "bigint", nullable: false),
+                    Before = table.Column<long>(type: "bigint", nullable: true),
+                    SavedBy = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
                     UpdatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
                 constraints: table =>
@@ -1104,6 +1058,49 @@ namespace Ayrport.Infrastructure.Migrations
                     table.PrimaryKey("PK_WorkSaves", x => new { x.WorkId, x.Subject, x.Slot });
                     table.ForeignKey(
                         name: "FK_WorkSaves_Works_WorkId",
+                        column: x => x.WorkId,
+                        principalTable: "Works",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Cascade);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "WorkScores",
+                columns: table => new
+                {
+                    WorkId = table.Column<Guid>(type: "uuid", nullable: false),
+                    Test = table.Column<bool>(type: "boolean", nullable: false),
+                    Board = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
+                    Subject = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: false),
+                    PlayerId = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false),
+                    Score = table.Column<long>(type: "bigint", nullable: false),
+                    UpdatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_WorkScores", x => new { x.WorkId, x.Test, x.Board, x.Subject });
+                    table.ForeignKey(
+                        name: "FK_WorkScores_Works_WorkId",
+                        column: x => x.WorkId,
+                        principalTable: "Works",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Cascade);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "WorkSettings",
+                columns: table => new
+                {
+                    WorkId = table.Column<Guid>(type: "uuid", nullable: false),
+                    Subject = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: false),
+                    DataJson = table.Column<string>(type: "text", nullable: false),
+                    UpdatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_WorkSettings", x => new { x.WorkId, x.Subject });
+                    table.ForeignKey(
+                        name: "FK_WorkSettings_Works_WorkId",
                         column: x => x.WorkId,
                         principalTable: "Works",
                         principalColumn: "Id",
@@ -1144,7 +1141,7 @@ namespace Ayrport.Infrastructure.Migrations
                 columns: table => new
                 {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
-                    WorkId = table.Column<Guid>(type: "uuid", nullable: false),
+                    WorkId = table.Column<Guid>(type: "uuid", nullable: true),
                     WorkspaceId = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
                     CreatedBySubject = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: false),
                     Status = table.Column<string>(type: "character varying(16)", maxLength: 16, nullable: false),
@@ -1153,9 +1150,8 @@ namespace Ayrport.Infrastructure.Migrations
                     ArchivePath = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: false),
                     ReleaseId = table.Column<Guid>(type: "uuid", nullable: true),
                     ErrorCode = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: true),
-                    ErrorFile = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: true),
-                    ReleaseSchema = table.Column<int>(type: "integer", nullable: true),
-                    Version = table.Column<string>(type: "character varying(40)", maxLength: 40, nullable: true),
+                    ErrorPlace = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: true),
+                    ErrorRule = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: true),
                     CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     StartedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
                     FinishedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
@@ -1223,30 +1219,21 @@ namespace Ayrport.Infrastructure.Migrations
                 });
 
             migrationBuilder.CreateTable(
-                name: "WorkScores",
+                name: "PreviewCompletions",
                 columns: table => new
                 {
-                    WorkId = table.Column<Guid>(type: "uuid", nullable: false),
-                    Preview = table.Column<bool>(type: "boolean", nullable: false),
-                    Board = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false),
+                    PreviewId = table.Column<Guid>(type: "uuid", nullable: false),
                     Subject = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: false),
-                    PlayerId = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false),
-                    Score = table.Column<long>(type: "bigint", nullable: false),
-                    UpdatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                    WorkId = table.Column<Guid>(type: "uuid", nullable: false),
+                    CompletedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey("PK_WorkScores", x => new { x.WorkId, x.Preview, x.Board, x.Subject });
+                    table.PrimaryKey("PK_PreviewCompletions", x => new { x.Subject, x.PreviewId });
                     table.ForeignKey(
-                        name: "FK_WorkScores_WorkBoards_WorkId_Board",
-                        columns: x => new { x.WorkId, x.Board },
-                        principalTable: "WorkBoards",
-                        principalColumns: new[] { "WorkId", "Board" },
-                        onDelete: ReferentialAction.Cascade);
-                    table.ForeignKey(
-                        name: "FK_WorkScores_Works_WorkId",
-                        column: x => x.WorkId,
-                        principalTable: "Works",
+                        name: "FK_PreviewCompletions_Previews_PreviewId",
+                        column: x => x.PreviewId,
+                        principalTable: "Previews",
                         principalColumn: "Id",
                         onDelete: ReferentialAction.Cascade);
                 });
@@ -1334,6 +1321,8 @@ namespace Ayrport.Infrastructure.Migrations
                     Path = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: false),
                     Bytes = table.Column<long>(type: "bigint", nullable: false),
                     Sha256 = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
+                    Type = table.Column<string>(type: "text", nullable: false),
+                    IsOpen = table.Column<bool>(type: "boolean", nullable: false),
                     BrotliBytes = table.Column<long>(type: "bigint", nullable: true)
                 },
                 constraints: table =>
@@ -1348,25 +1337,22 @@ namespace Ayrport.Infrastructure.Migrations
                 });
 
             migrationBuilder.CreateTable(
-                name: "ReleasePreviews",
+                name: "WorkDownloads",
                 columns: table => new
                 {
+                    TokenHash = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
+                    WorkId = table.Column<Guid>(type: "uuid", nullable: false),
                     ReleaseId = table.Column<Guid>(type: "uuid", nullable: false),
-                    Slug = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
-                    Title = table.Column<string>(type: "character varying(640)", maxLength: 640, nullable: false),
-                    Objective = table.Column<string>(type: "character varying(1600)", maxLength: 1600, nullable: false),
-                    Sha256 = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
-                    Position = table.Column<int>(type: "integer", nullable: false),
-                    DurationSeconds = table.Column<int>(type: "integer", nullable: false),
-                    AchievementId = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: true),
-                    Mode = table.Column<string>(type: "character varying(16)", maxLength: 16, nullable: true),
-                    RouteId = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: true)
+                    Subject = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: true),
+                    ForEditors = table.Column<bool>(type: "boolean", nullable: false),
+                    ApprovedNotice = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: true),
+                    ExpiresAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey("PK_ReleasePreviews", x => new { x.ReleaseId, x.Slug });
+                    table.PrimaryKey("PK_WorkDownloads", x => x.TokenHash);
                     table.ForeignKey(
-                        name: "FK_ReleasePreviews_WorkReleases_ReleaseId",
+                        name: "FK_WorkDownloads_WorkReleases_ReleaseId",
                         column: x => x.ReleaseId,
                         principalTable: "WorkReleases",
                         principalColumn: "Id",
@@ -1421,7 +1407,7 @@ namespace Ayrport.Infrastructure.Migrations
                     WorkId = table.Column<Guid>(type: "uuid", nullable: false),
                     RoomId = table.Column<Guid>(type: "uuid", nullable: false),
                     Subject = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: false),
-                    Preview = table.Column<bool>(type: "boolean", nullable: false),
+                    Test = table.Column<bool>(type: "boolean", nullable: false),
                     ExpiresAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
                 constraints: table =>
@@ -1481,96 +1467,6 @@ namespace Ayrport.Infrastructure.Migrations
                         principalTable: "WorkDraftFiles",
                         principalColumn: "Id",
                         onDelete: ReferentialAction.Restrict);
-                });
-
-            migrationBuilder.CreateTable(
-                name: "PreviewCompletions",
-                columns: table => new
-                {
-                    PreviewId = table.Column<Guid>(type: "uuid", nullable: false),
-                    Subject = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: false),
-                    WorkId = table.Column<Guid>(type: "uuid", nullable: false),
-                    RevisionId = table.Column<Guid>(type: "uuid", nullable: false),
-                    CompletedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_PreviewCompletions", x => new { x.Subject, x.PreviewId });
-                });
-
-            migrationBuilder.CreateTable(
-                name: "PreviewLaunches",
-                columns: table => new
-                {
-                    Id = table.Column<Guid>(type: "uuid", nullable: false),
-                    WorkId = table.Column<Guid>(type: "uuid", nullable: false),
-                    PreviewId = table.Column<Guid>(type: "uuid", nullable: false),
-                    RevisionId = table.Column<Guid>(type: "uuid", nullable: false),
-                    ReleaseId = table.Column<Guid>(type: "uuid", nullable: false),
-                    Subject = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: true),
-                    Preview = table.Column<bool>(type: "boolean", nullable: false),
-                    IssuedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
-                    TicketHash = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
-                    SessionHash = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: true),
-                    RedeemedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
-                    ServedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
-                    ExpiresAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
-                    CompletedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
-                    ApprovedNotice = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: true)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_PreviewLaunches", x => x.Id);
-                });
-
-            migrationBuilder.CreateTable(
-                name: "PreviewRevisions",
-                columns: table => new
-                {
-                    Id = table.Column<Guid>(type: "uuid", nullable: false),
-                    PreviewId = table.Column<Guid>(type: "uuid", nullable: false),
-                    ReleaseId = table.Column<Guid>(type: "uuid", nullable: true),
-                    Title = table.Column<string>(type: "character varying(640)", maxLength: 640, nullable: false),
-                    Objective = table.Column<string>(type: "character varying(1600)", maxLength: 1600, nullable: false),
-                    DurationSeconds = table.Column<int>(type: "integer", nullable: false),
-                    AchievementId = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: true),
-                    Sha256 = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
-                    CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_PreviewRevisions", x => x.Id);
-                    table.UniqueConstraint("AK_PreviewRevisions_PreviewId_Id", x => new { x.PreviewId, x.Id });
-                });
-
-            migrationBuilder.CreateTable(
-                name: "Previews",
-                columns: table => new
-                {
-                    Id = table.Column<Guid>(type: "uuid", nullable: false),
-                    WorkId = table.Column<Guid>(type: "uuid", nullable: false),
-                    Slug = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
-                    Slot = table.Column<int>(type: "integer", nullable: false),
-                    ActiveRevisionId = table.Column<Guid>(type: "uuid", nullable: true),
-                    StateToken = table.Column<Guid>(type: "uuid", nullable: false),
-                    CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
-                    RetiredAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_Previews", x => x.Id);
-                    table.CheckConstraint("CK_Previews_Slot", "\"Slot\" BETWEEN 1 AND 20");
-                    table.ForeignKey(
-                        name: "FK_Previews_PreviewRevisions_Id_ActiveRevisionId",
-                        columns: x => new { x.Id, x.ActiveRevisionId },
-                        principalTable: "PreviewRevisions",
-                        principalColumns: new[] { "PreviewId", "Id" });
-                    table.ForeignKey(
-                        name: "FK_Previews_Works_WorkId",
-                        column: x => x.WorkId,
-                        principalTable: "Works",
-                        principalColumn: "Id",
-                        onDelete: ReferentialAction.Cascade);
                 });
 
             migrationBuilder.CreateIndex(
@@ -1745,41 +1641,9 @@ namespace Ayrport.Infrastructure.Migrations
                 columns: new[] { "WorkId", "Subject" });
 
             migrationBuilder.CreateIndex(
-                name: "IX_PreviewLaunches_ExpiresAt",
-                table: "PreviewLaunches",
-                column: "ExpiresAt");
-
-            migrationBuilder.CreateIndex(
-                name: "IX_PreviewLaunches_RevisionId",
-                table: "PreviewLaunches",
-                column: "RevisionId");
-
-            migrationBuilder.CreateIndex(
-                name: "IX_PreviewLaunches_Subject",
-                table: "PreviewLaunches",
-                column: "Subject");
-
-            migrationBuilder.CreateIndex(
-                name: "IX_PreviewRevisions_PreviewId_CreatedAt",
-                table: "PreviewRevisions",
-                columns: new[] { "PreviewId", "CreatedAt" });
-
-            migrationBuilder.CreateIndex(
-                name: "IX_Previews_Id_ActiveRevisionId",
+                name: "IX_Previews_WorkId_Name",
                 table: "Previews",
-                columns: new[] { "Id", "ActiveRevisionId" });
-
-            migrationBuilder.CreateIndex(
-                name: "IX_Previews_WorkId_Slot",
-                table: "Previews",
-                columns: new[] { "WorkId", "Slot" },
-                unique: true,
-                filter: "\"RetiredAt\" IS NULL");
-
-            migrationBuilder.CreateIndex(
-                name: "IX_Previews_WorkId_Slug",
-                table: "Previews",
-                columns: new[] { "WorkId", "Slug" },
+                columns: new[] { "WorkId", "Name" },
                 unique: true);
 
             migrationBuilder.CreateIndex(
@@ -1922,6 +1786,21 @@ namespace Ayrport.Infrastructure.Migrations
                 column: "SubjectHash");
 
             migrationBuilder.CreateIndex(
+                name: "IX_WorkDownloads_ExpiresAt",
+                table: "WorkDownloads",
+                column: "ExpiresAt");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_WorkDownloads_ReleaseId",
+                table: "WorkDownloads",
+                column: "ReleaseId");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_WorkDownloads_Subject",
+                table: "WorkDownloads",
+                column: "Subject");
+
+            migrationBuilder.CreateIndex(
                 name: "IX_WorkDraftFiles_ExpiresAt",
                 table: "WorkDraftFiles",
                 column: "ExpiresAt",
@@ -1947,6 +1826,11 @@ namespace Ayrport.Infrastructure.Migrations
                 table: "WorkLaunches",
                 column: "SessionHash",
                 unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "IX_WorkLaunches_Subject",
+                table: "WorkLaunches",
+                column: "Subject");
 
             migrationBuilder.CreateIndex(
                 name: "IX_WorkLaunches_TicketHash",
@@ -1977,12 +1861,6 @@ namespace Ayrport.Infrastructure.Migrations
                 filter: "\"DeletedAt\" IS NOT NULL");
 
             migrationBuilder.CreateIndex(
-                name: "IX_WorkMedia_Live",
-                table: "WorkMedia",
-                column: "WorkId",
-                filter: "\"IsLive\"");
-
-            migrationBuilder.CreateIndex(
                 name: "IX_WorkMedia_PendingVersionId",
                 table: "WorkMedia",
                 column: "PendingVersionId",
@@ -1997,6 +1875,11 @@ namespace Ayrport.Infrastructure.Migrations
                 name: "IX_WorkMedia_WorkId_Kind_Position",
                 table: "WorkMedia",
                 columns: new[] { "WorkId", "Kind", "Position" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_WorkNames_Subject",
+                table: "WorkNames",
+                column: "Subject");
 
             migrationBuilder.CreateIndex(
                 name: "IX_WorkPlayGrants_Id",
@@ -2020,14 +1903,6 @@ namespace Ayrport.Infrastructure.Migrations
                 columns: new[] { "WorkId", "Day" });
 
             migrationBuilder.CreateIndex(
-                name: "IX_WorkReleases_ArtifactJson",
-                table: "WorkReleases",
-                column: "ArtifactJson",
-                filter: "\"ArtifactJson\" IS NOT NULL")
-                .Annotation("Npgsql:IndexMethod", "gin")
-                .Annotation("Npgsql:IndexOperators", new[] { "jsonb_path_ops" });
-
-            migrationBuilder.CreateIndex(
                 name: "IX_WorkReleases_InactiveSince",
                 table: "WorkReleases",
                 column: "InactiveSince",
@@ -2037,6 +1912,13 @@ namespace Ayrport.Infrastructure.Migrations
                 name: "IX_WorkReleases_WorkId_CreatedAt",
                 table: "WorkReleases",
                 columns: new[] { "WorkId", "CreatedAt" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_WorkReleases_WorkId_Version",
+                table: "WorkReleases",
+                columns: new[] { "WorkId", "Version" },
+                unique: true,
+                filter: "\"IsValidated\"");
 
             migrationBuilder.CreateIndex(
                 name: "IX_WorkRoomMessages_PlayerId",
@@ -2055,9 +1937,9 @@ namespace Ayrport.Infrastructure.Migrations
                 column: "Subject");
 
             migrationBuilder.CreateIndex(
-                name: "IX_WorkRooms_WorkId_Preview_ExpiresAt",
+                name: "IX_WorkRooms_WorkId_Test_ExpiresAt",
                 table: "WorkRooms",
-                columns: new[] { "WorkId", "Preview", "ExpiresAt" });
+                columns: new[] { "WorkId", "Test", "ExpiresAt" });
 
             migrationBuilder.CreateIndex(
                 name: "IX_Works_Audience_IsPublished",
@@ -2078,20 +1960,22 @@ namespace Ayrport.Infrastructure.Migrations
                 filter: "\"IsPublished\" AND \"Audience\" = 'Public' AND \"RetiredAt\" IS NULL");
 
             migrationBuilder.CreateIndex(
-                name: "IX_Works_Slug",
+                name: "IX_Works_WorkspaceId_FileId",
                 table: "Works",
-                column: "Slug",
+                columns: new[] { "WorkspaceId", "FileId" },
+                unique: true,
+                filter: "\"FileId\" IS NOT NULL AND \"RetiredAt\" IS NULL");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_Works_WorkspaceId_Slug",
+                table: "Works",
+                columns: new[] { "WorkspaceId", "Slug" },
                 unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "IX_Works_WorkspaceId_UpdatedAt",
                 table: "Works",
                 columns: new[] { "WorkspaceId", "UpdatedAt" });
-
-            migrationBuilder.CreateIndex(
-                name: "IX_WorkSaveMutations_CreatedAt",
-                table: "WorkSaveMutations",
-                column: "CreatedAt");
 
             migrationBuilder.CreateIndex(
                 name: "IX_WorkSaves_Subject",
@@ -2104,14 +1988,14 @@ namespace Ayrport.Infrastructure.Migrations
                 column: "Subject");
 
             migrationBuilder.CreateIndex(
-                name: "IX_WorkScores_WorkId_Board",
+                name: "IX_WorkScores_WorkId_Test_Board_Score",
                 table: "WorkScores",
-                columns: new[] { "WorkId", "Board" });
+                columns: new[] { "WorkId", "Test", "Board", "Score" });
 
             migrationBuilder.CreateIndex(
-                name: "IX_WorkScores_WorkId_Preview_Board_Score",
-                table: "WorkScores",
-                columns: new[] { "WorkId", "Preview", "Board", "Score" });
+                name: "IX_WorkSettings_Subject",
+                table: "WorkSettings",
+                column: "Subject");
 
             migrationBuilder.CreateIndex(
                 name: "IX_WorkShareInvitations_Email_WorkId",
@@ -2202,30 +2086,6 @@ namespace Ayrport.Infrastructure.Migrations
                 table: "WorkUploads",
                 columns: new[] { "WorkId", "CreatedAt" });
 
-            migrationBuilder.AddForeignKey(
-                name: "FK_PreviewCompletions_Previews_PreviewId",
-                table: "PreviewCompletions",
-                column: "PreviewId",
-                principalTable: "Previews",
-                principalColumn: "Id",
-                onDelete: ReferentialAction.Cascade);
-
-            migrationBuilder.AddForeignKey(
-                name: "FK_PreviewLaunches_PreviewRevisions_RevisionId",
-                table: "PreviewLaunches",
-                column: "RevisionId",
-                principalTable: "PreviewRevisions",
-                principalColumn: "Id",
-                onDelete: ReferentialAction.Cascade);
-
-            migrationBuilder.AddForeignKey(
-                name: "FK_PreviewRevisions_Previews_PreviewId",
-                table: "PreviewRevisions",
-                column: "PreviewId",
-                principalTable: "Previews",
-                principalColumn: "Id",
-                onDelete: ReferentialAction.Cascade);
-
             // What EF Core has no model of: leases, limits and receipts.
             migrationBuilder.Sql("""
                 CREATE TABLE "ProcessingLeases" (
@@ -2273,8 +2133,8 @@ namespace Ayrport.Infrastructure.Migrations
                     AND OLD."HiddenAt" IS NULL AND OLD."RetiredAt" IS NULL
                     AND (NOT NEW."IsPublished" OR NEW."Audience" <> 'Public'
                         OR NEW."ActiveReleaseId" IS DISTINCT FROM OLD."ActiveReleaseId"
-                        OR NEW."LiveTitle" <> OLD."LiveTitle" OR NEW."HiddenAt" IS NOT NULL
-                        OR NEW."LiveSuitability" IS DISTINCT FROM OLD."LiveSuitability"
+                        OR NEW."Title" <> OLD."Title" OR NEW."HiddenAt" IS NOT NULL
+                        OR NEW."ContentAudience" <> OLD."ContentAudience"
                         OR (OLD."CreatorSale" AND NOT NEW."CreatorSale")
                         OR (OLD."CreatorTips" AND NOT NEW."CreatorTips")
                         OR NEW."RetiredAt" IS NOT NULL))
@@ -2299,7 +2159,8 @@ namespace Ayrport.Infrastructure.Migrations
                 ON "WorkReleases" FOR EACH ROW EXECUTE FUNCTION ayrport_advance_release_revision();
                 """);
 
-            // A release takes over the project source that was reserved for its upload. A failed upload gives it up.
+            // A release takes over the project source that was reserved for its upload. An upload that failed gives it up, and one
+            // that turned out to be a version from before.
             migrationBuilder.Sql("""
                 CREATE FUNCTION ayrport_bind_project_source() RETURNS trigger LANGUAGE plpgsql AS $$
                 BEGIN
@@ -2324,7 +2185,8 @@ namespace Ayrport.Infrastructure.Migrations
                     RETURN NULL;
                 END $$;
                 CREATE TRIGGER "ReleaseProjectReservation" AFTER UPDATE OF "Status" ON "WorkUploads"
-                FOR EACH ROW WHEN (NEW."Status" = 'Failed') EXECUTE FUNCTION ayrport_release_project_reservation();
+                FOR EACH ROW WHEN (NEW."Status" = 'Failed' OR NEW."Status" = 'Ready' AND NEW."ReleaseId" IS DISTINCT FROM NEW."Id")
+                EXECUTE FUNCTION ayrport_release_project_reservation();
                 """);
         }
 

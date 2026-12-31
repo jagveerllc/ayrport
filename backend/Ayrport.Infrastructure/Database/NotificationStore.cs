@@ -179,7 +179,7 @@ public sealed class NotificationStore(AyrportDbContext db, ProfileDirectory peop
                     !comments.Any(p => p.WorkId == c.WorkId && p.Id == c.ReplyToId && p.AuthorSubject == me)
                 select new NotificationEvent
                 {
-                    Kind = kind, Id = c.Id, At = c.CreatedAt, Title = g.LiveTitle, WorkId = g.Id,
+                    Kind = kind, Id = c.Id, At = c.CreatedAt, Title = g.Title, WorkId = g.Id,
                     WorkspaceId = g.WorkspaceId, Body = c.Spoiler ? null : c.Body,
                     By = seen.Where(p => p.Sub == c.AuthorSubject).Select(p => p.Name ?? "@" + p.Handle).FirstOrDefault(),
                     ReadAt = reads.Where(r => r.ItemId == c.Id).Select(r => (DateTimeOffset?)r.ReadAt).FirstOrDefault()
@@ -191,20 +191,21 @@ public sealed class NotificationStore(AyrportDbContext db, ProfileDirectory peop
                     comments.Any(p => p.WorkId == c.WorkId && p.Id == c.ReplyToId && p.AuthorSubject == me)
                 select new NotificationEvent
                 {
-                    Kind = kind, Id = c.Id, At = c.CreatedAt, Title = g.LiveTitle, WorkId = g.Id,
+                    Kind = kind, Id = c.Id, At = c.CreatedAt, Title = g.Title, WorkId = g.Id,
                     Body = c.Spoiler ? null : c.Body,
                     By = seen.Where(p => p.Sub == c.AuthorSubject).Select(p => p.Name ?? "@" + p.Handle).FirstOrDefault(),
                     ReadAt = reads.Where(r => r.ItemId == c.Id).Select(r => (DateTimeOffset?)r.ReadAt).FirstOrDefault()
                 },
             NotificationKinds.Upload =>
                 from u in db.WorkUploads
-                join g in db.Works on u.WorkId equals g.Id
-                where u.CreatedBySubject == me && u.FinishedAt != null && g.RetiredAt == null &&
-                    editing.Contains(g.WorkspaceId)
+                join title in db.Works on u.WorkId equals title.Id into titles
+                from g in titles.DefaultIfEmpty()
+                where u.CreatedBySubject == me && u.FinishedAt != null && editing.Contains(u.WorkspaceId) &&
+                    (g == null ? u.WorkId == null : g.RetiredAt == null)
                 select new NotificationEvent
                 {
-                    Kind = kind, Id = u.Id, At = u.FinishedAt!.Value, Title = g.Title, WorkId = g.Id,
-                    WorkspaceId = g.WorkspaceId, ErrorCode = u.ErrorCode, ErrorFile = u.ErrorFile,
+                    Kind = kind, Id = u.Id, At = u.FinishedAt!.Value, Title = g == null ? "" : g.Title, WorkId = u.WorkId,
+                    WorkspaceId = u.WorkspaceId, ErrorCode = u.ErrorCode, ErrorPlace = u.ErrorPlace, ErrorRule = u.ErrorRule,
                     ReadAt = reads.Where(r => r.ItemId == u.Id).Select(r => (DateTimeOffset?)r.ReadAt).FirstOrDefault()
                 },
             NotificationKinds.InvitationAsked =>
@@ -235,7 +236,7 @@ public sealed class NotificationStore(AyrportDbContext db, ProfileDirectory peop
                 where c.AuthorSubject == me && c.State == "visible" && c.HiddenAt != null
                 select new NotificationEvent
                 {
-                    Kind = kind, Id = c.Id, At = c.HiddenAt!.Value, Title = g.LiveTitle, WorkId = g.Id,
+                    Kind = kind, Id = c.Id, At = c.HiddenAt!.Value, Title = g.Title, WorkId = g.Id,
                     Body = c.Body,
                     ReadAt = reads.Where(r => r.ItemId == c.Id && r.ReadAt >= c.HiddenAt)
                         .Select(r => (DateTimeOffset?)r.ReadAt).FirstOrDefault()

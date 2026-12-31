@@ -22,6 +22,8 @@ public sealed class WorkMediaRecord
     public Guid? PendingVersionId { get; set; }
     public WorkMediaKind Kind { get; set; }
     public int Position { get; set; }
+
+    /// <summary>Empty for the cover of a work, whose file has the words for it.</summary>
     public required string AltText { get; set; }
     public string? Caption { get; set; }
     public WorkMediaStatus Status { get; set; }
@@ -39,13 +41,6 @@ public sealed class WorkMediaRecord
     /// <summary>The trusted worker has removed the source and processing output.</summary>
     public DateTimeOffset? ArtifactsDeletedAt { get; set; }
     public DateTimeOffset? DeletedAt { get; set; }
-
-    /// <summary>Set for ready images in the player listing. Cleared on deletion or replacement.</summary>
-    public bool IsLive { get; set; }
-    public WorkMediaKind LiveKind { get; set; }
-    public int LivePosition { get; set; }
-    public string LiveAltText { get; set; } = "";
-    public string? LiveCaption { get; set; }
 }
 
 /// <summary>A WebP rendition the trusted worker verified and stored.</summary>

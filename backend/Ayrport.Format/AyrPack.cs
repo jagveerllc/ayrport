@@ -9,8 +9,16 @@ namespace Ayrport.Format;
 /// <summary>A file of a work that isn't packed yet, with its name inside the work.</summary>
 public sealed record AyrPart(string Name, Func<CancellationToken, Task<Stream>> OpenAsync)
 {
+    /// <summary>Its size and lowercase SHA-256, when they are known: then it is read once, not twice.</summary>
+    public (long Size, string Sha256)? Known { get; init; }
+
     public static AyrPart Of(string name, byte[] content) => new(name, _ => Task.FromResult<Stream>(new MemoryStream(content)));
 }
+
+/// <summary>What a work that isn't packed yet says of itself, complete and checked.</summary>
+/// <param name="Contents">Its <c>ayr.json</c>, with the size, the SHA-256 and the type of every file.</param>
+/// <param name="Fingerprint">That of the packed file, if nothing changes until then.</param>
+public sealed record AyrDraft(JsonElement Contents, string Fingerprint);
 
 /// <summary>Makes an <c>.ayr</c> file from the files of a work.</summary>
 public static class AyrPack
@@ -29,6 +37,56 @@ public static class AyrPack
     /// <exception cref="AyrException">The files don't make a right one.</exception>
     public static async Task<AyrFile> WriteAsync(IReadOnlyCollection<AyrPart> files, Stream to, AyrLimits? limits = null,
         CancellationToken ct = default)
+    {
+        var (list, contents, source, works, sources) = await CompleteAsync(files, ct);
+        Check(contents, works, sources);
+        var writer = new AyrWriter(to);
+        await writer.AddAsync("mimetype", new MemoryStream(Encoding.ASCII.GetBytes(AyrFile.MediaType)), stored: true, ct);
+        await writer.AddAsync(ContentsName, new MemoryStream(contents), stored: true, ct);
+        foreach (var file in works)
+            await AddAsync(file, AyrTypes.IsCompressed(TypeOf(list, file.Name)));
+        if (source is not null)
+        {
+            await writer.AddAsync(SourceName, new MemoryStream(source), stored: false, ct);
+            foreach (var file in sources) await AddAsync(file, AyrTypes.IsCompressed(AyrTypes.Of(file.Name)));
+        }
+        await writer.FinishAsync(ct);
+        return await AyrFile.OpenAsync(to, limits, ct);
+
+        async Task AddAsync(AyrPart file, bool stored)
+        {
+            await using var content = await file.OpenAsync(ct);
+            await writer.AddAsync(file.Name, content, stored, ct);
+        }
+    }
+
+    /// <summary>
+    /// Everything that <see cref="WriteAsync"/> says about the files, without packing them. What is in them isn't looked at.
+    /// </summary>
+    /// <exception cref="AyrException">The files don't make a right one.</exception>
+    public static async Task<AyrDraft> CheckAsync(IReadOnlyCollection<AyrPart> files, CancellationToken ct = default)
+    {
+        var (_, contents, _, works, sources) = await CompleteAsync(files, ct);
+        return new(Check(contents, works, sources), Convert.ToHexStringLower(SHA256.HashData(contents)));
+    }
+
+    private static JsonElement Check(byte[] contents, AyrPart[] works, AyrPart[] sources)
+    {
+        var list = StrictJson.Parse(contents, "LIST-1", ContentsName);
+        ContentsRules.CheckVersion(list);
+        // Whether a file is stored is decided by its type, so nothing here can be wrong about that.
+        AyrEntry Entry(string name, long size) => new() { Name = name, Size = size, PackedSize = size, Stored = true, Offset = 0 };
+        var sizes = new Dictionary<string, long>(StringComparer.Ordinal);
+        foreach (var file in list.GetProperty("files").EnumerateArray())
+            sizes[file.GetProperty("path").GetString()!] = file.GetProperty("size").GetInt64();
+        var entries = works.Select(file => Entry(file.Name, sizes[file.Name])).ToArray();
+        Names.Check([Entry("mimetype", 0), Entry(ContentsName, contents.Length), .. entries, .. sources.Select(file => Entry(file.Name, 0))]);
+        ContentsRules.Check(list, entries.ToDictionary(entry => entry.Name));
+        return list;
+    }
+
+    private static async Task<(JsonObject List, byte[] Contents, byte[]? Source, AyrPart[] Works, AyrPart[] Sources)> CompleteAsync(
+        IReadOnlyCollection<AyrPart> files, CancellationToken ct)
     {
         var names = files.Select(file => file.Name).ToHashSet(StringComparer.Ordinal);
         if (names.Count != files.Count)
@@ -54,25 +112,7 @@ public static class AyrPack
             list["source"] = named;
         }
         list["files"] = await EntriesAsync(list, works, 0, types: true, ct);
-
-        var writer = new AyrWriter(to);
-        await writer.AddAsync("mimetype", new MemoryStream(Encoding.ASCII.GetBytes(AyrFile.MediaType)), stored: true, ct);
-        await writer.AddAsync(ContentsName, new MemoryStream(Bytes(list, before)), stored: true, ct);
-        foreach (var file in works)
-            await AddAsync(file, AyrTypes.IsCompressed(TypeOf(list, file.Name)));
-        if (source is not null)
-        {
-            await writer.AddAsync(SourceName, new MemoryStream(source), stored: false, ct);
-            foreach (var file in sources) await AddAsync(file, AyrTypes.IsCompressed(AyrTypes.Of(file.Name)));
-        }
-        await writer.FinishAsync(ct);
-        return await AyrFile.OpenAsync(to, limits, ct);
-
-        async Task AddAsync(AyrPart file, bool stored)
-        {
-            await using var content = await file.OpenAsync(ct);
-            await writer.AddAsync(file.Name, content, stored, ct);
-        }
+        return (list, Bytes(list, before), source, works, sources);
     }
 
     /// <summary>
@@ -124,16 +164,22 @@ public static class AyrPack
             var name = file.Name[prefix..];
             var entry = before.GetValueOrDefault(name)?.DeepClone().AsObject() ?? new JsonObject { ["path"] = name };
             if (types) entry["type"] ??= AyrTypes.Of(name);
-            await using var content = await file.OpenAsync(ct);
-            using var sha256 = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-            var buffer = new byte[64 * 1024];
-            long size = 0;
-            for (int read; (read = await content.ReadAsync(buffer, ct)) > 0; size += read) sha256.AppendData(buffer, 0, read);
+            var (size, sha256) = file.Known ?? await MeasureAsync(file, ct);
             entry["size"] = size;
-            entry["sha256"] = Convert.ToHexStringLower(sha256.GetHashAndReset());
+            entry["sha256"] = sha256;
             entries.Add((JsonNode)entry);
         }
         return entries;
+    }
+
+    private static async Task<(long Size, string Sha256)> MeasureAsync(AyrPart file, CancellationToken ct)
+    {
+        await using var content = await file.OpenAsync(ct);
+        using var sha256 = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var buffer = new byte[64 * 1024];
+        long size = 0;
+        for (int read; (read = await content.ReadAsync(buffer, ct)) > 0; size += read) sha256.AppendData(buffer, 0, read);
+        return (size, Convert.ToHexStringLower(sha256.GetHashAndReset()));
     }
 
     private static string TypeOf(JsonObject list, string name) =>

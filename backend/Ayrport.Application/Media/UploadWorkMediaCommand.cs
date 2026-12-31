@@ -68,7 +68,7 @@ public sealed class UploadWorkMediaCommandHandler(
         var existing = await media.ListAsync(request.WorkId, cancellationToken);
         if (kind == WorkMediaKind.Logo && existing.Any(m => m.Kind == WorkMediaKind.Logo && InFlight(m)))
             return MediaOutcome.UploadPending;
-        if (kind != WorkMediaKind.Logo && existing.Count(m => m.Kind != WorkMediaKind.Logo &&
+        if (kind.IsArranged() && existing.Count(m => m.Kind.IsArranged() &&
                 m.Status != WorkMediaStatus.Failed) >= WorkMediaLimits.MaxGalleryImages)
             return MediaOutcome.LimitReached;
 

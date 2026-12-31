@@ -8,6 +8,7 @@ using Ayrport.Api.Remixes;
 using Ayrport.Api.Middleware;
 using Ayrport.Api.Startup;
 using Ayrport.Api.Storage;
+using Microsoft.Extensions.Options;
 using Ayrport.Api.Workspaces;
 using Ayrport.Application.Activity;
 using Ayrport.Application.Publishing;
@@ -49,8 +50,6 @@ try
     // config.extraAppSettings here; it is how deployments supply nested values that are awkward as environment variables.
     config.AddJsonFile(Path.Combine(builder.Environment.ContentRootPath, "config", "appsettings.extra.json"),
         optional: true, reloadOnChange: false);
-    if (!WorkPackageManifest.Compatible(config["ArtifactProtocol:Version"]))
-        throw new InvalidOperationException("ArtifactProtocol:Version must match the installed release schema.");
 
     services.AddDatabase<AyrportDbContext>(config);
     if (await builder.MigrateOnlyAsync()) return 0;
@@ -80,7 +79,7 @@ try
         .AddProfiles<PublicPeople>()
         .AddPurchases(config, title => Guid.TryParseExact(title, "D", out _))
         .AddRateLimits(config)
-        .AddSingleton(_ => new SubjectRateLimits())
+        .AddSingleton(services => new SubjectRateLimits(services.GetRequiredService<IOptions<ProcessingOptions>>().Value.UploadsPerMinute))
         .AddCors()
         .AddOutputCache();
     services

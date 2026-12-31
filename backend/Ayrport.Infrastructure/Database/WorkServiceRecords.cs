@@ -1,32 +1,12 @@
 namespace Ayrport.Infrastructure.Database;
 
-/// <summary>
-/// A work's scoreboard and its settings (<c>Ayrport.Application.WorkServices.BoardSettings</c>), shared by the
-/// published work and its preview. Made by the studio, or by a work's first score on it with the default settings.
-/// </summary>
-public sealed class WorkBoardRecord
-{
-    public Guid WorkId { get; set; }
-    public required string Board { get; set; }
-
-    /// <summary>The title players read; null shows the key made readable.</summary>
-    public string? Title { get; set; }
-
-    /// <summary><c>descending</c> (higher wins) or <c>ascending</c> (lower wins).</summary>
-    public required string Order { get; set; }
-
-    /// <summary><c>integer</c>, <c>time</c> (milliseconds) or <c>decimal</c>.</summary>
-    public required string Format { get; set; }
-
-    public int Decimals { get; set; }
-    public DateTimeOffset CreatedAt { get; set; }
-    public DateTimeOffset UpdatedAt { get; set; }
-}
-
+/// <summary>A player's best on a board of a title. What the board is stands in the version's file.</summary>
 public sealed class WorkScoreRecord
 {
     public Guid WorkId { get; set; }
-    public bool Preview { get; set; }
+
+    /// <summary>Reached by a maker who tried a version, which players never see.</summary>
+    public bool Test { get; set; }
     public required string Board { get; set; }
     public required string Subject { get; set; }
     public required string PlayerId { get; set; }
@@ -38,7 +18,7 @@ public sealed class WorkRoomRecord
 {
     public Guid Id { get; set; }
     public Guid WorkId { get; set; }
-    public bool Preview { get; set; }
+    public bool Test { get; set; }
 
     /// <summary>The subject of the player who created it; empty once they deleted their data.</summary>
     public required string Creator { get; set; }
@@ -79,7 +59,7 @@ public sealed class WorkSocketTicketRecord
     public Guid WorkId { get; set; }
     public Guid RoomId { get; set; }
     public required string Subject { get; set; }
-    public bool Preview { get; set; }
+    public bool Test { get; set; }
     public DateTimeOffset ExpiresAt { get; set; }
 }
 
@@ -90,7 +70,7 @@ public sealed class WorkSocketTicketRecord
 public sealed class WorkAchievementUnlockRecord
 {
     public Guid WorkId { get; set; }
-    public bool Preview { get; set; }
+    public bool Test { get; set; }
     public required string SubjectHash { get; set; }
     public required string Achievement { get; set; }
     public DateTimeOffset UnlockedAt { get; set; }

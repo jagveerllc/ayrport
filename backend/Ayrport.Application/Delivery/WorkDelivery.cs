@@ -1,8 +1,7 @@
-using System.Security.Cryptography;
 using Ayrport.Application.Access;
 using Ayrport.Application.Common;
-using Ayrport.Application.WorkServices;
 using Ayrport.Application.Plays;
+using Ayrport.Application.Previews;
 using Ayrport.Application.Publishing;
 using FluentValidation;
 using Jagveer.Platform.Runtime.SignIn;
@@ -22,8 +21,8 @@ public interface IWorkDeliveryConfig
     /// <summary>The release's file is in storage now. A bucket is trusted to have what a release lists.</summary>
     bool HasFile(Guid releaseId, string path);
 
-    /// <summary>The digest is one of the operator's engine files (<c>WorkDelivery:SharedLibraries</c>).</summary>
-    bool IsEngineFile(string sha256);
+    /// <summary>The digests of the operator's engine files (<c>WorkDelivery:SharedLibraries</c>), which each visitor gets once.</summary>
+    IReadOnlyCollection<string> EngineFiles { get; }
 }
 
 /// <summary>
@@ -48,15 +47,19 @@ public interface IDeliveryMeter
 /// <summary>
 /// A launch as its ticket or session finds it; a session's also says when it was redeemed and when it expires.
 /// </summary>
-public sealed record LaunchRow(Guid Id, Guid WorkId, Guid ReleaseId, string? Subject, bool Preview,
-    DateTimeOffset? RedeemedAt = null, DateTimeOffset? SessionExpiresAt = null,
-    string? ApprovedNotice = null, Guid? ContinueRevisionId = null);
+/// <param name="Test">A maker tries a version. It has its own scores and achievements, and is no play.</param>
+/// <param name="Preview">The preview it opened, by its name in the file. Null for the whole work.</param>
+/// <param name="Files">The only files that this preview can load (PRE-8). Null for all of the version.</param>
+public sealed record LaunchRow(Guid Id, Guid WorkId, Guid ReleaseId, string? Subject, bool Test, string? Preview = null,
+    IReadOnlyList<string>? Files = null, string? ApprovedNotice = null, DateTimeOffset? RedeemedAt = null,
+    DateTimeOffset? SessionExpiresAt = null);
 
-public sealed record NewLaunch(Guid Id, Guid WorkId, Guid ReleaseId, string? Subject, bool Preview,
-    string TicketHash, DateTimeOffset TicketExpiresAt, string? ApprovedNotice = null, Guid? ContinueRevisionId = null);
+/// <param name="ShownAt">Null for a preview that was loaded ahead, until the person gets there.</param>
+public sealed record NewLaunch(LaunchRow Launch, string TicketHash, DateTimeOffset TicketExpiresAt, DateTimeOffset? ShownAt);
 
-/// <summary>A file of a release, as its inventory lists it, with the size of its Brotli copy when it has one.</summary>
-public sealed record ReleaseFile(long Bytes, string Sha256, long? BrotliBytes = null);
+/// <summary>A file of a version on its way to a browser.</summary>
+/// <param name="BrotliBytes">The size of its Brotli copy, when it has one.</param>
+public sealed record DeliveredFile(long Bytes, string Sha256, string Type, long? BrotliBytes = null);
 
 public interface ILaunchStore
 {
@@ -85,18 +88,31 @@ public interface ILaunchStore
     Task<bool> RenewSessionAsync(Guid launchId, DateTimeOffset now, DateTimeOffset expiresAt,
         CancellationToken ct = default);
 
+    /// <summary>The person got to what was loaded ahead. Counts once, and only while its session lasts.</summary>
+    Task<bool> ShowAsync(Guid workId, Guid launchId, string? subject, DateTimeOffset now, CancellationToken ct = default);
+
     /// <summary>
-    /// The file in the inventory of the work's release, while that release is validated (not deleted by its
+    /// The file with exactly this name in the title's version, while that version is validated (not deleted by its
     /// publisher or the retention policy); null otherwise.
     /// </summary>
-    Task<ReleaseFile?> FindFileAsync(Guid workId, Guid releaseId, string path, CancellationToken ct = default);
+    Task<DeliveredFile?> FindFileAsync(Guid workId, Guid releaseId, string path, CancellationToken ct = default);
+
+    /// <summary>The name of the page that this validated version of the title begins with.</summary>
+    Task<string?> FindEntryAsync(Guid workId, Guid releaseId, CancellationToken ct = default);
+
+    /// <summary>What a version's files weigh together, or only <paramref name="files"/>, without those in <paramref name="except"/>.</summary>
+    Task<long> SizeAsync(Guid releaseId, IReadOnlyCollection<string>? files, IReadOnlyCollection<string> except,
+        CancellationToken ct = default);
 }
 
-/// <summary>Launch tickets, bridge nonces and session tokens: 256 random bits, base64url; only hashes are stored.</summary>
+/// <summary>Launch tickets and session tokens: 256 random bits, base64url; only hashes are stored.</summary>
 public static class LaunchTokens
 {
     public static readonly TimeSpan TicketLifetime = TimeSpan.FromMinutes(1);
     public static readonly TimeSpan PlaySession = TimeSpan.FromHours(2);
+
+    /// <summary>A preview takes a minute or two, but somebody may stop in the middle to answer a call.</summary>
+    public static readonly TimeSpan PreviewSession = TimeSpan.FromMinutes(30);
 
     /// <summary>A player's session is renewed by a file request in its last hour...</summary>
     public static readonly TimeSpan RenewalWindow = TimeSpan.FromHours(1);
@@ -105,12 +121,12 @@ public static class LaunchTokens
     public static readonly TimeSpan MaxPlaySession = TimeSpan.FromHours(12);
 
     /// <summary>
-    /// The later expiry a player's session gets from a request at <paramref name="now"/>: only in its last
-    /// <see cref="RenewalWindow"/>, and never past <see cref="MaxPlaySession"/> from its redemption.
+    /// The later expiry a session gets from a request at <paramref name="now"/>: only in its last <see cref="RenewalWindow"/>,
+    /// never past <see cref="MaxPlaySession"/> from its redemption, and never for a preview.
     /// </summary>
     public static DateTimeOffset? Renewal(LaunchRow launch, DateTimeOffset now)
     {
-        if (launch.RedeemedAt is not { } redeemed ||
+        if (launch.Preview is not null || launch.RedeemedAt is not { } redeemed ||
             launch.SessionExpiresAt is not { } expires || expires <= now || expires - now > RenewalWindow)
             return null;
         var renewed = now.Add(PlaySession);
@@ -142,36 +158,61 @@ public sealed record DeliveryResult<T>(DeliveryOutcome Outcome, T? Value = defau
     public static implicit operator DeliveryResult<T>(DeliveryOutcome outcome) => new(outcome);
 }
 
-/// <summary>A new launch: its id (the origin's label), its ticket and the bridge's nonce, and whether it can save.</summary>
-public sealed record IssuedLaunch(Guid LaunchId, string Ticket, string BridgeNonce, DateTimeOffset ExpiresAt,
-    bool CanSave);
+/// <summary>What a player says about a version before it starts, and what its messages are checked against (VER-5).</summary>
+/// <param name="Chapters">Null in a preview, like the boards and the achievements: progress is closed there (PRE-4).</param>
+public sealed record LaunchedContents(Guid Id, string Version, string Fingerprint, string Title, string Language, string? Action,
+    WorkDisplay? Display, IReadOnlyList<string>? Requires, IReadOnlyList<string>? Uses, IReadOnlyList<ChapterName>? Chapters,
+    IReadOnlyList<WorkBoard>? Boards, IReadOnlyList<LaunchedAchievement>? Achievements)
+{
+    public static LaunchedContents Of(WorkContents contents, string fingerprint, bool preview) => new(contents.Id, contents.Version,
+        fingerprint, contents.Title, contents.Language, contents.Action, contents.Display, contents.Requires, contents.Uses,
+        preview ? null : [.. contents.Chapters.Select(ChapterName.Of)], preview ? null : contents.Boards,
+        preview ? null : [.. contents.Achievements.Select(one => new LaunchedAchievement(one.Id, one.Title, one.Hidden))]);
+}
+
+/// <summary>An achievement in a launch, where the player says that it is unlocked. A hidden one has its title too: it isn't a secret, only a surprise.</summary>
+public sealed record LaunchedAchievement(string Id, string Title, bool Hidden);
+
+public sealed record LaunchedPreview(string Id, string Mode, string Title, string? Objective, int Seconds, string? ContinueAt);
+
+/// <summary>A new launch: its id (the origin's label), its ticket, what to open, and whether progress can be kept.</summary>
+/// <param name="Entry">The address inside the work that opens the work, the chapter or the preview.</param>
+/// <param name="Bytes">What it can load, without the engine that is kept for all works.</param>
+public sealed record IssuedLaunch(Guid LaunchId, Guid ReleaseId, string Ticket, DateTimeOffset ExpiresAt, string Entry,
+    string? Chapter, long Bytes, bool CanSave, LaunchedPreview? Preview, LaunchedContents Contents);
 
 /// <summary>
-/// <c>POST /api/works/{workId}/launch</c>: a player's launch of the active release, or with <see cref="Preview"/> an
-/// editor's private preview, of the active release or of the validated release <see cref="ReleaseId"/> names (to try
-/// an update before activating it). A release is chosen only for a preview.
+/// <c>POST /api/works/{workId}/launch</c>: a player opens the active version, from its start, at a chapter or at a preview. With
+/// <see cref="Test"/> an editor tries it, or the version that <see cref="ReleaseId"/> names, before anyone else gets it.
 /// </summary>
-public sealed record LaunchWorkCommand(string? Subject, Guid WorkId, bool Preview, Guid? ReleaseId = null,
-    Guid? PreviewId = null, Guid? RevisionId = null)
-    : IRequest<DeliveryResult<IssuedLaunch>>;
+/// <param name="Ahead">Loads a preview before the person gets there (<see cref="ShowLaunchCommand"/>).</param>
+public sealed record LaunchWorkCommand(string? Subject, Guid WorkId, string? Chapter = null, string? Preview = null,
+    bool Test = false, Guid? ReleaseId = null, bool Ahead = false) : IRequest<DeliveryResult<IssuedLaunch>>;
+
+public sealed class LaunchWorkCommandValidator : AbstractValidator<LaunchWorkCommand>
+{
+    public LaunchWorkCommandValidator()
+    {
+        RuleFor(x => x.Chapter).Null().When(x => x.Preview is not null).WithMessage("Open a chapter or a preview, not both.");
+        RuleFor(x => x.ReleaseId).Null().When(x => !x.Test).WithMessage("Only a test can open a version that you choose.");
+        RuleFor(x => x.Ahead).Equal(false).When(x => x.Preview is null).WithMessage("Only a preview can be loaded ahead.");
+    }
+}
 
 public sealed class LaunchWorkCommandHandler(
     IWorkDeliveryConfig delivery, WorkReadService access, IStudioWorkStore works, IWorkReleaseStore releases,
-    ILaunchStore launches, IUnitOfWork unitOfWork, IDeliveryMeter meter, TimeProvider clock,
-    IPreviewLaunchStore? samples = null)
+    ILaunchStore launches, IPreviewStore previews, IUnitOfWork unitOfWork, IDeliveryMeter meter, TimeProvider clock)
     : IRequestHandler<LaunchWorkCommand, DeliveryResult<IssuedLaunch>>
 {
     public async Task<DeliveryResult<IssuedLaunch>> Handle(LaunchWorkCommand request,
         CancellationToken cancellationToken)
     {
-        if (!delivery.Enabled)
+        if (!delivery.Enabled || !delivery.CanServeFiles)
             return DeliveryOutcome.Unavailable;
-        if (request.ReleaseId is not null && !request.Preview ||
-            request.PreviewId.HasValue != request.RevisionId.HasValue ||
-            request.PreviewId != null && request.Preview)
-            return DeliveryOutcome.NotFound;
-        var read = await access.ReadToPlayAsync(request.WorkId, request.Subject, request.Preview, cancellationToken,
-            offer: OfferWanted.Sale);
+        // A preview of a title for sale is what it shows before it is bought.
+        var read = request.Preview is null
+            ? await access.ReadToPlayAsync(request.WorkId, request.Subject, request.Test, cancellationToken, offer: OfferWanted.Sale)
+            : await access.ReadSampleAsync(request.WorkId, request.Subject, request.Test, toPlay: true, cancellationToken);
         if (read.Unbought is { } unbought)
         {
             if (unbought.Binding?.Sale == true &&
@@ -189,32 +230,52 @@ public sealed class LaunchWorkCommandHandler(
             return DeliveryOutcome.VisitorDownloadLimit;
         var selected = request.ReleaseId ??
             (await works.FindAsync(request.WorkId, edit: false, cancellationToken))?.ActiveReleaseId;
-        // Resolve the exact selected release, including inactive editor previews, before issuing a ticket.
         if (selected is not { } releaseId ||
-            await releases.FindReleaseAsync(request.WorkId, releaseId, validatedOnly: true, edit: false,
-                cancellationToken) is not { ArtifactJson: not null })
+            await releases.FindReleaseAsync(request.WorkId, releaseId, validatedOnly: true, edit: false, cancellationToken) is not
+                { Contents: { } contents } release)
             return DeliveryOutcome.NotFound;
-        if (request.RevisionId is { } revision && (samples == null ||
-            await samples.ContinuationAsync(request.WorkId, releaseId, request.PreviewId, revision,
-                request.Preview, cancellationToken) == null))
+
+        var chapter = contents.Chapters.SingleOrDefault(one => one.Id == request.Chapter);
+        var preview = contents.Previews.SingleOrDefault(one => one.Id == request.Preview);
+        if (request.Chapter is not null && chapter is null || request.Preview is not null && preview is null ||
+            preview is not null && (access.Paid(read.Work) && preview.Files is null ||
+                !request.Test && !await previews.IsShownAsync(request.WorkId, preview.Id, cancellationToken)))
             return DeliveryOutcome.NotFound;
+
         var ticket = LaunchTokens.Create();
-        var bridgeNonce = LaunchTokens.Create();
-        var expiresAt = clock.GetUtcNow().Add(LaunchTokens.TicketLifetime);
-        var launchId = Guid.NewGuid();
-        launches.Add(new NewLaunch(launchId, request.WorkId, releaseId, request.Subject, request.Preview,
-            LaunchTokens.Hash(ticket), expiresAt, read.Work.Rating.NoticeVersion(), request.RevisionId));
+        var now = clock.GetUtcNow();
+        var expiresAt = now.Add(LaunchTokens.TicketLifetime);
+        var launch = new LaunchRow(Guid.NewGuid(), request.WorkId, releaseId, request.Subject, request.Test, preview?.Id,
+            preview?.Files, read.Work.Content.NoticeVersion());
+        launches.Add(new NewLaunch(launch, LaunchTokens.Hash(ticket), expiresAt, request.Ahead ? null : now));
         await unitOfWork.SaveAsync(SaveConflict.None, cancellationToken);
-        return DeliveryResult<IssuedLaunch>.Ok(new IssuedLaunch(launchId, ticket, bridgeNonce, expiresAt,
-            request.Subject is not null));
+        return DeliveryResult<IssuedLaunch>.Ok(new IssuedLaunch(launch.Id, releaseId, ticket, expiresAt,
+            preview?.Entry ?? chapter?.Entry ?? contents.Entry, chapter?.Id,
+            await launches.SizeAsync(releaseId, preview?.Files, delivery.EngineFiles, cancellationToken),
+            CanSave: request.Subject is not null && preview is null,
+            preview is null ? null : new LaunchedPreview(preview.Id, preview.Mode, preview.Title, preview.Objective, preview.Seconds,
+                preview.ContinueAt),
+            LaunchedContents.Of(contents, release.Fingerprint, preview is not null)));
     }
+}
+
+/// <summary>
+/// <c>POST /api/works/{workId}/launches/{launchId}/shown</c>: the person got to a preview that was loaded ahead. The answer is
+/// the same for a launch that isn't theirs, so it tells nothing about launches.
+/// </summary>
+public sealed record ShowLaunchCommand(string? Subject, Guid WorkId, Guid LaunchId) : IRequest<bool>;
+
+public sealed class ShowLaunchCommandHandler(ILaunchStore launches, TimeProvider clock) : IRequestHandler<ShowLaunchCommand, bool>
+{
+    public Task<bool> Handle(ShowLaunchCommand request, CancellationToken cancellationToken) =>
+        launches.ShowAsync(request.WorkId, request.LaunchId, request.Subject, clock.GetUtcNow(), cancellationToken);
 }
 
 /// <summary>A ticket found for its launch, as of <see cref="CheckedAt"/>.</summary>
 public sealed record LaunchTicket(LaunchRow Launch, DateTimeOffset CheckedAt);
 
 /// <summary>
-/// The first step of <c>POST /__session</c> on a launch's own origin (<see cref="LaunchId"/>, null on any other
+/// The first step of <c>POST /__ayr/session</c> on a launch's own origin (<see cref="LaunchId"/>, null on any other
 /// host): the unredeemed, unexpired launch the ticket belongs to. The endpoint then counts the redemption against the
 /// launch's player before <see cref="RedeemLaunchCommand"/> checks access and spends the ticket.
 /// </summary>
@@ -225,7 +286,7 @@ public sealed class FindLaunchTicketQueryValidator : AbstractValidator<FindLaunc
     public FindLaunchTicketQueryValidator() =>
         // Another host has no session route at all, whatever it is sent.
         RuleFor(x => x.Ticket).Must(LaunchTokens.IsWellFormed).When(x => x.LaunchId is not null)
-            .WithMessage("This launch link isn't valid. Start the game again.");
+            .WithMessage("This launch link isn't valid. Open it again.");
 }
 
 public sealed class FindLaunchTicketQueryHandler(ILaunchStore launches, TimeProvider clock)
@@ -246,72 +307,52 @@ public sealed class FindLaunchTicketQueryHandler(ILaunchStore launches, TimeProv
 }
 
 /// <summary>A redeemed launch's session token, for the work's own origin until <see cref="ExpiresAt"/>.</summary>
-public sealed record WorkSession(string Token, DateTimeOffset ExpiresAt, string? ContinueSlug = null);
+public sealed record WorkSession(string Token, DateTimeOffset ExpiresAt);
 
 /// <summary>
-/// Exchanges a single-use ticket for a two-hour session after rechecking access. A player needs the same
-/// active release. An editor can preview any release of this work that is still validated.
-/// A player's redeemed launch (not a preview) counts as a play (<see cref="IPlayRecorder"/>).
+/// Exchanges a single-use ticket for a session after rechecking access. A player needs the same active release. An editor
+/// can test any release of this work that is still validated. A player's redeemed launch of the whole work counts as a play
+/// (<see cref="IPlayRecorder"/>).
 /// </summary>
 public sealed record RedeemLaunchCommand(LaunchTicket Ticket) : IRequest<DeliveryResult<WorkSession>>;
 
 public sealed class RedeemLaunchCommandHandler(
     WorkReadService access, IStudioWorkStore works, IWorkReleaseStore releases, ILaunchStore launches,
-    IPlayRecorder plays, IPreviewLaunchStore? samples = null)
+    IPreviewStore previews, IPlayRecorder plays)
     : IRequestHandler<RedeemLaunchCommand, DeliveryResult<WorkSession>>
 {
     public async Task<DeliveryResult<WorkSession>> Handle(RedeemLaunchCommand request,
         CancellationToken cancellationToken)
     {
         var (launch, now) = (request.Ticket.Launch, request.Ticket.CheckedAt);
-        var read = await access.ReadAsync(launch.WorkId, launch.Subject, launch.Preview, cancellationToken,
-            approvedNotice: launch.ApprovedNotice);
-        if (read.Work is null)
+        if ((await access.ReadLaunchedAsync(launch, cancellationToken)).Work is null ||
+            launch is { Preview: { } preview, Test: false } && !await previews.IsShownAsync(launch.WorkId, preview, cancellationToken))
             return DeliveryOutcome.NotFound;
-        if (!launch.Preview && (await works.FindAsync(launch.WorkId, edit: false, cancellationToken))?.ActiveReleaseId != launch.ReleaseId)
+        if (!launch.Test && (await works.FindAsync(launch.WorkId, edit: false, cancellationToken))?.ActiveReleaseId != launch.ReleaseId ||
+            await releases.FindReleaseAsync(launch.WorkId, launch.ReleaseId, validatedOnly: true, edit: false, cancellationToken) is null)
             return DeliveryOutcome.ReleaseChanged;
-        if (await releases.FindReleaseAsync(launch.WorkId, launch.ReleaseId, validatedOnly: true, edit: false,
-                cancellationToken) is not { ArtifactJson: not null })
-            return DeliveryOutcome.ReleaseChanged;
-        string? slug = null;
-        if (launch.ContinueRevisionId is { } revision)
-        {
-            if (samples == null)
-                return DeliveryOutcome.NotFound;
-            slug = await samples.ContinuationAsync(launch.WorkId, launch.ReleaseId, null, revision,
-                launch.Preview, cancellationToken);
-            if (slug == null) return DeliveryOutcome.NotFound;
-        }
         var session = LaunchTokens.Create();
-        var expiresAt = now.Add(LaunchTokens.PlaySession);
+        var expiresAt = now.Add(launch.Preview is null ? LaunchTokens.PlaySession : LaunchTokens.PreviewSession);
         if (!await launches.RedeemAsync(launch.Id, LaunchTokens.Hash(session), now, expiresAt, cancellationToken))
             return DeliveryOutcome.LaunchExpired;
-        if (!launch.Preview)
+        if (launch is { Test: false, Preview: null })
             await plays.RecordAsync(new StartedPlay(launch.Id, launch.WorkId, launch.ReleaseId, launch.Subject, now),
                 cancellationToken);
-        return DeliveryResult<WorkSession>.Ok(new WorkSession(session, expiresAt, slug));
+        return DeliveryResult<WorkSession>.Ok(new WorkSession(session, expiresAt));
     }
 }
 
-/// <summary>
-/// A file the session may get: the release's inventory entry (with its Brotli copy's size, when it has one), and
-/// its workspace's monthly download limit.
-/// </summary>
-public sealed record WorkFileGrant(Guid ReleaseId, string Path, long Bytes, string Sha256, string WorkspaceId,
-    int? DeliveryLimitMb, string? Subject, long? BrotliBytes = null);
+/// <summary>A file the session may get, and its workspace's monthly download limit.</summary>
+public sealed record WorkFileGrant(Guid ReleaseId, string Path, DeliveredFile File, string WorkspaceId, int? DeliveryLimitMb,
+    string? Subject) : IMeteredFile;
 
 /// <summary>A file request's session, found for its launch, with the path it asks for, as of <see cref="CheckedAt"/>.</summary>
-public sealed record WorkFileSession(LaunchRow Launch, string Path, DateTimeOffset CheckedAt)
-{
-    // Present only after the independent preview cookie, revision and parent were resolved.
-    internal PreviewEntry? Sample { get; init; }
-}
+public sealed record WorkFileSession(LaunchRow Launch, string Path, DateTimeOffset CheckedAt);
 
 /// <summary>
 /// The first step of <c>GET</c> and <c>HEAD /{path}</c> on a launch's own origin (<see cref="LaunchId"/>, null on any
-/// other host): a safe path (empty is <c>index.html</c>), storage that can serve files, and the unexpired launch the
-/// session belongs to. The endpoint then counts the request against the launch's player before
-/// <see cref="GetWorkFileQuery"/> rechecks access, which is a control-plane call with a control plane.
+/// other host): storage that can serve files, and the unexpired launch the session belongs to. The endpoint then counts the
+/// request against the launch's player before <see cref="GetWorkFileQuery"/> rechecks access, which asks Accounts.
 /// </summary>
 public sealed record FindWorkFileSessionQuery(Guid? LaunchId, string? FilePath, string? Session)
     : IRequest<DeliveryResult<WorkFileSession>>;
@@ -323,10 +364,8 @@ public sealed class FindWorkFileSessionQueryHandler(
     public async Task<DeliveryResult<WorkFileSession>> Handle(FindWorkFileSessionQuery request,
         CancellationToken cancellationToken)
     {
-        if (request.LaunchId is not { } launchId)
-            return DeliveryOutcome.NotFound;
-        var path = string.IsNullOrWhiteSpace(request.FilePath) ? "index.html" : request.FilePath;
-        if (!PackagePath.IsSafe(path))
+        // The address without a name isn't index.html: it is no file (RUN-6).
+        if (request.LaunchId is not { } launchId || request.FilePath is not { Length: > 0 and <= PackagePath.MaxLength } path)
             return DeliveryOutcome.NotFound;
         if (!delivery.CanServeFiles)
             return DeliveryOutcome.Unavailable;
@@ -357,31 +396,15 @@ public sealed class GetWorkFileQueryHandler(
         CancellationToken cancellationToken)
     {
         var (launch, path, _) = request.Session;
-        var sample = request.Session.Sample;
-        var read = sample is null
-            ? await access.ReadAsync(launch.WorkId, launch.Subject, launch.Preview, cancellationToken, launch.ApprovedNotice)
-            : await access.ReadSampleAsync(launch.WorkId, launch.Subject, launch.Preview, false, cancellationToken, launch.ApprovedNotice);
-        if (read.Work is null) return DeliveryOutcome.NotFound;
-        // The declaration and staged preview trees are control data, not public runtime files.
-        // Reserve them even for sessions pinned across a release switch.
-        if (sample is null && !launch.Preview &&
-            (path.StartsWith("previews/", StringComparison.OrdinalIgnoreCase) ||
-             path.Equals(WorkPackageManifest.FileName, StringComparison.OrdinalIgnoreCase)))
-            return DeliveryOutcome.NotFound;
-        if (sample is not null)
-        {
-            if (sample.ReleaseId != launch.ReleaseId) return DeliveryOutcome.NotFound;
-            // Its own folder and the files it names, for everyone, also when the viewer owns the title.
-            path = sample.PathOf(path);
-            if (!PackagePath.IsSafe(path)) return DeliveryOutcome.NotFound;
-        }
-        var file = await launches.FindFileAsync(launch.WorkId, launch.ReleaseId, path, cancellationToken);
-        if (file is null)
+        var read = await access.ReadLaunchedAsync(launch, cancellationToken);
+        // A preview gets only what it names, for everyone, also for a maker who tests it.
+        if (read.Work is null || launch.Files?.Contains(path) == false ||
+            await launches.FindFileAsync(launch.WorkId, launch.ReleaseId, path, cancellationToken) is not { } file)
             return DeliveryOutcome.NotFound;
         if (!delivery.HasFile(launch.ReleaseId, path))
             return DeliveryOutcome.FileUnavailable;
-        return DeliveryResult<WorkFileGrant>.Ok(new WorkFileGrant(launch.ReleaseId, path, file.Bytes, file.Sha256,
-            read.Work.Access.WorkspaceId, read.Entitlement?.DeliveryLimitMb, launch.Subject, file.BrotliBytes));
+        return DeliveryResult<WorkFileGrant>.Ok(new WorkFileGrant(launch.ReleaseId, path, file,
+            read.Work.Access.WorkspaceId, read.Entitlement?.DeliveryLimitMb, launch.Subject));
     }
 }
 
@@ -407,11 +430,19 @@ public sealed class RenewWorkSessionCommandHandler(ILaunchStore launches)
 /// <summary>
 /// Counts a file as downloaded, for players and editors, unless there is no room for it (<see cref="IDeliveryMeter"/>).
 /// </summary>
-public sealed record ReserveDeliveryCommand(WorkFileGrant Grant, long Bytes) : IRequest<DownloadRoom>;
+public sealed record ReserveDeliveryCommand(IMeteredFile File, long Bytes) : IRequest<DownloadRoom>;
+
+/// <summary>A file that may be sent: whose downloads it counts as, and to whom it goes.</summary>
+public interface IMeteredFile
+{
+    string WorkspaceId { get; }
+    int? DeliveryLimitMb { get; }
+    string? Subject { get; }
+}
 
 public sealed class ReserveDeliveryCommandHandler(IDeliveryMeter meter) : IRequestHandler<ReserveDeliveryCommand, DownloadRoom>
 {
     public Task<DownloadRoom> Handle(ReserveDeliveryCommand request, CancellationToken cancellationToken) =>
-        meter.CountAsync(request.Grant.WorkspaceId, request.Grant.DeliveryLimitMb, request.Grant.Subject,
+        meter.CountAsync(request.File.WorkspaceId, request.File.DeliveryLimitMb, request.File.Subject,
             request.Bytes, cancellationToken);
 }

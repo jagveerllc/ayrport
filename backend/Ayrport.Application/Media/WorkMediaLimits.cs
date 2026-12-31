@@ -20,7 +20,7 @@ public static class WorkMediaLimits
     public const int MinGalleryLongSide = 320;
     public const int MinGalleryShortSide = 180;
 
-    /// <summary>Gallery images per work, counting those still processing.</summary>
+    /// <summary>Gallery images per work besides its cover, counting those still processing.</summary>
     public const int MaxGalleryImages = 8;
 
     public const int MaxAltText = 250;

@@ -16,13 +16,14 @@ public static class AyrportEndpoints
             http.Response.Headers.CacheControl = "no-store";
             return Results.Ok(new
             {
-                version = 1, releaseSchema = Application.Publishing.WorkPackageManifest.ArtifactSchemaVersion,
+                version = 2, file = Ayrport.Format.AyrFile.MediaType,
                 projectFormat = "artifact-v1", studio = config.ArtifactStudioEnabled,
                 managedBuilds = config.ArtifactStudioEnabled && config.ManagedBuilds,
                 operations = new
                 {
                     metadata = root, draft = root + "/draft", test = root + "/builds", compile = root + "/builds/compile",
-                    upload = root + "/uploads", complete = root + "/upload-parts/complete",
+                    make = root + "/versions", upload = "/api/workspaces/{workspaceId}/uploads",
+                    complete = "/api/workspaces/{workspaceId}/upload-parts/complete",
                     review = root + "/releases", source = root + "/releases/{releaseId}/source",
                     activate = root + "/active-release", open = "/artifacts/{artifactId}/open"
                 }
@@ -41,14 +42,13 @@ public static class AyrportEndpoints
         WorkspaceAssetEndpoints.Map(app);
         app.MapPreviewEndpoints();
         app.MapDiscussionEndpoints();
-        app.MapPreviewLaunchEndpoints();
         app.MapPublicationEndpoints();
         app.MapCreatorSales();
         OperatorDelivery.Map(app);
         app.MapReleaseActivationEndpoints();
-        app.MapWorkSaveEndpoints();
         app.MapWorkServicesEndpoints();
         app.MapWorkDeliveryEndpoints();
+        app.MapDownloadEndpoints();
         app.MapPeopleSharingEndpoints();
         app.MapWorkReleaseEndpoints();
         app.MapPlayerDataEndpoints();
@@ -59,7 +59,6 @@ public static class AyrportEndpoints
         app.MapRetentionEndpoints();
         app.MapPlayEndpoints();
         app.MapWorkBoardEndpoints();
-        app.MapWorkAchievementEndpoints();
         app.MapPlayerNameEndpoints();
     }
 }

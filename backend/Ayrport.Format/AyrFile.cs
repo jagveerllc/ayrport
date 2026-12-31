@@ -64,7 +64,18 @@ public sealed class AyrFile
     /// are read, and nobody else may change it.
     /// </param>
     /// <exception cref="AyrException">The file isn't opened.</exception>
-    public static async Task<AyrFile> OpenAsync(Stream file, AyrLimits? limits = null, CancellationToken ct = default)
+    public static Task<AyrFile> OpenAsync(Stream file, AyrLimits? limits = null, CancellationToken ct = default) =>
+        OpenAsync(file, limits, unpack: true, ct);
+
+    /// <summary>
+    /// Opens a file and unpacks nothing at all, for a program that leaves unpacking to an isolated one: the contents list is
+    /// never compressed. All checks of ZIP-19 but those of the list of a source part, which can be compressed.
+    /// </summary>
+    /// <inheritdoc cref="OpenAsync(Stream, AyrLimits?, CancellationToken)"/>
+    public static Task<AyrFile> OpenPackedAsync(Stream file, AyrLimits? limits = null, CancellationToken ct = default) =>
+        OpenAsync(file, limits, unpack: false, ct);
+
+    private static async Task<AyrFile> OpenAsync(Stream file, AyrLimits? limits, bool unpack, CancellationToken ct)
     {
         limits ??= new();
         if (file.Length > limits.File)
@@ -95,7 +106,7 @@ public sealed class AyrFile
         var source = others.Where(entry => entry.Name.StartsWith(SourceFolder, StringComparison.Ordinal)).ToArray();
         ContentsRules.Check(contents, others.Except(source)
             .Where(entry => !entry.Name.StartsWith("META-INF/", StringComparison.Ordinal)).ToDictionary(entry => entry.Name));
-        if (source.Length > 0)
+        if (source.Length > 0 && unpack)
             await CheckSourceAsync(file, contents, source, ct);
         return new(file, contents, Convert.ToHexStringLower(SHA256.HashData(json)), all);
     }
@@ -125,6 +136,23 @@ public sealed class AyrFile
 
     /// <summary>The bytes of <c>ayr.json</c>, which <see cref="Fingerprint"/> is of.</summary>
     public Task<Stream> OpenContentsAsync() => Task.FromResult(All[1].Open(_file));
+
+    /// <summary>Copies the content of an entry and compares it on the way (ZIP-20), which is one pass instead of two.</summary>
+    /// <exception cref="AyrException">The entry is damaged. Nothing that was copied may be used.</exception>
+    public async Task CopyAsync(AyrEntry entry, Stream to, CancellationToken ct = default)
+    {
+        if (await entry.CopyAsync(_file, to, ct) != entry.Sha256) throw entry.Damaged();
+        _compared.Add(entry.Name);
+    }
+
+    /// <summary>Whether an entry can have this name: ZIP-11 to ZIP-13, and at most 240 bytes.</summary>
+    public static bool Allows(string name)
+    {
+        if (Encoding.UTF8.GetByteCount(name) > Container.MaxNameBytes) return false;
+        try { Names.CheckOne(name); }
+        catch (AyrException) { return false; }
+        return true;
+    }
 
     private async Task CompareAsync(AyrEntry entry, CancellationToken ct)
     {

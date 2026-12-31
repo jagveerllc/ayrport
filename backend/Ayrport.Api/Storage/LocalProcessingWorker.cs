@@ -7,7 +7,7 @@ using Microsoft.Extensions.Options;
 namespace Ayrport.Api.Storage;
 
 /// <summary>
-/// Development-only processor runner, for work packages and work media in turn. The child receives no
+/// Development-only processor runner, for .ayr files and pictures in turn. The child receives no
 /// application environment. Hosted processing uses a separate restricted Job with one-upload object capabilities.
 /// Every status change is conditional on the status read (<see cref="UploadTransitions"/>), as hosted processing's.
 /// </summary>
@@ -51,35 +51,39 @@ public sealed class LocalProcessingWorker(
 
         try
         {
-            var releaseId = upload.Id;
-            var releaseDirectory = paths.Release(releaseId);
-            await committer.RequireTitleAsync(upload, ct);
-            if (!Directory.Exists(releaseDirectory))
-            {
-                var staging = paths.Staging(upload.Id);
-                if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true);
-                Directory.CreateDirectory(paths.Root);
-                await RunProcessorAsync(paths.Upload(upload.Id), staging, ct);
-                var staged = await ProcessedOutputVerifier.VerifyAsync(staging, upload.ArchiveSha256, ct);
-                staged.Declarations.RequireArtifact();
-                Directory.CreateDirectory(Path.GetDirectoryName(releaseDirectory)!);
-                Directory.Move(staging, releaseDirectory);
-            }
-            var package = await ProcessedOutputVerifier.VerifyAsync(releaseDirectory, upload.ArchiveSha256, ct);
-            package.Declarations.RequireArtifact();
-            // Compressed copies of the verified files, before the quota lock: it takes seconds for a large work.
-            var brotli = await EncodeAsync(releaseId, releaseDirectory, package, ct);
+            var (staging, release) = (paths.Staging(upload.Id), paths.Release(upload.Id));
+            // What an attempt before left, which a stopped program or an unavailable control plane ended.
+            foreach (var directory in new[] { staging, release })
+                if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+            Directory.CreateDirectory(staging);
+            var (tar, original) = (Path.Combine(staging, "output.tar"), paths.Upload(upload.Id));
+            await LocalProcessor.RunAsync(LocalProcessor.Resolve(processing.Value, environment), [original, tar],
+                paths.Root, TimeSpan.FromMinutes(5), ct);
+            var taken = await ProcessorOutput.TakeAsync(tar, original, upload.ArchiveSha256, release, Path.Combine(staging, "work.ayr"), ct);
+            await committer.RequireRoomAsync(upload, taken.Work, await committer.RightsAsync(upload, ct), ct);
+            var cover = await committer.SendCoverAsync(upload, taken.Work, release, ct);
+            foreach (var (from, to) in new[] { (taken.Package, ReleasePackages.Work), (taken.Source, ReleasePackages.Source) })
+                if (from is not null)
+                {
+                    var target = Path.Combine(release, to.Replace('/', Path.DirectorySeparatorChar));
+                    Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                    File.Copy(from, target);
+                }
+            Directory.Delete(staging, recursive: true);
+            // Compressed copies of the checked files, before the quota lock: it takes seconds for a large work.
+            var brotli = await EncodeAsync(upload.Id, release, taken.Work, ct);
             var rights = await committer.RightsAsync(upload, ct);
             await using var commit = await db.Database.BeginTransactionAsync(ct);
-            await committer.CommitAsync(upload, package, brotli, Path.GetRelativePath(paths.Root, releaseDirectory),
-                rights, ct);
+            var version = await committer.CommitAsync(upload, taken.Work, cover, brotli, Path.GetRelativePath(paths.Root, release), rights, ct);
             await commit.CommitAsync(ct);
-            logger.LogInformation("Validated upload {UploadId} for work {WorkId}", upload.Id, upload.WorkId);
+            // The title had this version already.
+            if (version != upload.Id) DeleteFiles(upload.Id);
+            logger.LogInformation("Upload {UploadId} is version {ReleaseId}", upload.Id, version);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (AccountsUnavailableException error)
         {
-            // A validated package remains retryable when the authority is temporarily down.
+            // A checked file remains retryable when the authority is temporarily down.
             logger.LogWarning(error, "Upload {UploadId} awaits a control-plane access check", upload.Id);
             db.ChangeTracker.Clear();
             await UploadTransitions.RequeueAsync(db, upload.Id, ct);
@@ -96,6 +100,7 @@ public sealed class LocalProcessingWorker(
             // the failure was recorded doesn't leave them for the cleanup worker.
             if (!await db.WorkReleases.AnyAsync(r => r.Id == upload.Id, CancellationToken.None)) DeleteFiles(upload.Id);
         }
+        finally { await committer.DropCoverAsync(); }
         return true;
     }
 
@@ -104,13 +109,13 @@ public sealed class LocalProcessingWorker(
     /// after a control-plane outage, or a restart, finds an earlier attempt's copies).
     /// </summary>
     private async Task<IReadOnlyDictionary<string, long>> EncodeAsync(Guid releaseId, string releaseDirectory,
-        ProcessedPackage package, CancellationToken ct)
+        CheckedWork work, CancellationToken ct)
     {
         var encoded = paths.Encoded(releaseId);
         var scratch = encoded + ".tmp";
         foreach (var directory in new[] { encoded, scratch })
             if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
-        return await ReleaseEncodings.EncodeAsync(releaseDirectory, package.Files, scratch,
+        return await ReleaseEncodings.EncodeAsync(releaseDirectory, work.Files, scratch,
             (file, temporary, _) =>
             {
                 var target = ReleaseEncodings.LocalPath(paths, releaseId, file.Path);
@@ -133,8 +138,4 @@ public sealed class LocalProcessingWorker(
                 logger.LogWarning(error, "The files of the failed upload {UploadId} stay in {Directory}", uploadId, directory);
             }
     }
-
-    private Task RunProcessorAsync(string archive, string staging, CancellationToken ct) =>
-        LocalProcessor.RunAsync(LocalProcessor.Resolve(processing.Value, environment), [archive, staging],
-            paths.Root, TimeSpan.FromMinutes(5), ct);
 }
