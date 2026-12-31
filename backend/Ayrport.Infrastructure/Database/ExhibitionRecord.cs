@@ -10,8 +10,10 @@ public sealed class ExhibitionRecord
     public string Visibility { get; set; } = "private";
     public string ItemsJson { get; set; } = "[]";
 
-    /// <summary>The works of <see cref="ItemsJson"/> and their kinds, which never change: what the list of collections looks for.</summary>
+    /// <summary>The works of <see cref="ItemsJson"/>: what the list of collections looks for.</summary>
     public Guid[] WorkIds { get; set; } = [];
+
+    /// <summary>A column of earlier versions, which nothing reads or writes.</summary>
     public string[] Kinds { get; set; } = [];
 
     /// <summary>The work whose picture is the cover, when the owner uploaded none.</summary>

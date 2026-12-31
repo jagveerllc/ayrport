@@ -64,7 +64,8 @@ cover. Change it back to **Only me**, and the link stops working.
 A collection that others can see shows who made it, so you need a [handle](workspaces.md#handles-and-profiles) to share one.
 
 Only public works can be in a collection. When one goes offline or becomes private, it disappears from the collection for
-everyone, with your note on it. It comes back when the work does, unless you save the collection in the meantime.
+everyone, with your note on it. It comes back to its place when the work does, also if you change the collection in the meantime.
+A public collection with nothing left to open isn't listed until then, but its link still works.
 
 ## The same from the API
 

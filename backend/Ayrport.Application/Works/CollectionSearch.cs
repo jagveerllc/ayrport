@@ -15,7 +15,7 @@ public sealed record CollectionPeek(Guid Id, string Kind, string Title, string I
 /// <param name="Hidden">Only its owner still sees it: a moderator hid it.</param>
 /// <param name="Works">How many of its works the viewer may open.</param>
 /// <param name="Kinds">The kinds of those works, the most frequent first.</param>
-/// <param name="Peek">A few of its works that have a picture, other than the cover, of as many kinds as possible.</param>
+/// <param name="Peek">A few of its works that have a picture, other than the cover.</param>
 public sealed record CollectionCard(Guid Id, string Title, string Introduction, string Visibility, bool Mine, bool Hidden,
     ProfileSummary? Maker, string? Color, CollectionCover? Cover, int Works, IReadOnlyList<string> Kinds,
     IReadOnlyList<CollectionPeek> Peek);
@@ -38,7 +38,7 @@ public static class CollectionSorts
 /// <param name="Mine">The viewer's own ones, whoever may see them, instead of the public ones.</param>
 /// <param name="Following">Only the ones of people whom the viewer follows.</param>
 /// <param name="Cursor">Its moment also decides the order of a shuffled list, so that every page continues the same one.</param>
-public sealed record CollectionSearch(IReadOnlyList<string> Words, string? Kind, string? Color, string? Maker, bool Mine,
+public sealed record CollectionSearch(IReadOnlyList<string> Words, string? Color, string? Maker, bool Mine,
     bool Following, string Sort, WorkCursor Cursor)
 {
     public const int Size = 24;
@@ -76,7 +76,7 @@ public sealed class ListCollectionsQueryHandler(ICollectionStore store, Collecti
     {
         if (request.Kind is { } kind && !catalog.Enabled(kind)) return null;
         var cursor = WorkCursor.Parse(request.Cursor, clock.GetUtcNow())!.Value;
-        var found = await store.PageAsync(new CollectionSearch(CatalogSearch.WordsOf(request.Query), request.Kind,
+        var found = await store.PageAsync(new CollectionSearch(CatalogSearch.WordsOf(request.Query),
             request.Color, request.Maker, request.Mine, request.Following, request.Sort, cursor), request.Viewer, cancellationToken);
         return new CollectionList(await cards.OfAsync(found.Items, request.Viewer, cancellationToken),
             found.More ? cursor.Next() : null, found.Total, found.Colors);
@@ -118,7 +118,7 @@ public sealed class CollectionCards(IWorkCatalog works)
         Dictionary<Guid, Guid[]> looked = [];
         var (kinds, cards) = await works.LookAsync(collections.SelectMany(c => c.Entries.Select(e => e.Id)).Distinct().ToArray(), kinds =>
         {
-            looked = collections.ToDictionary(c => c.Id, c => Varied(c, kinds).Take(Candidates).ToArray());
+            looked = collections.ToDictionary(c => c.Id, c => Ordered(c, kinds).Take(Candidates).ToArray());
             return looked.Values.SelectMany(ids => ids);
         }, viewer, ct);
         return [.. collections.Select(c => Of(c, kinds, looked.GetValueOrDefault(c.Id, []), cards, viewer))];
@@ -137,11 +137,9 @@ public sealed class CollectionCards(IWorkCatalog works)
             shown.Length, [.. shown.CountBy(kind => kind).OrderByDescending(k => k.Value).Select(k => k.Key)], [.. peek]);
     }
 
-    /// <summary>The chosen cover first, and then the first work of each kind, the second of each, and so on.</summary>
-    private static IEnumerable<Guid> Varied(StoredCollection collection, IReadOnlyDictionary<Guid, string> kinds) =>
-        collection.Entries.Select(e => e.Id).Where(kinds.ContainsKey).GroupBy(id => kinds[id])
-            .SelectMany(group => group.Select((id, turn) => (id, turn)))
-            .OrderByDescending(x => x.id == collection.CoverId).ThenBy(x => x.turn).Select(x => x.id);
+    /// <summary>The chosen cover first.</summary>
+    private static IEnumerable<Guid> Ordered(StoredCollection collection, IReadOnlyDictionary<Guid, string> kinds) =>
+        collection.Entries.Select(e => e.Id).Where(kinds.ContainsKey).OrderByDescending(id => id == collection.CoverId);
 }
 
 /// <summary>The names that people use for colors. A search by color finds the collections whose color belongs to one.</summary>

@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Ayrport.Application.Media;
 using Ayrport.Application.Works;
+using Ayrport.Domain.Access;
 using Ayrport.Domain.Media;
 using Ayrport.Infrastructure.Database;
 using Ayrport.Tests.TestSupport;
@@ -81,6 +82,11 @@ public sealed class CollectionCoverPostgresTests
             cover.GetProperty("cover").GetProperty("fullUrl").GetString(), cover.GetProperty("cover").GetProperty("alt").GetString(),
             cover.GetProperty("cover").GetProperty("uploaded").GetBoolean()));
         Assert.Equal(1, cover.GetProperty("revision").GetInt64());
+        await api.DbAsync(async db =>
+        {
+            var work = await PlayableGames.SeedAsync(db, api.Accounts.Personal(Owner), GameAudience.Public);
+            await db.Set<ExhibitionRecord>().Where(c => c.Id == id).ExecuteUpdateAsync(set => set.SetProperty(c => c.WorkIds, new[] { work }));
+        });
         using (var list = await api.GetAsync("/api/collections", null))
             Assert.Equal(url, (await list.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("items")[0].GetProperty("cover").GetProperty("url").GetString());
         using (var head = await api.GetAsync($"/api/pages/collections/{id}", null))

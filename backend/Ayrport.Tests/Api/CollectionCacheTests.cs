@@ -67,15 +67,16 @@ public sealed class CollectionCacheTests
         people.Accounts.Publish(people.Accounts.Personal("ada"));
         using var key = host.ClientFor(await TestKeys.MakeAsync(ada, people.Accounts.Personal("ada")));
 
-        var first = await SaveAsync(ada, "First");
+        await using var db = people.Db();
+        var work = await PlayableGames.SeedAsync(db, people.Accounts.Personal("ada"), GameAudience.Public);
+        var first = await SaveAsync(ada, "First", work);
         foreach (var reader in new[] { ada, bea, key })
             Assert.Equal([first], await IdsAsync(reader));
         Assert.Empty(kept.Answers);
 
-        var second = await SaveAsync(ada, "Second");
+        var second = await SaveAsync(ada, "Second", work);
         Assert.Equal([second, first], await IdsAsync(guest));
-        var third = await SaveAsync(ada, "Third");
-        await using var db = people.Db();
+        var third = await SaveAsync(ada, "Third", work);
         await db.RelateAsync(people.Accounts.Personal("ada"), RelationKinds.Block, people.Accounts.Personal("bea"));
         // What a visitor was told isn't for someone whom the owner blocked, or for anyone else who signed in.
         Assert.Empty(await IdsAsync(bea));
@@ -131,11 +132,12 @@ public sealed class CollectionCacheTests
         using var guest = people.Anonymous();
         await using var db = people.Db();
         await db.KnowAsync(people.Accounts.Personal("ada"), "ada", people.Accounts.Handle("ada"));
+        var work = await PlayableGames.SeedAsync(db, people.Accounts.Personal("ada"), GameAudience.Public);
         for (var i = 0; i < 30; i++)
             db.Set<ExhibitionRecord>().Add(new ExhibitionRecord
             {
                 Id = Guid.NewGuid(), Owner = "ada", Title = $"Shelf {i}", Visibility = CollectionVisibility.Public, Revision = 1,
-                UpdatedAt = DateTimeOffset.UtcNow.AddMinutes(-i)
+                WorkIds = [work], UpdatedAt = DateTimeOffset.UtcNow.AddMinutes(-i)
             });
         await db.SaveChangesAsync();
 
@@ -154,8 +156,11 @@ public sealed class CollectionCacheTests
         await using var people = await StartAsync(new Kept(), services => services.AddSingleton<IPipelineBehavior<ListCollectionsQuery, CollectionList?>>(gate));
         using var ada = people.As("ada");
         using var guest = people.Anonymous();
-        people.Accounts.Publish(people.Accounts.Personal("ada"));
-        var id = await SaveAsync(ada, "First");
+        var workspace = people.Accounts.Team("works", "ada");
+        people.Accounts.Publish(workspace);
+        await using var db = people.Db();
+        var work = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public);
+        var id = await SaveAsync(ada, "First", work);
         using var gone = new CancellationTokenSource();
 
         var first = guest.GetAsync(List, gone.Token);

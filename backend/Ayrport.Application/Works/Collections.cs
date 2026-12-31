@@ -43,7 +43,7 @@ public sealed record StoredCollection(Guid Id, string Owner, string Title, strin
         Visibility == CollectionVisibility.Public ? Maker : Maker?.NextTo(GameAudience.Unlisted);
 }
 
-public sealed record OwnCollection(long Revision, string Visibility);
+public sealed record OwnCollection(long Revision, string Visibility, Guid? CoverId, IReadOnlyList<CollectionEntry> Entries);
 
 public sealed record CollectionSaved(Guid Id, long Revision);
 
@@ -80,9 +80,7 @@ public interface ICollectionStore
     /// conflict when it changed meanwhile or the id is taken; a new one needs the owner to have fewer than
     /// <paramref name="most"/>.
     /// </summary>
-    /// <param name="kinds">The kinds of its works, each once.</param>
-    Task<CollectionResult> SaveAsync(StoredCollection collection, IReadOnlyList<string> kinds, int most, DateTimeOffset at,
-        CancellationToken ct = default);
+    Task<CollectionResult> SaveAsync(StoredCollection collection, int most, DateTimeOffset at, CancellationToken ct = default);
 
     /// <summary>Its cover's files go after it.</summary>
     Task DeleteAsync(Guid id, string owner, DateTimeOffset at, CancellationToken ct = default);
@@ -110,7 +108,8 @@ public sealed class GetCollectionQueryHandler(ICollectionStore store, IWorkCatal
 
 /// <summary>
 /// <c>PUT /api/collections/{id}</c>: creates the owner's collection (<see cref="Revision"/> 0) or replaces the one they
-/// last read. Sharing it needs publishing to be on, and a handle.
+/// last read. Works in it that can't be shown right now stay in their places: their owner didn't see them, so didn't take
+/// them out. Sharing it needs publishing to be on, and a handle.
 /// </summary>
 /// <param name="PrivateOnly">For a key that may not publish: it neither shares a collection nor changes a shared one.</param>
 public sealed record SaveCollectionCommand(string? Subject, Guid Id, string? Title, string? Introduction,
@@ -149,7 +148,8 @@ public sealed class SaveCollectionCommandHandler(ICollectionStore store, IWorkCa
     public async Task<CollectionResult> Handle(SaveCollectionCommand request, CancellationToken cancellationToken)
     {
         if (request.Subject is not { } owner) return CollectionOutcome.NotFound;
-        if (await store.FindOwnAsync(request.Id, owner, cancellationToken) is { } own)
+        var own = await store.FindOwnAsync(request.Id, owner, cancellationToken);
+        if (own is not null)
         {
             if (own.Revision != request.Revision) return CollectionOutcome.Conflict;
             if (request.PrivateOnly && own.Visibility != CollectionVisibility.Private) return CollectionOutcome.PublishNeeded;
@@ -164,15 +164,18 @@ public sealed class SaveCollectionCommandHandler(ICollectionStore store, IWorkCa
             if (!instance.Enabled("publishing")) return CollectionOutcome.NotFound;
             await people.RequirePublicPersonAsync(owner, cancellationToken);
         }
-        var ids = request.Entries!.Select(e => e.Id).ToArray();
-        var kinds = await works.KindsAsync(ids, owner, cancellationToken);
-        if (kinds.Count != ids.Length)
-            return CollectionOutcome.WorkUnavailable;
+        var entries = request.Entries!.ToList();
+        var ids = entries.Select(e => e.Id).ToHashSet();
+        var others = own?.Entries.Index().Where(e => !ids.Contains(e.Item.Id)).ToArray() ?? [];
+        var shown = await works.KindsAsync([.. ids, .. others.Select(e => e.Item.Id)], owner, cancellationToken);
+        if (!ids.All(shown.ContainsKey)) return CollectionOutcome.WorkUnavailable;
+        var hidden = others.Where(e => !shown.ContainsKey(e.Item.Id)).Take(SaveCollectionCommandValidator.MaxEntries - ids.Count).ToArray();
+        foreach (var (place, entry) in hidden) entries.Insert(Math.Min(place, entries.Count), entry);
+        var cover = request.CoverId ?? (hidden.Any(e => e.Item.Id == own!.CoverId) ? own!.CoverId : null);
 
         return await store.SaveAsync(new StoredCollection(request.Id, owner, request.Title!.Trim(),
-            request.Introduction?.Trim() ?? "", request.Visibility!, request.Revision, request.CoverId,
-            request.Entries!, Color: TitleColor.Read(request.Color ?? "")!), kinds.Values.Distinct().Order(StringComparer.Ordinal).ToArray(),
-            MaxCollections, clock.GetUtcNow(), cancellationToken);
+            request.Introduction?.Trim() ?? "", request.Visibility!, request.Revision, cover, entries,
+            Color: TitleColor.Read(request.Color ?? "")!), MaxCollections, clock.GetUtcNow(), cancellationToken);
     }
 }
 
