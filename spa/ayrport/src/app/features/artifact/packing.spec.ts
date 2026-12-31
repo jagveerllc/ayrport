@@ -1,9 +1,10 @@
-import { strToU8, unzipSync, zipSync } from 'fflate';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { parseList } from './contents';
 import { blankProject } from './starter';
 import {
   type NamedFile,
   checkFiles,
+  cleanFiles,
   openFile,
   openFolder,
   openTemplate,
@@ -122,6 +123,48 @@ describe('An .ayr file in Studio', () => {
     const secret = (await checkFiles(files, {})).problems.find(({ allow }) => allow)!;
     expect(secret.level).toBe('error');
     expect((await packFiles(files, { allow: [secret.allow!] })).file).not.toBeNull();
+  });
+
+  it('says what pictures tell about somebody, and gives them back without it', async () => {
+    const drawing = (of = '') =>
+      `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" viewBox="0 0 9 9"${of}><title>Sea</title></svg>`;
+    // The text of a PNG goes after its first part, which ends at byte 33.
+    const note = strToU8('Author\0Jane Realname', true);
+    const named = [
+      picture.slice(0, 33),
+      new Uint8Array([0, 0, 0, note.length]),
+      strToU8('tEXt'),
+      note,
+      new Uint8Array(4),
+      picture.slice(33),
+    ];
+    const files = work({}, [
+      {
+        name: 'art/map.svg',
+        content: drawing(' inkscape:export-filename="/home/janerealname/map.png"'),
+      },
+      { name: 'art/photo.png', content: new Blob(named as BlobPart[]) },
+    ]);
+    const told = async (some: NamedFile[]) =>
+      (await checkFiles(some, {})).problems
+        .filter(({ hidden }) => hidden)
+        .map(({ entry, level, hidden, removable }) => [entry, level, hidden?.join(), removable]);
+    // It is nothing that keeps a work from being packed.
+    expect((await packFiles(files, {})).file).not.toBeNull();
+    expect(await told(files)).toEqual([
+      ['art/map.svg', 'warning', 'home', true],
+      ['art/photo.png', 'warning', 'name', true],
+    ]);
+
+    const { project, attachments } = await cleanFiles(files.slice(-2));
+    const [map, photo] = project.files;
+    // Blanks are where it was.
+    expect((map as { text: string }).text.replace(/ +>/, '>')).toBe(drawing());
+    const content = attachments.get((photo as { sha256: string }).sha256)!;
+    const bytes = new Uint8Array(await content.arrayBuffer());
+    expect(strFromU8(bytes, true)).not.toContain('Jane');
+    expect(bytes.slice(-picture.length + 33)).toEqual(picture.slice(33));
+    expect(await told([...work(), { name: photo.path, content }])).toEqual([]);
   });
 });
 

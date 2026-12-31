@@ -25,7 +25,7 @@ export interface Finding {
   text: string;
   /** The part of the page where it is put right. */
   section: string;
-  /** The file that it is about, when it is put right in the editor. */
+  /** The file that it is about, which under `make` is open in the editor. */
   file: string | null;
 }
 
@@ -50,6 +50,6 @@ export function findingOf(problem: Problem): Finding {
       section: 'before',
       file: null,
     };
-  if (rule === 'ACC-4') return { problem, text: message, section: 'pictures', file: null };
+  if (rule === 'ACC-4') return { problem, text: message, section: 'pictures', file: entry ?? null };
   return { problem, text: message, section: 'make', file: entry ?? CONTENTS };
 }
