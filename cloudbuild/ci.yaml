@@ -87,6 +87,8 @@ steps:
       - |
         . cloudbuild/lib.sh
         frontend() {
+          apt-get update -qq
+          apt-get install -qq --no-install-recommends -y python3-yaml
           npm --prefix spa/ayrport ci --no-audit --no-fund
           test/creation/check.sh
           cd spa/ayrport
