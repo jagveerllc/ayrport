@@ -11,9 +11,10 @@ import type { TitleLabels } from '@/core/labels';
 import { provideTestWorkspaces, testWorkspace } from '@/core/workspaces/workspace.testing';
 import { ToastService, UnsavedChanges } from '@jagveerllc/platform/ui';
 import { WorkspaceService } from '@/core/workspaces/workspace.service';
-import type { WorkRetention } from './studio-work';
+import type { WorkRelease, WorkRetention } from './studio-work';
 import { StudioWorkPage } from './studio-work.page';
 import { StudioMediaEditorComponent } from './studio-media-editor';
+import type { WorkFile } from '@/features/works/work-view';
 import type { WorkPlayStats } from './play-stats';
 
 const unsaved = () => TestBed.inject(UnsavedChanges).any();
@@ -33,8 +34,7 @@ const work = {
   isPublished: true,
   hasValidatedRelease: true,
   isHidden: false,
-  metadataRevision: 2,
-  liveMetadataRevision: 2,
+  content: { audience: 'everyone', notes: [] as string[] },
   activeReleaseId: 'rel-1' as string | null,
   labels: { genre: 'arcade' } as TitleLabels | undefined,
 };
@@ -48,11 +48,9 @@ describe('StudioWorkPage', () => {
     for (const request of http.match(`${base}/retention`)) request.flush(noRetention);
     // The plays card has its own tests (studio-plays.spec.ts).
     for (const request of http.match((r) => r.url === `${base}/stats`)) request.flush(noPlays);
-    // So does the boards card (studio-boards.spec.ts).
-    for (const request of http.match((r) => r.url === `${base}/boards`)) request.flush([]);
-    // And the achievements card (studio-achievements.spec.ts).
-    for (const request of http.match((r) => r.url === `${base}/achievements`))
-      request.flush({ achievements: [] });
+    // So do the cards of the boards and the achievements.
+    for (const request of http.match((r) => /\/(boards|achievements)$/.test(r.url)))
+      request.flush([]);
     http.verify();
   });
 
@@ -136,9 +134,7 @@ describe('StudioWorkPage', () => {
 
   it('keeps remix restrictions visible even when new copies and game projects are paused', async () => {
     const copy = { ...work, remixCredit: 'Harbor Press' };
-    const { fixture } = await render(true, copy, [
-      { id: work.activeReleaseId, createdAt: '2026-01-02T00:00:00Z' },
-    ]);
+    const { fixture } = await render(true, copy, [release('rel-1')]);
     const page = fixture.nativeElement as HTMLElement;
     expect(page.textContent).toContain('Harbor Press');
     expect(
@@ -154,68 +150,69 @@ describe('StudioWorkPage', () => {
     expect(fixture.nativeElement.querySelector('app-studio-sale, [name="price-kind"]')).toBeNull();
   });
 
-  it('offers saved achievements in gamelets and guards unsaved edits', async () => {
+  it('asks for the previews only once somebody opens them, and again for another version', async () => {
     const { fixture, http } = await render();
     const page = fixture.nativeElement as HTMLElement;
-    http.expectOne(base + '/achievements').flush({
-      achievements: [{ id: 'orbit', name: 'First orbit', players: 0, previewPlayers: 0 }],
-    });
-    await fixture.whenStable();
+    http.expectNone(`${base}/previews`);
     page.querySelector<HTMLButtonElement>('#previews-tab')!.click();
     fixture.detectChanges();
-    http.expectOne(base + '/previews').flush({
-      limit: 20,
-      items: [],
-      releaseId: 'active',
-      declarations: [
-        {
-          slug: 'orbit',
-          title: 'Orbit',
-          objective: 'Fly',
-          durationSeconds: 20,
-          achievementId: 'orbit',
-        },
-        {
-          slug: 'fly-by',
-          title: 'Fly by',
-          objective: 'Fly by',
-          durationSeconds: 30,
-          achievementId: null,
-        },
-      ],
-    });
+    http.expectOne(`${base}/previews`).flush([
+      {
+        preview: 'orbit',
+        mode: 'challenge',
+        title: 'Orbit',
+        objective: 'Fly around it',
+        seconds: 20,
+        shown: true,
+      },
+    ]);
     fixture.detectChanges();
-    const button = (name: string) =>
-      [...page.querySelectorAll('app-studio-previews button')].find(
-        (b) => b.textContent.trim() === name
-      ) as HTMLButtonElement;
-    button('New preview').click();
-    fixture.detectChanges();
+    expect(page.querySelector('app-studio-previews li')!.textContent).toContain('Fly around it');
+    expect(page.querySelector('app-studio-previews a')!.getAttribute('href')).toBe(
+      '/explore?work=g-1&preview=orbit'
+    );
+  });
+
+  it('lets people download it without losing what is typed beside it', async () => {
+    const { fixture, http } = await render();
+    const page = fixture.nativeElement as HTMLElement;
+    const link = page.querySelector<HTMLInputElement>('#support-url')!;
+    link.value = 'https://one.example/';
+    link.dispatchEvent(new Event('input'));
+    page.querySelector<HTMLInputElement>('[data-testid="studio-download"] input')!.click();
+    http
+      .expectOne({ method: 'PUT', url: base })
+      .flush({ ...work, stateToken: 'after-download', download: true });
     await fixture.whenStable();
-    expect(page.querySelector('#preview-award')?.textContent).toContain('First orbit');
-    const entry = page.querySelector<HTMLSelectElement>('#preview-entry')!;
-    entry.value = 'fly-by';
-    entry.dispatchEvent(new Event('change'));
-    expect(unsaved()).toBe(true);
-    button('Cancel').click();
     fixture.detectChanges();
-    button('Discard edits').click();
-    fixture.detectChanges();
-    expect(unsaved()).toBe(false);
-    expect(page.querySelector('#preview-entry')).toBeNull();
+    expect(link.value).toBe('https://one.example/');
+    expect(page.textContent).not.toContain('Your edits are still here');
+    saveButton(page).click();
+    const save = http.expectOne({ method: 'PUT', url: base });
+    expect(save.request.body).toMatchObject({
+      stateToken: 'after-download',
+      supportUrl: 'https://one.example/',
+    });
+    save.flush({
+      ...work,
+      stateToken: 'after-save',
+      supportUrl: 'https://one.example/',
+      download: true,
+    });
+    await fixture.whenStable();
   });
 
   it('clears a draft on sign-out even when another account might edit the same game', async () => {
     const { fixture } = await render();
     const page = fixture.nativeElement as HTMLElement;
-    const title = page.querySelector<HTMLInputElement>('#title')!;
-    title.value = 'My private draft';
-    title.dispatchEvent(new Event('input'));
+    const link = page.querySelector<HTMLInputElement>('#support-url')!;
+    link.value = 'https://one.example/private';
+    link.dispatchEvent(new Event('input'));
     expect(unsaved()).toBe(true);
     vi.spyOn(TestBed.inject(UnsavedChanges), 'confirmLeave').mockResolvedValue(true);
     await TestBed.inject(AuthService).logout();
     fixture.detectChanges();
-    expect(page.querySelector('#title')).toBeNull();
+    expect(page.querySelector('#support-url')).toBeNull();
     expect(page.textContent).toContain('Your access changed');
     expect(unsaved()).toBe(false);
   });
@@ -223,25 +220,28 @@ describe('StudioWorkPage', () => {
   it('does not let a status refresh advance the version under an edited form', async () => {
     const { fixture, http } = await render();
     const page = fixture.nativeElement as HTMLElement;
-    const title = page.querySelector<HTMLInputElement>('#title')!;
-    title.value = 'My title';
-    title.dispatchEvent(new Event('input'));
+    const link = page.querySelector<HTMLInputElement>('#support-url')!;
+    link.value = 'https://mine.example/';
+    link.dispatchEvent(new Event('input'));
     const button = (name: string) =>
       [...page.querySelectorAll('button')].find((b) => b.textContent.trim() === name)!;
     button('Refresh').click();
-    http
-      .expectOne(base)
-      .flush({ ...work, audience: 'Team', stateToken: 'latest', title: 'Their title' });
+    http.expectOne(base).flush({
+      ...work,
+      audience: 'Team',
+      stateToken: 'latest',
+      supportUrl: 'https://theirs.example/',
+    });
     await fixture.whenStable();
     (await releasesRead(http)).flush([]);
     await fixture.whenStable();
     fixture.detectChanges();
     expect(saveButton(page).disabled).toBe(true);
-    expect(title.value).toBe('My title');
+    expect(link.value).toBe('https://mine.example/');
     button('Discard my edits').click();
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(title.value).toBe('Their title');
+    expect(link.value).toBe('https://theirs.example/');
     expect(page.querySelector<HTMLSelectElement>('#who')?.value).toBe('Team');
     expect(unsaved()).toBe(false);
     http.expectNone((request) => request.method === 'PUT');
@@ -254,19 +254,19 @@ describe('StudioWorkPage', () => {
     editor.changed.emit();
     const stale = http.expectOne(base);
     const page = fixture.nativeElement as HTMLElement;
-    const title = page.querySelector<HTMLInputElement>('#title')!;
-    title.value = 'Just saved';
-    title.dispatchEvent(new Event('input'));
+    const link = page.querySelector<HTMLInputElement>('#support-url')!;
+    link.value = 'https://saved.example/';
+    link.dispatchEvent(new Event('input'));
     fixture.detectChanges();
     saveButton(page).click();
     http
       .expectOne({ method: 'PUT', url: base })
-      .flush({ ...work, title: title.value, stateToken: 'saved' });
+      .flush({ ...work, title: 'Just saved', supportUrl: link.value, stateToken: 'saved' });
     await fixture.whenStable();
     stale.flush(work);
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(title.value).toBe('Just saved');
+    expect(link.value).toBe('https://saved.example/');
     expect(page.querySelector('h1')?.textContent).toBe('Just saved');
     expect(unsaved()).toBe(false);
   });
@@ -302,9 +302,7 @@ describe('StudioWorkPage', () => {
     older.flush(team);
     obsoletePlayers.flush([{ id: 'old', email: 'former@example.com', expiresAt: null }]);
     obsoleteLinks.flush([{ id: 'expired', email: 'expired@example.com' }]);
-    obsoleteReleases.flush([
-      { id: 'removed', version: 'Outdated release', sha256: 'a'.repeat(64) },
-    ]);
+    obsoleteReleases.flush([release('removed', { version: 'Outdated release' })]);
     await fixture.whenStable();
     fixture.detectChanges();
     expect(page.querySelector('h1')?.textContent).toBe('Latest');
@@ -380,31 +378,34 @@ describe('StudioWorkPage', () => {
       b.textContent.includes('Take artifact offline')
     )!;
     expect(button.disabled).toBe(false);
-    const title = element.querySelector<HTMLInputElement>('#title')!;
-    title.value = 'Unsaved';
-    title.dispatchEvent(new Event('input'));
+    const link = element.querySelector<HTMLInputElement>('#support-url')!;
+    link.value = 'https://unsaved.example/';
+    link.dispatchEvent(new Event('input'));
     button.click();
     const request = http.expectOne(`${base}/publication`);
     expect(request.request.body).toEqual({
       published: false,
-      expected: {
-        stateToken: 'original',
-        revision: 2,
-        liveRevision: 2,
-        audience: 'Public',
-        activeReleaseId: 'rel-1',
-      },
+      stateToken: 'original',
     });
     request.flush({ ...work, isPublished: false });
     await fixture.whenStable();
-    expect(title.value).toBe('Unsaved');
+    expect(link.value).toBe('https://unsaved.example/');
     expect(unsaved()).toBe(true);
   });
 
-  const release = (id: string) => ({
+  const release = (id: string, given: Partial<WorkRelease> = {}): WorkRelease => ({
     id,
     createdAt: '2026-11-01T00:00:00Z',
+    version: id.replace('rel-', '') + '.0.0',
+    title: 'Space Rocks',
+    description: 'Mind the rocks.',
+    changes: null,
+    content: { audience: 'everyone', notes: [] },
+    fingerprint: 'f'.repeat(64),
     sha256: 'a'.repeat(64),
+    bytes: 4096,
+    packageBytes: 2048,
+    ...given,
   });
 
   it('publishes a validated public release directly and only on an explicit click', async () => {
@@ -427,13 +428,7 @@ describe('StudioWorkPage', () => {
     const request = await publication(http);
     expect(request.request.body).toEqual({
       published: true,
-      expected: {
-        stateToken: 'original',
-        revision: 2,
-        liveRevision: 2,
-        audience: 'Public',
-        activeReleaseId: 'rel-1',
-      },
+      stateToken: 'original',
     });
     request.flush(work);
     await fixture.whenStable();
@@ -446,7 +441,6 @@ describe('StudioWorkPage', () => {
       true,
       {
         ...work,
-        description: '',
         audience: 'Private',
         isPublished: false,
         hasValidatedRelease: false,
@@ -460,15 +454,13 @@ describe('StudioWorkPage', () => {
     const shown = () => page.querySelector('[role="tabpanel"]:not([hidden])')?.id;
     expect(steps.map((step) => step.textContent?.trim())).toEqual([
       'Upload your artifact',
-      'Describe it',
       'Add artwork',
       'Set the price and who can open it , done',
     ]);
     expect(shown()).toBe('work');
     for (const [step, part] of [
-      [3, 'audience'],
-      [2, 'media'],
-      [1, 'description'],
+      [2, 'audience'],
+      [1, 'media'],
       [0, 'upload'],
     ] as const) {
       (steps[step] as HTMLButtonElement).click();
@@ -492,7 +484,11 @@ describe('StudioWorkPage', () => {
     expect(location.path(true)).toMatch(/#statistics$/);
 
     const next = [...page.querySelectorAll<HTMLButtonElement>('[data-testid="next-steps"] button')];
+    http.expectNone(`${base}/boards`);
     next.find((step) => step.textContent.includes('scoreboards'))!.click();
+    fixture.detectChanges();
+    http.expectOne(`${base}/boards`).flush([]);
+    http.expectOne(`${base}/achievements`).flush([]);
     await fixture.whenStable();
     expect(document.activeElement?.id).toBe('scores');
     expect(page.querySelector('#scores-tab')?.getAttribute('aria-selected')).toBe('true');
@@ -585,7 +581,7 @@ describe('StudioWorkPage', () => {
     ['active version', { activeReleaseId: 'rel-1' }],
     ['publication', { isPublished: true }],
     ['audience', { audience: 'Team' }],
-    ['listing', { metadataRevision: 3, liveMetadataRevision: 3 }],
+    ['price', { paid: true, price: 300 }],
   ] as const)('stops if the %s changed between activation and publication', async (_, change) => {
     const draft = { ...work, isPublished: false };
     const versions = [release('rel-2'), release('rel-1')];
@@ -633,35 +629,32 @@ describe('StudioWorkPage', () => {
     radios[0].click();
     fixture.detectChanges();
     expect(publish.disabled).toBe(false);
-    const title = page.querySelector<HTMLInputElement>('#title')!;
-    title.value = '';
-    title.dispatchEvent(new Event('input'));
-    fixture.detectChanges();
-    expect(publish.disabled).toBe(true);
-    expect(page.textContent).toContain('Enter a title.');
-    title.value = 'Unsaved';
-    title.dispatchEvent(new Event('input'));
+    const link = page.querySelector<HTMLInputElement>('#support-url')!;
+    link.value = 'https://unsaved.example/';
+    link.dispatchEvent(new Event('input'));
     fixture.detectChanges();
     expect(publish.disabled).toBe(false);
     http.expectNone((r) => r.method === 'PUT');
     publish.click();
     await fixture.whenStable();
     const details = http.expectOne({ method: 'PUT', url: base });
-    expect(details.request.body).toMatchObject({ title: 'Unsaved', audience: 'Public' });
+    expect(details.request.body).toMatchObject({
+      supportUrl: 'https://unsaved.example/',
+      audience: 'Public',
+    });
     http.expectNone(base + '/publication');
-    const saved = { ...work, isPublished: false, title: 'Unsaved', metadataRevision: 3 };
+    const saved = {
+      ...work,
+      isPublished: false,
+      supportUrl: 'https://unsaved.example/',
+      stateToken: 'saved',
+    };
     details.flush(saved);
     await fixture.whenStable();
     const publishing = await publication(http);
     expect(publishing.request.body).toEqual({
       published: true,
-      expected: {
-        stateToken: 'original',
-        revision: 3,
-        liveRevision: 2,
-        audience: 'Public',
-        activeReleaseId: 'rel-1',
-      },
+      stateToken: 'saved',
     });
     publishing.flush({ ...saved, isPublished: true });
     await fixture.whenStable();
@@ -875,41 +868,65 @@ describe('StudioWorkPage', () => {
     ).toContain('moderator');
   });
 
-  it('names a release by its version and updates it in place once its details are saved', async () => {
-    const { fixture, http } = await render(
+  it('shows what each version’s file says, and nothing of it can be changed here', async () => {
+    const file = {
+      creators: [{ name: 'Ada', role: 'Music' }],
+      language: 'en',
+      content: { audience: 'mature', notes: ['Scenes of grief'] },
+      accessibility: {
+        features: ['unknown'],
+        hazards: ['flashing'],
+        controls: ['fullKeyboardControl'],
+      },
+    } as unknown as WorkFile;
+    const { fixture } = await render(
       true,
       work,
-      [{ ...release('rel-1'), version: '1.0' }],
+      [
+        release('rel-1', {
+          version: '1.0.1',
+          title: 'Space Rocks II',
+          changes: '<b>Fixes.</b>',
+          content: file.content,
+          file,
+        }),
+      ],
       noRetention
     );
     const element = fixture.nativeElement as HTMLElement;
-    expect(element.querySelector('[data-testid="release-version"]')!.textContent?.trim()).toBe(
-      '1.0'
-    );
+    const text = (id: string) =>
+      element.querySelector(`[data-testid="${id}"]`)!.textContent.replace(/\s+/g, ' ').trim();
+    expect(text('release-version')).toBe('1.0.1');
+    expect(text('release-notes')).toBe('<b>Fixes.</b>');
+    expect(text('studio-statement')).toContain('Space Rocks II');
+    expect(text('studio-statement')).toContain('Ada');
+    expect(text('studio-statement')).toContain('ayr.json');
+    expect(text('publication-review')).toContain('Scenes of grief');
+    expect(element.querySelector('#title, #description, #tags, #controls')).toBeNull();
+  });
 
-    element.querySelector<HTMLButtonElement>('[data-testid="edit-release-details"]')!.click();
-    fixture.detectChanges();
-    const version = element.querySelector<HTMLInputElement>('#release-version-rel-1')!;
-    expect(unsaved()).toBe(false);
-    version.value = '1.0.1';
-    version.dispatchEvent(new Event('input'));
-    expect(unsaved()).toBe(true);
-    [...element.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Save')!.click();
-    http.expectOne({ method: 'PATCH', url: `${base}/releases/rel-1` }).flush({
-      ...release('rel-1'),
-      version: '1.0.1',
-      notes: 'Fixes.',
-    });
-    await fixture.whenStable();
-    http.expectOne(base).flush({ ...work, stateToken: 'notes-updated' });
-    await fixture.whenStable();
-    fixture.detectChanges();
-
-    expect(element.querySelector('[data-testid="release-version"]')!.textContent?.trim()).toBe(
-      '1.0.1'
+  it('keeps a version from everyone while its file doesn’t say whom it is for', async () => {
+    const unknown = { content: { audience: 'unknown' as const, notes: [] } };
+    const { fixture } = await render(
+      true,
+      { ...work, isPublished: false },
+      [release('rel-1', unknown)],
+      noRetention
     );
-    expect(unsaved()).toBe(false);
-    expect(element.querySelector('[data-testid="release-notes"]')!.textContent).toBe('Fixes.');
+    const page = fixture.nativeElement as HTMLElement;
+    const publish = [...page.querySelectorAll('button')].find(
+      (b) => b.textContent.trim() === 'Publish artifact'
+    )!;
+    const says = 'Version 1.0.0 doesn’t say whether it is for everyone or for adults.';
+    expect(publish.disabled).toBe(true);
+    expect(page.querySelector('[data-testid="publish-state"]')!.textContent).toContain(says);
+    const who = page.querySelector<HTMLSelectElement>('#who')!;
+    who.value = 'Unlisted';
+    who.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(publish.disabled).toBe(false);
+    expect(page.textContent).not.toContain(says);
   });
 
   it('offers a private preview of each version', async () => {
@@ -937,34 +954,30 @@ describe('StudioWorkPage', () => {
 
     const element = fixture.nativeElement as HTMLElement;
     element.querySelector<HTMLButtonElement>('[data-testid="download-release"]')!.click();
-    http.expectOne(`${base}/releases/rel-1/package`).error(new ProgressEvent('error'));
+    http.expectOne(`${base}/releases/rel-1/downloads`).error(new ProgressEvent('error'));
     await fixture.whenStable();
     expect(error).toHaveBeenCalledExactlyOnceWith(
       'This version couldn’t be downloaded. Try again.'
     );
   });
 
-  it("downloads a release's package as a ZIP", async () => {
+  it('downloads the file of a version, with its name', async () => {
     const { fixture, http } = await render(true, work, [release('rel-1')], noRetention);
-    const created: Blob[] = [];
-    vi.spyOn(URL, 'createObjectURL').mockImplementation((blob: Blob | MediaSource) => {
-      created.push(blob as Blob);
-      return 'blob:package';
+    const clicked: HTMLAnchorElement[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement
+    ) {
+      clicked.push(this);
     });
-    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
-    const click = vi
-      .spyOn(HTMLAnchorElement.prototype, 'click')
-      .mockImplementation(() => undefined);
     const element = fixture.nativeElement as HTMLElement;
-
     element.querySelector<HTMLButtonElement>('[data-testid="download-release"]')!.click();
-    const request = http.expectOne(`${base}/releases/rel-1/package`);
-    expect(request.request.responseType).toBe('blob');
-    request.flush(new Blob(['zip'], { type: 'application/zip' }));
+    http
+      .expectOne({ method: 'POST', url: `${base}/releases/rel-1/downloads` })
+      .flush({ address: '/files/one', name: 'space-rocks-1.0.0.ayr', bytes: 2048 });
     await fixture.whenStable();
-
-    expect(created).toHaveLength(1);
-    expect(click).toHaveBeenCalled();
+    expect(clicked.map((link) => [link.getAttribute('href'), link.download])).toEqual([
+      ['/files/one', 'space-rocks-1.0.0.ayr'],
+    ]);
     vi.restoreAllMocks();
   });
 
@@ -983,7 +996,7 @@ describe('StudioWorkPage', () => {
       .componentInstance as StudioMediaEditorComponent;
 
     editor.changed.emit();
-    http.expectOne(base).flush({ ...work, isPublished: false, metadataRevision: 3 });
+    http.expectOne(base).flush({ ...work, isPublished: false });
     await fixture.whenStable();
     (await releasesRead(http)).flush([]);
     await fixture.whenStable();
@@ -1012,24 +1025,18 @@ describe('StudioWorkPage', () => {
     expect(element.textContent).not.toContain('Open private preview');
 
     await vi.advanceTimersByTimeAsync(2000);
-    http.expectOne(`${base}/uploads/${uploadId}`).flush({
+    http.expectOne(`/api/workspaces/ws_1/uploads/${uploadId}`).flush({
       id: uploadId,
       workId: 'g-1',
       status: 'Ready',
-      archiveBytes: 1024,
+      bytes: 1024,
       releaseId: 'rel-2',
       errorCode: null,
     });
     await vi.advanceTimersByTimeAsync(0);
     http.expectOne(base).flush({ ...draft, activeReleaseId: 'rel-2' });
     await fixture.whenStable();
-    (await releasesRead(http)).flush([
-      {
-        id: 'rel-2',
-        createdAt: '2026-11-19T10:00:00Z',
-        sha256: 'a'.repeat(64),
-      },
-    ]);
+    (await releasesRead(http)).flush([release('rel-2')]);
     await fixture.whenStable();
     fixture.detectChanges();
 
@@ -1090,24 +1097,13 @@ describe('StudioWorkPage', () => {
     const put = http.expectOne({ method: 'PUT', url: base });
     expect(put.request.body).toEqual({
       stateToken: 'original',
-      title: 'Space Rocks',
-      description: 'Mind the rocks.',
       audience: 'Public',
       labels: { genre: 'word', multiplayer: true },
-      controls: '',
-      inputDevices: [],
-      tags: [],
-      mobileFriendly: false,
-      displayMode: 'wide',
-      suitability: 'general',
-      contentNotes: '',
-      color: '',
       supportUrl: '',
     });
     put.flush({
       ...work,
       labels: { genre: 'word', multiplayer: true },
-      metadataRevision: 3,
     });
     await fixture.whenStable();
     fixture.detectChanges();
@@ -1115,69 +1111,23 @@ describe('StudioWorkPage', () => {
     expect(labels.querySelector('input')!.checked).toBe(true);
   });
 
-  it('saves how to play, the devices, tags, the phone flag and the player shape', async () => {
-    const { fixture, http } = await render(true, {
-      ...work,
-      controls: 'Arrows move.',
-      inputDevices: ['touch'],
-      tags: ['rocks', 'space shooter'],
-      displayMode: 'portrait',
-    } as typeof work);
-    const element = fixture.nativeElement as HTMLElement;
-    const device = (label: string) =>
-      [...element.querySelectorAll<HTMLLabelElement>('[data-testid="input-devices"] label')]
-        .find((l) => l.textContent?.trim() === label)!
-        .querySelector('input')!;
-    expect(device('Touch').checked).toBe(true);
-    expect(element.querySelector<HTMLSelectElement>('#display-mode')!.value).toBe('portrait');
-    expect(element.querySelector('[data-testid="pending-details"]')).toBeNull();
-
-    device('Keyboard').click();
-    const tags = element.querySelector<HTMLInputElement>('#tags')!;
-    expect(tags.value).toBe('rocks, space shooter');
-    tags.value = 'rocks,  asteroids ,';
-    tags.dispatchEvent(new Event('input'));
-    const controls = element.querySelector<HTMLTextAreaElement>('#controls')!;
-    controls.value = '  Arrows move.\nSpace jumps. ';
-    controls.dispatchEvent(new Event('input'));
-    const phones = element.querySelector<HTMLInputElement>('input[name="mobileFriendly"]')!;
-    phones.click();
-    const shape = element.querySelector<HTMLSelectElement>('#display-mode')!;
-    shape.value = 'standard';
-    shape.dispatchEvent(new Event('change'));
-    fixture.detectChanges();
-    await fixture.whenStable();
-
-    saveButton(element).click();
-    fixture.detectChanges();
-    const put = http.expectOne({ method: 'PUT', url: base });
-    expect(put.request.body).toMatchObject({
-      controls: 'Arrows move.\nSpace jumps.',
-      inputDevices: ['keyboard', 'touch'],
-      tags: ['rocks', 'asteroids'],
-      mobileFriendly: true,
-      displayMode: 'standard',
-    });
-    put.flush({ ...work, metadataRevision: 3 });
-    await fixture.whenStable();
-    fixture.detectChanges();
-  });
-
   it('keeps the details being edited when the upload finishes', async () => {
     const uploadId = '0f0e0d0c-0b0a-4909-8807-060504030202';
     sessionStorage.setItem('ayrport.pendingUpload.ws_1.g-1', uploadId);
     vi.useFakeTimers({ toFake: ['setTimeout'] });
     const { fixture, http } = await render();
-    const title = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>('#title')!;
-    title.value = 'Space Rocks II';
-    title.dispatchEvent(new Event('input'));
+    const link = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
+      '#support-url'
+    )!;
+    link.value = 'https://one.example/';
+    link.dispatchEvent(new Event('input'));
 
     await vi.advanceTimersByTimeAsync(2000);
-    http.expectOne(`${base}/uploads/${uploadId}`).flush({
+    http.expectOne(`/api/workspaces/ws_1/uploads/${uploadId}`).flush({
       id: uploadId,
       workId: 'g-1',
       status: 'Ready',
-      archiveBytes: 1024,
+      bytes: 1024,
       releaseId: 'rel-2',
       errorCode: null,
     });
@@ -1188,7 +1138,7 @@ describe('StudioWorkPage', () => {
     await fixture.whenStable();
     fixture.detectChanges();
 
-    expect(title.value).toBe('Space Rocks II');
+    expect(link.value).toBe('https://one.example/');
   });
 
   it('shares by email as an invitation link shown once, and withdraws and removes by id', async () => {
@@ -1373,30 +1323,16 @@ describe('StudioWorkPage', () => {
     );
   });
 
-  it('asks what the mature themes of a game are before it saves its details', async () => {
+  it('saves the address of the maker’s page without the spaces around it', async () => {
     const { fixture, http } = await render();
     const page = fixture.nativeElement as HTMLElement;
-    const change = async (id: string, value: string) => {
-      const field = page.querySelector<HTMLInputElement>('#' + id)!;
-      field.value = value;
-      field.dispatchEvent(new Event(field.tagName === 'SELECT' ? 'change' : 'input'));
-      await fixture.whenStable();
-      fixture.detectChanges();
-    };
-    await change('suitability', 'mature');
-    const save = saveButton(page);
-    expect(page.textContent).toContain('Visitors confirm the notes before this artifact opens.');
-    expect(save.disabled).toBe(true);
-    await change('content-notes', ' Scenes of grief ');
-    expect(save.disabled).toBe(false);
-    await change('support-url', ' https://ko-fi.com/ada ');
-    save.click();
+    const link = page.querySelector<HTMLInputElement>('#support-url')!;
+    link.value = ' https://ko-fi.com/ada ';
+    link.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    saveButton(page).click();
     const request = http.expectOne({ method: 'PUT', url: base });
-    expect(request.request.body).toMatchObject({
-      suitability: 'mature',
-      contentNotes: 'Scenes of grief',
-      supportUrl: 'https://ko-fi.com/ada',
-    });
+    expect(request.request.body).toMatchObject({ supportUrl: 'https://ko-fi.com/ada' });
     request.flush({ ...work, ...request.request.body });
     await fixture.whenStable();
   });
@@ -1404,9 +1340,9 @@ describe('StudioWorkPage', () => {
   it('tells an editor that access to this artifact was revoked', async () => {
     const { fixture, http } = await render(true, { ...work, labels: {} });
     const page = fixture.nativeElement as HTMLElement;
-    const title = page.querySelector<HTMLInputElement>('#title')!;
-    title.value = 'Another ending';
-    title.dispatchEvent(new Event('input'));
+    const link = page.querySelector<HTMLInputElement>('#support-url')!;
+    link.value = 'https://one.example/';
+    link.dispatchEvent(new Event('input'));
     fixture.detectChanges();
     page
       .querySelector('app-studio-details form')!
@@ -1419,11 +1355,11 @@ describe('StudioWorkPage', () => {
     expect(page.querySelector('app-studio-details [role="alert"]')!.textContent).toContain(
       'You no longer have access to edit this artifact.'
     );
-    expect(title.value).toBe('Another ending');
+    expect(link.value).toBe('https://one.example/');
   });
 
   it('offers no embed code for an artifact for a mature audience', async () => {
-    const mature = { ...work, suitability: 'mature', labels: {} };
+    const mature = { ...work, content: { audience: 'mature', notes: ['Grief'] }, labels: {} };
     const { fixture } = await render(true, mature);
     const page = (fixture.nativeElement as HTMLElement).textContent;
     expect(page).toContain('Copy link');

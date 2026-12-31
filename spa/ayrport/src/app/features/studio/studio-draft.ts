@@ -13,19 +13,24 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { AuthService } from '@jagveerllc/platform/auth';
 import { errorMessage, inlineErrors } from '@jagveerllc/platform/http';
+import { MyProfile } from '@jagveerllc/platform/profiles';
 import { firstValueFrom } from 'rxjs';
 import type { Workspace } from '@/api/types';
 import { Instance } from '@/core/instance';
-import { blankProject, ferryProject } from '../artifact/starter';
+import { blankProject, makerOf } from '../artifact/starter';
+import { StudioBuildUploadComponent, type WorkUpload } from './studio-build-upload';
+import { StudioStart } from './studio-start';
 import { studioPath, type StudioTitle } from './studio-work';
-import { StudioStart, zipProblem } from './studio-start';
 
-type Mode = 'blank' | 'example' | 'idea' | 'import';
+type Mode = 'blank' | 'idea' | 'file';
 
-/** Only creating the draft uses a title slot. A private note never becomes a project file. */
+/**
+ * Starts a title: with a page to write on, or with a finished `.ayr` file. Only then does it use a title slot. A private note
+ * never becomes a project file.
+ */
 @Component({
   selector: 'app-studio-draft',
-  imports: [FormsModule],
+  imports: [FormsModule, StudioBuildUploadComponent],
   templateUrl: './studio-draft.html',
 })
 export class StudioDraftComponent implements OnDestroy {
@@ -33,16 +38,17 @@ export class StudioDraftComponent implements OnDestroy {
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
   private readonly auth = inject(AuthService);
+  private readonly me = inject(MyProfile);
   private readonly author = this.auth.userId();
-  private readonly titleField = viewChild.required<ElementRef<HTMLInputElement>>('draftTitle');
+  private readonly card = viewChild.required<ElementRef<HTMLElement>>('card');
+  private readonly titleField = viewChild<ElementRef<HTMLInputElement>>('draftTitle');
+  private readonly upload = viewChild(StudioBuildUploadComponent);
   protected readonly authoring = inject(Instance).artifactStudioEnabled;
   protected readonly saving = signal(false);
   protected readonly error = signal('');
-  protected mode: Mode = 'blank';
+  protected readonly mode = signal<Mode>(this.authoring ? 'blank' : 'file');
   protected title = '';
   protected idea = '';
-  protected zip: File | null = null;
-  private suggested = '';
   private created = false;
   private destroyed = false;
   private attempt?: { body: string; key: string };
@@ -50,7 +56,6 @@ export class StudioDraftComponent implements OnDestroy {
   constructor() {
     effect(() => {
       if (this.auth.userId() !== this.author) {
-        this.start('blank');
         this.idea = this.title = '';
         this.attempt = undefined;
       }
@@ -62,62 +67,41 @@ export class StudioDraftComponent implements OnDestroy {
   }
 
   hasEdits(): boolean {
-    return (
-      !this.created && !!(this.idea || this.zip || (this.title && this.title !== this.suggested))
-    );
+    return !this.created && !!(this.idea || this.title || this.upload()?.hasEdits());
   }
 
   focus(): void {
-    const field = this.titleField().nativeElement;
-    field.focus();
-    field.form?.scrollIntoView?.({ block: 'start' });
+    (this.titleField()?.nativeElement ?? this.upload())?.focus();
+    this.card().nativeElement.scrollIntoView?.({ block: 'start' });
   }
 
   protected start(mode: Mode): void {
-    if (this.mode === mode) return;
-    this.mode = mode;
-    this.zip = null;
+    this.mode.set(mode);
     this.error.set('');
-    this.suggest(mode === 'example' ? 'The Last Ferry' : '');
-  }
-
-  private suggest(value: string): void {
-    if (!this.title || this.title === this.suggested) this.title = value;
-    this.suggested = value;
-  }
-
-  protected prepare(file?: File): void {
-    const problem = file ? zipProblem(file) : '';
-    this.error.set(problem);
-    this.zip = file && !problem ? file : null;
-    this.suggest(this.zip?.name.replace(/\.zip$/i, '').slice(0, 200) ?? '');
   }
 
   protected get ready(): boolean {
-    return (
-      !this.saving() &&
-      !!this.title.trim() &&
-      this.title.length <= 200 &&
-      (this.mode !== 'idea' || !!this.idea.trim()) &&
-      (this.mode !== 'import' || !!this.zip)
-    );
+    return !this.saving() && !!this.title.trim() && (this.mode() !== 'idea' || !!this.idea.trim());
+  }
+
+  /** The file is a new title, or another version of one that has its `id`. */
+  protected async added({ workId, releaseId }: WorkUpload): Promise<void> {
+    if (!workId || this.destroyed) return;
+    this.created = true;
+    await this.router.navigate(studioPath(this.workspace().slug, { id: workId }), {
+      queryParams: { release: releaseId },
+    });
   }
 
   protected async create(): Promise<void> {
     if (!this.ready || this.auth.userId() !== this.author) return;
     const workspace = this.workspace();
     const title = this.title.trim();
-    const edit = this.authoring && this.mode !== 'import';
     this.saving.set(true);
     this.error.set('');
     try {
-      const initialDraft = !edit
-        ? undefined
-        : this.mode === 'example'
-          ? await ferryProject(this.http)
-          : blankProject();
-      if (this.destroyed || this.auth.userId() !== this.author) return;
-      const body = { title, ...(initialDraft && { initialDraft }) };
+      const initialDraft = blankProject(title, makerOf(workspace, this.me.profile()));
+      const body = { title, initialDraft };
       const fingerprint = JSON.stringify(body);
       if (this.attempt?.body !== fingerprint)
         this.attempt = { body: fingerprint, key: crypto.randomUUID() };
@@ -130,17 +114,12 @@ export class StudioDraftComponent implements OnDestroy {
       );
       if (this.destroyed || this.auth.userId() !== this.author) return;
       this.created = true;
-      const path = studioPath(workspace.slug, item);
-      if (edit) path.push('edit');
-      if (this.zip || this.mode === 'idea') {
-        const info = new StudioStart(
-          this.author,
-          item.id,
-          this.mode === 'idea' ? this.idea : '',
-          this.zip
-        );
-        await this.router.navigate(path, { info, ...(this.zip && { fragment: 'upload' }) });
-      } else await this.router.navigate(path);
+      const path = [...studioPath(workspace.slug, item), 'edit'];
+      if (this.mode() === 'idea')
+        await this.router.navigate(path, {
+          info: new StudioStart(this.author, item.id, this.idea),
+        });
+      else await this.router.navigate(path);
     } catch (error) {
       this.error.set(errorMessage(error));
     } finally {

@@ -1,58 +1,50 @@
-<form id="new-work" class="card h-fit scroll-mt-28" (ngSubmit)="create()">
+<section #card id="new-work" class="card h-fit scroll-mt-28" aria-labelledby="new-work-title">
   <div class="flex flex-wrap items-center justify-between gap-2">
-    <h2 class="section-title">Create an artifact</h2>
+    <h2 id="new-work-title" class="section-title">Create an artifact</h2>
     <span class="text-sm text-fg-3">Private · {{ workspace().name }}</span>
   </div>
-  <fieldset class="mt-5 min-w-0" [disabled]="saving()">
-    <legend class="sr-only">Starting point</legend>
-    <div class="grid grid-cols-2 gap-2">
+  @if (authoring) {
+    <div class="mt-5 grid grid-cols-2 gap-2" role="group" aria-label="Starting point">
       <button
         type="button"
         class="chip min-h-11"
-        [attr.aria-pressed]="mode === 'blank'"
+        [attr.aria-pressed]="mode() === 'blank'"
+        [disabled]="saving()"
         (click)="start('blank')"
       >
-        {{ authoring ? 'Start blank' : 'Title only' }}
+        Start blank
       </button>
-      @if (authoring) {
-        <button
-          type="button"
-          class="chip min-h-11"
-          [attr.aria-pressed]="mode === 'idea'"
-          (click)="start('idea')"
-        >
-          My idea
-        </button>
-        <button
-          type="button"
-          class="chip min-h-11"
-          [attr.aria-pressed]="mode === 'example'"
-          (click)="start('example')"
-        >
-          The Last Ferry
-        </button>
-      }
       <button
         type="button"
         class="chip min-h-11"
-        [attr.aria-pressed]="mode === 'import'"
-        (click)="start('import')"
+        [attr.aria-pressed]="mode() === 'idea'"
+        [disabled]="saving()"
+        (click)="start('idea')"
       >
-        Upload ZIP
+        My idea
+      </button>
+      <button
+        type="button"
+        class="chip min-h-11"
+        [attr.aria-pressed]="mode() === 'file'"
+        [disabled]="saving()"
+        (click)="start('file')"
+      >
+        Upload a file
       </button>
     </div>
-    @switch (mode) {
-      @case ('example') {
-        <div class="box mt-4 p-4">
-          <h3 class="card-title">The Last Ferry</h3>
-          <p class="mt-1 text-sm text-fg-2">
-            Guide a ferry home with a lighthouse signal. Edit a copy of this illustrated story and
-            puzzle.
-          </p>
-        </div>
-      }
-      @case ('idea') {
-        <label class="mt-4 block text-sm font-medium" for="local-idea">Your idea</label>
+  }
+  @if (mode() === 'file') {
+    <app-studio-build-upload
+      class="mt-4 block"
+      [workspaceId]="workspace().id"
+      [canPublish]="true"
+      (validated)="added($event)"
+    />
+  } @else {
+    <form class="mt-4" (ngSubmit)="create()">
+      @if (mode() === 'idea') {
+        <label class="block text-sm font-medium" for="local-idea">Your idea</label>
         <textarea
           id="local-idea"
           class="textarea mt-2"
@@ -62,6 +54,7 @@
           spellcheck="false"
           aria-describedby="idea-help"
           name="idea"
+          [disabled]="saving()"
           [(ngModel)]="idea"
           placeholder="A field recording that reveals a forest as you listen…"
         ></textarea>
@@ -69,51 +62,30 @@
           Keep this note beside your project while you work. It stays in this tab and disappears
           when you leave or refresh the editor.
         </p>
-      }
-      @case ('import') {
-        <label class="mt-4 block text-sm font-medium"
-          >Web release ZIP
-          <input
-            #file
-            type="file"
-            accept=".zip,application/zip"
-            class="mt-2 block w-full text-sm text-fg-2 file:mr-3 file:min-h-11 file:rounded-full file:bg-surface-2 file:px-4 file:text-fg"
-            (change)="prepare(file.files?.[0])"
-          />
-        </label>
-        <p class="mt-2 text-sm text-fg-2">
-          Include index.html and a version 3 ayrport-game.json at the root of your ZIP. Review the
-          file in Manage before uploading.
+      } @else {
+        <p class="text-sm text-fg-2">
+          Start with an editable web page. Add text, sound, images, video or code as you go.
         </p>
       }
-      @default {
-        <p class="mt-4 text-sm text-fg-2">
-          {{
-            authoring
-              ? 'Start with an editable web page. Add text, sound, images, video or code as you go.'
-              : 'Name your project now and upload a web release later in Manage.'
-          }}
-        </p>
+      <label class="mt-4 block text-sm font-medium text-fg" for="work-title">Title</label>
+      <input
+        #draftTitle
+        id="work-title"
+        name="title"
+        [disabled]="saving()"
+        class="input mt-2"
+        required
+        maxlength="120"
+        autocomplete="off"
+        [(ngModel)]="title"
+        placeholder="Your title"
+      />
+      @if (error()) {
+        <p class="mt-4 text-sm text-danger-fg" role="alert">{{ error() }}</p>
       }
-    }
-    <label class="mt-4 block text-sm font-medium text-fg" for="work-title">Title</label>
-    <input
-      #draftTitle
-      id="work-title"
-      name="title"
-      [disabled]="saving()"
-      class="input mt-2"
-      required
-      maxlength="200"
-      autocomplete="off"
-      [(ngModel)]="title"
-      placeholder="Your title"
-    />
-    @if (error()) {
-      <p class="mt-4 text-sm text-danger-fg" role="alert">{{ error() }}</p>
-    }
-    <button type="submit" class="btn btn-primary mt-5 min-h-11 w-full" [disabled]="!ready">
-      {{ saving() ? 'Creating…' : 'Create draft' }}
-    </button>
-  </fieldset>
-</form>
+      <button type="submit" class="btn btn-primary mt-5 min-h-11 w-full" [disabled]="!ready">
+        {{ saving() ? 'Creating…' : 'Create draft' }}
+      </button>
+    </form>
+  }
+</section>

@@ -18,9 +18,8 @@ Use one frame for stills. The layers are listed from back to front. Coordinates 
 ```sh
 python3 -I tools/visual/render.py private/scene.json --approve "$REVIEWED_SCENE_SHA256" --out rendered
 python3 -I tools/visual/test_render.py
-node tools/visual/check.mjs
 ```
 
-The output directory must be new. Import only the approved flattened poster, thumbnail or animation into Studio. Keep source layers private. For motion, provide a pause control and display the still when reduced motion is requested. The browser check uses the existing test/e2e Playwright install.
+The output directory must be new. Import only the approved flattened poster, thumbnail or animation into Studio. Keep source layers private. For motion, provide a pause control and display the still when reduced motion is requested.
 
-Limits include eight 4 MiB PNG stills, 2048 pixels per input side, 1280 per output side, 30 frames and 12 million total output pixels. The CLI caps CPU time, address space and file size. It rejects SVG and external references. Edit the bundled gallery and orbital SVGs directly as text. Never run this local tool as a service for arbitrary uploads.
+Limits include eight 4 MiB PNG stills, 2048 pixels per input side, 1280 per output side, 30 frames and 12 million total output pixels. The CLI caps CPU time, address space and file size. It rejects SVG and external references. Never run this local tool as a service for arbitrary uploads.

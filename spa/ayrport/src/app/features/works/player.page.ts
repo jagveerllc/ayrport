@@ -1,4 +1,4 @@
-import { continuationOf } from '@/core/artifact';
+import { chapterOf } from '@/core/artifact';
 import { NgTemplateOutlet } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import {
@@ -18,16 +18,18 @@ import {
   viewChild,
 } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { firstValueFrom, Observable } from 'rxjs';
+import { Observable, firstValueFrom } from 'rxjs';
 import { LaunchSession } from './launch-session';
 import { TitleUnavailableComponent } from '@/shared/components/title-unavailable';
 import { DiscussionComponent } from '@/features/discussion/discussion';
 import { ConfirmDialogComponent, Dialog, ToastService } from '@jagveerllc/platform/ui';
-import { inlineErrors } from '@jagveerllc/platform/http';
 import { AuthService } from '@jagveerllc/platform/auth';
 import { BrowserActions } from '@jagveerllc/platform/measurement';
-import { AUTOSAVE, AutosaveStore } from '@/core/autosave-store';
-import { ROOM } from '@/core/work-services-bridge';
+import { PLAYER_SOUND } from '@/core/preferences';
+import { DeviceProgressStore } from '@/core/work/device-progress';
+import { type LaunchRequest, LaunchRefused, requestLaunch } from '@/core/work/launch';
+import { missingFor } from '@/core/work/needs';
+import { ROOM } from '@/core/work/rooms';
 import { Icon } from '@/shared/components/icon';
 import { Instance } from '@/core/instance';
 import { BackLink, PageHistory } from '@/core/page-history';
@@ -37,10 +39,13 @@ import { PlayerScreen } from './player-screen';
 import { PlayerShare } from './player-share';
 import { RoomInvitation } from './room-invitation';
 import { SaveBadge } from './save-badge';
+import { StartQuestion, type StartQuestionKind } from './start-question';
+import { usesName } from './name-for-works';
+import { Preferences } from '@jagveerllc/platform/preferences';
 import { PageTitle } from '@jagveerllc/platform/shell';
-import type { LaunchResponse } from '@/core/player-bridge';
-import { ContentNoticeComponent } from './content-notice';
-import { DISPLAY_MODES, type WorkView, needsNotice } from './work-view';
+import { ContentNoticeComponent, FlashingConsent } from './content-notice';
+import { WorkPages } from './work-pages';
+import { type WorkView, needsNotice, workPath } from './work-view';
 
 @Component({
   selector: 'app-play',
@@ -59,6 +64,7 @@ import { DISPLAY_MODES, type WorkView, needsNotice } from './work-view';
     PlayerShare,
     RoomInvitation,
     SaveBadge,
+    StartQuestion,
   ],
   host: {
     '(window:beforeunload)': 'beforeUnload($event)',
@@ -86,7 +92,7 @@ import { DISPLAY_MODES, type WorkView, needsNotice } from './work-view';
       </button>
     </ng-template>
     <ng-template #commentsButton>
-      @if (ready() && !preview) {
+      @if (ready() && !preview && work()?.public !== false) {
         <button
           type="button"
           class="btn btn-ghost player-comments min-h-11"
@@ -121,7 +127,9 @@ import { DISPLAY_MODES, type WorkView, needsNotice } from './work-view';
           <span class="player-label">{{ backLabel() }}</span>
         </a>
         <div class="player-title flex flex-wrap items-center gap-x-4">
-          <h1 class="player-name heavy min-w-0">{{ headline() }}</h1>
+          <h1 class="player-name said-by-file heavy min-w-0" [attr.lang]="work()?.file?.language">
+            <bdi>{{ headline() }}</bdi>
+          </h1>
           @if (work()?.remixCredit; as credit) {
             <p class="text-sm wrap-anywhere text-fg-2" i18n>
               Original creator · <bdi>{{ credit }}</bdi>
@@ -135,7 +143,7 @@ import { DISPLAY_MODES, type WorkView, needsNotice } from './work-view';
           <div class="player-actions flex flex-wrap items-center gap-2">
             <a
               class="player-link px-1"
-              [appBack]="['/artifacts', item.id]"
+              [appBack]="details(item)"
               [queryParams]="preview ? { preview: true, release } : {}"
               aria-label="Artifact details"
               i18n-aria-label
@@ -177,7 +185,18 @@ import { DISPLAY_MODES, type WorkView, needsNotice } from './work-view';
                 <span class="player-label" i18n>Fullscreen</span>
               </button>
             }
-            @if (displayMode() !== 'fill' && !failure() && !screen.filled()) {
+            <button
+              type="button"
+              class="btn btn-ghost min-h-11"
+              data-testid="sound"
+              aria-label="Sound"
+              i18n-aria-label
+              [attr.aria-pressed]="sound()"
+              (click)="toggleSound()"
+            >
+              <app-icon [name]="sound() ? 'sound' : 'muted'" [size]="18" />
+            </button>
+            @if (layout() !== 'any' && !failure() && !screen.filled()) {
               <button
                 type="button"
                 class="btn btn-ghost player-ratio"
@@ -226,7 +245,7 @@ import { DISPLAY_MODES, type WorkView, needsNotice } from './work-view';
     </ng-template>
     <section
       class="page player-page"
-      [attr.data-display]="displayMode()"
+      [attr.data-layout]="layout()"
       [class.player-fit]="!framed() && !failure()"
     >
       @if (!immersive()) {
@@ -234,31 +253,28 @@ import { DISPLAY_MODES, type WorkView, needsNotice } from './work-view';
       }
       @if (failure(); as failure) {
         <app-title-unavailable class="card mb-6" [failure]="failure" [level]="2">
-          <a class="btn btn-secondary" [appBack]="['/artifacts', workId]" i18n>Artifact details</a>
+          @if (work(); as item) {
+            <a class="btn btn-secondary" [appBack]="details(item)" i18n>Artifact details</a>
+          }
         </app-title-unavailable>
-      } @else if (notice(); as card) {
-        <app-content-notice class="mb-6" [card]="card" [level]="2" (confirmed)="confirmed()" />
-      } @else if (joining()) {
-        <div class="card mb-6" data-testid="room-sign-in">
-          <h2 class="section-title" i18n>You're invited to play together</h2>
-          <p class="mt-2 text-fg-2" i18n>Sign in to join your friend's room.</p>
-          <div class="mt-5 flex flex-wrap gap-3">
-            <button type="button" class="btn btn-primary" (click)="auth.login()" i18n>
-              Sign in
-            </button>
-            <button type="button" class="btn btn-secondary" (click)="playAlone()" i18n>
-              Play without joining
-            </button>
-          </div>
-        </div>
+      } @else if (question() === 'notice' && notice()) {
+        <app-content-notice class="mb-6" [card]="notice()!" [level]="2" (confirmed)="restart()" />
+      } @else if (question(); as kind) {
+        <app-start-question
+          class="mb-6"
+          [kind]="$any(kind)"
+          [work]="work()!"
+          [missing]="missing()"
+          (answered)="goOn()"
+        />
       }
       <div
         #playerSurface
         class="work-player relative overflow-hidden rounded-xl bg-surface"
         [class.work-player-maximized]="screen.maximized()"
         [class.work-player-immersive]="immersive()"
-        [class.hidden]="!!failure() || !!notice() || joining()"
-        [attr.aria-busy]="loading()"
+        [class.hidden]="!!failure() || !!question()"
+        [attr.aria-busy]="waiting()"
       >
         @if (immersive()) {
           @let status = saves.status();
@@ -288,7 +304,7 @@ import { DISPLAY_MODES, type WorkView, needsNotice } from './work-view';
             @if (status.warning) {
               <span class="font-bold" aria-hidden="true">!</span>
               <span class="player-tab-warning" aria-hidden="true">{{ status.label }}</span>
-            } @else if (status.updatedAt) {
+            } @else if (status.savedAt) {
               <svg
                 viewBox="0 0 16 16"
                 width="14"
@@ -335,11 +351,10 @@ import { DISPLAY_MODES, type WorkView, needsNotice } from './work-view';
           </div>
         }
         <app-player-cover
-          #cover
           [work]="work()"
-          [loading]="loading()"
-          [ready]="ready()"
-          (uncovered)="uncovered()"
+          [covering]="waiting()"
+          [progress]="progress()"
+          (uncovered)="isReady()"
         />
         @if (commentsOpen() && work(); as item) {
           <app-dialog
@@ -382,26 +397,27 @@ import { DISPLAY_MODES, type WorkView, needsNotice } from './work-view';
         }
         <!-- Let engines focus their own canvas during startup. An inert iframe blocks that
              initialization, leaving keyboard input on the work's body even after ready. A hidden
-             one belongs to a process in the background, which phones give next to no time. -->
+             one belongs to a process in the background, which phones give next to no time.
+             Its rights are those of the format's player (SANDBOX and RIGHTS in core/work/launch.ts). -->
         <iframe
           #workFrame
           data-testid="work-frame"
           [title]="headline()"
           class="absolute inset-0 block h-full w-full border-0 bg-canvas scheme-dark"
-          [class.opacity-0]="!ready()"
-          [attr.tabindex]="!ready() || cover.showingArtwork() ? -1 : null"
-          [class.pointer-events-none]="!ready() || cover.showingArtwork()"
-          (load)="onFrameLoad()"
-          sandbox="allow-scripts allow-same-origin allow-pointer-lock"
-          allow="fullscreen; gamepad; autoplay"
-          allowfullscreen
+          [attr.lang]="work()?.file?.language"
+          [class.opacity-0]="waiting()"
+          [attr.tabindex]="waiting() ? -1 : null"
+          [class.pointer-events-none]="waiting()"
+          sandbox="allow-scripts allow-same-origin allow-forms allow-pointer-lock"
+          allow="autoplay *; fullscreen *; gamepad *; picture-in-picture 'none'"
           referrerpolicy="no-referrer"
         ></iframe>
         <app-achievement-notice />
       </div>
       @if (ready() && !auth.isAuthenticated() && !immersive()) {
         <p class="player-note player-guest mt-4 text-sm text-fg-3" i18n>
-          Your progress stays on this device. Sign in to keep it in your account.
+          Your progress stays in this browser, which may delete it some day. Sign in to keep it in
+          your account.
         </p>
       }
     </section>
@@ -410,13 +426,16 @@ import { DISPLAY_MODES, type WorkView, needsNotice } from './work-view';
 export class PlayPage implements OnInit, OnDestroy {
   @ViewChild('workFrame') private frame?: ElementRef<HTMLIFrameElement>;
   @ViewChild('playerSurface') private playerSurface?: ElementRef<HTMLDivElement>;
-  private readonly cover = viewChild.required(PlayerCover);
   private readonly achievements = viewChild.required(AchievementNotice);
   private readonly http = inject(HttpClient);
+  private readonly pages = inject(WorkPages);
+  private readonly consent = inject(FlashingConsent);
+  private readonly device = inject(DeviceProgressStore);
+  private readonly preferences = inject(Preferences);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   protected readonly history = inject(PageHistory);
-  private readonly continuation = continuationOf(this.route.snapshot.queryParamMap);
+  private readonly chapter = chapterOf(this.route.snapshot.queryParamMap);
   protected readonly preview = this.route.snapshot.queryParamMap.get('preview') === 'true';
   /** The release an editor chose to preview (the studio's Preview on a release); players always get the active one. */
   protected readonly release = this.preview
@@ -428,23 +447,12 @@ export class PlayPage implements OnInit, OnDestroy {
   protected readonly auth = inject(AuthService);
   private readonly title = inject(PageTitle);
   protected readonly work = signal<WorkView | null>(null);
-  /** The publisher's display setting; anything this page doesn't know is widescreen. */
-  protected readonly displayMode = computed(() => {
-    const mode = this.work()?.displayMode;
-    return DISPLAY_MODES.some((known) => known.key === mode) ? mode : 'wide';
-  });
+  /** The shape that the work is made for. Without one it gets all the room there is. */
+  protected readonly layout = computed(() => this.work()?.layout ?? 'any');
   /** A phone can switch between a responsive viewport and the original frame without relaunching. */
   protected readonly framed = signal(false);
-  protected readonly aspect = computed(() => {
-    switch (this.displayMode()) {
-      case 'portrait':
-        return '9:16';
-      case 'standard':
-        return '4:3';
-      default:
-        return '16:9';
-    }
-  });
+  protected readonly aspect = computed(() => (this.layout() === 'tall' ? '9:16' : '16:9'));
+  protected readonly sound = this.preferences.value(PLAYER_SOUND);
 
   // Track the input device as well as the viewport so rotating a phone or tablet
   // never briefly restores the desktop frame. The work iframe itself stays mounted.
@@ -463,8 +471,15 @@ export class PlayPage implements OnInit, OnDestroy {
   protected readonly commentsOpen = signal(false);
   /** The room of the invitation link this page was opened with, for the work to join. */
   private room = this.route.snapshot.queryParamMap.get('room')?.match(ROOM)?.[0] ?? null;
-  /** Rooms need an account, so a guest who follows an invitation chooses before the work starts. */
-  protected readonly joining = signal(false);
+  /** What the person has to know or answer before anything of the work runs. */
+  protected readonly question = signal<'notice' | StartQuestionKind | null>(null);
+  /** The questions that this person has answered here. */
+  private readonly answers = new Set<StartQuestionKind>();
+  protected readonly missing = signal<readonly string[]>([]);
+  protected readonly notice = computed(() => {
+    const work = this.work();
+    return work && { ...work, accessibility: work.file?.accessibility };
+  });
   /** The link into the room the work is inviting a friend to. */
   protected readonly inviting = signal<string | null>(null);
   protected readonly tabLeft = signal(false);
@@ -475,8 +490,7 @@ export class PlayPage implements OnInit, OnDestroy {
   );
   protected readonly headline = computed(
     () =>
-      (this.work() ?? this.notice())?.title ||
-      (this.failure() ? $localize`Artifact` : $localize`Loading artifact…`)
+      this.work()?.title || (this.failure() ? $localize`Artifact` : $localize`Loading artifact…`)
   );
   protected readonly frameLabel = computed(() =>
     this.framed()
@@ -496,8 +510,14 @@ export class PlayPage implements OnInit, OnDestroy {
       this.session.leaveDecision()
     )
       return false;
-    const query = this.launchQuery();
-    this.inviting.set(`/artifacts/${this.workId}/open${query ? query + '&' : '?'}room=${room}`);
+    const work = this.work()!;
+    const query = new URLSearchParams({
+      ...(this.preview && { preview: 'true' }),
+      ...(this.release && { release: this.release }),
+      room,
+    });
+    const page = this.preview ? `/artifacts/${encodeURIComponent(work.id)}` : workPath(work);
+    this.inviting.set(`${page}/open?${query}`);
     return true;
   }
 
@@ -506,11 +526,27 @@ export class PlayPage implements OnInit, OnDestroy {
     afterNextRender(() => this.focusWork(), { injector: this.injector });
   }
 
-  protected playAlone(): void {
-    this.room = null;
-    this.joining.set(false);
-    this.loading.set(true);
+  /** The person has answered, and the work can start. */
+  protected goOn(): void {
+    const kind = this.question();
+    if (kind === 'room') this.room = null;
+    else if (kind && kind !== 'notice') this.answers.add(kind);
+    void this.start();
+  }
+
+  /** Loads the work anew: the server now knows of the person's yes. */
+  protected restart(): void {
+    this.question.set(null);
     void this.launch();
+  }
+
+  protected details(work: WorkView): string | string[] {
+    return this.preview ? ['/artifacts', work.id] : workPath(work);
+  }
+
+  protected toggleSound(): void {
+    void this.preferences.set(PLAYER_SOUND, !this.sound());
+    if (!this.toolsOpen()) this.focusWork();
   }
 
   protected closeComments(): void {
@@ -543,13 +579,13 @@ export class PlayPage implements OnInit, OnDestroy {
     this.focusWork();
   }
 
-  protected readonly loading = signal(true);
+  /** The work hasn't said that it is ready, or loads again. */
+  protected readonly waiting = signal(true);
+  protected readonly progress = signal<number | null>(null);
+  /** The person can use the work. */
   protected readonly ready = signal(false);
-  protected readonly workId = this.route.snapshot.paramMap.get('workId') ?? '';
   /** Why there is nothing to play: the failed request, or words of the page's own. */
   protected readonly failure = signal<unknown>(null);
-  /** The work's name and content notes, while those have to be confirmed first. */
-  protected readonly notice = signal<WorkView | null>(null);
   protected readonly screen = inject(PlayerScreen);
   // Keys go to the work after a change of size too, not to the page.
   private readonly refocus = effect(() => {
@@ -561,7 +597,6 @@ export class PlayPage implements OnInit, OnDestroy {
   protected readonly confirmFresh = signal(false);
   private readonly toast = inject(ToastService);
   private readonly launchOwner = signal<string | null | undefined>(undefined);
-  private launchStarted = false;
   private destroyed = false;
   private readonly stopOnAccountChange = effect(() => {
     const owner = this.launchOwner();
@@ -572,7 +607,6 @@ export class PlayPage implements OnInit, OnDestroy {
       this.confirmFresh.set(false);
       void this.screen.leave();
       this.endPlay();
-      this.loading.set(false);
       this.failure.set(
         this.auth.isAuthenticated()
           ? $localize`Your account changed. Open the artifact again.`
@@ -581,49 +615,48 @@ export class PlayPage implements OnInit, OnDestroy {
     }
   });
 
-  /** Deletes the guest progress on this device and opens the work again from the beginning. */
+  /** Whatever lies over the work stops it. */
+  private readonly coverWork = effect(() => {
+    const covered =
+      this.toolsOpen() ||
+      this.commentsOpen() ||
+      this.confirmFresh() ||
+      !!this.inviting() ||
+      !!this.session.leaveDecision();
+    untracked(() => this.session.cover(covered));
+  });
+  private readonly passSound = effect(() => this.session.sound(this.sound()));
+
+  /** Deletes the progress in this browser and opens the work again from the beginning. */
   protected async startFresh(): Promise<void> {
     const item = this.work();
-    const revision = this.saves.deviceRevision();
     this.confirmFresh.set(false);
-    if (!item || !revision) return;
+    if (!item) return;
     // A running work would save its progress again, so its frame closes first.
     this.endPlay();
-    this.loading.set(true);
     try {
-      await AutosaveStore.forGuest(item.id)?.guestRequest('deleteSave', {
-        slot: AUTOSAVE,
-        expectedRevision: revision,
-      });
+      await this.device.delete(item.id);
     } catch {
-      this.toast.error($localize`This progress changed in another tab, so it was kept.`);
+      this.toast.error($localize`This browser didn't delete the progress.`);
     }
-    if (!this.destroyed) await this.launch();
-  }
-
-  protected confirmed(): void {
-    this.notice.set(null);
-    this.loading.set(true);
-    void this.launch();
+    if (!this.destroyed) await this.start();
   }
 
   private endPlay(): void {
     this.launchOwner.set(undefined);
     this.session.close(this.frame?.nativeElement);
-    this.launchStarted = false;
     this.ready.set(false);
-    this.cover().setProgress(null);
+    this.waiting.set(true);
+    this.progress.set(null);
   }
 
   protected beforeUnload(event: BeforeUnloadEvent): void {
     if (this.ready() && this.saves.unconfirmed()) event.preventDefault();
   }
 
-  /** Blur gives the work a chance to send the latest checkpoint. Also handles browser Back. */
+  /** Also handles browser Back. */
   canLeave(): true | Observable<boolean> {
-    return this.session.canLeave(this.ready, (waiting) => {
-      if (waiting) this.frame?.nativeElement.blur();
-    });
+    return this.session.canLeave(this.ready);
   }
 
   ngOnInit(): void {
@@ -634,11 +667,6 @@ export class PlayPage implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     this.phoneQuery?.removeEventListener('change', this.onPhoneChange);
     this.destroyed = true;
-  }
-
-  /** A focused button of the cover disappears on the next render. */
-  protected uncovered(): void {
-    if (!this.destroyed) afterNextRender(() => this.focusWork(false), { injector: this.injector });
   }
 
   protected async enterFullscreen(): Promise<void> {
@@ -667,93 +695,113 @@ export class PlayPage implements OnInit, OnDestroy {
     frame.focus({ preventScroll: true });
   }
 
-  protected onFrameLoad(): void {
-    // The initial about:blank document can finish loading after the launch request.
-    // Cross-origin work documents have no accessible contentDocument.
-    if (
-      this.destroyed ||
-      !this.launchStarted ||
-      this.failure() ||
-      this.frame?.nativeElement.contentDocument?.URL === 'about:blank'
-    )
-      return;
+  /** The work is there, or the person wants to look although it never said so. */
+  protected isReady(): void {
+    if (this.destroyed) return;
     this.ready.set(true);
-    this.loading.set(false);
-    // Browsers ignore focus() while the frame is still visibility:hidden.
-    afterNextRender(() => this.focusWork(false), { injector: this.injector });
+    this.waiting.set(false);
+    this.progress.set(null);
+    // Browsers ignore focus() while the frame can't have it, and Firefox notices a moment later that it can.
+    setTimeout(() => this.focusWork(false));
   }
 
   private async launch(): Promise<void> {
-    const url = `/api/works/${encodeURIComponent(this.workId)}`;
     try {
-      const work = await firstValueFrom(
-        this.http.get<WorkView>(url + (this.preview ? '?preview=true' : ''), inlineErrors())
-      );
+      const work = await this.pages.load(this.route.snapshot.paramMap, { test: this.preview });
       if (this.destroyed) return;
       this.title.set(work.title);
-      if (needsNotice(work)) {
-        this.notice.set(work);
-        this.loading.set(false);
-        return;
-      }
+      this.work.set(work);
       if (work.purchase) {
-        void this.router.navigate(['/artifacts', work.id], {
+        void this.router.navigate([workPath(work)], {
           replaceUrl: true,
-          ...(this.continuation ? { queryParams: this.continuation } : {}),
+          ...(this.chapter ? { queryParams: { chapter: this.chapter } } : {}),
         });
         return;
       }
-      this.work.set(work);
-      if (this.room && !this.auth.isAuthenticated()) {
-        this.joining.set(true);
-        this.loading.set(false);
-        return;
-      }
-      await this.session.settled(work.id);
-      if (!this.preview) await this.session.offerDeviceSave(work, () => !this.destroyed);
-      if (this.destroyed) return;
-      const owner = this.session.owner();
-      const launch = await firstValueFrom(
-        this.http.post<LaunchResponse>(`${url}/launch${this.launchQuery()}`, {}, inlineErrors())
-      );
-      if (this.destroyed) return;
-      const frame = this.frame?.nativeElement;
-      if (!frame) throw new Error('The player frame is unavailable.');
-      this.session.open(launch, {
-        frame,
-        workId: work.id,
-        name: work.title,
-        owner,
-        preview: this.preview,
-        current: () => !this.destroyed,
-        events: {
-          redeemed: () => {
-            if (!this.destroyed && !this.preview && work.artifact?.action === 'play')
-              this.browserActions.count('work_started');
-          },
-          loadingProgress: (fraction) => this.cover().setProgress(fraction),
-          ready: () => this.cover().setProgress(null),
-          achievementUnlocked: (achievement) => this.achievements().show(achievement),
-          invitation: () => this.room,
-          inviteToRoom: (room) => this.invite(room),
-        },
-      });
-      this.launchOwner.set(owner);
-      this.launchStarted = true;
     } catch (error) {
-      console.error('[Player] Could not launch game', error);
-      if (!this.destroyed) {
-        this.failure.set(error);
-        this.loading.set(false);
-      }
+      return this.fail(error);
+    }
+    await this.start();
+  }
+
+  /** What this work waits for, before anything of it runs. */
+  private ask(work: WorkView): 'notice' | StartQuestionKind | null {
+    const { id, file } = work;
+    const accessibility = file?.accessibility;
+    if (needsNotice(work) || this.consent.asks({ id, accessibility })) return 'notice';
+    const signedIn = this.auth.isAuthenticated();
+    const { missing, members } = missingFor(file?.requires, { signedIn });
+    this.missing.set(missing);
+    if (missing.length) return 'missing';
+    if (this.room && !signedIn) return 'room';
+    if (members) return 'members';
+    if (
+      signedIn &&
+      usesName(work) &&
+      (work.showsName ?? null) === null &&
+      !this.answers.has('name')
+    )
+      return 'name';
+    return null;
+  }
+
+  private async start(): Promise<void> {
+    const work = this.work()!;
+    this.question.set(this.ask(work));
+    if (this.question()) return;
+    this.waiting.set(true);
+    try {
+      await this.session.settled(work.id);
+      if (!this.preview) await this.session.offerDeviceProgress(work, () => !this.destroyed);
+      // The way in works once and not for long. A phone that slept meanwhile gets another one.
+      await this.open(work).catch((error: unknown) => {
+        if (!(error instanceof LaunchRefused) || this.destroyed) throw error;
+        return this.open(work);
+      });
+    } catch (error) {
+      this.fail(error);
     }
   }
 
-  /** The launch's query: a preview, of the chosen release when there is one. */
-  private launchQuery(): string {
-    if (!this.preview) return this.continuation ? '?' + new URLSearchParams(this.continuation) : '';
-    return this.release
-      ? `?preview=true&release=${encodeURIComponent(this.release)}`
-      : '?preview=true';
+  private async open(work: WorkView): Promise<void> {
+    if (this.destroyed) return;
+    const owner = this.session.owner();
+    const request: LaunchRequest = {
+      ...(this.chapter && { chapter: this.chapter }),
+      ...(this.preview && { test: true }),
+      ...(this.release && { release: this.release }),
+    };
+    const launch = await firstValueFrom(requestLaunch(this.http, work.id, request));
+    const frame = this.frame?.nativeElement;
+    if (this.destroyed || !frame) return;
+    this.launchOwner.set(owner);
+    const opened = await this.session.open(launch, {
+      frame,
+      workId: work.id,
+      path: workPath(work),
+      name: work.title,
+      owner,
+      test: this.preview,
+      current: () => !this.destroyed,
+      events: {
+        loading: (progress) => {
+          this.waiting.set(true);
+          this.progress.set(progress);
+        },
+        ready: () => this.isReady(),
+        unlocked: (achievement) => this.achievements().show(achievement),
+        invitation: () => this.room,
+        invite: (room) => this.invite(room),
+      },
+    });
+    if (opened && !this.preview && work.action === 'play')
+      this.browserActions.count('work_started');
+  }
+
+  private fail(error: unknown): void {
+    if (this.destroyed) return;
+    console.error('[Player] The work didn’t start', error);
+    this.endPlay();
+    this.failure.set(error);
   }
 }

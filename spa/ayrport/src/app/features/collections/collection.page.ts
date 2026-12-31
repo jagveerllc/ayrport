@@ -16,7 +16,7 @@ import { TitleColor, colorBar } from '@/shared/titles/title-color';
 import { TitleName } from '@/shared/titles/title-name';
 import { poll } from '@/shared/utils/poll';
 import { WorkCard } from '../works/work-card';
-import { workPath } from '../works/works';
+import { workPath } from '../works/work-view';
 import { CollectionCardComponent } from './collection-card';
 import { CollectionImage } from './collection-image';
 import {

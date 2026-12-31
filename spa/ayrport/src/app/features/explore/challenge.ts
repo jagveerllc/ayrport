@@ -16,7 +16,7 @@ export function cardParams(card: ExploreCard): Params {
   if (card.daily) return { daily: 1 };
   return {
     work: card.workId,
-    preview: card.previewId,
+    preview: card.preview,
     ...(card.beat ? { beat: card.beat } : {}),
   };
 }

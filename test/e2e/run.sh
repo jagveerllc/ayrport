@@ -10,8 +10,7 @@
 #   test/e2e/run.sh --down                stop a kept stack and remove its volumes
 #   test/e2e/run.sh -- -g "replacement"   arguments after -- go to Playwright
 #
-# GODOT_BIN (or godot on PATH) with its Web templates adds a real Godot export (godot-export.sh,
-# specs/stack/publish-godot.spec.ts); E2E_WORK_ZIPS=a.zip:b.zip runs other games' ZIPs through it too.
+# E2E_FILES=<folder> takes each .ayr file in it from the upload to a player and back to a file (specs/stack/files.spec.ts).
 # E2E_BROWSERS=firefox runs every spec in Firefox as well as Chromium.
 #
 # Exit codes: 0 when every spec passed, 1 otherwise, 2 for a usage error.
@@ -38,12 +37,12 @@ while [[ $# -gt 0 ]]; do
             exit $?
             ;;
         --) shift; playwright_args=("$@"); break ;;
-        -h|--help) sed -n '3,19p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '3,18p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "Unknown option: $1 (see --help)" >&2; exit 2 ;;
     esac
 done
 
-for tool in docker node npm python3; do
+for tool in docker node npm; do
     command -v "$tool" >/dev/null 2>&1 || { echo "$tool not found" >&2; exit 2; }
 done
 docker compose version >/dev/null 2>&1 || { echo "docker compose (v2) not found" >&2; exit 2; }
@@ -66,24 +65,6 @@ if [[ ",${E2E_BROWSERS:-}," == *",firefox,"* ]]; then browsers+=(firefox); fi
 [[ -d "$ROOT/spa/ayrport/node_modules/@jagveerllc/platform/test-accounts" ]] ||
     (cd "$ROOT/spa/ayrport" && npm ci --no-audit --no-fund) || exit 1
 (cd "$E2E" && { [[ -d node_modules ]] || npm ci --no-audit --no-fund; } && npx playwright install "${browsers[@]}") || exit 1
-python3 "$ROOT/examples/web-game/package.py" >/dev/null || exit 1
-# The Godot scenarios (specs/stack/publish-godot.spec.ts) play a fresh Web export of examples/cloud-save-demo. With Godot
-# installed they must pass; without it they skip, unless E2E_GODOT=require. E2E_GODOT=skip leaves them out.
-export E2E_GODOT="${E2E_GODOT:-auto}"
-if [[ "$E2E_GODOT" != "skip" ]]; then
-    godot_status=0
-    "$E2E/godot-export.sh" || godot_status=$?
-    if [[ $godot_status -eq 0 ]]; then
-        E2E_GODOT=require
-    elif [[ $godot_status -ne 3 || "$E2E_GODOT" == "require" ]]; then
-        exit 1
-    else
-        echo "Godot is not installed: the Godot scenarios will be skipped (see test/e2e/README.md)"
-        rm -f "$E2E/.build/cloud-save-demo.zip"
-    fi
-else
-    rm -f "$E2E/.build/cloud-save-demo.zip"
-fi
 # Sessions saved by an earlier run belong to that run's Accounts.
 rm -rf "$E2E/test-results/.state"
 

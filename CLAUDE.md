@@ -23,8 +23,8 @@ backend/              .NET 10 solution
   Ayrport.Processor/     The package and media processor: a child process (development) or a Kubernetes Job
   Ayrport.Tests/         xUnit; database tests need AYRPORT_TEST_POSTGRES
 spa/ayrport/         Angular SPA: core/ (auth, config, the player and work-services bridges), features/, layouts/, shared/
-sdk/                  javascript/ (ayrport.v2.js), godot/ (the add-on), upload/ (pipeline and desktop uploads)
-examples/             artifacts/ (small titles), web-game, cloud-save-demo (Godot), web and Godot starters
+sdk/                  upload/ (pipeline and desktop uploads). What a title calls is the SDK of the format, not in this repository
+examples/             rocket-run/ (the sample game as an .ayr project) and labels.json
 test/e2e/             Playwright scenarios against the Compose stack; test/load/ measures the catalog
 docker/, compose.yaml, charts/ayrport/, cloudbuild/    images, the local stack, the Helm chart, CI and releases
 docs/                 User guides, and contracts.md (the interfaces between the parts and with games)
@@ -38,7 +38,8 @@ docker compose up -d --wait postgres        # localhost:5436; then, for the data
 AYRPORT_TEST_POSTGRES='Host=localhost;Port=5436;Database=ayrport_test;Username=ayrport;Password=ayrport' \
   dotnet test backend/Ayrport.slnx
 (cd spa/ayrport && npm ci && npm run lint && npm run typecheck && npm test -- --watch=false && npm run build)
-node --test sdk/javascript/*.test.mjs sdk/upload/*.test.mjs
+node --test sdk/upload/*.test.mjs
+(cd spa/ayrport && npm run downloads)       # after a change of the sample or an upload script: public/sdk has copies
 backend/scripts/add-migration.sh <Name>     # one DbContext; check-migrations.sh fails on a model change without one
 test/e2e/run.sh                             # every scenario on its own stack; -- <playwright args> for one
 charts/ayrport/ci/template-assertions.sh   # after a chart change, with helm lint of each ci/*-values.yaml

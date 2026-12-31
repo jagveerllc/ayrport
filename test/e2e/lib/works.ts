@@ -1,65 +1,71 @@
-// Works for the specs: the sample package (examples/web-game, built by its package.py), a marked copy with different
-// bytes, and the publishing steps the studio takes, through the API.
-import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+// Works for the specs: .ayr files packed from the sample game (examples/rocket-run) or from a few lines of HTML, and the
+// publishing steps the studio takes, through the API. Every file has an `id` of its own, so it is a title of its own.
+import { readdirSync, readFileSync } from 'node:fs';
+import { pack } from '../../../spa/ayrport/node_modules/@jagveerllc/ayrport-file/dist/index.js';
 import { emailOf, personalWorkspace } from './accounts.ts';
 import { ApiError, type Api, type Audience, type StudioWork } from './api.ts';
 import { ROOT, RUN } from './env.ts';
-import { zip } from './zip.ts';
 
-const SAMPLE = `${ROOT}examples/web-game/`;
+const SAMPLE = `${ROOT}examples/rocket-run/`;
 
-/** examples/web-game/dist/rocket-run.zip, built by its package.py when missing. */
-export function sampleZipPath(): string {
-  const path = `${SAMPLE}dist/rocket-run.zip`;
-  if (!existsSync(path)) execFileSync('python3', [`${SAMPLE}package.py`], { stdio: 'ignore' });
-  return path;
+export type Files = Record<string, string | Buffer>;
+export type Contents = Record<string, unknown>;
+
+export const sampleContents = JSON.parse(readFileSync(`${SAMPLE}ayr.json`, 'utf8')) as Contents;
+
+const sampleFiles: Files = Object.fromEntries(readdirSync(SAMPLE)
+  .filter((name) => name !== 'ayr.json').map((name) => [name, readFileSync(SAMPLE + name)]));
+
+/** What every work has to say about itself, for those that say nothing else. Its cover is the sample's. */
+const LEAST: Contents = {
+  format: '0.9', version: '1.0.0', description: 'An end-to-end test.', language: 'en', creators: [{ name: 'Ada Example' }],
+  cover: { file: 'cover.webp', alt: 'A rocket' }, entry: 'index.html', content: { audience: 'everyone', notes: [] },
+  accessibility: { features: ['none'], hazards: ['none'], controls: ['fullKeyboardControl', 'fullMouseControl', 'fullTouchControl'] },
+};
+
+const packed = async (contents: Contents, files: Files): Promise<Buffer> => {
+  const all = { 'ayr.json': JSON.stringify(contents), ...files };
+  const { parts, problems } = await pack(Object.entries(all).map(([name, data]) => ({ name, read: () => Buffer.from(data) })));
+  if (!parts) throw new Error(problems.map((p) => `${p.rule} ${p.entry ?? ''} ${p.message}`).join('\n'));
+  return Buffer.concat(parts);
+};
+
+/** A small work of its own, with `files` beside the cover. */
+export const ayrFile = (contents: Contents, files: Files) =>
+  packed({ ...LEAST, id: crypto.randomUUID(), ...contents }, { 'cover.webp': sampleFiles['cover.webp']!, ...files });
+
+/** A small work as the studio's editor keeps it. The server adds its id and a plain cover. */
+export function textProject(title: string, files: Record<string, string>) {
+  const { cover: _, ...contents } = LEAST;
+  const all = { ...files, 'ayr.json': JSON.stringify({ ...contents, title }) };
+  return { kit: 'artifact-v1', recipe: 'static-v1', files: Object.entries(all).map(([path, text]) => ({ path, text })) };
 }
 
-export const sampleZip = () => readFileSync(sampleZipPath());
-
-/**
- * The sample with `data-build="<marker>"` on its <main>, so its bytes (and digest) differ from the sample's and a
- * player can tell which release it runs. The same five files as package.py packs.
- */
-export function markedZip(marker: string): Buffer {
-  const index = readFileSync(`${SAMPLE}index.html`, 'utf8').replace('<main>', `<main data-build="${marker}">`);
-  if (!index.includes(marker)) throw new Error('examples/web-game/index.html has no <main> to mark');
-  return pack(readFileSync(`${SAMPLE}ayrport-game.json`), index);
+/** The sample with another id, and `data-build="<marker>"` on its <main>, so a player can tell which version it runs. */
+export function sampleFile(contents: Contents = {}, marker?: string): Promise<Buffer> {
+  const index = sampleFiles['index.html']!.toString('utf8').replace('<main>', marker ? `<main data-build="${marker}">` : '<main>');
+  if (marker && !index.includes(marker)) throw new Error('examples/rocket-run/index.html has no <main> to mark');
+  return packed({ ...sampleContents, id: crypto.randomUUID(), ...contents }, { ...sampleFiles, 'index.html': index });
 }
 
-/** The free sample challenge has an independent preview folder. */
-export function challengeZip(): Buffer {
-  const path = `${SAMPLE}dist/rocket-run-gamelets.zip`;
-  execFileSync('python3', [`${SAMPLE}package.py`, '--gamelets'], { stdio: 'ignore' });
-  return readFileSync(path);
-}
-
-const pack = (manifest: string | Buffer, index: string | Buffer, more: Parameters<typeof zip>[0] = []) => zip([
-  { name: 'ayrport-game.json', data: manifest },
-  { name: 'index.html', data: index },
-  { name: 'game.mjs', data: readFileSync(`${SAMPLE}game.mjs`) },
-  { name: 'gamelet.mjs', data: readFileSync(`${SAMPLE}gamelet.mjs`) },
-  { name: 'style.css', data: readFileSync(`${SAMPLE}style.css`) },
-  { name: 'ayrport.v2.js', data: readFileSync(`${ROOT}sdk/javascript/ayrport.v2.js`) },
-  ...more,
-]);
+/** The next version of a title that was made from the sample. */
+export const nextVersion = (work: Pick<StudioWork, 'fileId' | 'title'>, marker: string, contents: Contents = {}) =>
+  sampleFile({ id: work.fileId, title: work.title, version: '1.1.0', ...contents }, marker);
 
 /** A name unique to this run. */
 export const unique = (base: string) => `${base}-${RUN}`;
 
+export const titleOf = (base: string) => `${base.replace(/-/g, ' ')} ${RUN}`;
+
 /** The publisher's Personal workspace, which may publish. */
 export const publishingWorkspace = async (publisher: Api) => (await personalWorkspace(publisher)).id;
 
-/** A new private work with `zipBytes` (the sample by default) uploaded, validated and active. */
-export async function readyWork(publisher: Api, workspaceId: string, base: string, zipBytes: Buffer = sampleZip()): Promise<StudioWork> {
-  const work = await publisher.createWork(workspaceId, unique(base), `${base.replace(/-/g, ' ')} ${RUN}`);
-  const upload = await publisher.upload(workspaceId, work.id, zipBytes);
-  if (upload.status !== 'Ready') throw new Error(`upload for ${work.slug} ended ${upload.status}: ${upload.errorCode}`);
-  await publisher.activate(workspaceId, work.id, upload.releaseId!);
-  const ready = await publisher.work(workspaceId, work.id);
-  if (ready.activeReleaseId !== upload.releaseId) throw new Error(`${work.slug}: the upload's release is not active`);
-  return ready;
+/** A new private work from a file (the sample by default), checked and active. The sample's title is made from `base`. */
+export async function readyWork(publisher: Api, workspaceId: string, base: string, file?: Buffer | Contents): Promise<StudioWork> {
+  const bytes = file instanceof Buffer ? file : await sampleFile({ title: titleOf(base), ...file });
+  const { workId, releaseId } = await publisher.ready(workspaceId, bytes);
+  await publisher.activate(workspaceId, workId, releaseId);
+  return publisher.work(workspaceId, workId);
 }
 
 export async function publishPublic(publisher: Api, work: StudioWork): Promise<StudioWork> {

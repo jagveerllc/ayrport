@@ -1,4 +1,4 @@
-import { actionLabel, categoryName, continuationOf } from '@/core/artifact';
+import { actionLabel, categoryName, chapterOf } from '@/core/artifact';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import {
   Component,
@@ -11,7 +11,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, type ParamMap, RouterLink } from '@angular/router';
 import { combineLatest, firstValueFrom } from 'rxjs';
 import { ReportButton } from '@jagveerllc/platform/accounts';
 import { AuthService } from '@jagveerllc/platform/auth';
@@ -20,13 +20,17 @@ import { inlineErrors } from '@jagveerllc/platform/http';
 import { isOffline, TitleUnavailableComponent } from '@/shared/components/title-unavailable';
 import {
   type WorkView,
-  INPUT_DEVICES,
-  chosenOf,
   commentsOf,
   formatCount,
   likesOf,
   needsNotice,
+  workPath,
 } from './work-view';
+import { textIn, wantedLanguages } from './listing-text';
+import { DownloadWork } from './download-work';
+import { NameForWork } from './name-for-works';
+import { WorkPages } from './work-pages';
+import { WorkStatement } from './work-statement';
 import { SupportLinkComponent } from '@/shared/components/support-link';
 import { ContentNoticeComponent, ContentNotesComponent } from './content-notice';
 import { FeatureButton } from './feature-button';
@@ -76,8 +80,11 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
     TitleUnavailableComponent,
     ContentNoticeComponent,
     ContentNotesComponent,
+    DownloadWork,
     FeatureButton,
+    NameForWork,
     SupportLinkComponent,
+    WorkStatement,
   ],
   template: `
     @if (loading()) {
@@ -89,13 +96,14 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
             <a class="btn btn-secondary" [routerLink]="list" i18n>Browse artifacts</a>
           }
         </app-title-unavailable>
-        @if (isOffline(failure)) {
+        @if (isOffline(failure) && workId()) {
           <app-similar-works [workId]="workId()" />
         }
       </div>
     } @else if (notice(); as item) {
-      <app-content-notice class="page" [card]="item" (confirmed)="load(item.id)" />
+      <app-content-notice class="page" [card]="item" (confirmed)="load()" />
     } @else if (work(); as item) {
+      @let text = words(item);
       <header class="title-head" [appTitleColor]="item.color">
         <div class="title-words">
           <div class="title-kind">
@@ -105,8 +113,17 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
             }
           </div>
           <div>
-            <h1 class="heavy" [appTitleName]="item.title">{{ item.title }}</h1>
-            <p class="title-about">{{ opening(item.description) }}</p>
+            <h1
+              class="heavy said-by-file"
+              dir="auto"
+              [attr.lang]="text.language"
+              [appTitleName]="text.title"
+            >
+              {{ text.title }}
+            </h1>
+            <p class="title-about" dir="auto" [attr.lang]="text.language">
+              {{ opening(text.description) }}
+            </p>
             <div class="title-actions">
               @if (item.playReturnsAt) {
                 <p class="basis-full font-semibold" data-testid="play-paused" i18n>
@@ -122,28 +139,31 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
                 <a
                   class="title-go title-play"
                   data-testid="play"
-                  [routerLink]="['/artifacts', item.id, 'open']"
-                  [queryParams]="preview ? { preview: true, release } : continuation"
+                  [routerLink]="play(item)"
+                  [queryParams]="preview ? { preview: true, release } : { chapter }"
                 >
                   <app-icon name="play" [size]="18" />
                   @if (preview) {
                     <ng-container i18n>Open private preview</ng-container>
                   } @else {
-                    {{ action(item.artifact) }}
+                    {{ action(item) }}
                   }
                 </a>
               }
               @if (!preview) {
                 <app-save-round [card]="item" />
-                <app-share-round [title]="item.title" [url]="'/artifacts/' + item.id" />
+                <app-share-round [title]="text.title" [url]="path(item)" />
               }
             </div>
           </div>
         </div>
         @if (item.media?.gallery?.[0]; as cover) {
+          @let picture = still(cover);
           <img
             class="title-picture"
-            [appMediaSrc]="still(cover).url"
+            [attr.width]="picture.width"
+            [attr.height]="picture.height"
+            [appMediaSrc]="picture.url"
             [mediaPublic]="cover.public"
             [alt]="cover.altText"
           />
@@ -167,9 +187,14 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
               }
             </p>
           }
-          @if (item.description) {
-            <p class="title-lead" [attr.data-said]="said(item.description)">
-              {{ item.description }}
+          @if (text.description) {
+            <p
+              class="title-lead whitespace-pre-line"
+              dir="auto"
+              [attr.lang]="text.language"
+              [attr.data-said]="said(text.description)"
+            >
+              {{ text.description }}
             </p>
           }
           <app-made-by class="made-by" [maker]="item.maker" />
@@ -220,68 +245,66 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
           @if (likeError()) {
             <p class="mt-3 text-danger-fg" role="alert">{{ likeError() }}</p>
           }
-          @if (item.controls) {
+          @if (item.file?.display?.howTo; as howTo) {
             <section class="mt-12" aria-labelledby="how-to-play">
               <h2 id="how-to-play" class="section-title" i18n>How to play</h2>
-              <p class="mt-4 whitespace-pre-line text-fg-2" data-testid="work-controls">
-                {{ item.controls }}
+              <p
+                class="mt-4 whitespace-pre-line text-fg-2"
+                dir="auto"
+                [attr.lang]="item.file?.language"
+                data-testid="work-controls"
+              >
+                {{ howTo }}
               </p>
             </section>
           }
-          @if (item.release?.notes; as notes) {
-            <section class="mt-12" aria-labelledby="release-notes">
-              <h2 id="release-notes" class="section-title">
-                @if (item.release?.version; as version) {
-                  <ng-container i18n>What's new in {{ version }}</ng-container>
-                } @else {
-                  <ng-container i18n>What's new</ng-container>
+          @if (opens(item) && item.file?.chapters?.length) {
+            <section class="mt-12" aria-labelledby="chapters">
+              <h2 id="chapters" class="section-title" i18n>Chapters</h2>
+              <ul class="mt-4 flex flex-wrap gap-2" data-testid="work-chapters">
+                @for (one of item.file!.chapters; track one.id) {
+                  <li>
+                    <a class="chip" [routerLink]="play(item)" [queryParams]="{ chapter: one.id }"
+                      ><bdi [attr.lang]="item.file!.language">{{ one.title }}</bdi></a
+                    >
+                  </li>
                 }
+              </ul>
+            </section>
+          }
+          @if (item.file?.changes; as changes) {
+            <section class="mt-12" aria-labelledby="release-notes">
+              <h2 id="release-notes" class="section-title" i18n>
+                What's new in <bdi>{{ item.file!.version }}</bdi>
               </h2>
-              <p class="mt-4 whitespace-pre-line text-fg-2" data-testid="work-release-notes">
-                {{ notes }}
+              <p
+                class="mt-4 whitespace-pre-line text-fg-2"
+                dir="auto"
+                [attr.lang]="item.file!.language"
+                data-testid="work-release-notes"
+              >
+                {{ changes }}
               </p>
             </section>
+          }
+          @if (item.file; as file) {
+            <app-work-statement class="mt-12" [file]="file" />
           }
         </div>
         <div>
-          @if (!preview) {
+          @if (inPublic(item)) {
             <app-previews [workId]="item.id" />
           }
           @if (opens(item)) {
             <app-work-boards [workId]="item.id" />
             <app-work-achievements [workId]="item.id" />
           }
-          @let devices = deviceList(item);
-          @if (
-            devices.length > 0 ||
-            item.mobileFriendly ||
-            item.releasedAt ||
-            item.plays ||
-            item.release?.version
-          ) {
+          @if (item.releasedAt || item.plays) {
             <dl class="title-facts" data-testid="work-facts">
               @if (item.plays) {
                 <div>
                   <dt i18n>Opens</dt>
                   <dd>{{ formatCount(item.plays) }}</dd>
-                </div>
-              }
-              @if (devices.length > 0) {
-                <div>
-                  <dt i18n>Controls</dt>
-                  <dd>{{ devices.join(', ') }}</dd>
-                </div>
-              }
-              @if (item.mobileFriendly) {
-                <div>
-                  <dt i18n>Phones</dt>
-                  <dd i18n>Works on phones</dd>
-                </div>
-              }
-              @if (item.release?.version; as version) {
-                <div>
-                  <dt i18n>Version</dt>
-                  <dd data-testid="work-version">{{ version }}</dd>
                 </div>
               }
               @if (item.releasedAt) {
@@ -323,6 +346,8 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
               i18n
               >Add to collection</a
             >
+            <app-download-work [work]="item" />
+            <app-name-for-work [work]="item" />
           }
           <app-support-link [url]="item.supportUrl" [tip]="item.tip" />
           @if (!auth.isAuthenticated() && !item.purchase) {
@@ -331,7 +356,7 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
         </div>
         @if (!preview) {
           <div class="wide">
-            @if (!item.purchase) {
+            @if (inPublic(item) && !item.purchase) {
               <app-discussion
                 tabindex="-1"
                 class="block max-w-3xl scroll-mt-24"
@@ -358,6 +383,7 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
 })
 export class WorkDetailPage {
   private readonly http = inject(HttpClient);
+  private readonly pages = inject(WorkPages);
   private readonly route = inject(ActivatedRoute);
   protected readonly still = still;
   protected readonly auth = inject(AuthService);
@@ -387,7 +413,7 @@ export class WorkDetailPage {
           .map(({ key, name }) => ({ name, query: { label: key } }))
       : [];
     const categories = this.instance.lists
-      ? (work.artifact?.categories ?? []).map((category) => ({
+      ? (work.categories ?? []).map((category) => ({
           name: categoryName(category),
           query: { category },
         }))
@@ -399,13 +425,21 @@ export class WorkDetailPage {
     ];
     return all.length ? all : null;
   };
-  protected continuation: ReturnType<typeof continuationOf> = null;
+  private readonly languages = wantedLanguages();
+  /** The title and description in the person's language. */
+  protected readonly words = (work: WorkView) => textIn(work, this.languages);
+  protected readonly path = workPath;
+  /** A maker's own test has the address by ID: they may not see who publishes the title. */
+  protected readonly play = (work: WorkView) =>
+    `${workPath(this.preview ? { id: work.id } : work)}/open`;
+  /** Where the person goes on after a preview. */
+  protected chapter: string | null = null;
   protected preview = false;
   protected release: string | null = null;
   /** What comes with playing it is there for whoever may play it. */
   protected readonly opens = (work: WorkView) => !this.preview && !work.purchase;
-  protected readonly deviceList = (work: WorkView) =>
-    chosenOf(INPUT_DEVICES, work.inputDevices).map((device) => device.label);
+  /** What a private title has none of: the ways in from Explore, and comments. */
+  protected readonly inPublic = (work: WorkView) => !this.preview && work.public !== false;
   protected readonly opening = opening;
   /** Whether the first screen of a phone has said all of it. */
   protected readonly said = (text: string) => opening(text) === text.trim() || null;
@@ -420,6 +454,7 @@ export class WorkDetailPage {
   private readonly discussion = viewChild(DiscussionComponent, { read: ElementRef });
   /** Answers about a work the page has left are dropped. */
   private request = 0;
+  private params: ParamMap = this.route.snapshot.paramMap;
 
   constructor() {
     colorBar(() => {
@@ -430,10 +465,11 @@ export class WorkDetailPage {
     combineLatest([this.route.paramMap, this.route.queryParamMap])
       .pipe(takeUntilDestroyed())
       .subscribe(([params, query]) => {
-        this.continuation = continuationOf(query);
+        this.chapter = chapterOf(query);
         this.preview = query.get('preview') === 'true';
         this.release = this.preview ? query.get('release') : null;
-        void this.load(params.get('workId') ?? '');
+        this.params = params;
+        void this.load();
       });
     // Somebody else signed in, or nobody is any more: what they bought and liked is another answer.
     let viewer = this.auth.userId();
@@ -441,7 +477,7 @@ export class WorkDetailPage {
       const now = this.auth.userId();
       if (now === viewer) return;
       viewer = now;
-      untracked(() => void this.load(this.workId()));
+      untracked(() => void this.load());
     });
   }
 
@@ -449,25 +485,21 @@ export class WorkDetailPage {
     this.discussion()?.nativeElement.focus();
   }
 
-  protected async load(id: string): Promise<void> {
+  protected async load(): Promise<void> {
     this.comments.set(null);
     const request = ++this.request;
     this.loading.set(true);
     this.failure.set(null);
-    this.workId.set(id);
+    this.workId.set(this.params.get('workId') ?? '');
     this.work.set(null);
     this.likeError.set('');
     this.liking.set(false);
     try {
-      const work = await firstValueFrom(
-        this.http.get<WorkView>(
-          `/api/works/${encodeURIComponent(id)}${this.preview ? '?preview=true' : ''}`,
-          inlineErrors()
-        )
-      );
+      const work = await this.pages.load(this.params, { test: this.preview });
       if (request !== this.request) return;
+      this.workId.set(work.id);
       this.work.set(work);
-      this.title.set(work.title);
+      this.title.set(this.words(work).title);
     } catch (error) {
       if (request === this.request) this.failure.set(error);
     } finally {

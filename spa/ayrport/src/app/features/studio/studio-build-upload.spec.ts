@@ -8,7 +8,7 @@ import { provideTestInstance } from '@/core/instance.testing';
 import { packageGuideUrl } from './package-guide';
 import { StudioBuildUploadComponent, type WorkUpload } from './studio-build-upload';
 
-const base = '/api/workspaces/ws_1/works/g-1';
+const url = '/api/workspaces/ws_1/uploads';
 const resumeKey = 'ayrport.pendingUpload.ws_1.g-1';
 const uploadId = '0f0e0d0c-0b0a-4909-8807-060504030201';
 
@@ -17,7 +17,7 @@ function upload(overrides: Partial<WorkUpload> = {}): WorkUpload {
     id: uploadId,
     workId: 'g-1',
     status: 'Processing',
-    archiveBytes: 1024,
+    bytes: 1024,
     releaseId: null,
     errorCode: null,
     detail: null,
@@ -32,7 +32,11 @@ describe('StudioBuildUploadComponent', () => {
     TestBed.inject(HttpTestingController).verify();
   });
 
-  function render(docs: string | null = 'https://example.com/docs/', canPublish = true) {
+  function render({
+    docs = 'https://example.com/docs/' as string | null,
+    canPublish = true,
+    workId = 'g-1' as string | null,
+  } = {}) {
     TestBed.configureTestingModule({
       imports: [StudioBuildUploadComponent],
       providers: [
@@ -47,8 +51,8 @@ describe('StudioBuildUploadComponent', () => {
       ],
     });
     const fixture = TestBed.createComponent(StudioBuildUploadComponent);
-    fixture.componentRef.setInput('base', base);
-    fixture.componentRef.setInput('resumeKey', resumeKey);
+    fixture.componentRef.setInput('workspaceId', 'ws_1');
+    fixture.componentRef.setInput('workId', workId);
     fixture.componentRef.setInput('canPublish', canPublish);
     const validated: WorkUpload[] = [];
     fixture.componentInstance.validated.subscribe((value) => validated.push(value));
@@ -62,75 +66,72 @@ describe('StudioBuildUploadComponent', () => {
   }
 
   function choose(element: HTMLElement, file: File): void {
-    const input = element.querySelector<HTMLInputElement>('#work-zip')!;
+    const input = element.querySelector<HTMLInputElement>('#work-file')!;
     Object.defineProperty(input, 'files', { value: [file] });
     input.dispatchEvent(new Event('change'));
   }
 
   const uploadButton = (element: HTMLElement) =>
-    [...element.querySelectorAll('button')].find((b) => b.textContent?.includes('Upload version'))!;
+    [...element.querySelectorAll('button')].find((b) => /^\s*Upload\s*$/.test(b.textContent))!;
 
-  it('requires a multimedia manifest and links the packaging guide', () => {
+  const file = (name = 'game.ayr') => new File([new Uint8Array(10)], name);
+
+  it('says that everything comes from the file, and links the guide', () => {
     const { element } = render();
-    expect(element.textContent).toContain('ayrport-game.json');
-    expect(element.textContent).toContain('version 3 ZIP');
+    expect(element.textContent).toContain('come from the file');
     const guide = [...element.querySelectorAll('a')].find((a) =>
-      a.textContent?.includes('Packaging guide')
+      a.textContent.includes('How to make an .ayr file')
     );
     expect(guide?.getAttribute('href')).toBe('https://example.com/docs/publishing/');
   });
 
-  it('uploads the ZIP, follows its processing and announces the validated release', async () => {
+  it('uploads a version of the title, follows its check and says which version it is', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout'] });
     const { fixture, element, http, validated } = render();
-    choose(element, new File([new Uint8Array(10)], 'game.zip', { type: 'application/zip' }));
+    choose(element, file());
     fixture.detectChanges();
+    expect(fixture.componentInstance.hasEdits()).toBe(true);
+    const emptied = vi.spyOn(
+      element.querySelector<HTMLInputElement>('#work-file')!,
+      'value',
+      'set'
+    );
     uploadButton(element).click();
 
-    const post = http.expectOne({ method: 'POST', url: `${base}/uploads` });
-    expect(post.request.headers.get('Content-Type')).toBe('application/zip');
-    expect(post.request.headers.get('Ayrport-Release-Schema')).toBe('3');
+    const post = http.expectOne({ method: 'POST', url: `${url}?work=g-1` });
+    expect(post.request.headers.get('Content-Type')).toBe('application/vnd.ayrport.ayr+zip');
     post.flush(upload({ status: 'Pending' }));
     await vi.advanceTimersByTimeAsync(0);
     expect(sessionStorage.getItem(resumeKey)).toBe(uploadId);
+    // The same file can be chosen again.
+    expect(emptied).toHaveBeenCalledWith('');
+    expect(fixture.componentInstance.hasEdits()).toBe(false);
 
     await vi.advanceTimersByTimeAsync(2000);
-    http.expectOne(`${base}/uploads/${uploadId}`).flush(upload());
+    http.expectOne(`${url}/${uploadId}`).flush(upload());
     await vi.advanceTimersByTimeAsync(2000);
-    http
-      .expectOne(`${base}/uploads/${uploadId}`)
-      .flush(upload({ status: 'Ready', releaseId: 'rel-2' }));
+    http.expectOne(`${url}/${uploadId}`).flush(upload({ status: 'Ready', releaseId: 'rel-2' }));
     await vi.advanceTimersByTimeAsync(0);
 
     expect(validated.map((value) => value.releaseId)).toEqual(['rel-2']);
     expect(sessionStorage.getItem(resumeKey)).toBeNull();
   });
 
-  it('sends the version label with the upload, and clears it and the file once uploaded', async () => {
+  it('uploads a new title without naming one, and remembers it apart from the others', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout'] });
-    const { fixture, element, http } = render();
-    choose(element, new File([new Uint8Array(10)], 'game.zip', { type: 'application/zip' }));
-    const version = element.querySelector<HTMLInputElement>('#build-version')!;
-    expect(version.maxLength).toBe(40);
-    const emptied = vi.spyOn(element.querySelector<HTMLInputElement>('#work-zip')!, 'value', 'set');
-    version.value = ' 1.2.0 beta ';
-    version.dispatchEvent(new Event('input'));
+    const { fixture, element, http, validated } = render({ workId: null });
+    choose(element, file());
     fixture.detectChanges();
     uploadButton(element).click();
-
-    http
-      .expectOne({ method: 'POST', url: `${base}/uploads?version=1.2.0%20beta` })
-      .flush(upload({ status: 'Pending' }));
+    http.expectOne({ method: 'POST', url }).flush(upload({ status: 'Pending', workId: null }));
     await vi.advanceTimersByTimeAsync(0);
-    fixture.detectChanges();
-    expect(element.querySelector<HTMLInputElement>('#build-version')!.value).toBe('');
-    // The same file can be chosen again.
-    expect(emptied).toHaveBeenCalledWith('');
+    expect(sessionStorage.getItem('ayrport.pendingUpload.ws_1.new')).toBe(uploadId);
     await vi.advanceTimersByTimeAsync(2000);
     http
-      .expectOne(`${base}/uploads/${uploadId}`)
-      .flush(upload({ status: 'Ready', releaseId: 'rel-2' }));
+      .expectOne(`${url}/${uploadId}`)
+      .flush(upload({ status: 'Ready', workId: 'g-9', releaseId: 'rel-1' }));
     await vi.advanceTimersByTimeAsync(0);
+    expect(validated.map((value) => value.workId)).toEqual(['g-9']);
   });
 
   it('explains a refused build with what to change and its section of the guide', async () => {
@@ -139,11 +140,11 @@ describe('StudioBuildUploadComponent', () => {
     const { fixture, element, http, validated } = render();
 
     await vi.advanceTimersByTimeAsync(2000);
-    http.expectOne(`${base}/uploads/${uploadId}`).flush(
+    http.expectOne(`${url}/${uploadId}`).flush(
       upload({
         status: 'Failed',
-        errorCode: 'package-index-in-subfolder',
-        detail: 'index.html is in a folder. ZIP its contents.',
+        errorCode: 'package-duplicate-path',
+        detail: 'Two names in the file are the same: media/A.png (FILE-4).',
       })
     );
     await vi.advanceTimersByTimeAsync(0);
@@ -151,9 +152,11 @@ describe('StudioBuildUploadComponent', () => {
 
     const notice = element.querySelector('[data-testid="upload-problem"]')!;
     expect(notice.getAttribute('role')).toBe('alert');
-    expect(notice.textContent).toContain('index.html is in a folder. ZIP its contents.');
+    expect(notice.textContent).toContain(
+      'Two names in the file are the same: media/A.png (FILE-4).'
+    );
     expect(notice.querySelector('a')?.getAttribute('href')).toBe(
-      'https://example.com/docs/publishing/#package-index-in-subfolder'
+      'https://example.com/docs/publishing/#package-duplicate-path'
     );
     expect(validated).toEqual([]);
     expect(sessionStorage.getItem(resumeKey)).toBeNull();
@@ -162,11 +165,11 @@ describe('StudioBuildUploadComponent', () => {
   it('shows no guide link when the site has no docs', async () => {
     sessionStorage.setItem(resumeKey, uploadId);
     vi.useFakeTimers({ toFake: ['setTimeout'] });
-    const { fixture, element, http } = render(null);
+    const { fixture, element, http } = render({ docs: null });
 
     await vi.advanceTimersByTimeAsync(2000);
     http
-      .expectOne(`${base}/uploads/${uploadId}`)
+      .expectOne(`${url}/${uploadId}`)
       .flush(upload({ status: 'Failed', errorCode: 'invalid-package', detail: 'It didn’t pass.' }));
     await vi.advanceTimersByTimeAsync(0);
     fixture.detectChanges();
@@ -174,23 +177,23 @@ describe('StudioBuildUploadComponent', () => {
     const notice = element.querySelector('[data-testid="upload-problem"]')!;
     expect(notice.textContent).toContain('It didn’t pass.');
     expect(notice.querySelector('a')).toBeNull();
-    expect(element.textContent).not.toContain('Packaging guide');
+    expect(element.textContent).not.toContain('How to make');
   });
 
   it('keeps following an upload through a dropped connection, and forgets one that is gone', async () => {
     sessionStorage.setItem(resumeKey, uploadId);
     vi.useFakeTimers({ toFake: ['setTimeout'] });
     const { fixture, element, http } = render();
-    const url = `${base}/uploads/${uploadId}`;
+    const status = `${url}/${uploadId}`;
 
     await vi.advanceTimersByTimeAsync(2000);
-    http.expectOne(url).error(new ProgressEvent('error'));
+    http.expectOne(status).error(new ProgressEvent('error'));
     await vi.advanceTimersByTimeAsync(2000);
     fixture.detectChanges();
     expect(element.querySelector('[role="alert"]')).toBeNull();
     expect(sessionStorage.getItem(resumeKey)).toBe(uploadId);
 
-    http.expectOne(url).flush(null, { status: 404, statusText: 'Not Found' });
+    http.expectOne(status).flush(null, { status: 404, statusText: 'Not Found' });
     await vi.advanceTimersByTimeAsync(0);
     fixture.detectChanges();
     expect(element.querySelector('[role="alert"]')).not.toBeNull();
@@ -199,31 +202,31 @@ describe('StudioBuildUploadComponent', () => {
 
   it('explains an upload the API refuses before checking it', async () => {
     const { fixture, element, http } = render();
-    choose(element, new File([new Uint8Array(10)], 'game.zip', { type: 'application/zip' }));
+    choose(element, file());
     fixture.detectChanges();
     uploadButton(element).click();
     http
-      .expectOne({ method: 'POST', url: `${base}/uploads` })
+      .expectOne({ method: 'POST', url: `${url}?work=g-1` })
       .flush(
-        { code: 'empty-upload', detail: 'The ZIP is empty.' },
+        { code: 'empty-upload', detail: 'The file is empty.' },
         { status: 400, statusText: 'Bad Request' }
       );
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(element.querySelector('[role="alert"]')?.textContent).toContain('The ZIP is empty.');
+    expect(element.querySelector('[role="alert"]')?.textContent).toContain('The file is empty.');
   });
 
-  it('refuses a file that is not a ZIP before uploading', () => {
+  it('refuses another kind of file before uploading', () => {
     const { fixture, element } = render();
-    choose(element, new File(['x'], 'game.rar'));
+    choose(element, file('game.zip'));
     fixture.detectChanges();
-    expect(element.querySelector('[role="alert"]')?.textContent).toContain('nonempty ZIP');
+    expect(element.querySelector('[role="alert"]')?.textContent).toContain('Choose an .ayr file');
     expect(uploadButton(element).disabled).toBe(true);
   });
 
   it('keeps the upload button off without publishing access', () => {
-    const { fixture, element } = render('https://example.com/docs/', false);
-    choose(element, new File([new Uint8Array(10)], 'game.zip'));
+    const { fixture, element } = render({ canPublish: false });
+    choose(element, file());
     fixture.detectChanges();
     expect(uploadButton(element).disabled).toBe(true);
   });

@@ -2,12 +2,12 @@ import { Component, OnDestroy, computed, signal } from '@angular/core';
 
 interface Unlock {
   id: string;
-  name: string;
+  title?: string;
 }
 
 const SHOWN_MS = 4_000;
 
-/** A first unlock, by the name the server answered, over the work's bottom edge for a few seconds. */
+/** A first unlock, by the title in the work's file, over the work's bottom edge for a few seconds. */
 @Component({
   selector: 'app-achievement-notice',
   host: {
@@ -22,7 +22,9 @@ const SHOWN_MS = 4_000;
         data-testid="achievement-notice"
       >
         <ng-container i18n>Achievement unlocked:</ng-container>&ngsp;
-        <strong>{{ notice.name }}</strong>
+        <strong
+          ><bdi>{{ notice.title }}</bdi></strong
+        >
       </p>
     }
   `,

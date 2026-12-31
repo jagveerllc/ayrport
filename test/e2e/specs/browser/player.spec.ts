@@ -1,39 +1,38 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Route } from '@playwright/test';
+import { launchOf, serveWorks, workPage } from '../../lib/ayr.ts';
 import { config, signedIn } from '../../lib/browser-app.ts';
 
-const origin = 'https://game.example.test';
-const work = { id: 'orbit', slug: 'orbit', title: 'Orbit', displayMode: 'wide' };
-const launch = {
-  contentOrigin: origin, embedUrl: origin + '/index.html#ticket=ticket', bridgeNonce: '1'.repeat(32),
-  expiresAt: '2040-01-01T00:00:00Z', canSave: true,
-};
+const origin = 'https://g-l0123.works.example.test';
+const work = { id: 'orbit', slug: 'orbit', title: 'Orbit', action: 'play', layout: 'wide' };
+const services = '**/api/works/orbit/services?*';
+
+/** Counts the clicks and saves every one of them. */
+const board = workPage(`
+  let moves = 0;
+  document.addEventListener('click', () => {
+    document.querySelector('p').textContent = 'Move ' + ++moves;
+    player.saves.save('main', { moves }).catch(() => undefined);
+  });
+  player.ready();`, '<p></p>');
+
+/** The account's answer to a save. */
+const stored = (route: Route) => route.fulfill({ json: { result: {
+  slot: 'main', revision: 1, savedAt: '2026-01-01T02:15:00Z', savedBy: '1.0.0',
+} } });
 
 test.beforeEach(async ({ page }) => {
   await signedIn(page);
   const responses: Record<string, unknown> = {
     '/api/config': config(),
-    '/api/works/orbit': work, '/api/works/orbit/launch': launch,
+    '/api/works/orbit': work,
+    '/api/works/orbit/launch': launchOf(origin, { canSave: true, contents: { display: { layout: 'wide' } } }),
   };
   await page.route('**/api/**', async (route) => {
     const path = new URL(route.request().url()).pathname;
     await route.fulfill({ json: responses[path] ?? [] });
   });
-  await page.route(origin + '/**', (route) => route.fulfill({
-    contentType: 'text/html',
-    body: `<body style="margin:0;height:100vh;background:midnightblue">
-      <script>
-        const params = new URLSearchParams(location.hash.slice(1));
-        let moves = 0;
-        document.addEventListener('click', () => {
-          document.body.innerText = 'Move ' + (++moves);
-          parent.postMessage({
-            protocol: 'ayrport.bridge', version: 2, type: 'request',
-            nonce: params.get('ayrport_nonce'), id: 'save-' + moves, method: 'save',
-            payload: { slot: 'autosave', expectedRevision: null, data: { moves } }
-          }, params.get('ayrport_origin'));
-        });
-      </script>`,
-  }));
+  await page.route(services, stored);
+  await serveWorks(page, origin, board);
 });
 
 async function fillsScreen(page: Page, width: number, height: number) {
@@ -44,7 +43,7 @@ async function fillsScreen(page: Page, width: number, height: number) {
 
 test('the canvas gets the first key after an illustrated launch without clicking the game', async ({ page }) => {
   const image = { url: '/cover.svg', width: 160, height: 90 };
-  const cover = { kind: 'illustration', public: true, renditions: { full: image } };
+  const cover = { kind: 'cover', altText: '', public: true, renditions: { full: image } };
   await page.route('**/api/works/orbit', route => route.fulfill({
     json: { ...work, media: { logo: null, gallery: [cover] } },
   }));
@@ -52,28 +51,18 @@ test('the canvas gets the first key after an illustrated launch without clicking
     contentType: 'image/svg+xml',
     body: '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="90"/>',
   }));
-  await page.route(origin + '/**', route => route.fulfill({
-    contentType: 'text/html',
-    body: `<canvas tabindex="0"></canvas>
-      <script>
-        const params = new URLSearchParams(location.hash.slice(1));
-        function report(data) {
-          parent.postMessage({
-            protocol: 'ayrport.bridge', version: 2, type: 'lifecycle',
-            nonce: params.get('ayrport_nonce'), ...data
-          }, params.get('ayrport_origin'));
-        }
-        const canvas = document.querySelector('canvas');
-        canvas.onkeydown = event => canvas.dataset.key = event.key;
-        document.onclick = () => canvas.dataset.clicked = 'true';
-        document.addEventListener('ready', () => report({ event: 'ready' }));
-        report({ event: 'loading', progress: 1 });
-      </script>`,
-  }));
+  await serveWorks(page, origin, workPage(`
+    player.loading(0.5);
+    const canvas = document.querySelector('canvas');
+    canvas.onkeydown = event => canvas.dataset.key = event.key;
+    document.onclick = () => canvas.dataset.clicked = 'true';
+    document.addEventListener('ready', () => player.ready());
+    canvas.dataset.loading = 'true';`, '<canvas tabindex="0"></canvas>'));
   await page.goto('/artifacts/orbit/open');
   const coverArt = page.getByTestId('work-illustration');
   const canvas = page.frameLocator('iframe').locator('canvas');
   await expect(coverArt).toBeVisible();
+  await expect(canvas).toHaveAttribute('data-loading', 'true');
   // Godot focuses its canvas once, after downloading and before reporting ready.
   await canvas.evaluate(element => element.focus());
   await coverArt.click();
@@ -84,13 +73,19 @@ test('the canvas gets the first key after an illustrated launch without clicking
   await expect(canvas).toHaveAttribute('data-key', '2');
 });
 
+test('a game gets sound, the full screen and gamepads, and no window that would outlive it', async ({ page }) => {
+  await serveWorks(page, origin, workPage(`
+    const rights = ['autoplay', 'fullscreen', 'gamepad', 'picture-in-picture', 'camera', 'microphone', 'geolocation'];
+    document.body.dataset.rights = rights.filter((right) => document.featurePolicy.allowsFeature(right)).join();
+    player.ready();`));
+  await page.goto('/artifacts/orbit/open');
+  await expect(page.frameLocator('iframe').locator('body')).toHaveAttribute('data-rights', 'autoplay,fullscreen,gamepad');
+});
+
 test.describe('touch player', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
   test('rotates and shows controls without moving the game or losing a turn', async ({ page }) => {
-    await page.route('**/api/works/orbit/saves/autosave', route => route.fulfill({
-      json: { updatedAt: '2026-01-01T02:15:00Z', revision: '"1"' },
-    }));
     await page.goto('/artifacts/orbit/open');
     const tab = page.getByRole('button', { name: /Ayrport controls/ });
     await expect(tab).toBeVisible();
@@ -138,7 +133,7 @@ test.describe('touch player', () => {
     await page.addInitScript(() => {
       Object.defineProperty(Element.prototype, 'requestFullscreen', { value: undefined });
     });
-    await page.route('**/api/works/orbit/saves/autosave', route => route.fulfill({ status: 503, json: {} }));
+    await page.route(services, route => route.fulfill({ status: 503, json: {} }));
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 47, bottom: 34 } });
     await page.goto('/artifacts/orbit/open');
@@ -182,9 +177,9 @@ test('the whole title is readable at every size, and a save never moves the game
   const title = 'Wick Against the Rain';
   await page.route('**/api/works/orbit', route => route.fulfill({ json: { ...work, title } }));
   let saved = () => {};
-  await page.route('**/api/works/orbit/saves/autosave', async (route) => {
-    if (route.request().method() !== 'GET') await new Promise<void>(resolve => { saved = resolve; });
-    await route.fulfill({ json: { updatedAt: '2026-01-01T02:15:00Z', revision: '"1"' } });
+  await page.route(services, async (route) => {
+    await new Promise<void>(resolve => { saved = resolve; });
+    await stored(route);
   });
   await page.goto('/artifacts/orbit/open');
   const heading = page.getByRole('heading', { name: title });
@@ -197,7 +192,7 @@ test('the whole title is readable at every size, and a save never moves the game
     await expect.poll(() => heading.evaluate((name) => {
       const box = name.getBoundingClientRect();
       const letters = document.createRange();
-      letters.selectNodeContents(name);
+      letters.selectNodeContents(name.querySelector('bdi')!);
       return {
         cut: name.scrollWidth > name.clientWidth,
         lines: letters.getClientRects().length,

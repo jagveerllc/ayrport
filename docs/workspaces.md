@@ -454,7 +454,7 @@ Errors are RFC 9457 problems (`application/problem+json`) whose stable code is b
 their `type` (as in the sibling products) and their `code`; clients branch on it. Their `detail` is a
 sentence for the person, which the app shows as it is.
 Codes for one area are in its guide ([contracts](contracts.md), [media](media.md), [stories](story-publications.md),
-[gamelets](gamelets.md)), and game services answer their own to the game ([game services](game-services.md#errors)).
+[gamelets](gamelets.md)), and game services answer their own to the game ([game services](game-services.md#limits-and-errors)).
 The ones about access and publishing:
 
 | Status | `code` | When |
@@ -482,7 +482,7 @@ The ones about access and publishing:
 | 404 | `not-found` | Missing, or not visible to the caller |
 | 503 | `package-unavailable` | A release's package download when storage can't be read |
 | 413 | `upload-too-large` | Over `upload_bytes_mb`, 256 MiB per `.ayr` file or 8 MiB per part |
-| 415 | `part-type-required` | A [ZIP part](publishing.md#upload-a-zip-in-parts) requires `Content-Type: application/octet-stream` |
+| 415 | `part-type-required` | A [part of a file](publishing.md#upload-a-file-in-parts) requires `Content-Type: application/octet-stream` |
 | 409 | `upload-in-progress` | Another request is assembling the same file. Retry the identical completion request after a short delay |
 | 415 | `file-type-required` | An upload whose `Content-Type` isn't `application/vnd.ayrport.ayr+zip` |
 | 400 | `empty-upload` | An upload with no bytes |

@@ -1,35 +1,26 @@
 import { HttpClient } from '@angular/common/http';
-import {
-  Component,
-  DOCUMENT,
-  OnDestroy,
-  OnInit,
-  computed,
-  inject,
-  input,
-  signal,
-  viewChildren,
-} from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { errorMessage, inlineErrors, problemCode } from '@jagveerllc/platform/http';
-import { LoadErrorComponent, ToastService } from '@jagveerllc/platform/ui';
+import { ConfirmDialogComponent, LoadErrorComponent, ToastService } from '@jagveerllc/platform/ui';
 import { firstValueFrom } from 'rxjs';
-import { ConfirmDialogComponent } from '@jagveerllc/platform/ui';
-import { type WorkRetention, type StudioWork, WORDS, previewOf, sameListing } from './studio-work';
-import { StudioReleaseDetailsComponent, type WorkRelease } from './studio-release-details';
+import { downloadFile } from '@/shared/utils/download-file';
+import {
+  type StudioWork,
+  WORDS,
+  type WorkRelease,
+  type WorkRetention,
+  contentIssue,
+  previewOf,
+  sameAccess,
+} from './studio-work';
 import { StudioSale } from './studio-sale';
-import { RegionDatePipe } from '@jagveerllc/platform/i18n';
+import { RegionDatePipe, formatBytes } from '@jagveerllc/platform/i18n';
 
 /** A title's versions: which one is live or goes live, and trying, downloading and deleting the others. */
 @Component({
   selector: 'app-studio-releases',
-  imports: [
-    LoadErrorComponent,
-    RegionDatePipe,
-    RouterLink,
-    ConfirmDialogComponent,
-    StudioReleaseDetailsComponent,
-  ],
+  imports: [ConfirmDialogComponent, LoadErrorComponent, RegionDatePipe, RouterLink],
   template: `
     <div class="card">
       <div class="flex items-center justify-between gap-3">
@@ -54,7 +45,7 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
         <app-load-error class="mt-4" compact [message]="error()" (retry)="load()" />
       } @else if (releases().length === 0) {
         <p class="mt-4 text-sm text-fg-2">
-          Nothing here yet. Each version you save is kept here, with a private preview.
+          Nothing here yet. Each version is kept here, with a private preview.
         </p>
       } @else {
         <div class="mt-5 space-y-3">
@@ -70,14 +61,10 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
                     (change)="selectRelease(release.id)"
                   />
                   <span class="min-w-0 text-sm text-fg">
-                    @if (release.version) {
-                      <strong class="break-words" data-testid="release-version">{{
-                        release.version
-                      }}</strong>
-                      · {{ release.createdAt | regionDate }}
-                    } @else {
-                      <strong>{{ release.createdAt | regionDate: 'dateTime' }}</strong>
-                    }
+                    <strong class="break-words" data-testid="release-version">{{
+                      release.version
+                    }}</strong>
+                    · {{ release.createdAt | regionDate }} · {{ size(release.packageBytes) }}
                     @if (work().isPublished && work().activeReleaseId === release.id) {
                       <span class="text-success-fg"> · Live</span>
                     } @else if (!work().isPublished && selectedId() === release.id) {
@@ -86,33 +73,14 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
                   </span>
                 </span>
               </label>
-              @if (release.artifact; as artifact) {
-                <details class="mt-2 text-sm text-fg-2">
-                  <summary class="cursor-pointer">
-                    Release contents · {{ artifact.action }} ·
-                    {{ artifact.previews.length }} previews
-                  </summary>
-                  <p class="mt-2">{{ artifact.categories.join(' · ') }}</p>
-                  @for (preview of artifact.previews; track preview.slug) {
-                    <p class="wrap-anywhere">
-                      {{ preview.title }} · {{ preview.mode }} · {{ preview.durationSeconds }}s ·
-                      <code>previews/{{ preview.slug }}/</code>
-                    </p>
-                  }
-                  @if (work().paid) {
-                    <p class="mt-2">
-                      Check that the previews together leave the paid work private. Review the
-                      actual files, lengths and rights before submitting this version.
-                    </p>
-                  }
-                </details>
+              @if (release.changes) {
+                <p
+                  class="mt-3 text-sm break-words whitespace-pre-line text-fg-2"
+                  dir="auto"
+                  data-testid="release-notes"
+                  [textContent]="release.changes"
+                ></p>
               }
-              <app-studio-release-details
-                [base]="base()"
-                [release]="release"
-                [canEdit]="canPublish() && canWrite()"
-                (saved)="releaseSaved($event)"
-              />
               @if (releaseRemoval(release.id); as removeAt) {
                 <p class="mt-2 text-xs text-fg-2" data-testid="release-removal">
                   Kept until {{ removeAt | regionDate }}, or for good once you
@@ -158,8 +126,8 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
         @if (needsReview()) {
           <p class="mt-4 text-sm text-fg-2">
             A new version is reviewed before people who bought this {{ words.name }} get it.
-            Approval covers the complete version and its free previews. Publishing replaces them
-            together.
+            Approval covers the complete version and its free previews, so check that these don’t
+            give the rest away. Publishing replaces them together.
           </p>
           <button
             type="button"
@@ -172,14 +140,18 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
         }
         @if (replaces()) {
           <p class="mt-4 text-sm text-fg-2">
-            {{ words.people }} still get the live version. Once you publish this one, everyone who
-            opens the {{ words.name }} gets it.
+            @if (issue()) {
+              {{ issue() }}
+            } @else {
+              {{ words.people }} still get the live version. Once you publish this one, everyone who
+              opens the {{ words.name }} gets it.
+            }
           </p>
           <button
             type="button"
             class="btn btn-primary mt-3"
             (click)="publishSelected()"
-            [disabled]="busy() || !canWrite() || !canPublish() || !!sampleIssue()"
+            [disabled]="busy() || !canWrite() || !canPublish() || !!sampleIssue() || !!issue()"
           >
             {{ busy() ? 'Working…' : 'Publish this version' }}
           </button>
@@ -194,9 +166,8 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
       <app-confirm-dialog
         title="Delete this version?"
         [message]="
-          (release.version
-            ? 'Version ' + release.version
-            : 'The version from ' + (release.createdAt | regionDate: 'dateTime')) +
+          'Version ' +
+          release.version +
           ' and its files will be deleted. ' +
           words.people +
           ' can’t get it back.'
@@ -221,9 +192,7 @@ export class StudioReleasesComponent implements OnInit, OnDestroy {
   readonly refreshWork = input.required<() => Promise<StudioWork | null>>();
 
   private readonly http = inject(HttpClient);
-  private readonly document = inject(DOCUMENT);
   private readonly toast = inject(ToastService);
-  private readonly editors = viewChildren(StudioReleaseDetailsComponent);
 
   protected readonly sale = inject(StudioSale);
   /** Buyers get only versions that a review approved. */
@@ -246,6 +215,7 @@ export class StudioReleasesComponent implements OnInit, OnDestroy {
   });
   protected readonly words = WORDS;
   protected readonly previewOf = previewOf;
+  protected readonly size = formatBytes;
   readonly releases = signal<WorkRelease[]>([]);
   readonly loading = signal(true);
   readonly error = signal('');
@@ -263,6 +233,8 @@ export class StudioReleasesComponent implements OnInit, OnDestroy {
   readonly target = computed(() =>
     this.releases().find((release) => release.id === this.selectedId())
   );
+  /** Why the selected version can't take the place of the live one. */
+  readonly issue = computed(() => contentIssue(this.work().audience, this.target()));
   private linked: string | null = null;
   private destroyed = false;
   private read = 0;
@@ -274,10 +246,6 @@ export class StudioReleasesComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.destroyed = true;
-  }
-
-  hasEdits(): boolean {
-    return this.editors().some((editor) => editor.hasEdits());
   }
 
   /** Read the title before its releases, so that the active badge and the selection follow it. */
@@ -292,29 +260,12 @@ export class StudioReleasesComponent implements OnInit, OnDestroy {
     }
   }
 
-  /** A release's version or notes were saved: show them in its place. */
-  protected async releaseSaved(saved: WorkRelease): Promise<void> {
-    this.releases.update((list) =>
-      list.map((release) => (release.id === saved.id ? saved : release))
-    );
-    this.toast.success('Version details saved.');
-    // Editing the notes also advances the work's state token.
-    try {
-      await this.refreshWork()();
-    } catch {
-      this.error.set('Version details saved. Refresh before you change anything else.');
-    }
-  }
-
   /** This version can't go live before a review approves it. */
   awaitsReview(id: string | null): boolean {
     const { paid, activeReleaseId, isPublished } = this.work();
     const approved = this.sale.offer()?.approved;
     if (!paid || !id || id === activeReleaseId || id === approved) return false;
-    return (
-      !!approved ||
-      (isPublished && !!this.releases().find((release) => release.id === id)?.artifact)
-    );
+    return !!approved || isPublished;
   }
 
   protected selectRelease(id: string): void {
@@ -369,27 +320,15 @@ export class StudioReleasesComponent implements OnInit, OnDestroy {
     );
   }
 
-  /** Downloads a release's files as a ZIP: the package as it was accepted, which can be uploaded again. */
+  /** Its file as it was uploaded, with the source that visitors don't get. */
   protected async downloadRelease(release: WorkRelease): Promise<void> {
     if (this.work().remixCredit || this.downloadingId() !== null) return;
     this.downloadingId.set(release.id);
     try {
-      const blob = await firstValueFrom(
-        this.http.get(`${this.base()}/releases/${encodeURIComponent(release.id)}/package`, {
-          ...inlineErrors(),
-          responseType: 'blob',
-        })
+      await downloadFile(
+        this.http,
+        `${this.base()}/releases/${encodeURIComponent(release.id)}/downloads`
       );
-      const view = this.document.defaultView;
-      if (!view) throw new Error('Download unavailable');
-      const url = view.URL.createObjectURL(blob);
-      const link = this.document.createElement('a');
-      link.href = url;
-      link.download = `${this.work().slug}-${release.id.replace(/-/g, '').slice(0, 12)}.zip`;
-      this.document.body.appendChild(link);
-      link.click();
-      link.remove();
-      view.setTimeout(() => view.URL.revokeObjectURL(url), 1000);
     } catch {
       this.toast.error('This version couldn’t be downloaded. Try again.');
     } finally {
@@ -438,14 +377,13 @@ export class StudioReleasesComponent implements OnInit, OnDestroy {
       const work = await this.refreshWork()();
       if (!work) return this.conflict();
       await this.load();
-      // Activation copies the reviewed listing live. Never publish a different editor's changes.
+      // Never publish to people that a different editor just chose.
       if (
         this.error() ||
         this.loading() ||
         this.target()?.id !== releaseId ||
         work.activeReleaseId !== releaseId ||
-        work.liveMetadataRevision !== reviewed.metadataRevision ||
-        !sameListing(reviewed, work)
+        !sameAccess(reviewed, work)
       )
         return this.conflict();
       return work;

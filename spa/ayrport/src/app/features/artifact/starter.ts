@@ -1,9 +1,31 @@
-import type { HttpClient } from '@angular/common/http';
-import { inlineErrors } from '@jagveerllc/platform/http';
-import { firstValueFrom } from 'rxjs';
+import { type ProfileSummary, profileName } from '@jagveerllc/platform/profiles';
+import type { Workspace } from '@/api/types';
 import type { ArtifactProject } from './project';
 
-export function blankProject(): ArtifactProject {
+/** Whom a new title's file names: the Team, or in a Personal workspace the name that everyone sees. */
+export const makerOf = (workspace: Workspace, me: ProfileSummary | null): string =>
+  workspace.kind === 'Team' || !me ? workspace.name : profileName(me);
+
+const inHtml = (text: string) =>
+  text.replace(/[&<]/g, (character) => (character === '&' ? '&amp;' : '&lt;'));
+
+/**
+ * A page to write on. Whom it is for and how it can be used stays open, because only its maker knows. The server adds the
+ * `id` and the list of files, and a plain cover until there is one.
+ */
+export function blankProject(title: string, maker: string): ArtifactProject {
+  const contents = {
+    format: '0.9',
+    version: '1.0.0',
+    title,
+    description: 'Say here what it is, so that people know what to expect.',
+    language: 'en',
+    creators: [{ name: maker }],
+    color: '#295789',
+    entry: 'index.html',
+    content: { audience: 'unknown', notes: [] },
+    accessibility: { features: ['unknown'], hazards: ['unknown'], controls: ['unknown'] },
+  };
   return {
     kit: 'artifact-v1',
     recipe: 'static-v1',
@@ -16,7 +38,7 @@ export function blankProject(): ArtifactProject {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Untitled</title>
+  <title>${inHtml(title)}</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -61,38 +83,7 @@ button {
 });
 `,
       },
-      {
-        path: 'ayrport-game.json',
-        text: '{"schemaVersion":3,"runtime":"web","entrypoint":"index.html"}\n',
-      },
+      { path: 'ayr.json', text: JSON.stringify(contents, null, 2) + '\n' },
     ],
   };
-}
-
-// The open-source example is copied into the draft once. A stale cache or SPA
-// fallback must never silently turn into part of a creator's release.
-const ferry = {
-  'index.html': '70f38218f61d20d6e6593a24b533688318325cb8a94dac133f63ae52a943c0df',
-  'main.js': '5424e5e45228d0fa0bd36325e71356f2cf4af9e888c2b2a213563ac73f020c5d',
-  'ayrport-game.json': '9cb143986f3825a881fcb7bbd78583464a9e1ed2df00f617e498c36d865e644b',
-};
-
-export async function ferryProject(http: HttpClient): Promise<ArtifactProject> {
-  const files = await Promise.all(
-    Object.entries(ferry).map(async ([path, digest]) => {
-      const bytes = await firstValueFrom(
-        http.get('/examples/the-last-ferry/' + path, {
-          ...inlineErrors(),
-          responseType: 'arraybuffer',
-        })
-      );
-      const hash = await crypto.subtle.digest('SHA-256', bytes);
-      const actual = Array.from(new Uint8Array(hash), (byte) =>
-        byte.toString(16).padStart(2, '0')
-      ).join('');
-      if (actual !== digest) throw new Error('Reload Studio to get the latest example.');
-      return { path, text: new TextDecoder('utf-8', { fatal: true }).decode(bytes) };
-    })
-  );
-  return { kit: 'artifact-v1', recipe: 'static-v1', starter: 'the-last-ferry@1', files };
 }

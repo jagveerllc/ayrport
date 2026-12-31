@@ -3,6 +3,7 @@ import { type Params, RouterLink } from '@angular/router';
 import { priceLine } from '@/shared/titles/buy';
 import { TitleName } from '@/shared/titles/title-name';
 import { formatDuration } from '@/shared/utils/duration';
+import { workPath } from '../works/work-view';
 import type { ExploreCard } from './explore-card';
 
 /** What a card is, and the way to the whole title. */
@@ -59,7 +60,7 @@ import type { ExploreCard } from './explore-card';
           [queryParams]="whole().params"
           data-testid="full-title"
         >
-          @if (card().mode === 'continue' && !card().purchase && !failed()) {
+          @if (whole().params) {
             <ng-container i18n>Continue</ng-container>
           } @else {
             <ng-container i18n>Full title</ng-container>
@@ -89,17 +90,19 @@ export class FeedCaption {
   protected readonly time = (seconds: number) => formatDuration(seconds, 'second', 'narrow');
 
   protected readonly byline = computed(() => {
-    const card = this.card();
-    return card.requiresAcknowledgement && card.author;
+    const { requiresAcknowledgement, creators } = this.card();
+    return requiresAcknowledgement && creators?.map(({ name }) => name).join(', ');
   });
-  protected readonly page = computed(() => '/artifacts/' + this.card().workId);
+  protected readonly page = computed(() => {
+    const { workId, workSlug, maker } = this.card();
+    return workPath({ id: workId, slug: workSlug, maker });
+  });
   protected readonly whole = computed<{ path: string; params?: Params }>(() => {
-    const card = this.card();
-    if (card.purchase || this.failed()) return { path: this.page() };
+    const { purchase, continueAt } = this.card();
+    if (purchase || this.failed()) return { path: this.page() };
     return {
       path: this.page() + '/open',
-      params:
-        card.mode === 'continue' ? { slot: card.previewId, revision: card.revisionId } : undefined,
+      params: continueAt ? { chapter: continueAt } : undefined,
     };
   });
 }

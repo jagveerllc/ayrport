@@ -1,21 +1,14 @@
 ---
 title: Publish a branching story
-description: "Package illustrated scenes, narration and a free excerpt in one web release."
+description: "Illustrated scenes, narration and a free excerpt in one .ayr file."
 ---
 
-1. In [Studio](native-studio.md), open **Examples** and select **The Paper Lighthouse**.
-   Keep a copy of the current source before replacing the draft.
-2. Write each scene in the page or local data files and link choices to known sections.
-   Provide keyboard navigation, legible text at phone widths and a transcript for speech.
-   Use local files for illustrations and narration. Keep private notes outside a static project.
-3. Set `"action":"read"` and a category such as `"categories":["story"]` in the
-   [schema 3 declaration](../spec/artifacts/release.schema.json). Declare named routes for
-   continuation from an excerpt. Unknown route values should return to the beginning.
-4. Put only the public excerpt and its dependencies in `previews/first-steps/`, starting with
-   `index.html`. Follow the [working declaration and handoff](artifacts.md#explore-and-the-full-title).
-   Use the [optional progress SDK](game-services.md#autosave) if the reader should remember a place.
-5. Test each branch, approve a version, then [publish](publishing.md) the title and review the
-   exact [preview revision](gamelets.md). Paid stories must preserve protected content and a
-   destination outside the free previews. See [paid release checks](paid-artifacts.md).
-
-The website implements the reader and scene behavior. No story-specific runtime or upload switch is required.
+1. Begin with the story template of the format's command, `ayrport new story my-story`, or with a blank project in [Studio](native-studio.md).
+   The [format's documentation](https://ayrport.org/docs/) has a guide to its reader.
+2. Write each scene and link the choices to scenes that exist. It has to work with a keyboard, read well on a phone, and have a
+   transcript for what is spoken. Keep illustrations and narration in the file, and private notes out of it.
+3. In `ayr.json`, set `"action": "read"` and a category such as `"categories": ["story"]`. Name the chapters in `chapters`, so that people can begin
+   at one. Name `saves` in `uses` when readers should find their place again ([saves](game-services.md#saves)).
+4. For a free excerpt, add one to [`previews`](gamelets.md) with the chapter where the whole story goes on.
+5. Try each branch in the private preview, then [publish](publishing.md). A story for sale has to keep what people pay for out of the free
+   excerpts: see [paid release checks](paid-artifacts.md).

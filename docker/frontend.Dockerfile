@@ -2,12 +2,10 @@
 FROM --platform=$BUILDPLATFORM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS build
 WORKDIR /src
 COPY spa/ayrport/package.json spa/ayrport/package-lock.json ./
+COPY spa/ayrport/vendor/ ./vendor/
 RUN --mount=type=cache,target=/root/.npm \
     npm ci --ignore-scripts --no-audit --no-fund
 COPY spa/ayrport/ ./
-COPY examples/web-starters/ /examples/web-starters/
-COPY examples/godot-starters/ /examples/godot-starters/
-COPY examples/artifacts/ /examples/artifacts/
 RUN npm run build -- --configuration=production
 
 FROM nginxinc/nginx-unprivileged:1.31.7-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e AS runtime

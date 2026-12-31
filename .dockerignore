@@ -2,9 +2,6 @@
 *
 !backend/
 !spa/ayrport/
-!examples/artifacts/
-!examples/godot-starters/
-!examples/web-starters/
 **/.godot/
 !docker/nginx/
 

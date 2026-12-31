@@ -1,235 +1,112 @@
-import { HttpTestingController } from '@angular/common/http/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { afterEach, describe, expect, it } from 'vitest';
-import { provideTestApp } from '@jagveerllc/platform/testing';
+import { provideRouter } from '@angular/router';
+import { provideStubAuth, StubAuthProvider } from '@jagveerllc/platform/testing';
+import { provideTestInstance } from '@/core/instance.testing';
 import { StudioPreviewsComponent } from './studio-previews';
 
-const base = '/api/workspaces/ws/works/space';
-const list = base + '/previews';
-const revision = {
-  id: 'draft',
-  entry: 'project',
-  available: true,
-  title: 'First Flight',
-  objective: 'Fly through the rings',
-  durationSeconds: 30,
-  achievementId: 'pilot',
-  sha256: 'c'.repeat(64),
-  createdAt: '2026-12-19T09:00:00Z',
+const base = '/api/workspaces/ws_1/works/w-1';
+const orbit = {
+  preview: 'orbit',
+  mode: 'challenge',
+  title: 'Orbit',
+  objective: 'Fly around it',
+  seconds: 20,
+  shown: true,
 };
-const active = { ...revision, id: 'published', title: 'Past Flight', achievementId: null };
-const item = {
-  workId: 'space',
-  id: 'flight',
-  slug: 'first-flight',
-  stateToken: 'initial',
-  activeRevisionId: active.id as string | null,
-  revisions: [revision, active],
-};
-const declarations = [
-  {
-    slug: 'first-flight',
-    title: 'First Flight',
-    objective: 'Fly through the rings',
-    durationSeconds: 30,
-    achievementId: 'pilot',
-  },
-  {
-    slug: 'second-flight',
-    title: 'Second Flight',
-    objective: 'Survive 40 seconds',
-    durationSeconds: 40,
-    achievementId: null,
-  },
-];
-const release = { releaseId: 'validated-release', declarations };
+const song = { preview: 'song', mode: 'excerpt', title: 'Song', seconds: 90, shown: false };
+
+function render({ canEdit = true, isPublic = true, release = 'r-1' as string | null } = {}) {
+  TestBed.configureTestingModule({
+    providers: [
+      provideHttpClient(),
+      provideHttpClientTesting(),
+      provideRouter([]),
+      provideTestInstance(),
+      provideStubAuth(new StubAuthProvider().signIn()),
+    ],
+  });
+  const fixture = TestBed.createComponent(StudioPreviewsComponent);
+  const given = { base, workId: 'w-1', release, canEdit, isPublic };
+  for (const [name, value] of Object.entries(given)) fixture.componentRef.setInput(name, value);
+  fixture.detectChanges();
+  const element = fixture.nativeElement as HTMLElement;
+  return {
+    element,
+    fixture,
+    http: TestBed.inject(HttpTestingController),
+    settle: async () => {
+      await fixture.whenStable();
+      fixture.detectChanges();
+    },
+    rows: () =>
+      [...element.querySelectorAll('li')].map((li) =>
+        [...li.querySelectorAll('p')].map((p) => p.textContent!.replace(/\s+/g, ' ').trim())
+      ),
+  };
+}
 
 describe('StudioPreviewsComponent', () => {
   afterEach(() => TestBed.inject(HttpTestingController).verify());
 
-  async function render(items: (typeof item)[] = [item], isPublic = true, config = release) {
-    TestBed.configureTestingModule({
-      imports: [StudioPreviewsComponent],
-      providers: [provideTestApp()],
-    });
-    const http = TestBed.inject(HttpTestingController);
-    const fixture = TestBed.createComponent(StudioPreviewsComponent);
-    const page = fixture.nativeElement as HTMLElement;
-    fixture.componentRef.setInput('base', base);
-    fixture.componentRef.setInput('canEdit', true);
-    fixture.componentRef.setInput('hasBuild', true);
-    fixture.componentRef.setInput('isPublic', isPublic);
-    fixture.componentRef.setInput('achievements', [{ id: 'pilot', name: 'Ace pilot' }]);
-    const sync = async () => {
-      fixture.detectChanges();
-      await fixture.whenStable();
-      fixture.detectChanges();
-    };
-    const button = (name: string) =>
-      Array.from(page.querySelectorAll('button')).find((b) => b.textContent.trim() === name)!;
-    const confirm = () => page.querySelector<HTMLButtonElement>('[data-testid="confirm"]')!.click();
-    const change = (id: string, value: string) => {
-      const element = page.querySelector<HTMLInputElement | HTMLSelectElement>('#preview-' + id)!;
-      element.value = value;
-      element.dispatchEvent(new Event(element.tagName === 'SELECT' ? 'change' : 'input'));
-    };
+  it('lists the previews of the version, and leads to those that Explore has', async () => {
+    const { element, http, rows, settle, fixture } = render();
+    http.expectOne(`${base}/previews`).flush([orbit, song]);
+    await settle();
+    expect(rows()).toEqual([
+      ['Orbit', 'Fly around it', 'Challenge · 20 seconds · orbit'],
+      ['Song', 'Excerpt · 90 seconds · song'],
+    ]);
+    const links = [...element.querySelectorAll('a')].map((link) => link.getAttribute('href'));
+    expect(links).toEqual(['/explore?work=w-1&preview=orbit']);
+
+    fixture.componentRef.setInput('release', 'r-2');
     fixture.detectChanges();
-    http.expectOne({ method: 'GET', url: list }).flush({ limit: 20, items, ...config });
-    await sync();
-    return { fixture, page, button, http, confirm, change, sync };
-  }
-
-  it('only offers unused release declarations, never uploads code or accepts custom metadata', async () => {
-    const { page, button, http, sync } = await render();
-    expect(page.textContent).toContain('2 previews in it');
-    button('New preview').click();
-    await sync();
-    expect(page.querySelector('#preview-entry')?.textContent).toContain('Second Flight');
-    expect(page.querySelector('#preview-entry')?.textContent).not.toContain('First Flight');
-    expect(page.querySelector('input[type="file"], #preview-slug, #preview-title')).toBeNull();
-    button('Save draft').click();
-    const create = http.expectOne({ method: 'POST', url: list });
-    expect(create.request.body).toEqual({
-      slug: 'second-flight',
-      entry: 'project',
-      releaseId: 'validated-release',
-    });
-    create.flush(
-      { code: 'preview-conflict', detail: 'This gamelet changed. Refresh the list.' },
-      { status: 409, statusText: 'Conflict' }
-    );
-    await sync();
-    expect(page.querySelector('[role=alert]')?.textContent).toContain('Refresh the list');
-    expect(page.querySelector('#preview-entry')).toBeTruthy();
+    http.expectOne(`${base}/previews`).flush([]);
+    await settle();
+    expect(element.textContent).toContain('The active version has no previews.');
   });
 
-  it('explains releases without gamelets and blocks publication of stale revisions', async () => {
-    const stale = { ...item, revisions: [{ ...revision, available: false }, active] };
-    const { page, button } = await render([stale], true, { ...release, declarations: [] });
-    expect(page.textContent).toContain('ayrport-game.json');
-    expect(page.textContent).toContain('no longer matches');
-    for (const name of ['New preview', 'New revision', 'Preview', 'Publish revision'])
-      expect(button(name).disabled).toBe(true);
-  });
-
-  it('adds a revision to a full title’s slot whose entry no longer matches the current version, and keeps the old one', async () => {
-    const full = Array.from({ length: 20 }, (_, i) => ({
-      ...item,
-      id: 'preview-' + i,
-      slug: i === 18 ? 'first-flight' : 'slot-' + i,
-      revisions: [{ ...active, available: false }],
-    }));
-    const { page, button, http, change, sync } = await render(full);
-    expect(button('New preview').disabled).toBe(true);
-    change('selection', 'preview-18');
-    await sync();
-    expect(page.textContent).toContain('no longer matches the current version of the title');
-    expect(button('Preview').disabled).toBe(true);
-    button('New revision').click();
-    await sync();
-    expect(page.querySelector('#preview-entry')).toBeNull();
-    expect(page.querySelector('[role=dialog]')?.textContent).toContain('first-flight');
-    button('Save draft').click();
-    const request = http.expectOne({ method: 'POST', url: list + '/preview-18/revisions' });
-    expect(request.request.body).toEqual({
-      stateToken: 'initial',
-      entry: 'project',
-      releaseId: 'validated-release',
-    });
-    request.flush({
-      ...full[18],
-      stateToken: 'updated',
-      revisions: [revision, ...full[18].revisions],
-    });
-    await sync();
-    expect(page.querySelector('article')?.textContent).toContain('First Flight');
-    expect(page.querySelector('article')?.textContent).toContain('Past Flight');
-    expect(button('Preview').disabled).toBe(false);
-    expect(button('New preview').disabled).toBe(true);
-  });
-
-  it('launches the exact revision only on demand as a private preview and disposes it on close', async () => {
-    const { page, button, http, sync } = await render([item], false);
-    expect(button('Publish revision').disabled).toBe(true);
-    button('Preview').click();
-    await sync();
-    const launch = http.expectOne({
-      method: 'POST',
-      url: '/api/works/space/previews/flight/launch',
-    });
-    expect(launch.request.body).toEqual({ revisionId: 'draft', preview: true });
-    const frame = page.querySelector('iframe')!;
-    expect(frame.getAttribute('sandbox')).toBe('allow-scripts allow-same-origin');
-    expect(frame.hasAttribute('srcdoc')).toBe(false);
-    page.querySelector<HTMLButtonElement>('[role="dialog"] button')!.click();
-    await sync();
-    expect(page.querySelector('iframe')).toBeNull();
-    expect(launch.cancelled).toBe(true);
-  });
-
-  it('confirms each exact publication, rollback, disable and retirement with its latest state token', async () => {
-    const { page, button, http, confirm, change, sync } = await render();
-    const publication = list + '/flight/publication';
-    button('Publish revision').click();
-    await sync();
-    http.expectNone(publication);
-    confirm();
-    const enable = http.expectOne({ method: 'PUT', url: publication });
-    expect(enable.request.body).toEqual({ revisionId: 'draft', stateToken: 'initial' });
-    enable.flush({ ...item, stateToken: 'second', activeRevisionId: 'draft' });
-    await sync();
-    expect(page.querySelector('a')?.getAttribute('href')).toContain(
-      '/explore?work=space&preview=flight'
-    );
-    change('revision', 'published');
-    await sync();
-    button('Publish revision').click();
-    await sync();
-    confirm();
-    const rollback = http.expectOne({ method: 'PUT', url: publication });
-    expect(rollback.request.body).toEqual({ revisionId: 'published', stateToken: 'second' });
-    rollback.flush({ ...item, stateToken: 'third' });
-    await sync();
-    button('Disable preview').click();
-    await sync();
-    confirm();
-    const disable = http.expectOne({ method: 'PUT', url: publication });
-    expect(disable.request.body).toEqual({ revisionId: null, stateToken: 'third' });
-    disable.flush({ ...item, stateToken: 'fourth', activeRevisionId: null });
-    await sync();
-    button('Delete preview').click();
-    await sync();
-    confirm();
+  it('turns one off and on, and takes that back when it isn’t saved', async () => {
+    const { element, fixture, http, settle } = render();
+    http.expectOne(`${base}/previews`).flush([orbit]);
+    await settle();
+    const box = element.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    box.click();
+    const off = http.expectOne({ method: 'PUT', url: `${base}/previews/orbit` });
+    expect(off.request.body).toEqual({ shown: false });
+    off.flush(null);
+    await settle();
+    expect(element.querySelector('a')).toBeNull();
+    box.click();
+    fixture.detectChanges();
     http
-      .expectOne({ method: 'DELETE', url: list + '/flight?stateToken=fourth' })
-      .flush(null, { status: 204, statusText: 'No Content' });
-    await sync();
-    expect(page.textContent).toContain('0 of 20 slots used');
-    expect(page.querySelector('article')).toBeNull();
+      .expectOne({ method: 'PUT', url: `${base}/previews/orbit` })
+      .flush(null, { status: 503, statusText: 'Busy' });
+    await settle();
+    expect(box.checked).toBe(false);
+    expect(element.querySelector('[role="alert"]')).not.toBeNull();
   });
 
-  it('never silently retries stale state or offers a public action after access changes', async () => {
-    const { fixture, page, button, http, confirm, sync } = await render();
-    button('Publish revision').click();
-    await sync();
-    confirm();
-    http
-      .expectOne({ method: 'PUT', url: list + '/flight/publication' })
-      .flush(
-        { code: 'preview-conflict', detail: 'This gamelet changed. Refresh the list.' },
-        { status: 409, statusText: 'Conflict' }
-      );
-    await sync();
-    expect(page.querySelector('[role="alert"]')?.textContent).toContain('Refresh the list');
-    button('Refresh').click();
-    http
-      .expectOne(list)
-      .flush({ limit: 20, items: [{ ...item, stateToken: 'changed', activeRevisionId: 'draft' }] });
-    fixture.componentRef.setInput('canEdit', false);
-    await sync();
-    expect(button('New preview')).toBeUndefined();
-    expect(button('Delete preview')).toBeUndefined();
-    expect(button('Publish revision')).toBeUndefined();
-    expect(button('Preview')).toBeUndefined();
+  it('tries one as its maker’s own test', async () => {
+    const { element, http, settle } = render();
+    http.expectOne(`${base}/previews`).flush([orbit]);
+    await settle();
+    [...element.querySelectorAll('button')]
+      .find((button) => button.textContent!.includes('Try it'))!
+      .click();
+    await settle();
+    const launch = await vi.waitFor(() => http.expectOne('/api/works/w-1/launch'));
+    expect(launch.request.body).toMatchObject({ preview: 'orbit', test: true });
+    expect(element.querySelector('[role="dialog"]')!.textContent).toContain('Fly around it');
+  });
+
+  it('only shows them to who can’t change the title', async () => {
+    const { element, http, settle } = render({ canEdit: false, isPublic: false });
+    http.expectOne(`${base}/previews`).flush([orbit]);
+    await settle();
+    expect(element.textContent).toContain('Orbit');
+    expect(element.querySelector('button, input, a')).toBeNull();
   });
 });

@@ -33,7 +33,7 @@ test('a play from the card on another site reaches the studio, with its time and
   await frame.locator('body').evaluate((body) => {
     const view = body.ownerDocument.defaultView!;
     view.dispatchEvent(new ErrorEvent('error', {
-      error: new TypeError('what the player typed'), filename: `${view.location.origin}/game.mjs`, lineno: 12, colno: 4,
+      error: new TypeError('what the player typed'), filename: `${view.location.origin}/game.js`, lineno: 12, colno: 4,
     }));
   });
   await title.waitForTimeout(1500);
@@ -41,7 +41,7 @@ test('a play from the card on another site reaches the studio, with its time and
 
   const stats = () => publisher.get<Stats>(`/workspaces/${work.workspaceId}/works/${work.id}/stats`);
   await expect.poll(async () => (await stats()).errors, { timeout: 15_000 }).toEqual([
-    expect.objectContaining({ type: 'TypeError', file: 'game.mjs', line: 12, column: 4, plays: 1 }),
+    expect.objectContaining({ type: 'TypeError', file: 'game.js', line: 12, column: 4, plays: 1 }),
   ]);
   const { plays, playTime, sources, devices } = await stats();
   expect([plays, sources, devices]).toEqual([1, [{ name: 'embed', plays: 1 }], [{ name: 'computer', plays: 1 }]]);
@@ -51,19 +51,20 @@ test('a play from the card on another site reaches the studio, with its time and
   const studio = await signIn(browser, 'publisher', { path: `/w/${(await publisher.personal()).slug}/works/${work.id}` });
   await studio.page.getByRole('tab', { name: 'Statistics' }).click();
   await expect(studio.page.getByTestId('plays-sources')).toContainText('Your card on another site');
-  await expect(studio.page.getByTestId('plays-errors')).toContainText('TypeError in game.mjs:12:4');
+  await expect(studio.page.getByTestId('plays-errors')).toContainText('TypeError in game.js:12:4');
   await expect(studio.page.locator('body')).not.toContainText('what the player typed');
   await studio.context.close();
 });
 
 test('a poem goes on in another browser as a draft, and its studio counts who reads it', async ({ browser }) => {
   const workspaceId = await publishingWorkspace(publisher);
-  const { work: poem, files } = await publishPoem(publisher, workspaceId, 'statistics-poem');
-  const path = `/w/${(await publisher.personal()).slug}/works/${poem.id}`;
+  const { work: poem, contents, files } = await publishPoem(publisher, workspaceId, 'statistics-poem');
+  const { slug } = await publisher.personal();
+  const path = `/w/${slug}/works/${poem.id}`;
   const base = `/workspaces/${workspaceId}/works/${poem.id}`;
   const draft = await publisher.call('GET', base + '/draft');
   expect(draft.status).toBe(204);
-  const project = { kit: 'artifact-v1', recipe: 'static-v1', files: files.map(({ name, data }) => ({ path: name, text: data })) };
+  const project = { kit: 'artifact-v1', recipe: 'static-v1', files: Object.entries({ ...files, 'ayr.json': JSON.stringify({ ...contents, id: poem.fileId }) }).map(([path, text]) => ({ path, text })) };
   await publisher.ok('PUT', base + '/draft', { content: project, files: [] },
     { 'If-Ayrport-Release-Revision': draft.headers.get('X-Ayrport-Release-Revision')! });
 
@@ -78,7 +79,7 @@ test('a poem goes on in another browser as a draft, and its studio counts who re
 
   // The public player always sees the active release, even while the creator edits a newer draft.
   const { context, page } = await visitor(browser);
-  await page.goto(`${APP}/artifacts/${poem.id}/open`, { referer: 'https://example.org/links' });
+  await page.goto(`${APP}/u/${slug}/${poem.slug}/open`, { referer: 'https://example.org/links' });
   await expect(workFrame(page).locator('pre')).toHaveText('The waves turn below the pier.', { timeout: 30_000 });
   const stats = () => publisher.get<Stats>(`/workspaces/${workspaceId}/works/${poem.id}/stats`);
   // The initial launch increments plays before the player reports the device.

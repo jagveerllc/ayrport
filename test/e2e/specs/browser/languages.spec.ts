@@ -3,10 +3,10 @@ import { config } from '../../lib/browser-app.ts';
 
 test('a visitor finds what they saved and the categories in every language, on a small phone', async ({ browser }) => {
   for (const [locale, categories] of Object.entries({
-    'en-US': ['Game', 'Story', 'Music', 'Illustration', 'Animation', 'Poem', 'Film'],
-    'de-DE': ['Spiel', 'Geschichte', 'Musik', 'Illustration', 'Animation', 'Gedicht', 'Film'],
-    'es-ES': ['Juego', 'Historia', 'Música', 'Ilustración', 'Animación', 'Poema', 'Película'],
-    'fr-FR': ['Jeu', 'Histoire', 'Musique', 'Illustration', 'Animation', 'Poème', 'Film'],
+    'en-US': ['Game', 'Story', 'Music', 'Picture', 'Animation', 'Poem', 'Film', 'Lesson', 'Tool'],
+    'de-DE': ['Spiel', 'Geschichte', 'Musik', 'Bild', 'Animation', 'Gedicht', 'Film', 'Lektion', 'Werkzeug'],
+    'es-ES': ['Juego', 'Historia', 'Música', 'Imagen', 'Animación', 'Poema', 'Película', 'Lección', 'Herramienta'],
+    'fr-FR': ['Jeu', 'Histoire', 'Musique', 'Image', 'Animation', 'Poème', 'Film', 'Leçon', 'Outil'],
   })) {
     const context = await browser.newContext({ locale, viewport: { width: 320, height: 600 } });
     const page = await context.newPage();

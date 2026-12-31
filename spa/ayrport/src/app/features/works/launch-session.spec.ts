@@ -1,18 +1,18 @@
 import { HttpTestingController } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideStubAuth, provideTestApi, StubAuthProvider } from '@jagveerllc/platform/testing';
-import { ConfirmService } from '@jagveerllc/platform/ui';
+import { ConfirmService, ToastService } from '@jagveerllc/platform/ui';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { AutosaveStore } from '@/core/autosave-store';
 import { provideTestInstance } from '@/core/instance.testing';
+import { DeviceProgressStore } from '@/core/work/device-progress';
+import { TestWork, testLaunch } from '@/core/work/work.testing';
 import { LaunchSession } from './launch-session';
 
-const title = { id: 'g-1', title: 'Rocket Run' };
-const url = '/api/works/g-1/saves/autosave';
-const slot = { slot: 'autosave' };
-const account = { data: { level: 9 }, revision: '"a-1"', updatedAt: '2026-12-20T10:00:00Z' };
+const title = { id: 'w-1', title: 'Rocket Run' };
+const url = '/api/works/w-1/services';
+const stored = { slot: 'main', revision: 3, savedAt: '2026-12-20T10:00:00Z', savedBy: '1.0.0' };
 
-async function setup({ signedIn = true, saved = true } = {}) {
+function provide({ signedIn = true } = {}) {
   vi.stubGlobal('indexedDB', new IDBFactory());
   vi.stubGlobal('IDBKeyRange', IDBKeyRange);
   const stub = new StubAuthProvider();
@@ -20,92 +20,102 @@ async function setup({ signedIn = true, saved = true } = {}) {
   TestBed.configureTestingModule({
     providers: [LaunchSession, provideTestApi(), provideTestInstance(), provideStubAuth(stub)],
   });
-  const device = AutosaveStore.forGuest(title.id)!;
-  if (saved)
-    await device.guestRequest('save', {
-      ...slot,
-      expectedRevision: null,
-      requestKey: 'k',
-      data: { level: 5 },
-    });
-  const session = TestBed.inject(LaunchSession);
-  const confirm = TestBed.inject(ConfirmService);
+  const http = TestBed.inject(HttpTestingController);
   return {
-    device,
-    confirm,
-    http: TestBed.inject(HttpTestingController),
-    offer: () => session.offerDeviceSave(title, () => true),
-    question: () =>
-      vi.waitFor(() => {
-        const question = confirm.pending();
-        expect(question).not.toBeNull();
-        return question!;
-      }),
+    http,
+    session: TestBed.inject(LaunchSession),
+    /** The next request of the format to the account. */
+    asked: async (service: string) => {
+      const request = await vi.waitFor(() => http.expectOne((one) => one.url === url));
+      expect(request.request.body.service).toBe(service);
+      return request;
+    },
   };
 }
 
+afterEach(() => {
+  TestBed.inject(HttpTestingController).verify();
+  vi.unstubAllGlobals();
+});
+
 describe('LaunchSession: progress from before signing in', () => {
-  afterEach(() => {
-    TestBed.inject(HttpTestingController).verify();
-    vi.unstubAllGlobals();
-  });
+  async function setup({ signedIn = true, saved = true } = {}) {
+    const all = provide({ signedIn });
+    const device = TestBed.inject(DeviceProgressStore);
+    if (saved)
+      await (await device.services(title.id, testLaunch.contents))!.saves!.save(
+        'main',
+        { level: 5 },
+        null
+      );
+    const confirm = TestBed.inject(ConfirmService);
+    return {
+      ...all,
+      device,
+      confirm,
+      left: () => device.offer(title.id, 'somebody else'),
+      offer: () => all.session.offerDeviceProgress(title, () => true),
+      question: () =>
+        vi.waitFor(() => {
+          const question = confirm.pending();
+          expect(question).not.toBeNull();
+          return question!;
+        }),
+    };
+  }
 
   it('moves it to an account that has none, and takes it off the device', async () => {
-    const { offer, question, confirm, http, device } = await setup();
+    const { offer, question, confirm, asked, left } = await setup();
     const done = offer();
-    (await vi.waitFor(() => http.expectOne(url))).flush(
-      { code: 'save-not-found' },
-      { status: 404, statusText: 'Not Found' }
-    );
+    (await asked('saves.list')).flush({ result: { saves: [] } });
     expect((await question()).confirmLabel).toBe('Move to my account');
     confirm.answer('confirm');
-    const put = await vi.waitFor(() => http.expectOne({ method: 'PUT', url }));
-    expect(put.request.body).toEqual({ data: { level: 5 } });
-    expect(put.request.headers.get('If-None-Match')).toBe('*');
-    put.flush({ revision: '"a-1"' });
+    const save = await asked('saves.save');
+    expect(save.request.body.with).toEqual({ slot: 'main', data: { level: 5 }, revision: null });
+    save.flush({ result: stored });
     await done;
-    expect(await device.guestRequest('loadSave', slot)).toBeNull();
+    expect(await left()).toBeNull();
   });
 
   it('replaces the account’s own progress only when asked, and only what the person saw', async () => {
-    const { offer, question, confirm, http } = await setup();
+    const { offer, question, confirm, asked } = await setup();
     const done = offer();
-    (await vi.waitFor(() => http.expectOne(url))).flush(account);
-    const asked = await question();
-    expect(asked.message).toContain('Your account has progress from Dec 20, 2026');
-    expect(asked.cancelLabel).toBe("Keep my account's");
+    (await asked('saves.list')).flush({ result: { saves: [stored] } });
+    const question1 = await question();
+    expect(question1.message).toContain('Your account has progress from Dec 20, 2026');
+    expect(question1.cancelLabel).toBe("Keep my account's");
     confirm.answer('confirm');
-    const put = await vi.waitFor(() => http.expectOne({ method: 'PUT', url }));
-    expect(put.request.headers.get('If-Match')).toBe(account.revision);
-    put.flush({ revision: '"a-2"' });
+    const save = await asked('saves.save');
+    expect(save.request.body.with.revision).toBe(3);
+    save.flush({ result: { ...stored, revision: 4 } });
     await done;
   });
 
   it('keeps the account’s progress and leaves the device’s, without asking again', async () => {
-    const { offer, question, confirm, http, device } = await setup();
+    const { offer, question, confirm, asked, left } = await setup();
     const done = offer();
-    (await vi.waitFor(() => http.expectOne(url))).flush(account);
+    (await asked('saves.list')).flush({ result: { saves: [stored] } });
     await question();
     confirm.answer('cancel');
     await done;
-    expect(await device.guestRequest('loadSave', slot)).toMatchObject({ data: { level: 5 } });
+    expect(await left()).toMatchObject({ saves: [{ data: { level: 5 } }] });
     await offer();
     expect(confirm.pending()).toBeNull();
   });
 
   it('keeps the device’s progress when the account refuses it, and lets the launch go on', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const { offer, question, confirm, http, device } = await setup();
+    const { offer, question, confirm, asked, left } = await setup();
     const done = offer();
-    (await vi.waitFor(() => http.expectOne(url))).flush(account);
+    (await asked('saves.list')).flush({ result: { saves: [stored] } });
     await question();
     confirm.answer('confirm');
-    (await vi.waitFor(() => http.expectOne({ method: 'PUT', url }))).flush(
-      { code: 'save-conflict', detail: 'This save changed.' },
-      { status: 412, statusText: 'Precondition Failed' }
+    (await asked('saves.save')).flush(
+      { code: 'conflict' },
+      { status: 409, statusText: 'Conflict' }
     );
     await done;
-    expect(await device.guestRequest('loadSave', slot)).toMatchObject({ data: { level: 5 } });
+    expect(await left()).toMatchObject({ saves: [{ data: { level: 5 } }] });
   });
 
   it('asks nothing of a guest, or without progress on the device', async () => {
@@ -116,5 +126,70 @@ describe('LaunchSession: progress from before signing in', () => {
     const fresh = await setup({ saved: false });
     await fresh.offer();
     expect(fresh.confirm.pending()).toBeNull();
+  });
+});
+
+describe('LaunchSession: the end of a play', () => {
+  async function play() {
+    const all = provide();
+    const { session } = all;
+    const frame = document.createElement('iframe');
+    const work = new TestWork(frame);
+    const opened = session.open(testLaunch, {
+      frame,
+      workId: title.id,
+      path: '/u/ada/rocket-run',
+      name: title.title,
+      owner: session.owner(),
+      test: true,
+      current: () => true,
+      events: {
+        loading: vi.fn(),
+        ready: vi.fn(),
+        unlocked: vi.fn(),
+        invitation: () => null,
+        invite: () => false,
+      },
+    });
+    await work.start();
+    expect(await opened).toBe(true);
+    await work.say('ready');
+    return { ...all, work };
+  }
+
+  it('waits for the save that the work still makes', async () => {
+    const { session, work, asked } = await play();
+    work.answersClosing = false;
+    session.ngOnDestroy();
+    await vi.waitFor(() => expect(work.events.at(-1)?.event).toBe('closing'));
+    void work.ask('saves.save', { slot: 'main', data: 1, revision: 3 });
+    const request = await asked('saves.save');
+    void work.say('closed');
+    const finished = vi.fn();
+    void session.finished.then(finished);
+    await new Promise((done) => setTimeout(done, 50));
+    expect(finished).not.toHaveBeenCalled();
+    request.flush({ result: { ...stored, revision: 4 } });
+    await session.finished;
+    expect(work.addresses.at(-1)).toBe('about:blank');
+  });
+
+  it('says when the last progress was lost', async () => {
+    const { session, work, asked } = await play();
+    const error = vi.spyOn(TestBed.inject(ToastService), 'error');
+    void work.ask('saves.save', { slot: 'main', data: 1, revision: 3 });
+    const request = await asked('saves.save');
+    session.ngOnDestroy();
+    request.flush(null, { status: 503, statusText: 'Busy' });
+    await session.finished;
+    expect(error).toHaveBeenCalledExactlyOnceWith(
+      'Your latest progress in Rocket Run may not be saved.'
+    );
+  });
+
+  it('is at once when the page goes on to something else', async () => {
+    const { session, work } = await play();
+    session.close(work.frame);
+    expect(work.addresses.at(-1)).toBe('about:blank');
   });
 });

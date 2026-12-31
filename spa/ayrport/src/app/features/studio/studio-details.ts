@@ -14,59 +14,26 @@ import { errorMessage, inlineErrors } from '@jagveerllc/platform/http';
 import { ConfirmDialogComponent } from '@jagveerllc/platform/ui';
 import { firstValueFrom } from 'rxjs';
 import { Instance } from '@/core/instance';
-import { DISPLAY_MODES, INPUT_DEVICES, chosenOf } from '@/features/works/work-view';
 import { type ListingForm, listingBody, listingEdits, listingForm } from './listing-form';
-import { StudioColorComponent } from './studio-color';
-import { StudioContentLabelComponent } from './studio-content-label';
-import { type StudioWork, WORDS } from './studio-work';
+import { type Audience, type StudioWork, WORDS } from './studio-work';
 import { StudioLabelsComponent } from './studio-labels';
 import { StudioPriceComponent, accessText, priceIssue } from './studio-price';
 import { StudioSale } from './studio-sale';
+
 /**
- * What a title's page says, what it costs and who may open it. The page saves it. When a colleague changes the same details
+ * Who may open a title, what it costs and what else Ayrport keeps about it. The page saves it. When a colleague changes the same details
  * while somebody types, the form keeps what was typed and asks what to do with it.
  */
 @Component({
   selector: 'app-studio-details',
-  imports: [
-    ConfirmDialogComponent,
-    FormsModule,
-    StudioColorComponent,
-    StudioContentLabelComponent,
-    StudioLabelsComponent,
-    StudioPriceComponent,
-  ],
+  imports: [ConfirmDialogComponent, FormsModule, StudioLabelsComponent, StudioPriceComponent],
   template: `
     <form id="details-form" class="card grid min-w-0 gap-5" (ngSubmit)="submitted.emit()">
       <div>
-        <h2 class="section-title">Details, price and audience</h2>
+        <h2 class="section-title">Price and audience</h2>
         @if (work().isPublished) {
           <p class="mt-2 text-sm text-fg-2">What you save here is live at once.</p>
         }
-      </div>
-      <div>
-        <label for="title" class="block text-sm font-medium text-fg">Title</label>
-        <input
-          id="title"
-          name="title"
-          [disabled]="saving()"
-          required
-          maxlength="200"
-          [(ngModel)]="form.title"
-          class="mt-2 input"
-        />
-      </div>
-      <div>
-        <label for="description" class="block text-sm font-medium text-fg">Description</label>
-        <textarea
-          id="description"
-          name="description"
-          [disabled]="saving()"
-          rows="5"
-          maxlength="2000"
-          [(ngModel)]="form.description"
-          class="mt-2 textarea"
-        ></textarea>
       </div>
       <div id="audience" tabindex="-1" class="grid scroll-mt-24 gap-5 focus:outline-none">
         @if (!work().remixCredit) {
@@ -102,129 +69,26 @@ import { StudioSale } from './studio-sale';
           </div>
         }
       </div>
-      <app-studio-content-label
-        [disabled]="saving() || !canWrite()"
-        [(suitability)]="form.suitability"
-        [(notes)]="form.contentNotes"
-      />
       <app-studio-labels [disabled]="saving() || !canWrite()" [(labels)]="form.labels" />
-      <fieldset [disabled]="saving()" data-testid="input-devices">
-        <legend class="block text-sm font-medium text-fg">Input devices</legend>
-        <div class="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3">
-          @for (option of inputDevices; track option.key) {
-            <label class="flex items-center gap-2 text-sm text-fg-2">
-              <input
-                type="checkbox"
-                class="checkbox"
-                [checked]="form.inputDevices.includes(option.key)"
-                (change)="choose(option.key, $any($event.target).checked)"
-              />
-              {{ option.label }}
-            </label>
-          }
-        </div>
-      </fieldset>
-      <label class="flex items-center gap-2 text-sm text-fg-2">
-        <input
-          type="checkbox"
-          class="checkbox"
-          name="mobileFriendly"
-          [disabled]="saving()"
-          [(ngModel)]="form.mobileFriendly"
-        />
-        Works on phones
-      </label>
-      <div>
-        <label for="controls" class="block text-sm font-medium text-fg"
-          >Controls and instructions</label
-        >
-        <textarea
-          id="controls"
-          name="controls"
-          [disabled]="saving()"
-          rows="4"
-          maxlength="1000"
-          [(ngModel)]="form.controls"
-          placeholder="Arrow keys move. Space jumps."
-          class="mt-2 textarea"
-        ></textarea>
-      </div>
-      <details class="border-t border-line pt-3" data-testid="more-details">
-        <summary class="cursor-pointer py-2 font-medium text-fg">
-          More details
-          <span class="block text-sm font-normal text-fg-2">{{
-            work().remixCredit
-              ? 'Tags, color and other details for your remix.'
-              : 'Tags, support link, page color and player shape.'
-          }}</span>
-        </summary>
-        <div class="mt-3 grid min-w-0 gap-5">
-          <div>
-            <label for="tags" class="block text-sm font-medium text-fg">Tags</label>
-            <input
-              id="tags"
-              name="tags"
-              [disabled]="saving()"
-              maxlength="340"
-              [(ngModel)]="form.tags"
-              placeholder="lighthouse, mystery"
-              class="mt-2 input"
-              aria-describedby="tags-help"
-            />
-            <p id="tags-help" class="mt-1 text-xs text-fg-3">
-              Up to 10, with commas between them. Use words people search for that aren't in the
-              title or description. They appear on the {{ label }}'s page.
-            </p>
-          </div>
-          @if (!work().remixCredit) {
-            <div>
-              <label for="support-url" class="block text-sm font-medium text-fg"
-                >Support link</label
-              >
-              <input
-                id="support-url"
-                name="supportUrl"
-                type="url"
-                [disabled]="saving()"
-                maxlength="500"
-                [(ngModel)]="form.supportUrl"
-                placeholder="https://ko-fi.com/your-name"
-                class="mt-2 input"
-                aria-describedby="support-url-help"
-              />
-              <p id="support-url-help" class="mt-1 text-xs text-fg-3">
-                A shop or another page of yours. The {{ label }}'s page links to it and names the
-                site.
-              </p>
-            </div>
-          }
-          <app-studio-color
-            class="block"
-            [base]="base()"
-            [title]="form.title"
-            [disabled]="saving() || !canWrite()"
-            [(color)]="form.color"
+      @if (!work().remixCredit) {
+        <div>
+          <label for="support-url" class="block text-sm font-medium text-fg">Support link</label>
+          <input
+            id="support-url"
+            name="supportUrl"
+            type="url"
+            [disabled]="saving()"
+            maxlength="500"
+            [(ngModel)]="form.supportUrl"
+            placeholder="https://ko-fi.com/your-name"
+            class="mt-2 input"
+            aria-describedby="support-url-help"
           />
-          <div>
-            <label for="display-mode" class="block text-sm font-medium text-fg">Player shape</label>
-            <select
-              id="display-mode"
-              name="displayMode"
-              [disabled]="saving()"
-              [(ngModel)]="form.displayMode"
-              class="mt-2 select"
-              aria-describedby="display-mode-help"
-            >
-              @for (option of displayModes; track option.key) {
-                <option [value]="option.key">{{ option.label }}</option>
-              }
-            </select>
-            <p id="display-mode-help" class="mt-1 text-xs text-fg-3">
-              The player fills the screen on phones. Visitors can switch back to this frame.
-            </p>
-          </div>
+          <p id="support-url-help" class="mt-1 text-xs text-fg-3">
+            A shop or another page of yours. The {{ label }}'s page links to it and names the site.
+          </p>
         </div>
-      </details>
+      }
       @if (conflict()) {
         <div class="notice notice-info flex-col" role="alert">
           <p>
@@ -302,11 +166,9 @@ export class StudioDetailsComponent implements OnChanges, OnDestroy {
   /** Waits for an answer: does this save change who can open a live title? */
   protected readonly asking = signal<((yes: boolean) => void) | null>(null);
   protected readonly error = signal('');
-  protected readonly inputDevices = INPUT_DEVICES;
-  protected readonly displayModes = DISPLAY_MODES;
   protected readonly label = WORDS.name;
   private readonly known = this.instance.labels;
-  protected form = listingForm(null, this.known);
+  form = listingForm(null, this.known);
   private destroyed = false;
 
   ngOnChanges(): void {
@@ -346,11 +208,8 @@ export class StudioDetailsComponent implements OnChanges, OnDestroy {
 
   /** Why the form can't be saved, or nothing. */
   issue(): string {
-    const { title, suitability, contentNotes, paid, price } = this.form;
+    const { paid, price } = this.form;
     if (this.conflict()) return 'Somebody else changed it. Look at the details first.';
-    if (!title.trim()) return 'Enter a title.';
-    if (suitability === 'mature' && !contentNotes.trim())
-      return 'Describe the mature themes in the content notes.';
     const issue = priceIssue(paid, price, this.sale);
     // What is live closes for everyone as soon as it has a price, so the sale has to be possible.
     return issue || !paid || this.work().paid || !this.work().isPublished
@@ -367,10 +226,9 @@ export class StudioDetailsComponent implements OnChanges, OnDestroy {
     return this.sale.blocks() || this.freePart();
   }
 
-  /** The listing as this editor has it, including changes still waiting to be saved. */
-  review() {
-    const { title, description, suitability, contentNotes, paid } = this.form;
-    return { title, description, suitability, contentNotes, paid, credits: '' };
+  /** Who can open it as the form has it. A sale is open to everyone, and only buyers get all of it. */
+  audience(): Audience {
+    return this.form.paid ? 'Public' : this.form.audience;
   }
 
   /** What it costs and who can open it, as the form has it. */
@@ -391,13 +249,6 @@ export class StudioDetailsComponent implements OnChanges, OnDestroy {
   protected answer(yes: boolean): void {
     this.asking()?.(yes);
     this.asking.set(null);
-  }
-
-  protected choose(device: string, checked: boolean): void {
-    const devices = this.form.inputDevices.filter((chosen) => chosen !== device);
-    this.form.inputDevices = chosenOf(INPUT_DEVICES, checked ? [...devices, device] : devices).map(
-      ({ key }) => key
-    );
   }
 
   /** Saves the form. Null when it wasn't saved. */

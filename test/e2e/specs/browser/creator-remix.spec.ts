@@ -15,8 +15,7 @@ const project = {
 const team = { id: 'team', name: 'Arcade', slug: 'arcade', role: 'Owner', kind: 'Team', canPublish: true };
 const base = '/api/workspaces/team/works/';
 const item = {
-  workspaceId: 'team', description: '', isHidden: false, suitability: 'general',
-  stateToken: 'first', metadataRevision: 1, liveMetadataRevision: 1, contentNotes: '', tags: [],
+  workspaceId: 'team', description: '', isHidden: false, stateToken: 'first',
 };
 const settings = (remixesEnabled: boolean) => {
   const site = config();
@@ -129,14 +128,15 @@ test('a phone editor reviews the release, consents per workspace and retries the
 test('an owner reviews a web artifact and can still withdraw while new remixes are paused', async ({ page, context }) => {
   await signedIn(context);
   const work = base + 'origin';
+  const content = { audience: 'everyone', notes: [] };
   const responses: Record<string, unknown> = {
     '/api/config': settings(true),
     '/api/workspaces': [team],
     [work]: {
       ...item, id: 'origin', title: source.title, slug: source.slug,
-      audience: 'Public', isPublished: true, hasValidatedRelease: true, activeReleaseId: 'release-2',
+      audience: 'Public', isPublished: true, hasValidatedRelease: true, activeReleaseId: 'release-2', content,
     },
-    [work + '/releases']: [{ id: 'release-2', createdAt: '2026-09-02T12:00:00Z', version: '2' }],
+    [work + '/releases']: [{ id: 'release-2', createdAt: '2026-09-02T12:00:00Z', version: '2.0.0', title: source.title, content }],
     [work + '/retention']: { releases: [] },
     [work + '/media']: { items: [] },
     [work + '/achievements']: { achievements: [] },

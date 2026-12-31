@@ -30,24 +30,46 @@ type WorkSummary = {
   hasValidatedRelease: boolean;
 };
 export type StudioWork = WorkSummary & {
+  /** The `id` in its file; null before its first version. */
+  fileId: string | null;
   stateToken: string;
   isHidden: boolean;
-  metadataRevision: number;
-  liveMetadataRevision: number;
   activeReleaseId: string | null;
   labels: Record<string, string | boolean>;
-  suitability: 'general' | 'mature';
-  contentNotes: string;
+  supportUrl: string;
+  download: boolean;
 };
 export type WorkView = { id: string; slug: string; title: string; description: string };
-export type Upload = { id: string; workId: string; status: 'Pending' | 'Processing' | 'Ready' | 'Failed'; releaseId: string | null; errorCode: string | null };
+export type Upload = {
+  id: string;
+  status: 'Pending' | 'Processing' | 'Ready' | 'Failed';
+  workId: string | null;
+  releaseId: string | null;
+  version: string | null;
+  fingerprint: string | null;
+  errorCode: string | null;
+  detail: string | null;
+};
 export type Release = {
   id: string;
   sha256: string;
   version: string | null;
   notes: string | null;
 };
-export type Launch = { embedUrl: string; contentOrigin: string; bridgeNonce: string; expiresAt: string; canSave: boolean };
+export type Launch = {
+  launchId: string;
+  releaseId: string;
+  address: string;
+  origin: string;
+  entry: string;
+  expiresAt: string;
+  canSave: boolean;
+  preview: { id: string; mode: 'excerpt' | 'challenge' } | null;
+};
+/** What a launch starts: the whole work, a chapter, a preview, or the maker's own test of a version. */
+export type Start = { chapter?: string; preview?: string; test?: boolean; release?: string };
+/** The type of an .ayr file. */
+export const AYR = 'application/vnd.ayrport.ayr+zip';
 export type MediaKind = 'logo' | 'illustration' | 'screenshot';
 export type Rendition = { url: string; width: number; height: number };
 export type MediaImage = { id: string; kind: MediaKind; altText: string; caption: string | null; public: boolean; renditions: Record<string, Rendition> };
@@ -92,12 +114,11 @@ export class ApiError extends Error {
 }
 
 /** Calls whose route the backend rate-limits per subject or client address (lib/pace.ts). */
-function policyOf(method: string, path: string): 'launch' | 'upload' | 'media' | null {
+function policyOf(method: string, path: string): 'launch' | 'media' | null {
   if (method !== 'POST') return null;
   const route = path.split('?')[0]!;
   if (/\/works\/[^/]+\/media$/.test(route)) return 'media';
   if (/^\/works\/[^/]+\/launch$/.test(route)) return 'launch';
-  if (/\/uploads$/.test(route)) return 'upload';
   return null;
 }
 
@@ -126,13 +147,13 @@ export class Api {
     return { Authorization: `Bearer ${this.token}` };
   }
 
-  /** Any request under /api; never throws on an HTTP status. A Buffer body is sent as a ZIP upload. */
+  /** Any request under /api; never throws on an HTTP status. A Buffer body is sent as an .ayr file. */
   async call<T = unknown>(method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<Result<T>> {
     const all: Record<string, string> = { ...(await this.auth()), ...headers };
     let payload: string | Blob | FormData | undefined;
     if (body instanceof FormData) payload = body;
     else if (body instanceof Buffer) {
-      all['Content-Type'] ??= 'application/zip';
+      all['Content-Type'] ??= AYR;
       payload = new Blob([new Uint8Array(body)]);
     } else if (body !== undefined) {
       all['Content-Type'] = 'application/json';
@@ -178,48 +199,51 @@ export class Api {
 
   work = (workspaceId: string, workId: string) => this.get<StudioWork>(`/workspaces/${workspaceId}/works/${workId}`);
 
-  createWork = (workspaceId: string, slug: string, title: string, description = 'An end-to-end test game.') =>
-    this.post<WorkSummary>(`/workspaces/${workspaceId}/works`, { slug, title, description });
+  /** A title without a file, as Creator Studio makes one for a new project. */
+  createWork = (workspaceId: string, title: string, initialDraft: unknown) =>
+    this.ok<WorkSummary>('POST', `/workspaces/${workspaceId}/works`,
+      { title, description: '', initialDraft }, { 'Idempotency-Key': crypto.randomUUID() });
 
-  /** Changes the work's details or audience; returns the studio work. */
-  async updateWork(workspaceId: string, workId: string, change: Partial<Pick<StudioWork, 'title' | 'description' | 'audience' | 'suitability' | 'contentNotes'>>): Promise<StudioWork> {
-    const work = await this.work(workspaceId, workId);
-    return this.put<StudioWork>(`/workspaces/${workspaceId}/works/${workId}`, {
-      stateToken: work.stateToken,
-      title: change.title ?? work.title,
-      description: change.description ?? work.description,
-      audience: change.audience ?? work.audience,
-      suitability: change.suitability,
-      contentNotes: change.contentNotes,
-    });
+  /** Changes what isn't in the title's file, such as its audience. */
+  async updateWork(workspaceId: string, workId: string, change: Partial<Pick<StudioWork, 'audience' | 'supportUrl' | 'download'>>): Promise<StudioWork> {
+    const { stateToken } = await this.work(workspaceId, workId);
+    return this.put<StudioWork>(`/workspaces/${workspaceId}/works/${workId}`, { stateToken, ...change });
   }
 
   async setPublished(workspaceId: string, workId: string, published: boolean): Promise<StudioWork> {
-    const path = `/workspaces/${workspaceId}/works/${workId}/publication`;
-    if (!published) return this.put<StudioWork>(path, { published });
-    const work = await this.work(workspaceId, workId);
-    return this.put<StudioWork>(path, {
-      published,
-      expected: { revision: work.metadataRevision, liveRevision: work.liveMetadataRevision, audience: work.audience, activeReleaseId: work.activeReleaseId },
-    });
+    const { stateToken } = await this.work(workspaceId, workId);
+    return this.put<StudioWork>(`/workspaces/${workspaceId}/works/${workId}/publication`, { published, stateToken });
   }
 
   releases = (workspaceId: string, workId: string) => this.get<Release[]>(`/workspaces/${workspaceId}/works/${workId}/releases`);
 
-  activate = (workspaceId: string, workId: string, releaseId: string) =>
-    this.call<Problem>('PUT', `/workspaces/${workspaceId}/works/${workId}/active-release`, { releaseId });
+  async activate(workspaceId: string, workId: string, releaseId: string): Promise<StudioWork> {
+    const { stateToken } = await this.work(workspaceId, workId);
+    return this.put<StudioWork>(`/workspaces/${workspaceId}/works/${workId}/active-release`, { releaseId, stateToken });
+  }
 
-  /** Uploads a ZIP and waits for the processor to finish with it; returns the upload as it ended. */
-  async upload(workspaceId: string, workId: string, zip: Buffer, headers?: Record<string, string>): Promise<Upload> {
-    headers = { 'Ayrport-Release-Schema': '3', ...headers };
-    let upload = await this.ok<Upload>('POST', `/workspaces/${workspaceId}/works/${workId}/uploads`, zip, headers);
+  /** Uploads an .ayr file, as a version of `workId` when that is given, and waits until it is checked. */
+  async upload(workspaceId: string, file: Buffer, workId?: string): Promise<Upload> {
+    const path = `/workspaces/${workspaceId}/uploads`;
+    return this.checked(workspaceId, await this.ok<Upload>('POST', path + (workId ? `?work=${workId}` : ''), file));
+  }
+
+  /** The upload as it ends. */
+  async checked(workspaceId: string, upload: Upload): Promise<Upload> {
     const until = Date.now() + 120_000;
     while (upload.status === 'Pending' || upload.status === 'Processing') {
       if (Date.now() > until) throw new Error(`upload ${upload.id} is still ${upload.status}`);
-      await new Promise((resolve) => setTimeout(resolve, 1000));
-      upload = await this.get<Upload>(`/workspaces/${workspaceId}/works/${workId}/uploads/${upload.id}`);
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      upload = await this.get<Upload>(`/workspaces/${workspaceId}/uploads/${upload.id}`);
     }
     return upload;
+  }
+
+  /** An upload that has to be good: its title and version. */
+  async ready(workspaceId: string, file: Buffer, workId?: string): Promise<{ workId: string; releaseId: string }> {
+    const upload = await this.upload(workspaceId, file, workId);
+    if (upload.status !== 'Ready') throw new Error(`the upload ended ${upload.status}: ${upload.errorCode} ${upload.detail}`);
+    return { workId: upload.workId!, releaseId: upload.releaseId! };
   }
 
   // People shares (docs/contracts.md): an invitation link for an email address.
@@ -278,5 +302,9 @@ export class Api {
   /** The newest titles of the catalog: what this run made is on its first page. */
   catalog = async () => (await this.get<{ items: WorkView[] }>('/works?sort=new')).items;
 
-  launch = (workId: string, preview = false) => this.call<Launch & Problem>('POST', `/works/${workId}/launch${preview ? '?preview=true' : ''}`);
+  launch = (workId: string, start: Start = {}) => this.call<Launch & Problem>('POST', `/works/${workId}/launch`, start);
+
+  /** One of the format's requests, as the player sends it for the work. */
+  service = <T = unknown>(workId: string, service: string, given: unknown = {}, test?: string) =>
+    this.call<{ result: T } & Problem>('POST', `/works/${workId}/services${test ? `?release=${test}&test=true` : ''}`, { service, with: given });
 }

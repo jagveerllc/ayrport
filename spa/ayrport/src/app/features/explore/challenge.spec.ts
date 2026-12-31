@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { beatOf, cardLink, challenge } from './challenge';
-import type { PreviewCard } from './explore-card';
+import type { ExploreCard } from './explore-card';
 
 const card = {
   workId: 'orbit',
-  previewId: 'moon',
+  preview: 'moon',
   title: 'Moon landing',
   workTitle: 'Orbit',
-} as unknown as PreviewCard;
+} as unknown as ExploreCard;
 
 describe('Challenge links', () => {
   it('read a time to beat only when a round could take that long', () => {
@@ -36,7 +36,7 @@ describe('Challenge links', () => {
     expect(challenge(daily).url).toBe('/explore?work=orbit&preview=moon');
   });
 
-  it('uses the same share link for non-challenge previews', () => {
-    expect(challenge({ ...card, mode: 'continue' }).url).toBe('/explore?work=orbit&preview=moon');
+  it('are the same for an excerpt', () => {
+    expect(challenge({ ...card, mode: 'excerpt' }).url).toBe('/explore?work=orbit&preview=moon');
   });
 });

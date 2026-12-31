@@ -5,8 +5,8 @@ import { provideRouter } from '@angular/router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { provideStubAuth, StubAuthProvider } from '@jagveerllc/platform/testing';
 import { provideTestInstance } from '@/core/instance.testing';
-import { ExploreWarmup, feedWarmCount, FIRST_PAGE } from './explore-warmup';
-import { PreviewLaunchService, MAX_AGE } from './preview-launch';
+import { ExploreWarmup, FIRST_PAGE, MAX_AGE } from './explore-warmup';
+import { PreviewLaunchService } from './preview-launch';
 
 function setup() {
   const auth = new StubAuthProvider();
@@ -34,16 +34,6 @@ function setup() {
   };
 }
 
-describe('Explore prefetch budget', () => {
-  it('spends less on small devices, and nothing where the person pays for what they load', () => {
-    const connection = (type: object) => Object.assign(new EventTarget(), type);
-    expect(feedWarmCount({})).toBe(2);
-    expect(feedWarmCount({ deviceMemory: 2 })).toBe(1);
-    expect(feedWarmCount({ connection: connection({ metered: true }) })).toBe(0);
-    expect(feedWarmCount({ connection: connection({ type: 'cellular' }) })).toBe(1);
-  });
-});
-
 describe('Explore preparation on the list of titles', () => {
   afterEach(() => {
     localStorage.clear();
@@ -54,14 +44,8 @@ describe('Explore preparation on the list of titles', () => {
   it('respects the publisher delivery cutoff without removing the playable card', () => {
     const { http, warmup, feed } = setup();
     const cover = { public: true, renditions: { full: { url: '/project.webp' } } };
-    const first = {
-      mode: 'challenge',
-      entry: 'project',
-      previewId: 'direct',
-      warmupAllowed: false,
-      cover,
-    };
-    const normal = { ...first, previewId: 'other', warmupAllowed: true };
+    const first = { workId: 'tides', preview: 'direct', warmupAllowed: false, cover };
+    const normal = { ...first, preview: 'other', warmupAllowed: true };
     const prepare = vi.spyOn(TestBed.inject(PreviewLaunchService), 'prepare');
     const page = { items: [first, normal], nextCursor: null };
     feed.flush(page);
@@ -72,6 +56,15 @@ describe('Explore preparation on the list of titles', () => {
     expect(receive).toHaveBeenCalledWith(page);
   });
 
+  it('asks for nothing of a card that waits for the person', () => {
+    const { feed } = setup();
+    const prepare = vi.spyOn(TestBed.inject(PreviewLaunchService), 'prepare');
+    const card = { workId: 'tides', preview: 'moon', requiresAcknowledgement: true };
+    feed.flush({ items: [card], nextCursor: null });
+    expect(prepare).not.toHaveBeenCalled();
+    TestBed.inject(ExploreWarmup).discard();
+  });
+
   it('only warms the first preview', () => {
     const { http, warmup, feed } = setup();
     Object.assign(document.body, { moveBefore: () => undefined });
@@ -79,12 +72,11 @@ describe('Explore preparation on the list of titles', () => {
       const prepare = vi.spyOn(TestBed.inject(PreviewLaunchService), 'prepare').mockReturnValue();
       const [moon, sun] = ['moon', 'sun'].map((id) => ({
         workId: 'tides',
-        mode: 'challenge',
-        previewId: id,
+        preview: id,
         cover: null,
       }));
       feed.flush({ items: [moon, sun], nextCursor: null });
-      expect(prepare).toHaveBeenCalledExactlyOnceWith([moon], null);
+      expect(prepare).toHaveBeenCalledExactlyOnceWith(moon, null);
     } finally {
       Reflect.deleteProperty(document.body, 'moveBefore');
     }

@@ -1,20 +1,17 @@
-import { HttpClient, HttpErrorResponse, HttpHeaders } from '@angular/common/http';
+import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { AuthService } from '@jagveerllc/platform/auth';
-import { AUTOSAVE, forgetAutosaves } from '@/core/autosave-store';
-import { Observable, firstValueFrom, tap } from 'rxjs';
+import { forgetUnsent } from '@/core/work/unsent-saves';
+import { Observable, tap } from 'rxjs';
 import { inlineErrors } from '@jagveerllc/platform/http';
 import type { DeletedData, MySave } from '@/api/types';
 
 /** One saved slot as `GET /api/me/saves/{workId}/{slot}` answers it. */
 export interface SavedSlot {
   data: unknown;
-  revision: string;
+  revision: number;
   updatedAt: string;
 }
-
-const autosaveUrl = (workId: string) =>
-  `/api/works/${encodeURIComponent(workId)}/saves/${AUTOSAVE}`;
 
 /**
  * The signed-in person's own data: their saves across works, and deleting everything Ayrport keeps
@@ -39,36 +36,6 @@ export class PlayerDataApi {
     });
   }
 
-  /** The person's autosave of a title they can open; null when there is none. */
-  async autosave(workId: string): Promise<SavedSlot | null> {
-    try {
-      return await firstValueFrom(this.http.get<SavedSlot>(autosaveUrl(workId), inlineErrors()));
-    } catch (error) {
-      if (
-        error instanceof HttpErrorResponse &&
-        error.status === 404 &&
-        error.error?.code === 'save-not-found'
-      )
-        return null;
-      throw error;
-    }
-  }
-
-  /** Makes `data` the autosave, only while `existing` is still the one the person saw. A refusal shows as a toast. */
-  replaceAutosave(workId: string, data: unknown, existing: SavedSlot | null): Observable<unknown> {
-    return this.http.put(
-      autosaveUrl(workId),
-      { data },
-      { headers: existing ? { 'If-Match': existing.revision } : { 'If-None-Match': '*' } }
-    );
-  }
-
-  deleteAutosave(workId: string, revision: string): Observable<void> {
-    return this.http
-      .delete<void>(autosaveUrl(workId), { ...inlineErrors(), headers: { 'If-Match': revision } })
-      .pipe(this.clearPending(workId));
-  }
-
   /** One slot's data. */
   read(save: MySave): Observable<SavedSlot> {
     return this.http.get<SavedSlot>(
@@ -80,16 +47,17 @@ export class PlayerDataApi {
   /** Capture the owner before the deletion. A later sign-in must never affect someone else's writes. */
   private clearPending<T>(workId?: string) {
     const subject = this.auth.userId();
-    return tap<T>(() => void forgetAutosaves(subject, workId));
+    return tap<T>(() => void forgetUnsent(subject, workId));
   }
 
-  /** One slot, only while it is still the revision the person saw (412 `save-conflict` otherwise). */
-  deleteSlot(save: MySave): Observable<void> {
-    const deletion = this.http.delete<void>(
-      `${this.saves}/${encodeURIComponent(save.workId)}/${encodeURIComponent(save.slot)}`,
-      { ...inlineErrors(), headers: new HttpHeaders({ 'If-Match': save.revision }) }
-    );
-    return save.slot === AUTOSAVE ? deletion.pipe(this.clearPending(save.workId)) : deletion;
+  /** One slot, only while it is still the revision the person saw. */
+  deleteSlot({ workId, slot, revision }: MySave): Observable<void> {
+    return this.http
+      .delete<void>(`${this.saves}/${encodeURIComponent(workId)}/${encodeURIComponent(slot)}`, {
+        ...inlineErrors(),
+        params: { revision },
+      })
+      .pipe(this.clearPending(workId));
   }
 
   /** Every slot of one work. */
@@ -102,6 +70,11 @@ export class PlayerDataApi {
   /** Every slot of every work. */
   deleteAll(): Observable<void> {
     return this.http.delete<void>(this.saves, inlineErrors()).pipe(this.clearPending());
+  }
+
+  /** Takes back every yes to a title that may show the person's name. */
+  takeNamesBack(): Observable<void> {
+    return this.http.delete<void>('/api/me/names', inlineErrors());
   }
 
   /** Deletes everything Ayrport keeps about the person; `confirm` is their email address (or subject). */

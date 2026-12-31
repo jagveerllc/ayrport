@@ -6,8 +6,6 @@
   "version": "0.0.0",
   "scripts": {
     "ng": "ng",
-    "prebuild": "node scripts/starter.mjs",
-    "prestart": "node scripts/starter.mjs",
     "start": "ng serve",
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
@@ -17,6 +15,7 @@
     "format": "prettier --write \"src/**/*.{ts,html,css}\"",
     "format:check": "prettier --check \"src/**/*.{ts,html,css}\"",
     "typecheck": "tsc -p tsconfig.app.json --noEmit",
+    "downloads": "node scripts/downloads.mjs",
     "i18n:extract": "ng extract-i18n",
     "i18n:check": "ng extract-i18n --output-path node_modules/.cache/i18n && node scripts/i18n-check.mjs node_modules/.cache/i18n/messages.json"
   },
@@ -51,6 +50,8 @@
     "@breezystack/lamejs": "1.2.7",
     "@fontsource-variable/golos-text": "5.3.1",
     "@fontsource-variable/jetbrains-mono": "5.3.1",
+    "@jagveerllc/ayrport-player": "file:vendor/jagveerllc-ayrport-player-0.9.0.tgz",
+    "@jagveerllc/ayrport-sdk": "file:vendor/jagveerllc-ayrport-sdk-0.9.0.tgz",
     "@jagveerllc/design": "0.1.10",
     "@jagveerllc/platform": "0.1.10",
     "fflate": "0.8.4",
@@ -63,6 +64,7 @@
     "@angular/cli": "22.3.2",
     "@angular/compiler-cli": "22.3.4",
     "@eslint/js": "10.0.1",
+    "@jagveerllc/ayrport-file": "file:vendor/jagveerllc-ayrport-file-0.9.0.tgz",
     "@tailwindcss/postcss": "4.3.5",
     "@types/node": "22.20.8",
     "angular-eslint": "22.9.0",

@@ -15,13 +15,13 @@ const details = {
 const profiles = [
   { id: 'waves', title: 'Waves', action: 'play', categories: ['game'], mode: 'challenge', amount: 500,
     line: 'Play · Game', sample: 'Try the harbour' },
-  { id: 'harbour', title: 'Harbour', action: 'read', categories: ['story'], mode: 'continue', amount: 300,
+  { id: 'harbour', title: 'Harbour', action: 'read', categories: ['story'], mode: 'excerpt', amount: 300,
     line: 'Read · Story', sample: 'Read the opening' },
-  { id: 'tides', title: 'Tides', action: 'read', categories: ['poetry'], mode: 'continue', amount: 100,
-    line: 'Read · Poetry', sample: 'The sea turns' },
-  { id: 'prints', title: 'Prints', action: 'view', categories: ['illustration'], mode: 'view', amount: 900,
-    line: 'View · Illustration', sample: 'View the lighthouse' },
-  { id: 'song', title: 'Low tide', action: 'listen', categories: ['music', 'ambient'], mode: 'clip', amount: 150,
+  { id: 'tides', title: 'Tides', action: 'read', categories: ['poem'], mode: 'excerpt', amount: 100,
+    line: 'Read · Poem', sample: 'The sea turns' },
+  { id: 'prints', title: 'Prints', action: 'view', categories: ['picture'], mode: 'excerpt', amount: 900,
+    line: 'View · Picture', sample: 'View the lighthouse' },
+  { id: 'song', title: 'Low tide', action: 'listen', categories: ['music', 'ambient'], mode: 'excerpt', amount: 150,
     line: 'Listen · Music · Ambient', sample: 'Listen to the opening' },
 ];
 
@@ -34,8 +34,13 @@ const works = profiles.map(({ id, title, action, categories, amount }) => {
   const offers = [offer(title, amount)];
   if (id === 'waves') offers.push(offer('Every game of ours', 200, 'monthly'));
   return {
-    ...details, id, slug: id, title, artifact: { action, categories },
-    controls: id === 'waves' ? 'Steer with the arrow keys.' : '',
+    ...details, id, slug: id, title, action, categories, public: true, download: false,
+    file: {
+      id: 'org.example.' + id, version: '1.2.0', fingerprint: '0'.repeat(64), bytes: 1_200_000, source: false, language: 'en',
+      creators: [{ name: 'Tide Works', role: 'author' }], cover: { alt: 'A paper boat' },
+      content: { audience: 'everyone', notes: [] }, accessibility: { features: [], hazards: ['none'], controls: [] },
+      display: id === 'waves' ? { howTo: 'Steer with the arrow keys.' } : {},
+    },
     media: { gallery: [cover] },
     purchase: { url: marketplace + id + (id === 'tides' ? '&offer=' + sale : ''), offers },
     tip: id === 'tides' ? { url: marketplace + id + '&offer=' + tip, offers: [offer(title, 200, 'tip')] } : null,
@@ -51,13 +56,13 @@ async function open(page: Page): Promise<string[]> {
     if (pathname === '/api/works')
       return route.fulfill({ json: { items: searchParams.has('featured') ? [] : works, nextCursor: null } });
     if (pathname === '/api/jams') return route.fulfill({ json: { items: [], canManage: false } });
-    const title = works.find(({ id }) => pathname === '/api/works/' + id);
+    const title = works.find(({ id }) => ['/api/works/', '/api/makers/tide-works/works/'].some((at) => pathname === at + id));
     if (title) return route.fulfill({ json: title });
     const preview = profiles.find(({ id }) => pathname === `/api/works/${id}/previews`);
     if (preview) return route.fulfill({ json: [{
-      workId: preview.id, previewId: 'free', revisionId: 'approved', mode: preview.mode,
-      title: preview.sample, workTitle: preview.title, durationSeconds: 20,
-      routeId: preview.mode === 'continue' ? 'opening' : null,
+      workId: preview.id, previewId: 'free-key', preview: 'free', mode: preview.mode,
+      title: preview.sample, workTitle: preview.title, workSlug: preview.id, maker, seconds: 20,
+      continueAt: preview.action === 'read' ? 'opening' : null,
       objective: preview.mode === 'challenge' ? 'Sail through the harbour gates.' : '',
     }] });
     if (pathname.includes('/media/cover/'))
@@ -80,7 +85,7 @@ function onlyPublicRequests(asked: string[]) {
 }
 
 for (const { id, title, categories, sample, amount } of profiles) {
-  const path = '/artifacts/' + id;
+  const path = '/u/tide-works/' + id;
 
   test(`${path} shows a guest the price and preview, and a signed-in person where to buy it`, async ({ page, browser }) => {
     const asked = await open(page);
@@ -127,7 +132,7 @@ test('a paid artifact separates the license from the optional tip and keeps its 
   await page.setViewportSize({ width: 320, height: 640 });
   await signedIn(page);
   const asked = await open(page);
-  await page.goto('/artifacts/tides');
+  await page.goto('/u/tide-works/tides');
   await expect(page.getByRole('link', { name: 'Open The sea turns' })).toHaveAttribute('href', '/explore?work=tides&preview=free');
   await expect(page.getByText(/personal, nontransferable license/)).toBeVisible();
   const link = (name: string) => page.getByRole('link', { name, exact: true }).getAttribute('href');
@@ -145,12 +150,12 @@ test('discovery shows prices and release profiles, and an unlicensed open return
     const tile = page.locator('app-catalog-tile').filter({ has: page.getByRole('link', { name: title, exact: true }) });
     await expect(tile).toContainText('$' + (amount / 100).toFixed(2));
     await expect(tile).toContainText(line);
-    await expect(tile.getByRole('link')).toHaveAttribute('href', '/artifacts/' + id);
+    await expect(tile.getByRole('link')).toHaveAttribute('href', '/u/tide-works/' + id);
   }
   await passesAxe(page);
   for (const id of ['waves', 'song']) {
     await page.goto(`/artifacts/${id}/open`);
-    await expect(page).toHaveURL('/artifacts/' + id);
+    await expect(page).toHaveURL('/u/tide-works/' + id);
     await expect(page.getByTestId('prices')).toBeVisible();
   }
   onlyPublicRequests(asked);
@@ -175,7 +180,7 @@ test('Saved has what a person bought without saving it, and again among the titl
   await expect(names()).toHaveCount(3);
   for (const item of bought) {
     await expect(purchased.getByRole('link', { name: item.title, exact: true }))
-      .toHaveAttribute('href', '/artifacts/' + item.id);
+      .toHaveAttribute('href', '/u/tide-works/' + item.id);
   }
   await expect(purchased.getByText('Listen · Music · Ambient')).toBeVisible();
   await expect(page.getByRole('heading', { level: 2 })).toHaveText(['Purchased', 'Saved collections', 'Saved titles']);

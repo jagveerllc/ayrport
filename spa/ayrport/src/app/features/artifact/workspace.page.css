@@ -35,14 +35,6 @@
 .view[aria-pressed='true'] {
   box-shadow: inset 0 -2px var(--color-accent-fg);
 }
-.stage {
-  width: 100%;
-  height: clamp(20rem, 62dvh, 54rem);
-  background: #0b121e;
-  border-radius: 0.9rem;
-  border: 0;
-  display: block;
-}
 @media (max-width: 450px) {
   .view {
     padding: 0.4rem 0.6rem;

@@ -1,9 +1,7 @@
-import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { team } from '../../lib/accounts.ts';
 import { Api } from '../../lib/api.ts';
-import { unique } from '../../lib/works.ts';
-import { spend } from '../../lib/pace.ts';
+import { textProject, unique } from '../../lib/works.ts';
 import { signIn } from '../../lib/session.ts';
 
 test('create, edit, reload, preview, save a version and restore a private project', async ({ browser }, info) => {
@@ -35,7 +33,6 @@ test('create, edit, reload, preview, save a version and restore a private projec
   await button('Save version').click();
   await expect(button('Confirm and save')).toBeDisabled();
   await page.getByRole('checkbox', { name: /I checked that this version opens/ }).check();
-  await spend('upload');
   await button('Confirm and save').click();
   await expect(button('Restore source')).toBeVisible({ timeout: 60000 });
   await button('Files & code').click();
@@ -50,13 +47,6 @@ test('create, edit, reload, preview, save a version and restore a private projec
   await button('Restore source').click();
   await button('Replace draft').click();
   await expect(code).toHaveValue(/Keep the light on/);
-  await button('Examples').click();
-  await page.getByRole('button', {name: /Paper Lighthouse/}).click();
-  await button('Replace draft').click();
-  await expect(code).toHaveValue(/The Paper Lighthouse/);
-  await button('Test').click();
-  await expect(frame.getByRole('heading', { name: 'The Paper Lighthouse' })).toBeVisible({timeout: 30000});
-  await expect(frame.getByLabel('Chapter')).toBeVisible();
   await context.close();
 });
 
@@ -105,9 +95,7 @@ test('an assistant proposal changes only the selected text after review, then un
 test('a change on top of somebody else’s is compared with it first, and nobody’s text is lost', async ({ browser }) => {
   const owner = new Api('publisher');
   const { id, slug } = await team('two-editors', 'Two editors', owner.name, { 'second-editor': 'Member' });
-  const initialDraft = { kit: 'artifact-v1', recipe: 'static-v1', files: [{ path: 'index.html', text: '<p>Low tide</p>' }] };
-  const title = await owner.ok<{ id: string }>('POST', `/workspaces/${id}/works`, { title: unique('Harbour'), initialDraft },
-    { 'Idempotency-Key': randomUUID() });
+  const title = await owner.createWork(id, unique('Harbour'), textProject('Harbour', { 'index.html': '<p>Low tide</p>' }));
   const open = async (person: string) => {
     const { page, context } = await signIn(browser, person, { path: `/w/${slug}/works/${title.id}/edit` });
     const button = (name: string) => page.getByRole('button', { name, exact: true });

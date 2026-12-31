@@ -1,21 +1,21 @@
 import { computed, signal } from '@angular/core';
-import { AUTOSAVE } from '@/core/autosave-store';
-import type { SaveOutcome } from '@/core/player-bridge';
+import { RequestError, type SaveInfo, type Services } from '@jagveerllc/ayrport-player/messages';
+
+type Saves = NonNullable<Services['saves']>;
 
 interface SaveStatus {
   label: string;
   detail: string;
   warning?: boolean;
-  updatedAt?: string;
+  savedAt?: string;
   device?: boolean;
 }
 
 const failures: Record<string, string> = {
   conflict: $localize`Save conflict`,
-  'quota-exceeded': $localize`No room left`,
+  full: $localize`No room left`,
   'too-large': $localize`Save too large`,
-  'sign-in-required': $localize`Sign in to save`,
-  'rate-limited': $localize`Save delayed`,
+  busy: $localize`Save delayed`,
 };
 
 const NOTHING_YET: SaveStatus = {
@@ -23,24 +23,24 @@ const NOTHING_YET: SaveStatus = {
   detail: $localize`This game has not checked or saved your progress yet.`,
 };
 
-/** A save is confirmed only by the API or a committed device transaction. Never inspect work data. */
+/**
+ * What the page says about a play's progress. A save is confirmed only by the account or by the browser's own store. It
+ * never looks at what a work saves.
+ */
 export class PlayerSaves {
   private readonly last = signal<SaveStatus>(NOTHING_YET);
-  // Announce changes and failures, without repeating "Saving" on every periodic checkpoint.
+  /** Changes and failures are read out, but not "Saving…" at every step of a game. */
   readonly announcement = computed(() => this.last().detail);
   private readonly writing = signal(0);
-  private readonly backgroundWrites = signal(0);
   private readonly deleting = signal(false);
-  private readonly failed = signal(false);
-  private readonly readUnconfirmed = signal(false);
-  readonly unconfirmed = computed(
-    () =>
-      this.failed() || this.readUnconfirmed() || this.writing() > 0 || this.backgroundWrites() > 0
-  );
+  /** The slots whose last change didn't get through. */
+  private readonly failed = signal<ReadonlySet<string>>(new Set());
+  private readonly unread = signal(false);
   /** A save failed, or the progress could not be read: leaving now may lose something. */
-  readonly unsafe = computed(
-    () => this.failed() || (this.readUnconfirmed() && !!this.last().warning)
-  );
+  readonly unsafe = computed(() => this.failed().size > 0 || this.unread());
+  readonly unconfirmed = computed(() => this.unsafe() || this.writing() > 0);
+  /** There is progress that is only in this browser. */
+  readonly onDevice = signal(false);
   readonly status = computed<SaveStatus>(() =>
     this.writing() > 0
       ? {
@@ -49,11 +49,8 @@ export class PlayerSaves {
         }
       : this.last()
   );
-  readonly deviceRevision = signal<string | null>(null);
-  private sequence = 0;
-  private automatic = false;
   private play = 0;
-  private awaiting = 0;
+  private reads = 0;
   private changed = 0;
 
   /** For the page's next play. Answers still on their way belong to the last one. */
@@ -61,16 +58,13 @@ export class PlayerSaves {
     this.play++;
     this.last.set(NOTHING_YET);
     this.writing.set(0);
-    this.backgroundWrites.set(0);
-    this.failed.set(false);
-    this.readUnconfirmed.set(false);
-    this.deviceRevision.set(null);
-    this.sequence = this.awaiting = this.changed = 0;
-    this.automatic = false;
+    this.failed.set(new Set());
+    this.unread.set(false);
+    this.onDevice.set(false);
+    this.changed = 0;
   }
 
   unavailable(): void {
-    if (this.sequence) return;
     this.last.set({
       label: $localize`Saving off`,
       detail: $localize`Saving is unavailable for this session.`,
@@ -78,102 +72,117 @@ export class PlayerSaves {
     });
   }
 
-  begin(slot: string, method: string, local: boolean): (outcome: SaveOutcome) => void {
-    const auto = slot === AUTOSAVE;
-    const write = method !== 'loadSave';
-    const play = this.play;
-    // Reading preferences or saving a record should never hide a missing checkpoint.
-    if (!auto && this.automatic) {
-      if (!write) return () => undefined;
-      // Manual writes get the same navigation protection without changing the checkpoint badge.
-      this.backgroundWrites.update((count) => count + 1);
-      return () => {
-        if (play !== this.play) return;
-        this.backgroundWrites.update((count) => count - 1);
-        this.changed = Date.now();
-      };
-    }
-    // A conflict handler reads the remote version before asking the player to choose.
-    // That read cannot confirm a failed or still-running local write.
-    if (!write && (this.failed() || this.writing() > 0) && this.automatic === auto)
-      return () => undefined;
-    if (auto && !this.automatic) this.failed.set(false);
-    this.automatic ||= auto;
-    const id = ++this.sequence;
-    if (write) {
-      this.deleting.set(method === 'deleteSave');
-      this.writing.update((count) => count + 1);
-      this.changed = Date.now();
-    } else {
-      if (auto) this.readUnconfirmed.set(true);
-      this.last.set({
-        label: $localize`Checking…`,
-        detail: $localize`Looking for an existing save.`,
-      });
-    }
-    this.awaiting++;
-    return (result) => {
-      if (play !== this.play) return;
-      this.awaiting--;
-      if (write) this.writing.update((count) => count - 1);
-      if (write || auto) this.changed = Date.now();
-      if (id !== this.sequence) return;
-      const failed = result && 'code' in result;
-      if (write) this.failed.set(!!failed);
-      // Works can accept input while waiting for an initial load to recover. Until it
-      // succeeds they cannot safely submit the first change.
-      if (auto) this.readUnconfirmed.set(!!failed && !write);
-      if (failed) {
-        this.last.set({
-          label:
-            failures[result.code] ??
-            (method === 'deleteSave'
-              ? $localize`Delete failed`
-              : write
-                ? $localize`Not saved`
-                : $localize`Load failed`),
-          detail:
-            result.code === 'conflict'
-              ? $localize`Another session changed this save. Reopen the game to load the latest version.`
-              : local
-                ? $localize`Device storage failed. Check browser storage permissions and space.`
-                : $localize`Your progress is unconfirmed. Check your connection and available save slots.`,
-          warning: true,
-        });
-      } else if (result) {
-        if (local) this.deviceRevision.set(result.revision);
-        this.last.set({
-          label: !write
-            ? $localize`Save found`
-            : local
-              ? $localize`Saved on this device`
-              : $localize`Saved to your account`,
-          detail: local
-            ? $localize`Saved on this device only. Anyone using this browser can resume it.`
-            : $localize`Last confirmed save in your account.`,
-          updatedAt: result.updatedAt,
-          device: local,
-        });
-      } else {
-        if (local) this.deviceRevision.set(null);
-        this.last.set({
-          label: !auto
-            ? NOTHING_YET.label
-            : local
-              ? $localize`Progress stays on this device`
-              : $localize`Progress saves to your account`,
-          detail: $localize`The game has not saved any progress yet.`,
-        });
-      }
+  /** The same saves, whose changes this page then shows. */
+  watch(saves: Saves, { device }: { device: boolean }): Saves {
+    return {
+      list: () => saves.list(),
+      load: (slot) => this.read(device, () => saves.load(slot)),
+      save: (slot, data, revision) =>
+        this.write(slot, device, false, () => saves.save(slot, data, revision)),
+      delete: (slot, revision) =>
+        this.write(slot, device, true, () => saves.delete(slot, revision)),
     };
   }
 
-  /** A settled write can immediately cause the frame to send a newer queued snapshot. */
+  /** A work can save again as soon as the save before that is through. */
   needsWait(): boolean {
-    return this.awaiting > 0 || this.backgroundWrites() > 0 || Date.now() - this.changed < 200;
+    return this.writing() > 0 || Date.now() - this.changed < 200;
   }
 
-  shouldFlush(): boolean {
-    return this.automatic || this.unconfirmed();
+  private async read<T extends SaveInfo | null>(
+    device: boolean,
+    load: () => T | Promise<T>
+  ): Promise<T> {
+    const { play } = this;
+    const read = ++this.reads;
+    // What a work reads says nothing about a change that failed or is on its way.
+    const shows = () =>
+      play === this.play && read === this.reads && !this.writing() && !this.failed().size;
+    try {
+      const save = await load();
+      if (play === this.play) this.unread.set(false);
+      if (save && device && play === this.play) this.onDevice.set(true);
+      if (shows()) this.last.set(save ? this.found(save, device) : this.empty(device));
+      return save;
+    } catch (error) {
+      if (play === this.play) this.unread.set(true);
+      if (shows()) this.last.set(this.failure(error, device, $localize`Load failed`));
+      throw error;
+    }
+  }
+
+  private async write<T extends SaveInfo | void>(
+    slot: string,
+    device: boolean,
+    deletes: boolean,
+    change: () => T | Promise<T>
+  ): Promise<T> {
+    const { play } = this;
+    this.deleting.set(deletes);
+    this.writing.update((count) => count + 1);
+    const settle = (failed: boolean, status: SaveStatus) => {
+      if (play !== this.play) return;
+      this.writing.update((count) => count - 1);
+      this.changed = Date.now();
+      this.failed.update((slots) => {
+        const next = new Set(slots);
+        if (failed) next.add(slot);
+        else next.delete(slot);
+        return next;
+      });
+      // One slot that is safe doesn't hide another one that isn't.
+      if (failed || !this.failed().size) this.last.set(status);
+    };
+    try {
+      const saved = await change();
+      if (device && !deletes && play === this.play) this.onDevice.set(true);
+      settle(
+        false,
+        saved ? this.confirmed(saved, device) : { ...this.empty(device), label: NOTHING_YET.label }
+      );
+      return saved;
+    } catch (error) {
+      const label = deletes ? $localize`Delete failed` : $localize`Not saved`;
+      settle(true, this.failure(error, device, label));
+      throw error;
+    }
+  }
+
+  private found(save: SaveInfo, device: boolean): SaveStatus {
+    return { ...this.confirmed(save, device), label: $localize`Save found` };
+  }
+
+  private confirmed({ savedAt }: SaveInfo, device: boolean): SaveStatus {
+    return {
+      label: device ? $localize`Saved on this device` : $localize`Saved to your account`,
+      detail: device
+        ? $localize`Saved on this device only. Anyone using this browser can resume it.`
+        : $localize`Last confirmed save in your account.`,
+      savedAt,
+      device,
+    };
+  }
+
+  private empty(device: boolean): SaveStatus {
+    return {
+      label: device
+        ? $localize`Progress stays on this device`
+        : $localize`Progress saves to your account`,
+      detail: $localize`The game has not saved any progress yet.`,
+    };
+  }
+
+  private failure(error: unknown, device: boolean, label: string): SaveStatus {
+    const code = error instanceof RequestError ? error.code : '';
+    return {
+      label: failures[code] ?? label,
+      detail:
+        code === 'conflict'
+          ? $localize`Another session changed this save. Reopen the game to load the latest version.`
+          : device
+            ? $localize`Device storage failed. Check browser storage permissions and space.`
+            : $localize`Your progress is unconfirmed. Check your connection and available save slots.`,
+      warning: true,
+    };
   }
 }

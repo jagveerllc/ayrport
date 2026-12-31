@@ -398,7 +398,7 @@ export class MySavesPage implements OnInit {
             : $localize`Deleted all your saves.`
       );
     } catch (error) {
-      if (target.kind === 'slot' && error instanceof HttpErrorResponse && error.status === 412) {
+      if (target.kind === 'slot' && error instanceof HttpErrorResponse && error.status === 409) {
         this.conflicts.update((conflicts) => ({ ...conflicts, [this.key(target.save)]: true }));
       } else {
         this.toast.error($localize`The saves could not be deleted. Please try again.`);

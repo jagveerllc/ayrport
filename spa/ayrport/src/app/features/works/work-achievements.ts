@@ -9,7 +9,7 @@ import { formatDuration } from '@/shared/utils/duration';
 /** One of the work's achievements on its page; a hidden one only once the caller unlocked it. */
 export interface WorkAchievement {
   id: string;
-  name: string;
+  title: string;
   description: string | null;
   hidden: boolean;
   /** The share of the work's recent players who have it, 0 to 1; null while it has none. */
@@ -57,7 +57,7 @@ const PLAYERS_FOR_RATES = 10;
           @for (achievement of data.achievements; track achievement.id) {
             <li>
               <div class="min-w-0 flex-1 wrap-anywhere">
-                <h3 class="rows-name">{{ achievement.name }}</h3>
+                <h3 class="rows-name">{{ achievement.title }}</h3>
                 @if (achievement.description) {
                   <p>{{ achievement.description }}</p>
                 }

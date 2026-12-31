@@ -1,5 +1,6 @@
 import { HiddenNotice } from '@jagveerllc/platform/accounts';
 import { StudioDetailsComponent } from './studio-details';
+import { StudioDownloadComponent } from './studio-download';
 import { Location } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import {
@@ -47,6 +48,7 @@ import { StudioPeopleComponent } from './studio-people';
 import { StudioRemix } from './studio-remix';
 import { StudioPublicationComponent } from './studio-publication';
 import { StudioReleasesComponent } from './studio-releases';
+import { StudioStatementComponent } from './studio-statement';
 import { RegionDatePipe } from '@jagveerllc/platform/i18n';
 
 type Part = 'work' | 'details' | 'scores' | 'previews' | 'statistics' | 'comments';
@@ -55,7 +57,7 @@ type Part = 'work' | 'details' | 'scores' | 'previews' | 'statistics' | 'comment
 const SECTIONS: Record<string, Part> = {
   upload: 'work',
   releases: 'work',
-  description: 'details',
+  statement: 'details',
   audience: 'details',
   media: 'details',
   remix: 'details',
@@ -97,6 +99,7 @@ export class StudioPartDirective {
     StudioPreviewsComponent,
     HiddenNotice,
     StudioDetailsComponent,
+    StudioDownloadComponent,
     StudioBuildUploadComponent,
     StudioSaleComponent,
     StudioDeleteWorkComponent,
@@ -104,6 +107,7 @@ export class StudioPartDirective {
     StudioPublicationComponent,
     StudioRemix,
     StudioReleasesComponent,
+    StudioStatementComponent,
   ],
   template: `
     <section class="page wrap-anywhere">
@@ -173,7 +177,8 @@ export class StudioPartDirective {
             [unsaved]="unsaved()"
             [issue]="publishIssue()"
             [access]="details.access()"
-            [listing]="details.review()"
+            [audience]="details.audience()"
+            [paid]="details.form.paid"
             [save]="save"
             [releases]="releaseList"
             [media]="media()"
@@ -202,7 +207,7 @@ export class StudioPartDirective {
           }
         </div>
         <div appStudioPart="work" [open]="tab()">
-          @if (instance.artifactStudioEnabled && canWrite && !item.isHidden) {
+          @if (projectPath(); as path) {
             <section class="card mb-6 flex flex-wrap items-center justify-between gap-4">
               <div>
                 <h2 class="section-title">Private project</h2>
@@ -210,26 +215,21 @@ export class StudioPartDirective {
                   Edit files and test changes here before choosing a version to publish.
                 </p>
               </div>
-              <a
-                class="btn btn-primary min-h-11"
-                [routerLink]="['/w', workspace()?.slug, 'works', item.id, 'edit']"
-              >
-                Open in Studio
-              </a>
+              <a class="btn btn-primary min-h-11" [routerLink]="path"> Open in Studio </a>
             </section>
           }
           <div class="grid items-start gap-6 lg:grid-cols-2">
             @if (!item.isHidden && !item.remixCredit) {
-              <app-studio-build-upload
-                id="upload"
-                tabindex="-1"
-                class="block scroll-mt-24"
-                [base]="base"
-                [resumeKey]="pendingUploadKey"
-                [canPublish]="canChange()"
-                [available]="canWrite"
-                (validated)="buildValidated($event)"
-              />
+              <section id="upload" tabindex="-1" class="card scroll-mt-24">
+                <h2 class="section-title mb-2">Upload a version</h2>
+                <app-studio-build-upload
+                  [workspaceId]="workspaceId"
+                  [workId]="item.id"
+                  [canPublish]="canChange()"
+                  [available]="canWrite"
+                  (validated)="buildValidated($event)"
+                />
+              </section>
             }
             <app-studio-releases
               #releaseList
@@ -255,7 +255,7 @@ export class StudioPartDirective {
                 !item.isHidden &&
                 !item.price &&
                 !item.paid &&
-                item.suitability === 'general' &&
+                item.content?.audience === 'everyone' &&
                 item.audience === 'Public' &&
                 instance.canRemix))
           ) {
@@ -290,6 +290,16 @@ export class StudioPartDirective {
                   [canEdit]="canPublish()"
                 />
               }
+              @if (!item.remixCredit) {
+                <app-studio-download
+                  class="block"
+                  [base]="base"
+                  [work]="item"
+                  [canEdit]="canChange() && canWrite && !item.isHidden"
+                  [reread]="reread"
+                  (saved)="display($event)"
+                />
+              }
               <app-studio-media-editor
                 id="media"
                 tabindex="-1"
@@ -302,6 +312,13 @@ export class StudioPartDirective {
               />
             </div>
           </div>
+          <app-studio-statement
+            id="statement"
+            tabindex="-1"
+            class="mt-6 block scroll-mt-24"
+            [release]="releaseList.target()"
+            [edit]="projectPath()"
+          />
           @if (workspaces.canManage() && !item.isHidden) {
             <app-studio-delete-work
               class="mt-10 block"
@@ -314,30 +331,24 @@ export class StudioPartDirective {
           }
         </div>
         <div appStudioPart="scores" [open]="tab()" class="space-y-6">
-          <app-studio-boards
-            class="block"
-            [workspaceId]="workspaceId"
-            [workId]="item.id"
-            [canEdit]="canChange()"
-            (saved)="releases()?.refreshAll()"
-          />
-          <app-studio-achievements
-            #achievementEditor
-            class="block"
-            [workspaceId]="workspaceId"
-            [workId]="item.id"
-            [canEdit]="canChange()"
-            (saved)="releases()?.refreshAll()"
-          />
+          @if (opened().has('scores')) {
+            <app-studio-boards
+              class="block"
+              [base]="base"
+              [release]="item.activeReleaseId"
+              [canEdit]="canChange()"
+            />
+            <app-studio-achievements class="block" [base]="base" [release]="item.activeReleaseId" />
+          }
         </div>
         <div appStudioPart="previews" [open]="tab()">
           @if (opened().has('previews')) {
             <app-studio-previews
               [base]="base"
+              [workId]="item.id"
+              [release]="item.activeReleaseId ?? null"
               [canEdit]="canChange()"
-              [hasBuild]="item.hasValidatedRelease && !!item.activeReleaseId"
               [isPublic]="item.isPublished && item.audience === 'Public'"
-              [achievements]="achievementEditor.savedAchievements()"
             />
           }
         </div>
@@ -385,9 +396,6 @@ export class StudioPartDirective {
   `,
 })
 export class StudioWorkPage implements OnInit, OnDestroy {
-  private readonly achievements = viewChild(StudioAchievementsComponent);
-  private readonly previews = viewChild(StudioPreviewsComponent);
-  private readonly boards = viewChild(StudioBoardsComponent);
   protected readonly media = viewChild(StudioMediaEditorComponent);
   private readonly buildUpload = viewChild(StudioBuildUploadComponent);
   private readonly details = viewChild(StudioDetailsComponent);
@@ -400,12 +408,8 @@ export class StudioWorkPage implements OnInit, OnDestroy {
     return !!(
       this.details()?.hasEdits() ||
       this.people()?.hasEdits() ||
-      this.achievements()?.hasEdits() ||
-      this.previews()?.hasEdits() ||
-      this.boards()?.hasEdits() ||
       this.media()?.hasEdits() ||
-      this.buildUpload()?.hasEdits() ||
-      this.releases()?.hasEdits()
+      this.buildUpload()?.hasEdits()
     );
   };
 
@@ -439,8 +443,13 @@ export class StudioWorkPage implements OnInit, OnDestroy {
   protected readonly workspaceId = this.workspace()?.id ?? '';
   private readonly workId = this.route.snapshot.paramMap.get('workId') ?? '';
   protected readonly base = `/api/workspaces/${encodeURIComponent(this.workspaceId)}/works/${encodeURIComponent(this.workId)}`;
-  protected readonly pendingUploadKey = `ayrport.pendingUpload.${this.workspaceId}.${this.workId}`;
   protected readonly work = signal<StudioWork | null>(null);
+  /** Where the files of its project are edited. */
+  protected readonly projectPath = computed(() =>
+    this.instance.artifactStudioEnabled && this.canWrite && !this.work()?.isHidden
+      ? ['/w', this.workspace()?.slug ?? '', 'works', this.workId, 'edit']
+      : null
+  );
   protected readonly canSell = computed(
     () =>
       !!this.work()?.creatorSales &&

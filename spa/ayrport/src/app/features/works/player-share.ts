@@ -1,6 +1,7 @@
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { BrowserActions } from '@jagveerllc/platform/measurement';
 import { LinkSharing } from '@jagveerllc/platform/ui';
+import { type WorkView, workPath } from './work-view';
 
 /** Shares the link of the work that is being played. On a phone it is only an icon. */
 @Component({
@@ -39,15 +40,16 @@ import { LinkSharing } from '@jagveerllc/platform/ui';
 export class PlayerShare {
   private readonly browserActions = inject(BrowserActions);
   private readonly sharing = inject(LinkSharing);
-  readonly work = input.required<{ id: string; title: string }>();
+  readonly work = input.required<WorkView>();
   protected readonly copied = signal(false);
   protected readonly label = computed(() =>
     this.copied() ? $localize`Link copied` : $localize`Share`
   );
 
   protected async share(): Promise<void> {
-    const { id, title } = this.work();
-    if ((await this.sharing.share({ title, url: '/artifacts/' + id })) !== 'copied') return;
+    const work = this.work();
+    const shared = await this.sharing.share({ title: work.title, url: workPath(work) });
+    if (shared !== 'copied') return;
     this.browserActions.count('title_shared');
     this.copied.set(true);
     setTimeout(() => this.copied.set(false), 2000);

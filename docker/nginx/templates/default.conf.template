@@ -28,7 +28,7 @@ map $request_uri $former_page {
     "~^/games(?:[/?]|$)"               /artifacts?category=game;
     "~^/stories(?:[/?]|$)"             /artifacts?category=story;
     "~^/poetry(?:[/?]|$)"              /artifacts?category=poem;
-    "~^/(?:graphics|images)(?:[/?]|$)" /artifacts?category=illustration;
+    "~^/(?:graphics|images)(?:[/?]|$)" /artifacts?category=picture;
     "~^/music(?:[/?]|$)"               /artifacts?category=music;
     "~^/explore/?\?(?:.*&)?story=."    /artifacts?category=story;
     default                            "";
@@ -150,13 +150,13 @@ server {
     # Backend routes when API_UPSTREAM is set (compose, or Kubernetes without
     # an Ingress/HTTPRoute). The chart routes the API, MCP and discovery to the
     # backend.
-    # Only the ZIP upload endpoints accept game packages. nginx's 257 MiB
+    # Only the upload endpoints accept .ayr files. nginx's 257 MiB
     # limit leaves room above the API's 256 MiB body cap; the game media
     # upload's 17 MiB leaves room for its form around a 16 MiB image, and a
     # recording's 97 MiB for the API's 96; every other API route stays at
     # 16 MiB except for 64 MiB draft and 32 MiB workspace files. Regex locations are ordered before static-file rules so API
     # paths cannot be mistaken for hashed assets.
-    location ~ ^/(?:api/workspaces/[^/]+|mcp)/works/[0-9a-fA-F-]+/uploads/?$ {
+    location ~ ^/(?:api/workspaces/[^/]+|mcp)/uploads/?$ {
         proxy_request_buffering off;
         client_max_body_size 257m;
         include /etc/nginx/snippets/api-proxy.conf;

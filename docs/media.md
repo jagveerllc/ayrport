@@ -4,7 +4,7 @@ description: "Prepare a logo, screenshots and gallery images for a title and kee
 ---
 
 These settings apply to listing artwork. Add images, video and recordings needed by the
-artifact itself through [Studio](native-studio.md#files-and-assets) or the package ZIP.
+artifact itself through [Studio](native-studio.md#files-and-assets) or its `.ayr` file.
 A gallery image and a free [preview](gamelets.md) have different publication controls.
 
 Publishers give each game a logo and up to 8 gallery images (illustrations or gameplay screenshots). The catalog,

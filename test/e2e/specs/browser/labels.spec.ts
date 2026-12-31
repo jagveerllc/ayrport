@@ -5,7 +5,7 @@ import { config } from '../../lib/browser-app.ts';
 
 const artifact = (id: string, title: string, labels: Record<string, string | boolean>) => ({
   id, slug: id, title, description: 'A story.', labels,
-  artifact: { action: 'read', categories: ['story'] },
+  action: 'read', categories: ['story'],
 });
 const artifacts = [
   artifact('siege', 'The Siege', { genre: 'strategy', style: '3d', multiplayer: true }),

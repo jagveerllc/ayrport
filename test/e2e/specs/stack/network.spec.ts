@@ -73,7 +73,7 @@ async function tryEverything({ to, server, peers }: { to: string; server: string
   const blank = document.createElement('iframe');
   document.body.append(blank);
   call(blank.contentWindow as unknown as typeof globalThis);
-  for (const path of ['/index.html', '/not-in-the-release', '/api/config', '/__launch', `/${'a'.repeat(9000)}`]) {
+  for (const path of ['/index.html', '/not-in-the-release', '/api/config', '/__ayr/open', `/${'a'.repeat(9000)}`]) {
     const frame = Object.assign(document.createElement('iframe'), { src: path });
     frame.addEventListener('load', () => {
       const inner = frame.contentWindow as unknown as typeof globalThis;
@@ -98,7 +98,7 @@ test('a game reaches its own files and memory, and nothing else', async ({ page,
   expect(await frame.evaluate(tryEverything, options), 'no document of its own origin opens inside the game').toEqual([]);
   expect(heard).toEqual([]);
   // The work goes on with its own files.
-  expect(await frame.evaluate(async () => (await fetch('/game.mjs')).status)).toBe(200);
+  expect(await frame.evaluate(async () => (await fetch('/game.js')).status)).toBe(200);
 });
 
 test('a game does not lead anywhere else', async ({ page }) => {

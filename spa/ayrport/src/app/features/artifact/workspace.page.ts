@@ -1,21 +1,20 @@
 import { DatePipe } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
-import { DomSanitizer } from '@angular/platform-browser';
 import { Router, RouterLink } from '@angular/router';
-import { errorMessage, problemCode } from '@jagveerllc/platform/http';
+import { errorMessage } from '@jagveerllc/platform/http';
 import { ConfirmDialogComponent, Dialog, trackUnsavedChanges } from '@jagveerllc/platform/ui';
 import { ArtifactMediaJobs } from './media-jobs';
 import { ArtifactAssistant } from './artifact-assistant';
 import { ArtifactFiles } from './artifact-files';
+import { DraftTestFrame } from './draft-test-frame';
 import { ProjectSession, changedFiles } from './project-session';
 import { StudioStart } from '../studio/studio-start';
-import type { WorkRelease } from '../studio/studio-release-details';
+import type { WorkRelease } from '../studio/studio-work';
 
 import { Instance } from '@/core/instance';
 import { sourceOnly } from './project';
-import { examples } from './managed';
 
-type Pane = 'assistant' | 'templates' | 'files' | 'preview' | 'history';
+type Pane = 'assistant' | 'files' | 'preview' | 'history';
 
 @Component({
   selector: 'app-artifact-workspace',
@@ -23,6 +22,7 @@ type Pane = 'assistant' | 'templates' | 'files' | 'preview' | 'history';
     ArtifactMediaJobs,
     ArtifactAssistant,
     ArtifactFiles,
+    DraftTestFrame,
     RouterLink,
     DatePipe,
     ConfirmDialogComponent,
@@ -33,7 +33,6 @@ type Pane = 'assistant' | 'templates' | 'files' | 'preview' | 'history';
 })
 export class ArtifactWorkspacePage {
   protected readonly canBuild = inject(Instance).managedBuilds;
-  protected readonly examples = examples;
   protected compile() {
     return this.run('Building in isolation', async () => {
       await this.session.compile();
@@ -58,12 +57,10 @@ export class ArtifactWorkspacePage {
   protected readonly notice = signal('');
   protected readonly problem = signal('');
   protected readonly brief = signal('');
-  protected readonly pending = signal<WorkRelease | File | string | null>(null);
+  protected readonly pending = signal<WorkRelease | File | null>(null);
   protected readonly replacementName = computed(() => {
     const source = this.pending();
     if (!source) return '';
-    if (typeof source === 'string')
-      return 'the example “' + (examples.find((item) => item.id === source)?.title ?? source) + '”';
     if (source instanceof File) return 'the archive “' + source.name + '”';
     return (
       'version ' + (source.version || source.createdAt) + ' (' + source.sha256.slice(0, 12) + ')'
@@ -75,12 +72,6 @@ export class ArtifactWorkspacePage {
     const comparison = this.session.comparison();
     const project = this.session.project();
     return comparison && project ? changedFiles(project, comparison.other.draft?.content) : [];
-  });
-  private readonly sanitizer = inject(DomSanitizer);
-  protected readonly testUrl = computed(() => {
-    // ArtifactCandidate validates the origin, run ID, scheme and one-time ticket before exposing a session.
-    const session = this.candidate.preview();
-    return session ? this.sanitizer.bypassSecurityTrustResourceUrl(session.embedUrl) : null;
   });
   constructor() {
     trackUnsavedChanges(() => this.importing() || this.candidate.saving());
@@ -106,12 +97,7 @@ export class ArtifactWorkspacePage {
     try {
       await action();
     } catch (e) {
-      if (problemCode(e) === 'test-expired') {
-        void this.candidate.cancel();
-        this.problem.set(
-          'The private preview expired or did not load. Run Test again and check playback before saving.'
-        );
-      } else this.problem.set(errorMessage(e));
+      this.problem.set(errorMessage(e));
     } finally {
       this.activity.set('');
     }
@@ -166,8 +152,7 @@ export class ArtifactWorkspacePage {
     if (this.draft.state() === 'conflict') return;
     return this.run('Restoring project', async () => {
       this.stop();
-      if (typeof source === 'string') await this.session.example(source);
-      else if (source instanceof File) await this.session.import(source);
+      if (source instanceof File) await this.session.import(source);
       else await this.session.restore(source);
       if (this.draft.state() === 'saved')
         this.notice.set('Project restored. The published version is unchanged.');

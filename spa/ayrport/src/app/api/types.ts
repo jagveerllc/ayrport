@@ -20,7 +20,7 @@ export interface MySave {
   workId: string;
   workTitle: string;
   slot: string;
-  revision: string;
+  revision: number;
   updatedAt: string;
 }
 
@@ -107,6 +107,3 @@ export interface AcceptedShare {
   workId: string;
   expiresAt: string | null;
 }
-
-/** Who a title is for, as its publisher says. */
-export type Suitability = 'general' | 'mature';

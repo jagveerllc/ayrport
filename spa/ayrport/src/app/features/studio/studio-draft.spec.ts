@@ -1,29 +1,44 @@
-import { readFileSync } from 'node:fs';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { Router, provideRouter } from '@angular/router';
 import { AuthService } from '@jagveerllc/platform/auth';
+import { MyProfile, type ProfileSummary } from '@jagveerllc/platform/profiles';
 import { provideStubAuth, StubAuthProvider } from '@jagveerllc/platform/testing';
-import { type TestInstance, provideTestInstance, withoutAuthoring } from '@/core/instance.testing';
+import { provideTestInstance, withoutAuthoring } from '@/core/instance.testing';
+import type { Workspace } from '@/api/types';
 import { testWorkspace } from '@/core/workspaces/workspace.testing';
 import { StudioDraftComponent } from './studio-draft';
-import { isProject } from '../artifact/project';
+import { type ArtifactProject, isProject } from '../artifact/project';
 import { blankProject } from '../artifact/starter';
+import { StudioBuildUploadComponent, type WorkUpload } from './studio-build-upload';
 import { StudioStart } from './studio-start';
 
-function render(artifactStudioEnabled = true, customization: TestInstance['customization'] = {}) {
+function render(
+  authoring = true,
+  workspace: Partial<Omit<Workspace, 'entitlements'>> = {},
+  me: Partial<ProfileSummary> | null = { handle: 'ada', name: 'Ada L.' }
+) {
   TestBed.configureTestingModule({
     providers: [
       provideHttpClient(),
       provideHttpClientTesting(),
       provideRouter([]),
       provideStubAuth(new StubAuthProvider().signIn()),
-      provideTestInstance({ artifactStudioEnabled, customization }),
+      {
+        provide: MyProfile,
+        useValue: { profile: signal<ProfileSummary | null>(me as ProfileSummary | null) },
+      },
+      provideTestInstance({
+        artifactStudioEnabled: authoring,
+        customization: authoring ? {} : withoutAuthoring,
+      }),
     ],
   });
   const fixture = TestBed.createComponent(StudioDraftComponent);
-  fixture.componentRef.setInput('workspace', testWorkspace({ id: 'ws_1' }));
+  fixture.componentRef.setInput('workspace', testWorkspace({ id: 'ws_1', ...workspace }));
   fixture.detectChanges();
   const element: HTMLElement = fixture.nativeElement;
   const http = TestBed.inject(HttpTestingController);
@@ -33,6 +48,7 @@ function render(artifactStudioEnabled = true, customization: TestInstance['custo
     fixture.detectChanges();
   };
   return {
+    fixture,
     element,
     http,
     navigate,
@@ -69,7 +85,7 @@ describe('Studio creation', () => {
     expect(key).toBeTruthy();
     expect(first.request.body).toEqual({
       title: 'Night walk',
-      initialDraft: blankProject(),
+      initialDraft: blankProject('Night walk', 'Arcade'),
     });
     expect(isProject(first.request.body.initialDraft)).toBe(true);
     first.flush(null, { status: 503, statusText: 'Unavailable' });
@@ -92,7 +108,7 @@ describe('Studio creation', () => {
     const post = request();
     expect(post.request.body).toEqual({
       title: 'Clouds',
-      initialDraft: blankProject(),
+      initialDraft: blankProject('Clouds', 'Arcade'),
     });
     post.flush({ id: 'p' });
     await settle();
@@ -106,56 +122,50 @@ describe('Studio creation', () => {
     expect(info.takeBrief(author, 'p')).toBe('');
   });
 
-  it('starts from the pinned files of The Last Ferry', async () => {
-    const { click, title, http, request, settle, navigate } = render();
-    await click('The Last Ferry');
-    expect(title.value).toBe('The Last Ferry');
-    await click('Create draft');
-    for (const path of ['index.html', 'main.js', 'ayrport-game.json']) {
-      const bytes = readFileSync('../../examples/artifacts/the-last-ferry/' + path);
-      http.expectOne('/examples/the-last-ferry/' + path).flush(Uint8Array.from(bytes).buffer);
-    }
-    const post = await vi.waitFor(() => request());
-    expect(isProject(post.request.body.initialDraft)).toBe(true);
-    expect(post.request.body.initialDraft.starter).toBe('the-last-ferry@1');
-    post.flush({ id: 'ferry' });
-    await settle();
-    expect(navigate).toHaveBeenCalledWith(['/w', 'arcade', 'works', 'ferry', 'edit']);
+  it('names its maker in the file: the Team, or whom everybody sees in a Personal workspace', async () => {
+    const maker = async (...given: Parameters<typeof render>) => {
+      TestBed.resetTestingModule();
+      const { click, fill, request, settle } = render(...given);
+      await fill('#work-title', 'A <script> & more');
+      await click('Create draft');
+      const post = request();
+      const { files } = post.request.body.initialDraft as ArtifactProject;
+      const text = (path: string) =>
+        (files.find((file) => file.path === path) as { text: string }).text;
+      expect(text('index.html')).toContain('<title>A &lt;script> &amp; more</title>');
+      const contents = JSON.parse(text('ayr.json'));
+      expect(contents).toMatchObject({ format: '0.9', title: 'A <script> & more', language: 'en' });
+      expect(contents.content).toEqual({ audience: 'unknown', notes: [] });
+      post.flush({ id: 'p' });
+      await settle();
+      return contents.creators;
+    };
+    expect(await maker(true, { kind: 'Team', name: 'Paper Moon' })).toEqual([
+      { name: 'Paper Moon' },
+    ]);
+    expect(await maker(true, { kind: 'Personal', name: 'My workspace' })).toEqual([
+      { name: 'Ada L.' },
+    ]);
   });
 
-  it('keeps external publishing available without exposing authoring tools', async () => {
-    const { element, fill, click, request, settle, navigate } = render(false, withoutAuthoring);
-    expect(element.textContent).not.toMatch(/The Last Ferry|Start blank|My idea/);
-    await fill('#work-title', 'Paper sky');
-    await click('Create draft');
-    const post = request();
-    expect(post.request.body).toEqual({ title: 'Paper sky' });
-    post.flush({ id: 'external' });
+  it('opens the title that a file became, or already belonged to', async () => {
+    const { click, element, fixture, navigate, settle } = render();
+    await click('Upload a file');
+    expect(element.querySelector('#work-title')).toBeNull();
+    const upload = fixture.debugElement.query(By.directive(StudioBuildUploadComponent))
+      .componentInstance as StudioBuildUploadComponent;
+    expect(upload.workspaceId()).toBe('ws_1');
+    expect(upload.workId()).toBeNull();
+    upload.validated.emit({ workId: 'w-1', releaseId: 'r-2' } as WorkUpload);
     await settle();
-    expect(navigate).toHaveBeenCalledWith(['/w', 'arcade', 'works', 'external']);
+    expect(navigate).toHaveBeenCalledWith(['/w', 'arcade', 'works', 'w-1'], {
+      queryParams: { release: 'r-2' },
+    });
   });
 
-  it('brings the ZIP to the new title without uploading it or storing it in history', async () => {
-    const { click, element, navigate, request, settle } = render(false, withoutAuthoring);
-    await click('Upload ZIP');
-    expect(element.textContent).toContain('version 3 ayrport-game.json');
-    const field = element.querySelector<HTMLInputElement>('input[type=file]')!;
-    const zip = new File(['bytes'], 'Example.zip');
-    Object.defineProperty(field, 'files', { value: [zip] });
-    field.dispatchEvent(new Event('change'));
-    await settle();
-    await click('Create draft');
-    const post = request();
-    expect(post.request.body).toEqual({ title: 'Example' });
-    post.flush({ id: 'new' });
-    await settle();
-    const [, extras] = navigate.mock.calls[0];
-    expect(extras?.fragment).toBe('upload');
-    expect(extras?.state).toBeUndefined();
-    const info = extras!.info as StudioStart;
-    const author = TestBed.inject(AuthService).userId();
-    expect(info.takeZip(author, '/works/other')).toBeNull();
-    expect(info.takeZip(author, '/works/new')).toBe(zip);
-    expect(info.takeZip(author, '/works/new')).toBeNull();
+  it('only takes files where nothing can be made in the browser', () => {
+    const { element } = render(false);
+    expect(element.textContent).not.toMatch(/Start blank|My idea|Create draft/);
+    expect(element.querySelector('#work-file')).not.toBeNull();
   });
 });

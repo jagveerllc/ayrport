@@ -1,35 +1,19 @@
-# Ayrport multimedia SDK
+# Uploading to Ayrport
 
-The [release format](../spec/artifacts/README.md) uses schema 3. The optional browser bridge has its own version, v2. Include it with your files.
+What a title calls for saves, scores, achievements and rooms is the SDK of the Ayrport format. It isn't part of this repository:
+[game services](../docs/game-services.md) says how to use it, and [NOTICE](../NOTICE) names the format's repository, which also has the Godot add-on and the
+command that makes `.ayr` files. This folder has two scripts that send such files to an Ayrport:
 
-- **JavaScript**: [`javascript/ayrport.v2.js`](javascript/ayrport.v2.js) is Ayrport game services v2, a
-  browser API for cloud saves, preferences, scores, leaderboards, achievements, rooms, live events, the
-  loading and ready signals of Ayrport's player, and `Ayrport.storage`, which keeps a game's `localStorage` in a
-  cloud save. [game-services.md](../docs/game-services.md) is its contract and limits;
-  [`ayrport.v2.d.ts`](javascript/ayrport.v2.d.ts) has its TypeScript types. The
-  [engine-neutral demo](../examples/web-game/README.md) uses it.
-- **Godot**: the [`addons/ayrport`](godot/README.md) add-on calls the same SDK from GDScript (the `Ayrport`
-  autoload) and packages Web exports for Ayrport. The [cloud save demo](../examples/cloud-save-demo/README.md)
-  uses it.
-- **Uploading from your computer**: `ayrport-desktop-upload.py` (served at `/ayrport-desktop-upload.py`)
+- **From your computer**: `ayrport-desktop-upload.py` (served at `/ayrport-desktop-upload.py`)
   [uploads a local build](#uploading-a-local-build) with a one-time browser sign-in.
-- **Publishing from CI**: [`upload/ayrport-upload.mjs`](upload/ayrport-upload.mjs) uploads a package with a
-  personal API key and can activate the release ([below](#publishing-from-a-build-pipeline)).
+- **From CI**: [`upload/ayrport-upload.mjs`](upload/ayrport-upload.mjs) uploads a file with a
+  personal API key and can make it the live version ([below](#publishing-from-a-build-pipeline)).
 
-Plain HTML and JavaScript games need no SDK just to be played: the SDK is for the services.
-
-Creators download all of this from Creator studio. `python3 sdk/downloads.py` builds those files into
-`spa/ayrport/public/sdk`: run it after a change here or in the sample game.
+Creators download both from Creator studio. `npm run downloads` in `spa/ayrport` copies the second one to
+`spa/ayrport/public/sdk`: run it after a change here.
 
 Everything in this folder and in [`examples`](../examples) is under the [Apache License 2.0](LICENSE), unlike the
-rest of Ayrport: include it in your game whatever the game's own license, and keep the license notices in the files.
-
-## Include gamelets in a release
-
-Each gamelet is a `challenge` in the release's `previews` array, with a page of its own at
-`previews/{slug}/index.html`. It sees the files of that folder and those of the release that it names in `shared`, such as
-the engine and the game's pack. `Ayrport.game.gamelet` is the slug of the round to start (`Ayrport.gamelet_slug` in Godot).
-See [the guide](../docs/gamelets.md) and [paid previews](../docs/paid-artifacts.md).
+rest of Ayrport.
 
 ## Uploading a local build
 
@@ -108,20 +92,3 @@ in Creator studio and select **Activate selected release** when ready.
 
 The key acts as the person who made it, in one workspace and with the permissions they chose. It stops working when
 they leave the workspace, when it expires or when they revoke it.
-
-## What the SDK and the page say to each other
-
-You need this only to write a client of your own, for example in another language. The page that shows the game puts two
-values in the frame's fragment, `ayrport_origin` (its exact origin) and `ayrport_nonce` (made for this launch). The
-start page of a release keeps them in session storage as `ayrport.bridge.v1.origin` and `ayrport.bridge.v1.nonce`
-before it opens `index.html`.
-
-A game sends `{protocol: "ayrport.bridge", version: 2, type: "request", id, method, payload, nonce}` to that origin. The
-answer has the same `protocol`, `version`, `nonce` and `id`, with `{ok: true, result}` or
-`{ok: false, error: {code, message}}`. A message with `type: "invalidate"` ends the session: every call that still waits
-has failed. [`ayrport.v2.js`](javascript/ayrport.v2.js) gives up on a call after 15 seconds and checks the origin, the
-source and the nonce of every answer.
-
-None of that makes a game trustworthy. The page checks the exact origin, the frame, the nonce, the method and the payload
-of each request, and the server checks access and the save's revision. The page makes every call to the API itself: a
-game never gets a token, a person's ID or another game's data.

@@ -37,6 +37,8 @@ services:
       Accounts__Issuer: http://localhost:${ACCOUNTS_PORT:-8081}
       Accounts__MetadataAddress: http://accounts:8080/.well-known/openid-configuration
       Accounts__ClientSecret: test-only
+      # The specs upload more than one person would.
+      Processing__UploadsPerMinute: "100"
       # Save private multimedia drafts and retain their source with processed releases.
       Projects__Enabled: "true"
       # The person demo, who may open what a moderator hid and chooses the featured titles.

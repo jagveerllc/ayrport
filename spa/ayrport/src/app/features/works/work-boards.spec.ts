@@ -9,7 +9,7 @@ import { provideRouter } from '@angular/router';
 import { afterEach, describe, expect, it } from 'vitest';
 import { WorkBoardsComponent } from './work-boards';
 
-const integer = { order: 'descending', format: 'integer', decimals: 0, top: [] } as const;
+const integer = { order: 'highest', format: 'number', top: [] } as const;
 
 describe('WorkBoardsComponent', () => {
   afterEach(() => TestBed.inject(HttpTestingController).verify());
@@ -52,7 +52,7 @@ describe('WorkBoardsComponent', () => {
         {
           board: 'lap',
           title: 'Fastest lap',
-          order: 'ascending',
+          order: 'lowest',
           format: 'time',
           decimals: 0,
           players: 2,

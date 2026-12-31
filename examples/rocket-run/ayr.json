@@ -1,0 +1,44 @@
+{
+  "format": "0.9",
+  "id": "17fb53bc-7524-4b80-b774-edf6b9882782",
+  "version": "1.0.0",
+  "title": "Rocket Run",
+  "description": "Catch the rocket ten times. It jumps somewhere else each time.\n\nA small sample: it keeps your progress, has a scoreboard and an achievement, and you can invite a friend into a room.",
+  "language": "en",
+  "creators": [{ "name": "The Ayrport authors" }],
+  "license": { "spdx": "Apache-2.0", "file": "LICENSE.txt" },
+  "cover": { "file": "cover.webp", "alt": "A white rocket with a red nose climbs past small stars" },
+  "color": "#6d1220",
+  "action": "play",
+  "categories": ["game"],
+  "tags": ["sample"],
+  "entry": "index.html",
+  "content": { "audience": "everyone", "notes": [] },
+  "accessibility": {
+    "features": ["none"],
+    "hazards": ["none"],
+    "controls": ["fullKeyboardControl", "fullMouseControl", "fullTouchControl"],
+    "summary": "The rocket is one large button. Press Space or Enter to catch it."
+  },
+  "display": {
+    "layout": "any",
+    "inputs": ["keyboard", "mouse", "touch"],
+    "sound": "none",
+    "howTo": "Click or tap the rocket, or press Space."
+  },
+  "uses": ["saves", "scores", "achievements", "ayrport.org:rooms"],
+  "boards": [{ "id": "rockets", "title": "Rockets caught", "order": "highest", "format": "number" }],
+  "achievements": [
+    { "id": "all-ten", "title": "All ten", "description": "Catch ten rockets in one round.", "hidden": false }
+  ],
+  "previews": [
+    {
+      "id": "quick-catch",
+      "mode": "challenge",
+      "title": "Quick catch",
+      "objective": "Catch three rockets in 20 seconds.",
+      "seconds": 20,
+      "entry": "index.html?preview=quick-catch"
+    }
+  ]
+}

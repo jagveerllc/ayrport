@@ -31,14 +31,14 @@ test('every launch gets an origin of its own, and the ticket travels only in the
   expect(first.status).toBe(200);
   expect(first.headers.get('cache-control')).toBe('no-store');
   const origin = new RegExp(`^http://g-l[0-9a-f]{32}\\.${WORK_ROOT.replace(/\./g, '\\.')}:${HTTP_PORT}$`);
-  expect(first.json.contentOrigin).toMatch(origin);
-  expect(second.json.contentOrigin).toMatch(origin);
-  expect(second.json.contentOrigin).not.toBe(first.json.contentOrigin);
-  const url = new URL(first.json.embedUrl);
-  expect(url.origin).toBe(first.json.contentOrigin);
-  expect(url.pathname).toBe('/__launch');
+  expect(first.json.origin).toMatch(origin);
+  expect(second.json.origin).toMatch(origin);
+  expect(second.json.origin).not.toBe(first.json.origin);
+  const url = new URL(first.json.address);
+  expect(url.origin).toBe(first.json.origin);
+  expect(url.pathname).toBe('/__ayr/open');
   expect(url.search).toBe('');
-  expect(url.hash).toMatch(/^#ticket=[A-Za-z0-9_-]{43}$/);
+  expect(url.hash).toMatch(/^#[A-Za-z0-9_-]{43}$/);
   expect(first.json.canSave).toBe(false);
 });
 
@@ -81,7 +81,7 @@ test('a session ends when it expires, and its cookie is good only on its own lau
   for (const host of [new URL(APP).host, `${WORK_ROOT}:${HTTP_PORT}`, `g-x.${WORK_ROOT}:${HTTP_PORT}`]) {
     const file = await workFile(host, '/index.html', { cookie: a.cookie });
     expect(file.text, host).not.toContain('Rocket Run');
-    const session = await raw({ method: 'POST', url: `http://${host}/__session`, headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    const session = await raw({ method: 'POST', url: `http://${host}/__ayr/session`, headers: { 'Content-Type': 'application/json' }, body: '{}' });
     expect(session.status, host).not.toBe(204);
     expect(session.headers['set-cookie'], host).toBeUndefined();
   }
@@ -97,14 +97,13 @@ test('no app token or app cookie reaches the game origin, and the game cannot re
   await play(page, work.id);
   const frame = workFrameOf(page);
   const workOrigin = new URL(frame.url()).origin;
-  // The work's services panel asks the app for the leaderboard; the app calls the API with its own token.
+  // The work's services panel asks the app for the score list; the app calls the API with its own token.
   const panel = page.frameLocator(WORK_FRAME);
-  await expect(panel.locator('#service-status')).toContainText('Ayrport connected.');
   await panel.locator('#leaderboard').click();
-  await expect(panel.locator('#scores')).toContainText('"entries"');
+  await expect(panel.locator('#scores')).toHaveText('[]');
 
   const toWork = requests.filter((r) => new URL(r.url()).origin === workOrigin);
-  expect(toWork.map((r) => new URL(r.url()).pathname)).toEqual(expect.arrayContaining(['/__launch', '/__session', '/index.html', '/game.mjs']));
+  expect(toWork.map((r) => new URL(r.url()).pathname)).toEqual(expect.arrayContaining(['/__ayr/open', '/__ayr/session', '/index.html', '/game.js']));
   for (const request of toWork) {
     const headers = await request.allHeaders();
     expect(headers['authorization'], request.url()).toBeUndefined();
@@ -138,9 +137,10 @@ test('no app token or app cookie reaches the game origin, and the game cannot re
       }
     })(),
   }));
-  expect(inside).toEqual({ referrer: '', cookie: '', storage: [], parent: 'SecurityError', top: 'SecurityError' });
+  // Of the app it knows the address, which every message to it has too, and never the page.
+  expect(inside).toEqual({ referrer: `${APP}/`, cookie: '', storage: [], parent: 'SecurityError', top: 'SecurityError' });
   expect(await page.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith('oidc.user:')))).toBe(true);
-  await expect(page.locator(WORK_FRAME)).toHaveAttribute('sandbox', 'allow-scripts allow-same-origin allow-pointer-lock');
+  await expect(page.locator(WORK_FRAME)).toHaveAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-pointer-lock');
   await context.close();
 });
 
@@ -153,24 +153,24 @@ test('the API, health endpoints and service workers do not exist on a game origi
   }
   const launch = await raw({ method: 'POST', url: `http://${session.host}/api/works/${work.id}/launch`, headers: { Authorization: token } });
   expect(launch.status).toBe(404);
-  const worker = await workFile(session.host, '/game.mjs', { cookie: session.cookie, headers: { 'Service-Worker': 'script' } });
-  expect(worker.status).toBe(403);
-  expect((await workFile(session.host, '/game.mjs', { cookie: session.cookie })).status).toBe(200);
+  const worker = await workFile(session.host, '/game.js', { cookie: session.cookie, headers: { 'Service-Worker': 'script' } });
+  expect(worker.status).toBe(404);
+  expect((await workFile(session.host, '/game.js', { cookie: session.cookie })).status).toBe(200);
 });
 
-test('only the app may frame a game: its CSP names the app alone, and another site’s frame is blocked', async ({ browser }) => {
+test('only the app may frame a game: its CSP names no other site, and another site’s frame is blocked', async ({ browser }) => {
   const session = await openSession(anonymous, work.id);
   const ancestors = (csp: string | undefined) => /frame-ancestors ([^;]*)/.exec(csp ?? '')?.[1];
-  const bootstrap = await workFile(session.host, '/__launch');
+  const bootstrap = await workFile(session.host, '/__ayr/open');
   const index = await workFile(session.host, '/index.html', { cookie: session.cookie });
   expect(bootstrap.headers['permissions-policy']).toContain('microphone=()');
   expect(index.headers['permissions-policy']).toContain('microphone=()');
   expect(ancestors(bootstrap.headers['content-security-policy'] as string)).toBe(APP);
-  expect(ancestors(index.headers['content-security-policy'] as string)).toBe(APP);
-  expect(index.headers['content-security-policy']).toContain("connect-src 'self' blob: data:; frame-src blob: data:;");
+  expect(ancestors(index.headers['content-security-policy'] as string), 'the app, and the work itself').toBe(`'self' ${APP}`);
+  expect(index.headers['content-security-policy']).toContain("connect-src 'self' blob: data:;");
   const missing = await workFile(session.host, '/not-in-the-release', { cookie: session.cookie });
   expect(missing.status).toBe(404);
-  expect(missing.headers['content-security-policy']).toMatch(/^default-src 'none'; .*; sandbox$/);
+  expect(missing.headers['content-security-policy']).toBe("default-src 'none'; sandbox");
   for (const answer of [bootstrap, index, missing]) expect(answer.headers['connection-allowlist']).toBe('(response-origin)');
   expect(index.headers['referrer-policy']).toBe('no-referrer');
   expect(index.headers['cache-control']).toBe('no-store');
@@ -183,7 +183,7 @@ test('only the app may frame a game: its CSP names the app alone, and another si
   const page = await context.newPage();
   const attacker = `http://attacker.localhost:${HTTP_PORT}/`;
   await page.route(attacker, (route) =>
-    route.fulfill({ contentType: 'text/html', body: `<!doctype html><iframe id="victim" src="${ticket.origin}/__launch#ticket=${ticket.ticket}"></iframe>` })
+    route.fulfill({ contentType: 'text/html', body: `<!doctype html><iframe id="victim" src="${ticket.origin}/__ayr/open#${ticket.ticket}"></iframe>` })
   );
   await page.goto(attacker);
   await expect.poll(() => page.frames().find((f) => f !== page.mainFrame())?.url()).toBe('chrome-error://chromewebdata/');
@@ -196,27 +196,27 @@ test('HEAD and Range requests get the same session, inventory and access checks'
   const crew = await team('isolation-crew', 'Isolation', 'publisher');
   const own = await publishPublic(publisher, await readyWork(publisher, crew.id, 'isolation-ranges'));
   const session = await openSession(anonymous, own.id);
-  const full = await workFile(session.host, '/game.mjs', { cookie: session.cookie });
+  const full = await workFile(session.host, '/game.js', { cookie: session.cookie });
   expect(full.status).toBe(200);
   const size = full.body.length;
   expect(full.headers['accept-ranges']).toBe('bytes');
   expect(full.headers['etag']).toMatch(/^"[0-9a-f]{64}"$/);
 
-  const head = await workFile(session.host, '/game.mjs', { cookie: session.cookie, method: 'HEAD' });
+  const head = await workFile(session.host, '/game.js', { cookie: session.cookie, method: 'HEAD' });
   expect([head.status, head.headers['content-length'], head.body.length]).toEqual([200, String(size), 0]);
   expect(head.headers['content-security-policy']).toContain('frame-ancestors');
-  const part = await workFile(session.host, '/game.mjs', { cookie: session.cookie, range: 'bytes=0-9' });
+  const part = await workFile(session.host, '/game.js', { cookie: session.cookie, range: 'bytes=0-9' });
   expect([part.status, part.headers['content-range']]).toEqual([206, `bytes 0-9/${size}`]);
   expect(part.body.equals(full.body.subarray(0, 10))).toBe(true);
-  const headPart = await workFile(session.host, '/game.mjs', { cookie: session.cookie, method: 'HEAD', range: 'bytes=0-9' });
+  const headPart = await workFile(session.host, '/game.js', { cookie: session.cookie, method: 'HEAD', range: 'bytes=0-9' });
   expect([headPart.status, headPart.headers['content-length']]).toEqual([206, '10']);
-  const outside = await workFile(session.host, '/game.mjs', { cookie: session.cookie, range: `bytes=${size}-` });
+  const outside = await workFile(session.host, '/game.js', { cookie: session.cookie, range: `bytes=${size}-` });
   expect([outside.status, outside.headers['content-range']]).toEqual([416, `bytes */${size}`]);
 
   // Without the session, outside the release's inventory, and after access is lost: 404 for every method.
   for (const [what, request] of [
-    ['no cookie, HEAD', workFile(session.host, '/game.mjs', { method: 'HEAD' })],
-    ['no cookie, Range', workFile(session.host, '/game.mjs', { range: 'bytes=0-9' })],
+    ['no cookie, HEAD', workFile(session.host, '/game.js', { method: 'HEAD' })],
+    ['no cookie, Range', workFile(session.host, '/game.js', { range: 'bytes=0-9' })],
     ['not in the release', workFile(session.host, '/secret.txt', { cookie: session.cookie, method: 'HEAD' })],
     ['traversal', workFile(session.host, '/../appsettings.json', { cookie: session.cookie, range: 'bytes=0-9' })],
   ] as const)
@@ -224,7 +224,7 @@ test('HEAD and Range requests get the same session, inventory and access checks'
   const encoded = await workFile(session.host, '/..%2F..%2Fappsettings.json', { cookie: session.cookie, method: 'HEAD' });
   expect([400, 404], 'an encoded traversal').toContain(encoded.status);
   await setPublishing(crew.id, false);
-  expect((await workFile(session.host, '/game.mjs', { cookie: session.cookie, method: 'HEAD' })).status).toBe(404);
-  expect((await workFile(session.host, '/game.mjs', { cookie: session.cookie, range: 'bytes=0-9' })).status).toBe(404);
-  expect((await workFile(session.host, '/game.mjs', { cookie: session.cookie })).status).toBe(404);
+  expect((await workFile(session.host, '/game.js', { cookie: session.cookie, method: 'HEAD' })).status).toBe(404);
+  expect((await workFile(session.host, '/game.js', { cookie: session.cookie, range: 'bytes=0-9' })).status).toBe(404);
+  expect((await workFile(session.host, '/game.js', { cookie: session.cookie })).status).toBe(404);
 });

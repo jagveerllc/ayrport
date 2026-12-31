@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Component, effect, inject, input, signal, untracked } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { onReturn } from '@/core/page-history';
-import { BoardFormat, BoardOrder, formatScore } from './score-format';
+import { type BoardDisplay, type BoardOrder, formatScore } from './score-format';
 import { inlineErrors } from '@jagveerllc/platform/http';
 import { formatNumber } from '@jagveerllc/platform/i18n';
 import { ProfileName, type ProfileSummary } from '@jagveerllc/platform/profiles';
@@ -16,15 +16,13 @@ export interface WorkBoardEntry {
 }
 
 /** `GET /api/works/{workId}/scores`: one of the work's scoreboards, and the caller's own best on it. */
-export interface WorkBoard {
+export interface WorkBoard extends BoardDisplay {
   board: string;
-  /** The studio's title, or the board's key made readable ("best_time" reads "Best time"). */
+  /** What the maker calls it. */
   title: string;
   order: BoardOrder;
-  format: BoardFormat;
-  decimals: number;
   players: number;
-  /** The best score by the board's order: the lowest on an ascending board. */
+  /** The best score by the board's order: the lowest where lower wins. */
   topScore: number;
   myScore: number | null;
   myRank: number | null;

@@ -162,12 +162,10 @@ fi
 run_tests "Frontend (Angular)" "spa/ayrport" bash -c \
     'npm run lint && npm run format:check && npm run typecheck && npm run i18n:check && npm test -- --watch=false'
 
-run_tests "Packager, uploader, builders and examples" "." test/creation/check.sh
+run_tests "Uploader and builders" "." test/creation/check.sh
 
-# SDK
-run_tests "SDK (Node)" "." bash -c 'node --test sdk/javascript/*.test.mjs sdk/upload/*.test.mjs'
-run_tests "Creators' downloads" "." python3 -I -B sdk/downloads.py --check
-run_tests "SDK types" "." npx --yes --package typescript@5.9.3 tsc -p sdk/javascript
+run_tests "Pipeline uploader" "." bash -c 'node --test sdk/upload/*.test.mjs'
+run_tests "Creators' downloads" "spa/ayrport" npm run downloads -- --check
 
 # End-to-end suite: lint and typecheck only. The scenarios need the full stack (test/e2e/run.sh).
 if [[ ! -d "$SCRIPT_DIR/test/e2e/node_modules" ]]; then

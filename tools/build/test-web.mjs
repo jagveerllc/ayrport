@@ -1,4 +1,4 @@
-// Only used by the trusted tidal-light unit test. The browser job uses smoke.py.
+// Only used by the trusted unit test of fixtures/web. The browser job uses smoke.py.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';

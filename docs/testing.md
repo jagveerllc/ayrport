@@ -3,7 +3,7 @@ title: Testing Ayrport
 description: "The test suites, what each one covers, and how to run them."
 ---
 
-`./test.sh` runs the backend tests, SPA lint, type checking and tests, the SDK and uploader tests, and the
+`./test.sh` runs the backend tests, SPA lint, type checking and tests, the uploader tests, and the
 end-to-end tooling checks. The desktop upload tests need Python 3.10 or later. Install Helm and Docker Compose to
 include the chart and Compose checks. CI also builds the images and runs kubeconform, the
 [Chromium checks with API fixtures](../test/e2e/README.md#browser-checks-without-compose) and the
@@ -16,13 +16,10 @@ Run these checks in the repository root with synthetic content. Keep live provid
 
 ```sh
 test/creation/check.sh
-python3 -I tools/artifacts/artifact.py pack examples/artifacts/the-last-ferry --out ferry.zip
-python3 -I tools/artifacts/artifact.py check ferry.zip
 ```
 
 Use the [schema tests](../spec/artifacts/README.md#verification), the [Studio checks](../test/creation/README.md)
-and [build recipes](../tools/build/README.md) for deeper validation. The browser checks of the examples are in [test/artifacts](../test/artifacts/): CI runs all but the Godot
-export's, `test/artifacts/godot/check.sh`.
+and [build recipes](../tools/build/README.md) for deeper validation.
 Measure frame pacing and input on target devices separately. Browser emulation is insufficient
 for a performance or device certification.
 
@@ -64,21 +61,21 @@ Where to look for a behaviour:
 Processor Jobs with Google Cloud Storage and a wildcard TLS game domain are covered by component tests only:
 check them on your own cluster before accepting uploads ([self-hosting](self-hosting.md#publishing)).
 
-## SPA, SDK and uploaders
+## SPA and uploaders
 
 ```sh
 (cd spa/ayrport && npm run lint && npm run typecheck && npm test -- --watch=false && npm run build)
-node --test sdk/javascript/*.test.mjs sdk/upload/*.test.mjs
+node --test sdk/upload/*.test.mjs
 python3 -I -B sdk/upload/test_desktop_upload.py
-python3 -I -B sdk/downloads.py --check
+(cd spa/ayrport && npm run downloads -- --check)
 ```
 
-Creator Studio downloads in `spa/ayrport/public/sdk` are generated. After changing
-the SDK, add-on, pipeline uploader or sample, run `python3 sdk/downloads.py`.
+Creator Studio's downloads in `spa/ayrport/public/sdk` are generated. After changing
+the pipeline uploader or the [sample game](../examples/README.md), run `npm run downloads` in `spa/ayrport`.
 The stack tests `artifact-workspace.spec.ts`, `artifact-test.spec.ts`, `artifact-preview.spec.ts`
 and `multimedia.spec.ts` exercise editable projects, version review, preview isolation and playback.
 
-The SDK tests cover `ayrport.v2.js` and the CI uploader (against a fake that answers each call in turn). The
+What a title calls is tested with the format's SDK in the format's repository. The tests of the CI uploader run it against a fake that answers each call in turn. The
 desktop uploader's tests run the downloadable script offline against a simulated issuer and Ayrport server: ZIP
 safety, sign-in, redirects, grant revocation and upload polling. The end-to-end `pipeline` spec runs the CI
 uploader against the stack.

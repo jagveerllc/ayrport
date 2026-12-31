@@ -4,25 +4,15 @@ import { Observable, Subscription, shareReplay, timeout } from 'rxjs';
 import { inlineErrors } from '@jagveerllc/platform/http';
 import { AuthService } from '@jagveerllc/platform/auth';
 import { thumbnail } from '../works/work-media';
-import { type ExplorePageResult, isChallenge } from './explore-card';
+import type { ExplorePageResult } from './explore-card';
 import { FeedChoice } from './feed-choice';
 import { Instance } from '@/core/instance';
-import {
-  canMoveFrame,
-  type Device,
-  PreviewLaunchService,
-  MAX_AGE,
-  warmCount,
-} from './preview-launch';
+import { type Device, mayLoadAhead, PreviewLaunchService } from './preview-launch';
 
 export const FIRST_PAGE = '/api/explore?limit=8';
 
-/** How many works the feed gets ready ahead of time: only the next one where data is likely to cost. */
-export function feedWarmCount(device: Device): number {
-  const net = device.connection;
-  if (net?.metered) return 0;
-  return Math.min(net?.type === 'cellular' ? 1 : 3, warmCount(device));
-}
+/** How long the first cards are kept for a person who hasn't opened Explore yet. */
+export const MAX_AGE = 90_000;
 
 interface WarmPage {
   owner: string | null;
@@ -84,27 +74,14 @@ export class ExploreWarmup {
       !this.document.hidden &&
       !this.auth.loading() &&
       !this.auth.signingOut() &&
-      feedWarmCount(this.device) > 0
-    );
-  }
-
-  private canWarmPackage(): boolean {
-    const net = this.device.connection;
-    return (
-      !net?.metered &&
-      net?.type !== 'cellular' &&
-      net?.effectiveType !== '3g' &&
-      canMoveFrame(this.document.body)
+      mayLoadAhead(this.device)
     );
   }
 
   private refresh(): void {
     if (!this.eligible() || (this.warm && !this.current(this.warm))) this.discard();
     if (!this.onHome || !this.eligible()) return;
-    if (this.warm) {
-      if (!this.canWarmPackage()) this.pool.prepare([], null);
-      return;
-    }
+    if (this.warm) return;
     // NavigationEnd follows catalog initialization. Do not block its rendering or compete for priority.
     const cached: WarmPage = {
       owner: this.auth.userId(),
@@ -125,16 +102,15 @@ export class ExploreWarmup {
       cached.page.subscribe({
         next: ({ items }) => {
           if (cached !== this.warm || !this.current(cached) || !this.eligible()) return;
-          const ready = items.filter((card) => card.warmupAllowed !== false);
           const first = items[0];
-          if (first?.cover?.public && ready.includes(first)) {
+          if (!first || first.warmupAllowed === false || first.requiresAcknowledgement) return;
+          if (first.cover?.public) {
             const art = this.document.createElement('img');
             art.fetchPriority = 'low';
             art.src = (first.cover.renditions.preview ?? thumbnail(first.cover)).url;
             cached.artwork = art;
           }
-          const next = ready.find(isChallenge);
-          if (next && this.canWarmPackage()) this.pool.prepare([next], cached.owner);
+          this.pool.prepare(first, cached.owner);
         },
         error: () => this.discard(),
       })
@@ -170,6 +146,6 @@ export class ExploreWarmup {
     this.warm?.pending.unsubscribe();
     this.warm?.artwork?.removeAttribute('src');
     this.warm = undefined;
-    this.pool.prepare([], null);
+    this.pool.prepare(null, null);
   }
 }

@@ -2,10 +2,10 @@
 #
 #   scripts    shellcheck, yamllint, and no secrets in the repository's history
 #   backend    restore, build, missing-migration check and every test, against PostgreSQL 17 and with psql
-#   frontend   the packager, builders and examples, then lint, format, typecheck, unit tests and
+#   frontend   the desktop uploader and the builders, creators' downloads, then lint, format, typecheck, unit tests and
 #              production build of the SPA
-#   sdk        the SDK and its types, the pipeline uploader, creators' downloads, and the end-to-end suite's lint and typecheck
-#   browser    artifact schemas, the examples and the built SPA with API fixtures
+#   sdk        the pipeline uploader, and the end-to-end suite's lint and typecheck
+#   browser    artifact schemas and the built SPA with API fixtures
 #   chart      helm lint, Kubernetes' schemas and template assertions for every ci/*-values.yaml
 #   compose    the optional Compose profiles of deploy/
 #   images     the images of images.txt, then the compose stack from them with a stand-in for Accounts:
@@ -13,7 +13,7 @@
 #
 # A failed check doesn't stop the others; the last step fails the build and names them. Test results go to
 # $_CI_REPORTS/$BUILD_ID/ when the trigger sets _CI_REPORTS. Nothing is pushed: publish.yaml publishes. The cb_ functions
-# are lib.sh's. The Godot scenario needs Godot and runs with test/e2e/run.sh only.
+# are lib.sh's.
 
 substitutions:
   _REGISTRY: ""
@@ -95,6 +95,7 @@ steps:
           npm run format:check
           npm run typecheck
           npm run i18n:check
+          npm run downloads -- --check
           npm test -- --watch=false
           npm run build
         }
@@ -109,9 +110,7 @@ steps:
       - |
         . cloudbuild/lib.sh
         sdk() {
-          node --test sdk/javascript/*.test.mjs sdk/upload/*.test.mjs
-          npx --yes --package typescript@5.9.3 tsc -p sdk/javascript
-          python3 -I -B sdk/downloads.py --check
+          node --test sdk/upload/*.test.mjs
           cd test/e2e
           npm ci --no-audit --no-fund
           npm run lint
@@ -119,7 +118,6 @@ steps:
         }
         cb_check sdk sdk
 
-  # The examples' checks pack real ZIPs and make their own speech and film with FFmpeg.
   - id: browser
     waitFor: [frontend, sdk]
     name: mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
@@ -130,17 +128,12 @@ steps:
         . cloudbuild/lib.sh
         browser() {
           apt-get update -qq
-          apt-get install -qq --no-install-recommends -y ffmpeg python3-venv
+          apt-get install -qq --no-install-recommends -y python3-venv
           python3 -m venv /tmp/artifact-schema
           . /tmp/artifact-schema/bin/activate
           python3 -m pip install --quiet --no-deps --only-binary=:all: --require-hashes -r spec/artifacts/requirements.txt -r tools/visual/requirements.txt
           python3 -B spec/artifacts/test_contract.py
           python3 -B tools/visual/test_render.py
-          node tools/visual/check.mjs
-          node test/artifacts/check-creations.mjs
-          node test/artifacts/audio/check.mjs
-          node test/artifacts/reader/check.mjs
-          bash test/artifacts/check-video.sh
           cd test/e2e
           CI=true npm run browser -- --output=../../ci-reports/browser
         }
@@ -197,7 +190,6 @@ steps:
           docker compose up --no-build --wait --wait-timeout 300
           cb_install jq
           cb_host_run "$${CB_DOCKER_IMAGE}" scripts/compose-smoke.sh http://app.ayrport.localhost:18080
-          python3 -I examples/web-game/package.py
           cb_host_run "$${CB_PLAYWRIGHT_IMAGE}" 'echo "127.0.0.1 app.ayrport.localhost" >> /etc/hosts && cd test/e2e &&
             COMPOSE_PROJECT_NAME=ayrport-ci HTTP_PORT=18080 ACCOUNTS_PORT=18081 npx playwright test'
         }

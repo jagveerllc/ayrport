@@ -5,7 +5,7 @@ import { firstValueFrom, forkJoin } from 'rxjs';
 import { AuthService } from '@jagveerllc/platform/auth';
 import { LoadErrorComponent, ToastService } from '@jagveerllc/platform/ui';
 import type { ReceivedShareInvitation, SharedTitle } from '@/api/types';
-import { workPath } from '@/features/works/works';
+import { workPath } from '@/features/works/work-view';
 import { SharingApi } from './sharing-api';
 import { RegionDatePipe } from '@jagveerllc/platform/i18n';
 

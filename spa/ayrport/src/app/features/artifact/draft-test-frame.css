@@ -1,0 +1,11 @@
+:host {
+  display: block;
+}
+iframe {
+  display: block;
+  width: 100%;
+  height: clamp(20rem, 62dvh, 54rem);
+  border: 0;
+  border-radius: 0.9rem;
+  background: #0b121e;
+}

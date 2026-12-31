@@ -37,4 +37,4 @@ Choose one command per job. Source trees may contain up to 1,000 ordinary files 
 
 ## Trusted fixture checks
 
-Run `python3 -I tools/build/test_runner.py` against the bundled [Tidal light](../../examples/web-starters/tidal-light) example. Set `BROWSER_EXECUTABLE` for the interactive check, which verifies that the first button press loads a local lazy chunk exactly once. The suite compares outputs from two builds, verifies preview files and checks input rejection. Set `TEST_GODOT=1` with the pinned tools installed to exercise the same preview on the [blank 2D starter](../../examples/godot-starters/blank-2d).
+Run `python3 -I tools/build/test_runner.py` against the bundled [fixtures](fixtures). Set `BROWSER_EXECUTABLE` for the interactive check, which verifies that the first button press loads a local lazy chunk exactly once. The suite compares outputs from two builds, verifies preview files and checks input rejection. Set `TEST_GODOT=1` with the pinned tools installed to exercise the same preview on the Godot fixture.

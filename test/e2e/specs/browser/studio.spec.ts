@@ -6,7 +6,12 @@ const api = '/api/workspaces/team/works/g-1';
 const initial = {
   id: 'g-1', workspaceId: 'team', slug: 'orbit', title: 'Orbit', description: 'A game', audience: 'Team',
   isPublished: true, isHidden: false, hasValidatedRelease: true, activeReleaseId: 'build-1',
-  metadataRevision: 1, liveMetadataRevision: 1, stateToken: 'first',
+  content: { audience: 'everyone', notes: [] }, stateToken: 'first',
+};
+/** Its version, as the studio lists it. */
+const version = {
+  id: 'build-1', version: '1.2', createdAt: '2026-11-19T10:00:00Z', title: initial.title, content: initial.content,
+  fingerprint: 'a'.repeat(64), sha256: 'a'.repeat(64), bytes: 2_000, packageBytes: 1_000,
 };
 
 async function studio(context: BrowserContext) {
@@ -23,7 +28,7 @@ async function studio(context: BrowserContext) {
     [api + '/achievements']: { achievements: [] },
     [api + '/media']: { items: [] },
     [api + '/retention']: { builds: null, releases: [] },
-    [api + '/releases']: [{ id: 'build-1', sha256: 'a'.repeat(64), createdAt: '2026-11-19T10:00:00Z' }],
+    [api + '/releases']: [version],
   };
   await context.route('**/api/**', async route => {
     const request = route.request();
@@ -45,14 +50,6 @@ async function studio(context: BrowserContext) {
 test('the statistics of a music artifact count plays and show its seller what it earned', async ({ context, page }) => {
   const { work } = await studio(context);
   Object.assign(work, { creatorSales: true, audience: 'Public', paid: true, price: 450, description: 'An ambient soundscape' });
-  const release = { id: 'build-1', version: '1.2', createdAt: '2026-11-01T00:00:00Z' };
-  await page.route('**' + api + '/releases', route => route.fulfill({ json: [{
-    ...release, sha256: 'a'.repeat(64),
-    artifact: {
-      action: 'listen', categories: ['music', 'ambient'],
-      previews: [{ slug: 'sample', mode: 'clip', title: 'Opening bars', durationSeconds: 20 }],
-    },
-  }] }));
   const daily = Array.from({ length: 30 }, (_, i) => ({
     day: new Date(Date.UTC(2026, 10, i + 1)).toISOString().slice(0, 10),
     plays: i === 0 ? 4 : 5, signedInPlays: 2, players: 2,
@@ -60,7 +57,7 @@ test('the statistics of a music artifact count plays and show its seller what it
   await page.route('**' + api + '/stats?*', route => route.fulfill({ json: {
     days: 30, plays: daily.reduce((sum, day) => sum + day.plays, 0), daily, allTimePlays: 412, signedInPlays: 60, players: 41, returningPlayers: 9,
     releases: [{
-      releaseId: release.id, version: release.version, createdAt: release.createdAt, plays: 149,
+      releaseId: version.id, version: version.version, createdAt: version.createdAt, plays: 149,
       medianSeconds: null, medianLoadMilliseconds: null, playsWithErrors: 0,
     }],
     sources: [{ name: 'explore', plays: 90 }, { name: 'example.org', plays: 59 }],
@@ -70,16 +67,12 @@ test('the statistics of a music artifact count plays and show its seller what it
     kind: 'sale', currency: 'usd', period: { count: 12, returned: 1, net: 4950, share: 4455 }, allTime: { count: 31, returned: 2, net: 13050, share: 11745 },
   }] } }));
   await page.goto(path);
-  await page.getByRole('tab', { name: 'Artifact', exact: true }).click();
-  await page.getByText(/Release contents · listen/).click();
-  await expect(page.getByText('music · ambient')).toBeVisible();
-  await expect(page.getByText(/Opening bars · clip/)).toBeVisible();
   await page.getByRole('tab', { name: 'Statistics' }).click();
   await expect(page.getByRole('heading', { name: 'Plays', exact: true })).toBeVisible();
   await expect(page.getByTestId('plays-total')).toHaveText('149');
   await expect(page.getByTestId('plays-all-time')).toHaveText('412');
   await expect(page.getByTestId('plays-players')).toHaveText('41');
-  await expect(page.getByTestId('plays-builds')).toContainText(release.version);
+  await expect(page.getByTestId('plays-builds')).toContainText(version.version);
   await expect(page.getByTestId('sale')).toContainText('$44.55');
   await expect(page.getByTestId('sale')).toContainText('$117.45');
   await expect(page.getByTestId('plays-sources')).toContainText('example.org');
@@ -120,12 +113,12 @@ test('an owner gives a draft a price and publishes it, and its sale waits for th
   await expect(page.getByText('The sale starts by itself once it is approved')).toBeVisible();
 });
 
-test('a title edit in a stale tab preserves the newly restricted audience', async ({ context, page }) => {
+test('an edit in a stale tab preserves the newly restricted audience', async ({ context, page }) => {
   const { writes, work } = await studio(context);
   const other = await context.newPage();
+  const shop = 'https://shop.example/orbit';
   await Promise.all([page.goto(path), other.goto(path)]);
-  await page.locator('#title').fill('New title');
-  await other.locator('#description').fill('New description');
+  await page.locator('#support-url').fill(shop);
   await other.locator('#who').selectOption('People');
   await other.getByRole('button', { name: 'Update live listing' }).click();
   await expect(other.getByRole('alertdialog')).toContainText('Only the people you invite');
@@ -137,14 +130,12 @@ test('a title edit in a stale tab preserves the newly restricted audience', asyn
   await save.click();
   await expect(page.locator('form').getByRole('alert')).toContainText('This artifact changed.');
   await expect(save).toBeDisabled();
-  await expect(page.locator('#title')).toHaveValue('New title');
+  await expect(page.locator('#support-url')).toHaveValue(shop);
   expect(writes[1].stateToken).toBe('first');
   await page.getByRole('button', { name: 'Keep my edits' }).click();
-  await expect(page.locator('#description')).toHaveValue('New description');
   await expect(page.locator('#who')).toHaveValue('People');
   await save.click();
-  await expect(page.getByRole('heading', { name: 'New title' })).toBeVisible();
-  expect(work).toMatchObject({ audience: 'People', description: 'New description', title: 'New title' });
+  await expect.poll(() => work).toMatchObject({ audience: 'People', supportUrl: shop });
   expect(writes[2].stateToken).toBe('version-1');
 });
 
@@ -159,18 +150,18 @@ test('a slow, refused save retains the draft and Stay preserves the original his
   });
   await page.goto('/w/arcade');
   await page.getByRole('link', { name: 'Manage Orbit' }).click();
-  const title = page.locator('#title');
-  await title.fill('Draft title');
+  const link = page.locator('#support-url');
+  await link.fill('https://shop.example/draft');
   await page.getByRole('button', { name: 'Update live listing' }).click();
-  await expect(title).toBeDisabled();
+  await expect(link).toBeDisabled();
   await expect(page.locator('#who')).toBeDisabled();
   release();
   await expect(page.locator('form').getByRole('alert')).toContainText('no longer have access');
-  await expect(title).toBeEnabled();
+  await expect(link).toBeEnabled();
   await page.goBack();
   await page.getByRole('button', { name: 'Stay' }).click();
   await expect(page).toHaveURL(path);
-  await expect(title).toHaveValue('Draft title');
+  await expect(link).toHaveValue('https://shop.example/draft');
   await page.goBack();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Leave' }).click();
   await expect(page).toHaveURL('/w/arcade');
@@ -222,17 +213,14 @@ test('a long list of titles has pages, and is where it was after opening one', a
   await expect(page).toHaveURL('/w/arcade?page=3');
 
   // Another search or filter starts at its first page.
-  await page.locator('#work-title').fill('A new one');
   await page.getByRole('searchbox', { name: 'Search your titles' }).fill('orbit 4');
   await expect(count).toHaveText('1–20 of 111 titles');
   await page.getByLabel('Status').selectOption('Published');
   await expect(count).toHaveText('1–20 of 55 titles');
   await expect(page).toHaveURL('/w/arcade?q=orbit%204&state=Published');
   expect(asked.at(-1)).toBe('q=orbit+4&state=Published&page=1&limit=20');
-  await expect(page.locator('#work-title')).toHaveValue('A new one');
 
   // The way back leads to the page, and on it to the title that was open.
-  await page.locator('#work-title').fill('');
   await above.getByRole('link', { name: 'Page 2' }).click();
   await expect(count).toHaveText('21–40 of 55 titles');
   const opened = cards.nth(13);

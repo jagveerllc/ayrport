@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Rocket Run</title>
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="game.js"></script>
+  </head>
+  <body>
+    <main>
+      <h1>Rocket Run</h1>
+      <p id="goal">Catch the rocket ten times. Click or tap it, or press Space.</p>
+      <p id="score" role="status">Caught: 0 / 10</p>
+      <div id="space"><button id="rocket" type="button" aria-label="Catch the rocket" disabled>🚀</button></div>
+      <button id="restart" type="button">Start again</button>
+      <section aria-labelledby="services">
+        <h2 id="services">What the player offers</h2>
+        <p id="service-status" role="status">Connecting to the player…</p>
+        <div class="actions">
+          <button id="submit-score" type="button">Submit score</button>
+          <button id="leaderboard" type="button">Scoreboard</button>
+        </div>
+        <pre id="scores"></pre>
+        <div id="rooms" hidden>
+          <h3>Room</h3>
+          <p>Make a room and invite a friend, or give its ID to somebody else who plays this and is signed in.</p>
+          <label for="room">Room ID</label>
+          <input id="room" autocomplete="off" />
+          <div class="actions">
+            <button id="create-room" type="button">Create room</button>
+            <button id="invite" type="button">Invite a friend</button>
+            <button id="join-room" type="button">Join</button>
+            <button id="read-room" type="button">Read turns</button>
+            <button id="send-move" type="button">Send a turn</button>
+            <button id="connect" type="button">Connect live</button>
+            <button id="leave" type="button">Leave</button>
+          </div>
+          <pre id="events" role="log" aria-label="What happened in the room"></pre>
+        </div>
+      </section>
+    </main>
+    <noscript>This game needs JavaScript.</noscript>
+  </body>
+</html>

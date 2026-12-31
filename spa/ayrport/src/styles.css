@@ -8,8 +8,8 @@
 @source '../node_modules/@jagveerllc/platform/fesm2022/*.mjs';
 
 /*
- * Keep the full work visible, with page gutters available for scrolling. The frame takes the work's display setting
- * (data-display: 16:9 by default, 4:3, 9:16, or all the room there is); the heading keeps the widescreen width.
+ * Keep the full work visible, with page gutters available for scrolling. The frame takes the shape the work is made for
+ * (data-layout: 16:9 by default, 9:16, or all the room there is); the heading keeps the widescreen width.
  */
 .player-page {
   --player-height: max(8rem, min(65dvh, calc(100dvh - 16rem)));
@@ -21,14 +21,11 @@
     calc(var(--player-height) * var(--player-ratio))
   );
 }
-.player-page[data-display='standard'] {
-  --player-ratio: 4 / 3;
-}
-.player-page[data-display='portrait'] {
+.player-page[data-layout='tall'] {
   --player-height: max(8rem, min(78dvh, calc(100dvh - 13rem)));
   --player-ratio: 9 / 16;
 }
-.player-page[data-display='fill'] {
+.player-page[data-layout='any'] {
   --player-height: max(8rem, calc(100dvh - 15.5rem));
   --player-width: calc(100% - 2rem);
   --player-frame-width: calc(100% - 2rem);
@@ -47,7 +44,7 @@
   width: 100%;
 }
 /* Too narrow for every word: the two best known icons go without. */
-@container player-heading (max-width: 40rem) {
+@container player-heading (max-width: 48rem) {
   .player-comments .player-label,
   app-player-share .player-label {
     display: none;
@@ -58,7 +55,7 @@
   margin-inline: auto;
   aspect-ratio: var(--player-ratio);
 }
-.player-page[data-display='fill']
+.player-page[data-layout='any']
   .work-player:not(:fullscreen, .work-player-maximized, .work-player-immersive) {
   height: var(--player-height);
   aspect-ratio: auto;
@@ -95,7 +92,7 @@
 @media (max-width: 48rem),
   (max-height: 35rem) and (orientation: landscape),
   (pointer: coarse) and (hover: none) {
-  .player-page[data-display] {
+  .player-page[data-layout] {
     --appbar-height: var(--appbar);
     --player-heading: 6.5rem;
     --player-height: max(
@@ -176,7 +173,7 @@
     padding-top: env(safe-area-inset-top);
   }
   /* The one place where the name is in the row of the buttons: height is short here, and width isn't. */
-  .player-page[data-display] {
+  .player-page[data-layout] {
     --player-heading: 2.75rem;
   }
   .player-heading {
@@ -229,10 +226,23 @@
   height: calc(100% - var(--player-top) - env(safe-area-inset-bottom));
 }
 .player-progress {
-  top: var(--player-top, 0px);
+  flex-basis: 100%;
+  height: 0.25rem;
+  overflow: hidden;
+  border-radius: 1rem;
+  background: rgb(255 255 255 / 0.3);
 }
 .player-progress > * {
-  background: var(--accent);
+  height: 100%;
+  background: #fff;
+}
+@media (forced-colors: active) {
+  .player-progress {
+    border: 1px solid CanvasText;
+  }
+  .player-progress > * {
+    background: CanvasText;
+  }
 }
 .player-link {
   display: inline-flex;
@@ -248,25 +258,20 @@
   font-size: 2.125rem;
   line-height: 1.15;
 }
-.player-starting:not(.player-starting-illustrated) {
-  inset: calc(var(--player-top, 0px) + 0.5rem) 0 auto;
-  display: grid;
-  justify-content: center;
-}
-.player-starting:not(.player-starting-illustrated) > span {
-  padding: 0.375rem 0.875rem;
-  border-radius: 2rem;
-  background: #000;
-  color: #fff;
-}
 /* Match the frame, leaving desktop fullscreen controls and phone cutouts clear. */
 .player-splash {
   inset: var(--player-top, 0px) env(safe-area-inset-right) env(safe-area-inset-bottom)
     env(safe-area-inset-left);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #000;
+  color: #fff;
 }
-.player-splash img {
+.player-picture {
+  flex: 1 1 0;
+  min-height: 0;
   width: 100%;
-  height: 100%;
   object-fit: contain;
 }
 .player-show-work {
@@ -274,20 +279,21 @@
   top: 0.75rem;
   right: 0.75rem;
 }
-/* The name of the work below its picture. */
-.player-starting-illustrated {
-  inset: auto env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+/* The name of the work below its picture, or in the middle without one. */
+.player-starting {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 0.25rem 1.5rem;
+  margin-top: auto;
   padding: 1rem 1.25rem;
-  background: #000;
-  color: #fff;
 }
-.player-starting-illustrated strong {
-  font-size: clamp(1.5rem, 4vw, 2.5rem);
+.player-starting:first-child {
+  margin-block: auto;
+}
+.player-starting strong {
+  font-size: clamp(1.25rem, 4vw, 2.5rem);
   overflow-wrap: anywhere;
 }
 .player-notice {

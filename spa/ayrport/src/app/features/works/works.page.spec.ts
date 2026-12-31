@@ -68,7 +68,8 @@ describe('WorksPage', () => {
     const card = {
       id: 'g-1',
       title: 'Foam',
-      artifact: { action: 'listen', categories: ['music', 'story'] },
+      action: 'listen',
+      categories: ['music', 'story'],
     };
     const element = await render([card]);
     const http = TestBed.inject(HttpTestingController);
@@ -141,8 +142,7 @@ describe('WorksPage', () => {
           slug: 'b',
           title: 'Last Winter',
           description: '',
-          suitability: 'mature',
-          contentNotes: 'Bereavement',
+          content: { audience: 'mature', notes: ['Bereavement'] },
           requiresAcknowledgement: true,
         },
       ],
@@ -490,7 +490,7 @@ describe('WorksPage order, labels and devices', () => {
         provideStubAuth(new StubAuthProvider()),
         {
           provide: ActivatedRoute,
-          useValue: route({ sort: 'top', mobile: 'true' }),
+          useValue: route({ sort: 'top', touch: 'true' }),
         },
       ],
     });
@@ -502,7 +502,7 @@ describe('WorksPage order, labels and devices', () => {
       await fixture.whenStable();
       fixture.detectChanges();
     };
-    http.expectOne('/api/works?sort=top&mobile=true').flush({
+    http.expectOne('/api/works?sort=top&touch=true').flush({
       items: [
         { id: 'g-1', slug: 'a', title: 'Moonstack', description: '' },
         { id: 'g-2', slug: 'b', title: 'Rally Court', description: '' },
@@ -516,7 +516,7 @@ describe('WorksPage order, labels and devices', () => {
       fixture.detectChanges();
     };
     const sort = element.querySelector<HTMLSelectElement>('[data-testid="catalog-sort"]')!;
-    expect(element.querySelector<HTMLSelectElement>('#catalog-device')!.value).toBe('mobile');
+    expect(element.querySelector<HTMLSelectElement>('#catalog-device')!.value).toBe('touch');
     expect(sort.value).toBe('top');
     expect(element.querySelector('[data-testid="catalog-title"]')?.textContent?.trim()).toBe(
       'Artifacts'
@@ -526,7 +526,7 @@ describe('WorksPage order, labels and devices', () => {
     ).toEqual(['Moonstack', 'Rally Court']);
 
     pick('[data-testid="catalog-sort"]', 'new');
-    http.expectOne('/api/works?sort=new&mobile=true').flush(NONE);
+    http.expectOne('/api/works?sort=new&touch=true').flush(NONE);
     await settle();
     expect(element.textContent).toContain('No artifacts match');
 

@@ -39,7 +39,7 @@ test('Back and Forward show the list as it was left, without loading it again', 
   await page.route('**/team-works*', (route) => route.fulfill({
     json: { items: Array.from({ length: 8 }, (_, i) => card('east-' + i)), nextCursor: null },
   }));
-  await page.goto('/artifacts?q=orbit&mobile=true');
+  await page.goto('/artifacts?q=orbit&touch=true');
   await page.getByRole('button', { name: 'Show all from this team' }).tap();
   await page.getByRole('button', { name: 'Load more artifacts' }).tap();
   const item = page.getByRole('link', { name: 'Orbit 25', exact: true });
@@ -72,7 +72,7 @@ test('Back and Forward show the list as it was left, without loading it again', 
   await expect(item).toBeFocused();
   expect(await top()).toBe(y);
   await expect(page.getByRole('searchbox')).toHaveValue('orbit');
-  await expect(page.getByLabel('Device')).toHaveValue('mobile');
+  await expect(page.getByLabel('Device')).toHaveValue('touch');
   expect(requests).toEqual([]);
 });
 
