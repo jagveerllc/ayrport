@@ -30,6 +30,7 @@ These are for a person who signed in. A key or a connected assistant gets 404. A
 | Step | Request | |
 | --- | --- | --- |
 | Read | `GET draft` | The saved draft. The header `X-Ayrport-Release-Revision` counts the title's versions. 204 when there is no draft |
+| Ask what is missing | `POST draft/files` | `{files}`, the SHA-256 of each binary file. Answers `{missing}`: only these have to be sent. The rest is in the draft, in a version of the title, or approved for all titles |
 | Add a file | `PUT draft/files/{sha256}` | A picture, a sound or another binary file, before a draft names it |
 | Save | `PUT draft` | `{content, revision, releaseId, files}`, with the `revision` that you read, and the header `If-Ayrport-Release-Revision` |
 | Build | `POST compile` | `{revision, releaseRevision}`. For a Web or Godot project where the installation has a [builder](../deploy/artifact-builds/README.md). Answers a ZIP with the files that it made, for the draft |

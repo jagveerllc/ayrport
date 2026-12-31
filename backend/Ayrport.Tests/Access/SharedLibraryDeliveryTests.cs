@@ -195,6 +195,7 @@ public sealed class SharedLibraryDeliveryTests : IDisposable
             Files[key] = bytes.ToArray();
             if (!key.EndsWith(".br", StringComparison.Ordinal)) Interlocked.Increment(ref EngineWrites);
         }
+        public Task CopyAsync(string bucket, string from, string to, CancellationToken ct) => throw new NotSupportedException();
         public Task<string> SignReadAsync(string bucket, string key, TimeSpan ttl, CancellationToken ct) =>
             throw new NotSupportedException();
         public Task<string> SignWriteAsync(string bucket, string key, TimeSpan ttl, CancellationToken ct) =>

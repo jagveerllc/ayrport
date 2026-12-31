@@ -399,7 +399,21 @@ export class DraftAutosave {
     const { content, releaseId, files } = draft;
     // Capture the condition before asynchronous file transfers.
     const options = this.conditions();
-    const waiting = [...(files ?? [])].filter(([sha256]) => !this.sent.has(sha256));
+    let waiting = [...(files ?? [])].filter(([sha256]) => !this.sent.has(sha256));
+    if (waiting.length) {
+      // A version that somebody opens is on the server already, and a game's engine has 40 MB.
+      const { missing } = await this.patiently(() =>
+        this.http.post<{ missing: string[] }>(
+          `${this.address}/files`,
+          { files: waiting.map(([sha256]) => sha256) },
+          inlineErrors()
+        )
+      );
+      if (!this.active(generation)) return;
+      const lacks = new Set(missing);
+      for (const [sha256] of waiting) if (!lacks.has(sha256)) this.sent.add(sha256);
+      waiting = waiting.filter(([sha256]) => lacks.has(sha256));
+    }
     try {
       for (const [index, [sha256, file]] of waiting.entries()) {
         this.sending.set(waiting.length - index);

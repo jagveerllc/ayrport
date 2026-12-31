@@ -1,5 +1,8 @@
+using System.Net;
+using Ayrport.Api.Delivery;
 using Ayrport.Application.Works;
 using Ayrport.Infrastructure.Database;
+using Google;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Http.Extensions;
 using Microsoft.Extensions.Options;
@@ -45,6 +48,31 @@ public sealed class DraftFileStorage(IServiceProvider services, IOptions<Storage
         await using var file = File.OpenRead(FilePath(id));
         file.Position = start ?? 0;
         await StreamCopyOperation.CopyToAsync(file, destination, end is null ? null : end - file.Position + 1, ct);
+    }
+
+    public async Task<long?> SharedAsync(string sha256, CancellationToken ct = default)
+    {
+        if (!services.GetRequiredService<WorkDeliverySettings>().SharedLibraries.ContainsKey(sha256)) return null;
+        var (library, _) = await services.GetRequiredService<SharedLibraryStore>().OpenAsync(sha256, acceptsBrotli: false, ct);
+        await using (library) return library?.Length;
+    }
+
+    public async Task<bool> TakeAsync(Guid id, StoredFile from, CancellationToken ct = default)
+    {
+        var key = from.ReleaseId is { } release ? GcsWorkStorage.ReleaseKey(release, from.Path!) : SharedLibraryStore.Key(from.Sha256);
+        try
+        {
+            if (Local)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(FilePath(id))!);
+                File.Copy(Path.Combine(services.GetRequiredService<StoragePaths>().Root, key), FilePath(id));
+            }
+            else await Cloud.CopyAsync(Cloud.ReleaseBucket, key, Key(id), ct);
+            return true;
+        }
+        catch (FileNotFoundException) { return false; }
+        catch (DirectoryNotFoundException) { return false; }
+        catch (GoogleApiException error) when (error.HttpStatusCode == HttpStatusCode.NotFound) { return false; }
     }
 
     public Task DeleteAsync(Guid id, CancellationToken ct = default)

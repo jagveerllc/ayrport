@@ -91,29 +91,37 @@ public sealed class DraftStore(AyrportDbContext db) : IDraftStore
         Held(workId, now).AsNoTracking().Where(f => f.Sha256 == sha256).OrderBy(f => f.Id)
             .Select(f => new DraftFile(f.Id, f.Bytes)).FirstOrDefaultAsync(ct);
 
-    public async Task<bool> RenewFileAsync(Guid workId, string sha256, DateTimeOffset now, DateTimeOffset until,
-        CancellationToken ct = default)
+    public async Task<IReadOnlySet<string>> RenewFilesAsync(Guid workId, IReadOnlyCollection<string> files, DateTimeOffset now,
+        DateTimeOffset until, CancellationToken ct = default)
     {
-        var held = Held(workId, now).Where(f => f.Sha256 == sha256);
+        var held = Held(workId, now).Where(f => files.Contains(f.Sha256));
         await held.Where(f => f.ExpiresAt != null).ExecuteUpdateAsync(set => set.SetProperty(f => f.ExpiresAt, until), ct);
-        return await held.AnyAsync(ct);
+        return (await held.Select(f => f.Sha256).ToListAsync(ct)).ToHashSet(StringComparer.Ordinal);
     }
 
-    public Task AddFileAsync(Guid workId, string sha256, DraftFile file, DateTimeOffset until, CancellationToken ct = default)
+    public async Task<IReadOnlyList<StoredFile>> VersionFilesAsync(Guid workId, IReadOnlyCollection<string> files,
+        CancellationToken ct = default) =>
+        await (from file in db.ReleaseFiles
+               join release in db.WorkReleases on file.ReleaseId equals release.Id
+               where release.WorkId == workId && release.IsValidated && files.Contains(file.Sha256)
+               select new StoredFile(file.Sha256, file.Bytes, file.ReleaseId, file.Path)).AsNoTracking().ToListAsync(ct);
+
+    public Task AddFilesAsync(Guid workId, IReadOnlyDictionary<string, DraftFile> files, DateTimeOffset until,
+        CancellationToken ct = default)
     {
-        db.WorkDraftFiles.Add(new WorkDraftFileRecord
+        db.WorkDraftFiles.AddRange(files.Select(one => new WorkDraftFileRecord
         {
-            Id = file.Id, WorkId = workId, Sha256 = sha256, Bytes = file.Bytes, ExpiresAt = until
-        });
+            Id = one.Value.Id, WorkId = workId, Sha256 = one.Key, Bytes = one.Value.Bytes, ExpiresAt = until
+        }));
         return db.SaveChangesAsync(ct);
     }
 
-    public async Task<bool> StoredAsync(Guid id, CancellationToken ct = default) =>
-        await db.WorkDraftFiles.Where(f => f.Id == id && db.Works.Any(g => g.Id == f.WorkId && g.RetiredAt == null))
-            .ExecuteUpdateAsync(set => set.SetProperty(f => f.Stored, true), ct) == 1;
+    public async Task<bool> StoredAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct = default) =>
+        await db.WorkDraftFiles.Where(f => ids.Contains(f.Id) && db.Works.Any(g => g.Id == f.WorkId && g.RetiredAt == null))
+            .ExecuteUpdateAsync(set => set.SetProperty(f => f.Stored, true), ct) == ids.Count;
 
-    public Task ExpireFileAsync(Guid id, DateTimeOffset at, CancellationToken ct = default) =>
-        db.WorkDraftFiles.Where(f => f.Id == id).ExecuteUpdateAsync(set => set.SetProperty(f => f.ExpiresAt, at), ct);
+    public Task ExpireFilesAsync(IReadOnlyCollection<Guid> ids, DateTimeOffset at, CancellationToken ct = default) =>
+        db.WorkDraftFiles.Where(f => ids.Contains(f.Id)).ExecuteUpdateAsync(set => set.SetProperty(f => f.ExpiresAt, at), ct);
 
     private IQueryable<WorkDraftFileRecord> Held(Guid workId, DateTimeOffset now)
     {

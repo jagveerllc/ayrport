@@ -252,6 +252,8 @@ permission or a separate data format.
 A project is `{"files":[…]}`: an `.ayr` file, unpacked. Each file has its `path` in that file and either `text` or the lowercase `sha256` of a
 stored file. `ayr.json` is the contents list, and `source/` has what the work was made from. Two paths can't differ only by their case. Names that the format forbids or that belong
 to keys and tools are refused. Store each new binary under `PUT .../draft/files/{sha256}` before saving a reference. A file can be at most 64 MiB.
+Ask first which ones the server lacks: `POST .../draft/files` with `{"files":["<sha256>", …]}` answers `{"missing":[…]}` and takes the others from the title's own
+versions or from the [shared libraries](configuration.md#shared-libraries). It never says that another title has a file: that one is missing too.
 The project with its texts must fit 2 MiB. Keep each draft to at most 1,000 files.
 See [editing and recovery](artifacts.md#editing-and-recovering-a-project).
 
@@ -817,7 +819,7 @@ a whole-file GET matching the approved SHA-256 and file type can return `302` wi
 `Cache-Control: no-store` after normal launch and file checks. The request must have an absent,
 `empty` or `script` fetch destination. Ayrport's worker gets 204 with the address in `Ayrport-At` instead, and leads the page there. HEAD, ranges and requests with `Sec-Fetch-Mode: same-origin`
 or `navigate` use normal delivery. So do unmatched files and files whose shared copy the API could
-not verify or prepare.
+not verify or prepare. The test of a draft follows the same rules, but only a version can make the shared copy, because nobody has checked a draft.
 
 The redirect targets `{Scheme}://shared.<RootDomain>[:Port]/_shared/<sha256>/library.wasm`
 (`application/wasm`) or `library.js` (`application/javascript`). This public GET/HEAD route

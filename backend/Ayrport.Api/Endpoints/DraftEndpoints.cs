@@ -1,7 +1,9 @@
 using System.Globalization;
 using System.Text.Json;
 using Ayrport.Api.Auth;
+using Ayrport.Api.Delivery;
 using Ayrport.Api.Startup;
+using Ayrport.Api.Storage;
 using Ayrport.Application.Publishing;
 using Ayrport.Application.Works;
 using Jagveer.Platform.Runtime.SignIn;
@@ -21,6 +23,12 @@ public sealed record AssistantBody(Guid Revision, string ReleaseRevision, string
     string? Model = null);
 
 public sealed record AssistantOffer(bool Enabled, int MaximumFiles, int MaximumCharacters);
+
+/// <summary><c>POST /api/workspaces/{workspaceId}/works/{workId}/draft/files</c>'s body.</summary>
+public sealed record TakeDraftFilesBody(IReadOnlyList<string> Files);
+
+/// <summary>The files that still have to be sent.</summary>
+public sealed record MissingDraftFiles(IReadOnlyList<string> Missing);
 
 /// <summary>What people are writing in the Studio and no version has yet. Keys and assistants save versions.</summary>
 public static class DraftEndpoints
@@ -76,6 +84,12 @@ public static class DraftEndpoints
                 expected), ct);
             return outcome == DraftOutcome.Ok ? Results.NoContent() : Problem(outcome);
         }).LimitDrafts();
+        draft.MapPost("/files", async (string workspaceId, Guid workId, TakeDraftFilesBody body, HttpContext http, IMediator mediator,
+            CancellationToken ct) =>
+        {
+            var result = await mediator.Send(new TakeDraftFilesCommand(http.User.Subject(), workspaceId, workId, body.Files), ct);
+            return result.Outcome == DraftOutcome.Ok ? Results.Ok(new MissingDraftFiles(result.Value!)) : Problem(result.Outcome);
+        }).LimitDrafts();
         draft.MapPut("/files/{sha256}", async (string workspaceId, Guid workId, string sha256, HttpContext http,
             IMediator mediator, CancellationToken ct) =>
         {
@@ -103,13 +117,24 @@ public static class DraftEndpoints
     }
 
     private static async Task<IResult> ReadFileAsync(string workspaceId, Guid workId, string sha256, HttpContext http,
-        IMediator mediator, IDraftFiles files, CancellationToken ct)
+        IMediator mediator, IDraftFiles files, WorkDeliverySettings delivery, SharedLibraryStore libraries, CancellationToken ct)
     {
         if (await mediator.Send(new ReadDraftFileQuery(http.User.Subject(), workspaceId, workId, sha256), ct) is not { } file)
             return ApiProblems.NotFound();
         // It is what somebody uploaded, so it is a download and never a page or a picture of this origin.
         DownloadHeaders(http.Response.Headers, "attachment");
         http.Response.ContentType = "application/octet-stream";
+        if (delivery.SharedLibraries.ContainsKey(sha256) &&
+            await libraries.OpenAsync(sha256, ReleaseFiles.AcceptsBrotli(http.Request), ct) is ({ } library, var encoded))
+        {
+            // Everybody can have this one. So it comes compressed, and stays in the browser for the next look at the draft.
+            http.Response.Headers.CacheControl = "private, max-age=31536000, immutable";
+            http.Response.Headers.Vary = "Accept-Encoding";
+            if (encoded) http.Response.Headers.ContentEncoding = ReleaseEncodings.Brotli;
+            http.Response.ContentLength = library.Length;
+            await using (library) await library.CopyToAsync(http.Response.Body, ct);
+            return Results.Empty;
+        }
         http.Response.ContentLength = file.Bytes;
         await files.CopyAsync(file.Id, http.Response.Body, ct);
         return Results.Empty;

@@ -721,6 +721,7 @@ public sealed class HostedPackageProcessingPostgresTests
                 ? destination.WriteAsync(bytes, ct).AsTask()
                 : throw new IOException("No such object.");
 
+        public Task CopyAsync(string bucket, string from, string to, CancellationToken ct) => throw new NotSupportedException();
         public Task<string> SignReadAsync(string bucket, string key, TimeSpan ttl, CancellationToken ct) =>
             Task.FromResult($"https://storage.test/{bucket}/{key}?read");
 
