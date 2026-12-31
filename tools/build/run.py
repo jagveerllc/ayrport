@@ -30,7 +30,10 @@ BLOCK = re.compile(r"(?:.*\.config\..*|package\.json|(?:js|ts)config.*\.json|exp
 
 
 def stage(source, dest, recipe, static):
-    """Walk a bounded, read-only, single-project mount. Never import project configuration."""
+    """Walk a bounded, read-only, single-project mount, and say whether it has a declaration of its own.
+
+    Never import project configuration.
+    """
     folders = [source]
     names = set()
     count = total = 0
@@ -67,7 +70,8 @@ def stage(source, dest, recipe, static):
                 upload["copy_exact"](file, meta, output)
     if MANIFEST not in names:
         static.writestr(MANIFEST, packer["DEFAULT_MANIFEST"])
-    upload["check_manifest"](static, "", set(static.namelist()))
+    upload["check_manifest"](static, "", set(static.namelist()), compiled=False)
+    return MANIFEST in names
 
 
 def run(args, env, scratch, timeout=90):
@@ -122,17 +126,23 @@ def build(recipe, source, output):
         # Snapshot the checked public files before running any project code. Never
         # merge previews with a directory (or link) supplied by the compiler.
         with tempfile.TemporaryFile() as snapshot, zipfile.ZipFile(snapshot, "w") as static:
-            stage(source, project, recipe, static)
+            declared = stage(source, project, recipe, static)
             if recipe == "web-v1":
                 run(["node", str(TOOLS / "web.mjs"), str(project), str(release)], env, scratch)
             elif recipe == "godot-v1":
                 godot(project, release, scratch, env)
             else:
                 raise Refused("Unknown build recipe.")
-            if (release.is_symlink() or not release.is_dir() or
-                    any(item.name.lower() in (MANIFEST, "previews") for item in release.iterdir())):
+            made = [] if release.is_symlink() or not release.is_dir() else list(release.iterdir())
+            reserved = [item for item in made if item.name.lower() in (MANIFEST, "previews")]
+            if not made or any(item.name != MANIFEST or item.is_symlink() or not item.is_file() for item in reserved):
                 raise Refused("Compiler output conflicts with the release declaration or previews.")
-            static.extractall(release)
+            # Ayrport's Godot add-on writes a declaration. It counts when the project has none of its own.
+            if declared:
+                for item in reserved:
+                    item.unlink()
+            if declared or not reserved:
+                static.extractall(release)
         # Publish only the checked archive bytes. Do not recursively copy arbitrary runner output.
         with tempfile.TemporaryFile() as archive:
             result = packer["build"](release, archive)

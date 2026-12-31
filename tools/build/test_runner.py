@@ -96,6 +96,34 @@ class Runner(unittest.TestCase):
                 runner["build"]("godot-v1", self.source, self.out)
         self.assertFalse(list(self.out.iterdir()))
 
+    def test_the_add_ons_declaration_counts_when_the_project_has_none(self):
+        """What sdk/godot/addons/ayrport/export_plugin.gd leaves in every export of a game that uses it."""
+        written = dict(schemaVersion=3, runtime="web", entrypoint="index.html", action="play", categories=["game"])
+
+        def export(project, release, scratch, env):
+            (release / "index.html").write_text("game")
+            (release / "index.pck").write_text("data")
+            (release / "ayrport-game.json").write_text(json.dumps(written))
+
+        manifest = self.source / "ayrport-game.json"
+        self.add_preview()
+        own = json.loads(manifest.read_bytes())
+        # The compiler makes what the preview shares.
+        own["previews"][0]["shared"] = ["index.pck"]
+        manifest.write_text(json.dumps(own))
+        with patch.dict(runner["build"].__globals__, godot=export):
+            runner["build"]("godot-v1", self.source, self.out)
+            self.assertEqual(json.loads((self.out / "ayrport-game.json").read_bytes()), own)
+            manifest.write_text(json.dumps(own).replace("index.pck", "other.pck"))
+            other = self.path / "other"
+            other.mkdir()
+            with self.assertRaisesRegex(runner["Refused"], "share"):
+                runner["build"]("godot-v1", self.source, other)
+            shutil.rmtree(self.source / "previews")
+            manifest.unlink()
+            runner["build"]("godot-v1", self.source, other)
+            self.assertEqual(json.loads((other / "ayrport-game.json").read_bytes()), written)
+
     def test_rejects_unsafe_inputs(self):
         for name in ("vite.config.js", "package.json", ".env", "secrets.json", "addon.gdextension"):
             with self.subTest(name=name):
