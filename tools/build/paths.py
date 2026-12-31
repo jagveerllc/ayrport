@@ -23,6 +23,9 @@ class Refused(Exception):
 def check_name(path):
     """`path` is relative, with forward slashes."""
     parts = path.split("/")
+    # Godot leaves a folder with a .gdignore alone. No other name may begin with a dot.
+    if parts[-1] == ".gdignore":
+        parts[-1] = "gdignore"
     if (len(path) > 240 or any(not NAME.fullmatch(part) or REFUSED.fullmatch(part) for part in parts)
             or TEXT.search(parts[-1]) and CREDENTIALS.search(parts[-1])):
         raise Refused("A file has a name that isn't portable, or is private: a cache, a key or a source map.")

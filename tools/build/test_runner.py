@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Trusted fixtures only. No package installs or external services."""
 import hashlib
+import json
 import os
 from pathlib import Path
 import runpy
@@ -8,6 +9,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import zipfile
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -45,9 +47,31 @@ class Runner(unittest.TestCase):
         shutil.copytree(ROOT / "tools/build/fixtures/godot", self.source)
         (self.source / "about").mkdir()
         (self.source / "about/cover.png").write_bytes(b"not for the game")
+        shutil.copyfile(ROOT / "spa/ayrport/public/icon-512.png", self.source / "about/cover.png")
+        contents = {"id": "5b0f4a53-9a0c-4b0e-8f0c-2f5a0f6b6d11", "version": "1.2.0", "creators": [{"name": "Mara Example"}],
+                    "description": "Plant lilies.", "cover": {"file": "about/cover.png", "alt": "A lily"}}
+        (self.source / "ayr.json").write_text(json.dumps(contents))
         runner["build"]("godot-v1", self.source, self.out)
-        self.assertTrue({"index.html", "index.js", "index.pck", "index.wasm"} <= {file.name for file in self.out.iterdir()})
+        made = {file.relative_to(self.out).as_posix() for file in self.out.rglob("*") if file.is_file()}
+        self.assertTrue({"ayr.json", "about/cover.png", "index.html", "index.js", "index.pck", "index.wasm", "licenses/godot.txt"} <= made)
         self.assertNotIn(b"about/cover", (self.out / "index.pck").read_bytes())
+        whole = json.loads((self.out / "ayr.json").read_text())
+        self.assertEqual(("Tide pool", contents["id"], "index.html"), (whole["title"], whole["id"], whole["entry"]))
+        self.assertEqual({file["path"] for file in whole["files"]}, made - {"ayr.json"})
+
+        # Once more from what was made, as Studio does it. The project has a preset of its own with another name now.
+        shutil.copyfile(self.out / "ayr.json", self.source / "ayr.json")
+        (self.source / "tests").mkdir()
+        (self.source / "tests/test_lily.gd").write_text("not a script")
+        shutil.rmtree(self.out)
+        self.out.mkdir()
+        self.refuses("godot-v1", "test_lily.gd has a mistake")
+        (self.source / "export_presets.cfg").write_text(
+            '[preset.0]\nname="For players \\"all\\""\nplatform="Ayrport (.ayr)"\nexport_filter="all_resources"\ninclude_filter=""\n'
+            'exclude_filter="tests/*"\nexport_path=""\n\n[preset.0.options]\n\npage/keyboard_on_phones=true\n')
+        runner["build"]("godot-v1", self.source, self.out)
+        self.assertEqual(whole["id"], json.loads((self.out / "ayr.json").read_text())["id"])
+        self.assertIn(b'"keyboard":true', (self.out / "index.html").read_bytes())
 
     def test_checks_what_a_compiler_left(self):
         """The code of a project can run in Godot's editor, so it could have written anything."""
@@ -67,14 +91,28 @@ class Runner(unittest.TestCase):
         leaves(lambda project, release: (release / "index.html").write_text(""))
         leaves(lambda project, release: (release / "index.html").unlink())
 
-    def test_a_contents_list_of_the_compilers_does_not_count(self):
-        def export(project, release, scratch, env):
-            for name in ("index.html", "index.pck", "ayr.json"):
-                (release / name).write_text("made")
+    def test_unpacks_nothing_unsafe(self):
+        """The code of a project ran where its file was made."""
+        file, release = self.path / "game.ayr", self.path / "release"
+        def refused(*entries):
+            with zipfile.ZipFile(file, "w", zipfile.ZIP_DEFLATED) as archive:
+                for name, body in entries:
+                    archive.writestr(name, body)
+            shutil.rmtree(release, ignore_errors=True)
+            release.mkdir()
+            with self.assertRaises((runner["Refused"], OSError)):
+                runner["unpack"](file, release)
 
-        with patch.dict(runner["build"].__globals__, godot=export):
-            runner["build"]("godot-v1", self.source, self.out)
-        self.assertEqual({file.name for file in self.out.iterdir()}, {"index.html", "index.pck"})
+        refused(("../out.txt", b"x"))
+        refused((".env", b"x"))
+        refused(("index.html", b"x"), ("index.html", b"y"))
+        refused(("index.html", b"x"), ("index.html/a", b"y"))
+        refused(("zeros.bin", bytes(129 * 1024**2)))
+        file.unlink()
+        file.symlink_to(self.source / "main.ts")
+        with self.assertRaises(runner["Refused"]):
+            runner["unpack"](file, release)
+        self.assertFalse((self.path / "out.txt").exists())
 
     def test_rejects_unsafe_inputs(self):
         for name in ("vite.config.js", "package.json", ".env", "secrets.json", "addon.gdextension"):
@@ -88,17 +126,28 @@ class Runner(unittest.TestCase):
 
     def test_names(self):
         for name in ("a//b", "/a", "../a", "a/.", "a./b", "a /b", " a", "a\\b", "a:b", ".env", "x/.git/a", "NUL.txt", "a/con", "a\nb",
-                     "a\u202eb", "node_modules/a.js", "main.js.map", "id_rsa", "server.pem", "my-secrets.json", "x" * 241, ""):
+                     "a\u202eb", "node_modules/a.js", ".gdignore/a", "main.js.map", "id_rsa", "server.pem", "my-secrets.json", "x" * 241, ""):
             with self.subTest(name=name), self.assertRaises(paths["Refused"]):
                 paths["check_name"](name)
-        for name in ("index.html", "levels/secret garden.webp", "é/ü (2).png", "a.b.c", "keys/monkey.json", "contour.txt"):
+        for name in ("index.html", "levels/secret garden.webp", "é/ü (2).png", "a.b.c", "keys/monkey.json", "contour.txt", "art/.gdignore"):
             paths["check_name"](name)
 
     def test_no_external_modules(self):
-        for dependency in ("https://example.invalid/a.js", "bare", "../absent.ts"):
+        for dependency, why in (("https://example.invalid/a.js", "main.ts names something outside the project"),
+                                ("bare", "Only relative imports are allowed, not “bare”"), ("../absent.ts", "outside the project"),
+                                ("./absent.ts", "absent.ts")):
             with self.subTest(dependency=dependency):
                 (self.source / "main.ts").write_text(f'import "{dependency}";')
-                self.refuses()
+                self.refuses(why=why)
+
+    def test_says_where_a_mistake_is(self):
+        for text in ("const a = 1;\nlet b = ;", "const a = 1;\nconst a = 2;"):
+            (self.source / "main.ts").write_text(text)
+            with self.assertRaises(runner["Refused"]) as caught:
+                runner["build"]("web-v1", self.source, self.out)
+            self.assertRegex(str(caught.exception), r"main\.ts:[23]")
+            self.assertNotIn(str(self.path), str(caught.exception))
+            self.assertNotIn("node_modules", str(caught.exception))
 
     def test_deterministic_lazy_build(self):
         def build(out):

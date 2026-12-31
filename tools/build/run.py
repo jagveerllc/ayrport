@@ -3,7 +3,9 @@
 """One offline job. Run only inside the isolated worker (see README.md)."""
 
 import argparse
+import configparser
 import hashlib
+import json
 import os
 from pathlib import Path
 import re
@@ -13,6 +15,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import zipfile
 
 TOOLS = Path(__file__).resolve().parent
 ROOT = TOOLS.parents[1]
@@ -20,6 +23,9 @@ paths = runpy.run_path(str(TOOLS / "paths.py"))
 Refused = paths["Refused"]
 TEMPLATE = "4.7.2.stable/web_nothreads_release.zip"
 TEMPLATE_SHA256 = "d3ee2f08cef0cf3cf6678a6355a92a8db48ccdd35cbd2e8bfd5f0e8a0b4032a0"
+# The format's add-on for Godot, for a project without one: the image has it here, and a checkout among the web app's packages.
+ADDONS = [ROOT / "addons/ayrport", ROOT / "spa/ayrport/node_modules/ayrport-command/dist/addons/ayrport"]
+PLATFORM = "Ayrport (.ayr)"
 MIB = 1024**2
 # What would change how the tools run, or runs by itself.
 CONFIG = re.compile(r"(?:.*\.config\..*|package\.json|(?:js|ts)config.*\.json|"
@@ -61,21 +67,25 @@ def copy(file, meta, target):
             raise Refused("A file changed during the build.")
 
 
-def stage(source, project, recipe):
+def stage(source, project):
     """Copies the project from its read-only mount, without anything that sets up the tools."""
     for path, file, meta in files_of(source, 256 * MIB):
         if any(CONFIG.fullmatch(name) for name in path.split("/")):
             raise Refused("Remove build scripts, their settings and native code.")
-        if recipe != "godot-v1" or path != "export_presets.cfg":  # The recipe has its own.
-            copy(file, meta, project / path)
+        copy(file, meta, project / path)
 
 
-def run(args, env, scratch, timeout=90):
-    # Never surface arbitrary project content or credentials from subprocess logs.
-    result = subprocess.run(args, cwd=scratch, env=env, timeout=timeout, stdin=subprocess.DEVNULL,
-                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+def run(args, env, scratch, timeout=90, says=None):
+    """Runs a tool. When it fails, the person gets what `says` finds in its errors: it is about their own project, and a job
+    has nothing else to tell."""
+    with tempfile.TemporaryFile(dir=scratch) as errors:
+        result = subprocess.run(args, cwd=scratch, env=env, timeout=timeout, stdin=subprocess.DEVNULL,
+                                stdout=subprocess.DEVNULL, stderr=errors, check=False)
+        errors.seek(0)
+        lines = errors.read(MIB).decode(errors="replace").splitlines()
     if result.returncode:
-        raise Refused("Build failed. Check the recipe version, entry point and local dependencies.")
+        found = (says or (lambda _: []))(lines)
+        raise Refused("\n".join(found[:8])[:1500] or "The build failed. Look at the entry point and at the files that it needs.")
 
 
 def godot(project, release, scratch, env):
@@ -96,15 +106,41 @@ def godot(project, release, scratch, env):
     shutil.copyfile(template, dest)
     env.update(XDG_DATA_HOME=str(data), XDG_CONFIG_HOME=str(scratch / "config"),
                XDG_CACHE_HOME=str(scratch / "cache"))
-    # As the format's add-on does it: the cover and the like are no part of the game's own pack.
+    # The cover and the like are no part of the game's own pack.
     if (project / "about").is_dir():
         (project / "about/.gdignore").touch()
     args = ["godot", "--headless", "--path", str(project)]
-    run([*args, "--editor", "--quit"], env, scratch)
-    shutil.copyfile(TOOLS / "web-export.cfg", project / "export_presets.cfg")
-    run([*args, "--export-release", "Web", str(release / "index.html")], env, scratch, 150)
-    if not all((release / name).is_file() for name in ("index.js", "index.pck", "index.wasm")):
-        raise Refused("Godot did not produce a complete web build.")
+    if not (project / "addons/ayrport/plugin.cfg").is_file():
+        shutil.rmtree(project / "addons/ayrport", ignore_errors=True)
+        shutil.copytree(next(addon for addon in ADDONS if addon.is_dir()), project / "addons/ayrport")
+    # Turns the add-on on and adds its preset, unless the project has both.
+    run([*args, "--script", "res://addons/ayrport/setup.gd"], env, scratch, 30)
+    presets = configparser.RawConfigParser(strict=False, delimiters="=", allow_no_value=True)
+    presets.read_string((project / "export_presets.cfg").read_text(encoding="utf-8"))
+    names = [presets.get(section, "name") for section in presets.sections() if presets.get(section, "platform", fallback="") == f'"{PLATFORM}"']
+    if not names:
+        raise Refused("The project has no export preset for .ayr files.")
+    file = scratch / "game.ayr"
+    prefix = f"ERROR: {PLATFORM}: "
+    run([*args, "--export-release", json.loads(names[0]), str(file)], env, scratch, 150,
+        lambda lines: [line.removeprefix(prefix) for line in lines if line.startswith(prefix)])
+    unpack(file, release)
+
+
+def unpack(file, release):
+    """What the add-on exported. The code of the project ran beside it, so this trusts nothing about the file."""
+    if file.is_symlink() or not file.is_file():
+        raise Refused("Godot made no file.")
+    with zipfile.ZipFile(file) as archive:
+        entries = [entry for entry in archive.infolist() if entry.filename != "mimetype"]
+        if len(entries) > 1000 or sum(entry.file_size for entry in entries) > 128 * MIB:
+            raise Refused("The game has more than 1,000 files, or more than 128 MiB.")
+        for entry in entries:
+            paths["check_name"](entry.filename)
+            target = release / entry.filename
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with archive.open(entry) as source, target.open("xb") as output:
+                shutil.copyfileobj(source, output, MIB)
 
 
 def build(recipe, source, output):
@@ -122,9 +158,9 @@ def build(recipe, source, output):
         release = scratch / "site"
         project.mkdir()
         release.mkdir()
-        stage(source, project, recipe)
+        stage(source, project)
         if recipe == "web-v1":
-            run(["node", str(TOOLS / "web.mjs"), str(project), str(release)], env, scratch)
+            run(["node", str(TOOLS / "web.mjs"), str(project), str(release)], env, scratch, says=lambda lines: lines)
         elif recipe == "godot-v1":
             godot(project, release, scratch, env)
         else:
@@ -134,7 +170,8 @@ def build(recipe, source, output):
         if release.is_symlink() or page.is_symlink() or not page.is_file() or not page.stat().st_size:
             raise Refused("The build made no index.html.")
         for path, file, meta in list(files_of(release, 128 * MIB)):
-            if path != "ayr.json":  # The project's own says what the work is.
+            # The add-on completes the project's contents list. The other compiler knows nothing about it.
+            if path != "ayr.json" or recipe == "godot-v1":
                 copy(file, meta, output / path)
 
 
@@ -147,5 +184,5 @@ if __name__ == "__main__":
         build(**vars(parser.parse_args()))
     except Refused as error:
         sys.exit(str(error))
-    except (OSError, ValueError, subprocess.SubprocessError):
+    except (OSError, ValueError, zipfile.BadZipFile, configparser.Error, subprocess.SubprocessError):
         sys.exit("Build failed. Check runner resources and source files.")

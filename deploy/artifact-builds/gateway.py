@@ -120,7 +120,11 @@ def execute(recipe, pins, source, result):
                     if result.tell() + len(block) > MAX:
                         raise ValueError()
                     result.write(block)
-            if process.wait(timeout=max(0.1, deadline - time.monotonic())):
+            code = process.wait(timeout=max(0.1, deadline - time.monotonic()))
+            if code == 3:  # The worker says what is wrong with the project. Only its maker reads it, as plain text.
+                result.seek(0)
+                raise paths["Refused"](result.read(4096).decode(errors="replace"))
+            if code:
                 raise ValueError()
         finally:
             if process.poll() is None:
@@ -156,6 +160,15 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass  # no request metadata, auth headers or worker output in logs
 
+    def refuse(self, reason):
+        text = "\n".join("".join(c for c in line if c.isprintable()).strip() for line in reason.splitlines()).strip()[:1500].encode()
+        self.send_response(422)
+        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header("Content-Length", str(len(text)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(text)
+
     def do_POST(self):
         self.close_connection = True
         recipe = self.path.removeprefix("/")
@@ -186,8 +199,10 @@ class Handler(BaseHTTPRequestHandler):
                         request.write(block)
                         remaining -= len(block)
                     size = build(recipe, self.server.pins, self.server.scratch, request, result)
+                except paths["Refused"] as error:
+                    return self.refuse(str(error))
                 except (ValueError, OSError, EOFError, subprocess.SubprocessError, zipfile.BadZipFile,
-                        paths["Refused"], RuntimeError, NotImplementedError):
+                        RuntimeError, NotImplementedError):
                     return self.send_error(422)
                 self.send_response(200)
                 self.send_header("Content-Type", "application/zip")

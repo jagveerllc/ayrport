@@ -1,4 +1,4 @@
-"""Run by the container entrypoint inside runsc. Stdout transports a single stored ZIP."""
+"""Run by the container entrypoint inside runsc. Stdout transports a single stored ZIP or, with exit code 3, what is wrong."""
 import os
 import shutil
 import signal
@@ -11,8 +11,13 @@ from pathlib import Path
 
 signal.alarm(205)
 output = Path("/output")
-subprocess.run([sys.executable, "-I", "/opt/ayrport/tools/build/run.py", sys.argv[1], "/input", str(output)],
-               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True, timeout=195)
+with tempfile.TemporaryFile() as reason:
+    if subprocess.run([sys.executable, "-I", "/opt/ayrport/tools/build/run.py", sys.argv[1], "/input", str(output)],
+                      stdout=subprocess.DEVNULL, stderr=reason, timeout=195, check=False).returncode:
+        reason.seek(0)
+        sys.stdout.buffer.write(reason.read(4096))
+        sys.stdout.flush()
+        os._exit(3)
 with tempfile.TemporaryFile() as stream:
     count = 0
     with zipfile.ZipFile(stream, "w", allowZip64=False) as archive:

@@ -9,6 +9,11 @@ RUN python3 -I -c "import sys; assert sys.version_info >= (3,10)"
 USER 10001:10001
 
 FROM common AS godot
+USER 0
+# The format's add-on, which exports the game.
+COPY spa/ayrport/vendor/ /tmp/vendor/
+RUN tar -xzf /tmp/vendor/ayrport-[0-9]*.tgz --strip-components=2 package/dist/addons && test -f addons/ayrport/plugin.cfg && rm -r /tmp/vendor
+USER 10001:10001
 ENV XDG_DATA_HOME=/opt/ayrport/toolchain
 RUN test "$(godot --version)" = '4.7.2.stable.official.ed1daf0bf' && \
     echo 'd3ee2f08cef0cf3cf6678a6355a92a8db48ccdd35cbd2e8bfd5f0e8a0b4032a0  /opt/ayrport/toolchain/godot/export_templates/4.7.2.stable/web_nothreads_release.zip' | sha256sum -c -

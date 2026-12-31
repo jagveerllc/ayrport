@@ -81,6 +81,9 @@ class GatewayTests(unittest.TestCase):
             self.assertEqual((source / "index.html").read_bytes(), b"input")
             result.write(output_zip().getvalue())
 
+        def broken(recipe, images, source, result):
+            raise gateway["paths"]["Refused"]("main.gd has a mistake.\x1b[31m\r\n Look at it.\n")
+
         with TemporaryDirectory() as folder, ThreadingHTTPServer(("127.0.0.1", 0), gateway["Handler"]) as server:
             server.pins = pins
             server.scratch = Path(folder)
@@ -108,6 +111,11 @@ class GatewayTests(unittest.TestCase):
                     self.assertEqual(int(response.headers["Content-Length"]), len(body))
                     self.assertEqual(gateway["inventory"](io.BytesIO(body)), {"index.html", "assets/main.js"})
                     self.assertEqual(list(server.scratch.iterdir()), [])
+                    # What is wrong with a project goes to its maker, as text only.
+                    with patch.object(gateway["build"], "__defaults__", (broken,)):
+                        response, body = request()
+                    self.assertEqual((response.status, response.headers["Content-Type"], body.decode()),
+                                     (422, "text/plain; charset=utf-8", "main.gd has a mistake.[31m\nLook at it."))
                 finally:
                     server.shutdown()
                     thread.join()
