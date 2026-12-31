@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Portable checks of the tools that build projects, and that check and restore stored files. They need Python 3.10 or newer, Node and the web
+# Portable checks of the tools that build projects, and that check and restore stored files. They need Python 3.10 or newer with PyYAML, Node and the web
 # app's packages (npm ci in spa/ayrport).
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."

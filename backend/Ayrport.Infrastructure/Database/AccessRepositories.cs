@@ -136,6 +136,7 @@ public sealed class WorkRepository(AyrportDbContext db, ProfileDirectory people,
         {
             Labels = catalog.Labels.Keep(work.Labels),
             Tags = work.Tags,
+            Language = work.Language,
             Creators = work.Creators,
             Action = work.Action,
             Categories = work.Categories,

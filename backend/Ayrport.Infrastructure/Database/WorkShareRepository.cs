@@ -39,9 +39,9 @@ public sealed class WorkShareRepository(AyrportDbContext db) : IWorkShareReposit
                 where invitation.Email == email && invitation.Status == InvitationStatus.Pending &&
                       invitation.ExpiresAt > endAfter && work.RetiredAt == null
                 orderby invitation.CreatedAt
-                select new { invitation, work.Title })
+                select new { invitation, work.Title, work.Language })
             .Take(ShareLimits.MaxActive).ToListAsync(ct);
-        return rows.Select(r => new AddressedShareInvitation(ToInvitation(r.invitation), r.Title)).ToList();
+        return rows.Select(r => new AddressedShareInvitation(ToInvitation(r.invitation), r.Title, r.Language)).ToList();
     }
 
     public async Task<IReadOnlyList<SharedTitleView>> ListSharedWithAsync(string subject, DateTimeOffset now,
@@ -53,7 +53,7 @@ public sealed class WorkShareRepository(AyrportDbContext db) : IWorkShareReposit
                       (work.Audience == WorkAudience.People || work.Audience == WorkAudience.Unlisted ||
                        work.Audience == WorkAudience.Public)
                 orderby work.Title, work.Id
-                select new SharedTitleView(work.Id, work.Title,
+                select new SharedTitleView(work.Id, work.Title, work.Language,
                     db.WorkShareInvitations
                         .Where(i => i.WorkId == work.Id && i.RespondedBySubject == subject &&
                                     i.Status == InvitationStatus.Accepted)

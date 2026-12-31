@@ -12,7 +12,7 @@ const example = JSON.parse(readFileSync(new URL('../../../examples/labels.json',
 const labels = example.Catalog.Labels.map((type) => ({ boolean: false, values: [], ...type }));
 
 /** `GET /api/config` of an instance where titles can be found, opened and published. */
-export function config({ labeled = true, workLibraries = [] as string[], authoring = true } = {}) {
+export function config({ labeled = true, loadAhead = null as string | null, authoring = true } = {}) {
   return {
     app: { name: 'Ayrport', version: '0.0.0' },
     signIn,
@@ -31,7 +31,7 @@ export function config({ labeled = true, workLibraries = [] as string[], authori
       catalog: {
         readable: true, discoverable: true, publishable: true, labels: labeled ? labels : [],
       },
-      workLibraries,
+      loadAhead,
     },
   };
 }
@@ -61,3 +61,9 @@ export function goBack<T>(page: Page, look: () => T): Promise<T[]> {
     history.back();
   }), look.toString());
 }
+
+/** Playwright's pages are always in sight. This says that the person went to another tab, or came back. */
+export const anotherTab = (page: Page, away: boolean) => page.evaluate((hidden) => {
+  Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+  document.dispatchEvent(new Event('visibilitychange'));
+}, away);

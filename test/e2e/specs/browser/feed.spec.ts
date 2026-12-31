@@ -22,6 +22,9 @@ const notice = {
   requiresAcknowledgement: true, content: { audience: 'mature', notes: ['Grief and violence'] },
 };
 
+/** The name of the preview on the card. Its frame has that of the whole title. */
+const name = (page: Page) => page.locator('app-feed-caption').getByRole('heading');
+
 async function passesAxe(page: Page) {
   const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa', 'best-practice']).analyze();
   expect(violations.map((v) => `${v.id}: ${v.nodes.map((node) => node.target.join(' ')).join(', ')}`)).toEqual([]);
@@ -71,22 +74,21 @@ test('previews lead to the title, to where it is sold, and to the chapter that g
   await page.goto('/explore');
   const next = page.getByTestId('explore-next');
   const link = page.getByTestId('full-title');
-  const frame = page.getByTestId('preview-frame');
-  await expect(frame).toHaveAttribute('title', 'At dusk');
+  await expect(name(page)).toHaveText('At dusk');
   await expect(page.getByTestId('explore-pause')).toBeEnabled();
   await expect(link).toHaveAttribute('href', '/u/ada/harbor/open');
   await expect(page.getByRole('button', { name: 'Report this artifact' })).toBeVisible();
   await next.tap();
-  await expect(frame).toHaveAttribute('title', 'Ocean swell');
+  await expect(name(page)).toHaveText('Ocean swell');
   await expect(link).toHaveAttribute('href', '/u/ada/swell');
   await expect(page.getByTestId('explore-like')).toHaveCount(0);
   await next.tap();
-  await expect(frame).toHaveAttribute('title', 'Low water');
+  await expect(name(page)).toHaveText('Low water');
   await expect(link).toHaveText('Continue');
   await expect(link).toHaveAttribute('href', '/u/ada/tides/open?chapter=chapter-two');
   await expect(page).toHaveURL('/explore?work=tides&preview=chapter');
   await page.reload();
-  await expect(frame).toHaveAttribute('title', 'Low water');
+  await expect(name(page)).toHaveText('Low water');
   expect(requests).toContain('/api/works/tides/previews');
 });
 
@@ -102,7 +104,7 @@ test('a visitor picks the order of the feed and lets mature themes in', async ({
   await page.getByRole('switch', { name: 'Mature themes' }).tap();
   await expect(page.getByRole('switch', { name: 'What you’ve already seen' })).toHaveCount(0);
   await page.goto('/explore');
-  await expect(page.getByTestId('preview-frame')).toHaveAttribute('title', 'At dusk');
+  await expect(name(page)).toHaveText('At dusk');
   expect(requests).toContain('/api/explore?limit=8&sort=experimental&includeMature=true');
 });
 
@@ -120,7 +122,7 @@ test('a feed without seen previews ends and starts over on request', async ({ pa
   await expect(page.getByRole('link', { name: 'Change what Explore shows' })).toBeVisible();
   await passesAxe(page);
   await page.getByRole('button', { name: 'Start over' }).tap();
-  await expect(page.getByTestId('preview-frame')).toHaveAttribute('title', 'At dusk');
+  await expect(name(page)).toHaveText('At dusk');
   expect(requests).toContain('/api/explore/seen');
 });
 
@@ -157,13 +159,13 @@ test('a mature title reveals its previews only after acknowledgement', async ({ 
   expect(requests.some((url) => url.includes('/launch'))).toBe(false);
 
   await page.getByRole('button', { name: 'Skip' }).tap();
-  await expect(page.getByTestId('preview-frame')).toHaveAttribute('title', 'At dusk');
+  await expect(name(page)).toHaveText('At dusk');
   await page.getByTestId('explore-prev').tap();
   await page.getByRole('button', { name: 'Show this artifact' }).tap();
-  await expect(page.getByTestId('preview-frame')).toHaveAttribute('title', 'At the river');
+  await expect(name(page)).toHaveText('At the river');
   await expect(page).toHaveURL('/explore?work=wake&preview=first');
   await page.getByTestId('explore-next').tap();
-  await expect(page.getByTestId('preview-frame')).toHaveAttribute('title', 'At dusk');
+  await expect(name(page)).toHaveText('At dusk');
   await page.getByTestId('explore-next').tap();
-  await expect(page.getByTestId('preview-frame')).toHaveAttribute('title', 'The last guest');
+  await expect(name(page)).toHaveText('The last guest');
 });

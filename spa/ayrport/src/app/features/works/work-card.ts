@@ -17,7 +17,9 @@ import type { Card } from './works';
         <p class="mt-1.5 whitespace-pre-wrap">{{ text }}</p>
       }
       @if (card().content?.notes?.length) {
-        <p class="tile-line line-clamp-2">{{ card().content!.notes.join(' · ') }}</p>
+        <p class="tile-line line-clamp-2" [attr.lang]="card().language">
+          {{ card().content!.notes.join(' · ') }}
+        </p>
       }
       @if (bylines()) {
         @if (card().creators?.length) {

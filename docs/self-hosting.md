@@ -338,38 +338,30 @@ its own routes on those hosts. Only the app may frame them, the frame is
 sandboxed, and the game never gets the person's token: the app makes every
 API call for it over `postMessage` and checks each one.
 
-1. Choose a game domain of its own. It must not be the app's host or a parent
-   of it. In production, put it on a registrable domain of its own, such as
+1. Choose a game domain. In production, register one for nothing else, such as
    `games.example-usercontent.com` for an app at `ayrport.example.com`, as
-   large hosts of user content do. A subdomain of the app's domain
-   (`games.example.com`) works, since every launch is an origin of its own and
-   Ayrport's cookies are host-only, but browsers give each site, not each
-   origin, its own process, so a game there can share a process with the app,
-   which holds the person's token. Every game and app response asks for an
-   agent cluster per origin (`Origin-Agent-Cluster: ?1`), and the backend logs a
-   warning at startup when the game domain is on the app's site. The examples
-   below use `games.example.com` for brevity. HTTPS launches use a host-only
-   `Secure; HttpOnly; SameSite=None; Partitioned` cookie, partitioned by the
-   app's site that embeds the game, so the session works whether or not a
-   browser counts the game domain as the app's site. Test launches in the
-   browsers you support: when the game domain is a site of its own, a browser
-   that blocks third-party cookies and lacks partitioned cookie support may
-   refuse the session.
-   A game can also set a cookie of its own on the whole game domain
-   (`Domain=games.example-usercontent.com`), or on the app's domain when the
-   game domain is under it: browsers allow it unless the game domain is a
-   public suffix, and every later launch of every game would receive it, a
-   channel between games that also lets one game fill every game's requests
-   (or the app's) with cookies. For production, register the game domain on
-   the [Public Suffix List](https://publicsuffix.org/submit/) (GitHub's
-   `github.io` and `githubusercontent.com` are), which makes each launch host
-   a site of its own. Read the list's guidelines first: they ask for a
+   large hosts of user content do. It must not be the app's host or a parent
+   of it. A subdomain of the app's domain (`games.example.com`) works too, but
+   browsers count it as the app's site: a game there can share a process with
+   the app, which holds the person's token, and can set cookies that the app
+   and everything else on that domain receive. Every game and app response
+   asks for an agent cluster per origin (`Origin-Agent-Cluster: ?1`), and the
+   backend logs a warning at startup when the game domain is on the app's
+   site. The examples below use `games.example.com` for brevity.
+
+   A start needs [no cookie](contracts.md#the-host-of-a-work), so it works in
+   browsers that refuse cookies in a frame of another site. A person who
+   blocks all storage of other sites is told to allow it.
+
+   A game can set a cookie on the whole game domain. Ayrport takes those away
+   before each start, and its own requests don't send them. An entry on the
+   [Public Suffix List](https://publicsuffix.org/submit/), as `github.io` has,
+   rules them out. Read the list's guidelines first: they ask for a
    registration that runs more than two years ahead, abuse and security
    contacts for the game domain itself, and thousands of users. Browsers pick
-   up a new entry at different times; Ayrport's cookie works before and
-   after. Ayrport's own cookies are host-only either way.
+   up a new entry at different times. Games start before and after.
 2. Create wildcard DNS for `*.games.example.com` pointing at your ingress, and
-   a wildcard certificate.
+   a wildcard certificate. Every start uses `start.games.example.com` too.
 3. Turn it on:
 
    ```yaml
@@ -391,8 +383,8 @@ must load from `g-l…`, and `https://g-l….games.example.com/api/config` must
 answer 404.
 
 For games that bundle the same engine, you can [approve shared libraries](configuration.md#shared-libraries)
-to reduce repeat downloads. The wildcard must also serve `shared.games.example.com` in this example.
-Browser cache partitions can limit reuse when each launch is a separate site.
+to reduce repeat downloads. Once the game domain is on the Public Suffix List, browsers can keep
+apart what each launch loads, which limits reuse.
 
 ## Publishing
 

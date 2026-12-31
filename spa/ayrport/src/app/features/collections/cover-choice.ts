@@ -81,7 +81,7 @@ export interface NewCover {
               (click)="take(work)"
             >
               <app-collection-image [url]="work.coverUrl!" />
-              <span class="sr-only">{{ work.title }}</span>
+              <span class="sr-only" [attr.lang]="work.language">{{ work.title }}</span>
             </button>
           }
         </div>

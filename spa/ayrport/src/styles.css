@@ -220,6 +220,14 @@
   min-width: 1rem;
   min-height: 1rem;
 }
+/*
+ * A work asks its frame which colours the person prefers, and the frame says what its own scheme says: with both it is the
+ * person's choice, whatever this page looks like. The ground follows it, for a work that draws none.
+ */
+.work-frame {
+  color-scheme: light dark;
+  background: Canvas;
+}
 .work-player:is(:fullscreen, .work-player-maximized, .work-player-immersive) > iframe {
   inset: var(--player-top) auto auto env(safe-area-inset-left);
   width: calc(100% - env(safe-area-inset-left) - env(safe-area-inset-right));
@@ -259,9 +267,12 @@
   line-height: 1.15;
 }
 /* Match the frame, leaving desktop fullscreen controls and phone cutouts clear. */
-.player-splash {
+.player-splash,
+.player-paused {
   inset: var(--player-top, 0px) env(safe-area-inset-right) env(safe-area-inset-bottom)
     env(safe-area-inset-left);
+}
+.player-splash {
   display: flex;
   flex-direction: column;
   overflow: hidden;

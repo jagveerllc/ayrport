@@ -28,12 +28,12 @@ export async function launchTicket(api: Api, workId: string, start?: Start): Pro
   return ticketOf(launch.json);
 }
 
-/** POST /__ayr/session with the ticket on `host` (the launch's own by default); the work cookie when it's accepted. */
+/** POST /__ayr/…/session with the ticket on `host` (the launch's own by default); the work cookie when it's accepted. */
 export async function redeem(ticket: Ticket, host = ticket.host): Promise<{ status: number; cookie: string | null; response: RawResponse }> {
   await spend('launch');
   const response = await raw({
     method: 'POST',
-    url: `http://${host}/__ayr/session`,
+    url: `http://${host}/__ayr/e2e/session`,
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ ticket: ticket.ticket }),
   });
@@ -45,7 +45,7 @@ export async function redeem(ticket: Ticket, host = ticket.host): Promise<{ stat
 export async function openSession(api: Api, workId: string, start?: Start): Promise<Ticket & { cookie: string }> {
   const ticket = await launchTicket(api, workId, start);
   const redeemed = await redeem(ticket);
-  if (redeemed.status !== 204 || !redeemed.cookie) throw new Error(`redeem → ${redeemed.status} ${redeemed.response.text}`);
+  if (redeemed.status !== 200 || !redeemed.cookie) throw new Error(`redeem → ${redeemed.status} ${redeemed.response.text}`);
   return { ...ticket, cookie: redeemed.cookie };
 }
 

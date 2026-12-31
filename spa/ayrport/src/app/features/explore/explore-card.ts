@@ -20,6 +20,8 @@ export interface ExploreCard {
   /** The chapter that goes on where it ends. */
   continueAt?: string | null;
   workTitle: string;
+  /** The language of what is from the file: both titles, the objective, the notes. */
+  language?: string | null;
   workSlug: string;
   /** Whose page the work is on, for its address. */
   maker?: { handle: string } | null;

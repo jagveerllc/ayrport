@@ -319,9 +319,7 @@
     "7427448405053823778": "Œuvre complète",
     "1161299114153631702": "Terminé",
     "5017878146218747282": "Cet aperçu n’a pas pu être chargé.",
-    "2526858233020463205": "Chargement de l’aperçu",
     "3741605829844535332": "Démarrage…",
-    "5985092838911628140": "Chargement de {$INTERPOLATION}",
     "4387768216996932306": "Cette victoire n’a pas pu être enregistrée. Rejouez pour réessayer.",
     "3062133757063675698": "Défier quelqu’un",
     "4515513161371717834": "Rejouer",
@@ -594,7 +592,6 @@
     "7770497572807611572": "Aperçus gratuits",
     "9129650529643468543": "{$INTERPOLATION} / {$INTERPOLATION_1} maîtrisés",
     "8641565803131360758": "Maîtrisé",
-    "3845078135101348106": "Ouvrir {$INTERPOLATION}",
     "1202186525959301630": "Afficher moins d’aperçus",
     "8998377940643780868": "Afficher les {$INTERPOLATION} aperçus",
     "3331280808802941569": "Inviter quelqu’un",
@@ -766,6 +763,8 @@
     "1653801129392058229": "Son éditeur peut le remettre en ligne.",
     "1168526818875388568": "Impossible d’ouvrir le titre",
     "3618165824475952264": "Une erreur s’est produite. Réessayez.",
+    "1862828658774849513": "Votre navigateur bloque ce titre",
+    "1676677692559569001": "Il ne laisse rien enregistrer pour une page à l’intérieur d’une autre. Autorisez les cookies pour ce site web ou ouvrez le titre dans un autre navigateur.",
     "7882440414240625719": "Ce titre n’est pas disponible",
     "1221287172219195989": "Il est peut-être hors ligne ou partagé avec un autre compte.",
     "5222282153746534426": "{$price} par mois",
@@ -783,6 +782,12 @@
     "6735123439974850897": "Se connecter pour acheter",
     "468195705058371640": "Retirer le marque-page de {$title}",
     "5024449380253122111": "Enregistrer {$title}",
-    "3874137787806029269": "Tout voir"
+    "3874137787806029269": "Tout voir",
+    "4441953931642875184": "Chargement de {$START_TAG_SPAN}{$INTERPOLATION}{$CLOSE_TAG_SPAN}",
+    "500815067530233634": "Ouvrir {$START_TAG_SPAN}{$INTERPOLATION}{$CLOSE_TAG_SPAN}",
+    "6279148942991232477": "Au clavier, Maj+Tab mène dehors. Si l’œuvre garde cette touche pour elle, allez dans un autre onglet et revenez.",
+    "840264455199725883": "En pause",
+    "3612066005984854913": "1 œuvre affichée",
+    "6048723923299175259": "{$count} œuvres affichées"
   }
 }

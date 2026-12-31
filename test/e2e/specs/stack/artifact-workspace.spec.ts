@@ -80,7 +80,8 @@ test('a work goes from an empty page to published on one page, and an old versio
   // Nobody else gets it before its maker says whom it is for.
   const publish = at.version.getByRole('button', { name: 'Publish', exact: true });
   await expect(publish).toBeDisabled();
-  await page.getByTestId('ask-audience').getByLabel('Everyone').check();
+  // Not check(): the question goes away with its answer, so nothing is left to be checked.
+  await page.getByTestId('ask-audience').getByLabel('Everyone').click();
   await page.screenshot({ path: info.outputPath('publish.png'), fullPage: true });
   await at.publish();
   await expect(at.version).toContainText('Your draft is version 1.0.0');

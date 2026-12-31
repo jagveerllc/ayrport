@@ -1,4 +1,4 @@
-import { Component, OnDestroy, computed, signal } from '@angular/core';
+import { Component, OnDestroy, computed, input, signal } from '@angular/core';
 
 interface Unlock {
   id: string;
@@ -23,13 +23,15 @@ const SHOWN_MS = 4_000;
       >
         <ng-container i18n>Achievement unlocked:</ng-container>&ngsp;
         <strong
-          ><bdi>{{ notice.title }}</bdi></strong
+          ><bdi [attr.lang]="language()">{{ notice.title }}</bdi></strong
         >
       </p>
     }
   `,
 })
 export class AchievementNotice implements OnDestroy {
+  /** The language of the work's file. */
+  readonly language = input<string | null>();
   /** Oldest first, the first on screen. */
   private readonly waiting = signal<Unlock[]>([]);
   protected readonly unlock = computed(() => this.waiting()[0] ?? null);

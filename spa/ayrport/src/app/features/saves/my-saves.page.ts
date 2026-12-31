@@ -13,6 +13,7 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
 interface SavedWork {
   workId: string;
   workTitle: string;
+  language?: string | null;
   saves: MySave[];
   updatedAt: string;
 }
@@ -91,7 +92,9 @@ type PendingDelete =
               <article class="card" [attr.aria-labelledby]="'work-' + work.workId">
                 <div class="flex flex-wrap items-start justify-between gap-4">
                   <div class="min-w-0">
-                    <h3 class="card-title" [id]="'work-' + work.workId">{{ work.workTitle }}</h3>
+                    <h3 class="card-title" [id]="'work-' + work.workId" [attr.lang]="work.language">
+                      {{ work.workTitle }}
+                    </h3>
                     <p class="mt-1 text-sm text-fg-3">
                       <ng-container i18n
                         >Last saved {{ work.updatedAt | regionDate: 'dateTime' }}</ng-container
@@ -233,6 +236,7 @@ export class MySavesPage implements OnInit {
         byWork.set(save.workId, {
           workId: save.workId,
           workTitle: save.workTitle,
+          language: save.language,
           saves: [save],
           updatedAt: save.updatedAt,
         });

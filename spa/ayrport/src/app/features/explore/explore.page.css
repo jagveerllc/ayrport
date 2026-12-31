@@ -28,16 +28,24 @@
     width: min(calc(100% - 9rem), 63rem, calc(var(--view) * 1.25));
   }
 }
+/*
+ * In the page's order the text and the buttons come before the preview, so that Shift+Tab leads out of a game to them. On the
+ * screen the preview is above.
+ */
 .card-stage {
   display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr) auto auto;
   min-width: 0;
   height: 100%;
   min-height: 0;
 }
 .surface {
+  grid-area: 1 / 1;
   border-radius: 0.625rem;
   background: var(--color-surface);
+}
+app-feed-caption {
+  grid-area: 2 / 1;
 }
 /* Its second button would have the colour of the card. */
 .surface app-content-notice {
@@ -54,15 +62,6 @@
 }
 .swiping app-preview-frame {
   pointer-events: none;
-}
-.resume {
-  display: grid;
-  place-items: center;
-  width: 5.5rem;
-  height: 5.5rem;
-  border-radius: 50%;
-  background: var(--accent);
-  color: var(--on-accent);
 }
 
 /* ─── What to do with it: beside it, and on a phone below it ─────────────────────────────────────────────── */
@@ -102,8 +101,6 @@
 }
 @media (max-width: 39.99rem) {
   .wrap {
-    display: grid;
-    grid-template-rows: minmax(0, 1fr) auto;
     width: 100%;
     height: 100%;
     min-width: 0;
@@ -113,6 +110,7 @@
     border-radius: 0;
   }
   .rail {
+    grid-area: 3 / 1;
     padding-inline: clamp(0rem, (100vw - 22rem) / 4, 0.5rem);
   }
 }
@@ -129,8 +127,14 @@
     display: contents;
   }
   .surface {
-    grid-row: 1/-1;
+    grid-area: 1 / 1 / -1;
     border-radius: 0;
+  }
+  app-feed-caption {
+    grid-area: 1 / 2;
+  }
+  .rail {
+    grid-area: 2 / 2;
   }
 }
 @media (max-width: 39.99rem), (max-height: 570px) and (orientation: landscape) {

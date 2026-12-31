@@ -22,7 +22,7 @@ export interface Card {
   remixCredit?: string | null;
   /** The person or Team that publishes it. */
   maker?: ProfileSummary | null;
-  language?: string;
+  language?: string | null;
   labels?: TitleLabels;
   content?: WorkContent;
   coverUrl?: string;

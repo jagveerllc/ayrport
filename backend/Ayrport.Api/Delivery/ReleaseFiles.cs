@@ -20,7 +20,7 @@ public sealed class ReleaseFiles(WorkDeliverySettings delivery, IMediator mediat
 
     public async Task<IResult> SendAsync(string? filePath, HttpContext http, CancellationToken ct)
     {
-        var session = http.Request.Cookies[WorkDeliveryEndpoints.CookieName(delivery)];
+        var session = WorkDeliveryEndpoints.SessionOf(http.Request, delivery);
         var found = await mediator.Send(new FindWorkFileSessionQuery(
             delivery.TryWorkHost(http.Request.Host.Host, out var launchId) ? launchId : null, filePath, session), ct);
         if (found.Outcome == DeliveryOutcome.Unavailable)
@@ -42,7 +42,7 @@ public sealed class ReleaseFiles(WorkDeliverySettings delivery, IMediator mediat
         var file = grant.File;
 
         // A player's session in its last hour gets another two hours (at most twelve from its start): the same
-        // token, its cookie sent again with the new expiry.
+        // token, its cookie sent again with the new expiry. Ayrport's worker keeps the token as it is.
         if (await mediator.Send(new RenewWorkSessionCommand(found.Value), ct) is { } renewed)
             http.Response.Cookies.Append(WorkDeliveryEndpoints.CookieName(delivery), session!,
                 WorkDeliveryEndpoints.SessionCookieOptions(delivery, renewed));
@@ -52,7 +52,13 @@ public sealed class ReleaseFiles(WorkDeliverySettings delivery, IMediator mediat
         if (delivery.RedirectSharedLibraries && delivery.SharedLibraries.TryGetValue(file.Sha256, out var pin) &&
             CanShare(http.Request, file, pin) &&
             await services.GetRequiredService<SharedLibraryStore>().EnsureAsync(grant, ct))
-            return Results.Redirect(delivery.SharedOrigin + pin.Path);
+        {
+            // The worker's request has a header of ours, with which a browser doesn't follow to another address by itself.
+            var address = delivery.SharedOrigin + pin.Path;
+            if (!http.Request.Headers.ContainsKey(WorkDeliveryEndpoints.SessionHeader)) return Results.Redirect(address);
+            http.Response.Headers["Ayrport-At"] = address;
+            return Results.NoContent();
+        }
 
         http.Response.Headers.AcceptRanges = "bytes";
         // The release's Brotli copy (ReleaseEncodings), for a whole-file request from a browser that accepts it;

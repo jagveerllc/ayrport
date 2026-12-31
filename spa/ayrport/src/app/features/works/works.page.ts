@@ -20,7 +20,7 @@ import {
   RouterLink,
 } from '@angular/router';
 import { firstValueFrom, skip } from 'rxjs';
-import { LoadErrorComponent } from '@jagveerllc/platform/ui';
+import { Announcer, LoadErrorComponent } from '@jagveerllc/platform/ui';
 import { AuthService } from '@jagveerllc/platform/auth';
 import { LoadMore, type Page, pagedList } from '@jagveerllc/platform/lists';
 import { PageHistory, onReturn } from '@/core/page-history';
@@ -37,7 +37,7 @@ import { CatalogTile } from './catalog-tile';
 import { LabelButtons, LabelSelects } from '@/shared/components/label-filters';
 import { Instance } from '@/core/instance';
 import type { Labels } from '@/core/labels';
-import { CATALOG_SORTS, DEVICE_FILTERS, type WorkView, workPath } from './work-view';
+import { CATALOG_SORTS, DEVICE_FILTERS, type WorkView, formatCount, workPath } from './work-view';
 import { inlineErrors } from '@jagveerllc/platform/http';
 import { formatRelativeTime } from '@jagveerllc/platform/i18n';
 
@@ -228,6 +228,7 @@ function paramsOf(filter: CatalogFilter): Record<string, string | readonly strin
               <app-title-tile
                 [link]="play(item.work)"
                 [name]="item.work.title"
+                [language]="item.work.language"
                 [line]="played(item.lastPlayedAt)"
               >
                 <app-cover [card]="item.work" />
@@ -303,6 +304,7 @@ function paramsOf(filter: CatalogFilter): Record<string, string | readonly strin
 })
 export class WorksPage {
   private readonly http = inject(HttpClient);
+  private readonly announcer = inject(Announcer);
   protected readonly auth = inject(AuthService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
@@ -399,7 +401,7 @@ export class WorksPage {
     effect(() => {
       this.params();
       this.mature();
-      untracked(() => void this.works.load());
+      untracked(() => void this.list());
     });
     let player: string | null = null;
     effect((onCleanup) => {
@@ -436,6 +438,21 @@ export class WorksPage {
     // During a switch the guard is already taking the user to the new workspace.
     const target = this.router.currentNavigation()?.extractedUrl.toString();
     if (!target || target.split(/[?#]/)[0] === '/artifacts') this.showFilters();
+  }
+
+  private listed = false;
+  /** After a search or another filter, a screen reader is told that there is something else in the list. */
+  private async list(): Promise<void> {
+    const again = this.listed;
+    this.listed = true;
+    await this.works.load();
+    const { length } = this.works.items();
+    if (!again || !length || this.works.loading() || this.works.error()) return;
+    this.announcer.announce(
+      length === 1
+        ? $localize`1 artifact shown`
+        : $localize`${formatCount(length)}:count: artifacts shown`
+    );
   }
 
   private read(url: string, cursor?: string): Promise<Page<WorkView>> {

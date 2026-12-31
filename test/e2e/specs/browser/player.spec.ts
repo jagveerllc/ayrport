@@ -1,6 +1,6 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { launchOf, serveWorks, workPage } from '../../lib/ayr.ts';
-import { config, signedIn } from '../../lib/browser-app.ts';
+import { anotherTab, config, signedIn } from '../../lib/browser-app.ts';
 
 const origin = 'https://g-l0123.works.example.test';
 const work = { id: 'orbit', slug: 'orbit', title: 'Orbit', action: 'play', layout: 'wide' };
@@ -13,7 +13,8 @@ const board = workPage(`
     document.querySelector('p').textContent = 'Move ' + ++moves;
     player.saves.save('main', { moves }).catch(() => undefined);
   });
-  player.ready();`, '<p></p>');
+  player.ready();
+  document.body.dataset.ready = '';`, '<p></p>');
 
 /** The account's answer to a save. */
 const stored = (route: Route) => route.fulfill({ json: { result: {
@@ -73,6 +74,58 @@ test('the canvas gets the first key after an illustrated launch without clicking
   await expect(canvas).toHaveAttribute('data-key', '2');
 });
 
+/** Answers every key itself, and grabs the focus back. */
+const trap = workPage(`
+  const keep = document.querySelector('button');
+  addEventListener('keydown', (event) => { event.preventDefault(); keep.dataset.key = event.key; }, true);
+  addEventListener('focusout', () => setTimeout(() => keep.focus()));
+  setInterval(() => keep.focus(), 100);
+  player.follow(({ paused }) => keep.dataset.paused = paused);
+  player.ready();
+  keep.focus();`, '<button>Mine</button>');
+
+test('a work that keeps every key is left through another tab', async ({ page }) => {
+  await serveWorks(page, origin, trap);
+  await page.goto('/artifacts/orbit/open');
+  const frame = page.getByTestId('work-frame');
+  // While it waits it isn't drawn, because it grabs the focus back.
+  const keep = frame.contentFrame().locator('button');
+  await expect(frame).toBeFocused();
+  await expect(page.getByText('Shift+Tab leads out')).toBeVisible();
+  await page.keyboard.press('Shift+Tab');
+  await expect(keep).toHaveAttribute('data-key', 'Tab');
+  await expect(frame).toBeFocused();
+
+  await anotherTab(page, true);
+  await expect(keep).toHaveAttribute('data-paused', 'true');
+  await anotherTab(page, false);
+  const resume = page.getByRole('button', { name: 'Resume' });
+  await expect(frame).toBeHidden();
+  await expect(resume).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(frame).not.toBeFocused();
+  await expect(resume).not.toBeFocused();
+  await resume.press('Enter');
+  await expect(keep).toHaveAttribute('data-paused', 'false');
+  await expect(frame).toBeFocused();
+  await page.keyboard.press('2');
+  await expect(keep).toHaveAttribute('data-key', '2');
+});
+
+test('a work is told whether the person prefers light or dark', async ({ page }) => {
+  await serveWorks(page, origin, workPage(`
+    const light = matchMedia('(prefers-color-scheme: light)');
+    const say = () => document.body.dataset.scheme = light.matches ? 'light' : 'dark';
+    light.onchange = say;
+    say();
+    player.ready();`));
+  await page.goto('/artifacts/orbit/open');
+  const frame = page.getByTestId('work-frame');
+  // Playwright's own setting reaches a frame whatever the page says about it. What the page says is this.
+  await expect(frame).toHaveCSS('color-scheme', 'light dark');
+  await expect(frame.contentFrame().locator('body')).toHaveAttribute('data-scheme', 'light');
+});
+
 test('a game gets sound, the full screen and gamepads, and no window that would outlive it', async ({ page }) => {
   await serveWorks(page, origin, workPage(`
     const rights = ['autoplay', 'fullscreen', 'gamepad', 'picture-in-picture', 'camera', 'microphone', 'geolocation'];
@@ -94,8 +147,9 @@ test.describe('touch player', () => {
     }
     // Even beside the tab the centre of a right-edge chess square is tappable.
     const bounds = (await tab.boundingBox())!;
-    await page.touchscreen.tap(390 - 24, bounds.y + bounds.height / 2);
     const board = page.frameLocator('iframe').locator('body');
+    await expect(board).toHaveAttribute('data-ready', '');
+    await page.touchscreen.tap(390 - 24, bounds.y + bounds.height / 2);
     await expect(board).toHaveText('Move 1');
     await expect(tab).toHaveAccessibleName(/Saved to your account/);
     await tab.tap();

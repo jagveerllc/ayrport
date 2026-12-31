@@ -458,8 +458,12 @@ app-shell:not(.managing) .appbar-inner > :not(.appbar-brand, nav, div) {
     margin-bottom: 0.875rem;
   }
   .finder {
+    flex-flow: row wrap;
     flex-basis: 100%;
     max-width: none;
+  }
+  .find {
+    flex-basis: 100%;
   }
   .find .input {
     height: 3rem;

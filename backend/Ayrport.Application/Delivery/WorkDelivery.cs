@@ -276,7 +276,7 @@ public sealed class ShowLaunchCommandHandler(ILaunchStore launches, TimeProvider
 public sealed record LaunchTicket(LaunchRow Launch, DateTimeOffset CheckedAt);
 
 /// <summary>
-/// The first step of <c>POST /__ayr/session</c> on a launch's own origin (<see cref="LaunchId"/>, null on any other
+/// The first step of <c>POST /__ayr/{key}/session</c> on a launch's own origin (<see cref="LaunchId"/>, null on any other
 /// host): the unredeemed, unexpired launch the ticket belongs to. The endpoint then counts the redemption against the
 /// launch's player before <see cref="RedeemLaunchCommand"/> checks access and spends the ticket.
 /// </summary>

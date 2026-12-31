@@ -2,6 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DOCUMENT, computed, inject, input } from '@angular/core';
 import { errorMessage, problemCode } from '@jagveerllc/platform/http';
 import { AuthService } from '@jagveerllc/platform/auth';
+import { LaunchRefused } from '@/core/work/launch';
 
 /** Whether everyone could open the title once and its publisher has it offline now. */
 export function isOffline(failure: unknown): boolean {
@@ -54,6 +55,12 @@ export class TitleUnavailableComponent {
   } {
     if (typeof failure === 'string')
       return { heading: $localize`This title was closed`, text: failure, retry: true };
+    if (failure instanceof LaunchRefused && failure.code === 'browser-storage')
+      return {
+        heading: $localize`Your browser blocks this title`,
+        text: $localize`It lets nothing be stored for a page inside of another one. Allow cookies for this website, or open it in another browser.`,
+        retry: true,
+      };
     const code = problemCode(failure);
     if (code === 'download-limit')
       return { heading: $localize`Play is paused`, text: errorMessage(failure) };

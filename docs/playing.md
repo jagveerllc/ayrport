@@ -40,6 +40,13 @@ then **Fill** to switch back. Rotating your device or changing the frame keeps y
 The player shows loading progress if the game sends updates. If the keyboard doesn't respond once the game
 loads, click or tap inside it.
 
+With a keyboard, **Tab** goes into the game and **Shift+Tab** out of it, to the player's buttons. A game that keeps these keys for itself
+is left in another way: go to another tab or window of your browser and come back, or press **Escape** in full screen. The game then
+pauses, and **Resume** goes on with it. One that plays on in the background, such as music, doesn't pause, but the keyboard is back on
+the player's buttons.
+
+A title can follow what your device is set to: light or dark, less motion and more contrast.
+
 Public games can be played without signing in. Signing in adds:
 
 - cloud saves and preferences in games that use them,
@@ -61,6 +68,8 @@ work, the same button lets you send a copyright notice by email without an accou
 **Explore** shows short [previews](gamelets.md) of public titles, one card at a time. A card can be an excerpt to read, watch or hear, or a
 challenge to win.
 Use the arrows or **Page Down** to move on, or swipe up on what is below the preview: a swipe on the preview itself belongs to it.
+With a keyboard, **Shift+Tab** leads from the preview to the buttons. If a preview keeps that key for itself, go to another tab and come
+back: it is paused then, and **Resume** goes on with it.
 After a challenge that you win, the next card comes by itself. After one that you lose you can try again, and an excerpt stays until you move on.
 Previews play with sound until you turn it off, and your browser may wait for your first tap. The full title can require a purchase even when its preview is free.
 

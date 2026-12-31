@@ -254,7 +254,7 @@ public sealed class ListMyShareInvitationsQueryHandler(IWorkShareRepository shar
         var now = clock.GetUtcNow();
         var items = await shares.ListAddressedToAsync(email, now - ShareInvitationTokens.KeptAfterEnd, cancellationToken);
         return items
-            .Select(a => new ReceivedShareInvitationView(a.Invitation.Id, a.Invitation.WorkId, a.WorkTitle,
+            .Select(a => new ReceivedShareInvitationView(a.Invitation.Id, a.Invitation.WorkId, a.WorkTitle, a.Language,
             a.Invitation.Email, a.Invitation.StatusAt(now), a.Invitation.InvitedByName, a.Invitation.CreatedAt,
             a.Invitation.ExpiresAt, a.Invitation.AccessExpiresAt, a.Invitation.AskedAt)).ToList();
     }

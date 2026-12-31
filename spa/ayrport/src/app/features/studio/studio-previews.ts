@@ -7,6 +7,7 @@ import { firstValueFrom } from 'rxjs';
 import type { PreviewMode } from '@/features/explore/explore-card';
 import { PreviewFrameComponent, type PreviewState } from '@/features/explore/preview-frame';
 import { formatDuration } from '@/shared/utils/duration';
+import { WorkPaused } from '@/features/works/work-paused';
 
 interface StudioPreview {
   /** Its id in the work's file. */
@@ -22,7 +23,7 @@ interface StudioPreview {
 /** The previews of the chosen version. They come from its file; here they are tried, and turned off or on for Explore. */
 @Component({
   selector: 'app-studio-previews',
-  imports: [Dialog, PreviewFrameComponent, RouterLink],
+  imports: [Dialog, PreviewFrameComponent, RouterLink, WorkPaused],
   template: `
     <section class="card" data-testid="studio-previews">
       <h2 class="section-title">Explore previews</h2>
@@ -102,12 +103,17 @@ interface StudioPreview {
               [workId]="workId()"
               [preview]="item.preview"
               [title]="item.title"
+              [workTitle]="workTitle()"
               [test]="true"
               [release]="release()"
               [paused]="paused()"
               [muted]="muted()"
               (stateChange)="state.set($event)"
+              (left)="paused.set(true)"
             />
+            @if (paused()) {
+              <app-work-paused (resumed)="paused.set(false); frame.focus()" />
+            }
           </div>
           @if (item.objective) {
             <p class="mt-3 text-center text-sm text-fg-2" dir="auto">{{ item.objective }}</p>
@@ -117,7 +123,7 @@ interface StudioPreview {
           <button
             type="button"
             class="btn btn-secondary min-h-11 px-3"
-            [disabled]="state() !== 'ready'"
+            [disabled]="state() !== 'ready' && !paused()"
             (click)="paused.set(!paused())"
           >
             {{ paused() ? 'Resume' : 'Pause' }}
@@ -146,6 +152,7 @@ export class StudioPreviewsComponent {
   /** The title's address in the workspace's API. */
   readonly base = input.required<string>();
   readonly workId = input.required<string>();
+  readonly workTitle = input.required<string>();
   /** The chosen version, live or not: another one has other previews. */
   readonly release = input.required<string>();
   readonly canEdit = input.required<boolean>();

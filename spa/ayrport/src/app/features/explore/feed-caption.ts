@@ -31,16 +31,26 @@ import type { ExploreCard } from './explore-card';
           @if (byline(); as text) {
             <span class="source" [title]="text">{{ text }}</span>
           } @else {
-            <a [routerLink]="page()" class="source" [title]="card().workTitle">{{
-              card().workTitle
-            }}</a>
+            <a
+              [routerLink]="page()"
+              class="source"
+              [title]="card().workTitle"
+              [attr.lang]="card().language"
+              >{{ card().workTitle }}</a
+            >
           }
           @if (hint()) {
             <span class="shrink-0 text-sm text-fg-2" role="status">{{ hint() }}</span>
           }
         }
       </div>
-      <h2 class="heavy" dir="auto" [title]="card().title" [appTitleName]="card().title">
+      <h2
+        class="heavy"
+        dir="auto"
+        [attr.lang]="card().language"
+        [title]="card().title"
+        [appTitleName]="card().title"
+      >
         {{ card().title }}
       </h2>
       @if (card().remixCredit; as credit) {
@@ -49,7 +59,7 @@ import type { ExploreCard } from './explore-card';
         </p>
       }
       @if (card().objective; as text) {
-        <p class="said" [title]="text" dir="auto">{{ text }}</p>
+        <p class="said" [title]="text" dir="auto" [attr.lang]="card().language">{{ text }}</p>
       }
     </div>
     <div class="text-center">

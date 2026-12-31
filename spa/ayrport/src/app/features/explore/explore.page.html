@@ -29,6 +29,130 @@
       <div class="wrap">
         @let card = item;
         <article class="card-stage" [attr.aria-label]="card.workTitle + ' • ' + card.title">
+          <app-feed-caption
+            [card]="card"
+            [hint]="hint()"
+            [failed]="status() === 'error'"
+            [won]="justWon()"
+            (challenge)="share($event)"
+          />
+          <nav class="rail" aria-label="Controls" i18n-aria-label data-testid="explore-controls">
+            @if (!asks() && !item.purchase) {
+              <button
+                type="button"
+                class="reaction"
+                [attr.aria-pressed]="item.liked"
+                [attr.aria-label]="likeLabel(item)"
+                [disabled]="!!liking()"
+                [title]="item.liked ? unlike : like"
+                (click)="toggleLike(item)"
+                data-testid="explore-like"
+              >
+                <app-icon name="heart" [size]="25" [solid]="!!item.liked" />
+                <span>{{ count(item.counts.likes) }}</span>
+              </button>
+            }
+            @if (item.discussionEnabled) {
+              <button
+                type="button"
+                class="reaction"
+                [attr.aria-label]="commentsLabel(item)"
+                (click)="discuss(item)"
+                aria-haspopup="dialog"
+                title="Comments"
+                i18n-title
+                data-testid="explore-comments"
+              >
+                <app-icon name="chat" [size]="25" />
+                <span>{{ count(item.counts.comments) }}</span>
+              </button>
+            } @else {
+              <button
+                type="button"
+                (click)="discuss(item)"
+                aria-haspopup="dialog"
+                [attr.aria-label]="reportLabel"
+                [title]="reportLabel"
+              >
+                <app-icon name="flag" [size]="25" />
+              </button>
+            }
+            @if (!asks()) {
+              <button
+                type="button"
+                class="reaction"
+                [attr.aria-label]="shareLabel(item)"
+                title="Share"
+                i18n-title
+                (click)="share(item)"
+                data-testid="explore-share"
+              >
+                <app-icon name="share" [size]="25" />
+              </button>
+            }
+            @if (audio()) {
+              <button
+                type="button"
+                data-testid="explore-sound"
+                (click)="toggleSound()"
+                [attr.aria-label]="soundLabel()"
+                [title]="soundLabel()"
+              >
+                <app-icon [name]="muted() ? 'muted' : 'sound'" [size]="25" />
+              </button>
+            }
+            @if (plays()) {
+              <button
+                type="button"
+                (click)="togglePause()"
+                [disabled]="status() === 'loading' || status() === 'error'"
+                [class.replay]="over()"
+                data-testid="explore-pause"
+                [attr.aria-label]="playbackLabel()"
+                [title]="playbackLabel()"
+              >
+                @if (over()) {
+                  <app-icon name="again" [size]="25" />
+                } @else {
+                  <app-icon [name]="paused() ? 'play' : 'pause'" [size]="25" />
+                }
+                @if (stays() && over()) {
+                  <span class="text-[11px]" i18n>Replay</span>
+                }
+              </button>
+            }
+            <button
+              type="button"
+              class="prev"
+              aria-keyshortcuts="PageUp"
+              aria-label="Previous"
+              i18n-aria-label
+              title="Previous (Page Up)"
+              i18n-title
+              (click)="move(-1)"
+              [disabled]="index() === 0"
+              data-testid="explore-prev"
+            >
+              <app-icon name="up" [size]="25" />
+            </button>
+            <button
+              type="button"
+              class="next"
+              [disabled]="!canAdvance()"
+              aria-keyshortcuts="PageDown"
+              aria-label="Next"
+              i18n-aria-label
+              title="Next (Page Down)"
+              i18n-title
+              (click)="move(1)"
+              data-testid="explore-next"
+            >
+              <app-icon name="down" [size]="25" />
+              @if (stays() && status() === 'completed') {
+                <span class="text-[11px]" i18n>Next</span>
+              }
+            </button>
+          </nav>
           <div #surface class="surface relative min-h-0 overflow-hidden">
             @if (card.cover) {
               <img
@@ -61,9 +185,12 @@
                 [workId]="card.workId"
                 [preview]="card.preview"
                 [title]="card.title"
+                [workTitle]="card.workTitle"
+                [language]="card.language"
                 [paused]="paused() || discussing() || menuOpen()"
                 [muted]="muted()"
                 (stateChange)="status.set($event)"
+                (left)="paused.set(true)"
                 (finished)="finished($event)"
                 (audioAvailable)="audio.set($event)"
                 (win)="won($event)"
@@ -72,140 +199,11 @@
             @if (status() === 'completed' && result(); as round) {
               <app-round-result [card]="card" [round]="round" (again)="replay()" (next)="move(1)" />
             }
-            @if (paused() && status() !== 'error' && !discussing()) {
-              <div class="absolute inset-0 grid place-items-center bg-black/50">
-                <button class="resume" type="button" (click)="togglePause()">
-                  <app-icon name="play" [size]="34" />
-                  <span class="sr-only">{{ playbackLabel() }}</span>
-                </button>
-              </div>
+            @if (paused() && status() !== 'error') {
+              <app-work-paused (resumed)="togglePause()" />
             }
           </div>
-          <app-feed-caption
-            [card]="card"
-            [hint]="hint()"
-            [failed]="status() === 'error'"
-            [won]="justWon()"
-            (challenge)="share($event)"
-          />
         </article>
-        <nav class="rail" aria-label="Controls" i18n-aria-label data-testid="explore-controls">
-          @if (!asks() && !item.purchase) {
-            <button
-              type="button"
-              class="reaction"
-              [attr.aria-pressed]="item.liked"
-              [attr.aria-label]="likeLabel(item)"
-              [disabled]="!!liking()"
-              [title]="item.liked ? unlike : like"
-              (click)="toggleLike(item)"
-              data-testid="explore-like"
-            >
-              <app-icon name="heart" [size]="25" [solid]="!!item.liked" />
-              <span>{{ count(item.counts.likes) }}</span>
-            </button>
-          }
-          @if (item.discussionEnabled) {
-            <button
-              type="button"
-              class="reaction"
-              [attr.aria-label]="commentsLabel(item)"
-              (click)="discuss(item)"
-              aria-haspopup="dialog"
-              title="Comments"
-              i18n-title
-              data-testid="explore-comments"
-            >
-              <app-icon name="chat" [size]="25" />
-              <span>{{ count(item.counts.comments) }}</span>
-            </button>
-          } @else {
-            <button
-              type="button"
-              (click)="discuss(item)"
-              aria-haspopup="dialog"
-              [attr.aria-label]="reportLabel"
-              [title]="reportLabel"
-            >
-              <app-icon name="flag" [size]="25" />
-            </button>
-          }
-          @if (!asks()) {
-            <button
-              type="button"
-              class="reaction"
-              [attr.aria-label]="shareLabel(item)"
-              title="Share"
-              i18n-title
-              (click)="share(item)"
-              data-testid="explore-share"
-            >
-              <app-icon name="share" [size]="25" />
-            </button>
-          }
-          @if (audio()) {
-            <button
-              type="button"
-              data-testid="explore-sound"
-              (click)="toggleSound()"
-              [attr.aria-label]="soundLabel()"
-              [title]="soundLabel()"
-            >
-              <app-icon [name]="muted() ? 'muted' : 'sound'" [size]="25" />
-            </button>
-          }
-          @if (plays()) {
-            <button
-              type="button"
-              (click)="togglePause()"
-              [disabled]="status() === 'loading' || status() === 'error'"
-              [class.replay]="status() === 'completed'"
-              data-testid="explore-pause"
-              [attr.aria-label]="playbackLabel()"
-              [title]="playbackLabel()"
-            >
-              @if (status() === 'completed') {
-                <app-icon name="again" [size]="25" />
-              } @else {
-                <app-icon [name]="paused() ? 'play' : 'pause'" [size]="25" />
-              }
-              @if (stays() && status() === 'completed') {
-                <span class="text-[11px]" i18n>Replay</span>
-              }
-            </button>
-          }
-          <button
-            type="button"
-            class="prev"
-            aria-keyshortcuts="PageUp"
-            aria-label="Previous"
-            i18n-aria-label
-            title="Previous (Page Up)"
-            i18n-title
-            (click)="move(-1)"
-            [disabled]="index() === 0"
-            data-testid="explore-prev"
-          >
-            <app-icon name="up" [size]="25" />
-          </button>
-          <button
-            type="button"
-            class="next"
-            [disabled]="!canAdvance()"
-            aria-keyshortcuts="PageDown"
-            aria-label="Next"
-            i18n-aria-label
-            title="Next (Page Down)"
-            i18n-title
-            (click)="move(1)"
-            data-testid="explore-next"
-          >
-            <app-icon name="down" [size]="25" />
-            @if (stays() && status() === 'completed') {
-              <span class="text-[11px]" i18n>Next</span>
-            }
-          </button>
-        </nav>
       </div>
     </section>
   </div>

@@ -2,9 +2,10 @@ namespace Ayrport.Api.Delivery;
 
 /// <summary>
 /// Warns at startup when work origins are on the app's own site (its registrable domain), such as
-/// <c>app.example.com</c> and <c>games.example.com</c>. Cookies and storage stay apart either way (every launch is an
-/// origin of its own and Ayrport's cookies are host-only), but browsers give each site, not each origin, its own
-/// renderer process, so a work on the app's site can share a process with the app, which holds the person's token.
+/// <c>app.example.com</c> and <c>games.example.com</c>. Every launch is an origin of its own there too, so storage stays
+/// apart. Cookies don't: a script can set one for the whole site, and the app's requests then carry it. Browsers also give
+/// each site, not each origin, its own renderer process, so a work on the app's site can share a process with the app, which
+/// holds the person's token.
 /// Production deployments should serve works from a registrable domain of their own (docs/self-hosting.md).
 /// </summary>
 public sealed class WorkOriginSiteWarning(WorkDeliverySettings delivery, ILogger<WorkOriginSiteWarning> logger)
@@ -19,9 +20,9 @@ public sealed class WorkOriginSiteWarning(WorkDeliverySettings delivery, ILogger
         if (delivery.Enabled && delivery.Scheme == "https" &&
             SharedSite(delivery.RootDomain, delivery.AppOrigin) is { } site)
             logger.LogWarning(
-                "WorkDelivery:RootDomain {RootDomain} is on the app's own site ({Site}), so browsers may run games in " +
-                "the app's process. Serve games from a registrable domain of their own, on the Public Suffix List " +
-                "so that games can't share cookies (see the self-hosting guide)",
+                "WorkDelivery:RootDomain {RootDomain} is on the app's own site ({Site}), so games can set cookies that the " +
+                "app's requests carry, and browsers may run games in the app's process. Serve games from a registrable " +
+                "domain of their own (see the self-hosting guide)",
                 delivery.RootDomain, site);
         return Task.CompletedTask;
     }

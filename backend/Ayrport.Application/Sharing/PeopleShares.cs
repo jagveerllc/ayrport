@@ -36,7 +36,7 @@ public sealed record CreatedShareInvitationView(Guid Id, string Email, Invitatio
 /// A share invitation addressed to the signed-in person's verified email: pending, or expired. For an expired one
 /// <see cref="AskedAt"/> is when they asked for a new one.
 /// </summary>
-public sealed record ReceivedShareInvitationView(Guid Id, Guid WorkId, string WorkTitle, string Email,
+public sealed record ReceivedShareInvitationView(Guid Id, Guid WorkId, string WorkTitle, string? Language, string Email,
     InvitationStatus Status, string? InvitedBy, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt,
     DateTimeOffset? AccessExpiresAt, DateTimeOffset? AskedAt);
 
@@ -128,13 +128,13 @@ public static class ShareInvitationTokens
 }
 
 /// <summary>A share invitation with its work's title, as its recipient lists it.</summary>
-public sealed record AddressedShareInvitation(ShareInvitation Invitation, string WorkTitle);
+public sealed record AddressedShareInvitation(ShareInvitation Invitation, string WorkTitle, string? Language);
 
 /// <summary>
 /// A title a person may open because someone shared it with them. <see cref="SharedBy"/> is the name on the invitation
 /// they accepted; null when it is gone or had none. <see cref="ExpiresAt"/> is when their access ends, if it does.
 /// </summary>
-public sealed record SharedTitleView(Guid WorkId, string WorkTitle, string? SharedBy,
+public sealed record SharedTitleView(Guid WorkId, string WorkTitle, string? Language, string? SharedBy,
     DateTimeOffset? ExpiresAt);
 
 /// <summary>

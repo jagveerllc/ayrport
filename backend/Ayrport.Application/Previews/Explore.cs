@@ -28,7 +28,11 @@ public sealed record ExploreCard(Guid WorkId, Guid PreviewId, string Preview, st
     string? ContinueAt, string WorkTitle, string WorkSlug, ProfileSummary? Maker, IReadOnlyList<WorkCreator> Creators, ContentRating Content,
     WorkAccessibility? Accessibility, IReadOnlyList<string> Requires, MediaImageView? Cover, Engagement Counts, bool? Liked,
     bool DiscussionEnabled, bool Completed, bool WarmupAllowed, bool ForEveryone, bool RequiresAcknowledgement = false,
-    PartForSale? Purchase = null, string? RemixCredit = null);
+    PartForSale? Purchase = null, string? RemixCredit = null)
+{
+    /// <summary>The language of the texts, which are all from the file.</summary>
+    public required string Language { get; init; }
+}
 
 /// <summary>
 /// The feed's orders (<c>?sort=</c>). Every start is a new shuffle, and one card in five is drawn as in
@@ -244,7 +248,7 @@ public sealed class ExploreHandler(IExploreSelector selector, IExploreViewerStor
                 cards.Add(new(row.WorkId, row.PreviewId, row.Preview, preview.Mode, row.WorkTitle, "", preview.Seconds, null,
                     row.WorkTitle, row.WorkSlug, profile, [], row.Content, null, [], null, new(0, 0, 0),
                     null, DiscussionEnabled: false, Completed: false, WarmupAllowed: false, ForEveryone: false,
-                    RequiresAcknowledgement: true));
+                    RequiresAcknowledgement: true) { Language = says.Language });
                 continue;
             }
             var isPublic = maker.ForEveryone && !row.Content.IsMature;
@@ -258,7 +262,7 @@ public sealed class ExploreHandler(IExploreSelector selector, IExploreViewerStor
                 covers.Gallery.FirstOrDefault() ?? covers.Logo, new(counts.Plays, counts.Likes, discussion?.Comments ?? 0),
                 viewer.Liked?.Contains(row.WorkId), DiscussionEnabled: price is null && (discussion?.Enabled ?? true),
                 Completed: preview.IsChallenge && viewer.Completed?.Contains(row.PreviewId) == true, warmup, isPublic,
-                Purchase: price, RemixCredit: row.RemixCredit));
+                Purchase: price, RemixCredit: row.RemixCredit) { Language = says.Language });
         }
         return [.. cards];
     }

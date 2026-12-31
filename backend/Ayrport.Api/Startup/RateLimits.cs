@@ -80,7 +80,7 @@ public static class RateLimits
         "ip:" + RateLimitSetup.AddressOf(context);
 
     /// <summary>
-    /// A ticket redemption (<c>/__ayr/session</c>) or a WebSocket handshake carries no token, so the route's own policy
+    /// A ticket redemption (<c>/__ayr/{key}/session</c>) or a WebSocket handshake carries no token, so the route's own policy
     /// can only count its address: <c>work-session</c> and <c>socket-connect</c> are generous guards against floods
     /// from one address, and <see cref="SubjectRateLimits"/> counts each signed-in player once their launch or
     /// ticket names them.
@@ -181,7 +181,7 @@ public static class RateLimits
 }
 
 /// <summary>
-/// Limits applied inside a handler, once it knows whom a request is for: a ticket redemption (<c>/__ayr/session</c>) by its
+/// Limits applied inside a handler, once it knows whom a request is for: a ticket redemption (<c>/__ayr/{key}/session</c>) by its
 /// launch's player, a WebSocket handshake by its ticket's player, each 30 a minute, and work file requests by their
 /// launch's player across all their launches (anonymous launches by address). The routes' own policies only guard against
 /// floods from one address (<see cref="RateLimits.AddressGuardPerMinute"/>) or, for work files, count each

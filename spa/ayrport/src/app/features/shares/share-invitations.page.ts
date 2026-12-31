@@ -103,7 +103,9 @@ const TOKEN_KEY = 'ayrport.share.';
                   <div class="min-w-0">
                     <p class="text-sm text-fg" i18n>
                       An invitation to
-                      <span class="font-semibold">{{ invitation.workTitle }}</span>
+                      <span class="font-semibold" [attr.lang]="invitation.language">{{
+                        invitation.workTitle
+                      }}</span>
                     </p>
                     <p class="text-xs text-fg-3">
                       @if (invitation.invitedBy) {
@@ -192,6 +194,7 @@ const TOKEN_KEY = 'ayrport.share.';
                   <a
                     class="min-w-0 truncate text-sm font-semibold text-fg hover:text-accent-fg"
                     [routerLink]="path(title)"
+                    [attr.lang]="title.language"
                     >{{ title.workTitle }}</a
                   >
                   <span class="text-xs text-fg-3">

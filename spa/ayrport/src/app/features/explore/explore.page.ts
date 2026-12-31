@@ -23,6 +23,7 @@ import { inlineErrors } from '@jagveerllc/platform/http';
 import { ReportButton, ReportDialogComponent } from '@jagveerllc/platform/accounts';
 import { DiscussionComponent } from '../discussion/discussion';
 import { ContentNoticeComponent, FlashingConsent } from '../works/content-notice';
+import { WorkPaused } from '../works/work-paused';
 import { MediaSrcDirective, type MediaImage, thumbnail } from '../works/work-media';
 import {
   cardId,
@@ -50,6 +51,7 @@ import { SwipeDirective } from './swipe.directive';
 import { formatNumber } from '@jagveerllc/platform/i18n';
 import { missingFor } from '@/core/work/needs';
 import { wordFor } from '@/core/work/words';
+import { WorkLibraries } from '@/core/work-libraries';
 import { SingleKeys } from '@jagveerllc/platform/palette';
 import { Preferences } from '@jagveerllc/platform/preferences';
 import { likesOf } from '../works/work-view';
@@ -75,6 +77,7 @@ const SEEN_AFTER = 1000;
     Dialog,
     MediaSrcDirective,
     SwipeDirective,
+    WorkPaused,
   ],
   host: {
     class: 'relative block overflow-clip',
@@ -140,13 +143,12 @@ export class ExplorePage implements OnDestroy {
     this.muted() ? $localize`Turn sound on` : $localize`Mute`
   );
   protected readonly audio = signal(false);
-  protected readonly playbackLabel = computed(() =>
-    this.status() === 'completed'
-      ? $localize`Replay`
-      : this.paused()
-        ? $localize`Resume`
-        : $localize`Pause`
-  );
+  /** It has ended, and nothing holds it: the button plays it again. */
+  protected readonly over = computed(() => this.status() === 'completed' && !this.paused());
+  protected readonly playbackLabel = computed(() => {
+    if (this.paused()) return $localize`Resume`;
+    return this.over() ? $localize`Replay` : $localize`Pause`;
+  });
   protected readonly discussing = signal(false);
   protected readonly loading = signal(false);
   protected readonly failed = signal(false);
@@ -155,6 +157,7 @@ export class ExplorePage implements OnDestroy {
   private readonly deck = viewChild<ElementRef<HTMLElement>>('deck');
   private readonly surface = viewChild<ElementRef<HTMLElement>>('surface');
   private readonly launches = inject(PreviewLaunchService);
+  private readonly libraries = inject(WorkLibraries);
   private readonly detector = inject(ChangeDetectorRef);
   protected readonly liking = signal<string | null>(null);
   protected readonly hint = computed(() => {
@@ -228,6 +231,10 @@ export class ExplorePage implements OnDestroy {
       const start = canStartAhead(this.device);
       const timer = setTimeout(() => this.launches.prepare(next, owner, surface, start), 300);
       cleanup(() => clearTimeout(timer));
+    });
+    effect(() => {
+      if (this.status() === 'loading') this.libraries.wait();
+      else this.libraries.soon();
     });
     this.device.connection?.addEventListener?.('change', this.updateLimit);
     this.document.defaultView?.addEventListener('offline', this.updateLimit);
@@ -557,7 +564,7 @@ export class ExplorePage implements OnDestroy {
       this.status() === 'error'
     )
       return;
-    if (this.status() === 'completed') this.replay();
+    if (this.over()) this.replay();
     else {
       this.paused.update((value) => !value);
       if (!this.paused()) this.frame()?.focus();
@@ -583,14 +590,13 @@ export class ExplorePage implements OnDestroy {
     )
       return;
     if (this.discussing()) return;
-    if (
-      event.target instanceof Element &&
-      event.target.closest('header,input,textarea,select,[role=dialog],[contenteditable]')
-    )
-      return;
+    const target = event.target instanceof Element ? event.target : null;
+    if (target?.closest('input,textarea,select,[role=dialog],[contenteditable]')) return;
     if (!this.current()) return;
+    // Out of a game Shift+Tab can lead to the header: the way on works from there too.
     if (event.key === 'PageDown' || event.key === 'PageUp')
       this.move(event.key === 'PageDown' ? 1 : -1);
+    else if (target?.closest('header')) return;
     else if (this.singleKeys.pressed(event) === 'p') this.togglePause();
     else return;
     event.preventDefault();

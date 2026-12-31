@@ -51,13 +51,13 @@ public sealed class LaunchAccessPostgresTests
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
         Assert.DoesNotContain(launch.Ticket, await first.Content.ReadAsStringAsync());
         Assert.Contains("frame-ancestors https://app.example.test", Assert.Single(first.Headers.GetValues("Content-Security-Policy")));
-        Assert.Equal(HttpStatusCode.NotFound, (await frame.GetAsync("/__ayr/open")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await frame.GetAsync("/__ayr/any/open")).StatusCode);
 
         // At another start's address the ticket is nothing, and there it stays unused.
         await TeamPeople.AssertProblemAsync(await (launch with { Origin = other.Origin }).RedeemAsync(frame),
             HttpStatusCode.NotFound, "launch-expired");
         using var session = await launch.RedeemAsync(frame);
-        Assert.Equal(HttpStatusCode.NoContent, session.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, session.StatusCode);
         var cookie = Assert.Single(session.Headers.GetValues("Set-Cookie"));
         Assert.StartsWith("__Host-ayrport-work=", cookie);
         foreach (var rule in new[] { "httponly", "secure", "samesite=none", "partitioned", "path=/" })

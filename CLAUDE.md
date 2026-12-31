@@ -57,7 +57,7 @@ scenarios on every push to `main`: run them before one that changes behaviour, a
 - **Publishing**: an upload is stored, processed in isolation (`HostedProcessingWorker` creates one Job with two signed
   URLs), and verified again by trusted code before it commits an immutable release. Media and audio take the same path.
 - **Delivery**: a launch returns a one-use, 60-second ticket for `g-l<launch id>.<WorkDelivery:RootDomain>`, exchanged
-  there for a host-only cookie. Every file request rechecks access.
+  there for a session that Ayrport's service worker sends along, or else a host-only cookie. Every file request rechecks access.
 - **Settings the SPA needs** come from `GET /api/config` at startup; it has none at build time.
 - API keys reach only the routes that opt in (`AllowKeys`). A new MCP tool or
   route needs a review: scope it to the grant's workspace, never expose storage credentials or player data.
@@ -88,7 +88,7 @@ scenarios on every push to `main`: run them before one that changes behaviour, a
   namespace of its own with no Kubernetes token, Secret or identity and a digest-pinned image. Its only access is its
   two signed URLs.
 - Every launch has its own origin, never the app's host or a parent of it. Game hosts serve only the launched release's
-  files and refuse the API, health endpoints and service workers. Nothing on the app's origin has a type a game controls.
+  files and refuse the API, health endpoints and every service worker but Ayrport's own. Nothing on the app's origin has a type a game controls.
 - A game never gets the person's token or another game's data. The bridge checks exact origin, frame, nonce, method and
   payload, and makes every API call itself. Tickets are one-use; cookies are host-only; only the app may frame a game.
 - Access is rechecked on every request: audience, moderation, an active publishing right (its end is exclusive). When

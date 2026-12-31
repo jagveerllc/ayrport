@@ -32,6 +32,7 @@ import { MediaImage, MediaSrcDirective, kindLabel, still } from './work-media';
                 [appMediaSrc]="stage(shot).url"
                 [mediaPublic]="shot.public"
                 [alt]="shot.altText"
+                [attr.lang]="language()"
                 [width]="stage(shot).width"
                 [height]="stage(shot).height"
                 loading="lazy"
@@ -49,7 +50,7 @@ import { MediaImage, MediaSrcDirective, kindLabel, still } from './work-media';
           (keydown.arrowright)="!zoomed() && step(1)"
         >
           <div class="gallery-dialog-toolbar">
-            <p class="text-lg font-bold">{{ title() }}</p>
+            <p class="text-lg font-bold" [attr.lang]="language()">{{ title() }}</p>
             <button
               type="button"
               class="btn btn-secondary ml-auto shrink-0"
@@ -94,6 +95,7 @@ import { MediaImage, MediaSrcDirective, kindLabel, still } from './work-media';
                   [appMediaSrc]="(reducedMotion() ? still(image) : image.renditions.full).url"
                   [mediaPublic]="image.public"
                   [alt]="image.altText"
+                  [attr.lang]="language()"
                   [width]="image.renditions.full.width"
                   [height]="image.renditions.full.height"
                 />
@@ -104,7 +106,7 @@ import { MediaImage, MediaSrcDirective, kindLabel, still } from './work-media';
             <div aria-live="polite" aria-atomic="true">
               <span class="gallery-kind">{{ kindLabel(image.kind) }}</span>
               @if (image.caption) {
-                <p class="text-sm text-fg-2">{{ image.caption }}</p>
+                <p class="text-sm text-fg-2" [attr.lang]="language()">{{ image.caption }}</p>
               }
             </div>
             @if (images().length > 1) {
@@ -139,6 +141,8 @@ import { MediaImage, MediaSrcDirective, kindLabel, still } from './work-media';
 export class WorkGalleryComponent {
   readonly images = input<readonly MediaImage[]>([]);
   readonly title = input.required<string>();
+  /** Of the title and of what is said about the pictures. */
+  readonly language = input<string | null>();
   protected readonly selected = signal(0);
   protected readonly enlarged = signal(false);
   protected readonly zoomed = signal(false);

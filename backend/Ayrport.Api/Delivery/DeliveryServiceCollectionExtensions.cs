@@ -20,6 +20,7 @@ public static class DeliveryServiceCollectionExtensions
             .Bind(configuration.GetSection(WorkDeliveryOptions.SectionName)).ValidateOnStart();
         services.AddSingleton<IValidateOptions<WorkDeliveryOptions>, WorkDeliveryOptionsValidator>();
         services.AddSingleton<WorkDeliverySettings>();
+        services.AddSingleton<LaunchPages>();
         services.AddSingleton<SharedLibraryStore>();
         services.AddSingleton<DeliveryHealth>();
         services.TryAddSingleton<VisitorShares>();

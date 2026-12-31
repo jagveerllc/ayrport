@@ -36,6 +36,8 @@ public interface IWorkspaceMemberships
 /// </summary>
 public sealed record WorkDetails(WorkSnapshot Access, string Slug, string Title, string Description, ContentRating Content)
 {
+    /// <summary>The language of its texts.</summary>
+    public string? Language { get; init; }
     public IReadOnlyList<string> Labels { get; init; } = [];
     public IReadOnlyList<string> Tags { get; init; } = [];
 

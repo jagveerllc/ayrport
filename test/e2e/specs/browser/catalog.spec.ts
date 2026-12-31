@@ -148,3 +148,18 @@ test('a long word in the name of a title stays whole on a phone', async ({ page 
   await page.setViewportSize({ width: 320, height: 700 });
   await expect.poll(lines).toBe(1);
 });
+
+test('a search says that there is something in the list, and fits a small phone', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.route('**/api/works?*', (route) => route.fulfill({ json: { items: [card('one'), card('two')], nextCursor: null } }));
+  await page.goto('/artifacts');
+  const search = page.getByRole('searchbox', { name: 'Search artifacts' });
+  await expect(page.getByRole('button', { name: 'Following' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  expect((await search.boundingBox())!.width).toBeGreaterThan(250);
+  await search.fill('orbit');
+  await expect(page.locator('[aria-live="polite"]', { hasText: '2 artifacts shown' })).toBeAttached();
+  await page.goto('/me/data');
+  await expect(page.getByRole('button', { name: 'Take my name back everywhere' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
