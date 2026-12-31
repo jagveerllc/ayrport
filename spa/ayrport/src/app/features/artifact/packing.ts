@@ -4,6 +4,7 @@ import {
   isLeftOver,
   open,
   pack,
+  withoutDetails,
   type Draft,
   type DraftFile,
   type Problem,
@@ -141,6 +142,20 @@ export const readFiles = async (files: readonly NamedFile[]): Promise<Omit<Opene
   const byName = new Map(files.map(({ name, content }) => [name.normalize('NFC'), content]));
   return collect([...byName.keys()], (name) => bytesOf(byName.get(name)!));
 };
+
+/** The same files without the place, the names, the serial numbers and the folders that they have beside what they show (SEC-23). */
+export async function cleanFiles(files: readonly NamedFile[]): Promise<Omit<Opened, 'leftOut'>> {
+  const clean = new Map<string, Uint8Array>();
+  for (const { name, content } of files) {
+    const bytes = withoutDetails(name, await bytesOf(content));
+    if (!bytes)
+      throw new StudioProblem(
+        `${name}: this can’t be taken out here without harm to the file. Use a copy that doesn’t have it.`
+      );
+    clean.set(name, bytes);
+  }
+  return collect([...clean.keys()], async (name) => clean.get(name)!);
+}
 
 const bytesOf = async (content: Blob | string): Promise<Uint8Array> =>
   typeof content === 'string' ? encode(content) : new Uint8Array(await content.arrayBuffer());

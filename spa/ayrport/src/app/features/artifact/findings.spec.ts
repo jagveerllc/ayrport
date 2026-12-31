@@ -18,9 +18,10 @@ describe('What the packer found', () => {
     });
     expect(findingOf(problem('"content.audience" has another word.')).section).toBe('before');
     expect(findingOf(problem('No features.', { rule: 'ACC-3' })).section).toBe('before');
-    expect(findingOf(problem('No words.', { rule: 'ACC-4', entry: 'a.png' })).section).toBe(
-      'pictures'
-    );
+    expect(findingOf(problem('No words.', { rule: 'ACC-4', entry: 'a.png' }))).toMatchObject({
+      section: 'pictures',
+      file: 'a.png',
+    });
   });
 
   it('leads to the file for everything else', () => {

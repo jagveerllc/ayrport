@@ -362,6 +362,21 @@ export class ProjectSession {
     this.lastCheck.set(null);
   }
 
+  /** Takes out what these files tell about somebody beside what they show. Only their maker can want that, or not. */
+  clean(paths: readonly string[]) {
+    return this.run('Taking it out', async () => {
+      const files = this.project()!.files.filter(({ path }) => paths.includes(path));
+      const { project, attachments } = await this.packer.run(
+        'cleanFiles',
+        await this.pieces({ files })
+      );
+      this.edit({ project: project.files.reduce(putFile, this.project()!), attachments });
+      this.notice.set(
+        `Taken out of ${paths.length === 1 ? paths[0] : `${paths.length} files`}. Nothing else has changed.`
+      );
+    });
+  }
+
   private async pack(options: Packing) {
     const packed = await this.packer.run('packFiles', await this.pieces(this.project()!), options);
     this.ensure();

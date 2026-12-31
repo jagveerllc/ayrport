@@ -47,6 +47,10 @@ Add pictures, sounds and films with **Add files**, or drop them on the list. The
 Everything in the draft goes into the version, so keep notes and anything that you can't share out of it, or in `source/`, which people never get from Ayrport.
 A file that looks like it has a password or a key in it stops **Check** until you take that out or say that it is no secret. Your browser remembers that you said so.
 
+Pictures, sounds and films often have more in them than they show: the place where a photo was taken, a name, the serial number of a camera, or a folder on your computer.
+Everybody who gets the file can read that. **Check** names each file that has such details, and **Take it out** removes them. How it looks and sounds stays the same. You can also
+leave them in: they don't stop you from publishing.
+
 The forms under **Publish** write `ayr.json` for you: title, description, cover, language and translations, makers, license, what it was made from, content notes, how it is
 played, and who can use it. For each picture you can say what is on it, and whose it is. What the forms don't have you can write in `ayr.json` yourself. They leave it alone.
 
