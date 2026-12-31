@@ -332,6 +332,19 @@ describe('What a build made', () => {
     expect(said(await build(by(built, '')))).toEqual([]);
   });
 
+  it('only copies what the person wrote, beside what a model wrote', async () => {
+    const start = await project();
+    const own = { 'vendor.js': 'mine()', 'my.svg': '<svg/>', 'words.txt': 'Mine.' };
+    const before = Object.entries(own).reduce(
+      (now, [name, text]) => putFile(now, { path: `${SOURCE}public/${name}`, text }),
+      describeFile(start, 'source/main.gd', { digitalSourceType: 'trainedAlgorithmicMedia' })
+    );
+    const { project: built } = await withBuild(before, zip({ ...own, 'index.js': '1' }), 'a');
+    expect([...marksIn(list(built))]).toEqual([
+      ['index.js', 'compositeWithTrainedAlgorithmicMedia'],
+    ]);
+  });
+
   it('takes along what is said about a picture that comes through the build as it is', async () => {
     const start = await project();
     const png = String.fromCharCode(0, 1, 2);

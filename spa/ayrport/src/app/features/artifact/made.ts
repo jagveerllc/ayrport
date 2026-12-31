@@ -1,4 +1,4 @@
-import { type List, isLinked, listIn, parseList, printList, textIn } from './contents';
+import { type List, isLinked, textIn } from './contents';
 import { mediaType } from './media-type';
 import { StudioProblem } from './problem';
 import { PLAN } from './change';
@@ -9,11 +9,13 @@ import {
   WEB_BUILD,
   aboutFile,
   buildOf,
+  coverOf,
   describeFile,
   listFor,
   putFile,
   removeFile,
   textOf,
+  withCoverAlt,
 } from './project';
 
 /** A picture or a recording that the AI model made. It waits with the title for a week, and stays while it is in the draft. */
@@ -29,6 +31,8 @@ export interface MadeFile {
   style: string | null;
   /** The picture that it was made from. */
   before: string | null;
+  /** What the work said about that one when somebody asked. */
+  was?: Was | null;
 }
 
 /** What was asked for, as far as the files of the work are about it. */
@@ -81,16 +85,6 @@ function freePlace(project: ArtifactProject, { name, type }: MadeFile): string {
   }
 }
 
-/** The picture that the work shows on its page, and what it says about it. */
-const coverOf = (project: ArtifactProject): List =>
-  listIn(parseList(textOf(project, CONTENTS) ?? ''), 'cover');
-function withCoverAlt(project: ArtifactProject, alt: string): ArtifactProject {
-  const text = textOf(project, CONTENTS)!;
-  const list = parseList(text)!;
-  list['cover'] = { ...listIn(list, 'cover'), alt };
-  return putFile(project, { path: CONTENTS, text: printList(list, text) });
-}
-
 /**
  * The project with a picture or a recording that the AI model made, and the work says so. A changed one takes the place of the one that
  * it was made from, where it is the same kind of file.
@@ -101,7 +95,7 @@ export function withMade(
   { words }: MadeFor = {}
 ): { project: ArtifactProject; path: string; was: Was | null } {
   const source = placeOf(project, made.before);
-  const old = source ? (aboutFile(project, source) ?? null) : null;
+  const old = (source ? aboutFile(project, source) : made.was?.file) ?? null;
   const place = replaces(project, made);
   const path = place ?? freePlace(project, made);
   const cover = coverOf(project);
@@ -128,15 +122,13 @@ export function withMade(
 
 /**
  * The project without it, or with the picture that it had taken the place of.
- * @param was What this browser remembers of that one.
- * @param earlier What the AI model said about that one, if it had made it too.
+ * @param was What the work said about that one.
  */
 export function withoutMade(
   project: ArtifactProject,
   made: MadeFile,
   { change, words }: MadeFor = {},
-  was: Was | null = null,
-  earlier: MadeFile | null = null
+  was: Was | null = made.was ?? null
 ): ArtifactProject {
   const path = placeOf(project, made.sha256);
   if (!path) return project;
@@ -153,9 +145,9 @@ export function withoutMade(
           path: path.slice(listFor(path)[1].length),
         }
       : {
-          description: earlier?.description || undefined,
+          description: undefined,
           // Without a word about it, it is theirs alone.
-          ...(!earlier && now[MARK] === PARTLY_BY_AI && { [MARK]: undefined }),
+          ...(now[MARK] === PARTLY_BY_AI && { [MARK]: undefined }),
         };
     const next = describeFile(putFile(project, { path, sha256: made.before }), path, about);
     return coverOf(project)['file'] === path

@@ -42,7 +42,8 @@ public sealed class StartAskCommandValidator : AbstractValidator<StartAskCommand
         RuleFor(x => x.Voice).Must((ask, voice) => ask.Kind == AskKind.Voice
                 ? voice is not null && AskMedia.Voices.Any(offered => offered.Name == voice.Name) && (voice.Style is null || voice.Style.Length <= AskMedia.MaxStyle && !voice.Style.Any(char.IsControl))
                 : voice is null)
-            .WithMessage($"Choose one of the offered voices, and say how it speaks in up to {AskMedia.MaxStyle} characters.");
+            .WithMessage($"Choose one of the offered voices, and say how it speaks in up to {AskMedia.MaxStyle} characters.")
+            .Must(voice => voice?.Style is null || !ProviderInputs.Sensitive(voice.Style)).WithMessage("Leave keys and passwords out.");
 
         static bool Drawable(AskPicture picture) =>
             // A new one has a shape, and one that is changed has it already. Three styles are for the first picture of a work.

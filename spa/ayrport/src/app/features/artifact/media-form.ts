@@ -16,6 +16,8 @@ const MADE = [
   [BY_AI, 'AI made it'],
 ] as const;
 
+const isByAi = (made: string) => made === BY_AI || made === PARTLY_BY_AI;
+
 /** What the file says about each of its pictures, sounds and videos. */
 @Component({
   selector: 'app-media-form',
@@ -101,10 +103,10 @@ const MADE = [
                         <select
                           #made
                           class="select mt-2"
-                          [disabled]="locked() || file.known"
+                          [disabled]="locked() || (file.known && file.byAi)"
                           (change)="write(file.path, { digitalSourceType: made.value })"
                         >
-                          @for (one of madeFor(file.entry); track one[0]) {
+                          @for (one of madeFor(file.entry, file.known); track one[0]) {
                             <option
                               [value]="one[0]"
                               [selected]="one[0] === textIn(file.entry, 'digitalSourceType')"
@@ -114,9 +116,11 @@ const MADE = [
                           }
                         </select>
                         @if (file.known) {
-                          <span class="mt-1 block font-normal text-fg-3"
-                            >Studio knows it, because you asked for it here.</span
-                          >
+                          <span class="mt-1 block font-normal text-fg-3">{{
+                            file.byAi
+                              ? 'Studio knows it, because you asked for it here.'
+                              : 'You asked the AI model for it here, so say that.'
+                          }}</span>
                         }
                       </label>
                       <app-people-field
@@ -178,6 +182,7 @@ export class MediaForm {
           entry,
           said: textIn(entry, 'description'),
           known: 'sha256' in file && this.session().asks.made().has(file.sha256),
+          byAi: isByAi(textIn(entry, 'digitalSourceType')),
         },
       ];
     });
@@ -189,9 +194,11 @@ export class MediaForm {
   protected toggle(path: string, open: boolean) {
     if (open) this.opened.update((all) => new Set([...all, path]));
   }
-  protected madeFor(entry: List): readonly (readonly [string, string])[] {
+  /** @param known That the AI model made it here. Then only that is left to say. */
+  protected madeFor(entry: List, known: boolean): readonly (readonly [string, string])[] {
     const made = textIn(entry, 'digitalSourceType');
-    return MADE.some(([word]) => word === made) ? MADE : [...MADE, [made, made]];
+    const all = MADE.some(([word]) => word === made) ? MADE : [...MADE, [made, made] as const];
+    return known ? all.filter(([word]) => word === made || isByAi(word)) : all;
   }
   protected write(path: string, change: List) {
     this.session().write((list) => withFile(list, path, change));

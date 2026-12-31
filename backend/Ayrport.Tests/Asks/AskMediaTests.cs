@@ -27,7 +27,7 @@ public sealed class AskMediaTests
     /// <summary>Of one picture as the stub answers: 100 tokens read, 400 thought, 1,120 drawn, and 1,000 and 100 to look at it.</summary>
     private const long OnePicture = 100 + 400 * 5 + 1120 * 20 + 1000 + 100 * 5;
 
-    private sealed record Made(string Sha256, string Type, long Bytes, string Name, string? Description, string? Style, string? Before);
+    private sealed record Made(string Sha256, string Type, long Bytes, string Name, string? Description, string? Style, string? Before, JsonElement Was);
 
     private sealed record Ended(string State, string? Code, string Note, long Units, Made[] Files, JsonElement Ask);
 
@@ -36,6 +36,9 @@ public sealed class AskMediaTests
     {
         private readonly IAsyncDisposable[] hosts;
         private Guid revision;
+
+        /// <summary>The texts of the draft, as the next save has them.</summary>
+        public Dictionary<string, string> Texts { get; } = new() { ["ayr.json"] = Contents, ["index.html"] = Page };
 
         private Studio(WorkMediaApi api, HttpClient client, string draft, Guid work, GoogleStub google, IAsyncDisposable[] hosts)
         {
@@ -71,8 +74,7 @@ public sealed class AskMediaTests
         {
             var content = new
             {
-                files = new object[] { new { path = "ayr.json", text = Contents }, new { path = "index.html", text = Page } }
-                    .Concat(files.Select(file => (object)new { path = file.Path, sha256 = file.Sha256 }))
+                files = Texts.Select(text => (object)new { path = text.Key, text = text.Value }).Concat(files.Select(file => (object)new { path = file.Path, sha256 = file.Sha256 }))
             };
             using var save = new HttpRequestMessage(HttpMethod.Put, Draft + (revision == default ? "" : $"?revision={revision}"))
             {
@@ -147,8 +149,8 @@ public sealed class AskMediaTests
         Assert.InRange(charged.Sum(charge => charge.Hold.Quantity), OnePicture, offer.GetProperty("picture").GetProperty("most").GetDecimal() / 2 * 1_000_000);
 
         var drawn = Assert.Single(studio.Google.Asked(GoogleStub.Draws));
-        Assert.StartsWith("The request: A fox in the snow", GoogleStub.Prompt(drawn));
-        Assert.Contains("“Winter”. A fox looks for its friend", GoogleStub.Prompt(drawn));
+        // What the person wants comes last, where it counts most.
+        Assert.Matches(@"^About the work, .*: “Winter”\. A fox looks for its friend\n\nThe request, .*: A fox in the snow$", GoogleStub.Prompt(drawn));
         Assert.Equal("16:9", drawn.GetProperty("generationConfig").GetProperty("imageConfig").GetProperty("aspectRatio").GetString());
         Assert.Equal(4, drawn.GetProperty("safetySettings").GetArrayLength());
         // Gemini's own API refuses what only Vertex knows.
@@ -176,6 +178,7 @@ public sealed class AskMediaTests
         Assert.NotEqual(made.Sha256, second.Sha256);
         var changed = Assert.Single((await studio.DoAsync(picture: new { change = "pictures/fox.jpg" }, brief: "Give it a scarf")).Files);
         Assert.Equal(made.Sha256, changed.Before);
+        Assert.Contains("a change to another picture", studio.Google.Asked(GoogleStub.Writes)[^1].GetProperty("systemInstruction").ToString());
         var altered = studio.Google.Asked(GoogleStub.Draws)[^1];
         Assert.Contains("the one to change", altered.GetProperty("systemInstruction").ToString());
         Assert.False(altered.GetProperty("generationConfig").GetProperty("imageConfig").TryGetProperty("aspectRatio", out _));
@@ -207,6 +210,86 @@ public sealed class AskMediaTests
             Assert.Contains($"“{path}”", refused.Note);
         }
         Assert.Single(studio.Google.Asked(GoogleStub.Draws));
+    }
+
+    [PostgresFact]
+    public async Task What_the_work_says_about_a_picture_is_kept_with_the_one_that_takes_its_place()
+    {
+        await using var studio = await Studio.OpenAsync();
+        var own = await studio.BringAsync(TestImages.Png(40, 40));
+        async Task<JsonElement> ChangeAsync(string path, string cover, object[] files, string? source = null)
+        {
+            studio.Texts["ayr.json"] = JsonSerializer.Serialize(new { format = "0.9", title = "Winter", entry = "index.html", cover = new { file = cover, alt = "Our dog" }, files });
+            if (source is not null) studio.Texts["source/source.json"] = source;
+            await studio.SaveAsync((path, own));
+            return Assert.Single((await studio.DoAsync(picture: new { change = path }, brief: "Make it night")).Files).Was;
+        }
+        var said = new { path = "me.png", description = "Our dog in the garden", digitalSourceType = "digitalCapture", creators = new[] { new { name = "Ann" } } };
+        Assert.Equal(JsonSerializer.Serialize(new { file = said, alt = "Our dog" }), (await ChangeAsync("me.png", "me.png", [new { path = "other.png" }, said])).GetRawText());
+        // It says nothing about this one, and another one is the cover.
+        Assert.Equal("""{"file":null,"alt":""}""", (await ChangeAsync("me.png", "other.png", [])).GetRawText());
+        // The source has a list and names of its own.
+        Assert.Equal("""{"file":{"path":"public/me.png","description":"Ours"},"alt":""}""",
+            (await ChangeAsync("source/public/me.png", "me.png", [said], """{"kind":"web","files":[{"path":"public/me.png","description":"Ours"}]}""")).GetRawText());
+        Assert.Equal(JsonValueKind.Null, (await ChangeAsync("source/public/me.png", "me.png", [said], "{")).ValueKind);
+        // A new picture takes no other one's place.
+        Assert.Equal(JsonValueKind.Null, Assert.Single((await studio.DoAsync(picture: new { shape = "wide" })).Files).Was.ValueKind);
+    }
+
+    [PostgresTheory]
+    [InlineData(GoogleStub.Draws, false, 1, 0)]
+    [InlineData(GoogleStub.Draws, true, 3, 0)]
+    [InlineData(GoogleStub.Writes, false, 1, 1)]
+    [InlineData(GoogleStub.Writes, true, 0, 0)]
+    [InlineData(GoogleStub.Speaks, false, 1, 0)]
+    public async Task Who_stops_it_pays_nothing_and_nothing_goes_on(string during, bool styles, int made, int looks)
+    {
+        await using var studio = await Studio.OpenAsync();
+        using var there = new SemaphoreSlim(0);
+        using var gate = new ManualResetEventSlim();
+        Func<JsonElement, object> Wait(Func<JsonElement, object> answer) => body =>
+        {
+            there.Release();
+            gate.Wait(TimeSpan.FromSeconds(20));
+            return answer(body);
+        };
+        if (during == GoogleStub.Draws) studio.Google.Draw = Wait(studio.Google.Draw);
+        if (during == GoogleStub.Writes) studio.Google.Write = Wait(studio.Google.Write);
+        if (during == GoogleStub.Speaks) studio.Google.Speak = Wait(studio.Google.Speak);
+        var voice = during == GoogleStub.Speaks;
+        using var begun = await studio.AskAsync(picture: voice ? null : new { shape = "wide", styles }, voice: voice ? new { name = "Kore" } : null);
+        var ask = $"{studio.Draft}/asks/{(await begun.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid()}";
+        Assert.True(await there.WaitAsync(TimeSpan.FromSeconds(20)));
+        Assert.Equal(HttpStatusCode.NoContent, (await studio.Client.DeleteAsync(ask)).StatusCode);
+        gate.Set();
+        await AskEndpointsTests.UntilAsync(() => Task.FromResult(studio.Api.Accounts.Holds.IsEmpty));
+
+        // What was on its way comes to its end. Nobody looks at it, and it isn't kept.
+        Assert.Equal(made, studio.Google.Asked(voice ? GoogleStub.Speaks : GoogleStub.Draws).Count);
+        Assert.Equal(looks, studio.Google.Asked(GoogleStub.Writes).Count(body => GoogleStub.Pictures(body).Length > 0));
+        Assert.Equal(0, await studio.Api.DbAsync(db => db.WorkDraftFiles.CountAsync()));
+        Assert.Empty(studio.Api.Accounts.Charged);
+        var ended = (await studio.Client.GetFromJsonAsync<JsonElement>(ask)).GetProperty("ask");
+        Assert.Equal(("stopped", 0), (ended.GetProperty("code").GetString(), ended.GetProperty("units").GetInt64()));
+    }
+
+    [PostgresFact]
+    public async Task What_looks_like_a_key_stays_here()
+    {
+        await using var studio = await Studio.OpenAsync();
+        const string key = "sk-abcdefghijklmnopqrstuvwxyz123456";
+        studio.Texts["source/source.json"] = """{ "kind": "web" }""";
+        studio.Texts["source/plan.md"] = $"The map needs the key {key}.\n";
+        await studio.SaveAsync();
+        Assert.Equal("Ready", (await studio.DoAsync(picture: new { shape = "wide", styles = true })).State);
+        studio.Texts["source/plan.md"] = "The fox is red.\n";
+        studio.Texts["ayr.json"] = Contents.Replace("its friend", key, StringComparison.Ordinal);
+        await studio.SaveAsync();
+        Assert.Equal("Ready", (await studio.DoAsync(picture: new { shape = "wide" })).State);
+        // The rest is still said.
+        Assert.Contains("“Winter”. The fox is red.", GoogleStub.Prompt(studio.Google.Asked(GoogleStub.Draws)[^1]));
+        await RefusedAsync(HttpStatusCode.BadRequest, "invalid-request", studio.AskAsync(voice: new { name = "Kore", style = $"calm, {key}" }));
+        Assert.DoesNotContain(studio.Google.Requests, request => request.Body.ToString().Contains(key, StringComparison.Ordinal));
     }
 
     [PostgresFact]
@@ -263,12 +346,24 @@ public sealed class AskMediaTests
         await NothingAsync(studio, "can't be read");
     }
 
+    /// <summary>What the model doesn't want to draw it sometimes replaces, without a word.</summary>
+    [PostgresFact]
+    public async Task Another_picture_than_the_one_that_was_asked_for_costs_nothing()
+    {
+        await using var studio = await Studio.OpenAsync();
+        foreach (var said in new object[] { new { name = "fox", description = "A fox", matches = false, suitable = true }, new { name = "fox", description = "It doesn't say", suitable = true } })
+        {
+            studio.Google.Write = _ => GoogleStub.Json(said);
+            await NothingAsync(studio, "drew something else than you asked for");
+        }
+    }
+
     [PostgresFact]
     public async Task What_isn_t_fit_for_everybody_or_has_no_room_costs_nothing()
     {
         await using var studio = await Studio.OpenAsync();
         var write = studio.Google.Write;
-        foreach (var said in new object[] { new { name = "bad", description = "Something cruel", suitable = false }, new { name = "bad", description = "It doesn't say" } })
+        foreach (var said in new object[] { new { name = "bad", description = "Something cruel", matches = true, suitable = false }, new { name = "bad", description = "It doesn't say", matches = true } })
         {
             studio.Google.Write = _ => GoogleStub.Json(said);
             await NothingAsync(studio, "wasn't fit for everybody to see");

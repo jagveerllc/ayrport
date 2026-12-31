@@ -28,7 +28,7 @@ internal sealed class GoogleStub : HttpMessageHandler
     /// <summary>What the model that writes says about a picture or a text, and three styles.</summary>
     public Func<JsonElement, object> Write { get; set; } = body => Json(Properties(body).Contains("styles")
         ? new { styles = new[] { "Ink", "Gouache", "Paper" }.Select(name => new { name, look = $"{name}, muted colors" }) }
-        : new { name = "Fox in Snow!", description = "A fox stands in the snow.", suitable = true, why = "" });
+        : new { name = "Fox in Snow!", description = "A fox stands in the snow.", matches = true, suitable = true, why = "" });
 
     public ConcurrentQueue<(string Model, JsonElement Body)> Requests { get; } = [];
 

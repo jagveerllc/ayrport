@@ -265,6 +265,25 @@ describe('Pictures and voices', () => {
     expect(said('photo.jpg')).toEqual(mine);
   });
 
+  it('gives back what was said about a picture in another browser too', async () => {
+    const mine = { path: 'photo.jpg', description: 'Our dog' };
+    const list = {
+      entry: 'index.html',
+      cover: { file: 'photo.jpg', alt: 'The dog' },
+      files: [mine],
+    };
+    const start = files(photo);
+    start.files[0] = { path: 'ayr.json', text: JSON.stringify(list) };
+    const picture = { shape: null, clear: false, like: [], change: 'photo.jpg', styles: false };
+    const made = testMade({ sha256: second, before: own, was: { file: mine, alt: 'The dog' } });
+    const { press, session } = await render([drawnAsk({ picture, made: [made] })], start);
+    await press('Use it instead');
+    localStorage.clear();
+    expect(session.list()).not.toEqual(list);
+    await press('Undo');
+    expect(session.list()).toEqual(list);
+  });
+
   it('says when nobody used it for too long, and asks for another one like it', async () => {
     const ask = drawnAsk({ brief: 'A fox.', made: [testMade({ sha256: first })] });
     const last = drawnAsk({ id: 'a2', made: [testMade({ sha256: second })] });

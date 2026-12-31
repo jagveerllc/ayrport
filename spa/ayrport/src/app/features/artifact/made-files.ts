@@ -275,11 +275,7 @@ export class MadeFiles {
   protected undo(made: MadeFile, path: string) {
     const back = !!made.before && !placeOf(this.session().project(), made.before);
     void this.edit(made, back ? made.before : null, (project) => {
-      const earlier =
-        this.session()
-          .asks.made()
-          .get(made.before ?? '')?.made ?? null;
-      const next = withoutMade(project, made, this.for(), this.remembered()[made.sha256], earlier);
+      const next = withoutMade(project, made, this.for(), this.remembered()[made.sha256]);
       const named = next.files.some((file) => file.path === path) ? [] : namedIn(next, path);
       this.announcer.announce('It is out of the work again.');
       if (named.length)
@@ -361,7 +357,10 @@ export class MadeFiles {
     );
   }
 
-  /** What was said about a picture before another one took its place. Only this browser knows it. */
+  /**
+   * What was said about a picture when another one took its place. Only this browser knows it. Another one has what was said when somebody
+   * asked for the other one (`MadeFile.was`).
+   */
   private remembered(): Record<string, Was | undefined> {
     try {
       const value: unknown = JSON.parse(this.note().read() ?? '{}');

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Ayrport.Application.Ai;
 using Ayrport.Application.Works;
 using Jagveer.Platform.Runtime.Ai;
@@ -60,7 +61,12 @@ public sealed record AskVoice(string Name, string? Style = null);
 /// <param name="Description">What the picture shows, for people who can't see it.</param>
 /// <param name="Style">Of three in different styles: what this one is called.</param>
 /// <param name="Before">The file that it was made from and takes the place of.</param>
-public sealed record MadeFile(string Sha256, string Type, long Bytes, string Name, string? Description = null, string? Style = null, string? Before = null);
+/// <param name="Was">What the work said about that one, so that it can come back with it.</param>
+public sealed record MadeFile(string Sha256, string Type, long Bytes, string Name, string? Description = null, string? Style = null, string? Before = null, SaidOfFile? Was = null);
+
+/// <param name="File">Its entry in the list of files. Null: there was none.</param>
+/// <param name="Alt">What the work said about its cover, when this was it.</param>
+public sealed record SaidOfFile(JsonObject? File, string Alt);
 
 /// <summary>How a file changed: lines that came and lines that went.</summary>
 public sealed record AskedFile(string Path, int Added, int Removed);

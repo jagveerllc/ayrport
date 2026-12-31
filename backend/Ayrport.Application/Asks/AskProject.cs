@@ -75,7 +75,8 @@ public sealed class AskProject
             var said = About(WorkProject.Contents, "").Concat(About(WorkProject.SourceList, WorkProject.Source))
                 .GroupBy(file => file.Path).ToDictionary(files => files.Key, files => files.First().Says, StringComparer.Ordinal);
             return [.. others.Keys.Where(path => MediaFiles.Contains(System.IO.Path.GetExtension(path)) && !made.Contains(path)).Order(StringComparer.Ordinal)
-                .Select(path => (Named(path), said.GetValueOrDefault(path, "")))];
+                // Words that look as if they had a key or a password in them stay here.
+                .Select(path => (Named(path), said.GetValueOrDefault(path, "") is var says && ProviderInputs.Sensitive(says) ? "" : says))];
 
             // What builds a page copies this folder to where the page is.
             static string Named(string path) => path.StartsWith("source/public/", StringComparison.Ordinal) ? path["source/public/".Length..] : path;
@@ -89,6 +90,18 @@ public sealed class AskProject
             static string Text(JsonObject file, string name) => file[name] is JsonValue value && value.TryGetValue<string>(out var text) ? text : "";
         }
     }
+
+    /// <summary>What the work says about one of its files. Null: that can't be read, or is more than any program would write.</summary>
+    public static SaidOfFile? Said(JsonElement project, string path)
+    {
+        var (name, folder) = path.StartsWith(WorkProject.Source, StringComparison.Ordinal) ? (WorkProject.SourceList, WorkProject.Source) : (WorkProject.Contents, "");
+        if (AskContents.Read(WorkProject.Text(project, name)) is not { } list) return null;
+        var cover = folder.Length == 0 && list["cover"] is JsonObject shown && shown["file"]?.ToString() == path ? shown["alt"]?.ToString() : null;
+        var said = new SaidOfFile(AskContents.File(list, path[folder.Length..]), cover ?? "");
+        return (said.File?.ToJsonString().Length ?? 0) + said.Alt.Length > MaxSaid ? null : said;
+    }
+
+    private const int MaxSaid = 40_000;
 
     private static readonly HashSet<string> MediaFiles = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -290,13 +303,15 @@ internal static class AskContents
     {
         foreach (var (path, isNew) in written)
         {
-            var entry = Files(list).FirstOrDefault(file => Path(file) == path);
+            var entry = File(list, path);
             if (entry is null) Entries(list).Add(entry = new JsonObject { ["path"] = path });
             if (isNew) entry["digitalSourceType"] = "trainedAlgorithmicMedia";
             else if (entry["digitalSourceType"]?.ToString() != "trainedAlgorithmicMedia")
                 entry["digitalSourceType"] = "compositeWithTrainedAlgorithmicMedia";
         }
     }
+
+    internal static JsonObject? File(JsonObject list, string path) => Files(list).FirstOrDefault(file => Path(file) == path);
 
     private static JsonArray Entries(JsonObject list)
     {

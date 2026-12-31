@@ -65,9 +65,11 @@ public sealed class AskRun(AiRequests ai, AskMedia media, IWorkPlayer player, IA
 
     private async Task<AskResult> MediaAsync(AskOrder order, CancellationToken ct)
     {
-        await StepAsync(order, AskStep.Writing, ct);
-        var (note, made) = order.Kind == AskKind.Picture ? await media.DrawAsync(order, bill, ct) : await media.SpeakAsync(order, bill, ct);
+        await GoOnAsync();
+        var (note, made) = order.Kind == AskKind.Picture ? await media.DrawAsync(order, bill, GoOnAsync, ct) : await media.SpeakAsync(order, bill, GoOnAsync, ct);
         return new(note, null, [], null, made);
+
+        Task GoOnAsync() => StepAsync(order, AskStep.Writing, ct);
     }
 
     private async Task<AskResult> PlanAsync(AskOrder order, AskProject before, CancellationToken ct)
@@ -273,7 +275,8 @@ public sealed class AskRun(AiRequests ai, AskMedia media, IWorkPlayer player, IA
     private async Task StepAsync(AskOrder order, AskStep step, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        var units = bill.Units;
+        // Who stops a picture or a recording gets nothing of it, and pays nothing.
+        var units = order.Kind is AskKind.Picture or AskKind.Voice ? 0 : bill.Units;
         if (!await asks.StepAsync(order.Id, step, units, clock.GetUtcNow() + StepTime, ct)) throw new EndedException();
         reached = units;
     }

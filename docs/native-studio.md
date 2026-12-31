@@ -85,7 +85,7 @@ through the work is in `source/route.json`. Works that have to be [built](#sourc
 **Undo** takes a change out again, also an older one, and leaves what you and others wrote since. **Bring it back** puts it in again. When the same lines have changed twice, you say which
 of the two stays. The last 50 requests of a title are kept with it, for the editors of your workspace, and go when it is deleted.
 
-- **A request that fails costs nothing**, also when the model had answered already and something broke after that. When you **Stop** one, you pay only for what the model had answered by then, and not for the answer that it was still writing.
+- **A request that fails costs nothing**, also when the model had answered already and something broke after that. When you **Stop** one, you pay only for what the model had answered by then, and not for the answer that it was still writing. A picture or a recording that you stop costs nothing, and nobody keeps it.
 - **The model can't publish, set a price or delete a title.** It never changes the license of the work, whom it is for or its version. That is yours to say. Who made it changes only when you say so.
 - **What it wrote is marked** in `ayr.json`, file by file, as the format asks, and so is code that is built from it. For the source, `source/source.json` says it. The mark stays when you edit
   the file, and goes when you undo everything that the model wrote in it. Whoever has the file can read it there.
@@ -108,13 +108,13 @@ can be imitated. The words come along as a text file, for people who can't hear 
 
 **Look first.** What the model made isn't in your work until you choose **Use this picture** or **Use this recording**. Then it is a file of the
 work like any other, with a description for people who can't see it. Read that, because the model wrote it. **Say where it goes** opens **Ask** for the change that puts it on a page. A picture can also become the cover.
-**Undo** takes it out again, or puts the picture back that it had taken the place of.
+**Undo** takes it out again, or puts the picture back that it had taken the place of, with what you had written about that one.
 
 - **What you don't use goes after seven days.** Until then it counts as storage of your workspace, like your other files.
 - **It is marked as made by AI**, or as partly so when it is your own picture that was changed. `ayr.json` says it, and so does
-  [the title's page](playing.md#play-games) beside the license. A picture or a sound that you bring gets no mark. You can say how it was made under **Publish**.
-- **Your request goes to the AI provider**, with the title, the description and the plan of the work, and with the pictures that you change or that the new one goes with. Send no picture of somebody who doesn't want that.
-- **Not everything is drawn or read.** Nothing that isn't fit for everybody, nobody famous, and no recording that could deceive somebody. That costs nothing.
+  [the title's page](playing.md#play-games) beside the license. A file that you bring gets no mark, also in the place of one that AI made. You can say how it was made under **Publish**.
+- **Your request goes to the AI provider**, with the title, the description and the plan of the work, unless one looks as if it had a key or a password in it, and with the pictures that you change or that the new one goes with. Send no picture of somebody who doesn't want that.
+- **Not everything is drawn or read.** Nothing that isn't fit for everybody, nobody famous, and no recording that could deceive somebody. A picture that shows something else than you asked for is thrown away too. None of that costs anything.
 
 [Assistants that you connect](agents.md) have their own workspace permissions.
 

@@ -139,11 +139,13 @@ public sealed class AskProjectTests
                 """),
             ("source/source.json", """
                 { "kind": "ayrport.org:vite", "ayrport.org:build": { "files": ["fox.jpg"] },
-                  "files": [ { "path": "public/fox.jpg", "description": "A fox." }, { "path": "public/lamp.mp3", "transcript": "public/lamp.txt" } ] }
+                  "files": [ { "path": "public/fox.jpg", "description": "A fox." }, { "path": "public/lamp.mp3", "transcript": "public/lamp.txt" },
+                    { "path": "map.png", "description": "Made with sk-abcdefghijklmnopqrstuvwxyz123456" } ] }
                 """),
             ("source/public/lamp.txt", "The lamp is awake.\n"),
-            ("source/public/fox.jpg", null), ("source/public/lamp.mp3", null), ("source/public/font.woff2", null), ("fox.jpg", null)));
-        Assert.Equal([("song.mp3", ""), ("fox.jpg", "A fox."), ("lamp.mp3", "It says: “The lamp is awake.”")], project.Media);
+            ("source/public/fox.jpg", null), ("source/public/lamp.mp3", null), ("source/public/font.woff2", null), ("source/map.png", null), ("fox.jpg", null)));
+        // What looks like a key stays here.
+        Assert.Equal([("song.mp3", ""), ("source/map.png", ""), ("fox.jpg", "A fox."), ("lamp.mp3", "It says: “The lamp is awake.”")], project.Media);
     }
 
     [Fact]

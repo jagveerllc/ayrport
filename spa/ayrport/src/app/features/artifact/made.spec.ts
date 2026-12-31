@@ -90,10 +90,32 @@ describe('What the AI model made, in the work', () => {
     });
     expect(listOf(next.project)['cover']).toEqual({ file: change, alt: 'A fox at night.' });
     expect(withoutMade(next.project, night, { change }, next.was)).toEqual(start.project);
-    // Another browser doesn't know what was said about it, but what the model said.
-    const elsewhere = withoutMade(next.project, night, { change }, null, fox);
-    expect(said(elsewhere, change)).toEqual(said(start.project, change));
-    expect(listOf(elsewhere)['cover']).toMatchObject({ alt: fox.description });
+    // Another browser knows only what was said when somebody asked for it.
+    const file = { ...said(start.project, change)!, description: 'A fox asleep' };
+    const known = { ...night, was: { file, alt: 'Our fox' } };
+    const elsewhere = withoutMade(next.project, known, { change });
+    expect(said(elsewhere, change)).toEqual(file);
+    expect(listOf(elsewhere)['cover']).toEqual({ file: change, alt: 'Our fox' });
+    expect(withoutMade(next.project, known, { change }, next.was)).toEqual(start.project);
+  });
+
+  it('is all from AI when the first one was too, also after that one is out of the work', () => {
+    const night = made({ sha256: second, before: first });
+    const was = (file: List | null) => ({ ...night, was: { file, alt: '' } });
+    const mark = (made: typeof night) => {
+      const { project, path } = withMade(work(), made);
+      return said(project, path);
+    };
+    expect(mark(was({ path: 'a.jpg', digitalSourceType: BY_AI }))).toMatchObject({
+      digitalSourceType: BY_AI,
+    });
+    // Whose it was stays with it.
+    expect(mark(was({ path: 'a.jpg', creators: [{ name: 'Ann' }] }))).toMatchObject({
+      digitalSourceType: PARTLY_BY_AI,
+      creators: [{ name: 'Ann' }],
+    });
+    for (const one of [was(null), night])
+      expect(mark(one)).toMatchObject({ digitalSourceType: PARTLY_BY_AI });
   });
 
   it('never says that AI made a picture of the person', () => {
@@ -116,8 +138,10 @@ describe('What the AI model made, in the work', () => {
       digitalSourceType: PARTLY_BY_AI,
     });
     expect(withoutMade(project, night, { change }, was)).toEqual(before);
-    const elsewhere = said(withoutMade(project, night, { change }), change);
-    expect(elsewhere).toEqual({
+    const known = { ...night, was: { file: mine, alt: '' } };
+    expect(withoutMade(project, known, { change })).toEqual(before);
+    // Nobody knows what was said about it.
+    expect(said(withoutMade(project, night, { change }), change)).toEqual({
       path: change,
       creators: mine['creators'],
       license: mine['license'],

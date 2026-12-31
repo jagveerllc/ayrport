@@ -104,6 +104,7 @@
         [project]="files"
         [read]="state.read"
         [asks]="hasAi && asks().enabled()"
+        [drawn]="asks().made()"
         [(selected)]="state.file"
         [(importing)]="importing"
         [disabled]="locked()"

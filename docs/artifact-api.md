@@ -82,7 +82,7 @@ the title. A project of an assistant that a person connected changes with [tools
 | `POST` | 202 with the ask. It goes on after the answer, also when the page is closed |
 | `GET /{askId}` | `{ask, costUsd, changes: [{path, before, after}]}`. The changes come with one that is ready. Null: there was no such file, or there is none any more |
 | `PUT /{askId}/outcome` `{outcome}` | 204. `Kept` when its change is in the saved draft, `Undone` when it isn't |
-| `DELETE /{askId}` | 204. Stops one that is under way. What the model has answered by then is charged, and not the answer that it was still writing |
+| `DELETE /{askId}` | 204. Stops one that is under way. What the model has answered by then is charged, and not the answer that it was still writing. A picture or a voice costs nothing then, and isn't kept |
 
 ```json
 {
@@ -127,13 +127,14 @@ A person can ask 8 times a minute. Ayrport keeps the asks with the title until i
   four pictures of the work whose people, things and style it should have.
 - `change` names a picture of the work that should be different, and `brief` says how. It keeps its shape, so `shape` is null.
 - `styles` draws three at once, each in a style of its own, for the first picture of a work. It goes with neither `like` nor `change`.
-- For a voice, `kind` is `Voice`, `brief` is the text that is read, in up to 2,000 characters, and `voice` is `{name, style}`: one of the offered voices, and in up to 200 characters how it speaks, or null.
+- For a voice, `kind` is `Voice`, `brief` is the text that is read, in up to 2,000 characters, and `voice` is `{name, style}`: one of the offered voices, and in up to 200 characters how it speaks, without keys or passwords, or null.
 
 The answer to `GET` has `picture` and `styles`, each a `{model, about, most}`, or null when the installation draws none. `voice` is `{model, about, aboutEach, most, mostEach}`, where the two `Each` are for every
 1,000 bytes of the text in UTF-8, and `voices` has the `{name, sounds, higher}` of those that can be chosen.
 
-A ready ask has `made`, with a `{sha256, type, bytes, name, description, style, before}` for each file. `name` is a proposal without a folder, `description` says what a picture shows, `style` what one of
-three is called, and `before` is the hash of the file that was changed. Read the file as [a file of the draft](#work-on-a-project), and put it into the draft by its hash. The server doesn't: it
+A ready ask has `made`, with a `{sha256, type, bytes, name, description, style, before, was}` for each file. `name` is a proposal without a folder, `description` says what a picture shows, `style` what one of
+three is called, and `before` is the hash of the file that was changed. `was` is what the work said about that one when somebody asked, so that it can come back
+with it: `{file, alt}`, with its entry in the list of files or null, and the words of the cover when it was that. Read the file as [a file of the draft](#work-on-a-project), and put it into the draft by its hash. The server doesn't: it
 keeps a file that isn't in the draft for seven days, and also one that such a file took the place of, so that it can come back.
 
 Mark the file in `ayr.json`, or one in `source/` in `source/source.json`, as `trainedAlgorithmicMedia`, or as `compositeWithTrainedAlgorithmicMedia` when it is somebody's own picture with changes. Studio's page does.

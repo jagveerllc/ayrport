@@ -35,6 +35,7 @@ import {
   SOURCE_LIST,
   WEB_BUILD,
   buildOf,
+  contentOf,
   encode,
   isProject,
   isTextFile,
@@ -416,18 +417,21 @@ function sayWhoMade(
   // Studio built it last time too, so a mark on its code is Studio's.
   const again = BUILD in (parseList(textOf(last, SOURCE_LIST) ?? '') ?? {});
   const said = (path: string) => fileIn(source, path.slice(SOURCE.length));
-  const sources = project.files.filter(({ path }) => path.startsWith(SOURCE) && said(path));
+  const sources = project.files.filter(({ path }) => path.startsWith(SOURCE));
   const byAi = sources.filter(({ path }) => AI.has(textIn(said(path), 'digitalSourceType')));
-  const content = (file: ArtifactFile | undefined) =>
-    file && ('text' in file ? file.text : file.sha256);
-  const whole = new Map(sources.map((file) => [content(file), file.path]));
+  // Of two that are the same, the one that something is said about counts.
+  const whole = new Map(
+    [...sources.filter(({ path }) => !said(path)), ...sources.filter(({ path }) => said(path))].map(
+      (file) => [contentOf(file), file.path]
+    )
+  );
   let list = before;
   for (const path of built) {
     const now = markIn(before, path);
     const [file, old] = [project, last].map(({ files }) => files.find((one) => one.path === path));
-    const same = content(file) === content(old);
-    const from = whole.get(content(file));
-    if (from) {
+    const same = contentOf(file) === contentOf(old);
+    const from = whole.get(contentOf(file));
+    if (from && said(from)) {
       const about = { ...said(from) };
       delete about['path'];
       // Its words were copied too, or they stay with the source.
@@ -441,7 +445,8 @@ function sayWhoMade(
     } else if (!now || (again && AI.has(now))) {
       const code = /\.(html|m?js|css|pck)$/.test(path);
       // A package has the pictures and sounds in it as well.
-      const byModel = code && byAi.some((one) => path.endsWith('.pck') || 'text' in one);
+      // What the build only copied is what it was.
+      const byModel = !from && code && byAi.some((one) => path.endsWith('.pck') || 'text' in one);
       if (code || !same) list = withMarks(list, new Map([[path, byModel ? PARTLY_BY_AI : '']]));
     }
   }
