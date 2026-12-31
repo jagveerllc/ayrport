@@ -33,6 +33,7 @@ test('an assistant edits an approved project and the creator opens the exact rev
   const project = (text: string) => ({
     kit: 'artifact-v1', recipe: 'static-v1', files: [{ path: 'index.html', text }],
   });
+  await spend('upload', 2);
   const { titleId } = await editor.tool<{ titleId: string }>('ayrport_create_project', {
     title: `A crossing ${RUN}`, project: project('<p>First light</p>'), requestId: crypto.randomUUID(),
   });
@@ -123,7 +124,7 @@ test('the logo, cover and screenshot of a game go to its page', async ({ browser
 
 test('a picture goes into the box that the chat shows', async ({ page }) => {
   const title = `Two suns ${RUN}`;
-  await spend('upload');
+  await spend('upload', 2);
   const { titleId } = await assistant.ready(await assistant.tool('ayrport_save_artifact', {
     title, files: [{ path: 'index.html', content: '<p>Two suns</p>' }],
   }));

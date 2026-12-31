@@ -45,6 +45,27 @@ public sealed class HiddenTitleDeliveryPostgresTests
         await fixture.LaunchAsync(user, preview);
     }
 
+    [PostgresFact]
+    public async Task A_first_version_is_previewed_by_its_editor_before_it_is_active_and_by_nobody_else()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        var release = await fixture.DeactivateAsync();
+        using var editor = Client(fixture.Host("publisher"));
+        using var player = Client(fixture.Host("player"));
+        var game = $"/api/games/{fixture.GameId}";
+
+        Assert.Equal(HttpStatusCode.OK, (await editor.GetAsync(game + "?preview=true")).StatusCode);
+        var (host, ticket) = await fixture.LaunchAsync(editor, preview: true, release);
+        var cookie = await RedeemAsync(editor, host, ticket);
+        Assert.Equal(Html, await (await FileAsync(editor, host, cookie)).Content.ReadAsStringAsync());
+
+        // Without a version in the link there is nothing to open, and no player has anything yet.
+        Assert.Equal(HttpStatusCode.NotFound, (await editor.PostAsync(game + "/launch?preview=true", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await player.GetAsync(game)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await player.PostAsync($"{game}/launch?preview=true&release={release}", null)).StatusCode);
+    }
+
     private static HttpClient Client(WebApplicationFactory<Program> factory) =>
         factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = false });
 
@@ -140,9 +161,23 @@ public sealed class HiddenTitleDeliveryPostgresTests
             return host;
         }
 
-        public async Task<(string Host, string Ticket)> LaunchAsync(HttpClient user, bool preview)
+        /// <summary>Makes the title a draft with a version that nobody chose yet, and returns that version.</summary>
+        public async Task<Guid> DeactivateAsync()
         {
-            var response = await user.PostAsync($"/api/games/{GameId}/launch" + (preview ? "?preview=true" : ""), null);
+            await using var db = new AyrportDbContext(
+                new DbContextOptionsBuilder<AyrportDbContext>().UseNpgsql(Connection).Options);
+            var game = await db.Games.SingleAsync(g => g.Id == GameId);
+            var release = game.ActiveReleaseId!.Value;
+            game.ActiveReleaseId = null;
+            game.IsPublished = false;
+            await db.SaveChangesAsync();
+            return release;
+        }
+
+        public async Task<(string Host, string Ticket)> LaunchAsync(HttpClient user, bool preview, Guid? release = null)
+        {
+            var response = await user.PostAsync($"/api/games/{GameId}/launch" + (preview ? "?preview=true" : "") +
+                (release is { } id ? $"&release={id}" : ""), null);
             Assert.True(response.StatusCode == HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
             using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
             return (new Uri(body.RootElement.GetProperty("contentOrigin").GetString()!).Host,

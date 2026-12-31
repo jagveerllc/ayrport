@@ -153,12 +153,11 @@ public sealed class GameRepository(AyrportDbContext db, ProfileDirectory people,
         db.GameReleases.Where(r => r.Id == g.ActiveReleaseId && r.GameId == g.Id && r.IsValidated)
             .Select(r => r.ArtifactJson).FirstOrDefault()));
 
-    /// <summary><see cref="Project"/> with the current details: what editors preview.</summary>
+    /// <summary><see cref="Project"/> with the current details: what editors preview, also before a version is active.</summary>
     private IQueryable<GameRow> ProjectCurrent(IQueryable<GameRecord> games) => games.Select(g => new GameRow(
         g.Id, g.WorkspaceId, g.Slug, g.Title, g.Description, g.Labels, g.Audience, g.IsPublished,
         g.UpdatedAt, g.HiddenAt != null,
-        g.ActiveReleaseId != null && db.GameReleases.Any(r =>
-            r.Id == g.ActiveReleaseId && r.GameId == g.Id && r.IsValidated && r.ArtifactJson != null),
+        db.GameReleases.Any(r => r.GameId == g.Id && r.IsValidated && r.ArtifactJson != null),
         g.Controls, g.InputDevices, g.MobileFriendly, g.DisplayMode,
         db.GameReleases.Where(r => r.Id == g.ActiveReleaseId && r.GameId == g.Id && r.IsValidated && r.ArtifactJson != null)
             .Select(r => (DateTimeOffset?)(r.ValidatedAt ?? r.CreatedAt)).FirstOrDefault(), g.Kind, g.Work,

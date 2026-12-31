@@ -5,7 +5,7 @@ import { expect, test } from '@playwright/test';
 import { Api } from '../../lib/api.ts';
 import { gameFile, openSession } from '../../lib/delivery.ts';
 import { APP, RUN } from '../../lib/env.ts';
-import { markedZip, publishingWorkspace, sampleZipPath, unique } from '../../lib/games.ts';
+import { markedZip, publishingWorkspace, sampleZipPath } from '../../lib/games.ts';
 import { oldLinks } from '../../lib/old-links.ts';
 import { spend } from '../../lib/pace.ts';
 import { GAME_FRAME, catchRocket, play, serviceStatus } from '../../lib/player.ts';
@@ -28,22 +28,26 @@ test.beforeAll(async () => {
 });
 
 test('the publisher creates a game, uploads the sample until it is Ready and previews it privately', async ({ browser }) => {
-  const { context, page } = await signIn(browser, 'publisher', { path: '/studio' });
+  const { context, page } = await signIn(browser, 'publisher', { path: '/studio', fresh: true });
   await expect(page).toHaveURL(new RegExp(`/w/${workspaceSlug}$`));
+  await page.getByRole('button', { name: 'Upload ZIP' }).click();
+  await page.getByLabel('Web release ZIP').setInputFiles(sampleZipPath());
   await page.locator('#game-title').fill(title);
   await page.getByRole('button', { name: 'Create draft' }).click();
-  // A new draft opens at once, with what is left to do and the upload in front.
+  // A new draft opens at once, with what is left to do and the file that waits to be sent.
   await expect(page.getByRole('heading', { name: title, level: 1 })).toBeVisible();
   await expect(page.getByTestId('publish-steps').getByRole('listitem')).toHaveCount(4);
-  gameId = page.url().split('/games/')[1]!;
+  gameId = new URL(page.url()).pathname.split('/games/')[1]!;
   await expect(page.getByTestId('title-status')).toHaveText('Draft');
 
-  await page.locator('#game-zip').setInputFiles(sampleZipPath());
   await spend('upload');
   await page.getByRole('button', { name: 'Upload version' }).click();
   await expect(page.getByText('Your version is ready.')).toBeVisible( { timeout: 90_000 });
-  firstRelease = (await publisher.game(workspaceId, gameId)).activeReleaseId!;
-  expect(firstRelease, 'the first validated release of an unpublished game becomes active').toBeTruthy();
+  // A version is only offered: nothing is active before somebody publishes it.
+  expect((await publisher.game(workspaceId, gameId)).activeReleaseId).toBeNull();
+  const releases = await publisher.releases(workspaceId, gameId);
+  expect(releases).toHaveLength(1);
+  firstRelease = releases[0]!.id;
 
   // Nobody else can see the draft, and only its editors can preview it.
   expect((await player.details(gameId)).status).toBe(404);
@@ -51,13 +55,12 @@ test('the publisher creates a game, uploads the sample until it is Ready and pre
   expect((await player.launch(gameId, true)).status).toBe(404);
   expect((await player.call('GET', `/workspaces/${workspaceId}/games/${gameId}`)).status).toBe(404);
 
-  // The page shows the release the worker activated as soon as the upload is ready, without a refresh.
+  // The page chooses the version as soon as it is ready, without a refresh.
   await expect(page.getByText('· Goes live when you publish')).toBeVisible();
   await spend('launch', 2);
   await page.getByRole('link', { name: 'Open private preview' }).click();
-  // The active release needs no release in the link, so the player shows no "release players may not have" note.
-  await expect(page).toHaveURL(new RegExp(`/artifacts/${gameId}/open\\?preview=true$`));
-  await expect(page.getByTestId('preview-release')).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`/artifacts/${gameId}/open\\?preview=true&release=${firstRelease}$`));
+  await expect(page.getByTestId('preview-release')).toBeVisible();
   const frame = page.frameLocator(GAME_FRAME);
   await catchRocket(frame, 3);
   await context.close();
@@ -75,6 +78,7 @@ test('the creator publishes a validated build directly for everyone', async ({ b
   await page.getByRole('button', { name: 'Publish artifact' }).click();
   await expect(page.getByTestId('title-status')).toHaveText('Published');
   await expect(page.getByRole('button', { name: 'Take artifact offline' })).toBeVisible();
+  expect((await publisher.game(workspaceId, gameId)).activeReleaseId).toBe(firstRelease);
   await context.close();
 });
 
@@ -181,22 +185,4 @@ test('the creator publishes a newer version without interrupting existing sessio
   const frame = await play(guest.page, gameId);
   await expect(frame.locator('main')).toHaveAttribute('data-build', `second-${RUN}`);
   await guest.context.close();
-});
-
-test.describe('the studio after a first upload', () => {
-  test('shows the validated release as active and offers its private preview without a refresh', async ({ browser }) => {
-    const game = await publisher.createGame(workspaceId, unique('first-upload'), `First upload ${RUN}`);
-    const { context, page } = await signIn(browser, 'publisher', { path: `/w/${workspaceSlug}/games/${game.id}` });
-    await page.locator('#game-zip').setInputFiles(sampleZipPath());
-    await spend('upload');
-    await page.getByRole('button', { name: 'Upload version' }).click();
-    await expect(page.getByText('Your version is ready.')).toBeVisible( { timeout: 90_000 });
-    expect((await publisher.game(workspaceId, game.id)).activeReleaseId).toBeTruthy();
-    try {
-      await expect(page.getByRole('link', { name: 'Open private preview' })).toBeVisible({ timeout: 5_000 });
-      await expect(page.getByText('· Goes live when you publish')).toBeVisible({ timeout: 1_000 });
-    } finally {
-      await context.close();
-    }
-  });
 });
