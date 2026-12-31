@@ -13,7 +13,7 @@ compose.override.yaml
 .DS_Store
 data/
 **/TestResults/
-# Godot's import cache (examples/cloud-save-demo)
+# Godot's import cache (tools/build/fixtures)
 .godot/
 # Python uploader tests
 __pycache__/

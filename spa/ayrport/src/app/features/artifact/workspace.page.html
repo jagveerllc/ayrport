@@ -206,7 +206,7 @@
           <ayrport-media-jobs [session]="session" [disabled]="!!busy() || !!pending()" />
         }
       </div>
-      @if (pane() === 'preview' && !testUrl()) {
+      @if (pane() === 'preview' && !candidate.preview()) {
         <div class="card py-16 text-center">
           <h2 class="section-title">Private preview</h2>
           <p class="mt-2 text-fg-2">
@@ -221,18 +221,13 @@
           </button>
         </div>
       }
-      @if (testUrl(); as url) {
+      @if (candidate.preview(); as test) {
         <div [hidden]="pane() !== 'preview'">
-          <iframe
-            class="stage"
-            title="Private preview"
-            sandbox="allow-scripts allow-same-origin"
-            referrerpolicy="no-referrer"
-            [src]="url"
-          ></iframe>
+          <app-draft-test-frame [test]="test" />
           <div class="flex items-center justify-between flex-wrap gap-3 mt-4">
             <p class="text-sm text-fg-2">
-              Private test · expires {{ candidate.preview()?.expiresAt | date: 'shortTime' }}
+              Private test, without saves or scores · expires
+              {{ test.expiresAt | date: 'shortTime' }}
             </p>
             <div class="flex flex-wrap gap-2">
               <button class="btn btn-secondary" (click)="stop()" [disabled]="busy()">Stop</button>
@@ -251,8 +246,8 @@
                 <p class="my-3">
                   {{
                     project.recipe === 'static-v1'
-                      ? 'All project files will be included.'
-                      : 'Only the generated dist folder will be included.'
+                      ? 'All project files will be in the file.'
+                      : 'Only the generated dist folder will be in the file.'
                   }}
                   Remove private notes and check that you have permission to publish every file. The
                   new version stays inactive.

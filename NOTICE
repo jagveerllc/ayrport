@@ -24,8 +24,8 @@ Exception: the following are licensed under the Apache License, Version 2.0
 instead, so that a title can include them whatever its own license.
 Each directory has its own LICENSE file with the license text:
 
-  sdk/       the game SDK, the Godot add-on and the upload scripts
-  examples/  the example titles and starters
+  sdk/       the upload scripts
+  examples/  the example title
 
   spa/ayrport/public/ayrport-desktop-upload.py  the desktop upload helper
   spa/ayrport/public/sdk/                        copies of files from sdk/
@@ -34,5 +34,7 @@ Each directory has its own LICENSE file with the license text:
 Copies from the repository of the Ayrport format (https://github.com/jagveerllc/ayr),
 Copyright (c) 2026 Jagveer Technologies LLC, keep its Apache License, Version 2.0:
 
+  spa/ayrport/vendor/                    the player, the SDK and the packer, as npm packages
+  examples/rocket-run/ayrport.js         the SDK, as every title has it
   test/fixtures/ayr-format/              test files for readers, with the license text
   backend/Ayrport.Format/ayr.schema.json the schema of a contents list

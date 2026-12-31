@@ -4,7 +4,7 @@ import { Instance } from '@/core/instance';
 /** What people download here to build on their computer. The rest belongs to the format and comes from its guides. */
 const TOOLS = [
   {
-    // `scripts/sample.mjs` makes it from `examples/web-game`.
+    // `npm run downloads` makes it from `examples/rocket-run`.
     file: 'sdk/rocket-run.ayr',
     name: 'Sample game',
     use: 'A small game with saves, a scoreboard, an achievement, a room and a preview. Upload it as it is, or open it as a ZIP and read it.',

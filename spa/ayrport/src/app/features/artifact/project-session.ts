@@ -80,7 +80,7 @@ export class ProjectSession {
       this.baseVersion = null;
     }
   );
-  readonly candidate = new ArtifactCandidate(this.draft, () => this.project());
+  readonly candidate = new ArtifactCandidate(this.draft);
   readonly read = (hash: string) =>
     this.attachments.has(hash)
       ? Promise.resolve(this.attachments.get(hash)!)

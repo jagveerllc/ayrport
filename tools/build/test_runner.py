@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 runner = runpy.run_path(str(ROOT / "tools/build/run.py"))
-fixture = ROOT / "examples/web-starters/tidal-light"
+fixture = ROOT / "tools/build/fixtures/web"
 
 
 class Runner(unittest.TestCase):
@@ -55,7 +55,7 @@ class Runner(unittest.TestCase):
     @unittest.skipUnless(os.environ.get("TEST_GODOT"), "requires the pinned Godot export tools")
     def test_godot_static_preview(self):
         self.source = self.path / "godot"
-        shutil.copytree(ROOT / "examples/godot-starters/blank-2d", self.source)
+        shutil.copytree(ROOT / "tools/build/fixtures/godot", self.source)
         # The trusted preset replaces the project-root file only. A static preview is independent.
         self.check_preview("godot-v1")
         self.assertEqual((self.out / "previews/intro/export_presets.cfg").read_text(), "preview data")

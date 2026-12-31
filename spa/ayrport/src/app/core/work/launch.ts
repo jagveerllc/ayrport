@@ -110,8 +110,11 @@ export const reportLaunch = <T>(
     inlineErrors()
   );
 
+/** What a frame needs of a launch. */
+type Door = Pick<Launch, 'address' | 'origin' | 'entry'>;
+
 /** The launch, when it is on an origin of its own. A work is a stranger's code: it never runs on the app's. */
-export function checkLaunch(launch: Launch, appOrigin: string): Launch {
+export function checkLaunch<T extends Door>(launch: T, appOrigin: string): T {
   const { origin, protocol, hostname } = new URL(launch.origin);
   const local =
     ['localhost', '127.0.0.1', '[::1]'].includes(hostname) || hostname.endsWith('.localhost');
@@ -144,7 +147,7 @@ const SILENCE = 5_000;
  * Leads the frame to the page that lets it in, and answers once it is. Nothing of the work runs before that. Then make the
  * `Host` and call `enter`. No step adds an entry to the browser's history.
  */
-export function admit(frame: HTMLIFrameElement, launch: Launch): Observable<void> {
+export function admit(frame: HTMLIFrameElement, launch: Door): Observable<void> {
   return defer(() => {
     const child = frame.contentWindow!;
     const answer = fromEvent<MessageEvent>(frame.ownerDocument.defaultView!, 'message').pipe(
@@ -186,6 +189,6 @@ export function admit(frame: HTMLIFrameElement, launch: Launch): Observable<void
   });
 }
 
-export function enter(frame: HTMLIFrameElement, { origin, entry }: Launch): void {
+export function enter(frame: HTMLIFrameElement, { origin, entry }: Door): void {
   frame.contentWindow!.location.replace(entryAddress(origin, entry));
 }

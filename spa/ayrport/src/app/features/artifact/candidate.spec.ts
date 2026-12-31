@@ -2,50 +2,18 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { computed } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { unzipSync } from 'fflate';
-import { sha256 } from '@/shared/utils/sha256';
-import { ArtifactCandidate, buildStatic } from './candidate';
-import type { ArtifactProject } from './project';
+import { ArtifactCandidate } from './candidate';
 
 const base = '/api/workspaces/editor/works/title';
 const id = '12345678-1234-1234-1234-567890abcdef';
-const session = () => ({
-  id,
-  embedUrl:
-    'https://t-' + id.replaceAll('-', '') + '.games.example/__launch#ticket=' + 'e'.repeat(64),
+const origin = `https://t-${id.replaceAll('-', '')}.works.example`;
+const test = () => ({
+  launchId: id,
+  releaseId: null,
+  address: `${origin}/__ayr/#${'e'.repeat(64)}`,
+  origin,
+  entry: 'index.html',
   expiresAt: new Date(Date.now() + 120000).toISOString(),
-});
-const project = (): ArtifactProject => ({
-  kit: 'artifact-v1',
-  recipe: 'static-v1',
-  files: [{ path: 'index.html', text: 'Page' }],
-});
-
-describe('Static builds', () => {
-  it('rejects an empty preview entry even with a valid main page', async () => {
-    const tree = project();
-    tree.files.push({ path: 'previews/intro/index.html', text: '' });
-    await expect(buildStatic(tree, async () => new Blob())).rejects.toThrow('preview index.html');
-  });
-
-  it('keeps exact text and media, inserts only the reviewed default, and rejects changed bytes', async () => {
-    const asset = new Blob([new Uint8Array([0, 255, 7])]);
-    const hash = await sha256(asset);
-    const tree = project();
-    tree.files.push({ path: 'cover.png', sha256: hash });
-    const pending = buildStatic(tree, async () => asset);
-    tree.files[0] = { path: 'index.html', text: 'Later edit' };
-    const file = await pending;
-    const entries = unzipSync(new Uint8Array(await file.arrayBuffer()));
-    expect(Object.keys(entries)).toEqual(['index.html', 'cover.png', 'ayrport-game.json']);
-    expect(new TextDecoder().decode(entries['index.html'])).toBe('Page');
-    expect(new TextDecoder().decode(entries['ayrport-game.json'])).toBe(
-      '{"schemaVersion":3,"runtime":"web","entrypoint":"index.html"}\n'
-    );
-    expect(entries['cover.png']).toEqual(new Uint8Array([0, 255, 7]));
-    await expect(buildStatic(tree, async () => new Blob(['wrong']))).rejects.toThrow();
-    await expect(buildStatic({ ...tree, recipe: 'web-v1' }, async () => asset)).rejects.toThrow();
-  });
 });
 
 describe('Private candidate review', () => {
@@ -64,24 +32,20 @@ describe('Private candidate review', () => {
     conflictAt.mockClear();
     candidate = TestBed.runInInjectionContext(
       () =>
-        new ArtifactCandidate(
-          {
-            flushAndSnapshot: async () => ({
-              author: 'editor',
-              base,
-              revision: 'r',
-              releaseRevision: '2',
-              releaseId: null,
-              selection: '',
-              fingerprint: 'one',
-            }),
-            isCurrent: () => valid,
-            file: async () => new Blob(),
-            acceptOwnRelease: accepted,
-            conflictAt,
-          },
-          project
-        )
+        new ArtifactCandidate({
+          flushAndSnapshot: async () => ({
+            author: 'editor',
+            base,
+            revision: 'r',
+            releaseRevision: '2',
+            releaseId: null,
+            selection: '',
+            fingerprint: 'one',
+          }),
+          isCurrent: () => valid,
+          acceptOwnRelease: accepted,
+          conflictAt,
+        })
     );
   });
   afterEach(() => http.verify());
@@ -90,7 +54,7 @@ describe('Private candidate review', () => {
     const call = candidate.start();
     const start = await vi.waitFor(() => http.expectOne({ method: 'POST', url: base + '/builds' }));
     expect(start.request.body).toEqual({ revision: 'r', releaseRevision: '2' });
-    start.flush(session());
+    start.flush(test());
     await call;
   };
   const stop = async () => {
@@ -99,10 +63,10 @@ describe('Private candidate review', () => {
     );
     removal.flush(null);
   };
-  it.each(['builds', 'uploads'])(
+  it.each(['builds', 'versions'])(
     'offers comparison after a draft conflict on %s',
     async (route) => {
-      if (route === 'uploads') await launch();
+      if (route === 'versions') await launch();
       const request = route === 'builds' ? candidate.start() : candidate.saveVersion();
       const pending = await vi.waitFor(() => http.expectOne(base + '/' + route));
       pending.flush({ code: 'draft-conflict' }, { status: 409, statusText: 'Conflict' });
@@ -111,7 +75,7 @@ describe('Private candidate review', () => {
         expect.objectContaining({ revision: 'r', releaseRevision: '2' })
       );
       expect(accepted).not.toHaveBeenCalled();
-      if (route === 'uploads') {
+      if (route === 'versions') {
         const cancellation = candidate.cancel();
         await stop();
         await cancellation;
@@ -135,7 +99,7 @@ describe('Private candidate review', () => {
     const call = candidate.start();
     const start = await vi.waitFor(() => http.expectOne(base + '/builds'));
     valid = false;
-    start.flush(session());
+    start.flush(test());
     await stop();
     await expect(call).rejects.toThrow(/changed/);
     expect(candidate.preview()).toBeNull();
@@ -143,36 +107,38 @@ describe('Private candidate review', () => {
   it('rejects launch URLs outside the bound test origin', async () => {
     const call = candidate.start();
     const start = await vi.waitFor(() => http.expectOne(base + '/builds'));
-    start.flush({ ...session(), embedUrl: location.origin + '/__launch' });
+    start.flush({ ...test(), origin: location.origin });
     await stop();
-    await expect(call).rejects.toThrow(/isolated/);
+    await expect(call).rejects.toThrow(/wrong origin/);
   });
-  it('submits the tested bytes with all conditions and never activates the version', async () => {
-    await launch();
-    const call = candidate.saveVersion();
-    const upload = http.expectOne({ method: 'POST', url: base + '/uploads' });
-    expect(upload.request.headers.get('If-Ayrport-Draft-Revision')).toBe('r');
-    expect(upload.request.headers.get('If-Ayrport-Release-Revision')).toBe('2');
-    expect(upload.request.headers.get('If-Ayrport-Build')).toBe(id);
-    expect(upload.request.headers.get('Ayrport-Release-Schema')).toBe('3');
-    expect(await sha256(upload.request.body)).toBe(
-      await sha256(await buildStatic(project(), async () => new Blob()))
-    );
-    upload.flush({ status: 'Ready', releaseId: 'saved' });
-    await expect(call).resolves.toBe('saved');
-    expect(accepted).toHaveBeenCalledTimes(1);
-    expect(candidate.preview()).toBeNull();
-  });
-  it('leaves the test to the server while its version is saved, also when the page closes', async () => {
+  it('makes a version of exactly the tested draft and never activates it', async () => {
     await launch();
     const call = candidate.saveVersion();
     expect(candidate.saving()).toBe(true);
-    await candidate.cancel();
-    http.expectNone({ method: 'DELETE' });
-    http
-      .expectOne({ method: 'POST', url: base + '/uploads' })
-      .flush({ status: 'Failed', detail: 'No' });
-    await expect(call).rejects.toThrow();
+    const version = http.expectOne({ method: 'POST', url: base + '/versions' });
+    expect(version.request.body).toEqual({ revision: 'r', releaseRevision: 2 });
+    version.flush({ id: 'made', status: 'Processing' });
+    const status = await vi.waitFor(
+      () => http.expectOne('/api/workspaces/editor/uploads/made'),
+      5000
+    );
+    status.flush({ id: 'made', status: 'Ready', releaseId: 'saved' });
+    await stop();
+    await expect(call).resolves.toBe('saved');
+    expect(accepted).toHaveBeenCalledTimes(1);
+    expect(candidate.preview()).toBeNull();
     expect(candidate.saving()).toBe(false);
+  });
+  it('says what is wrong with the project and keeps the test', async () => {
+    await launch();
+    const call = candidate.saveVersion();
+    http
+      .expectOne({ method: 'POST', url: base + '/versions' })
+      .flush({ status: 'Failed', detail: 'The cover is missing.' });
+    await expect(call).rejects.toThrow('The cover is missing.');
+    expect(candidate.preview()).not.toBeNull();
+    expect(candidate.saving()).toBe(false);
+    void candidate.cancel();
+    await stop();
   });
 });

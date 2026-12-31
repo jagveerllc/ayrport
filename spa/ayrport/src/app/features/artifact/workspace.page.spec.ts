@@ -79,11 +79,15 @@ async function openPreview() {
   click('Test');
   const build = await vi.waitFor(() => http.expectOne(base + '/builds'));
   const id = '12345678-1234-1234-1234-567890abcdef';
+  const origin = 'https://t-' + id.replaceAll('-', '') + '.works.example';
   build.flush({
-    id,
-    embedUrl:
-      'https://t-' + id.replaceAll('-', '') + '.games.example/__launch#ticket=' + 'e'.repeat(64),
+    launchId: id,
+    releaseId: null,
+    address: origin + '/__ayr/#' + 'e'.repeat(64),
+    origin,
+    entry: 'index.html',
     expiresAt: new Date(Date.now() + 120000).toISOString(),
+    contents: {},
   });
   await vi.waitFor(() => {
     harness.detectChanges();
@@ -108,25 +112,23 @@ it('requires a fresh playback check before saving', async () => {
   http.verify();
 });
 
-it('prompts another test, without a draft conflict, when the preview was never served or has expired', async () => {
-  const { button, click, http, base, id, harness, root } = await openPreview();
+it('asks before the page closes while a version is saved, and says why it was refused', async () => {
+  const { button, click, http, base, harness, root } = await openPreview();
   click('Save version');
   root.querySelector<HTMLInputElement>('app-dialog input[type=checkbox]')!.click();
   harness.detectChanges();
   click('Confirm and save');
-  // Closing the page now would lose the version.
   const unsaved = () => TestBed.inject(UnsavedChanges).any();
   expect(unsaved()).toBe(true);
   http
-    .expectOne(base + '/uploads')
-    .flush({ code: 'test-expired' }, { status: 409, statusText: 'Conflict' });
-  const stopped = await vi.waitFor(() => http.expectOne(base + '/builds/' + id));
-  stopped.flush(null);
-  harness.detectChanges();
-  expect(root.textContent).toContain('Run Test again');
+    .expectOne(base + '/versions')
+    .flush({ detail: 'The cover is missing.' }, { status: 400, statusText: 'Refused' });
+  await vi.waitFor(() => {
+    harness.detectChanges();
+    expect(root.textContent).toContain('The cover is missing.');
+  });
   expect(button('Compare')).toBeUndefined();
-  expect(button('Test').disabled).toBe(false);
-  expect(button('Save version')).toBeUndefined();
+  expect(button('Restart test').disabled).toBe(false);
   expect(unsaved()).toBe(false);
   http.verify();
 });

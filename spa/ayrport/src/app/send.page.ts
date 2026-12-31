@@ -50,9 +50,9 @@ const KINDS: Record<WorkFile['kind'] | NonNullable<WorkFile['role']>, FileKind> 
   illustration: { name: $localize`Illustration`, ...DRAWINGS },
   screenshot: { name: $localize`Screenshot`, ...DRAWINGS },
   build: {
-    name: $localize`Build`,
-    types: $localize`A version 3 ZIP with index.html and ayrport-game.json at the top, up to 256 MiB.`,
-    accept: '.zip,application/zip',
+    name: $localize`Title`,
+    types: $localize`An .ayr file, up to 256 MiB.`,
+    accept: '.ayr',
   },
 };
 
@@ -237,7 +237,6 @@ export class SendPage {
         headers: {
           ...this.headers,
           'Content-Type': 'application/octet-stream',
-          ...(this.work()?.files[index]?.kind === 'build' ? { 'Ayrport-Release-Schema': '3' } : {}),
         },
         observe: 'events',
         reportProgress: true,

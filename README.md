@@ -12,13 +12,13 @@ film, music visualizer, game and branching story can share a single title, relea
 
 ## What it does
 
-- Edit source files, add assets, try examples and restore private project versions in [Studio](docs/native-studio.md).
+- Edit source files, add assets and restore private project versions in [Studio](docs/native-studio.md).
   Manual editing and static tests need no model credentials. With an AI model, an [assistant](docs/native-studio.md#ask-the-assistant)
   proposes changes to the text you select.
-- Use the editable [Web](examples/web-starters/tidal-light) and [Godot](examples/godot-starters/README.md)
-  projects or upload a [self-contained web export](docs/engines.md). Managed builds need a separate isolated worker.
+- Start from a blank page, an idea or an `.ayr` file that you made with [any tool](docs/engines.md).
+  Managed builds need a separate isolated worker.
 - Check each upload in an isolated processor. Launch the verified site on a separate origin.
-  Add [saves, scores, achievements or rooms](docs/game-services.md) with the optional SDK.
+  Add [saves, scores, achievements or rooms](docs/game-services.md) with the format's SDK.
 - Publish [free previews](docs/gamelets.md) and let people find your work through
   [categories, search and collections](docs/catalog.md). Configure [sales](docs/paid-artifacts.md) independently.
 - Use [MCP or API keys](docs/agents.md) for external tools, with separate permission for editable project source.
@@ -41,7 +41,7 @@ flowchart LR
 
 ## Run it on your computer
 
-You need Docker with Compose v2, Make and Node.js 22.22.3+ (22.x) or 24.15+ (24.x), and Python 3 for the sample game. Ayrport runs next to
+You need Docker with Compose v2, Make and Node.js 22.22.3+ (22.x) or 24.15+ (24.x). Ayrport runs next to
 [Accounts](https://github.com/jagveerllc/accounts), which signs people in and keeps their teams and plans, so its
 repository starts both:
 
@@ -53,14 +53,8 @@ make -C accounts/dev seed            # people, a team and plans
 ```
 
 Open <http://localhost:17640> and sign in as `alice@example.com` with the password `dev-password-alice`.
-Then publish something. This makes a ZIP of [a small game](examples/web-game/README.md):
-
-```bash
-python3 ayrport/examples/web-game/package.py
-```
-
-In **Studio**, create a draft and upload `ayrport/examples/web-game/dist/rocket-run.zip`. When it is ready, choose **Open
-private preview** and play. Use Chrome, Edge or another Chromium browser, because games run on `*.localhost` addresses.
+Then publish something: in **Studio**, upload [a small game](examples/README.md), the file
+`ayrport/spa/ayrport/public/sdk/rocket-run.ayr`. When it is ready, open its preview and play. Use Chrome, Edge or another Chromium browser, because games run on `*.localhost` addresses.
 
 `make -C accounts/dev down` stops it and keeps the data.
 
@@ -80,8 +74,8 @@ private preview** and play. Use Chrome, Edge or another Chromium browser, becaus
 Ayrport is free software under the [GNU Affero General Public License, version 3 only](LICENSE) ([NOTICE](NOTICE)). You may run
 it, change it and charge for it. If people use your changed version over a network, offer them its source code: the
 **Source code** link in the footer is there for that ([setting](docs/shared-settings.md)). The parts it shares with other apps
-are in [packages](https://github.com/jagveerllc/packages), under the same license. The [SDK](sdk/) and
-the [examples](examples/) are under the [Apache License 2.0](sdk/LICENSE) instead, so you can put them in a game under any
-license. What people publish keeps its own license.
+are in [packages](https://github.com/jagveerllc/packages), under the same license. The [upload scripts](sdk/) and
+the [example](examples/) are under the [Apache License 2.0](sdk/LICENSE) instead, as the format and its SDK are, so you can use them for
+a title under any license. What people publish keeps its own license.
 
 The name and the logo aren't covered by the license. [TRADEMARKS.md](TRADEMARKS.md) says how you may use them.

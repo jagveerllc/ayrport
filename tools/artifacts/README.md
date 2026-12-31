@@ -1,5 +1,8 @@
 # Local artifact tools
 
+The isolated [builders](../build/README.md) use `artifact.py`. To make a title, use the format's own command instead
+([Engines and tools](../../docs/engines.md)).
+
 Use Python 3.10 or newer in an Ayrport checkout. These commands use the standard library and the same preflight checks as the desktop uploader. They work offline.
 
 ```sh

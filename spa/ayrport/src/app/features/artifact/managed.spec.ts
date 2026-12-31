@@ -1,7 +1,6 @@
-import { unzipSync, zipSync, strToU8 } from 'fflate';
+import { zipSync, strToU8 } from 'fflate';
 import { describe, it, expect } from 'vitest';
 import { attachOutput } from './managed';
-import { buildStatic } from './candidate';
 import {
   type ArtifactProject,
   sourceOnly,
@@ -28,7 +27,7 @@ const output = (name = 'demo.wasm') =>
     ) as BlobPart,
   ]);
 describe('Managed build outputs', () => {
-  it('serves and packs only generated files while retaining the source', async () => {
+  it('keeps the source apart from the generated files', async () => {
     const { project, attachments } = await attachOutput(source, output());
     expect(sourceOnly(project)).toEqual(source);
     const archive = await exportSource(project, async () => {
@@ -39,9 +38,15 @@ describe('Managed build outputs', () => {
       expect(() => renameFile(source, 'project.godot', path)).toThrow(/reserved/);
       expect(() => putFile(source, { path, text: 'example' })).toThrow(/reserved/);
     }
-    const blob = await buildStatic(project, async (hash) => attachments.get(hash)!);
-    const files = unzipSync(new Uint8Array(await blob.arrayBuffer()));
-    expect(Object.keys(files).sort()).toEqual(['ayrport-game.json', 'demo.wasm', 'index.html']);
+    const generated = project.files.filter(({ path }) => path.startsWith('dist/'));
+    expect(generated.map(({ path }) => path).sort()).toEqual([
+      'dist/ayrport-game.json',
+      'dist/demo.wasm',
+      'dist/index.html',
+    ]);
+    expect([...attachments.keys()]).toEqual(
+      generated.flatMap((file) => ('sha256' in file ? [file.sha256] : []))
+    );
   });
   it('denies ambiguous and private outputs', async () => {
     for (const name of ['../path', '.env', 'index.HTML'])
