@@ -126,8 +126,6 @@ export class ProjectSession {
     if (link?.has('revision') || link?.has('releaseRevision'))
       this.staleLink.set(!this.draft.matches(link.get('revision'), link.get('releaseRevision')));
     this.check();
-    if (stored && !isProject(stored.content))
-      throw new Error('This draft cannot be opened. Download a saved version from Manage.');
     this.title.set(title);
     this.baseVersion = stored?.releaseId ?? null;
     this.attachments.clear();

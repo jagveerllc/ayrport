@@ -208,7 +208,7 @@ export class ArtifactAssistant {
       }
       const result = review(project, snapshot, requestId, files, response);
       if (result.diffs.length) this.proposal.set(result);
-      else this.message.set('OpenCode returned no changes. Try a more specific request.');
+      else this.message.set('The Assistant returned no changes. Try a more specific request.');
     } catch (error) {
       if (this.request() !== stop || this.destroy.destroyed) return;
       if (problemCode(error) === 'draft-conflict') {
@@ -219,7 +219,7 @@ export class ArtifactAssistant {
           'The Assistant request limit was reached. Keep editing and try again later.'
         );
       } else if (error instanceof HttpErrorResponse && error.status >= 500) {
-        this.problem.set('OpenCode is temporarily unavailable. Your draft is unchanged.');
+        this.problem.set('The Assistant is temporarily unavailable. Your draft is unchanged.');
       } else if (error instanceof HttpErrorResponse && [404, 409].includes(error.status)) {
         this.settings.set(null);
         this.problem.set('Reload Assistant settings and review your selection before retrying.');

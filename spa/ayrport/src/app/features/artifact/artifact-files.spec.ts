@@ -79,10 +79,10 @@ describe('Artifact files', () => {
     fixture.componentInstance.ask.subscribe((scope) => choices.push(scope));
     const box = root.querySelector('textarea')!;
     box.setSelectionRange(6, 10);
-    click('Ask OpenCode');
+    click('Ask the Assistant');
     expect(choices).toEqual([{ path: 'index.html', start: 6, end: 10 }]);
     box.setSelectionRange(0, 0);
-    click('Ask OpenCode');
+    click('Ask the Assistant');
     expect(choices.at(-1)).toEqual({ path: 'index.html' });
   });
   it('searches and edits source as plain text', () => {

@@ -6,6 +6,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { AuthService } from '@jagveerllc/platform/auth';
 import { expect, it, vi } from 'vitest';
 import { Instance } from '@/core/instance';
+import { UnsavedChanges } from '@jagveerllc/platform/ui';
 import { WorkspaceService } from '@/core/workspaces/workspace.service';
 import { testWorkspace } from '@/core/workspaces/workspace.testing';
 import { ArtifactWorkspacePage } from './workspace.page';
@@ -121,6 +122,9 @@ it('prompts another test, without a draft conflict, when the preview was never s
   root.querySelector<HTMLInputElement>('app-dialog input[type=checkbox]')!.click();
   harness.detectChanges();
   click('Confirm and save');
+  // Closing the page now would lose the version.
+  const unsaved = () => TestBed.inject(UnsavedChanges).any();
+  expect(unsaved()).toBe(true);
   http
     .expectOne(base + '/uploads')
     .flush({ code: 'test-expired' }, { status: 409, statusText: 'Conflict' });
@@ -131,5 +135,23 @@ it('prompts another test, without a draft conflict, when the preview was never s
   expect(button('Compare')).toBeUndefined();
   expect(button('Test').disabled).toBe(false);
   expect(button('Save version')).toBeUndefined();
+  expect(unsaved()).toBe(false);
   http.verify();
+});
+
+it('says that a draft is not saved, also after something else went wrong', async () => {
+  const { click, http, base, harness, root } = await openWorkspace();
+  click('Test');
+  const build = await vi.waitFor(() => http.expectOne(base + '/builds'));
+  build.flush({ detail: 'No place for a test' }, { status: 422, statusText: 'Refused' });
+  const alert = () => root.querySelector('p[role=alert]')?.textContent;
+  await vi.waitFor(() => {
+    harness.detectChanges();
+    expect(alert()).toContain('No place for a test');
+  });
+  (harness.routeDebugElement!.componentInstance as ArtifactWorkspacePage)['draft'].problem.set(
+    'Not saved'
+  );
+  harness.detectChanges();
+  expect(alert()).toContain('Not saved');
 });

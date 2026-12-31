@@ -52,9 +52,9 @@
         </button>
       </aside>
     }
-    @if (problem() || draft.problem()) {
+    @if (draft.problem() || problem()) {
       <p class="my-4 wrap-anywhere text-danger-fg" role="alert">
-        {{ problem() || draft.problem() }}
+        {{ draft.problem() || problem() }}
       </p>
     }
     @if (notice()) {

@@ -47,7 +47,7 @@ const settings = {
   maximumCharacters: 16000,
 };
 
-describe('OpenCode scopes', () => {
+describe('Assistant scopes', () => {
   it('maps textarea ranges to original UTF-16 offsets and rejects half a character', () => {
     const editor = document.createElement('textarea');
     editor.value = source.text;
@@ -149,10 +149,10 @@ async function setup(enabled = true) {
   return { fixture, http, root, content, apply, button, tick, consent, prompt, request, session };
 }
 
-describe('OpenCode requests', () => {
+describe('Assistant requests', () => {
   it('stays optional when the server is disabled', async () => {
     const { root, button, http } = await setup(false);
-    expect(root.textContent).toContain('OpenCode is off');
+    expect(root.textContent).toContain('The Assistant is off');
     expect(button('Files & code')).toBeDefined();
     expect(root.querySelector('textarea')).toBeNull();
     http.verify();
