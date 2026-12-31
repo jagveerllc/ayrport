@@ -11,15 +11,15 @@ const save = {
   workId: 'g-1',
   workTitle: 'Space Rocks',
   slot: 'main',
-  revision: '"r1"',
+  revision: 1,
   updatedAt: '2026-11-01T12:00:00Z',
 };
-const extra = { ...save, slot: 'extra', revision: '"r2"', updatedAt: '2026-11-01T11:00:00Z' };
+const extra = { ...save, slot: 'extra', revision: 2, updatedAt: '2026-11-01T11:00:00Z' };
 const other = {
   workId: 'g-2',
   workTitle: 'Moon Lander',
   slot: 'main',
-  revision: '"r3"',
+  revision: 3,
   updatedAt: '2026-11-03T09:00:00Z',
 };
 
@@ -134,8 +134,7 @@ describe('MySavesPage', () => {
 
     dialog.querySelector<HTMLButtonElement>('[data-testid="confirm"]')!.click();
     await settle();
-    const request = http.expectOne({ method: 'DELETE', url: '/api/me/saves/g-1/main' });
-    expect(request.request.headers.get('If-Match')).toBe('"r1"');
+    const request = http.expectOne({ method: 'DELETE', url: '/api/me/saves/g-1/main?revision=1' });
     request.flush(null, { status: 204, statusText: 'No Content' });
     await settle();
 
@@ -171,8 +170,8 @@ describe('MySavesPage', () => {
       .click();
     await settle();
     http
-      .expectOne('/api/me/saves/g-1/main')
-      .flush({ code: 'save-conflict' }, { status: 412, statusText: 'Precondition Failed' });
+      .expectOne('/api/me/saves/g-1/main?revision=1')
+      .flush({ code: 'conflict' }, { status: 409, statusText: 'Conflict' });
     await settle();
 
     expect(element.querySelector('[role="alertdialog"]')).toBeNull();
@@ -282,7 +281,7 @@ describe('MySavesPage', () => {
     await settle();
     http
       .expectOne({ method: 'GET', url: '/api/me/saves/g-1/main' })
-      .flush({ data: { level: 4 }, revision: '"r1"', updatedAt: save.updatedAt });
+      .flush({ data: { level: 4 }, revision: 1, updatedAt: save.updatedAt });
     await settle();
 
     expect(names).toEqual(['ayrport-save-g1-main.json']);
@@ -295,7 +294,7 @@ describe('MySavesPage', () => {
       workId: 'g-1',
       workTitle: 'Space Rocks',
       slot: 'main',
-      revision: '"r1"',
+      revision: 1,
       updatedAt: save.updatedAt,
       data: { level: 4 },
     });

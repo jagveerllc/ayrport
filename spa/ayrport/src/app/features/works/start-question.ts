@@ -47,8 +47,9 @@ export type StartQuestionKind = 'missing' | 'members' | 'room' | 'name';
       @case ('name') {
         <h2 class="section-title" i18n>May it have your name?</h2>
         <p class="mt-2 text-fg-2" i18n>
-          <bdi>{{ work().title }}</bdi> can call you by the name on your profile. It gets nothing
-          else about you, and you can change this on its page.
+          <bdi>{{ work().title }}</bdi> can call you by the name on your profile, which then also
+          stands beside your scores. It gets nothing else about you, and you can change this on its
+          page.
         </p>
         <div class="mt-5 flex flex-wrap gap-3">
           <button
@@ -87,9 +88,12 @@ export class StartQuestion {
 
   protected async show(shown: boolean): Promise<void> {
     this.busy.set(true);
-    // Without an answer from the server the work gets no name, and the question comes back.
-    await this.names.set(this.work().id, shown).catch(() => undefined);
+    const saved = await this.names.set(this.work().id, shown).then(
+      () => true,
+      () => false
+    );
     this.busy.set(false);
-    this.answered.emit();
+    // After a yes that didn't get through, the person can choose a handle or play without the name.
+    if (saved || !shown) this.answered.emit();
   }
 }

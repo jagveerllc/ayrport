@@ -43,7 +43,7 @@ describe('WorkAchievementsComponent', () => {
     achievements: [
       {
         id: 'first_win',
-        name: 'First win',
+        title: 'First win',
         description: 'Win a match.',
         hidden: false,
         rate: 0.4512,
@@ -51,7 +51,7 @@ describe('WorkAchievementsComponent', () => {
       },
       {
         id: 'speedrun',
-        name: 'Speedrun',
+        title: 'Speedrun',
         description: null,
         hidden: false,
         rate: 0.012,
@@ -59,7 +59,7 @@ describe('WorkAchievementsComponent', () => {
       },
       {
         id: 'secret',
-        name: 'The cellar',
+        title: 'The cellar',
         description: 'Found it.',
         hidden: true,
         rate: 0,

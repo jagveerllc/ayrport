@@ -72,6 +72,11 @@ export class PlayerDataApi {
     return this.http.delete<void>(this.saves, inlineErrors()).pipe(this.clearPending());
   }
 
+  /** Takes back every yes to a title that may show the person's name. */
+  takeNamesBack(): Observable<void> {
+    return this.http.delete<void>('/api/me/names', inlineErrors());
+  }
+
   /** Deletes everything Ayrport keeps about the person; `confirm` is their email address (or subject). */
   deleteMyData(confirm: string): Observable<DeletedData> {
     return this.http

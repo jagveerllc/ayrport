@@ -38,6 +38,8 @@ export interface StudioWork {
   activeReleaseId: string | null;
   /** What the operator sorts titles by: `genre:puzzle`. */
   labels?: TitleLabels;
+  /** People can keep it as one file. */
+  download?: boolean;
   /** How to play, shown on the work's page. */
   controls?: string;
   /** Device keys (`INPUT_DEVICES`) it can be played with. */

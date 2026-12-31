@@ -37,14 +37,15 @@ describe('Arrival', () => {
     ['android-app://com.example/', 'com.example'],
   ])('a visit from "%s" that starts at a title comes from %s', async (referrer, source) => {
     const { arrival, open } = visit(referrer);
-    await open('/artifacts/g-1?preview=0#comments');
-    await open('/artifacts/g-1/open');
-    expect(arrival.source('g-1')).toBe(source);
+    await open('/u/ada/rocket-run?preview=0#comments');
+    await open('/u/ada/rocket-run/open');
+    expect(arrival.source('/u/ada/rocket-run')).toBe(source);
   });
 
   it('keeps how each title was found first', async () => {
     const { arrival, open } = visit('https://example.com/');
     await open('/artifacts/g-1');
+    await open('/u/ada');
     await open('/explore?work=g-2');
     await open('/artifacts/g-2');
     await open('/artifacts');
@@ -53,7 +54,8 @@ describe('Arrival', () => {
     await open('/artifacts/p-1');
     await open('/artifacts/g-1');
     await open('/artifacts/g-2');
-    expect(['g-1', 'g-2', 's-1', 'p-1', 'g-9'].map((id) => arrival.source(id))).toEqual([
+    const titles = ['g-1', 'g-2', 's-1', 'p-1', 'g-9'];
+    expect(titles.map((id) => arrival.source(`/artifacts/${id}`))).toEqual([
       'example.com',
       'explore',
       'here',
@@ -68,7 +70,7 @@ describe('Arrival', () => {
     const { arrival, open } = visit('https://id.example.test/');
     await open('/auth/callback?code=x');
     await open('/artifacts/g-1');
-    expect(arrival.source('g-1')).toBe('link');
+    expect(arrival.source('/artifacts/g-1')).toBe('link');
     expect(kept()).toBe(before);
   });
 });

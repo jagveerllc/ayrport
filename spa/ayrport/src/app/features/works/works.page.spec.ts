@@ -68,7 +68,8 @@ describe('WorksPage', () => {
     const card = {
       id: 'g-1',
       title: 'Foam',
-      artifact: { action: 'listen', categories: ['music', 'story'] },
+      action: 'listen',
+      categories: ['music', 'story'],
     };
     const element = await render([card]);
     const http = TestBed.inject(HttpTestingController);
@@ -141,8 +142,7 @@ describe('WorksPage', () => {
           slug: 'b',
           title: 'Last Winter',
           description: '',
-          suitability: 'mature',
-          contentNotes: 'Bereavement',
+          content: { audience: 'mature', notes: ['Bereavement'] },
           requiresAcknowledgement: true,
         },
       ],

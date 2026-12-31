@@ -37,7 +37,7 @@ const webAddress = (address: string | undefined): string | null =>
             <bdi>{{ one.name }}</bdi>
           }
           @if (one.role) {
-            <span class="font-normal text-fg-2"
+            &ngsp;<span class="font-normal text-fg-2"
               >· <bdi>{{ one.role }}</bdi></span
             >
           }
@@ -159,7 +159,7 @@ const webAddress = (address: string | undefined): string | null =>
           <dd data-testid="work-version">
             <bdi>{{ said.version }}</bdi>
             @if (said.date) {
-              <span class="font-normal text-fg-2"
+              &ngsp;<span class="font-normal text-fg-2"
                 >· {{ said.date | regionDate: { dateStyle: 'long', timeZone: 'UTC' } }}</span
               >
             }

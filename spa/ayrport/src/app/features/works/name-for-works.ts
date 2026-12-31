@@ -1,8 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { Component, Injectable, effect, inject, input, signal } from '@angular/core';
 import { AuthService } from '@jagveerllc/platform/auth';
-import { inlineErrors } from '@jagveerllc/platform/http';
-import { ToastService } from '@jagveerllc/platform/ui';
 import { firstValueFrom } from 'rxjs';
 import type { WorkView } from './work-view';
 
@@ -11,10 +9,10 @@ import type { WorkView } from './work-view';
 export class NameForWorks {
   private readonly http = inject(HttpClient);
 
+  /** The app's own message says why it failed, with a link to choose a handle. */
   async set(workId: string, shown: boolean): Promise<void> {
-    await firstValueFrom(
-      this.http.put(`/api/works/${encodeURIComponent(workId)}/name`, { shown }, inlineErrors())
-    );
+    const url = `/api/works/${encodeURIComponent(workId)}/name`;
+    await firstValueFrom(this.http.put(url, { shown }));
   }
 }
 
@@ -37,7 +35,7 @@ export const usesName = ({ file }: Pick<WorkView, 'file'>): boolean =>
           [disabled]="busy()"
           (change)="change(!shown())"
         />
-        <ng-container i18n>It may show my name</ng-container>
+        <ng-container i18n>It may show my name, also beside my scores</ng-container>
       </label>
     }
   `,
@@ -45,7 +43,6 @@ export const usesName = ({ file }: Pick<WorkView, 'file'>): boolean =>
 export class NameForWork {
   protected readonly auth = inject(AuthService);
   private readonly names = inject(NameForWorks);
-  private readonly toast = inject(ToastService);
   readonly work = input.required<WorkView>();
   protected readonly asks = () => usesName(this.work());
   protected readonly shown = signal(false);
@@ -62,7 +59,6 @@ export class NameForWork {
       await this.names.set(this.work().id, shown);
     } catch {
       this.shown.set(!shown);
-      this.toast.error($localize`Your answer could not be saved. Please try again.`);
     } finally {
       this.busy.set(false);
     }

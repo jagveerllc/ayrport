@@ -260,8 +260,6 @@ export class StudioAchievementsComponent {
   protected readonly maxName = MAX_ACHIEVEMENT_NAME;
   protected readonly maxDescription = MAX_ACHIEVEMENT_DESCRIPTION;
   protected readonly data = signal<StudioAchievements | null>(null);
-  /** Previews can reference only saved definitions, never rows still being edited. */
-  readonly savedAchievements = computed(() => this.data()?.achievements ?? []);
   protected readonly failed = signal(false);
   protected readonly editing = signal(false);
   protected readonly rows = signal<AchievementRow[]>([]);

@@ -118,6 +118,8 @@ export interface WorkView {
   color?: string | null;
   /** The rest of what the file says (the work's page only). */
   file?: WorkFile;
+  /** Whether anybody can open its page, or only its team and whom they invited (the work's page only). */
+  public?: boolean;
   /** This person can download it now (the work's page only). */
   download?: boolean;
   /** Whether this person lets the work have their name. Null: nobody asked, or the work has no use for it. */

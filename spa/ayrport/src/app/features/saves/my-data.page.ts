@@ -10,7 +10,6 @@ import { WorkspaceService } from '@/core/workspaces/workspace.service';
 import { ConfirmDialogComponent } from '@jagveerllc/platform/ui';
 import type { DeletedData } from '@/api/types';
 import { PlayerDataApi } from './player-data-api';
-import { PlayerNameCardComponent } from './player-name-card';
 import { formatNumber } from '@jagveerllc/platform/i18n';
 
 /**
@@ -20,7 +19,7 @@ import { formatNumber } from '@jagveerllc/platform/i18n';
  */
 @Component({
   selector: 'app-my-data',
-  imports: [FormsModule, RouterLink, ConfirmDialogComponent, PlayerNameCardComponent],
+  imports: [FormsModule, RouterLink, ConfirmDialogComponent],
   template: `
     <section class="page">
       <div class="page-header">
@@ -52,9 +51,23 @@ import { formatNumber } from '@jagveerllc/platform/i18n';
         </div>
       } @else {
         @if (works) {
-          <app-player-name-card class="mb-6 block" />
-        }
-        @if (works) {
+          <section class="card mb-6" aria-labelledby="names-title" data-testid="player-names">
+            <h2 id="names-title" class="section-title" i18n>Your name in games</h2>
+            <p class="mt-2 text-sm text-fg-2" i18n>
+              A game can call you by your name, and show it beside your scores, only after you said
+              yes to that game. Your answer is on its page, where you can change it. Without a yes
+              you are Anonymous there.
+            </p>
+            <button
+              type="button"
+              class="btn btn-secondary mt-4 min-h-11"
+              [disabled]="takingBack()"
+              (click)="takeNamesBack()"
+              i18n
+            >
+              Take my name back everywhere
+            </button>
+          </section>
           <section class="card mb-6">
             <h2 class="section-title" i18n>Your saves</h2>
             <p class="mt-2 text-sm text-fg-2" i18n>
@@ -76,7 +89,7 @@ import { formatNumber } from '@jagveerllc/platform/i18n';
               </li>
             }
             <li i18n>your comments, bookmarks and collections, and the API keys you made</li>
-            <li i18n>your player name and notification read history</li>
+            <li i18n>your answers about your name, and notification read history</li>
             <li i18n>your jam votes and completed Explore challenges</li>
             @if (works) {
               <li i18n>your place and your messages in game rooms</li>
@@ -166,6 +179,7 @@ export class MyDataPage {
   protected readonly accountLink = computed(() => this.workspaces.accountUrl('account'));
   protected readonly confirming = signal(false);
   protected readonly busy = signal(false);
+  protected readonly takingBack = signal(false);
   protected readonly mismatch = signal('');
   protected readonly done = signal<DeletedData | null>(null);
   private readonly typedValue = signal('');
@@ -200,6 +214,18 @@ export class MyDataPage {
 
   protected signOut(): void {
     void this.auth.logout();
+  }
+
+  protected async takeNamesBack(): Promise<void> {
+    this.takingBack.set(true);
+    try {
+      await firstValueFrom(this.api.takeNamesBack());
+      this.toast.success($localize`No game shows your name now.`);
+    } catch {
+      this.toast.error($localize`Your name could not be taken back. Please try again.`);
+    } finally {
+      this.takingBack.set(false);
+    }
   }
 
   protected async deleteData(): Promise<void> {

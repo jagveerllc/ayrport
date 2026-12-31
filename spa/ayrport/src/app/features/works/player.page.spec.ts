@@ -4,31 +4,38 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
-import { SKIP_ERROR_TOAST } from '@jagveerllc/platform/http';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AuthService } from '@jagveerllc/platform/auth';
 import { LinkSharing } from '@jagveerllc/platform/ui';
-import { AutosaveStore } from '@/core/autosave-store';
 import { provideTestInstance } from '@/core/instance.testing';
-import { type LaunchResponse, prepareEmbedUrl } from '@/core/player-bridge';
-import type { WorkView } from './work-view';
-import { stubObjectUrls, testImage } from './media.testing';
+import { DeviceProgressStore } from '@/core/work/device-progress';
+import { ALLOW, type Launch, SANDBOX } from '@/core/work/launch';
+import { ROOMS } from '@/core/work/rooms';
+import { TestWork, testLaunch } from '@/core/work/work.testing';
+import type { WorkFile, WorkView } from './work-view';
+import { testImage } from './media.testing';
 import { PlayPage } from './player.page';
 
+const file: WorkFile = {
+  id: testLaunch.contents.id,
+  version: '1.0.0',
+  language: 'en',
+  creators: [],
+  accessibility: { features: [], hazards: [], modes: [], control: [], sufficient: [] },
+} as unknown as WorkFile;
 const work: WorkView = {
-  id: 'test-game',
+  id: 'w-1',
   slug: 'test-game',
   title: 'Test game',
   description: 'A preview',
+  action: 'play',
+  maker: { handle: 'ada' } as WorkView['maker'],
+  file,
 };
-const launch: LaunchResponse = {
-  embedUrl: 'https://game.example.net/__launch#ticket=opaque-ticket',
-  contentOrigin: 'https://game.example.net',
-  bridgeNonce: '1234567890abcdef1234567890abcdef',
-  expiresAt: '2030-01-01T00:00:00Z',
-  canSave: true,
-};
+const page = '/api/makers/ada/works/test-game';
+const launches = '/api/works/w-1/launch';
+const report = `/api/works/w-1/launches/${testLaunch.launchId}/report`;
+const services = '/api/works/w-1/services?release=release-1';
 const fullscreenProperties = new Map(
   ['fullscreenElement', 'exitFullscreen'].map((key) => [
     key,
@@ -36,19 +43,16 @@ const fullscreenProperties = new Map(
   ])
 );
 
-/** The page asks for the launch a few steps after its work's details, whatever the test's clock does. */
-async function settled(): Promise<void> {
-  for (let step = 0; step < 10; step++) await Promise.resolve();
-}
-
-function setup(
-  preview = true,
-  release?: string,
-  room?: string,
-  extra: Record<string, string> = {}
-) {
-  const isAuthenticated = signal(true);
-  const userId = signal('member');
+/** The page of a title, or with `id` the one that a maker tests on. */
+function setup({
+  guest = false,
+  query = {},
+  id,
+}: { guest?: boolean; query?: Record<string, string>; id?: string } = {}) {
+  vi.stubGlobal('indexedDB', new IDBFactory());
+  vi.stubGlobal('IDBKeyRange', IDBKeyRange);
+  const isAuthenticated = signal(!guest);
+  const userId = signal<string | null>(guest ? null : 'member');
   const login = vi.fn();
   TestBed.configureTestingModule({
     imports: [PlayPage],
@@ -61,13 +65,8 @@ function setup(
         provide: ActivatedRoute,
         useValue: {
           snapshot: {
-            paramMap: convertToParamMap({ workId: work.id }),
-            queryParamMap: convertToParamMap({
-              ...extra,
-              ...(preview ? { preview: 'true' } : {}),
-              ...(release ? { release } : {}),
-              ...(room ? { room } : {}),
-            }),
+            paramMap: convertToParamMap(id ? { workId: id } : { handle: 'ada', slug: 'test-game' }),
+            queryParamMap: convertToParamMap(query),
           },
         },
       },
@@ -79,167 +78,418 @@ function setup(
   });
   const fixture = TestBed.createComponent(PlayPage);
   fixture.detectChanges();
-  const frame = (fixture.nativeElement as HTMLElement).querySelector('iframe')!;
-  const replace = vi.fn();
-  const postMessage = vi.fn();
-  Object.defineProperty(frame, 'contentWindow', {
-    value: { location: { replace }, postMessage },
-    configurable: true,
-  });
-  return {
+  const el = fixture.nativeElement as HTMLElement;
+  const frame = el.querySelector('iframe')!;
+  const http = TestBed.inject(HttpTestingController);
+  const player = {
     fixture,
+    el,
     frame,
-    replace,
-    postMessage,
+    http,
     isAuthenticated,
     userId,
     login,
-    http: TestBed.inject(HttpTestingController),
-    query: preview ? '?preview=true' : '',
+    work: new TestWork(frame),
+    find: <T extends HTMLElement = HTMLElement>(name: string) =>
+      el.querySelector<T>(`[data-testid="${name}"]`),
+    button: (label: string) =>
+      [...el.querySelectorAll('button')].find(
+        (button) => (button.ariaLabel ?? button.textContent.trim()) === label
+      )!,
+    next: (url: string) => vi.waitFor(() => http.expectOne(url)),
+    settle: async () => {
+      await fixture.whenStable();
+      fixture.detectChanges();
+    },
+    /** Answers what the page asks for before the work starts. */
+    async launch(given: WorkView = work, launch: Launch = testLaunch): Promise<void> {
+      (await player.next(id ? `/api/works/${id}?preview=true` : page)).flush(given);
+      (await player.next(launches)).flush({ ...launch, canSave: !guest });
+    },
+    /** The same, until the person can begin. */
+    async play(given: WorkView = work, launch: Launch = testLaunch): Promise<void> {
+      await player.launch(given, launch);
+      await player.work.start(launch);
+      await player.work.say('ready');
+      await player.settle();
+      http.match(report);
+    },
   };
+  return player;
+}
+
+/** Whether closing the tab now asks the person first. */
+function warns(): boolean {
+  const event = new Event('beforeunload', { cancelable: true });
+  window.dispatchEvent(event);
+  return event.defaultPrevented;
 }
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
-  const http = TestBed.inject(HttpTestingController);
-  http.verify();
   for (const [key, descriptor] of fullscreenProperties) {
     if (descriptor) Object.defineProperty(document, key, descriptor);
     else Reflect.deleteProperty(document, key);
   }
+  const http = TestBed.inject(HttpTestingController);
+  TestBed.resetTestingModule();
+  // A play that is left reports how long it was.
+  http.match(report);
+  http.verify();
 });
 
-describe('PlayPage content notice', () => {
-  it('starts a game with mature themes once its notes are confirmed', async () => {
-    const player = setup(false);
-    const page = player.fixture.nativeElement as HTMLElement;
-    const notes = { ...work, suitability: 'mature', contentNotes: 'Bereavement' };
-    player.http
-      .expectOne(`/api/works/${work.id}`)
-      .flush({ ...notes, requiresAcknowledgement: true });
-    await player.fixture.whenStable();
-    player.fixture.detectChanges();
-    expect(page.querySelector('h1')!.textContent).toContain('Test game');
-    expect(page.textContent).toContain('Bereavement');
-    [...page.querySelectorAll('button')]
-      .find((b) => b.textContent.includes('Show this artifact'))!
-      .click();
-    player.http.expectOne(`/api/works/${work.id}/acknowledge`).flush(null);
-    await settled();
-    player.http.expectOne(`/api/works/${work.id}`).flush(notes);
-    await vi.waitFor(() => player.http.expectOne(`/api/works/${work.id}/launch`).flush(launch));
-    player.fixture.detectChanges();
-    expect(page.textContent).not.toContain('Bereavement');
+describe('the frame of a work', () => {
+  it('has the rights that the format gives it, and no more', async () => {
+    const { frame, launch, work } = setup();
+    expect(frame.getAttribute('sandbox')).toBe(SANDBOX);
+    expect(frame.getAttribute('allow')).toBe(ALLOW);
+    expect(frame.getAttribute('referrerpolicy')).toBe('no-referrer');
+    // An explicit blank src followed by the work's would take the first Back of the browser.
+    expect(frame.hasAttribute('src')).toBe(false);
+    await launch();
+    await work.start();
+    expect(frame.hasAttribute('src')).toBe(false);
+  });
+
+  it('is named after the work, and so is the page', async () => {
+    const { frame, play, el } = setup();
+    await play({ ...work, file: { ...file, language: 'de' } });
+    expect(frame.title).toBe('Test game');
+    expect(frame.lang).toBe('de');
+    expect(el.querySelector('h1')!.lang).toBe('de');
+    expect(document.title).toBe('Test game · Example');
+  });
+
+  it('gets the greeting of the format', async () => {
+    document.documentElement.lang = 'en';
+    const { play, work } = setup({ query: { chapter: 'two' } });
+    const chapter = { ...testLaunch, chapter: 'two' };
+    await play(undefined, chapter);
+    expect(work.welcome).toMatchObject({
+      version: 1,
+      language: 'en',
+      preview: null,
+      chapter: 'two',
+      paused: false,
+      services: ['saves', 'settings', 'scores', 'achievements', 'person'],
+    });
+  });
+
+  it('isn’t led anywhere after the person left', async () => {
+    const { fixture, next, work } = setup();
+    (await next(page)).flush({ ...work, id: 'w-1' });
+    const request = await next(launches);
+    fixture.destroy();
+    request.flush(testLaunch);
+    await new Promise((done) => setTimeout(done));
+    expect(work.addresses).toEqual([]);
+  });
+
+  it('asks for another way in when the first one was too old', async () => {
+    const player = setup();
+    await player.launch();
+    await vi.waitFor(() => expect(player.work.addresses).toHaveLength(1));
+    player.work.post({ ayrport: 'refused', code: 'expired' });
+    (await player.next(launches)).flush(testLaunch);
+    await player.work.start();
+    expect(player.find('title-unavailable')).toBeNull();
   });
 });
 
-describe('PlayPage of a game that has to be bought', () => {
-  it('goes to its page, which has the price, and launches nothing', async () => {
-    const { http } = setup(false);
+describe('what a person has to know before a work starts', () => {
+  it('is that it has mature themes', async () => {
+    const { el, next, button, settle, work: frame } = setup();
+    const notice = {
+      ...work,
+      requiresAcknowledgement: true,
+      content: { audience: 'mature', notes: ['Bereavement'] } as WorkView['content'],
+    };
+    (await next(page)).flush(notice);
+    await settle();
+    expect(el.querySelector('h1')!.textContent).toContain('Test game');
+    expect(el.querySelector('[data-asks="mature"] + ul')!.textContent).toContain('Bereavement');
+    button('Show this artifact').click();
+    const yes = await next('/api/works/w-1/acknowledge');
+    expect(yes.request.body).toEqual({ notes: ['Bereavement'] });
+    yes.flush(null);
+    (await next(page)).flush(work);
+    (await next(launches)).flush(testLaunch);
+    await frame.start();
+    await settle();
+    expect(el.textContent).not.toContain('Bereavement');
+  });
+
+  it('is that it flashes, once until the page loads anew', async () => {
+    const { el, next, button, settle, http } = setup();
+    const flashing = {
+      ...work,
+      file: { ...file, accessibility: { ...file.accessibility, hazards: ['flashing'] } },
+    } as WorkView;
+    (await next(page)).flush(flashing);
+    await settle();
+    expect(el.querySelector('[data-asks="flashing"]')).not.toBeNull();
+    http.expectNone(launches);
+    button('Show this artifact').click();
+    (await next(page)).flush(flashing);
+    (await next(launches)).flush(testLaunch);
+  });
+
+  it('is what it needs and doesn’t get here, and then it never starts', async () => {
+    const { next, find, settle, http } = setup();
+    (await next(page)).flush({ ...work, file: { ...file, requires: ['example.com:pets'] } });
+    await settle();
+    expect(find('start-missing')!.textContent).toContain('example.com:pets');
+    expect(find('start-missing')!.querySelector('button')).toBeNull();
+    http.expectNone(launches);
+  });
+
+  it('is whether it may have their name', async () => {
+    const { next, find, button, settle, work: frame } = setup();
+    (await next(page)).flush({ ...work, showsName: null, file: { ...file, uses: ['person'] } });
+    await settle();
+    expect(find('start-name')).not.toBeNull();
+    button('Play without it').click();
+    const answer = await next('/api/works/w-1/name');
+    expect(answer.request.body).toEqual({ shown: false });
+    answer.flush(null);
+    (await next(launches)).flush(testLaunch);
+    await frame.start();
+  });
+
+  it('is its price: the page of the title has that', async () => {
+    const { next, http } = setup({ query: { chapter: 'two' } });
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
-    http.expectOne('/api/works/test-game').flush({
+    (await next(page)).flush({
       ...work,
       purchase: { url: 'https://account.example.com/marketplace', offers: [] },
     });
-    await settled();
-    expect(navigate).toHaveBeenCalledWith(['/artifacts', 'test-game'], { replaceUrl: true });
-    http.expectNone((request) => request.url.endsWith('/launch'));
-  });
-});
-
-describe('PlayPage release previews', () => {
-  it("launches the release an editor chose to preview, and says players don't have it", async () => {
-    const player = setup(true, 'release-2');
-    player.http.expectOne(`/api/works/${work.id}?preview=true`).flush(work);
-    await settled();
-    player.http
-      .expectOne(`/api/works/${work.id}/launch?preview=true&release=release-2`)
-      .flush(launch);
-    await player.fixture.whenStable();
-    player.fixture.detectChanges();
-
-    const note = (player.fixture.nativeElement as HTMLElement).querySelector(
-      '[data-testid="preview-release"]'
+    await vi.waitFor(() =>
+      expect(navigate).toHaveBeenCalledWith(['/u/ada/test-game'], {
+        replaceUrl: true,
+        queryParams: { chapter: 'two' },
+      })
     );
-    const page = player.fixture.nativeElement as HTMLElement;
-    expect(page.textContent).toContain('Previews share your saves');
-    expect(
-      [...page.querySelectorAll('a')]
-        .find((a) => a.textContent.trim() === 'Details')
-        ?.getAttribute('href')
-    ).toContain('preview=true&release=release-2');
-    expect(note?.textContent).toContain('They play the live one');
-  });
-
-  it('ignores a release outside a preview: players get the active release', async () => {
-    const player = setup(false, 'release-2');
-    player.http.expectOne(`/api/works/${work.id}`).flush(work);
-    await settled();
-    player.http.expectOne(`/api/works/${work.id}/launch`).flush(launch);
-    await player.fixture.whenStable();
-    player.fixture.detectChanges();
-
-    expect(
-      (player.fixture.nativeElement as HTMLElement).querySelector('[data-testid="preview-release"]')
-    ).toBeNull();
+    http.expectNone(launches);
   });
 });
 
-async function startPlayer(guest = false, room?: string) {
-  const player = setup(!guest, undefined, room);
-  player.isAuthenticated.set(!guest);
-  player.http.expectOne(`/api/works/${work.id}${player.query}`).flush(work);
-  await settled();
-  player.http
-    .expectOne(`/api/works/${work.id}/launch${player.query}`)
-    .flush({ ...launch, canSave: !guest });
-  await player.fixture.whenStable();
-  Object.defineProperty(player.frame, 'contentDocument', { value: null });
-  player.frame.dispatchEvent(new Event('load'));
-  await player.fixture.whenStable();
-  return player;
-}
+describe('a maker’s own test', () => {
+  it('starts the version that the address names, and says that players don’t have it', async () => {
+    const {
+      next,
+      find,
+      el,
+      settle,
+      http,
+      work: frame,
+    } = setup({
+      id: 'w-1',
+      query: { preview: 'true', release: 'release-2' },
+    });
+    (await next('/api/works/w-1?preview=true')).flush(work);
+    const request = await next(launches);
+    expect(request.request.body).toEqual({ test: true, release: 'release-2' });
+    request.flush(testLaunch);
+    await frame.start();
+    await frame.say('ready');
+    await settle();
+    expect(find('preview-release')!.textContent).toContain('They play the live one');
+    const details = el.querySelector('.player-actions a')!.getAttribute('href');
+    expect(details).toBe('/artifacts/w-1?preview=true&release=release-2');
+    expect(el.querySelector('[aria-label="Comments"]')).toBeNull();
+    // Nobody counts it.
+    http.expectNone(report);
+    const answer = frame.ask('achievements.list');
+    const asked = await next(`${services}&test=true`);
+    asked.flush({ result: { achievements: [] } });
+    expect(await answer).toEqual({ achievements: [{ id: 'first', unlockedAt: null }] });
+  });
 
-describe('player comments', () => {
-  it('opens the discussion from the phone controls without recreating the iframe', async () => {
+  it('is nothing that somebody gets by naming a version', async () => {
+    const { next } = setup({ query: { release: 'release-2' } });
+    (await next(page)).flush(work);
+    expect((await next(launches)).request.body).toEqual({});
+  });
+});
+
+describe('a title that can’t be played', () => {
+  it.each(['its page', 'its start'])('says so when %s isn’t there', async (what) => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { next, el, settle, work: frame } = setup();
+    const gone = { status: 404, statusText: 'Not Found' };
+    if (what === 'its start') {
+      (await next(page)).flush(work);
+      (await next(launches)).flush({ title: 'Not found' }, gone);
+    } else (await next(page)).flush({ title: 'Not found' }, gone);
+    await settle();
+    await vi.waitFor(() => {
+      expect(el.textContent).toContain('This title is unavailable');
+    });
+    expect(frame.addresses.filter((address) => address !== 'about:blank')).toEqual([]);
+  });
+});
+
+describe('how a start looks', () => {
+  const illustration = testImage('art', { kind: 'illustration' });
+  const illustrated = {
+    ...work,
+    media: { logo: null, gallery: [testImage('screenshot'), illustration] },
+  };
+  const bar = (el: HTMLElement) =>
+    el.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow');
+
+  it('shows the picture and how much has loaded until the work is ready', async () => {
+    let now = 1_000;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const { launch, work: frame, el, find, settle, next, http } = setup();
+    await launch(illustrated);
+    await frame.start();
+    await frame.say('loading', { progress: 0.25 });
+    await settle();
+    expect(bar(el)).toBe('25');
+    expect(find('work-illustration')!.getAttribute('src')).toBe(
+      illustration.renditions.preview!.url
+    );
+    expect(find('work-starting')!.getAttribute('role')).toBe('status');
+    expect(frame.frame.classList.contains('opacity-0')).toBe(true);
+    // An engine focuses its own canvas while it starts.
+    expect(frame.frame.hasAttribute('inert')).toBe(false);
+    expect(frame.frame.tabIndex).toBe(-1);
+
+    now = 3_456.4;
+    await frame.say('ready');
+    await settle();
+    expect(find('work-starting')).toBeNull();
+    expect(frame.frame.classList.contains('opacity-0')).toBe(false);
+    const { request } = await next(report);
+    expect(request.body).toMatchObject({ device: 'computer', loadMilliseconds: 2_456 });
+
+    // It can load again, for a next level. That counts as no second start.
+    await frame.say('loading', { progress: 0.5 });
+    await settle();
+    expect(bar(el)).toBe('50');
+    await frame.say('ready');
+    await settle();
+    expect(find('work-starting')).toBeNull();
+    http.expectNone(report);
+  });
+
+  it('lets a person look at a work that never says that it is ready', async () => {
+    const { launch, work: frame, find, fixture, http } = setup();
+    await launch(illustrated);
+    await frame.start();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await frame.say('loading', { progress: 0.5 });
+    fixture.detectChanges();
+    expect(find('show-work')).toBeNull();
+    await vi.advanceTimersByTimeAsync(30_000);
+    fixture.detectChanges();
+    find('show-work')!.click();
+    fixture.detectChanges();
+    expect(find('work-starting')).toBeNull();
+    http.expectNone(report);
+  });
+
+  it.each([
+    ['play', 1],
+    ['listen', 0],
+  ])('counts a start once, and only of what is played: %s', async (action, count) => {
+    const { launch, work: frame } = setup();
+    const record = vi.spyOn(TestBed.inject(BrowserActions), 'count');
+    await launch({ ...work, action });
+    expect(record).not.toHaveBeenCalledWith('work_started');
+    await frame.start();
+    await frame.say('ready');
+    expect(record.mock.calls.filter(([name]) => name === 'work_started')).toHaveLength(count);
+    TestBed.inject(HttpTestingController).match(report);
+  });
+
+  it('keeps playing when the report cannot be recorded', async () => {
+    const { launch, work: frame, next, settle, el } = setup();
+    await launch();
+    await frame.start();
+    await frame.say('ready');
+    (await next(report)).flush(null, { status: 503, statusText: 'Service Unavailable' });
+    await settle();
+    expect(el.querySelector('app-title-unavailable')).toBeNull();
+    expect(frame.frame.classList.contains('opacity-0')).toBe(false);
+  });
+});
+
+describe('the keyboard', () => {
+  it('goes to the work once it can be seen', async () => {
+    const { frame, play } = setup();
+    const focus = vi.spyOn(frame, 'focus').mockImplementation(() => {
+      expect(frame.classList.contains('opacity-0')).toBe(false);
+    });
+    await play();
+    await vi.waitFor(() => expect(focus).toHaveBeenCalledWith({ preventScroll: true }));
+  });
+
+  it('stays where the person put it on the page', async () => {
+    const { el, play } = setup();
+    const link = el.querySelector('a')!;
+    link.focus();
+    await play();
+    await new Promise((done) => setTimeout(done));
+    expect(document.activeElement).toBe(link);
+  });
+});
+
+describe('comments', () => {
+  it('open over the work, which stands still meanwhile', async () => {
     vi.stubGlobal(
       'matchMedia',
       vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
     );
-    const { http, frame, fixture, replace } = await startPlayer(true);
-    const page = fixture.nativeElement as HTMLElement;
-    page.querySelector<HTMLButtonElement>('.player-tab')!.click();
-    await fixture.whenStable();
-    page.querySelector<HTMLButtonElement>('[aria-label="Comments"]')!.click();
-    await fixture.whenStable();
-    http.expectOne('/api/works/' + work.id + '/comments').flush({
+    const { el, frame, play, next, settle, work: running } = setup({ guest: true });
+    await play();
+    el.querySelector<HTMLButtonElement>('.player-tab')!.click();
+    await settle();
+    el.querySelector<HTMLButtonElement>('[aria-label="Comments"]')!.click();
+    await settle();
+    (await next('/api/works/w-1/comments')).flush({
       comments: 0,
       enabled: true,
       canManage: false,
       items: [],
       nextCursor: null,
     });
-    await fixture.whenStable();
-    expect(page.querySelector('app-discussion')).not.toBeNull();
+    await settle();
+    expect(el.querySelector('app-discussion')).not.toBeNull();
     expect(frame.hasAttribute('inert')).toBe(true);
-    page.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click();
-    await fixture.whenStable();
-    expect(page.querySelector('app-discussion')).toBeNull();
-    expect(page.querySelector('iframe')).toBe(frame);
-    expect(replace).toHaveBeenCalledTimes(1);
-    expect(document.activeElement).toBe(frame);
+    el.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click();
+    await settle();
+    expect(el.querySelector('app-discussion')).toBeNull();
+    expect(el.querySelector('iframe')).toBe(frame);
+    expect(running.addresses).toHaveLength(2);
+    await vi.waitFor(() => {
+      expect(document.activeElement).toBe(frame);
+      expect(running.events.map(({ event }) => event)).toEqual(['pause', 'resume']);
+    });
   });
+});
 
-  it('omits comments during a private preview', async () => {
-    const { fixture } = await startPlayer();
-    expect(fixture.nativeElement.querySelector('[aria-label="Comments"]')).toBeNull();
+describe('sound', () => {
+  it('is off for the work when the person turns it off', async () => {
+    const { play, find, next, work: frame } = setup();
+    await play();
+    expect(frame.welcome).toMatchObject({ sound: true });
+    find('sound')!.click();
+    (await next('/api/settings/player.sound')).flush(null);
+    await vi.waitFor(() =>
+      expect(frame.events.at(-1)).toEqual({ event: 'sound', with: { on: false } })
+    );
+    localStorage.clear();
   });
 });
 
 describe('player fullscreen', () => {
   it('enters and leaves fullscreen without replacing or relaunching the game', async () => {
-    const { fixture, frame, replace } = await startPlayer();
+    const { fixture, frame, play, work: running } = setup();
+    await play();
     const surface = frame.parentElement!;
     let fullscreenElement: Element | null = null;
     Object.defineProperty(document, 'fullscreenElement', {
@@ -266,7 +516,7 @@ describe('player fullscreen', () => {
     enter.click();
     await fixture.whenStable();
     expect(requestFullscreen).toHaveBeenCalledOnce();
-    const exit = surface.querySelector<HTMLButtonElement>('button')!;
+    const exit = surface.querySelector<HTMLButtonElement>('[aria-label="Exit fullscreen"]')!;
     expect(exit.textContent).toContain('Exit fullscreen');
     expect(exit.closest('.player-toolbar')?.textContent).toContain(work.title);
     exit.click();
@@ -283,11 +533,12 @@ describe('player fullscreen', () => {
     expect(surface.querySelector('button')).toBeNull();
     expect(surface.querySelector('iframe')).toBe(frame);
     expect(frame.classList.contains('opacity-0')).toBe(false);
-    expect(replace).toHaveBeenCalledTimes(1);
+    expect(running.addresses).toHaveLength(2);
   });
 
   it('fills the window instead when the browser rejects fullscreen', async () => {
-    const { fixture, frame, replace } = await startPlayer();
+    const { fixture, frame, play, work: running } = setup();
+    await play();
     const surface = frame.parentElement!;
     Object.defineProperty(surface, 'requestFullscreen', {
       value: vi.fn().mockRejectedValue(new Error('Not permitted')),
@@ -299,9 +550,9 @@ describe('player fullscreen', () => {
     expect(fixture.nativeElement.querySelector('[role="alert"]')).toBeNull();
     expect(document.activeElement).toBe(frame);
     expect(fixture.nativeElement.querySelector('iframe')).toBe(frame);
-    expect(replace).toHaveBeenCalledTimes(1);
+    expect(running.addresses).toHaveLength(2);
 
-    const exit = surface.querySelector<HTMLButtonElement>('button')!;
+    const exit = surface.querySelector<HTMLButtonElement>('[aria-label="Exit fullscreen"]')!;
     expect(exit.textContent).toContain('Exit fullscreen');
     exit.click();
     await fixture.whenStable();
@@ -311,7 +562,8 @@ describe('player fullscreen', () => {
   });
 
   it('fills the window where the Fullscreen API is missing, until Esc', async () => {
-    const { fixture, frame } = await startPlayer();
+    const { fixture, frame, play } = setup();
+    await play();
     const surface = frame.parentElement!;
     Object.defineProperty(surface, 'requestFullscreen', { value: undefined });
     fixture.nativeElement.querySelector('.player-heading button').click();
@@ -325,7 +577,8 @@ describe('player fullscreen', () => {
   });
 
   it('stops filling the window when the player leaves the page', async () => {
-    const { fixture, frame } = await startPlayer();
+    const { fixture, frame, play } = setup();
+    await play();
     Object.defineProperty(frame.parentElement!, 'requestFullscreen', { value: undefined });
     fixture.nativeElement.querySelector('.player-heading button').click();
     await fixture.whenStable();
@@ -334,7 +587,8 @@ describe('player fullscreen', () => {
   });
 
   it('ignores a delayed fullscreen rejection after the player signs out', async () => {
-    const { fixture, frame, isAuthenticated } = await startPlayer();
+    const { fixture, frame, isAuthenticated, play } = setup();
+    await play();
     let rejectFullscreen!: (error: Error) => void;
     const request = new Promise<void>((_, reject) => (rejectFullscreen = reject));
     Object.defineProperty(frame.parentElement!, 'requestFullscreen', { value: () => request });
@@ -342,814 +596,260 @@ describe('player fullscreen', () => {
     isAuthenticated.set(false);
     await fixture.whenStable();
     rejectFullscreen(new Error('Not permitted'));
-    await settled();
     await fixture.whenStable();
     expect(document.documentElement.classList.contains('player-maximized')).toBe(false);
     expect(frame.parentElement?.querySelector('.player-toolbar')).toBeNull();
   });
 });
 
-describe('player display setting', () => {
-  it('can switch a phone between filling the player and the original frame without relaunching', async () => {
-    const { frame, fixture, replace } = await startPlayer();
-    const page = (fixture.nativeElement as HTMLElement).querySelector('.player-page')!;
-    const toggle = page.querySelector<HTMLButtonElement>('.player-ratio')!;
-    expect(page.classList.contains('player-fit')).toBe(true);
+describe('the size of the frame', () => {
+  it('can change on a phone between all the room and the shape it is made for', async () => {
+    const { el, frame, play, settle, work: running } = setup();
+    await play({ ...work, layout: 'wide' });
+    const section = el.querySelector('.player-page')!;
+    const toggle = section.querySelector<HTMLButtonElement>('.player-ratio')!;
+    expect(section.classList.contains('player-fit')).toBe(true);
     expect(toggle.textContent?.trim()).toBe('16:9');
     toggle.click();
-    await fixture.whenStable();
-    expect(page.classList.contains('player-fit')).toBe(false);
+    await settle();
+    expect(section.classList.contains('player-fit')).toBe(false);
     expect(toggle.textContent?.trim()).toBe('Fill');
     toggle.click();
-    await fixture.whenStable();
-    expect(page.classList.contains('player-fit')).toBe(true);
-    expect(page.querySelector('iframe')).toBe(frame);
-    expect(replace).toHaveBeenCalledTimes(1);
+    await settle();
+    expect(section.classList.contains('player-fit')).toBe(true);
+    expect(section.querySelector('iframe')).toBe(frame);
+    expect(running.addresses).toHaveLength(2);
     expect(document.activeElement).toBe(frame);
   });
 
-  it("frames the game in its publisher's shape, and widescreen when it is unknown", async () => {
-    for (const [mode, expected] of [
-      ['portrait', 'portrait'],
-      ['fill', 'fill'],
-      ['square', 'wide'],
-      [undefined, 'wide'],
-    ]) {
-      TestBed.resetTestingModule();
-      const player = setup();
-      player.http
-        .expectOne(`/api/works/${work.id}${player.query}`)
-        .flush({ ...work, displayMode: mode });
-      await settled();
-      player.http.expectOne(`/api/works/${work.id}/launch${player.query}`).flush(launch);
-      await player.fixture.whenStable();
-      player.fixture.detectChanges();
-      const page = (player.fixture.nativeElement as HTMLElement).querySelector('.player-page')!;
-      expect(page.getAttribute('data-display')).toBe(expected);
-      expect(!!page.querySelector('.player-ratio')).toBe(expected !== 'fill');
-      player.http.verify();
-    }
-  });
-});
-
-describe('player keyboard focus', () => {
-  it('gives the game keyboard focus once it starts, so keys reach it and not the page', async () => {
-    const { frame } = await startPlayer();
-    expect(document.activeElement).toBe(frame);
-  });
-
-  it('waits for the frame to become visible before focusing it without scrolling', async () => {
-    const player = setup();
-    const focus = vi.spyOn(player.frame, 'focus').mockImplementation(() => {
-      expect(player.frame.classList.contains('opacity-0')).toBe(false);
-    });
-    player.http.expectOne(`/api/works/${work.id}${player.query}`).flush(work);
-    await settled();
-    player.http.expectOne(`/api/works/${work.id}/launch${player.query}`).flush(launch);
-    await player.fixture.whenStable();
-    Object.defineProperty(player.frame, 'contentDocument', { value: null });
-    player.frame.dispatchEvent(new Event('load'));
-    await player.fixture.whenStable();
-    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
-  });
-
-  it('leaves focus where the player put it on the page', async () => {
-    const player = setup();
-    const link = (player.fixture.nativeElement as HTMLElement).querySelector<HTMLAnchorElement>(
-      'a'
-    )!;
-    link.focus();
-    player.http.expectOne(`/api/works/${work.id}${player.query}`).flush(work);
-    await settled();
-    player.http.expectOne(`/api/works/${work.id}/launch${player.query}`).flush(launch);
-    await player.fixture.whenStable();
-    Object.defineProperty(player.frame, 'contentDocument', { value: null });
-    player.frame.dispatchEvent(new Event('load'));
-    await player.fixture.whenStable();
-    expect(document.activeElement).toBe(link);
-  });
-
-  it('names the frame and the page after the game', async () => {
-    const { frame } = await startPlayer();
-    expect(frame.title).toBe(work.title);
-    expect(document.title).toBe(`${work.title} · Example`);
-  });
-});
-
-describe('games taken offline', () => {
-  it.each([true, false])('blocks loading a game on hold (preview=%s)', async (preview) => {
-    const { fixture, http, replace, query } = setup(preview);
-    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    try {
-      http
-        .expectOne(`/api/works/${work.id}${query}`)
-        .flush({ title: 'Not found' }, { status: 404, statusText: 'Not Found' });
-      await fixture.whenStable();
-      fixture.detectChanges();
-      expect(replace).not.toHaveBeenCalled();
-      expect(fixture.nativeElement.textContent).toContain('This title is unavailable');
-    } finally {
-      log.mockRestore();
-    }
-  });
-
-  it('does not open the frame if a game goes offline between details and launch', async () => {
-    const { fixture, http, replace } = setup(false);
-    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    try {
-      http.expectOne(`/api/works/${work.id}`).flush(work);
-      await settled();
-      http
-        .expectOne(`/api/works/${work.id}/launch`)
-        .flush({ title: 'Not found' }, { status: 404, statusText: 'Not Found' });
-      await fixture.whenStable();
-      fixture.detectChanges();
-      expect(replace).not.toHaveBeenCalled();
-      expect(fixture.nativeElement.textContent).toContain('This title is unavailable');
-    } finally {
-      log.mockRestore();
-    }
-  });
-});
-
-describe('player frame navigation', () => {
   it.each([
-    ['play', false, 1],
-    ['listen', false, 0],
-    ['play', true, 0],
-  ] as const)(
-    'counts a redeemed %s launch once, except in preview=%s',
-    async (action, preview, count) => {
-      const slot = 'c395cf47-498f-48db-b5ff-e55087c06946';
-      const revision = 'b89de517-f961-440d-bab9-3797bc152a6e';
-      const { fixture, frame, http, query } = setup(preview, undefined, undefined, {
-        slot,
-        revision,
-        route: 'ignored',
-      });
-      const record = vi.spyOn(TestBed.inject(BrowserActions), 'count');
-      http
-        .expectOne('/api/works/test-game' + query)
-        .flush({ ...work, artifact: { action, categories: [] } });
-      await settled();
-      const expected = preview ? query : '?slot=' + slot + '&revision=' + revision;
-      http.expectOne('/api/works/test-game/launch' + expected).flush(launch);
-      await fixture.whenStable();
+    ['tall', '9:16'],
+    ['wide', '16:9'],
+    ['any', undefined],
+    [undefined, undefined],
+  ] as const)('is what the file says: %s', async (layout, ratio) => {
+    const { el, play } = setup();
+    await play({ ...work, layout });
+    expect(el.querySelector('.player-page')!.getAttribute('data-layout')).toBe(layout ?? 'any');
+    expect(el.querySelector('.player-ratio')?.textContent?.trim()).toBe(ratio);
+  });
+});
 
-      const emit = (
-        origin = launch.contentOrigin,
-        nonce = launch.bridgeNonce,
-        source = frame.contentWindow
-      ) => {
-        window.dispatchEvent(
-          new MessageEvent('message', {
-            source,
-            origin,
-            data: { type: 'ayrport.redeemed.v1', nonce },
-          })
-        );
-      };
-      Object.defineProperty(frame, 'contentDocument', { value: null });
-      frame.dispatchEvent(new Event('load'));
-      emit('https://other.invalid');
-      emit(launch.contentOrigin, 'wrong');
-      emit(launch.contentOrigin, launch.bridgeNonce, window);
-      expect(record).not.toHaveBeenCalledWith('work_started');
-      emit();
-      emit();
-      expect(record.mock.calls.filter(([name]) => name === 'work_started')).toHaveLength(count);
-      fixture.destroy();
-    }
-  );
-
-  it.each([true, false])(
-    'replaces the blank frame when launching a game (preview=%s)',
-    async (preview) => {
-      const { fixture, http, frame, replace, query } = setup(preview);
-      // An explicit blank src followed by a work src can consume the first browser Back.
-      expect(frame.hasAttribute('src')).toBe(false);
-      expect(replace).not.toHaveBeenCalled();
-      http.expectOne(`/api/works/${work.id}${query}`).flush(work);
-      await settled();
-      http.expectOne(`/api/works/${work.id}/launch${query}`).flush(launch);
-      await fixture.whenStable();
-
-      expect(replace).toHaveBeenCalledExactlyOnceWith(
-        prepareEmbedUrl(launch, document.location.origin).href
-      );
-      expect(frame.hasAttribute('src')).toBe(false);
-      expect(frame.classList.contains('opacity-0')).toBe(true);
-      expect(
-        fixture.nativeElement.querySelector('.work-player [role="status"]').textContent
-      ).toContain('Opening…');
-
-      // A delayed load of the original blank document must not uncover a white frame.
-      frame.dispatchEvent(new Event('load'));
-      await fixture.whenStable();
-      expect(frame.classList.contains('opacity-0')).toBe(true);
-
-      // Once the isolated launch document loads, the app can reveal its dark loading screen.
-      Object.defineProperty(frame, 'contentDocument', { value: null });
-      frame.dispatchEvent(new Event('load'));
-      await fixture.whenStable();
-      expect(frame.classList.contains('opacity-0')).toBe(false);
-      expect(fixture.nativeElement.querySelector('.work-player [role="status"]')).toBeNull();
-      expect(frame.parentElement?.getAttribute('aria-busy')).toBe('false');
-    }
-  );
-
-  it('replaces the game with a blank frame and disposes its bridge on sign-out', async () => {
-    const { fixture, http, frame, replace, postMessage, isAuthenticated, query } = setup();
-    http.expectOne(`/api/works/${work.id}${query}`).flush(work);
-    await settled();
-    http.expectOne(`/api/works/${work.id}/launch${query}`).flush(launch);
-    await fixture.whenStable();
+describe('an account that changes', () => {
+  it('ends the play', async () => {
+    const { play, el, frame, isAuthenticated, settle, work: running } = setup();
+    await play();
     isAuthenticated.set(false);
-    await fixture.whenStable();
-
-    expect(replace).toHaveBeenLastCalledWith('about:blank');
-    expect(postMessage).toHaveBeenCalledWith(
-      expect.objectContaining({ type: 'invalidate' }),
-      launch.contentOrigin
-    );
+    await settle();
+    expect(running.addresses.at(-1)).toBe('about:blank');
+    expect(frame.parentElement!.classList.contains('hidden')).toBe(true);
+    running.loaded();
+    await settle();
     expect(frame.classList.contains('opacity-0')).toBe(true);
-    expect(frame.parentElement?.classList.contains('hidden')).toBe(true);
-    Object.defineProperty(frame, 'contentDocument', { value: null });
-    frame.dispatchEvent(new Event('load'));
-    await fixture.whenStable();
-    expect(frame.classList.contains('opacity-0')).toBe(true);
-    expect(fixture.nativeElement.textContent).toContain('Your sign-in session ended.');
+    expect(el.textContent).toContain('Your sign-in session ended.');
   });
 
-  it('does not navigate a frame after leaving the player during launch', async () => {
-    const { fixture, http, replace, query } = setup();
-    http.expectOne(`/api/works/${work.id}${query}`).flush(work);
-    await settled();
-    const pendingLaunch = http.expectOne(`/api/works/${work.id}/launch${query}`);
-    fixture.destroy();
-    pendingLaunch.flush(launch);
-    await settled();
-
-    expect(replace).not.toHaveBeenCalled();
+  it('gets nothing of a save that was still on its way', async () => {
+    const { play, find, userId, settle, next, work: running } = setup();
+    await play();
+    const answered = vi.fn();
+    void running.ask('saves.save', { slot: 'main', data: 1, revision: null }).then(answered);
+    const pending = await next(services);
+    userId.set('somebody');
+    await settle();
+    pending.flush({ result: { slot: 'main', revision: 1, savedAt: '2026-01-01T02:30:00Z' } });
+    await settle();
+    expect(find('save-status')).toBeNull();
+    expect(answered).not.toHaveBeenCalled();
   });
 });
 
-describe('player loading progress', () => {
-  const origin = 'https://g-l0123456789abcdef0123456789abcdef.game.example.net';
-  const timedLaunch: LaunchResponse = {
-    ...launch,
-    embedUrl: `${origin}/__launch#ticket=opaque-ticket`,
-    contentOrigin: origin,
-  };
-  const reportUrl = `/api/works/${work.id}/launches/01234567-89ab-cdef-0123-456789abcdef/report`;
-  const illustration = testImage('art', { kind: 'illustration' });
-  const illustrated = {
-    ...work,
-    media: { logo: null, gallery: [testImage('screenshot'), illustration] },
-  };
-
-  async function launchTimed(preview: boolean, card: WorkView = work) {
-    const player = setup(preview);
-    player.http.expectOne(`/api/works/${work.id}${player.query}`).flush(card);
-    await settled();
-    player.http.expectOne(`/api/works/${work.id}/launch${player.query}`).flush(timedLaunch);
-    await player.fixture.whenStable();
-    const element = player.fixture.nativeElement as HTMLElement;
-    return {
-      ...player,
-      bar: () => element.querySelector('[data-testid="work-progress"]'),
-      starting: () => element.querySelector('[data-testid="work-starting"]'),
-      art: () => element.querySelector<HTMLImageElement>('[data-testid="work-illustration"]'),
-      showWork: () => element.querySelector<HTMLButtonElement>('[data-testid="show-work"]'),
-      async signal(data: Record<string, unknown>) {
-        window.dispatchEvent(
-          new MessageEvent('message', {
-            source: player.frame.contentWindow as Window,
-            origin,
-            data: {
-              protocol: 'ayrport.bridge',
-              version: 2,
-              type: 'lifecycle',
-              nonce: timedLaunch.bridgeNonce,
-              ...data,
-            },
-          })
-        );
-        await player.fixture.whenStable();
-        player.fixture.detectChanges();
-      },
-      async loadFrame() {
-        Object.defineProperty(player.frame, 'contentDocument', { value: null });
-        player.frame.dispatchEvent(new Event('load'));
-        await player.fixture.whenStable();
-      },
-    };
-  }
-
-  it('shows the progress the game reports and reports its load time once it is ready', async () => {
-    let now = 1_000;
-    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
-    try {
-      const player = await launchTimed(false);
-      expect(player.bar()).toBeNull();
-
-      // Before its document has loaded: under "Opening…".
-      await player.signal({ event: 'loading', progress: 0.25 });
-      expect(player.bar()?.getAttribute('aria-valuenow')).toBe('25');
-      expect(player.bar()?.closest('[role="status"]')).not.toBeNull();
-
-      // Once the work shows: a thin bar over its top edge.
-      await player.loadFrame();
-      await player.signal({ event: 'loading', progress: 0.6 });
-      expect(player.bar()?.getAttribute('aria-valuenow')).toBe('60');
-      expect(player.bar()?.closest('[role="status"]')).toBeNull();
-      // Another frame's signal changes nothing.
-      window.dispatchEvent(
-        new MessageEvent('message', {
-          source: window,
-          origin,
-          data: { protocol: 'ayrport.bridge', version: 2, type: 'lifecycle', event: 'ready' },
-        })
-      );
-      await player.fixture.whenStable();
-      expect(player.bar()).not.toBeNull();
-
-      now = 3_456.4;
-      await player.signal({ event: 'ready' });
-      expect(player.bar()).toBeNull();
-      const report = player.http.expectOne(reportUrl);
-      expect(report.request.method).toBe('POST');
-      expect(report.request.body).toEqual({
-        source: 'here',
-        device: 'computer',
-        loadMilliseconds: 2_456,
-        seconds: 2,
-      });
-      report.flush(null, { status: 204, statusText: 'No Content' });
-
-      // Only the first ready() counts, and progress after it is ignored.
-      await player.signal({ event: 'ready' });
-      await player.signal({ event: 'loading', progress: 0.9 });
-      expect(player.bar()).toBeNull();
-      player.http.expectNone(reportUrl);
-    } finally {
-      clock.mockRestore();
-    }
-  });
-
-  it('preloads the illustration and shows it only between download completion and ready', async () => {
-    const player = await launchTimed(true, illustrated);
-    await player.loadFrame();
-    expect(player.art()).toBeNull();
-    await player.signal({ event: 'loading', progress: 0.25 });
-    const image = player.art()!;
-    expect(image.getAttribute('src')).toBe(illustration.renditions.preview!.url);
-    expect(image.getAttribute('alt')).toBe('');
-    image.dispatchEvent(new Event('load'));
-    // The bar rounds up, but the engine still owns the screen until it reports exactly 1.
-    await player.signal({ event: 'loading', progress: 0.999 });
-    expect(player.bar()).not.toBeNull();
-    expect(player.starting()).toBeNull();
-    expect(image.closest('[hidden]')).not.toBeNull();
-    expect(player.frame.classList.contains('pointer-events-none')).toBe(false);
-    await player.signal({ event: 'loading', progress: 1 });
-    expect(player.bar()).toBeNull();
-    expect(player.art()).toBe(image);
-    expect(image.closest('[hidden]')).toBeNull();
-    expect(player.starting()?.getAttribute('role')).toBe('status');
-    expect(player.starting()?.textContent).toContain(work.title);
-    expect(player.starting()?.textContent).toContain('Opening');
-    expect(player.starting()?.querySelector('.player-spinner[aria-hidden="true"]')).not.toBeNull();
-    expect(player.starting()?.classList.contains('pointer-events-none')).toBe(true);
-    expect(player.frame.classList.contains('opacity-0')).toBe(false);
-    expect(player.frame.hasAttribute('inert')).toBe(false);
-    expect(player.frame.classList.contains('pointer-events-none')).toBe(true);
-    expect(player.frame.getAttribute('tabindex')).toBe('-1');
-    const focus = vi.spyOn(player.frame, 'focus');
-    await player.signal({ event: 'ready' });
-    expect(player.starting()).toBeNull();
-    expect(player.art()).toBeNull();
-    expect(focus).not.toHaveBeenCalled();
-    expect(player.frame.hasAttribute('tabindex')).toBe(false);
-    expect(player.frame.classList.contains('pointer-events-none')).toBe(false);
-    expect(player.fixture.nativeElement.querySelector('iframe')).toBe(player.frame);
-    expect(player.replace).toHaveBeenCalledOnce();
-    player.http.expectNone((r) => r.url.endsWith('/ready'));
-  });
-
-  it('leaves other page controls focused when the illustration disappears', async () => {
-    const player = await launchTimed(true, illustrated);
-    await player.loadFrame();
-    await player.signal({ event: 'loading', progress: 1 });
-    player.art()!.dispatchEvent(new Event('load'));
-    await player.fixture.whenStable();
-    const link = (player.fixture.nativeElement as HTMLElement).querySelector('a')!;
-    link.focus();
-    await player.signal({ event: 'ready' });
-    expect(document.activeElement).toBe(link);
-  });
-
-  it.each([
-    { label: 'no media', media: undefined },
-    {
-      label: 'only a logo and a screenshot',
-      media: { logo: testImage('icon', { kind: 'logo' }), gallery: [testImage('screen')] },
-    },
-  ])('keeps the game visible with $label', async ({ media }) => {
-    const player = await launchTimed(true, { ...work, media });
-    await player.loadFrame();
-    await player.signal({ event: 'loading', progress: 1 });
-    expect(player.art()).toBeNull();
-    expect(player.starting()?.textContent).toContain('Opening');
-    expect(player.starting()?.querySelector('.player-spinner')).not.toBeNull();
-    expect(player.frame.classList.contains('pointer-events-none')).toBe(false);
-    await player.signal({ event: 'ready' });
-    expect(player.starting()).toBeNull();
-  });
-
-  it('never covers the game with a pending or broken image', async () => {
-    const player = await launchTimed(true, illustrated);
-    await player.loadFrame();
-    await player.signal({ event: 'loading', progress: 1 });
-    const image = player.art()!;
-    expect(image.closest('[hidden]')).not.toBeNull();
-    expect(player.frame.classList.contains('pointer-events-none')).toBe(false);
-    image.dispatchEvent(new Event('error'));
-    await player.fixture.whenStable();
-    expect(player.art()).toBeNull();
-    expect(player.starting()?.textContent).toContain('Opening');
-    expect(player.frame.classList.contains('opacity-0')).toBe(false);
-    await player.signal({ event: 'ready' });
-    expect(player.starting()).toBeNull();
-  });
-
-  it('uses the authenticated media request and releases the private image on ready', async () => {
-    const urls = stubObjectUrls();
-    const { full } = illustration.renditions;
-    const privateArt = { ...illustration, public: false, renditions: { full } };
-    const player = await launchTimed(true, {
-      ...work,
-      media: { logo: null, gallery: [privateArt] },
-    });
-    await player.loadFrame();
-    await player.signal({ event: 'loading', progress: 1 });
-    const request = player.http.expectOne(full.url);
-    expect(request.request.responseType).toBe('blob');
-    expect(request.request.context.get(SKIP_ERROR_TOAST)).toBe(true);
-    expect(player.art()?.hasAttribute('src')).toBe(false);
-    request.flush(new Blob(['webp'], { type: 'image/webp' }));
-    expect(player.art()?.getAttribute('src')).toBe('blob:media-1');
-    await player.signal({ event: 'ready' });
-    expect(urls.revoked).toEqual(['blob:media-1']);
-    expect(player.art()).toBeNull();
-  });
-
-  it('drops a pending artwork request if the game is ready before the image', async () => {
-    const player = await launchTimed(true, {
-      ...work,
-      media: { logo: null, gallery: [{ ...illustration, public: false }] },
-    });
-    await player.loadFrame();
-    await player.signal({ event: 'loading', progress: 1 });
-    const request = player.http.expectOne(illustration.renditions.preview!.url);
-    await player.signal({ event: 'ready' });
-    expect(request.cancelled).toBe(true);
-    expect(player.art()).toBeNull();
-    expect(player.starting()).toBeNull();
-    expect(player.frame.classList.contains('pointer-events-none')).toBe(false);
-  });
-
-  it('lets players reveal a slow game without restarting it or fabricating readiness', async () => {
-    const player = await launchTimed(false, illustrated);
-    await player.loadFrame();
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    await player.signal({ event: 'loading', progress: 1 });
-    player.art()!.dispatchEvent(new Event('load'));
-    player.fixture.detectChanges();
-    expect(player.showWork()).toBeNull();
-    await vi.advanceTimersByTimeAsync(5_000);
-    player.fixture.detectChanges();
-    player.showWork()!.click();
-    player.fixture.detectChanges();
-    expect(player.art()).toBeNull();
-    expect(player.showWork()).toBeNull();
-    expect(player.frame.classList.contains('pointer-events-none')).toBe(false);
-    expect(document.activeElement).toBe(player.frame);
-    expect(player.fixture.nativeElement.querySelector('iframe')).toBe(player.frame);
-    expect(player.replace).toHaveBeenCalledOnce();
-    player.http.expectNone(reportUrl);
-    await player.signal({ event: 'ready' });
-    player.http.expectOne(reportUrl).flush(null, { status: 204, statusText: 'No Content' });
-  });
-
-  it('clears stale reports without fabricating readiness and still records a late ready', async () => {
-    const player = await launchTimed(false, illustrated);
-    await player.loadFrame();
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    await player.signal({ event: 'loading', progress: 0.9 });
-    player.art()!.dispatchEvent(new Event('load'));
-    await vi.advanceTimersByTimeAsync(20_000);
-    await player.signal({ event: 'loading', progress: 1 });
-    await vi.advanceTimersByTimeAsync(20_000);
-    expect(player.starting()).not.toBeNull();
-    await vi.advanceTimersByTimeAsync(10_000);
-    player.fixture.detectChanges();
-    expect(player.starting()).toBeNull();
-    expect(player.art()).toBeNull();
-    expect(player.showWork()).toBeNull();
-    expect(player.frame.classList.contains('pointer-events-none')).toBe(false);
-    player.http.expectNone(reportUrl);
-    await player.signal({ event: 'ready' });
-    player.http.expectOne(reportUrl).flush(null, { status: 204, statusText: 'No Content' });
-  });
-
-  it('keeps playing when the report cannot be recorded', async () => {
-    const player = await launchTimed(false);
-    await player.loadFrame();
-    await player.signal({ event: 'ready' });
-    player.http
-      .expectOne(reportUrl)
-      .flush(null, { status: 503, statusText: 'Service Unavailable' });
-    await player.fixture.whenStable();
-    expect(player.frame.classList.contains('opacity-0')).toBe(false);
-    expect((player.fixture.nativeElement as HTMLElement).textContent).not.toContain(
-      'could not start'
-    );
-  });
-});
-
-describe('room invitations', () => {
+describe('rooms', () => {
   const room = '0f8fad5b-d9cb-469f-a165-70867728950e';
   const other = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
+  const launch: Launch = {
+    ...testLaunch,
+    contents: { ...testLaunch.contents, uses: [ROOMS] },
+  };
+  const together: WorkView = { ...work, file: { ...file, uses: [ROOMS] } };
 
-  /** Asks as the work does, and returns what it is answered. */
-  async function ask(
-    player: Awaited<ReturnType<typeof startPlayer>>,
-    method: string,
-    payload = {}
-  ) {
-    window.dispatchEvent(
-      new MessageEvent('message', {
-        source: player.frame.contentWindow as Window,
-        origin: launch.contentOrigin,
-        data: {
-          protocol: 'ayrport.bridge',
-          version: 2,
-          type: 'request',
-          nonce: launch.bridgeNonce,
-          id: method,
-          method,
-          payload,
-        },
-      })
-    );
-    await player.fixture.whenStable();
-    return player.postMessage.mock.lastCall?.[0];
-  }
-
-  it('tells the game which room its player was invited to, and only when the link names one', async () => {
-    const invited = await startPlayer(false, room);
-    expect(await ask(invited, 'getInvitation')).toMatchObject({
-      ok: true,
-      result: { roomId: room },
-    });
+  it.each([
+    [room, { roomId: room }],
+    ['lobby', null],
+    [`${room}&x`, null],
+  ])('tell the work of the invitation %s', async (value, invitation) => {
+    const { play, work: running } = setup({ query: { room: value } });
+    await play(together, launch);
+    expect(await running.ask(`${ROOMS}.invitation`)).toEqual(invitation);
   });
 
-  it.each([undefined, 'lobby', `${room}&x`])(
-    'has no invitation with the room %s',
-    async (value) => {
-      const player = await startPlayer(false, value);
-      expect(await ask(player, 'getInvitation')).toMatchObject({ ok: true, result: null });
-    }
-  );
+  it('are nothing for a work that doesn’t name them', async () => {
+    const { play, work: running } = setup();
+    await play();
+    expect(running.welcome!['services']).not.toContain(ROOMS);
+    expect(await running.ask(`${ROOMS}.invitation`)).toHaveProperty('error');
+  });
 
-  it("opens one dialog with the link into the game's room, and returns to the game", async () => {
-    const player = await startPlayer();
-    const page = player.fixture.nativeElement as HTMLElement;
-    const dialog = () => page.querySelector('[data-testid="room-invitation"]');
-    expect(await ask(player, 'inviteToRoom', { roomId: 'lobby' })).toMatchObject({
-      error: { code: 'invalid-request' },
-    });
-    expect(dialog()).toBeNull();
-
-    expect(await ask(player, 'inviteToRoom', { roomId: room })).toMatchObject({
-      ok: true,
-      result: { opened: true },
-    });
+  it('open one dialog with the link into the room, and return to the work', async () => {
+    const { play, find, settle, frame, work: running } = setup();
+    await play(together, launch);
+    expect(await running.ask(`${ROOMS}.invite`, { roomId: 'lobby' })).toEqual({ error: 'invalid' });
+    expect(await running.ask(`${ROOMS}.invite`, { roomId: room })).toBeNull();
+    await settle();
     const share = vi.spyOn(TestBed.inject(LinkSharing), 'share').mockResolvedValue('copied');
-    dialog()!.querySelector<HTMLButtonElement>('[data-testid="share"]')!.click();
+    find('room-invitation')!.querySelector<HTMLButtonElement>('[data-testid="share"]')!.click();
     expect(share).toHaveBeenCalledWith({
       title: work.title,
       text: 'Play Test game with me:',
-      url: `/artifacts/test-game/open?preview=true&room=${room}`,
+      url: `/u/ada/test-game/open?room=${room}`,
     });
     // The work can't put another one on top.
-    expect(await ask(player, 'inviteToRoom', { roomId: other })).toMatchObject({
-      ok: false,
-      error: { code: 'busy' },
-    });
-
+    expect(await running.ask(`${ROOMS}.invite`, { roomId: other })).toEqual({ error: 'busy' });
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-    await player.fixture.whenStable();
-    expect(dialog()).toBeNull();
-    expect(document.activeElement).toBe(player.frame);
+    await settle();
+    expect(find('room-invitation')).toBeNull();
+    await vi.waitFor(() => expect(document.activeElement).toBe(frame));
   });
 
-  it('asks a guest to sign in before the game starts, or to play without joining', async () => {
-    const player = setup(false, undefined, room);
-    player.isAuthenticated.set(false);
-    player.http.expectOne(`/api/works/${work.id}`).flush(work);
-    await settled();
-    player.fixture.detectChanges();
-    const page = player.fixture.nativeElement as HTMLElement;
-    const buttons = [
-      ...page.querySelectorAll<HTMLButtonElement>('[data-testid="room-sign-in"] button'),
-    ];
-    buttons[0].click();
-    expect(player.login).toHaveBeenCalledWith();
-
-    buttons[1].click();
-    player.http.expectOne(`/api/works/${work.id}`).flush(work);
-    await settled();
-    player.http.expectOne(`/api/works/${work.id}/launch`).flush({ ...launch, canSave: false });
-    await player.fixture.whenStable();
-    expect(page.querySelector('[data-testid="room-sign-in"]')).toBeNull();
-    expect(player.replace).toHaveBeenCalledTimes(1);
+  it('ask a guest to sign in first, or to play without joining', async () => {
+    const {
+      next,
+      button,
+      find,
+      login,
+      settle,
+      work: running,
+    } = setup({
+      guest: true,
+      query: { room },
+    });
+    (await next(page)).flush(together);
+    await settle();
+    expect(find('start-room')).not.toBeNull();
+    button('Sign in').click();
+    expect(login).toHaveBeenCalledWith();
+    button('Play without joining').click();
+    (await next(launches)).flush({ ...launch, canSave: false });
+    await running.start();
+    await settle();
+    expect(find('start-room')).toBeNull();
   });
 });
 
-describe('player save indicators', () => {
-  const url = '/api/works/test-game/saves/autosave?preview=true';
-  const checkpoint = {
-    slot: 'autosave',
-    expectedRevision: null,
-    requestKey: 'one',
-    data: { level: 5 },
-  };
-  const receipt = { slot: 'autosave', updatedAt: '2026-01-01T02:30:00Z', revision: '"r-1"' };
-  async function play(guest = false) {
-    const player = await startPlayer(guest);
-    const page = player.fixture.nativeElement as HTMLElement;
-    return {
-      ...player,
-      page,
-      send(method: string, payload: unknown) {
-        window.dispatchEvent(
-          new MessageEvent('message', {
-            source: player.frame.contentWindow as Window,
-            origin: launch.contentOrigin,
-            data: {
-              protocol: 'ayrport.bridge',
-              version: 2,
-              type: 'request',
-              nonce: launch.bridgeNonce,
-              id: method,
-              method,
-              payload,
-            },
-          })
-        );
-        player.fixture.detectChanges();
-      },
-      status() {
-        player.fixture.detectChanges();
-        return page.querySelector('[data-testid="save-status"]')?.textContent;
-      },
-    };
+describe('what the page says about progress', () => {
+  const saved = { slot: 'main', revision: 1, savedAt: '2026-01-01T02:30:00Z', savedBy: '1.0.0' };
+  const save = { slot: 'main', data: { level: 5 }, revision: null };
+  const status = async (player: ReturnType<typeof setup>, text: string) =>
+    vi.waitFor(() => {
+      player.fixture.detectChanges();
+      expect(player.find('save-status')?.textContent).toContain(text);
+    });
+  /** Asks for something of the account, and answers it. */
+  async function ask(
+    player: ReturnType<typeof setup>,
+    request: string,
+    given: object,
+    reply: (request: ReturnType<HttpTestingController['expectOne']>) => void
+  ) {
+    const answer = player.work.ask(request, given);
+    reply(await player.next(services));
+    return answer;
   }
-  it('shows a confirmed time in both player modes and guards closing the tab while the write is unconfirmed', async () => {
-    const player = await play();
-    expect(player.status()).toContain('Nothing saved yet');
-    player.send('loadSave', { slot: 'autosave' });
-    player.http
-      .expectOne(url)
-      .flush({ code: 'save-not-found' }, { status: 404, statusText: 'Missing' });
-    await player.fixture.whenStable();
-    await vi.waitFor(() => expect(player.status()).toContain('Progress saves to your account'));
-    player.send('save', checkpoint);
-    const request = player.http.expectOne(url);
-    expect(player.status()).toContain('Saving…');
-    const event = new Event('beforeunload', { cancelable: true });
-    window.dispatchEvent(event);
-    expect(event.defaultPrevented).toBe(true);
+  const refused = (code: string) => (request: ReturnType<HttpTestingController['expectOne']>) =>
+    request.flush({ code }, { status: 409, statusText: 'Conflict' });
+
+  it('is when it was saved, and that a tab isn’t to be closed before that', async () => {
+    const player = setup();
+    await player.play();
+    await status(player, 'Nothing saved yet');
+    const none = await ask(player, 'saves.load', { slot: 'main' }, (request) =>
+      request.flush({ result: null })
+    );
+    expect(none).toBeNull();
+    await status(player, 'Progress saves to your account');
+
+    const answer = player.work.ask('saves.save', save);
+    const request = await player.next(services);
+    await status(player, 'Saving…');
+    expect(warns()).toBe(true);
     // Within the app it may be left: the save goes on behind the next page.
     expect(player.fixture.componentInstance.canLeave()).toBe(true);
-    request.flush(receipt);
-    await vi.waitFor(() => expect(player.status()).toContain('Saved to your account'));
-    expect(player.page.querySelector('time')?.dateTime).toEqual(receipt.updatedAt);
-    player.page.querySelector<HTMLButtonElement>('button[aria-label="Fullscreen"]')!.click();
-    await player.fixture.whenStable();
-    expect(
-      player.page.querySelector('.player-toolbar [data-testid="save-status"]')?.textContent
-    ).toContain('Saved to your account');
-    const next = new Event('beforeunload', { cancelable: true });
-    window.dispatchEvent(next);
-    expect(next.defaultPrevented).toBe(false);
+    request.flush({ result: saved });
+    expect(await answer).toEqual(saved);
+    await status(player, 'Saved to your account');
+    expect(player.el.querySelector('time')?.dateTime).toBe(saved.savedAt);
+    expect(warns()).toBe(false);
   });
 
-  it('keeps a conflict visible through reloads and unrelated saves, then clears the warning after success', async () => {
-    const player = await play();
-    player.send('save', checkpoint);
-    player.http
-      .expectOne(url)
-      .flush({ code: 'save-conflict' }, { status: 412, statusText: 'Conflict' });
-    await player.fixture.whenStable();
-    await vi.waitFor(() => expect(player.status()).toContain('Save conflict'));
-    player.send('loadSave', { slot: 'autosave' });
-    player.http.expectOne(url).flush({ ...receipt, data: { level: 6 } });
-    player.send('save', { ...checkpoint, slot: 'record' });
-    player.http.expectOne(url.replace('autosave', 'record')).flush({ ...receipt, slot: 'record' });
-    await player.fixture.whenStable();
-    await vi.waitFor(() => expect(player.status()).toContain('Save conflict'));
+  it('is that another device saved something else, until this one is through', async () => {
+    const player = setup();
+    await player.play();
+    expect(await ask(player, 'saves.save', save, refused('conflict'))).toEqual({
+      error: 'conflict',
+    });
+    await status(player, 'Save conflict');
+    await ask(player, 'saves.save', { ...save, slot: 'other' }, (request) =>
+      request.flush({ result: { ...saved, slot: 'other' } })
+    );
+    await status(player, 'Save conflict');
+
     const guard = player.fixture.componentInstance.canLeave();
     const decide = vi.fn();
     if (guard !== true) guard.subscribe(decide);
     await vi.waitFor(() => {
       player.fixture.detectChanges();
-      expect(player.page.querySelector('[role="alertdialog"]')).not.toBeNull();
+      expect(player.el.querySelector('[role="alertdialog"]')).not.toBeNull();
     });
-    player.page.querySelector<HTMLButtonElement>('[role="alertdialog"] [autofocus]')!.click();
+    player.el.querySelector<HTMLButtonElement>('[role="alertdialog"] [autofocus]')!.click();
     expect(decide).toHaveBeenCalledWith(false);
-    player.send('save', { ...checkpoint, expectedRevision: receipt.revision, requestKey: 'two' });
-    player.http.expectOne(url).flush({ ...receipt, revision: '"r-2"' });
-    await player.fixture.whenStable();
-    await vi.waitFor(() => expect(player.status()).toContain('Saved to your account'));
-    player.send('deleteSave', { slot: 'autosave', expectedRevision: '"r-2"' });
-    const deletion = player.http.expectOne(url);
-    expect(deletion.request.method).toBe('DELETE');
-    expect(player.status()).not.toContain('Saved to your account');
-    deletion.flush(null);
-    await player.fixture.whenStable();
-    await vi.waitFor(() => expect(player.status()).toContain('Progress saves to your account'));
+
+    await ask(player, 'saves.save', save, (request) => request.flush({ result: saved }));
+    await status(player, 'Saved to your account');
   });
 
-  it('guards a failed automatic load while still allowing a successful read retry', async () => {
-    const player = await play();
-    const warned = () => {
-      const event = new Event('beforeunload', { cancelable: true });
-      window.dispatchEvent(event);
-      return event.defaultPrevented;
-    };
-    player.send('loadSave', { slot: 'autosave' });
-    expect(warned()).toBe(true);
-    player.http.expectOne(url).error(new ProgressEvent('network'));
-    await vi.waitFor(() => expect(player.status()).toContain('Load failed'));
-    expect(warned()).toBe(true);
-    player.send('loadSave', { slot: 'autosave' });
-    expect(warned()).toBe(true);
-    player.http.expectOne(url).flush({ ...receipt, data: { level: 6 } });
-    await vi.waitFor(() => expect(player.status()).toContain('Save found'));
-    expect(warned()).toBe(false);
-    player.send('save', { ...checkpoint, slot: 'main' });
-    expect(warned()).toBe(true);
-    player.http.expectOne(url.replace('autosave', 'main')).flush({ ...receipt, slot: 'main' });
-    await vi.waitFor(() => expect(warned()).toBe(false));
-    expect(player.status()).toContain('Save found');
-  });
-
-  it('shows a guest save only after the device commit, and starts fresh without it when asked', async () => {
-    vi.stubGlobal('indexedDB', new IDBFactory());
-    vi.stubGlobal('IDBKeyRange', IDBKeyRange);
-    const player = await play(true);
-    player.send('loadSave', { slot: 'autosave' });
-    await vi.waitFor(() => expect(player.status()).toContain('Progress stays on this device'));
-    player.send('save', checkpoint);
-    expect(player.status()).toContain('Saving…');
-    await vi.waitFor(() => expect(player.status()).toContain('Saved on this device'));
-    [...player.page.querySelectorAll('button')]
-      .find((button) => button.textContent.trim() === 'Start fresh')!
-      .click();
-    player.fixture.detectChanges();
-    player.page.querySelector<HTMLButtonElement>('[data-testid="confirm"]')!.click();
-    expect(player.replace).toHaveBeenLastCalledWith('about:blank');
-    const again = await vi.waitFor(() => player.http.expectOne(`/api/works/${work.id}`));
-    expect(
-      await AutosaveStore.forGuest(work.id)!.guestRequest('loadSave', { slot: 'autosave' })
-    ).toBeNull();
-    again.flush(work);
-    (await vi.waitFor(() => player.http.expectOne(`/api/works/${work.id}/launch`))).flush({
-      ...launch,
-      canSave: false,
-    });
-    await player.fixture.whenStable();
-    expect(player.replace).toHaveBeenLastCalledWith(expect.stringContaining(launch.embedUrl));
-    player.frame.dispatchEvent(new Event('load'));
-    expect(player.status()).toContain('Nothing saved yet');
-  });
-
-  it('stops the old game on an account switch and ignores a late receipt', async () => {
-    const player = await play();
-    player.send('save', checkpoint);
-    const pending = player.http.expectOne(url);
-    player.userId.set('new-account');
-    await player.fixture.whenStable();
-    expect(player.replace).toHaveBeenLastCalledWith('about:blank');
-    pending.flush(receipt);
-    await player.fixture.whenStable();
-    expect(player.status()).toBeUndefined();
-    expect(player.postMessage).not.toHaveBeenCalledWith(
-      expect.objectContaining({ ok: true }),
-      expect.anything()
+  it('is that it couldn’t be read, because playing on would replace it', async () => {
+    const player = setup();
+    await player.play();
+    const failed = await ask(player, 'saves.load', { slot: 'main' }, (request) =>
+      request.error(new ProgressEvent('network'))
     );
+    expect(failed).toEqual({ error: 'failed' });
+    await status(player, 'Load failed');
+    expect(warns()).toBe(true);
+    await ask(player, 'saves.load', { slot: 'main' }, (request) =>
+      request.flush({ result: { ...saved, data: 1 } })
+    );
+    await status(player, 'Save found');
+    expect(warns()).toBe(false);
+  });
+
+  it('is that a visitor’s stays here, and can be thrown away for a fresh start', async () => {
+    const player = setup({ guest: true });
+    await player.play();
+    expect(await player.work.ask('saves.load', { slot: 'main' })).toBeNull();
+    await status(player, 'Progress stays on this device');
+    await player.work.ask('saves.save', save);
+    await status(player, 'Saved on this device');
+    expect(await player.work.ask('person.get')).toEqual({ name: null });
+
+    player.button('Start fresh').click();
+    player.fixture.detectChanges();
+    player.find('confirm')!.click();
+    expect(player.work.addresses.at(-1)).toBe('about:blank');
+    (await player.next(launches)).flush({ ...testLaunch, canSave: false });
+    expect(await TestBed.inject(DeviceProgressStore).offer('w-1', 'member')).toBeNull();
+    await player.work.start();
+    await player.work.say('ready');
+    await status(player, 'Nothing saved yet');
+  });
+
+  it('is an achievement, once', async () => {
+    const player = setup();
+    await player.play();
+    await ask(player, 'achievements.unlock', { id: 'first' }, (request) =>
+      request.flush({ result: { id: 'first', unlockedAt: saved.savedAt, new: true } })
+    );
+    await player.settle();
+    expect(player.el.querySelector('app-achievement-notice')!.textContent).toContain('First steps');
   });
 });

@@ -103,7 +103,7 @@ export class ExploreWarmup {
         next: ({ items }) => {
           if (cached !== this.warm || !this.current(cached) || !this.eligible()) return;
           const first = items[0];
-          if (!first || first.warmupAllowed === false) return;
+          if (!first || first.warmupAllowed === false || first.requiresAcknowledgement) return;
           if (first.cover?.public) {
             const art = this.document.createElement('img');
             art.fetchPriority = 'low';

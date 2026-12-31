@@ -1,5 +1,6 @@
 import { HiddenNotice } from '@jagveerllc/platform/accounts';
 import { StudioDetailsComponent } from './studio-details';
+import { StudioDownloadComponent } from './studio-download';
 import { Location } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import {
@@ -97,6 +98,7 @@ export class StudioPartDirective {
     StudioPreviewsComponent,
     HiddenNotice,
     StudioDetailsComponent,
+    StudioDownloadComponent,
     StudioBuildUploadComponent,
     StudioSaleComponent,
     StudioDeleteWorkComponent,
@@ -290,6 +292,16 @@ export class StudioPartDirective {
                   [canEdit]="canPublish()"
                 />
               }
+              @if (!item.remixCredit) {
+                <app-studio-download
+                  class="block"
+                  [base]="base"
+                  [work]="item"
+                  [canEdit]="canChange() && canWrite && !item.isHidden"
+                  [reread]="reread"
+                  (saved)="display($event)"
+                />
+              }
               <app-studio-media-editor
                 id="media"
                 tabindex="-1"
@@ -322,7 +334,6 @@ export class StudioPartDirective {
             (saved)="releases()?.refreshAll()"
           />
           <app-studio-achievements
-            #achievementEditor
             class="block"
             [workspaceId]="workspaceId"
             [workId]="item.id"

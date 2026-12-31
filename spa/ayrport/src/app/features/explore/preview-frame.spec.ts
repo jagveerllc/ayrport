@@ -2,28 +2,20 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { of } from 'rxjs';
-import { afterEach, describe, expect, it, vi } from 'vitest';
 import { provideStubAuth, StubAuthProvider } from '@jagveerllc/platform/testing';
+import { ToastService } from '@jagveerllc/platform/ui';
 import { provideTestInstance } from '@/core/instance.testing';
+import type { Launch } from '@/core/work/launch';
+import { TestWork, testLaunch } from '@/core/work/work.testing';
 import { PreviewFrameComponent } from './preview-frame';
-import { PreviewLaunchService } from './preview-launch';
 
-const origin = 'https://game.example.test';
-const nonce = 'session_0123456789';
-const path = '/api/works/game/previews/moon';
-const launch = {
-  launchId: 'launch-1',
-  embedUrl: origin + '/__preview#ticket=temporary',
-  contentOrigin: origin,
-  bridgeNonce: nonce,
-  canSave: true,
-  mode: 'challenge' as const,
-};
-
+const challenge = { id: 'moon', mode: 'challenge', title: 'Moon', seconds: 20 };
+const launch: Launch = { ...testLaunch, preview: challenge };
+const path = '/api/works/game/launch';
+const won = `/api/works/game/launches/${launch.launchId}/won`;
 const round = (outcome: string) => ({ outcome, seconds: expect.any(Number) });
 
-function setup(preview = false) {
+function setup(inputs: Record<string, unknown> = {}) {
   const auth = new StubAuthProvider().signIn();
   TestBed.configureTestingModule({
     providers: [
@@ -37,39 +29,33 @@ function setup(preview = false) {
   const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
   const http = TestBed.inject(HttpTestingController);
   const fixture = TestBed.createComponent(PreviewFrameComponent);
-  for (const [name, value] of Object.entries({
-    workId: 'game',
-    previewId: 'moon',
-    revisionId: 'rev',
-    title: 'Moon',
-    preview,
-    muted: false,
-  }))
-    fixture.componentRef.setInput(name, value);
-  fixture.detectChanges();
+  const set = (values: Record<string, unknown>) => {
+    for (const [name, value] of Object.entries(values)) fixture.componentRef.setInput(name, value);
+    fixture.detectChanges();
+  };
+  set({ workId: 'game', preview: 'moon', title: 'Moon', muted: false, ...inputs });
   const el = fixture.nativeElement as HTMLElement;
-  const iframe = el.querySelector('iframe')!;
-  const child = { location: { replace: vi.fn() }, postMessage: vi.fn() };
-  Object.defineProperty(iframe, 'contentWindow', { value: child });
-  const ticket = http.expectOne(path + '/launch');
-  expect(ticket.request.body).toEqual({ revisionId: 'rev', preview });
-  function send(
-    event: string,
-    overrides: { from?: unknown; nonce?: string; origin?: string; outcome?: string } = {}
-  ) {
-    const message = new MessageEvent('message', {
-      origin: overrides.origin ?? origin,
-      data: {
-        type: 'ayrport.gamelet.v1',
-        nonce: overrides.nonce ?? nonce,
-        event,
-        payload: { outcome: overrides.outcome ?? 'won' },
-      },
-    });
-    Object.defineProperty(message, 'source', { value: overrides.from ?? child });
-    window.dispatchEvent(message);
-  }
-  return { auth, hidden, http, fixture, iframe, child, ticket, send };
+  const finished = vi.fn();
+  fixture.componentInstance.finished.subscribe(finished);
+  const request = http.expectOne(path);
+  return {
+    auth,
+    hidden,
+    http,
+    fixture,
+    el,
+    set,
+    finished,
+    work: new TestWork(el.querySelector('iframe')!),
+    request,
+    /** Lets the work start and say that the person can begin. */
+    async play(work: TestWork, given: Launch = launch) {
+      request.flush(given);
+      await work.start(given);
+      await work.say('ready');
+      fixture.detectChanges();
+    },
+  };
 }
 
 describe('PreviewFrameComponent', () => {
@@ -79,338 +65,105 @@ describe('PreviewFrameComponent', () => {
     TestBed.inject(HttpTestingController).verify();
   });
 
-  it('stops plain previews when covered and never accepts a win from a clip', () => {
-    const { fixture, http, iframe, ticket, send } = setup();
-    ticket.flush({ ...launch, canSave: false, mode: 'clip' });
-    send('ready');
-    fixture.detectChanges();
-    expect(iframe.allow).toContain("autoplay 'none'");
-    expect(iframe.className).not.toContain('opacity-0');
-    send('completed');
-    http.expectNone(path + '/launches/launch-1/complete');
-    fixture.componentRef.setInput('paused', true);
-    fixture.detectChanges();
-    expect(iframe.isConnected).toBe(false);
-    fixture.componentRef.setInput('paused', false);
-    fixture.detectChanges();
-    http.expectOne(path + '/launch');
+  it('shows a preview once it can be played, with no service of the account', async () => {
+    const preview = setup();
+    const { work, request, el } = preview;
+    expect(request.request.body).toEqual({ preview: 'moon' });
+    expect(work.frame.className).toContain('opacity-0');
+    expect(el.querySelector('[role="status"]')?.textContent).toContain('Starting');
+    await preview.play(work);
+    expect(work.welcome).toMatchObject({ preview: 'moon', services: [], sound: true });
+    expect(await work.ask('saves.list')).toEqual({ error: 'unavailable' });
+    expect(work.frame.className).not.toContain('opacity-0');
+    expect(work.frame.title).toBe('Moon');
+    expect(el.querySelector('[role="status"]')).toBeNull();
   });
 
-  it('initializes only the isolated child and suspends on visibility or host pause', () => {
-    const { fixture, hidden, iframe, child, ticket, send } = setup();
-    ticket.flush(launch);
-    const fragment = new URLSearchParams(
-      new URL(child.location.replace.mock.calls[0][0]).hash.slice(1)
-    );
-    expect(fragment.get('ayrport_origin')).toBe(location.origin);
-    expect(fragment.get('ayrport_nonce')).toBe(nonce);
-    iframe.dispatchEvent(new Event('load'));
-    expect(child.postMessage).toHaveBeenCalledWith(
-      {
-        type: 'ayrport.gamelet.v1',
-        event: 'initialize',
-        nonce,
-        payload: expect.objectContaining({ autoplay: true, muted: false, paused: false }),
-      },
-      origin
-    );
-    send('ready');
-    fixture.componentRef.setInput('paused', true);
-    fixture.detectChanges();
-    expect(child.postMessage).toHaveBeenLastCalledWith(
-      expect.objectContaining({ event: 'pause' }),
-      origin
-    );
+  it('stands still while something covers it or nobody sees it', async () => {
+    const preview = setup();
+    const { work, set, hidden, fixture } = preview;
+    await preview.play(work);
+    set({ paused: true });
     hidden.mockReturnValue(true);
     document.dispatchEvent(new Event('visibilitychange'));
-    fixture.componentRef.setInput('paused', false);
-    fixture.detectChanges();
-    expect(child.postMessage).toHaveBeenLastCalledWith(
-      expect.objectContaining({ event: 'pause' }),
-      origin
-    );
+    set({ paused: false });
     hidden.mockReturnValue(false);
     document.dispatchEvent(new Event('visibilitychange'));
     fixture.detectChanges();
-    expect(child.postMessage).toHaveBeenLastCalledWith(
-      expect.objectContaining({ event: 'resume' }),
-      origin
+    set({ muted: true });
+    await vi.waitFor(() =>
+      expect(work.events.slice(-3).map(({ event }) => event)).toEqual(['pause', 'resume', 'sound'])
     );
+  });
+
+  it('records one win, even when the person goes on at once', async () => {
+    const preview = setup();
+    const { work, http, fixture, finished } = preview;
+    const win = vi.fn();
+    fixture.componentInstance.win.subscribe(win);
+    await preview.play(work);
+    await work.say('finished', { result: 'made-up' });
+    fixture.detectChanges();
+    http.expectNone(won);
+    await work.say('finished', { result: 'won' });
+    await work.say('finished', { result: 'lost' });
+    fixture.detectChanges();
+    const request = http.expectOne(won);
     fixture.destroy();
-    expect(child.postMessage).toHaveBeenLastCalledWith(
-      expect.objectContaining({ event: 'dispose' }),
-      origin
-    );
-  });
-
-  it('records exactly one verified win after readiness, even if the viewer swipes away', () => {
-    const { http, fixture, ticket, send } = setup();
-    ticket.flush(launch);
-    send('completed');
-    send('ready');
-    send('completed', { from: window });
-    send('completed', { origin: location.origin });
-    send('completed', { nonce: 'stale' });
-    send('completed', { outcome: 'invalid' });
-    http.expectNone((r) => r.url.endsWith('/complete'));
-    send('completed');
-    send('completed');
-    const complete = http.expectOne(path + '/launches/launch-1/complete');
-    expect(complete.request.body).toEqual({ outcome: 'won' });
-    fixture.destroy();
-    expect(complete.cancelled).toBe(false);
-    complete.flush({ completed: true, firstWin: true, achievementId: null });
-  });
-
-  it('awards an early result once without pausing, then waits for matching completion', () => {
-    const { fixture, http, ticket, child, send } = setup();
-    const finished = vi.fn();
-    fixture.componentInstance.finished.subscribe(finished);
-    ticket.flush({ ...launch, entry: 'project' });
-    send('result');
-    send('ready');
-    send('started');
-    fixture.detectChanges();
-    send('result', { nonce: 'stale' });
-    send('result', { from: window });
-    send('result', { origin: location.origin });
-    send('result', { outcome: 'unknown' });
-    expect(fixture.componentInstance.showedResult).toBe(false);
-    http.expectNone((r) => r.url.endsWith('/complete'));
-    child.postMessage.mockClear();
-    send('result');
-    send('result');
-    const complete = http.expectOne(path + '/launches/launch-1/complete');
-    expect(complete.request.body).toEqual({ outcome: 'won' });
-    complete.flush({ completed: true, firstWin: true, achievementId: null });
-    send('completed', { outcome: 'lost' });
-    fixture.detectChanges();
-    expect(finished).not.toHaveBeenCalled();
-    expect(child.postMessage).not.toHaveBeenCalled();
-    send('completed');
-    send('completed');
-    send('result');
-    expect(finished).toHaveBeenCalledExactlyOnceWith(round('won'));
-    http.expectNone((r) => r.url.endsWith('/complete'));
-  });
-
-  it('distinguishes in-game celebrations from legacy completion across replay', () => {
-    const { fixture, ticket, send } = setup(true);
-    const shown: boolean[] = [];
-    const frame = fixture.componentInstance;
-    frame.finished.subscribe(() => shown.push(frame.showedResult));
-    ticket.flush(launch);
-    send('ready');
-    send('started');
-    send('result');
-    expect(frame.showedResult).toBe(true);
-    send('completed');
-    expect(frame.showedResult).toBe(true);
-    frame.restart();
-    expect(frame.showedResult).toBe(false);
-    send('started');
-    send('completed');
-    expect(shown).toEqual([true, false]);
-  });
-
-  it('keeps a pending win when the player swipes away during the celebration', () => {
-    vi.useFakeTimers();
-    const { fixture, http, ticket, send } = setup();
-    const step = vi.fn();
-    const finished = vi.fn();
-    fixture.componentInstance.step.subscribe(step);
-    fixture.componentInstance.finished.subscribe(finished);
-    ticket.flush(launch);
-    send('ready');
-    send('started');
-    send('result');
-    const complete = http.expectOne(path + '/launches/launch-1/complete');
-    send('next');
-    expect(step).toHaveBeenCalledExactlyOnceWith(1);
-    fixture.destroy();
-    expect(complete.cancelled).toBe(false);
-    complete.flush({ completed: true, firstWin: true, achievementId: null });
-    vi.advanceTimersByTime(6000);
+    expect(request.cancelled).toBe(false);
+    request.flush({ previewId: 'p-1', completed: true, firstWin: true });
+    expect(win).not.toHaveBeenCalled();
     expect(finished).not.toHaveBeenCalled();
   });
 
-  it('counts only active time towards fallback and rejects conflicting wins', () => {
-    vi.useFakeTimers();
-    const { fixture, ticket, send, hidden, child } = setup();
-    const finished = vi.fn();
-    fixture.componentInstance.finished.subscribe(finished);
-    ticket.flush(launch);
-    send('ready');
-    // A round's time stands still while it is paused, and ends with the first result.
-    vi.advanceTimersByTime(700);
-    send('started');
-    vi.advanceTimersByTime(1000);
-    fixture.componentRef.setInput('paused', true);
+  it('gives the work a moment to show how it went', async () => {
+    const preview = setup();
+    const { work, http, fixture, finished } = preview;
+    await preview.play(work);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await work.say('finished', { result: 'lost' });
     fixture.detectChanges();
-    vi.advanceTimersByTime(9000);
-    fixture.componentRef.setInput('paused', false);
-    fixture.detectChanges();
-    vi.advanceTimersByTime(500);
-    send('result', { outcome: 'lost' });
-    vi.advanceTimersByTime(2000);
-    fixture.componentRef.setInput('paused', true);
-    fixture.detectChanges();
-    vi.advanceTimersByTime(9000);
-    hidden.mockReturnValue(true);
-    document.dispatchEvent(new Event('visibilitychange'));
-    fixture.componentRef.setInput('paused', false);
-    fixture.detectChanges();
-    vi.advanceTimersByTime(9000);
-    hidden.mockReturnValue(false);
-    document.dispatchEvent(new Event('visibilitychange'));
-    fixture.detectChanges();
-    send('result');
-    send('completed');
-    send('result', { outcome: 'lost' });
-    vi.advanceTimersByTime(2999);
+    http.expectNone(won);
+    vi.advanceTimersByTime(1700);
     expect(finished).not.toHaveBeenCalled();
-    vi.advanceTimersByTime(1);
-    expect(finished).toHaveBeenCalledExactlyOnceWith({ outcome: 'lost', seconds: 1.5 });
-    expect(fixture.componentInstance.showedResult).toBe(true);
-    expect(child.postMessage).toHaveBeenLastCalledWith(
-      expect.objectContaining({ event: 'pause' }),
-      origin
-    );
-    send('completed', { outcome: 'lost' });
-    expect(finished).toHaveBeenCalledTimes(1);
-  });
-
-  it('handles a result racing a pause and clears the deadline on completion and replay', () => {
-    vi.useFakeTimers();
-    const { fixture, ticket, send } = setup(true);
-    const finished = vi.fn();
-    fixture.componentInstance.finished.subscribe(finished);
-    ticket.flush(launch);
-    send('ready');
-    send('started');
-    fixture.componentRef.setInput('paused', true);
+    vi.advanceTimersByTime(100);
+    expect(finished).toHaveBeenCalledExactlyOnceWith(round('lost'));
     fixture.detectChanges();
-    send('result');
-    vi.advanceTimersByTime(8000);
-    expect(finished).not.toHaveBeenCalled();
-    send('completed');
-    expect(finished).toHaveBeenCalledExactlyOnceWith(round('won'));
-    fixture.componentRef.setInput('paused', false);
-    fixture.componentInstance.restart();
+    // What is over doesn't go on behind its result.
+    await vi.waitFor(() => expect(work.events.at(-1)?.event).toBe('pause'));
+  });
+
+  it.each([
+    ['a maker’s own test', { test: true }, launch],
+    ['an excerpt', {}, { ...launch, preview: { ...challenge, mode: 'excerpt' } }],
+    ['a visitor', {}, { ...launch, canSave: false }],
+  ])('records no win of %s', async (_, inputs, given) => {
+    const preview = setup(inputs);
+    await preview.play(preview.work, given);
+    await preview.work.say('finished', { result: 'won' });
+    preview.fixture.detectChanges();
+    preview.http.expectNone(won);
+  });
+
+  it('says when a win couldn’t be saved', async () => {
+    const preview = setup();
+    const warning = vi.spyOn(TestBed.inject(ToastService), 'warning');
+    await preview.play(preview.work);
+    await preview.work.say('finished', { result: 'won' });
+    preview.fixture.detectChanges();
+    preview.http.expectOne(won).flush(null, { status: 503, statusText: 'Busy' });
+    expect(warning).toHaveBeenCalledOnce();
+  });
+
+  it('starts nothing on the app’s own origin, and tries again when it is asked to', () => {
+    const { work, request, http, el, fixture } = setup();
+    request.flush({ ...launch, origin: location.origin });
     fixture.detectChanges();
-    send('started');
-    vi.advanceTimersByTime(8000);
-    expect(finished).toHaveBeenCalledTimes(1);
-    send('result', { outcome: 'timeout' });
-    vi.advanceTimersByTime(5000);
-    expect(finished).toHaveBeenLastCalledWith(round('timeout'));
-  });
-
-  it('rejects navigation while previewing without stopping the game', () => {
-    const { fixture, ticket, send, child } = setup(true);
-    const step = vi.fn();
-    fixture.componentInstance.step.subscribe(step);
-    ticket.flush({ ...launch, entry: 'project' });
-    send('ready');
-    send('started');
-    for (const direction of ['previous', 'next']) {
-      send(direction);
-      expect(child.postMessage).toHaveBeenLastCalledWith(
-        expect.objectContaining({ event: 'stay' }),
-        origin
-      );
-    }
-    expect(step).not.toHaveBeenCalled();
-  });
-
-  it('never records a preview win, even if issued a save-capable launch', () => {
-    const { fixture, ticket, send, child } = setup(true);
-    ticket.flush(launch);
-    send('ready');
-    send('completed', { outcome: 'lost' });
-    fixture.componentInstance.restart();
-    expect(child.postMessage).toHaveBeenLastCalledWith(
-      expect.objectContaining({ event: 'restart' }),
-      origin
-    );
-    send('completed');
-  });
-
-  it('refuses unsafe launch URLs, tears down the frame, and retries with a fresh ticket', () => {
-    const { fixture, ticket, child, http, iframe } = setup();
-    ticket.flush({ ...launch, contentOrigin: location.origin });
-    fixture.detectChanges();
-    expect(child.location.replace).not.toHaveBeenCalled();
-    const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelector('iframe')).toBeNull();
+    expect(work.addresses).toEqual([]);
     el.querySelector('button')!.click();
     fixture.detectChanges();
-    expect(el.querySelector('iframe')).not.toBe(iframe);
-    http.expectOne(path + '/launch').flush(null, { status: 404, statusText: 'Not found' });
+    http.expectOne(path).flush(null, { status: 404, statusText: 'Not found' });
     fixture.detectChanges();
     expect(el.textContent).toContain('Try again');
-  });
-
-  describe('with a game that was started ahead', () => {
-    function takeOver(received: string[]) {
-      const session = setup();
-      const ahead = {
-        frame: session.iframe,
-        launch: { ...launch, expiresAt: '' },
-        url: new URL(launch.embedUrl),
-        promoted: true,
-        bytes: null,
-        received: received.map((event) => ({ event })),
-      };
-      session.ticket.flush(launch);
-      const launches = vi
-        .spyOn(TestBed.inject(PreviewLaunchService), 'launch')
-        .mockReturnValueOnce(of(ahead));
-      session.fixture.componentRef.setInput('previewId', 'comet');
-      session.fixture.detectChanges();
-      return { ...session, launches };
-    }
-
-    it('shows it at once and lets it play', () => {
-      vi.useFakeTimers();
-      const { fixture, iframe, child, send, launches } = takeOver([
-        'ready',
-        'started',
-        'audioState',
-      ]);
-      expect(fixture.nativeElement.querySelector('[role="status"]')).toBeNull();
-      expect(iframe.className).not.toContain('opacity-0');
-      expect(child.postMessage.mock.calls.slice(-2).map(([message]) => message.event)).toEqual([
-        'mute',
-        'resume',
-      ]);
-      send('audioState');
-      vi.advanceTimersByTime(10000);
-      fixture.detectChanges();
-      expect(launches).toHaveBeenCalledTimes(1);
-    });
-
-    it('launches it anew when it no longer answers', () => {
-      vi.useFakeTimers();
-      const { fixture, http, launches } = takeOver(['ready', 'started', 'audioState']);
-      vi.advanceTimersByTime(3000);
-      fixture.detectChanges();
-      expect(launches).toHaveBeenCalledTimes(2);
-      http.expectOne('/api/works/game/previews/comet/launch');
-    });
-
-    it('goes on with one that is still loading', () => {
-      const { child, fixture, send } = takeOver([]);
-      expect(child.postMessage).toHaveBeenLastCalledWith(
-        expect.objectContaining({ event: 'initialize' }),
-        origin
-      );
-      send('ready');
-      fixture.detectChanges();
-      expect(child.postMessage).toHaveBeenLastCalledWith(
-        expect.objectContaining({ event: 'resume' }),
-        origin
-      );
-    });
   });
 });

@@ -9,8 +9,27 @@ import { AuthService } from '@jagveerllc/platform/auth';
 import { provideTestInstance, testLabels } from '@/core/instance.testing';
 import { WorkDetailPage } from './work-detail.page';
 import { stubObjectUrls, testImage } from './media.testing';
+import type { WorkFile } from './work-view';
 
-const work = { id: 'test-game', slug: 'test-game', title: 'Test game', description: 'A preview' };
+const work = {
+  id: 'test-game',
+  slug: 'test-game',
+  title: 'Test game',
+  description: 'A preview',
+  public: true,
+};
+const file: WorkFile = {
+  id: 'org.example.test',
+  version: '1.2.0',
+  fingerprint: 'f'.repeat(64),
+  bytes: 1_500_000,
+  source: false,
+  language: 'en',
+  creators: [{ name: 'Ada Lovelace', role: 'Music' }],
+  cover: { alt: 'A ship over a hill' },
+  content: { audience: 'everyone', notes: [] },
+  accessibility: { features: ['captions'], hazards: ['none'], controls: ['fullKeyboardControl'] },
+};
 
 afterEach(() => {
   const http = TestBed.inject(HttpTestingController);
@@ -86,7 +105,8 @@ describe('WorkDetailPage', () => {
     const { http, element, settle } = setup(false);
     http.expectOne('/api/works/test-game').flush({
       ...work,
-      artifact: { action: 'read', categories: ['short-story', 'illustration'] },
+      action: 'read',
+      categories: ['short-story', 'picture'],
     });
     await settle();
     const button = element.querySelector('[data-testid="play"]')!;
@@ -95,7 +115,42 @@ describe('WorkDetailPage', () => {
     const tags = element.querySelectorAll('[data-testid="work-tags"] a');
     expect(Array.from(tags, (a) => a.getAttribute('href'))).toEqual([
       '/artifacts?category=short-story',
-      '/artifacts?category=illustration',
+      '/artifacts?category=picture',
+    ]);
+  });
+
+  it('has its maker and its name in its address, and in that of its start', async () => {
+    const { http, element, settle } = setup(false);
+    const maker = { id: 'ws_1', kind: 'team', handle: 'moonlit', name: 'Moonlit', picture: null };
+    http.expectOne('/api/works/test-game').flush({ ...work, maker });
+    await settle();
+    expect(element.querySelector('[data-testid="play"]')!.getAttribute('href')).toBe(
+      '/u/moonlit/test-game/open'
+    );
+  });
+
+  it('asks a private title for no previews and no comments', async () => {
+    const { http, element, settle } = setup(true);
+    http.expectOne('/api/works/test-game').flush({ ...work, public: false });
+    await settle();
+    http.expectNone('/api/works/test-game/previews');
+    http.expectNone('/api/works/test-game/comments');
+    expect(element.querySelector('app-previews, app-discussion')).toBeNull();
+    expect(element.querySelector('[data-testid="play"]')).not.toBeNull();
+  });
+
+  it('starts at a chapter', async () => {
+    const { http, element, settle } = setup(false);
+    const chapters = [
+      { id: 'one', title: 'The hill' },
+      { id: 'two', title: 'The sea' },
+    ];
+    http.expectOne('/api/works/test-game').flush({ ...work, file: { ...file, chapters } });
+    await settle();
+    const links = [...element.querySelectorAll('[data-testid="work-chapters"] a')];
+    expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+      ['The hill', '/artifacts/test-game/open?chapter=one'],
+      ['The sea', '/artifacts/test-game/open?chapter=two'],
     ]);
   });
 
@@ -103,9 +158,11 @@ describe('WorkDetailPage', () => {
     const { http, element, settle, login } = setup(false);
     const url = 'https://account.example.com/marketplace?product=ayrport&resource=winter-pass';
     const offer = { label: 'Winter pass', kind: 'sale', amount: 500, currency: 'usd' };
-    http
-      .expectOne('/api/works/' + work.id)
-      .flush({ ...work, controls: 'Jump with Space', purchase: { url, offers: [offer] } });
+    http.expectOne('/api/works/' + work.id).flush({
+      ...work,
+      file: { ...file, display: { howTo: 'Jump with Space' } },
+      purchase: { url, offers: [offer] },
+    });
     await settle();
     for (const shown of ['A preview', 'Jump with Space', '$5.00'])
       expect(element.textContent).toContain(shown);
@@ -115,7 +172,7 @@ describe('WorkDetailPage', () => {
     ).toBeNull();
     http
       .expectOne('/api/works/' + work.id + '/previews')
-      .flush([{ previewId: 'free', title: 'Try jumping', durationSeconds: 20 }]);
+      .flush([{ previewId: 'p-1', preview: 'free', title: 'Try jumping', seconds: 20 }]);
     await settle();
     expect(element.querySelector('app-previews a')?.getAttribute('href')).toContain('preview=free');
     expect(
@@ -167,17 +224,17 @@ describe('WorkDetailPage', () => {
 
   it('shows only the name and notes of a game with mature themes until they are confirmed', async () => {
     const { http, element, settle } = setup(false);
-    const notes = { ...work, suitability: 'mature', contentNotes: 'Bereavement' };
+    const notes = { ...work, content: { audience: 'mature', notes: ['Bereavement'] } };
     http
       .expectOne('/api/works/' + work.id)
-      .flush({ ...notes, description: '', requiresAcknowledgement: true });
+      .flush({ ...notes, description: undefined, file, requiresAcknowledgement: true });
     await settle();
     expect(element.textContent).toContain('Before you open');
     expect(element.textContent).toContain('Bereavement');
     expect(element.querySelector('app-discussion, app-previews, app-report-button')).toBeNull();
     element.querySelector<HTMLButtonElement>('.btn-primary')!.click();
     const confirmed = http.expectOne(`/api/works/${work.id}/acknowledge`);
-    expect(confirmed.request.body).toEqual({ contentNotes: 'Bereavement' });
+    expect(confirmed.request.body).toEqual({ notes: ['Bereavement'] });
     confirmed.flush(null);
     await settle();
     http.expectOne('/api/works/' + work.id).flush(notes);
@@ -239,26 +296,29 @@ describe('WorkDetailPage', () => {
     await settle();
     http.expectOne('/api/works/' + work.id + '/previews').flush([
       {
-        previewId: 'blue',
+        previewId: 'p-1',
+        preview: 'blue',
         mode: 'challenge',
         title: 'Blue sky',
         objective: 'Collect rings',
-        durationSeconds: 20,
+        seconds: 20,
         completed: true,
       },
       {
-        previewId: 'view',
-        mode: 'view',
+        previewId: 'p-2',
+        preview: 'view',
+        mode: 'excerpt',
         title: 'Night air',
-        durationSeconds: 15,
+        seconds: 15,
         completed: false,
       },
       {
-        previewId: 'night',
+        previewId: 'p-3',
+        preview: 'night',
         mode: 'challenge',
         title: 'Night sky',
         objective: 'Beat the clock',
-        durationSeconds: 30,
+        seconds: 30,
         completed: false,
       },
     ]);
@@ -368,24 +428,21 @@ describe('WorkDetailPage', () => {
     ]);
   });
 
-  it('shows who made it, how to play, the devices, phone support and the release', async () => {
-    const { fixture } = setup(true);
-    TestBed.inject(HttpTestingController)
-      .expectOne(`/api/works/${work.id}`)
-      .flush({
-        ...work,
-        media: { logo: null, gallery: [] },
-        maker: { id: 'ws_1', kind: 'team', handle: 'moonlit', name: 'Moonlit', picture: null },
-        controls: 'Arrow keys move.\nSpace jumps.',
-        inputDevices: ['touch', 'keyboard', 'joystick'],
-        mobileFriendly: true,
-        releasedAt: '2026-12-09T12:00:00Z',
-        plays: 1500,
-        release: { version: '1.2.0', notes: 'Two new levels.\nFaster loading.' },
-      });
-    await fixture.whenStable();
-    fixture.detectChanges();
-    const element = fixture.nativeElement as HTMLElement;
+  it('shows who publishes it, how to play, and what is new', async () => {
+    const { http, element, settle } = setup(true);
+    http.expectOne(`/api/works/${work.id}`).flush({
+      ...work,
+      media: { logo: null, gallery: [] },
+      maker: { id: 'ws_1', kind: 'team', handle: 'moonlit', name: 'Moonlit', picture: null },
+      releasedAt: '2026-12-09T12:00:00Z',
+      plays: 1500,
+      file: {
+        ...file,
+        display: { howTo: 'Arrow keys move.\nSpace jumps.' },
+        changes: 'Two new levels.\n<b>Faster</b> loading.',
+      },
+    });
+    await settle();
     const maker = element.querySelector('[data-testid="work-maker"] a')!;
     expect(maker.textContent).toContain('Moonlit @moonlit');
     expect(maker.getAttribute('href')).toBe('/u/moonlit');
@@ -395,9 +452,6 @@ describe('WorkDetailPage', () => {
     ]);
     expect(facts).toEqual([
       ['Opens', '1.5K'],
-      ['Controls', 'Keyboard, Touch'],
-      ['Phones', 'Works on phones'],
-      ['Version', '1.2.0'],
       ['Latest release', 'December 9, 2026'],
     ]);
     expect(element.querySelector('[data-testid="work-controls"]')!.textContent?.trim()).toBe(
@@ -406,43 +460,36 @@ describe('WorkDetailPage', () => {
     expect(element.querySelector('#release-notes')!.textContent?.trim()).toBe(
       "What's new in 1.2.0"
     );
-    expect(element.querySelector('[data-testid="work-release-notes"]')!.textContent?.trim()).toBe(
-      'Two new levels.\nFaster loading.'
-    );
-  });
-
-  it("shows a release's notes without a version under a plain heading", async () => {
-    const { http, element, settle } = setup(true);
-    http
-      .expectOne(`/api/works/${work.id}`)
-      .flush({ ...work, release: { version: null, notes: '<b>Bold</b> claims' } });
-    await settle();
-    expect(element.querySelector('[data-testid="work-facts"]')).toBeNull();
-    expect(element.querySelector('#release-notes')!.textContent?.trim()).toBe("What's new");
     const notes = element.querySelector('[data-testid="work-release-notes"]')!;
-    expect(notes.textContent?.trim()).toBe('<b>Bold</b> claims');
+    expect(notes.textContent?.trim()).toBe('Two new levels.\n<b>Faster</b> loading.');
     expect(notes.querySelector('b')).toBeNull();
   });
 
-  it('shows no facts or how to play when the publisher gave none', async () => {
-    const { fixture } = setup(true);
-    TestBed.inject(HttpTestingController)
-      .expectOne(`/api/works/${work.id}`)
-      .flush({
-        ...work,
-        maker: null,
-        controls: '',
-        inputDevices: [],
-        releasedAt: null,
-        release: null,
-      });
-    await fixture.whenStable();
-    fixture.detectChanges();
-    const element = fixture.nativeElement as HTMLElement;
-    expect(element.querySelector('[data-testid="work-maker"]')).toBeNull();
-    expect(element.querySelector('[data-testid="work-facts"]')).toBeNull();
-    expect(element.querySelector('[data-testid="work-controls"]')).toBeNull();
-    expect(element.querySelector('[data-testid="work-release-notes"]')).toBeNull();
+  it('shows nothing of a title without a file but its name', async () => {
+    const { http, element, settle } = setup(true);
+    http.expectOne(`/api/works/${work.id}`).flush({ ...work, maker: null, releasedAt: null });
+    await settle();
+    for (const part of ['maker', 'facts', 'controls', 'release-notes', 'statement', 'chapters'])
+      expect(element.querySelector(`[data-testid="work-${part}"]`), part).toBeNull();
+    expect(element.querySelector('[data-testid="download"]')).toBeNull();
+  });
+
+  it('is in the language of the page where the file has it, and says so to a screen reader', async () => {
+    document.documentElement.lang = 'de';
+    try {
+      const { http, element, settle } = setup(false);
+      const translations = { de: { title: 'Testspiel', description: 'Eine Probe' } };
+      http
+        .expectOne(`/api/works/${work.id}`)
+        .flush({ ...work, file: { ...file, language: 'en', translations } });
+      await settle();
+      const heading = element.querySelector('h1')!;
+      expect(heading.textContent?.trim()).toBe('Testspiel');
+      expect(heading.lang).toBe('de');
+      expect(element.querySelector('.title-lead')!.textContent?.trim()).toBe('Eine Probe');
+    } finally {
+      document.documentElement.lang = 'en';
+    }
   });
 
   it('likes the game and takes the like back', async () => {
@@ -496,7 +543,7 @@ describe('WorkDetailPage', () => {
     expect(element.querySelector('[data-testid="play-paused"]')!.textContent).toContain(
       'Access is paused until January 1.'
     );
-    expect(element.querySelector('a[href$="/play"]')).toBeNull();
+    expect(element.querySelector('[data-testid="play"]')).toBeNull();
   });
 
   it('says that a game everyone could play is offline, and suggests others', async () => {

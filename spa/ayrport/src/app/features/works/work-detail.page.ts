@@ -289,7 +289,7 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
           }
         </div>
         <div>
-          @if (!preview) {
+          @if (inPublic(item)) {
             <app-previews [workId]="item.id" />
           }
           @if (opens(item)) {
@@ -353,7 +353,7 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
         </div>
         @if (!preview) {
           <div class="wide">
-            @if (!item.purchase) {
+            @if (inPublic(item) && !item.purchase) {
               <app-discussion
                 tabindex="-1"
                 class="block max-w-3xl scroll-mt-24"
@@ -435,6 +435,8 @@ export class WorkDetailPage {
   protected release: string | null = null;
   /** What comes with playing it is there for whoever may play it. */
   protected readonly opens = (work: WorkView) => !this.preview && !work.purchase;
+  /** What a private title has none of: the ways in from Explore, and comments. */
+  protected readonly inPublic = (work: WorkView) => !this.preview && work.public !== false;
   protected readonly opening = opening;
   /** Whether the first screen of a phone has said all of it. */
   protected readonly said = (text: string) => opening(text) === text.trim() || null;

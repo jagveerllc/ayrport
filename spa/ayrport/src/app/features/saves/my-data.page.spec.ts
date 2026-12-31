@@ -67,17 +67,32 @@ const deleteButton = (element: HTMLElement) =>
   element.querySelector<HTMLButtonElement>('[data-testid="delete-my-data"]')!;
 
 describe('MyDataPage', () => {
-  afterEach(() => {
-    const http = TestBed.inject(HttpTestingController);
-    // The player name card has its own tests (player-name-card.spec.ts).
-    for (const request of http.match('/api/me/player-name'))
-      request.flush({ name: null, updatedAt: null });
-    http.verify();
+  afterEach(() => TestBed.inject(HttpTestingController).verify());
+
+  it('takes the name back from every title, and says when that failed', async () => {
+    const { http, settle, element, toast } = await render();
+    const success = vi.spyOn(toast, 'success');
+    const error = vi.spyOn(toast, 'error');
+    const button = element.querySelector<HTMLButtonElement>('[data-testid="player-names"] button')!;
+    button.click();
+    await settle();
+    expect(button.disabled).toBe(true);
+    http
+      .expectOne({ method: 'DELETE', url: '/api/me/names' })
+      .flush(null, { status: 503, statusText: 'Busy' });
+    await settle();
+    expect(error).toHaveBeenCalledOnce();
+    button.click();
+    http
+      .expectOne({ method: 'DELETE', url: '/api/me/names' })
+      .flush(null, { status: 204, statusText: 'No Content' });
+    await settle();
+    expect(success).toHaveBeenCalledWith('No game shows your name now.');
   });
 
   it('deletes only after the email is typed again and the dialog is confirmed', async () => {
     const { http, settle, element, toast } = await render();
-    expect(element.textContent).toContain('your player name and notification read history');
+    expect(element.textContent).toContain('your answers about your name');
     expect(element.textContent).toContain('your jam votes and completed Explore challenges');
     const success = vi.spyOn(toast, 'success');
     const clear = vi.spyOn(TestBed.inject(WorkspaceService), 'clear');

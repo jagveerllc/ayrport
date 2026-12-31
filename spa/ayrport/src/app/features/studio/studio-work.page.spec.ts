@@ -154,55 +154,53 @@ describe('StudioWorkPage', () => {
     expect(fixture.nativeElement.querySelector('app-studio-sale, [name="price-kind"]')).toBeNull();
   });
 
-  it('offers saved achievements in gamelets and guards unsaved edits', async () => {
+  it('asks for the previews only once somebody opens them, and again for another version', async () => {
     const { fixture, http } = await render();
     const page = fixture.nativeElement as HTMLElement;
-    http.expectOne(base + '/achievements').flush({
-      achievements: [{ id: 'orbit', name: 'First orbit', players: 0, previewPlayers: 0 }],
-    });
-    await fixture.whenStable();
+    http.expectNone(`${base}/previews`);
     page.querySelector<HTMLButtonElement>('#previews-tab')!.click();
     fixture.detectChanges();
-    http.expectOne(base + '/previews').flush({
-      limit: 20,
-      items: [],
-      releaseId: 'active',
-      declarations: [
+    http.expectOne(`${base}/previews`).flush({
+      items: [
         {
-          slug: 'orbit',
+          preview: 'orbit',
+          mode: 'challenge',
           title: 'Orbit',
-          objective: 'Fly',
-          durationSeconds: 20,
-          achievementId: 'orbit',
-        },
-        {
-          slug: 'fly-by',
-          title: 'Fly by',
-          objective: 'Fly by',
-          durationSeconds: 30,
-          achievementId: null,
+          objective: 'Fly around it',
+          seconds: 20,
+          shown: true,
         },
       ],
     });
     fixture.detectChanges();
-    const button = (name: string) =>
-      [...page.querySelectorAll('app-studio-previews button')].find(
-        (b) => b.textContent.trim() === name
-      ) as HTMLButtonElement;
-    button('New preview').click();
-    fixture.detectChanges();
+    expect(page.querySelector('app-studio-previews li')!.textContent).toContain('Fly around it');
+    expect(page.querySelector('app-studio-previews a')!.getAttribute('href')).toBe(
+      '/explore?work=g-1&preview=orbit'
+    );
+  });
+
+  it('lets people download it without losing what is typed beside it', async () => {
+    const { fixture, http } = await render();
+    const page = fixture.nativeElement as HTMLElement;
+    const title = page.querySelector<HTMLInputElement>('#title')!;
+    title.value = 'Not saved yet';
+    title.dispatchEvent(new Event('input'));
+    page.querySelector<HTMLInputElement>('[data-testid="studio-download"] input')!.click();
+    http
+      .expectOne({ method: 'PUT', url: base })
+      .flush({ ...work, stateToken: 'after-download', download: true });
     await fixture.whenStable();
-    expect(page.querySelector('#preview-award')?.textContent).toContain('First orbit');
-    const entry = page.querySelector<HTMLSelectElement>('#preview-entry')!;
-    entry.value = 'fly-by';
-    entry.dispatchEvent(new Event('change'));
-    expect(unsaved()).toBe(true);
-    button('Cancel').click();
     fixture.detectChanges();
-    button('Discard edits').click();
-    fixture.detectChanges();
-    expect(unsaved()).toBe(false);
-    expect(page.querySelector('#preview-entry')).toBeNull();
+    expect(title.value).toBe('Not saved yet');
+    expect(page.textContent).not.toContain('Your edits are still here');
+    saveButton(page).click();
+    const save = http.expectOne({ method: 'PUT', url: base });
+    expect(save.request.body).toMatchObject({
+      stateToken: 'after-download',
+      title: 'Not saved yet',
+    });
+    save.flush({ ...work, stateToken: 'after-save', title: 'Not saved yet', download: true });
+    await fixture.whenStable();
   });
 
   it('clears a draft on sign-out even when another account might edit the same game', async () => {
