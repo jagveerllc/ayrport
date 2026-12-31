@@ -1,5 +1,5 @@
 // What creators download from Creator Studio: npm run downloads, with -- --check to compare only.
-// The sample game is packed from its folder, and the uploader is a copy.
+// The sample game, packed from its folder.
 import { readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { pack } from '@jagveerllc/ayrport-file';
 
@@ -22,7 +22,6 @@ if (!ok || problems.length)
   throw new Error(problems.map(({ rule, entry, message }) => `${rule} ${entry ?? ''} ${message}`).join('\n'));
 const built = {
   'rocket-run.ayr': Buffer.from(await new Blob(parts).arrayBuffer()),
-  'ayrport-upload.mjs': await readFile(new URL('sdk/upload/ayrport-upload.mjs', root)),
 };
 
 if (process.argv.includes('--check')) {

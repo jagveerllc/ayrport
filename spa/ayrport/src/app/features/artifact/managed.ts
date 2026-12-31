@@ -36,11 +36,10 @@ export async function attachOutput(project: ArtifactProject, archive: Blob) {
   });
   const files: ArtifactFile[] = [];
   const attachments = new Map<string, Blob>();
-  if (!Object.hasOwn(entries, 'index.html') || !Object.hasOwn(entries, 'ayrport-game.json'))
-    throw new Error('Missing entry point or declaration.');
+  if (!Object.hasOwn(entries, 'index.html')) throw new Error('The build has no page.');
   for (const [name, bytes] of Object.entries(entries)) {
     const path = 'dist/' + name;
-    if (name === 'index.html' || name === 'ayrport-game.json' || !bytes.length) {
+    if (name === 'index.html' || !bytes.length) {
       files.push({
         path,
         text: new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes),

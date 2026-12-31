@@ -170,7 +170,7 @@ public sealed class GetWorkDetailsQueryHandler(WorkReadService access, IWorkMedi
 /// Null when checking the publishers takes longer than <see cref="Budget"/>. <see cref="Viewer"/> is null for a visitor.
 /// </summary>
 public sealed record ListCatalogQuery(string? Viewer, string? Cursor = null, string? Query = null, IReadOnlyList<string>? Labels = null, string? Sort = null,
-    string? Mobile = null, string? Controller = null, bool IncludeMature = false, bool Featured = false, bool Following = false,
+    string? Touch = null, string? Controller = null, bool IncludeMature = false, bool Featured = false, bool Following = false,
     string? Category = null)
     : IRequest<ListPage<WorkView>?>
 {
@@ -194,8 +194,8 @@ public sealed class ListCatalogQueryValidator : AbstractValidator<ListCatalogQue
         });
         RuleFor(x => x.Sort).Must(sort => sort is null || CatalogSorts.IsSort(sort))
             .WithMessage("Sort by popular, new, updated or top.");
-        RuleFor(x => x.Mobile).Must(mobile => mobile is null or "true" or "false")
-            .WithMessage("mobile must be true or false.");
+        RuleFor(x => x.Touch).Must(touch => touch is null or "true" or "false")
+            .WithMessage("touch must be true or false.");
         RuleFor(x => x.Controller).Must(controller => controller is null or "true" or "false")
             .WithMessage("controller must be true or false.");
     }
@@ -212,7 +212,7 @@ public sealed class ListCatalogQueryHandler(CatalogService catalog, IWorkMediaRe
         try
         {
             var search = new CatalogSearch(CatalogSearch.WordsOf(request.Query),
-                options.Labels.Filter(request.Labels ?? []), request.Mobile == "true",
+                options.Labels.Filter(request.Labels ?? []), request.Touch == "true",
                 Controller: request.Controller == "true", IncludeMature: request.IncludeMature, Featured: request.Featured,
                 Following: request.Following, Category: request.Category);
             var after = CatalogCursor.Parse(request.Cursor, request.Category, request.Sort);

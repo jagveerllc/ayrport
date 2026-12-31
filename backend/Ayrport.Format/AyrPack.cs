@@ -29,6 +29,20 @@ public static class AyrPack
         { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     /// <summary>
+    /// The files that an <c>ayr.json</c> names outside its list of files (LIST-4): the cover, transcripts, the texts of licenses
+    /// and what a preview may load. None of a list that is written wrongly.
+    /// </summary>
+    public static IReadOnlySet<string> FilesNamed(string contents)
+    {
+        try
+        {
+            using var list = JsonDocument.Parse(contents);
+            return ContentsRules.FilesNamed(list.RootElement).ToHashSet(StringComparer.Ordinal);
+        }
+        catch (Exception error) when (error is JsonException or InvalidOperationException) { return new HashSet<string>(); }
+    }
+
+    /// <summary>
     /// Packs a work. One of <paramref name="files"/> is its <c>ayr.json</c>, in which only what a program knows better than a
     /// person is filled in: the format, the size, the SHA-256 and the type of every file, and "unknown" where the maker said
     /// nothing about access or the audience. The list of a source part gets the same. A list that was complete stays as it is.

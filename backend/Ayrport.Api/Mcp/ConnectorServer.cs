@@ -84,8 +84,6 @@ internal static class ConnectorServer
         if (!instance.Enabled("mcp")) return;
         app.MapMcp("/mcp").ForAgents().LimitCatalog()
             .WithMetadata(new RequestSizeLimitAttribute(4 * 1024 * 1024));
-        if (instance.Enabled("publishing") && instance.Enabled("processing"))
-            app.MapConnectorUploads();
     }
 
     internal static CallToolResult Refused(string why) => new() { IsError = true, Content = [new TextContentBlock { Text = why }] };

@@ -21,7 +21,6 @@ const output = (name = 'demo.wasm') =>
       {
         'index.html': strToU8('<canvas>'),
         [name]: strToU8('wasm'),
-        'ayrport-game.json': strToU8('{}'),
       },
       { level: 0 }
     ) as BlobPart,
@@ -39,11 +38,7 @@ describe('Managed build outputs', () => {
       expect(() => putFile(source, { path, text: 'example' })).toThrow(/reserved/);
     }
     const generated = project.files.filter(({ path }) => path.startsWith('dist/'));
-    expect(generated.map(({ path }) => path).sort()).toEqual([
-      'dist/ayrport-game.json',
-      'dist/demo.wasm',
-      'dist/index.html',
-    ]);
+    expect(generated.map(({ path }) => path).sort()).toEqual(['dist/demo.wasm', 'dist/index.html']);
     expect([...attachments.keys()]).toEqual(
       generated.flatMap((file) => ('sha256' in file ? [file.sha256] : []))
     );

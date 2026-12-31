@@ -18,7 +18,7 @@ Run these checks in the repository root with synthetic content. Keep live provid
 test/creation/check.sh
 ```
 
-Use the [schema tests](../spec/artifacts/README.md#verification), the [Studio checks](../test/creation/README.md)
+Use the [Studio checks](../test/creation/README.md)
 and [build recipes](../tools/build/README.md) for deeper validation.
 Measure frame pacing and input on target devices separately. Browser emulation is insufficient
 for a performance or device certification.
@@ -61,24 +61,20 @@ Where to look for a behaviour:
 Processor Jobs with Google Cloud Storage and a wildcard TLS game domain are covered by component tests only:
 check them on your own cluster before accepting uploads ([self-hosting](self-hosting.md#publishing)).
 
-## SPA and uploaders
+## Web app
 
 ```sh
 (cd spa/ayrport && npm run lint && npm run typecheck && npm test -- --watch=false && npm run build)
-node --test sdk/upload/*.test.mjs
-python3 -I -B sdk/upload/test_desktop_upload.py
 (cd spa/ayrport && npm run downloads -- --check)
 ```
 
-Creator Studio's downloads in `spa/ayrport/public/sdk` are generated. After changing
-the pipeline uploader or the [sample game](../examples/README.md), run `npm run downloads` in `spa/ayrport`.
+The download of Creator Studio in `spa/ayrport/public/sdk` is generated. After changing
+the [sample game](../examples/README.md), run `npm run downloads` in `spa/ayrport`.
 The stack tests `artifact-workspace.spec.ts`, `artifact-test.spec.ts`, `artifact-preview.spec.ts`
 and `multimedia.spec.ts` exercise editable projects, version review, preview isolation and playback.
 
-What a title calls is tested with the format's SDK in the format's repository. The tests of the CI uploader run it against a fake that answers each call in turn. The
-desktop uploader's tests run the downloadable script offline against a simulated issuer and Ayrport server: ZIP
-safety, sign-in, redirects, grant revocation and upload polling. The end-to-end `pipeline` spec runs the CI
-uploader against the stack.
+What a title calls is tested with the format's SDK in the format's repository, and so is the command that publishes. The end-to-end `pipeline` spec runs
+`ayrport publish` against the stack.
 
 ## Catalog load
 

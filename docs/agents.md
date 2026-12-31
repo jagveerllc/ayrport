@@ -108,7 +108,7 @@ drafts included, goes to its provider.
 ## A build on your computer
 
 A folder or a build that is too large for a chat becomes an `.ayr` file with the [format's command](engines.md), and the same command sends it to Ayrport with an
-[API key](#api-keys): [`ayrport publish`](publishing.md#upload-from-a-build-pipeline). An assistant with a shell can run it for you. Or upload the file in Studio.
+[API key](#api-keys): [`ayrport publish`](publishing.md#upload-from-your-computer-or-a-build-pipeline). An assistant with a shell can run it for you. Or upload the file in Studio.
 
 ## API keys
 
@@ -127,7 +127,7 @@ Use a key for a script, or for a client that takes one instead of signing you in
 
 ### Set up a title from a script
 
-Most of a title comes [from its file](artifacts.md), and [`ayrport publish`](publishing.md#upload-from-a-build-pipeline) sends that. The [pictures of its page](media.md#add-pictures-from-a-script)
+Most of a title comes [from its file](artifacts.md), and [`ayrport publish`](publishing.md#upload-from-your-computer-or-a-build-pipeline) sends that. The [pictures of its page](media.md#add-pictures-from-a-script)
 and what else Ayrport keeps about it have [routes of their own](contracts.md#api-keys). With Read a script sees them, with Write it changes a draft, and
 with Write and Publish also a title that is live. This gives a title its labels:
 

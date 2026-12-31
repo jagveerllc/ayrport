@@ -38,4 +38,28 @@ public sealed class ManagedBuildTests
         Assert.Equal(["ayr.json", "index.html", "assets/main.js"], output.Select(file => file.Path));
         Assert.Equal("approved", output[1].File.GetProperty("text").GetString());
     }
+
+    /// <summary>A compiler doesn't know of the cover. What <c>ayr.json</c> names comes from the project, unless the build made it.</summary>
+    [Fact]
+    public void Files_that_the_contents_list_names_go_with_what_was_built()
+    {
+        var contents = JsonSerializer.Serialize(new
+        {
+            title = "notes.txt", entry = "index.html",
+            cover = new { file = "about/cover.webp", alt = "A tide" },
+            license = new { spdx = "OFL-1.1", file = "about/license.txt" },
+            previews = new[] { new { id = "intro", entry = "previews/intro.html", files = new[] { "previews/intro.html", "index.pck", "Dist/x" } } },
+        });
+        string[] paths = ["ayr.json", "project.godot", "notes.txt", "index.pck", "about/cover.webp", "about/license.txt",
+            "about/draft.txt", "previews/intro.html", "previews/intro.tscn", "dist/index.html", "dist/index.pck"];
+        var project = JsonSerializer.SerializeToElement(new
+        {
+            kit = "artifact-v1", recipe = "godot-v1",
+            files = paths.Select(path => new { path, text = path == "ayr.json" ? contents : path }),
+        });
+        var output = ArtifactOutput.Files(project).ToDictionary(file => file.Path, file => file.File.GetProperty("text").GetString());
+        Assert.Equal(["about/cover.webp", "about/license.txt", "ayr.json", "index.html", "index.pck", "previews/intro.html"],
+            output.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal("dist/index.pck", output["index.pck"]);
+    }
 }

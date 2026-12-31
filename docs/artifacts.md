@@ -56,7 +56,8 @@ and open its [private preview](publishing.md#4-try-the-private-preview).
 
 ## Building Web and Godot projects
 
-A Web or Godot project has a private source and a `dist` folder that is generated from it. Only `dist` gets into the version. Changing the source empties `dist`, so
+A Web or Godot project has a private source and a `dist` folder that is generated from it. A version has what is in `dist`, `ayr.json`, and the files that
+`ayr.json` names: the cover, the text of a license, a transcript, and the `files` of a [preview](gamelets.md). Changing the source empties `dist`, so
 build again before you test. **Build** needs a [builder](../deploy/artifact-builds/README.md) that your host has set up. Without one, download the source,
 export the `.ayr` file on your computer and upload it.
 

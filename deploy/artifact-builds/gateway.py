@@ -19,13 +19,12 @@ from uuid import uuid4
 
 HERE = Path(__file__).resolve().parent
 policy = runpy.run_path(str(HERE / "render.py"))
-uploader = runpy.run_path(str(HERE.parents[1] / "spa/ayrport/public/ayrport-desktop-upload.py"))
+paths = runpy.run_path(str(HERE.parents[1] / "tools/build/paths.py"))
 EXPORT = (HERE / "export.py").read_text(encoding="utf-8")
 MAX = 128 * 1024**2
 RECIPES = {"web-v1": "index.html", "godot-v1": "project.godot"}
 DOCKER = ["/usr/bin/docker", "--host=unix:///var/run/docker.sock"]
 ENV = {"PATH": "/usr/bin:/bin", "DOCKER_CONFIG": "/var/empty/ayrport-docker"}
-BLOCK = re.compile(r"^(?:export_credentials\.cfg|__pycache__|(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?)$", re.I)
 LOCK = threading.Lock()
 
 
@@ -55,12 +54,11 @@ def inventory(stream, target=None, normalized=None):
             total += entry.file_size
             if (entry.flag_bits & ~0x808 or entry.compress_type != zipfile.ZIP_STORED
                     or entry.file_size != entry.compress_size or entry.file_size > 64 * 1024**2
-                    or total > MAX or path != entry.orig_filename or len(path) > 240
+                    or total > MAX or path != entry.orig_filename
                     or stat.S_IFMT(entry.external_attr >> 16) not in (0, stat.S_IFREG)
-                    or any(not uploader["NAME"].fullmatch(p) or BLOCK.fullmatch(p) for p in parts)
                     or path.lower() in files or path.lower() in folders):
                 raise ValueError()
-            uploader["check_name"](path)
+            paths["check_name"](path)
             for i in range(1, len(parts)):
                 folder = "/".join(parts[:i])
                 key = folder.lower()
@@ -145,13 +143,8 @@ def build(recipe, pins, scratch, request, result, run=execute):
             run(recipe, pins, source, untrusted)
             with zipfile.ZipFile(result, "w", allowZip64=False) as normalized:
                 names = inventory(untrusted, normalized=normalized)
-        if not {"index.html", "ayrport-game.json"} <= names:
+        if "index.html" not in names or result.seek(0, 2) > MAX:
             raise ValueError()
-        if result.seek(0, 2) > MAX:
-            raise ValueError()
-        if uploader["inspect"](result).get("schemaVersion") != 3:
-            raise ValueError()
-        result.seek(0, 2)
         return result.tell()
     finally:
         shutil.rmtree(folder)
@@ -194,7 +187,7 @@ class Handler(BaseHTTPRequestHandler):
                         remaining -= len(block)
                     size = build(recipe, self.server.pins, self.server.scratch, request, result)
                 except (ValueError, OSError, EOFError, subprocess.SubprocessError, zipfile.BadZipFile,
-                        uploader["Refused"], RuntimeError, NotImplementedError):
+                        paths["Refused"], RuntimeError, NotImplementedError):
                     return self.send_error(422)
                 self.send_response(200)
                 self.send_header("Content-Type", "application/zip")

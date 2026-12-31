@@ -2,10 +2,10 @@
 #
 #   scripts    shellcheck, yamllint, and no secrets in the repository's history
 #   backend    restore, build, missing-migration check and every test, against PostgreSQL 17 and with psql
-#   frontend   the desktop uploader and the builders, creators' downloads, then lint, format, typecheck, unit tests and
+#   frontend   the builders, creators' downloads, then lint, format, typecheck, unit tests and
 #              production build of the SPA
-#   sdk        the pipeline uploader, and the end-to-end suite's lint and typecheck
-#   browser    artifact schemas and the built SPA with API fixtures
+#   scenarios  the end-to-end suite's lint and typecheck
+#   browser    the pictures of tools/visual, and the built SPA with API fixtures
 #   chart      helm lint, Kubernetes' schemas and template assertions for every ci/*-values.yaml
 #   compose    the optional Compose profiles of deploy/
 #   images     the images of images.txt, then the compose stack from them with a stand-in for Accounts:
@@ -101,7 +101,7 @@ steps:
         }
         cb_check frontend frontend
 
-  - id: sdk
+  - id: scenarios
     waitFor: [scripts]
     name: mirror.gcr.io/library/node:22-bookworm@sha256:9e8b1147e80ab337b0f2f41bfac690fea276ca07260da6131096cee403152d63
     entrypoint: bash
@@ -109,17 +109,16 @@ steps:
       - -c
       - |
         . cloudbuild/lib.sh
-        sdk() {
-          node --test sdk/upload/*.test.mjs
+        scenarios() {
           cd test/e2e
           npm ci --no-audit --no-fund
           npm run lint
           npm run typecheck
         }
-        cb_check sdk sdk
+        cb_check scenarios scenarios
 
   - id: browser
-    waitFor: [frontend, sdk]
+    waitFor: [frontend, scenarios]
     name: mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
     entrypoint: bash
     args:
@@ -129,10 +128,9 @@ steps:
         browser() {
           apt-get update -qq
           apt-get install -qq --no-install-recommends -y python3-venv
-          python3 -m venv /tmp/artifact-schema
-          . /tmp/artifact-schema/bin/activate
-          python3 -m pip install --quiet --no-deps --only-binary=:all: --require-hashes -r spec/artifacts/requirements.txt -r tools/visual/requirements.txt
-          python3 -B spec/artifacts/test_contract.py
+          python3 -m venv /tmp/visual
+          . /tmp/visual/bin/activate
+          python3 -m pip install --quiet --no-deps --only-binary=:all: --require-hashes -r tools/visual/requirements.txt
           python3 -B tools/visual/test_render.py
           cd test/e2e
           CI=true npm run browser -- --output=../../ci-reports/browser
@@ -199,7 +197,7 @@ steps:
 
   # Test results, whatever the checks found.
   - id: reports
-    waitFor: [backend, frontend, sdk, browser, chart, stack]
+    waitFor: [backend, frontend, scenarios, browser, chart, stack]
     name: gcr.io/cloud-builders/docker:29@sha256:d495d41c3986504a473c0dc0cc39c01139f62451b2b3112b6ff31fe11ae499d5
     entrypoint: bash
     args:
@@ -212,4 +210,4 @@ steps:
   - id: ci-verified
     name: gcr.io/cloud-builders/docker:29@sha256:d495d41c3986504a473c0dc0cc39c01139f62451b2b3112b6ff31fe11ae499d5
     entrypoint: bash
-    args: ["-c", ". cloudbuild/lib.sh && cb_verify_ci lint secrets backend frontend sdk browser chart compose images stack"]
+    args: ["-c", ". cloudbuild/lib.sh && cb_verify_ci lint secrets backend frontend scenarios browser chart compose images stack"]

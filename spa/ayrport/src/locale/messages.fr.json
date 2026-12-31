@@ -34,7 +34,7 @@
     "1447474169682174562": "Écris une courte histoire de phare où je choisis le chemin, avec un dessin pour chaque scène. Enregistre-la sur Ayrport et montre-moi l’aperçu.",
     "3966891822335770378": "Photos, musique et jeux plus volumineux",
     "2234415111921110601": " Les textes, les dessins et les petits jeux passent directement de la conversation à un brouillon. Quand votre assistant ne peut pas transmettre un fichier, il vous donne un lien ou affiche un cadre dans la conversation. Ajoutez-y le fichier, et il rejoint le même brouillon. Le lien fonctionne pendant une heure, sans connexion. ",
-    "1658084173585891": " Un assistant sur votre ordinateur peut aussi envoyer un dossier de build avec l’{$START_LINK}outil d’envoi pour ordinateur{$CLOSE_LINK}, qui demande Python 3.10 ou plus récent. Il vous donne l’identifiant à mettre à la place de TITLE_ID. ",
+    "2273567858610170795": " Un assistant sur votre ordinateur peut aussi empaqueter un dossier dans un fichier .ayr et l’envoyer avec la commande du format Ayrport. Pour cela, mettez une {$START_LINK}clé API{$CLOSE_LINK} dans la variable AYRPORT_API_KEY. ",
     "8398922873826153494": "Commande d’envoi",
     "8564202903947049539": "Jouer",
     "2327592562693301723": "Lire",

@@ -185,8 +185,6 @@ storage_by_its_name /processor/storageAddresses/0 processor.storageAddresses={st
 END
 expect_refused "a processor never runs beside the app" "must not be the release's namespace" "${publishing[@]}" --set processor.serviceAccount.namespace=ns
 
-expect_has "assistants and scripts upload beside the tools' address" "$via_ingress" "/mcp/works prefix backend"
-
 echo "# Games on origins of their own"
 
 expect_has "the API serves them, for the app's frame alone" "$backend" 'name: WorkDelivery__RootDomain' 'value: "games.example.net"' \

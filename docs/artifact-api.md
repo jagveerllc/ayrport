@@ -11,7 +11,7 @@ A version is always one [`.ayr` file](artifacts.md). There are two ways to get o
 
 ## Send a file
 
-A script with an [API key](contracts.md#api-keys) can do all of this. The format's command does it for you with [`ayrport publish`](publishing.md#upload-from-a-build-pipeline).
+A script with an [API key](contracts.md#api-keys) can do all of this. The format's command does it for you with [`ayrport publish`](publishing.md#upload-from-your-computer-or-a-build-pipeline).
 
 | Step | Request | |
 | --- | --- | --- |
@@ -37,7 +37,7 @@ These are for a person who signed in. A key or a connected assistant gets 404. A
 | Make a version | `POST make` | `{revision, releaseRevision}`. Ayrport packs the `.ayr` file, and the answer is that of an upload |
 | Get it back | `GET source` | The project that a version was made from |
 
-`content` follows the [project's schema](../spec/artifacts/project.schema.json). [Drafts](contracts.md#drafts) has the limits and the problems.
+`content` is the project. [Drafts](contracts.md#drafts) has its form, the limits and the problems.
 
 A 409 `draft-conflict` means that somebody else saved, or made a version, since you read the draft. Read it again and compare, and never save over it by itself. When an
 answer got lost, look at the draft or the list of versions first. After a 429, wait for as long as `Retry-After` says.

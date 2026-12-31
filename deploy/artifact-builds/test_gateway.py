@@ -29,8 +29,7 @@ def input_zip():
 
 
 def output_zip():
-    return package([("index.html", b"built"),
-                    ("ayrport-game.json", b'{"schemaVersion":3,"runtime":"web","entrypoint":"index.html"}')])
+    return package([("index.html", b"built"), ("assets/main.js", b"script")])
 
 
 class GatewayTests(unittest.TestCase):
@@ -51,7 +50,7 @@ class GatewayTests(unittest.TestCase):
         link = zipfile.ZipInfo("link")
         link.external_attr = (stat.S_IFLNK | 0o777) << 16
         for key in ("../file", "/absolute", "dist//a", "Program/../a", "a\\b", ".env", "CON.txt", link):
-            with self.subTest(key=key), self.assertRaises(ValueError):
+            with self.subTest(key=key), self.assertRaises((ValueError, gateway["paths"]["Refused"])):
                 gateway["inventory"](package([(key, b"a")]))
         for stream in [package([("a", b"a"), ("A", b"a")]),
                        package([("a", b"a"), ("a/b", b"b")]),
@@ -65,8 +64,14 @@ class GatewayTests(unittest.TestCase):
             def bad_job(recipe, images, source, output):
                 self.assertEqual((source / "index.html").read_bytes(), b"input")
                 output.write(package([("../result", b"bad")]).getvalue())
-            with self.assertRaises(ValueError):
+            with self.assertRaises(gateway["paths"]["Refused"]):
                 gateway["build"]("web-v1", pins, scratch, input_zip(), io.BytesIO(), bad_job)
+            self.assertEqual(list(scratch.iterdir()), [])
+
+            def no_page(recipe, images, source, output):
+                output.write(package([("main.js", b"script")]).getvalue())
+            with self.assertRaises(ValueError):
+                gateway["build"]("web-v1", pins, scratch, input_zip(), io.BytesIO(), no_page)
             self.assertEqual(list(scratch.iterdir()), [])
 
     def test_authenticated_round_trip(self):
@@ -101,7 +106,7 @@ class GatewayTests(unittest.TestCase):
                     self.assertEqual(response.status, 200)
                     self.assertEqual(response.headers["Content-Type"], "application/zip")
                     self.assertEqual(int(response.headers["Content-Length"]), len(body))
-                    self.assertEqual(gateway["inventory"](io.BytesIO(body)), {"index.html", "ayrport-game.json"})
+                    self.assertEqual(gateway["inventory"](io.BytesIO(body)), {"index.html", "assets/main.js"})
                     self.assertEqual(list(server.scratch.iterdir()), [])
                 finally:
                     server.shutdown()

@@ -34,7 +34,7 @@
     "1447474169682174562": "Schreibe eine kurze Geschichte über einen Leuchtturm, in der ich den Weg wähle, mit einer Zeichnung für jede Szene. Speichere sie auf Ayrport und zeig mir die Vorschau.",
     "3966891822335770378": "Fotos, Musik und größere Spiele",
     "2234415111921110601": " Texte, Zeichnungen und kleine Spiele kommen direkt aus dem Chat in einen Entwurf. Wenn Ihr Assistent eine Datei nicht übergeben kann, gibt er Ihnen einen Link oder zeigt ein Feld im Chat. Fügen Sie die Datei dort hinzu, und sie kommt in denselben Entwurf. Der Link gilt eine Stunde, ohne Anmeldung. ",
-    "1658084173585891": " Ein Assistent auf Ihrem Computer kann auch einen Build-Ordner mit dem {$START_LINK}Desktop-Uploader{$CLOSE_LINK} senden, der Python 3.10 oder neuer braucht. Er nennt Ihnen die ID, die anstelle von TITLE_ID steht. ",
+    "2273567858610170795": " Ein Assistent auf Ihrem Computer kann auch einen Ordner in eine .ayr-Datei packen und sie mit dem Befehl des Ayrport-Formats senden. Tragen Sie dafür einen {$START_LINK}API-Schlüssel{$CLOSE_LINK} in die Variable AYRPORT_API_KEY ein. ",
     "8398922873826153494": "Befehl zum Hochladen",
     "8564202903947049539": "Spielen",
     "2327592562693301723": "Lesen",

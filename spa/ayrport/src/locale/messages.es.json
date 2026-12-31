@@ -34,7 +34,7 @@
     "1447474169682174562": "Escribe una historia corta sobre un faro en la que yo elija el camino, con un dibujo para cada escena. Guárdala en Ayrport y enséñame la vista previa.",
     "3966891822335770378": "Fotos, música y juegos más grandes",
     "2234415111921110601": " Los textos, los dibujos y los juegos pequeños van directamente del chat a un borrador. Cuando tu asistente no puede entregar un archivo, te da un enlace o muestra un recuadro en el chat. Añade ahí el archivo y llegará al mismo borrador. El enlace funciona durante una hora, sin iniciar sesión. ",
-    "1658084173585891": " Un asistente en tu ordenador también puede enviar una carpeta de build con la {$START_LINK}herramienta de subida para el ordenador{$CLOSE_LINK}, que necesita Python 3.10 o posterior. Te dice el ID que va en lugar de TITLE_ID. ",
+    "2273567858610170795": " Un asistente en tu ordenador también puede empaquetar una carpeta en un archivo .ayr y enviarlo con el comando del formato Ayrport. Para eso, pon una {$START_LINK}clave de API{$CLOSE_LINK} en la variable AYRPORT_API_KEY. ",
     "8398922873826153494": "Comando de subida",
     "8564202903947049539": "Jugar",
     "2327592562693301723": "Leer",

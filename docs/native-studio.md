@@ -37,7 +37,7 @@ for keyboard navigation and reduced motion. Let the visitor start sound.
 
 Static projects ship **every file** in the project. Keep private notes, credentials, build caches
 and source material you cannot redistribute outside it. Web and Godot recipes ship the contents
-of `dist/`. Editing their source clears the generated output. Read about [building and exporting](artifacts.md#building-web-and-godot-projects)
+of `dist/`, `ayr.json` and the files that it names, such as the cover. Editing their source clears the generated output. Read about [building and exporting](artifacts.md#building-web-and-godot-projects)
 before relying on a managed builder.
 
 ## Ask the Assistant

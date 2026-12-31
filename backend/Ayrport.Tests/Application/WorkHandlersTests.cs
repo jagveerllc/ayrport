@@ -180,10 +180,10 @@ public sealed class WorkHandlersTests
         foreach (var sort in new[] { "", "Top", "rating" })
             Assert.Equal("Sort by popular, new, updated or top.",
                 Validators.MessageOf(validator, new ListCatalogQuery(null, Sort: sort)));
-        foreach (var mobile in new[] { null, "true", "false" })
-            Assert.Null(Validators.MessageOf(validator, new ListCatalogQuery(null, Mobile: mobile)));
-        Assert.Equal("mobile must be true or false.",
-            Validators.MessageOf(validator, new ListCatalogQuery(null, Mobile: "1")));
+        foreach (var touch in new[] { null, "true", "false" })
+            Assert.Null(Validators.MessageOf(validator, new ListCatalogQuery(null, Touch: touch)));
+        Assert.Equal("touch must be true or false.",
+            Validators.MessageOf(validator, new ListCatalogQuery(null, Touch: "1")));
         Assert.Null(Validators.MessageOf(validator, new ListCatalogQuery(null, Labels: ["genre:word", "genre:puzzle"], Controller: "true")));
         Assert.Equal("“genre” isn't a label here. Use genre:…, style:…, multiplayer:….",
             Validators.MessageOf(validator, new ListCatalogQuery(null, Labels: ["genre"])));

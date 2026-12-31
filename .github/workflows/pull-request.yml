@@ -71,13 +71,9 @@ jobs:
             [ ! -d "$package" ] || (cd "$package" && npm ci --no-audit --no-fund && npm test && npm run build)
           done
       - run: npm ci --no-audit --no-fund
-      - name: Multimedia starters, ZIPs and schemas
+      - name: Builders and storage checks
         working-directory: .
-        run: |
-          test/creation/check.sh
-          python3 -m venv "$RUNNER_TEMP/schemas"
-          "$RUNNER_TEMP/schemas/bin/python" -m pip install --no-cache-dir --no-deps --only-binary=:all: --require-hashes -r spec/artifacts/requirements.txt
-          "$RUNNER_TEMP/schemas/bin/python" -B spec/artifacts/test_contract.py
+        run: test/creation/check.sh
       - run: npm run lint
       - run: npm run format:check
       - run: npm run typecheck

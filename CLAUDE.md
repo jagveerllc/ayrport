@@ -4,12 +4,12 @@ Guidance for coding agents working in this repository.
 
 ## Overview
 
-Ayrport publishes and plays browser games, stories, poems, graphics and music. A publisher uploads a ZIP to a
-workspace; an isolated processor checks it; the publisher previews it, picks an audience (private, named people, the
+Ayrport publishes and plays works in the Ayrport format: games, stories, poems, graphics and music, each one
+`.ayr` file. A publisher uploads one to a workspace, or makes it in Studio; an isolated processor checks it; the publisher previews it, picks an audience (private, named people, the
 team, or public) and publishes. Each launch runs on an origin of its own, framed by the app, and uses game services
 (saves, preferences, scores, achievements, rooms, live events) through a `postMessage` bridge the app checks. People,
 workspaces, members and plans live in Accounts, a separate service every installation needs. AGPL-3.0-only;
-`sdk/` and `examples/` are Apache-2.0.
+`examples/` is Apache-2.0.
 
 ## Layout
 
@@ -23,8 +23,8 @@ backend/              .NET 10 solution
   Ayrport.Processor/     The package and media processor: a child process (development) or a Kubernetes Job
   Ayrport.Tests/         xUnit; database tests need AYRPORT_TEST_POSTGRES
 spa/ayrport/         Angular SPA: core/ (auth, config, the player and work-services bridges), features/, layouts/, shared/
-sdk/                  upload/ (pipeline and desktop uploads). What a title calls is the SDK of the format, not in this repository
-examples/             rocket-run/ (the sample game as an .ayr project) and labels.json
+examples/             rocket-run/ (the sample game as an .ayr project) and labels.json. What a title calls, and the command that packs
+                      and publishes files, are in the format's repository
 test/e2e/             Playwright scenarios against the Compose stack; test/load/ measures the catalog
 docker/, compose.yaml, charts/ayrport/, cloudbuild/    images, the local stack, the Helm chart, CI and releases
 docs/                 User guides, and contracts.md (the interfaces between the parts and with games)
@@ -38,8 +38,7 @@ docker compose up -d --wait postgres        # localhost:5436; then, for the data
 AYRPORT_TEST_POSTGRES='Host=localhost;Port=5436;Database=ayrport_test;Username=ayrport;Password=ayrport' \
   dotnet test backend/Ayrport.slnx
 (cd spa/ayrport && npm ci && npm run lint && npm run typecheck && npm test -- --watch=false && npm run build)
-node --test sdk/upload/*.test.mjs
-(cd spa/ayrport && npm run downloads)       # after a change of the sample or an upload script: public/sdk has copies
+(cd spa/ayrport && npm run downloads)       # after a change of the sample: public/sdk has it packed
 backend/scripts/add-migration.sh <Name>     # one DbContext; check-migrations.sh fails on a model change without one
 test/e2e/run.sh                             # every scenario on its own stack; -- <playwright args> for one
 charts/ayrport/ci/template-assertions.sh   # after a chart change, with helm lint of each ci/*-values.yaml

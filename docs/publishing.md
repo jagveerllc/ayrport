@@ -56,7 +56,7 @@ There are two ways, and both end in a version of a title:
 
 An `.ayr` file is your folder with a contents list, `ayr.json`, that says what the work is: its title, description, credits, license, cover, who it is
 for and how it is played. Everything on the title's page that is about the work comes from there. The [engine guide](engines.md#from-an-export-to-a-file)
-has a first `ayr.json` to copy, and the [format](https://ayrport.org/format/) explains every member. The format's own command makes and tries the file:
+has a first `ayr.json` to copy, and the [format](https://ayrport.org/format/) explains every member. The format's own command ([get it](https://ayrport.org/docs/)) makes and tries the file:
 
 ```sh
 ayrport check my-game      # says what is missing or wrong, and how to change it
@@ -113,23 +113,24 @@ All paths below are relative to `/api/workspaces/{workspaceId}`.
 A missing or expired part, wrong order or mismatched digest is refused.
 Successful completion removes the temporary parts, and Ayrport removes abandoned ones. As with a whole file, the upload never publishes the game.
 
-### Upload from a build pipeline
+### Upload from your computer or a build pipeline
 
-Make a [personal API key](agents.md#api-keys) with Read and Write for the workspace that owns the game,
-and add Publish if the pipeline should switch live games to the new version. Store it as the CI secret
-`AYRPORT_API_KEY`, and set `AYRPORT_GAME` to the game ID at the end of its studio URL. Download the
-**Pipeline uploader** from Creator studio (`/sdk/ayrport-upload.mjs` on your Ayrport) and run it with
-Node.js 20 or later, replacing the app address and the file.
+`ayrport publish`, the format's command, sends a file and makes it the version that people get:
 
 ```sh
-node ayrport-upload.mjs \
-  --url https://ayrport.example.org --game "$AYRPORT_GAME" \
-  dist/game.ayr
+export AYRPORT_URL=https://ayrport.example.org    # your Ayrport
+export AYRPORT_API_KEY=…                          # a CI secret in a pipeline
+ayrport publish my-game.ayr
 ```
 
-The script waits for validation. Preview the new version before you publish it in the studio.
-Adding `--activate` publishes the new version of a live game at once. It does not publish an offline game.
-The key acts as you: it stops working when you leave the workspace, when it expires or when you revoke it.
+The key is a personal [API key](agents.md#api-keys) for the workspace that owns the title, with Read, Write and Publish. It acts as you: it stops working
+when you leave the workspace, when it expires or when you revoke it. The command takes it only from the variable, and refuses an address that isn't
+`https` unless it is this computer.
+
+- The first file with an `id` makes a new title, which is private until you say who can open it: add `--to public`, `--to unlisted` or `--to team`, or
+  choose in Studio. Every later file with that `id` is a new version, and `--to` isn't needed again.
+- `--draft` only uploads: [try the version](#4-try-the-private-preview) and publish it in Studio. For that, the key needs no Publish.
+- The command waits until Ayrport has checked the file. It ends with 0 when all is done, and `--json` writes the result for a script.
 
 ## 4. Try the private preview
 
@@ -300,7 +301,7 @@ Some uploads are refused before Ayrport checks them, and the studio says why at 
 | `uploads-unavailable` | Your Ayrport has no storage or processing configured: tell its operator |
 
 Every other problem is found by the check. The studio then explains it under **Upload a version**, with the place in the file and the rule of the format
-that it is about, and a link to its section below. The [upload script](#upload-from-a-build-pipeline) prints the same
+that it is about, and a link to its section below. The [command](#upload-from-your-computer-or-a-build-pipeline) prints the same
 explanation and the code. `ayrport check` finds most of them before you upload.
 
 ### `package-refused`

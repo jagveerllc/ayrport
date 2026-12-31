@@ -4,7 +4,6 @@
 
 import argparse
 import hashlib
-import json
 import os
 from pathlib import Path
 import re
@@ -14,62 +13,61 @@ import stat
 import subprocess
 import sys
 import tempfile
-import zipfile
 
-ROOT = Path(__file__).resolve().parents[2]
-TOOLS = ROOT / "tools/build"
-packer = runpy.run_path(str(ROOT / "tools/artifacts/artifact.py"))
-upload = packer["upload"]
-Refused = packer["Refused"]
-MANIFEST = packer["MANIFEST"]
+TOOLS = Path(__file__).resolve().parent
+ROOT = TOOLS.parents[1]
+paths = runpy.run_path(str(TOOLS / "paths.py"))
+Refused = paths["Refused"]
 TEMPLATE = "4.7.2.stable/web_nothreads_release.zip"
 TEMPLATE_SHA256 = "d3ee2f08cef0cf3cf6678a6355a92a8db48ccdd35cbd2e8bfd5f0e8a0b4032a0"
-BLOCK = re.compile(r"(?:.*\.config\..*|package\.json|(?:js|ts)config.*\.json|export_credentials\.cfg|"
-                   r".*\.(?:gdextension|gdnlib|so|dll|dylib|node|py|cmd|sh)|__pycache__)", re.I)
+MIB = 1024**2
+# What would change how the tools run, or runs by itself.
+CONFIG = re.compile(r"(?:.*\.config\..*|package\.json|(?:js|ts)config.*\.json|"
+                    r".*\.(?:gdextension|gdnlib|so|dll|dylib|node|py|cmd|sh))", re.I)
 
 
-def stage(source, dest, recipe, static):
-    """Walk a bounded, read-only, single-project mount, and say whether it has a declaration of its own.
-
-    Never import project configuration.
-    """
-    folders = [source]
-    names = set()
+def files_of(folder, limit):
+    """The path, the place and the stat of every file. Refuses links, unsafe names and more than a job may have."""
+    folders, names = [folder], set()
     count = total = 0
     while folders:
         for file in sorted(folders.pop().iterdir()):
-            path = file.relative_to(source)
-            key = path.as_posix()
-            upload["check_name"](key)
-            if (len(names) >= 2000 or len(key) > 240 or key.lower() in names
-                    or not upload["NAME"].fullmatch(file.name) or BLOCK.fullmatch(file.name)):
-                raise Refused("Only portable project files are supported. Remove configs and build scripts.")
-            names.add(key.lower())
+            path = file.relative_to(folder).as_posix()
+            paths["check_name"](path)
+            if path.lower() in names or len(names) >= 2000:
+                raise Refused("Two names differ only by their case, or there are too many files.")
+            names.add(path.lower())
             meta = file.lstat()
-            if key.lower() == MANIFEST and (key != MANIFEST or not stat.S_ISREG(meta.st_mode)):
-                raise Refused("Use the exact filename ayrport-game.json at the project root.")
-            preview = path.parts[0].lower() == "previews"
-            target = dest / path
             if stat.S_ISDIR(meta.st_mode):
                 folders.append(file)
-                if not preview:
-                    target.mkdir()
                 continue
             if not stat.S_ISREG(meta.st_mode) or meta.st_nlink != 1:
                 raise Refused("Linked or special files are not supported.")
-            total += meta.st_size
             count += 1
-            if count > 1000 or meta.st_size > 64 * 1024**2 or total > 256 * 1024**2:
-                raise Refused("Project exceeds managed source limits.")
-            if key == "export_presets.cfg" and recipe == "godot-v1":
-                continue  # Always use the recipe's trusted preset.
-            # Keep static sites out of Vite's module graph and Godot's resource pack.
-            with (static.open(key, "w") if preview or key == MANIFEST else target.open("xb")) as output:
-                upload["copy_exact"](file, meta, output)
-    if MANIFEST not in names:
-        static.writestr(MANIFEST, packer["DEFAULT_MANIFEST"])
-    upload["check_manifest"](static, "", set(static.namelist()), compiled=False)
-    return MANIFEST in names
+            # Each file goes to the gateway in a ZIP without compression, whose headers count too.
+            total += meta.st_size + 76 + 2 * len(path.encode())
+            if count > 1000 or meta.st_size > 64 * MIB or total > limit:
+                raise Refused("There are more than 1,000 files, one has more than 64 MiB, or all together are too large.")
+            yield path, file, meta
+
+
+def copy(file, meta, target):
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with file.open("rb") as source, target.open("xb") as output:
+        if not os.path.samestat(meta, os.fstat(source.fileno())):
+            raise Refused("A file changed during the build.")
+        shutil.copyfileobj(source, output, MIB)
+        if output.tell() != meta.st_size:
+            raise Refused("A file changed during the build.")
+
+
+def stage(source, project, recipe):
+    """Copies the project from its read-only mount, without anything that sets up the tools."""
+    for path, file, meta in files_of(source, 256 * MIB):
+        if any(CONFIG.fullmatch(name) for name in path.split("/")):
+            raise Refused("Remove build scripts, their settings and native code.")
+        if recipe != "godot-v1" or path != "export_presets.cfg":  # The recipe has its own.
+            copy(file, meta, project / path)
 
 
 def run(args, env, scratch, timeout=90):
@@ -98,6 +96,9 @@ def godot(project, release, scratch, env):
     shutil.copyfile(template, dest)
     env.update(XDG_DATA_HOME=str(data), XDG_CONFIG_HOME=str(scratch / "config"),
                XDG_CACHE_HOME=str(scratch / "cache"))
+    # As the format's add-on does it: the cover and the like are no part of the game's own pack.
+    if (project / "about").is_dir():
+        (project / "about/.gdignore").touch()
     args = ["godot", "--headless", "--path", str(project)]
     run([*args, "--editor", "--quit"], env, scratch)
     shutil.copyfile(TOOLS / "web-export.cfg", project / "export_presets.cfg")
@@ -121,38 +122,20 @@ def build(recipe, source, output):
         release = scratch / "site"
         project.mkdir()
         release.mkdir()
-        # Snapshot the checked public files before running any project code. Never
-        # merge previews with a directory (or link) supplied by the compiler.
-        with tempfile.TemporaryFile() as snapshot, zipfile.ZipFile(snapshot, "w") as static:
-            declared = stage(source, project, recipe, static)
-            if recipe == "web-v1":
-                run(["node", str(TOOLS / "web.mjs"), str(project), str(release)], env, scratch)
-            elif recipe == "godot-v1":
-                godot(project, release, scratch, env)
-            else:
-                raise Refused("Unknown build recipe.")
-            made = [] if release.is_symlink() or not release.is_dir() else list(release.iterdir())
-            reserved = [item for item in made if item.name.lower() in (MANIFEST, "previews")]
-            if not made or any(item.name != MANIFEST or item.is_symlink() or not item.is_file() for item in reserved):
-                raise Refused("Compiler output conflicts with the release declaration or previews.")
-            # Ayrport's Godot add-on writes a declaration. It counts when the project has none of its own.
-            if declared:
-                for item in reserved:
-                    item.unlink()
-            if declared or not reserved:
-                static.extractall(release)
-        # Publish only the checked archive bytes. Do not recursively copy arbitrary runner output.
-        with tempfile.TemporaryFile() as archive:
-            result = packer["build"](release, archive)
-            with zipfile.ZipFile(archive) as package:
-                members = package.infolist()
-                # Gateway transport stores each member verbatim. Count local + central headers too.
-                stored = 22 + sum(76 + 2 * len(m.filename.encode()) + m.file_size for m in members)
-                if len(members) > 1000 or stored > 128 * 1024**2 or any(
-                        m.file_size > 64 * 1024**2 for m in members):
-                    raise Refused("The release exceeds the managed job size limit.")
-                package.extractall(output)
-        return result
+        stage(source, project, recipe)
+        if recipe == "web-v1":
+            run(["node", str(TOOLS / "web.mjs"), str(project), str(release)], env, scratch)
+        elif recipe == "godot-v1":
+            godot(project, release, scratch, env)
+        else:
+            raise Refused("Unknown build recipe.")
+        # The project's code may have run by now, so what it left is checked like everything from outside.
+        page = release / "index.html"
+        if release.is_symlink() or page.is_symlink() or not page.is_file() or not page.stat().st_size:
+            raise Refused("The build made no index.html.")
+        for path, file, meta in list(files_of(release, 128 * MIB)):
+            if path != "ayr.json":  # The project's own says what the work is.
+                copy(file, meta, output / path)
 
 
 if __name__ == "__main__":
@@ -161,7 +144,7 @@ if __name__ == "__main__":
     parser.add_argument("source", type=Path)
     parser.add_argument("output", type=Path)
     try:
-        print(json.dumps(build(**vars(parser.parse_args()))))
+        build(**vars(parser.parse_args()))
     except Refused as error:
         sys.exit(str(error))
     except (OSError, ValueError, subprocess.SubprocessError):

@@ -162,9 +162,8 @@ fi
 run_tests "Frontend (Angular)" "spa/ayrport" bash -c \
     'npm run lint && npm run format:check && npm run typecheck && npm run i18n:check && npm test -- --watch=false'
 
-run_tests "Uploader and builders" "." test/creation/check.sh
+run_tests "Builders and storage checks" "." test/creation/check.sh
 
-run_tests "Pipeline uploader" "." bash -c 'node --test sdk/upload/*.test.mjs'
 run_tests "Creators' downloads" "spa/ayrport" npm run downloads -- --check
 
 # End-to-end suite: lint and typecheck only. The scenarios need the full stack (test/e2e/run.sh).
@@ -172,12 +171,6 @@ if [[ ! -d "$SCRIPT_DIR/test/e2e/node_modules" ]]; then
     (cd "$SCRIPT_DIR/test/e2e" && npm ci --no-audit --no-fund)
 fi
 run_tests "End-to-end tooling (lint, typecheck)" "test/e2e" bash -c 'npm run lint && npm run typecheck'
-
-if python3 -c 'from jsonschema import Draft202012Validator' >/dev/null 2>&1; then
-    run_tests "Multimedia schemas" "." python3 -B spec/artifacts/test_contract.py
-else
-    skip "Multimedia schemas" "Install spec/artifacts/requirements.txt in a virtual environment."
-fi
 
 # Helm chart: lint every ci/ values file, then the behaviour checks.
 if command -v helm >/dev/null 2>&1; then

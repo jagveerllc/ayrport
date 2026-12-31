@@ -120,7 +120,7 @@ a run's time.
 | `moderation` | a player reports a game, and the report reaches Accounts; once a moderator hides it nobody plays it, open sessions included, and only an operator opens it; shown again, it is back as it was |
 | `network` | every way out of a page tried inside a running game against a listener on this machine: requests, sockets, direct calls, hints, workers, frames and leaving the page reach nothing, and the game's own files still load |
 | `notifications` | a comment that reaches the publisher, and the answer that reaches its author |
-| `pipeline` | an API key shown once; `sdk/upload/ayrport-upload.mjs` uploading, naming and activating with it; revoked |
+| `pipeline` | an API key shown once; the format's `ayrport publish` sending a new version with it, and a new title for everybody; revoked |
 | `player-data` | Your data: deleting with the email typed again; saves, open sessions and shares gone at once, others' data kept, a repeat finding nothing |
 | `profiles` | someone without a handle is refused publishing for everyone, chooses one at Accounts and comes back; a maker's page, a Team's too once it has something public; following, comments under a handle, a name on a scoreboard; a block hides what both made from each other |
 | `publish` | create, upload, preview, publish to Public, play signed in and out, then activate a replacement while existing sessions keep their release; addresses from before redirected to the catalog |

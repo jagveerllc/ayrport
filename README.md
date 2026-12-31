@@ -74,8 +74,8 @@ Then publish something: in **Studio**, upload [a small game](examples/README.md)
 Ayrport is free software under the [GNU Affero General Public License, version 3 only](LICENSE) ([NOTICE](NOTICE)). You may run
 it, change it and charge for it. If people use your changed version over a network, offer them its source code: the
 **Source code** link in the footer is there for that ([setting](docs/shared-settings.md)). The parts it shares with other apps
-are in [packages](https://github.com/jagveerllc/packages), under the same license. The [upload scripts](sdk/) and
-the [example](examples/) are under the [Apache License 2.0](sdk/LICENSE) instead, as the format and its SDK are, so you can use them for
+are in [packages](https://github.com/jagveerllc/packages), under the same license. The
+[example](examples/) is under the [Apache License 2.0](examples/LICENSE) instead, as the format and its SDK are, so you can use them for
 a title under any license. What people publish keeps its own license.
 
 The name and the logo aren't covered by the license. [TRADEMARKS.md](TRADEMARKS.md) says how you may use them.

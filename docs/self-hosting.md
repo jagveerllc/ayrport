@@ -578,7 +578,7 @@ Titles from before 0.60.0 can't be opened or converted, and 0.60.0 needs a datab
 4. Create an empty database, and empty the storage: both buckets, or `Storage:Root`. Only the
    [shared libraries](configuration.md#shared-libraries) under `shared/` can stay. Then upgrade.
 5. Tell publishers that everything is an [`.ayr` file](artifacts.md) now. Ayrport's own upload scripts and SDK are gone: the
-   [format's command](engines.md) packs, tests and [uploads](publishing.md#upload-from-a-build-pipeline) a title, and the format has an
+   [format's command](engines.md) packs, tests and [uploads](publishing.md#upload-from-your-computer-or-a-build-pipeline) a title, and the format has an
    [SDK](game-services.md). To fill a catalog again, raise [`Processing:UploadsPerMinute`](configuration.md#storage-and-processing) for a while.
 
 ## Limits worth knowing

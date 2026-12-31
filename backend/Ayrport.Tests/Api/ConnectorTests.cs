@@ -124,7 +124,7 @@ public sealed class ConnectorTests
     }
 
     [Fact]
-    public async Task Permissions_are_live_on_list_call_and_upload()
+    public async Task Permissions_are_live_on_list_and_call()
     {
         using var app = api.Server();
         using var http = app.CreateClient();
@@ -156,7 +156,6 @@ public sealed class ConnectorTests
         await RefusalAsync(client, "ayrport_unpublish", new { titleId, stateToken = "unused" });
         api.Scopes = "ayrport.read";
         Assert.Equal(7, (await client.ListToolsAsync()).Count);
-        Assert.Equal(HttpStatusCode.Forbidden, (await http.PostAsync($"/mcp/uploads?work={titleId}", null)).StatusCode);
     }
 
     [Fact]
@@ -311,15 +310,6 @@ public sealed class ConnectorTests
             Assert.Equal("Send the title's stateToken. ayrport_title gives it.",
                 await RefusalAsync(mcp, "ayrport_edit_title", new { titleId, stateToken = "", download = false }));
 
-            // What a program beside the assistant sent has a status here too.
-            var link = $"/mcp/uploads?work={titleId}";
-            ByteArrayContent Sent() => new(AyrBuilder.Work([]).ToArray()) { Headers = { ContentType = new(AyrFile.MediaType) } };
-            var desktop = await http.PostAsync(link, Sent());
-            Assert.Equal(HttpStatusCode.Accepted, desktop.StatusCode);
-            var desktopId = (await desktop.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
-            Assert.Equal(HttpStatusCode.OK, (await http.GetAsync($"/mcp/uploads/{desktopId}")).StatusCode);
-            Assert.Equal("Pending", (await CallAsync(mcp, "ayrport_upload_status", new { titleId, uploadId = desktopId })).GetProperty("status").GetString());
-
             // Only checked versions, as the isolated check leaves them.
             var quiet = TestVersions.Release(titleId, TestVersions.Says("Tide", "0.9.0") with { Content = ContentRating.Unknown });
             var first = TestVersions.Release(titleId, TestVersions.Says("Tide") with { Display = new(null, ["touch"], null) });
@@ -339,8 +329,6 @@ public sealed class ConnectorTests
                 ("ayrport_publish", new { titleId, stateToken, releaseId = first.Id, audience = "Public" })
             })
                 Assert.DoesNotContain("changed meanwhile", await RefusalAsync(mcp, tool, args));
-            Assert.Equal(HttpStatusCode.NotFound, (await http.GetAsync($"/mcp/uploads/{desktopId}")).StatusCode);
-            Assert.Equal(HttpStatusCode.NotFound, (await http.PostAsync(link, Sent())).StatusCode);
             api.Workspace = Team;
             Assert.Equal(stateToken, await Token());
 

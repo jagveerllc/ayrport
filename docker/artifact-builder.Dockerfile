@@ -4,8 +4,6 @@ ARG TOOLCHAIN
 FROM ${TOOLCHAIN} AS common
 WORKDIR /opt/ayrport
 COPY tools/build/ tools/build/
-COPY tools/artifacts/artifact.py tools/artifacts/
-COPY spa/ayrport/public/ayrport-desktop-upload.py spa/ayrport/public/
 ENV HOME=/tmp TMPDIR=/tmp PYTHONDONTWRITEBYTECODE=1
 RUN python3 -I -c "import sys; assert sys.version_info >= (3,10)"
 USER 10001:10001

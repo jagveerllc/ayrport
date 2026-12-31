@@ -59,24 +59,10 @@ public static class UploadEndpoints
             .LimitUploads().WithMetadata(new RequestSizeLimitAttribute(1024));
     }
 
-    // The key or connection says which workspace.
-    internal static void MapConnectorUploads(this WebApplication app)
-    {
-        var group = app.MapGroup("/mcp/uploads").ForAgents();
-        group.MapPost("", async (Guid? work, HttpContext http, IMediator mediator, CancellationToken ct) =>
-            AgentGrant.Of(http.User) is { CanWrite: true } grant ? await Upload(grant.WorkspaceId, work, http, mediator, ct)
-                : throw new InsufficientScopeException(AgentScopes.Write))
-            .LimitUploads().WithMetadata(new RequestSizeLimitAttribute(MaxBody));
-
-        group.MapGet("/{uploadId:guid}", async (Guid uploadId, HttpContext http, IMediator mediator, CancellationToken ct) =>
-            AgentGrant.Of(http.User) is { Editor: true } grant ? await Status(grant.WorkspaceId, uploadId, http, mediator, ct)
-                : ApiProblems.NotFound()).LimitCatalog();
-    }
-
     /// <param name="work">The title that the file has to be a version of. Without it the file's <c>id</c> says that.</param>
     private static async Task<IResult> Upload(string workspaceId, Guid? work, HttpContext http, IMediator mediator, CancellationToken ct) =>
         Answer(await mediator.Send(new UploadPackageCommand(http.User.Subject(), workspaceId, work, http.Request.ContentLength,
-            http.Request.ContentType, http.Request.Body), ct), http, http.Request.Path.Value!.TrimEnd('/'));
+            http.Request.ContentType, http.Request.Body), ct), http, $"/api/workspaces/{Uri.EscapeDataString(workspaceId)}/uploads");
 
     private static IResult Answer(StudioResult<UploadView> result, HttpContext http, string path)
     {

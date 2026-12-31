@@ -91,7 +91,7 @@ describe('StudioPage', () => {
     await settle();
     const tools = element.querySelector('app-creator-tools')!;
     expect(tools.textContent).toContain('Build on your computer');
-    expect(tools.querySelector('a[href="/ayrport-desktop-upload.py"]')).not.toBeNull();
+    expect(tools.querySelector('a[href="/sdk/rocket-run.ayr"]')).not.toBeNull();
     expect(tools.previousElementSibling!.tagName).toBe('APP-STUDIO-DRAFT');
     expect(tools.parentElement!.previousElementSibling!.tagName).toBe('APP-STUDIO-TITLES');
   });

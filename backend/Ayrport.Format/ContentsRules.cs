@@ -90,14 +90,14 @@ internal static partial class ContentsRules
     }
 
     /// <summary>LIST-4: the cover, transcripts, the texts of licenses, and what a preview may load.</summary>
-    private static IEnumerable<string> FilesNamed(JsonElement list)
+    public static IEnumerable<string> FilesNamed(JsonElement list)
     {
         var files = Items(list, "files").ToArray();
         return files.Concat(Items(list, "basedOn")).Prepend(list)
             .Select(item => item.TryGetProperty("license", out var license) ? Text(license, "file") : null)
             .Concat(files.Select(file => Text(file, "transcript")))
             .Concat(Items(list, "previews").SelectMany(preview => Items(preview, "files")).Select(name => name.GetString()))
-            .Append(Text(list.GetProperty("cover"), "file"))
+            .Append(list.TryGetProperty("cover", out var cover) ? Text(cover, "file") : null)
             .OfType<string>();
     }
 

@@ -84,12 +84,10 @@
   value: {{ and .Values.workContent.enabled (include "ayrport.workContent.source" .) | default "" | quote }}
 {{- end }}
 
-{{/* Assistants and scripts send a game's package beside the tools' own address. */}}
 {{- define "ayrport.own.routes" -}}
-- { path: /mcp/works }
 {{- end }}
 
-{{/* Every game origin goes to the API, which serves only checked game files there and refuses its own routes. */}}
+{{/* Every host of a title goes to the API, which serves only the checked files of titles there and refuses its own routes. */}}
 {{- define "ayrport.own.hosts" -}}
 {{- with .Values.workContent }}
 {{- if .enabled }}

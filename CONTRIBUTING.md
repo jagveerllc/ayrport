@@ -40,14 +40,14 @@ Useful commands:
 
 | Task | Command |
 |---|---|
-| Local checks | `./test.sh` (backend, web app, uploaders, end-to-end tooling, chart and Compose checks where available) |
+| Local checks | `./test.sh` (backend, web app, builders, end-to-end tooling, chart and Compose checks where available) |
 | Browser scenarios | [`test/e2e/run.sh`](test/e2e/README.md) (starts a separate Compose stack) |
 | Backend tests | `dotnet test backend/Ayrport.slnx` |
 | Database-backed tests | `AYRPORT_TEST_POSTGRES='Host=localhost;Port=5436;Database=ayrport_test;Username=ayrport;Password=ayrport' dotnet test backend/Ayrport.slnx` (a dedicated database: the tests write to it and create temporary databases next to it, so the user needs `CREATEDB`) |
 | Web app lint / typecheck / tests / build | `cd spa/ayrport && npm run lint && npm run typecheck && npm test -- --watch=false && npm run build` |
 | Translations | `cd spa/ayrport && npm run i18n:extract`, then `npm run i18n:check` (see [Translations](#translations)) |
-| Uploader tests | `node --test sdk/upload/*.test.mjs && python3 -I -B sdk/upload/test_desktop_upload.py` |
-| Creators' downloads | `cd spa/ayrport && npm run downloads` after a change of the example or an upload script |
+| Builders and storage checks | `test/creation/check.sh` |
+| Creators' downloads | `cd spa/ayrport && npm run downloads` after a change of the example |
 | Add a migration | `backend/scripts/add-migration.sh <Name>` |
 | Check for missing migrations | `backend/scripts/check-migrations.sh` |
 | Chart checks | see below |
@@ -104,7 +104,7 @@ conventions; the web app uses the repository's ESLint and Prettier settings
 (`npm run lint`, `npm run format`). [CLAUDE.md](CLAUDE.md) lists the
 conventions in more detail.
 
-The format's player, SDK and packer come from the format's repository, which [NOTICE](NOTICE) names. Until they are on npm, builds of them are in
+The format's player, SDK, packer and command come from the format's repository, which [NOTICE](NOTICE) names. Until they are on npm, builds of them are in
 `spa/ayrport/vendor/`. To renew one, build it there, `npm pack` it into that folder and run `npm install` in `spa/ayrport`.
 
 ### Commit messages
@@ -178,4 +178,4 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 By contributing, you agree that your contributions are licensed under the
 [AGPL-3.0-only](LICENSE), the license of this project (see [NOTICE](NOTICE)). Contributions
-to `sdk/` and `examples/` are licensed under the [Apache License 2.0](sdk/LICENSE).
+to `examples/` are licensed under the [Apache License 2.0](examples/LICENSE).

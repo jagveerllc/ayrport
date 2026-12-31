@@ -1,11 +1,12 @@
 import { Component, DOCUMENT, inject } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { ConnectPage } from '@jagveerllc/platform/shell';
 import { CopyField } from '@jagveerllc/platform/ui';
 import { Instance } from '@/core/instance';
 
 @Component({
   selector: 'app-connect-assistant-page',
-  imports: [ConnectPage, CopyField],
+  imports: [ConnectPage, CopyField, RouterLink],
   template: `
     <app-connect-page
       subtitle="Put what you make in a chat on Ayrport: games, stories, poems, graphics and music."
@@ -26,15 +27,16 @@ import { Instance } from '@/core/instance';
         </p>
         @if (works) {
           <p i18n>
-            An assistant on your computer can also send a build folder with the
-            <a class="link" href="/ayrport-desktop-upload.py" download>desktop uploader</a>, which
-            needs Python 3.10 or later. It tells you the ID to put in place of TITLE_ID.
+            An assistant on your computer can also pack a folder into an .ayr file and send it with
+            the command of the Ayrport format. For that, put an
+            <a class="link" routerLink="/settings/api-keys">API key</a> into the variable
+            AYRPORT_API_KEY.
           </p>
           <app-copy-field
             label="Upload command"
             i18n-label
             [text]="command"
-            testId="desktop-upload"
+            testId="upload-command"
           />
         }
       </section>
@@ -42,8 +44,7 @@ import { Instance } from '@/core/instance';
   `,
 })
 export class ConnectAssistantPage {
-  protected readonly works = inject(Instance).opens;
-  protected readonly command = `python3 -I ayrport-desktop-upload.py --url ${
-    inject(DOCUMENT).location.origin
-  } --game TITLE_ID dist`;
+  private readonly instance = inject(Instance);
+  protected readonly works = this.instance.opens && this.instance.has('apiKeys');
+  protected readonly command = `ayrport publish work.ayr --draft --url ${inject(DOCUMENT).location.origin}`;
 }

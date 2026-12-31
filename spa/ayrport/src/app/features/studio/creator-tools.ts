@@ -1,30 +1,10 @@
 import { Component, inject } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { Instance } from '@/core/instance';
-
-/** What people download here to build on their computer. The rest belongs to the format and comes from its guides. */
-const TOOLS = [
-  {
-    // `npm run downloads` makes it from `examples/rocket-run`.
-    file: 'sdk/rocket-run.ayr',
-    name: 'Sample game',
-    use: 'A small game with saves, a scoreboard, an achievement, a room and a preview. Upload it as it is, or open it as a ZIP and read it.',
-  },
-  {
-    file: 'sdk/ayrport-upload.mjs',
-    name: 'Pipeline uploader',
-    use: 'Upload from a build pipeline with an API key. Needs Node.js 20 or later.',
-  },
-  {
-    // It signs in as an assistant does.
-    file: 'ayrport-desktop-upload.py',
-    name: 'Desktop uploader',
-    use: 'Upload a file from your computer. Needs Python 3.10 or later.',
-    feature: 'connectors',
-  },
-];
 
 @Component({
   selector: 'app-creator-tools',
+  imports: [RouterLink],
   template: `
     @if (instance.publishes) {
       <details class="card" data-testid="creator-tools">
@@ -42,28 +22,30 @@ const TOOLS = [
             Test it and pack it into one <code>.ayr</code> file. Leave private notes and passwords
             out: people who may download it can open it.
           </li>
-          <li>Upload the file here, play it, and publish it when you are ready.</li>
+          <li>
+            Upload the file here, play it, and publish it when you are ready.
+            @if (instance.has('apiKeys')) {
+              <code>ayrport publish</code> does it from your computer or a build pipeline, with an
+              <a class="link" routerLink="/settings/api-keys">API key</a>.
+            }
+          </li>
         </ol>
         <p class="mt-3 text-sm">
           <a class="link" href="https://ayrport.org/docs/" target="_blank" rel="noopener"
             >Guides, templates and tools of the format</a
           >
         </p>
-        <h3 class="mt-4 border-t border-line pt-3 text-sm font-medium">Downloads</h3>
-        <p class="mt-2 text-sm text-fg-2">Free to use and include, under the Apache License 2.0.</p>
-        <ul class="mt-3 space-y-3 text-sm">
-          @for (tool of tools; track tool.file) {
-            <li>
-              <a class="link font-medium" [href]="'/' + tool.file" download>{{ tool.name }}</a>
-              <span class="block text-fg-2">{{ tool.use }}</span>
-            </li>
-          }
-        </ul>
+        <!-- npm run downloads makes it from examples/rocket-run. -->
+        <p class="mt-4 border-t border-line pt-3 text-sm text-fg-2">
+          <a class="link font-medium" href="/sdk/rocket-run.ayr" download>Sample game</a>: small,
+          with saves, a scoreboard, an achievement, a room and a preview. Upload it as it is, or
+          open it as a ZIP and read it. You can use and change it freely, under the Apache License
+          2.0.
+        </p>
       </details>
     }
   `,
 })
 export class CreatorTools {
   protected readonly instance = inject(Instance);
-  protected readonly tools = TOOLS.filter(({ feature }) => !feature || this.instance.has(feature));
 }

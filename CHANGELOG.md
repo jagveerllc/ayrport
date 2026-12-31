@@ -42,7 +42,7 @@ title with an editor, an address and rules each.
   chart's `gameContent` (`workContent`), `Retention:HiddenGamesDays` (`HiddenWorksDays`), and the events `work_started` and `preview_completed` for analytics. The
   limits `games` and `published_games` of a plan keep their names. What people read says game, story or song, as before.
 - **The format's command publishes.** `ayrport publish` checks a file, sends it with an API key and makes it the version that people get, from a computer or
-  [a pipeline](docs/publishing.md#upload-from-a-build-pipeline). The same command makes, checks and plays a file offline ([Engines and tools](docs/engines.md)).
+  [a pipeline](docs/publishing.md#upload-from-your-computer-or-a-build-pipeline). The same command makes, checks and plays a file offline ([Engines and tools](docs/engines.md)).
   For tools of your own, `GET /api/artifacts/v1` [describes the API](docs/artifact-api.md).
 - **How many files a person can upload a minute is a setting**, [`Processing:UploadsPerMinute`](docs/configuration.md#storage-and-processing). It is 5, as before. The parts of a large file
   count as one upload.

@@ -250,8 +250,8 @@ capability discovery, optimistic saves, builds, private test leases, submission,
 source recovery. The API calls every title a work, whatever it is. A public category is never a
 permission or a separate data format.
 
-Use the [project schema](../spec/artifacts/project.schema.json). Store each new binary under
-`PUT .../draft/files/{sha256}` before saving a reference. A file can be at most 64 MiB.
+A project is `{"kit":"artifact-v1","recipe":"static-v1","files":[…]}`. Each file has its `path` and either `text` or the lowercase `sha256` of a
+stored file. Two paths can't differ only by their case. Store each new binary under `PUT .../draft/files/{sha256}` before saving a reference. A file can be at most 64 MiB.
 The project metadata and text together must fit 2 MiB. Keep each draft to at most 1,000 files.
 See [editing and recovery](artifacts.md#editing-and-recovering-a-project).
 
@@ -272,8 +272,8 @@ one-use test URLs private. The recipe `static-v1` publishes all files of the pro
 
 ### Recipes
 
-The three recipes are `static-v1`, `web-v1` and `godot-v1`. Managed projects need a
-fresh `dist/` tree after any source change. Use the [build gateway](../deploy/artifact-builds/README.md),
+The three recipes are `static-v1`, `web-v1` and `godot-v1`. A project of the last two needs a fresh `dist/` after any change of its source. A version of it has
+those files, `ayr.json` and what that names, such as the cover. Use the [build gateway](../deploy/artifact-builds/README.md),
 or make the `.ayr` file on a computer and upload it.
 
 ### The assistant in Studio
