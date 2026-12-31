@@ -174,13 +174,16 @@ class Runner(unittest.TestCase):
         job = self.path / "job"
         (job / "work").mkdir(parents=True)
         (job / "work/index.html").write_text("<!doctype html><title>Tide</title><p>Low tide</p><script>throw new Error('No water')</script>")
-        (job / "work/ayr.json").write_text('{"title": "Tide", "entry": "index.html"}')
+        (job / "work/ayr.json").write_text(json.dumps({"title": "Tide", "entry": "index.html", "previews": [
+            {"id": "ebb", "mode": "excerpt", "title": "Ebb", "seconds": 1, "entry": "index.html?preview=ebb"}]}))
         (job / "test.json").write_text('{"route": [{"jump": 1}], "seconds": 1}')
         runner["build"]("play-v1", job, self.out)
         self.assertEqual([file.name for file in self.out.iterdir()], ["report.json"])
         runs = json.loads((self.out / "report.json").read_text())["runs"]
-        self.assertEqual(["wide", "phone"], [run["screen"] for run in runs])
-        for run in runs:
+        self.assertEqual([("wide", None), ("phone", None), ("wide", "ebb"), ("phone", "ebb")], [(run["screen"], run["preview"]) for run in runs])
+        # A preview that never ends doesn't take the time of everything else.
+        self.assertIn("isn't at its end after 12 seconds", runs[2]["problems"][0]["text"])
+        for run in runs[:2]:
             errors = [problem["text"] for problem in run["problems"] if problem["severity"] == "error"]
             self.assertTrue(any("No water" in text for text in errors), errors)
             self.assertTrue(any(text.startswith("source/route.json can't be read") for text in errors), errors)

@@ -65,7 +65,8 @@ internal static class AskPrompts
         player for: saves, settings, scores, achievements, webgl2, gamepad, pointer-lock, fullscreen. A name that isn't used isn't there, and
         one that is used is. "boards": [{ "id", "title", "order": "highest" or "lowest", "format": "number" or "time" }]. "previews" are
         short samples: [{ "id", "mode": "challenge" (won or lost, needs an "objective" in one sentence) or "excerpt" (ends with completed),
-        "title", "seconds": 1 to 120, "entry": "index.html?preview=id" }]. A preview starts without a menu and nothing is saved in it.
+        "title", "seconds": 1 to 120, "entry": "index.html?preview=id" }]. A preview starts without a menu, and nothing is saved in it. It ends by
+        itself when its seconds are over, also when nobody does anything: a challenge is lost then, and an excerpt is completed.
         Titles and descriptions there have to fit what the work does. "creators" is [{ "name", "role" }], and it changes only when the person
         says who made what. "format", "id", "version", "date", "license" and "content" (for whom it is) are only for the person to say, in the
         forms under Publish.
@@ -78,9 +79,10 @@ internal static class AskPrompts
           { "drag": { "at": [30, 60] }, "by": [40, 0] }       // a swipe, in percent of the screen
           { "wait": 500 }  { "wait": { "text": "Your turn" } }  { "scroll": 1 }
           { "repeat": [ ...steps ], "until": { "finished": true }, "atMost": 60 }
-        "on": "wide" or "on": "phone" makes a step only for that screen. Names of controls are exactly as on the screen. It ends when the
-        work has said finished. Where chance decides what comes, repeat taps that any order can win or lose with. When a change makes
-        another way necessary, change the route too.
+        "on": "wide" or "on": "phone" makes a step only for that screen. The way has to lead to the end on both: where one goes with keys, the
+        other needs its own taps or swipes. Names of controls are exactly as on the screen. It ends when the work has said finished. Where
+        chance decides what comes, repeat taps that any order can win or lose with. When a change makes another way necessary, change the
+        route too.
         """;
 
     private const string Example = """
