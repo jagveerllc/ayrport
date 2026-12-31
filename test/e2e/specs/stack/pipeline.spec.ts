@@ -9,7 +9,7 @@ import { promisify } from 'node:util';
 import { expect, test } from '@playwright/test';
 import { Api, type Problem, type StudioWork } from '../../lib/api.ts';
 import { APP, ROOT, RUN } from '../../lib/env.ts';
-import { nextVersion, publishingWorkspace, readyWork, sampleFile, titleOf } from '../../lib/works.ts';
+import { nextVersion, publishTo, publishingWorkspace, readyWork, sampleFile, titleOf } from '../../lib/works.ts';
 import { signIn } from '../../lib/session.ts';
 
 test.describe.configure({ mode: 'serial' });
@@ -55,7 +55,7 @@ const resultOf = ({ stdout }: { stdout: string }) => JSON.parse(stdout) as Publi
 test.beforeAll(async () => {
   workspaceId = await publishingWorkspace(publisher);
   workspaceSlug = (await publisher.personal()).slug;
-  work = await readyWork(publisher, workspaceId, 'pipeline-work');
+  work = await publishTo(publisher, await readyWork(publisher, workspaceId, 'pipeline-work'), 'Unlisted');
 });
 
 test('a publisher makes an API key and sees it only once', async ({ browser }) => {
