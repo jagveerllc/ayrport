@@ -171,7 +171,7 @@ public sealed class RetentionPostgresTests
         var due = await api.PassAsync();
         Assert.Equal(2, due.LapsedReleases);
         Assert.Equal(2, due.DeletedReleases);
-        Assert.Equal(3, due.DeletedFiles);
+        Assert.Equal(4, due.DeletedFiles); // Each release has an index page and its schema 3 manifest.
         Assert.True(due.DeletedBytes > 0);
         foreach (var release in new[] { active, older })
         {
