@@ -1,6 +1,9 @@
+import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { team } from '../../lib/accounts.ts';
 import { Api } from '../../lib/api.ts';
+import { unique } from '../../lib/games.ts';
+import { spend } from '../../lib/pace.ts';
 import { signIn } from '../../lib/session.ts';
 
 test('create, edit, reload, preview, save a version and restore a private project', async ({ browser }, info) => {
@@ -32,6 +35,7 @@ test('create, edit, reload, preview, save a version and restore a private projec
   await button('Save version').click();
   await expect(button('Confirm and save')).toBeDisabled();
   await page.getByRole('checkbox', { name: /I checked that this version opens/ }).check();
+  await spend('upload');
   await button('Confirm and save').click();
   await expect(button('Restore source')).toBeVisible({ timeout: 60000 });
   await button('Files & code').click();
@@ -107,7 +111,8 @@ test('a change on top of somebody else’s is compared with it first, and nobody
   const owner = new Api('publisher');
   const { id, slug } = await team('two-editors', 'Two editors', owner.name, { 'second-editor': 'Member' });
   const initialDraft = { kit: 'artifact-v1', recipe: 'static-v1', files: [{ path: 'index.html', text: '<p>Low tide</p>' }] };
-  const title = await owner.post<{ id: string }>(`/workspaces/${id}/games`, { title: 'Harbour', initialDraft });
+  const title = await owner.ok<{ id: string }>('POST', `/workspaces/${id}/games`, { title: unique('Harbour'), initialDraft },
+    { 'Idempotency-Key': randomUUID() });
   const open = async (person: string) => {
     const { page, context } = await signIn(browser, person, { path: `/w/${slug}/games/${title.id}/edit` });
     const button = (name: string) => page.getByRole('button', { name, exact: true });

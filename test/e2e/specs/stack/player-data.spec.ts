@@ -54,6 +54,6 @@ test('a person deletes their data at once, and again finds nothing', async ({ br
   expect((await leaver.details(teamGame.id)).status).toBe(200);
   expect((await leaver.game(ownGame.workspaceId, ownGame.id)).isPublished).toBe(true);
   await page.getByRole('link', { name: 'Back to home' }).click();
-  await expect(page).toHaveURL(`${APP}/`);
+  await expect(page).toHaveURL(`${APP}/artifacts`);
   await context.close();
 });

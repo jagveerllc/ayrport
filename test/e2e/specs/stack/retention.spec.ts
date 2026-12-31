@@ -50,7 +50,7 @@ test('a release downloads as a ZIP of exactly its files, for its editors and nob
 
   // In the studio, the browser saves it as a file.
   const { context, page } = await signIn(browser, 'publisher', { path: `/w/${team.slug}/games/${game.id}` });
-  await page.getByRole('tab', { name: 'Game', exact: true }).click();
+  await page.getByRole('tab', { name: 'Artifact', exact: true }).click();
   const [file] = await Promise.all([page.waitForEvent('download'), page.getByTestId('download-release').first().click()]);
   expect(file.suggestedFilename()).toMatch(/^retention-.+\.zip$/);
   const saved = readFileSync((await file.path())!);
@@ -59,9 +59,10 @@ test('a release downloads as a ZIP of exactly its files, for its editors and nob
 });
 
 test('a release that stops being active shows when it will be removed', async ({ browser }) => {
-  // The game is unpublished, so the new release becomes the active one and the first one inactive from now.
   const upload = await publisher.upload(team.id, game.id, markedZip(`retention-${RUN}`));
   expect(upload.status).toBe('Ready');
+  // Once the new release is the active one, the first one is inactive from now.
+  await publisher.activate(team.id, game.id, upload.releaseId!);
   const notice = await retention();
   expect(notice.builds).toBeNull();
   expect(notice.releases.map((r) => r.releaseId)).toEqual([firstRelease]);
@@ -70,7 +71,7 @@ test('a release that stops being active shows when it will be removed', async ({
   expect(days).toBeLessThanOrEqual(30.01);
 
   const { context, page } = await signIn(browser, 'publisher', { path: `/w/${team.slug}/games/${game.id}` });
-  await page.getByRole('tab', { name: 'Game', exact: true }).click();
+  await page.getByRole('tab', { name: 'Artifact', exact: true }).click();
   await expect(page.getByTestId('release-removal')).toHaveCount(1);
   await expect(page.getByTestId('release-removal')).toContainText(/or for good once you\s+choose it/);
   await expect(page.getByTestId('retention-notice')).toHaveCount(0);

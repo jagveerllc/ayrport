@@ -25,4 +25,6 @@ export const resumeService = (service: string) => docker('unpause', container(se
  * logs what it means.
  */
 export const serverErrors = (): string[] =>
-  docker('logs', container('backend')).match(/^(?:fail|crit): (?!Microsoft\.EntityFrameworkCore\.Database\.Command).*(?:\n .*){0,3}/gm) ?? [];
+  (docker('logs', container('backend')).match(/^(?:fail|crit): (?!Microsoft\.EntityFrameworkCore\.Database\.Command).*(?:\n .*){0,3}/gm) ?? [])
+    // accounts.spec.ts takes Accounts away on purpose, and the workers that ask it say so.
+    .filter((error) => !error.includes('AccountsUnavailableException'));

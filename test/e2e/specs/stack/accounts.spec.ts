@@ -116,7 +116,7 @@ test('without the right to publish: no new games or uploads, and its games are n
     402,
     'publishing-plan-required',
   ]);
-  expect(await outcome(publisher.call('POST', `/workspaces/${personalId}/games/${publicGame.id}/uploads`, Buffer.from('PK')))).toEqual([
+  expect(await outcome(publisher.call('POST', `/workspaces/${personalId}/games/${publicGame.id}/uploads`, Buffer.from('PK'), { 'Ayrport-Release-Schema': '3' }))).toEqual([
     402,
     'publishing-plan-required',
   ]);
@@ -141,7 +141,7 @@ test('fail closed while Accounts answers 503: no publishing, no serving, no assu
   try {
     expect(await outcome(publisher.call('GET', '/workspaces'))).toEqual(NOT_READY);
     expect(await outcome(publisher.call('POST', `/workspaces/${personalId}/games`, { slug: `accounts-down-${RUN}`, title: 'Down', description: '' }))).toEqual(NOT_READY);
-    expect(await outcome(publisher.call('POST', `/workspaces/${personalId}/games/${publicGame.id}/uploads`, Buffer.from('PK')))).toEqual(NOT_READY);
+    expect(await outcome(publisher.call('POST', `/workspaces/${personalId}/games/${publicGame.id}/uploads`, Buffer.from('PK'), { 'Ayrport-Release-Schema': '3' }))).toEqual(NOT_READY);
     expect(await outcome(publisher.call('PUT', `/workspaces/${teamId}/games/${teamGame.id}/publication`, { published: false }))).toEqual(NOT_READY);
     expect(await outcome(publisher.call('GET', `/workspaces/${teamId}/games/${teamGame.id}`))).toEqual(NOT_READY);
     expect(await outcome(publisher.call('GET', `/workspaces/${teamId}/games`))).toEqual(NOT_READY);

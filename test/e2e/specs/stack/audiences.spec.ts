@@ -73,7 +73,7 @@ test('in a team, the Owner and Members edit and publish; a Viewer and outsiders 
   expect([viewerEdit.status, viewerEdit.json.code]).toEqual([403, 'publisher-role-required']);
   expect((await actors.viewer.call('GET', studio)).status).toBe(404);
   expect((await actors.viewer.call('GET', `${studio}/${game.id}`)).status).toBe(404);
-  expect((await actors.viewer.call('POST', `${studio}/${game.id}/uploads`, Buffer.from('PK'))).status).toBe(403);
+  expect((await actors.viewer.call('POST', `${studio}/${game.id}/uploads`, Buffer.from('PK'), { 'Ayrport-Release-Schema': '3' })).status).toBe(403);
   for (const outsider of [actors.named, actors.stranger]) {
     expect((await outsider.call('GET', studio)).status).toBe(404);
     expect((await outsider.call('PUT', `${studio}/${game.id}`, { title: 'x', description: 'x', audience: 'Public' })).status).toBe(404);

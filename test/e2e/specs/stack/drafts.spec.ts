@@ -35,7 +35,8 @@ test('a version from elsewhere stops one that was made without it, and leaves th
   const { id } = await team('conflict', 'Concurrent versions', owner.name);
   const base = `/workspaces/${id}/games`;
   const initialDraft = project('<p>My draft</p>');
-  const created = await owner.post<{ id: string }>(base, { title: unique('Shore'), initialDraft });
+  const created = await owner.ok<{ id: string }>('POST', base, { title: unique('Shore'), initialDraft },
+    { 'Idempotency-Key': randomUUID() });
   const title = `${base}/${created.id}`;
   const saved = await owner.get<{ revision: string; releaseRevision: string }>(title + '/draft');
   expect(saved.releaseRevision).toBe('0');
