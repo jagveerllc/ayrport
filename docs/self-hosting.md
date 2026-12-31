@@ -580,6 +580,8 @@ Titles from before 0.60.0 can't be opened or converted, and 0.60.0 needs a datab
 5. Tell publishers that everything is an [`.ayr` file](artifacts.md) now. Ayrport's own upload scripts and SDK are gone: the
    [format's command](engines.md) packs, tests and [uploads](publishing.md#upload-from-your-computer-or-a-build-pipeline) a title, and the format has an
    [SDK](game-services.md). To fill a catalog again, raise [`Processing:UploadsPerMinute`](configuration.md#storage-and-processing) for a while.
+6. When the titles are back, check the catalog: `psql -X -v ON_ERROR_STOP=1 -f tools/artifacts/check-catalog.sql` only reads, and fails when a
+   title or a version isn't whole.
 
 ## Limits worth knowing
 
