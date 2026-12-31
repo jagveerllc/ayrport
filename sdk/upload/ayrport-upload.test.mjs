@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { appOrigin, main, parseOptions, readNotes, upload, UsageError } from './ayrport-upload.mjs';
 
 const KEY = `ayrport_pat_${'A'.repeat(43)}`;
@@ -336,4 +341,17 @@ test('a refused notes file stops before the upload, and refused notes still repo
     message: 'fetch failed',
     result: { uploadId: UPLOAD, releaseId: RELEASE, activated: false },
   });
+});
+
+test('the script also runs through a link to it', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'ayrport-upload-'));
+  try {
+    const link = join(folder, 'upload.mjs');
+    symlinkSync(fileURLToPath(new URL('./ayrport-upload.mjs', import.meta.url)), link);
+    const { status, stdout, stderr } = spawnSync(process.execPath, [link], { encoding: 'utf8', env: {} });
+    assert.notEqual(status, 0);
+    assert.notEqual(stdout + stderr, '');
+  } finally {
+    rmSync(folder, { recursive: true });
+  }
 });

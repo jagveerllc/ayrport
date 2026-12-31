@@ -20,7 +20,8 @@ API keys, profiles and settings stay: [Upgrade to 0.60.0](docs/self-hosting.md#u
 - **Assistants** save any title with `ayrport_save_artifact`, and read and change Studio's projects with tools that need the new permission `ayrport.project`. Connect
   again to give it.
 - **A refused ZIP** says which file is the reason. Keys, passwords, databases and source maps have [a reason of their own](docs/publishing.md#package-private-file).
-- **For tools**: `GET /api/artifacts/v1` [describes the API](docs/artifact-api.md), and `tools/artifacts/artifact.py` packs and checks a ZIP offline.
+- **For tools**: `GET /api/artifacts/v1` [describes the API](docs/artifact-api.md), and `tools/artifacts/artifact.py` packs and checks a ZIP offline. The
+  pipelines' upload script also works through a symbolic link: it sent nothing before.
 
 What is gone:
 

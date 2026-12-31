@@ -11,6 +11,7 @@
 // process lists and shell history. Progress goes to stderr; the result is one JSON line on stdout:
 // {"uploadId","releaseId","activated"}. The boolean records confirmation of an explicit activation request.
 // Exit status: 0 done, 1 refused or failed, 2 usage.
+import { realpathSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 
@@ -348,6 +349,7 @@ export async function main(argv, env, io = {}) {
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// Its own path without links, as import.meta.url is: a link to the script must send the ZIP too.
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   process.exitCode = await main(process.argv.slice(2), process.env);
 }
