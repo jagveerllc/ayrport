@@ -266,7 +266,7 @@ packed. A script does the same with `ayrport pack`. To edit a version, open its 
 | --- | --- | --- |
 | 402 | `storage-quota-exceeded` | Reduce retained storage or review workspace limits |
 | 409 | `draft-files-missing` | Check every referenced blob before submitting the draft |
-| 429 | `build-busy` | The builders are busy, the person has a build running, or used 20 minutes of building within an hour. `detail` says which. Try again later |
+| 429 | `build-busy` | The builders are busy, the person has a build running (also one that they no longer wait for), or used 20 minutes of building within an hour. `detail` says which. Try again later |
 | 422 | `build-failed` | `detail` says what the builder found. Correct the source, or build it locally |
 
 ### Builds

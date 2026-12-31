@@ -46,7 +46,9 @@ internal static class ManagedBuild
             await using var input = BuildGateway.Scratch();
             if (!await source.WriteAsync(input, workId, Input(draft.Content, build), token)) return Changed();
             if (!await CurrentAsync(token)) return Changed();
-            using var reply = await gateway.SendAsync(build.Recipe, input, token);
+            // The builder works on when the person goes away, so this waits for its answer all the same, for as long as the client does.
+            // Until then it stays their turn.
+            using var reply = await gateway.SendAsync(build.Recipe, input, CancellationToken.None);
             if (reply.StatusCode == System.Net.HttpStatusCode.TooManyRequests) return Busy();
             if (reply is { StatusCode: System.Net.HttpStatusCode.UnprocessableEntity, Content.Headers: { ContentType.MediaType: "text/plain", ContentLength: > 0 and <= 8192 } })
                 return Failed(await reply.Content.ReadAsStringAsync(token));
