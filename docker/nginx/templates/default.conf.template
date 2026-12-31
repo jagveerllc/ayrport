@@ -21,26 +21,40 @@ map "${API_UPSTREAM}" $ayrport_api_upstream {
     default                      "";
 }
 
+# Every kind of title once had pages of its own. Those titles are gone, so an old link opens the list of what is like
+# them. The app's routes say the same (FORMER in app.routes.ts).
+map $request_uri $former_page {
+    "~^/works(?:[/?]|$)"               /artifacts;
+    "~^/games(?:[/?]|$)"               /artifacts?category=game;
+    "~^/stories(?:[/?]|$)"             /artifacts?category=story;
+    "~^/poetry(?:[/?]|$)"              /artifacts?category=poem;
+    "~^/(?:graphics|images)(?:[/?]|$)" /artifacts?category=illustration;
+    "~^/music(?:[/?]|$)"               /artifacts?category=music;
+    "~^/explore/?\?(?:.*&)?story=."    /artifacts?category=story;
+    "~^/explore/?\?(?:.*&)?work=."     /artifacts;
+    default                            "";
+}
+
 # Which public page a request is for, so that it is sent with a head of its own (snippets/page-head.conf). A link to
-# Explore names the game or story it opens with.
+# Explore names the title it opens with.
 map "${PAGE_HEAD_UPSTREAM}" $page_head_upstream {
     ""                               $ayrport_api_upstream;
     "~^(?<page_base>https?://[^/]+)" $page_base;
     default                          "";
 }
 map $request_uri $page_head {
-    "~^/(?:artifacts|games|stories|poetry|graphics|images|music)/(?<page_title>[0-9a-f-]{36})(?:/(?:open|play|read))?/?(?:\?.*)?$" titles/$page_title;
-    "~^/explore/?\?(?:.*&)?(?:game|story)=(?<page_start>[0-9a-f-]{36})(?:&.*)?$" titles/$page_start;
+    "~^/artifacts/(?<page_title>[0-9a-f-]{36})(?:/open)?/?(?:\?.*)?$" titles/$page_title;
+    "~^/explore/?\?(?:.*&)?game=(?<page_start>[0-9a-f-]{36})(?:&.*)?$" titles/$page_start;
     "~^/collections/(?<page_list>[0-9a-f-]{36})/?(?:\?.*)?$" collections/$page_list;
     "~^/u/(?<page_profile>[A-Za-z0-9_-]{1,64})/?(?:\?.*)?$" profiles/$page_profile;
     "~^/jams/(?<page_jam>[0-9a-f-]{36})/?(?:\?.*)?$" jams/$page_jam;
     default "";
 }
 
-# Only a title detail page gets the public body. Play, read, Explore and private
+# Only a title detail page gets the public body. The player, Explore and private
 # routes must not issue another request. The SSI subrequest carries no cookies.
 map $request_uri $title_preview {
-    "~^/(?:artifacts|games|stories|poetry|graphics|images|music)/(?<preview_title>[0-9a-f-]{36})/?(?:\?.*)?$" titles/$preview_title/preview;
+    "~^/artifacts/(?<preview_title>[0-9a-f-]{36})/?(?:\?.*)?$" titles/$preview_title/preview;
     default "";
 }
 
@@ -67,7 +81,7 @@ map "" $ayrport_csp {
     default "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; form-action 'self'; script-src 'self' ${CSP_SCRIPT_SRC}; style-src 'self' 'unsafe-inline'; font-src 'self'; media-src 'self' blob:; img-src 'self' data: blob: ${CSP_IMG_SRC}; connect-src 'self' $ayrport_socket_scheme://$http_host ${CSP_CONNECT_SRC} ${CSP_GAME_SRC}; frame-src 'self' ${CSP_FRAME_SRC} ${CSP_GAME_SRC}; worker-src 'self' blob:; manifest-src 'self'";
 }
 
-# Game launch, practice and shared library origins when nginx is the only
+# Game launch, private test and shared library origins when nginx is the only
 # entry point (docker compose). Every path goes to the backend, which serves
 # the appropriate files for each host and refuses /api and /health
 # there. The app's own headers (its CSP, X-Frame-Options) must not be added:
@@ -77,7 +91,7 @@ map "" $ayrport_csp {
 # no host.
 server {
     listen 8080;
-    server_name "~^(?:g-l[0-9a-f]{32}|practice|shared)\.\Q${GAME_DELIVERY_ROOT_DOMAIN}\E$";
+    server_name "~^(?:g-l[0-9a-f]{32}|t-[0-9a-f]{32}|shared)\.\Q${GAME_DELIVERY_ROOT_DOMAIN}\E$";
 
     server_tokens off;
     access_log /var/log/nginx/access.log requests;
@@ -107,6 +121,10 @@ server {
     # Authorization header past nginx's default 8k per header line (the
     # request would get a 400). 32k leaves room.
     large_client_header_buffers 4 32k;
+
+    if ($former_page) {
+        return 308 $former_page;
+    }
 
     # Used when proxy_pass resolves API_UPSTREAM at request time, so a
     # restarted backend container with a new IP is picked up.
@@ -194,8 +212,8 @@ server {
 
     # Human-readable links contain the stable ID. Renaming a work never breaks a link.
     # Redirect before loading the app. Only the original canonical URL is in the sitemap.
-    location ~ "^/(?<medium>artifacts|games|stories|poetry|graphics|music)/[a-z0-9][a-z0-9-]{0,119}--(?<work_id>[0-9a-f-]{36})/?$" {
-        return 308 /$medium/$work_id$is_args$args;
+    location ~ "^/artifacts/[a-z0-9][a-z0-9-]{0,119}--(?<work_id>[0-9a-f-]{36})/?$" {
+        return 308 /artifacts/$work_id$is_args$args;
     }
 
     include /etc/nginx/snippets/page-head.conf;

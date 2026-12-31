@@ -22,9 +22,7 @@ public static class PageEndpoints
         """
         User-agent: *
         Disallow: /explore
-        Disallow: /games/*/play
         Disallow: /artifacts/*/open
-        Disallow: /stories/*/read
         Disallow: /me/
         Disallow: /settings/
         Disallow: /shares

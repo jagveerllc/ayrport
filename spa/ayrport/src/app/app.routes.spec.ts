@@ -1,3 +1,4 @@
+import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import type {
   ActivatedRouteSnapshot,
@@ -7,7 +8,8 @@ import type {
   Route,
   RouterStateSnapshot,
 } from '@angular/router';
-import { provideRouter, UrlTree } from '@angular/router';
+import { provideRouter, Router, UrlTree } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
 import { authGuard } from '@jagveerllc/platform/auth';
 import { instanceRoutes, workspaceGuard, workspaceHomeGuard } from '@jagveerllc/platform/shell';
 import { provideStubAuth, StubAuthProvider, testConfig } from '@jagveerllc/platform/testing';
@@ -56,7 +58,7 @@ describe('routes', () => {
     const visit = (config: TestInstance) => {
       setup(config);
       return TestBed.runInInjectionContext(() =>
-        guard({} as ActivatedRouteSnapshot, { url: '/games' } as RouterStateSnapshot)
+        guard({} as ActivatedRouteSnapshot, { url: '/artifacts' } as RouterStateSnapshot)
       );
     };
 
@@ -64,7 +66,7 @@ describe('routes', () => {
     expect(await visit({ customization: { features: { publicAccess: false } } })).toBeInstanceOf(
       UrlTree
     );
-    for (const path of ['explore', 'artifacts', 'artifacts/:gameId/open', 'games/:gameId/play'])
+    for (const path of ['explore', 'artifacts', 'artifacts/:gameId/open'])
       expect(catalog.children!.map((route) => route.path)).toContain(path);
   });
 
@@ -96,7 +98,7 @@ describe('routes', () => {
     expect(keyRoute(false).loadComponent).toBeUndefined();
   });
 
-  it('separates public discovery from private delivery and retires old media routes', () => {
+  it('separates public discovery from private delivery', () => {
     for (const path of ['artifacts', 'artifacts/:gameId', 'artifacts/:gameId/open']) {
       expect(matches(path, { kinds: [] })).toBe(false);
       expect(matches(path, { kinds: [], catalog: { readable: ['game'] } })).toBe(
@@ -106,10 +108,43 @@ describe('routes', () => {
         path === 'artifacts'
       );
     }
-    for (const path of ['stories', 'graphics', 'music', 'poetry'])
-      expect(byPath.has(path)).toBe(false);
     expect(listing().unavailable).toContain('artifacts');
     expect(listing('game').unavailable).not.toContain('artifacts');
+  });
+
+  it.each([
+    ['/works?sort=new', '/artifacts'],
+    ['/works/w-1', '/artifacts'],
+    ['/games', '/artifacts?category=game'],
+    ['/games/g-1', '/artifacts?category=game'],
+    ['/games/g-1/play?room=r-1', '/artifacts?category=game'],
+    ['/stories', '/artifacts?category=story'],
+    ['/stories/s-1/read/2', '/artifacts?category=story'],
+    ['/poetry/p-1', '/artifacts?category=poem'],
+    ['/graphics/a-1', '/artifacts?category=illustration'],
+    ['/images/a-1', '/artifacts?category=illustration'],
+    ['/music/m-1', '/artifacts?category=music'],
+    ['/explore?story=s-1&scene=2', '/artifacts?category=story'],
+    ['/explore?work=w-1', '/artifacts'],
+    ['/?tag=new#top', '/artifacts?tag=new#top'],
+  ])('leads the old address %s to the list', async (from, to) => {
+    @Component({ template: '' })
+    class Empty {}
+    const stand = (list: Route[]): Route[] =>
+      list.map((route) => ({
+        ...route,
+        ...(route.loadComponent && { loadComponent: undefined, component: Empty }),
+        ...(route.children && { children: stand(route.children) }),
+      }));
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter(stand(catalog.children!)),
+        provideTestInstance({}),
+        provideStubAuth(new StubAuthProvider()),
+      ],
+    });
+    await RouterTestingHarness.create(from);
+    expect(TestBed.inject(Router).url).toBe(to);
   });
 
   it('opens the starter gallery only for an enabled and editable medium', () => {

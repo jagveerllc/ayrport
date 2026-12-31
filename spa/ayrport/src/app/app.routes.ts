@@ -1,11 +1,5 @@
 import { inject } from '@angular/core';
-import {
-  type CanActivateFn,
-  type CanMatchFn,
-  type RedirectFunction,
-  Router,
-  type Routes,
-} from '@angular/router';
+import { type CanActivateFn, type CanMatchFn, Router, type Routes } from '@angular/router';
 import { authGuard } from '@jagveerllc/platform/auth';
 import { filesPage, settingsPages, workspaceSettingsPages } from '@jagveerllc/platform/settings';
 import {
@@ -44,30 +38,26 @@ const audienceGuard: CanActivateFn = (route, state) =>
 export function pages({ catalog }: Settings): RoutePolicy {
   return {
     workspace: false,
-    destinations: ['artifacts', 'games', 'works', 'explore', 'collections', 'studio'],
+    destinations: ['artifacts', 'explore', 'collections', 'studio'],
     features: {
       artifacts: 'discovery',
-      games: 'discovery',
       explore: 'discovery',
       'settings/explore': 'discovery',
       'explore/remixes': 'discovery',
       'settings/api-keys': 'apiKeys',
-      works: 'discovery',
       collections: 'discovery',
       'collections/new': 'discovery',
       'collections/:id': 'discovery',
       'collections/:id/edit': 'discovery',
       saved: 'discovery',
       'u/:handle': 'discovery',
-      'games/:gameId': 'delivery',
-      'games/:gameId/play': 'delivery',
       'artifacts/:gameId': 'delivery',
       'artifacts/:gameId/open': 'delivery',
     },
     unavailable: [
       ...(catalog.discoverable.includes('game')
         ? []
-        : ['artifacts', 'games', 'works', 'explore', 'settings/explore']),
+        : ['artifacts', 'explore', 'settings/explore']),
       ...(catalog.readable.includes('game') ? [] : ['me/saves']),
     ],
   };
@@ -76,25 +66,39 @@ export function pages({ catalog }: Settings): RoutePolicy {
 /** What a page is on the way to a title and back (`PageHistory`). */
 const visit = (kind: VisitKind) => ({ visit: kind });
 
-// Keep bookmarks, purchase returns, invitation links and private preview state.
-const artifactLink =
-  (open = false): RedirectFunction =>
-  ({ params, queryParams, fragment }) =>
-    inject(Router).createUrlTree(
-      ['/artifacts', ...(params['gameId'] ? [params['gameId']] : []), ...(open ? ['open'] : [])],
-      { queryParams, fragment: fragment ?? undefined }
-    );
+/**
+ * Every kind of title once had pages of its own. Those titles are gone, so an old link opens the list of what is like
+ * them. docker/nginx answers whoever comes from outside the same.
+ */
+const FORMER: Routes = Object.entries({
+  works: '/artifacts',
+  games: '/artifacts?category=game',
+  stories: '/artifacts?category=story',
+  poetry: '/artifacts?category=poem',
+  graphics: '/artifacts?category=illustration',
+  images: '/artifacts?category=illustration',
+  music: '/artifacts?category=music',
+}).map(([path, redirectTo]) => ({ path, redirectTo }));
+
+/** Explore can still be asked for a scene or work of those kinds. */
+const formerScene: CanMatchFn = () => {
+  const router = inject(Router);
+  const { story, work } = router.currentNavigation()?.extractedUrl.queryParams ?? {};
+  if (story) return router.parseUrl('/artifacts?category=story');
+  return work ? router.parseUrl('/artifacts') : true;
+};
 
 const catalogRoutes: Routes = [
   {
     path: '',
     pathMatch: 'full',
-    redirectTo: (route) => (inject(Instance).lists('game') ? artifactLink()(route) : '/studio'),
+    redirectTo: ({ queryParams, fragment }) =>
+      inject(Router).createUrlTree([inject(Instance).lists('game') ? '/artifacts' : '/studio'], {
+        queryParams,
+        fragment: fragment ?? undefined,
+      }),
   },
-  { path: 'games', pathMatch: 'full', redirectTo: artifactLink() },
-  { path: 'games/:gameId', pathMatch: 'full', redirectTo: artifactLink() },
-  { path: 'games/:gameId/play', pathMatch: 'full', redirectTo: artifactLink(true) },
-  { path: 'works', pathMatch: 'full', redirectTo: artifactLink() },
+  ...FORMER,
   {
     path: 'collections',
     title: $localize`Collections`,
@@ -144,7 +148,7 @@ const catalogRoutes: Routes = [
     path: 'explore',
     title: $localize`Explore`,
     data: { layout: 'full' },
-    canMatch: [() => inject(Instance).lists('game')],
+    canMatch: [lists('game'), formerScene],
     loadComponent: () => import('./features/explore/explore.page').then((m) => m.ExplorePage),
   },
   {

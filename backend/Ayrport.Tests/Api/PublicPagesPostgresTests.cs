@@ -211,7 +211,6 @@ public sealed class PublicPagesPostgresTests
         Assert.Equal(HttpStatusCode.NotFound, (await owner.GetAsync($"/api/pages/collections/{shelves["private"]}")).StatusCode);
 
         var robots = await guest.GetStringAsync("/robots.txt");
-        Assert.Contains("Disallow: /games/*/play\n", robots);
         Assert.Contains("Disallow: /artifacts/*/open\n", robots);
         Assert.EndsWith($"\nSitemap: {App}/sitemap.xml\n", robots);
     }
