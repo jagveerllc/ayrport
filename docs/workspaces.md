@@ -482,7 +482,6 @@ The ones about access and publishing:
 | 409 | `draft-needs-version` | Deleting the base version referenced by the current Studio [draft](contracts.md#drafts) |
 | 400 | `audience-required` | Publishing before choosing who can play |
 | 409 | `release-required` | Publishing without a validated active release |
-| 409 | `mature-not-allowed` | Publishing something with mature themes that isn't a [game or a story](artifacts.md#what-the-version-is) |
 | 409 | `publication-conflict` | Another game of the workspace was published at the same time; retry |
 
 API keys ([contracts](contracts.md#api-keys)):

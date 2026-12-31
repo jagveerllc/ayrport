@@ -36,19 +36,4 @@ public sealed partial record ArtifactProfile
             _ => null
         };
     }
-
-    /// <summary>
-    /// Whether the release is a game or a story. Only these can have mature themes, and only for these are the time on the
-    /// screen and script errors recorded.
-    /// </summary>
-    public static bool IsGameOrStory(string? json) =>
-        Read(json)?.ProposedType() is PublicationKinds.Game or PublicationKinds.Story;
-}
-
-public static class MatureThemes
-{
-    /// <summary>Whether what players get of the title now may have mature themes (<see cref="ArtifactProfile.IsGameOrStory"/>).</summary>
-    public static async Task<bool> MayBeMatureAsync(this IGameReleaseStore releases, IEditableGame game, CancellationToken ct) =>
-        game.ActiveReleaseId is { } active && ArtifactProfile.IsGameOrStory(
-            (await releases.FindReleaseAsync(game.Id, active, validatedOnly: true, edit: false, ct))?.ArtifactJson);
 }

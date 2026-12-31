@@ -113,7 +113,7 @@ access is still decided by the original grant.
 
 ## Verify before enabling payments
 
-Roll out the Ayrport delivery check before changing Accounts. For a shared pass,
+Roll out the Ayrport delivery check before you turn on sales in Accounts. For a shared pass,
 use a staging copy with two current public titles. Reserve the `title-<uuid in N format>`
 namespace for creator listings. A resource name in this namespace cannot be an operator pass.
 

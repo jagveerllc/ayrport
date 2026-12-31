@@ -1,7 +1,9 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using Ayrport.Api.Mcp;
 using Ayrport.Api.Storage;
 using Ayrport.Application.Publishing;
@@ -168,6 +170,11 @@ public sealed class ConnectorTests
         Assert.Contains($"url.origin==='{Origin}'", widget.Text);
         Assert.DoesNotContain("__APP_ORIGIN__", widget.Text);
         Assert.DoesNotContain("innerHTML", widget.Text);
+        // The rule for addresses lets through what the tools answer: a title, its page to open, a version's preview, Studio.
+        var rule = new Regex(Regex.Match(widget.Text, @"/(\^.+?\$)/\.test\(url\.pathname\)").Groups[1].Value);
+        foreach (var path in new[] { "/artifacts/{0}", "/artifacts/{0}/open", "/w/harbor-lab/games/{0}" })
+            Assert.Matches(rule, string.Format(CultureInfo.InvariantCulture, path, Guid.NewGuid()));
+        Assert.DoesNotMatch(rule, $"/games/{Guid.NewGuid()}");
         Assert.Contains($"\"connectDomains\":[\"{Origin}\"]", widget.Meta!.ToJsonString());
     }
 

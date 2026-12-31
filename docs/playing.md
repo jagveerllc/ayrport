@@ -40,8 +40,7 @@ Public games can be played without signing in. Signing in adds:
 - your best scores and unlocked achievements in games that support them,
 - the option to like games, to comment on them, and to vote in game jams,
 - pages of the people and teams who make them: open one from the name next to a title, and follow or block them,
-- the games people and teams shared with you,
-- **Continue playing** on every device.
+- the games people and teams shared with you.
 
 Your **handle** is your name here and in every app of the same account: next to your comments, and on your page at `/u/name`.
 You choose it when you sign up. Scoreboards leave you anonymous until you turn on **Show my name** under

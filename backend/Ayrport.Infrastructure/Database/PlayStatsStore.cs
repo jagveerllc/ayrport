@@ -5,7 +5,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Ayrport.Application.Plays;
 using Ayrport.Application.Common;
-using Ayrport.Application.Publishing;
 
 namespace Ayrport.Infrastructure.Database;
 
@@ -72,8 +71,6 @@ public sealed class PlayStatsStore(AyrportDbContext db, ILogger<PlayStatsStore> 
         // The launch knows whose play it is, and goes when its session has ended.
         var plays = db.GamePlays.Where(p => p.LaunchId == report.LaunchId && p.GameId == report.GameId &&
             db.GameLaunches.Any(l => l.Id == p.LaunchId && (l.Subject == null || l.Subject == report.Subject)));
-        var release = await plays.Join(db.GameReleases, p => p.ReleaseId, r => r.Id, (_, r) => r.ArtifactJson).SingleOrDefaultAsync(ct);
-        if (!ArtifactProfile.IsGameOrStory(release)) report = report with { Seconds = null, Errors = null };
         var counted = await plays.ExecuteUpdateAsync(set => set
             .SetProperty(p => p.Source, p => p.Source ?? report.Source)
             .SetProperty(p => p.Device, p => p.Device ?? report.Device)

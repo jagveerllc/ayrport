@@ -27,7 +27,7 @@ public sealed record ScriptError(string Type, string File, int Line, int Column)
 /// <summary>
 /// <c>POST /api/games/{gameId}/launches/{launchId}/report</c>: what the player page can say about a play. It sends
 /// the first report when the game is ready and more until the player leaves, each with the totals so far and only the
-/// errors that are new. Seconds and errors are recorded only for games and stories. The answer is the same whether it counted or not, so it tells the caller nothing about launches.
+/// errors that are new. The answer is the same whether it counted or not, so it tells the caller nothing about launches.
 /// </summary>
 /// <param name="Source">How the player came to the title: one of <see cref="PlaySources"/>, or another site's host.</param>
 /// <param name="Device">One of <see cref="Devices"/>.</param>

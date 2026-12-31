@@ -341,7 +341,7 @@ There are no publication or execution tools in this interface.
 | `GET /api/share-invitations`, `POST /api/share-invitations/{invitationId}/accept`, `.../decline`, `.../ask` | Share invitations to the caller's verified email; accept with the link's token (play access), decline, or ask for a new one after it expired |
 | `GET /api/me/shares` | The titles shared with the caller, by title: `{gameId, gameTitle, kind, sharedBy, expiresAt}` each. Only published ones |
 | `POST /api/reports` | Routes a `title`, `comment` or `collection` report to Administration when configured for that kind, otherwise to Accounts. The request contains `{kind, id, category, reason?}`. `category` is `spam`, `harassment`, `unsafe`, `illegal`, `copyright`, `impersonation`, `malware` or `other`, and `other` needs a reason, which has up to 1,000 characters. 204; 404 for what the person can't see. See [moderation](workspaces.md#moderation) |
-| `GET /api/games` | Public catalog, 24 a page: `{items, nextCursor}`. Send `nextCursor` back as `cursor` for the next page, with the same filters; it is null on the last one. `sort` is one of the [catalog's orders](#catalog-order-plays-and-likes), `q` [searches](#catalog-search) in up to 100 characters, `label` keeps those with a [label](labels.md#filter-by-labels), `mobile=true` the mobile-friendly ones, and `controller=true` those played with a gamepad. `featured=true` keeps those [chosen for the first page](#the-first-page) |
+| `GET /api/games` | Public catalog, 24 a page: `{items, nextCursor}`. Send `nextCursor` back as `cursor` for the next page, with the same filters; it is null on the last one. `sort` is one of the [catalog's orders](#catalog-order-plays-and-likes), `q` [searches](#catalog-search) in up to 100 characters, `label` keeps those with a [label](labels.md#filter-by-labels), `mobile=true` the mobile-friendly ones, and `controller=true` those played with a gamepad. `category` keeps one category, and `following=true` the titles of people and Teams that the person follows. `featured=true` keeps those [chosen for the first page](#the-first-page) |
 | `GET /api/games/{gameId}` | Authorized details with the ready `media`, `labels`, [page details](#game-page-details), `plays` and `likes` as players see them ([live details](#live-details)). Use `?preview=true` for an editor preview |
 | `GET /api/workspaces/{workspaceId}/team-works` | Titles published to the team, including for viewers |
 | `GET /api/games/{gameId}/similar` | "More like this", with the access of `GET /api/games/{gameId}`: up to 6 other catalog games sharing one of its [labels](labels.md) of the first type that it has, popular this week first, as catalog cards (`[]` for a game without labels) |
@@ -787,8 +787,6 @@ day's numbers remain. Anonymous plays count without a player.
   - `seconds` (0 to 43200) is how long the game was on the screen so far. The longest counts.
   - `errors` is up to 10 `[{type, file, line, column}]` that are new: where a script failed, never the text of the error. One
     play has up to 10, and only files of its release count.
-
-  `seconds` and `errors` are kept only when the release [is a game or a story](artifacts.md#what-the-version-is).
 
   It counts while the play's session lasts, and only from the person who launched it (a guest's launch from anyone). The
   answer is 204 whether it counted or not. The launch id is the one in the launch's `contentOrigin` (`g-l<launch id>.`).

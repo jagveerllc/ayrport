@@ -30,8 +30,6 @@ internal static class StudioProblems
         StudioOutcome.Conflict => ApiProblems.Problem(409, "game-conflict",
             "This title changed in another session. Reload the page and try again."),
         StudioOutcome.InvalidWork => ApiProblems.Invalid("A title keeps its kind. " + WorkMetadata.Invalid),
-        StudioOutcome.GeneralOnly => ApiProblems.Problem(409, "mature-not-allowed",
-            "Only games and stories can have mature themes. A version says what it is in the categories of its ayrport-game.json."),
         StudioOutcome.TeamRequired =>
             ApiProblems.Problem(400, "team-required", "Only a Team's titles can be shared with a team."),
         StudioOutcome.AudienceRequired =>

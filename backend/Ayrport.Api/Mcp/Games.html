@@ -52,7 +52,7 @@ function link(value){
   try{
     const url=new URL(value);
     if(url.origin==='__APP_ORIGIN__' && !url.username && !url.password &&
-        /^\/(?:(?:games|stories|poetry|graphics|music)\/[a-f\d-]{36}(?:\/(?:play|read))?|w\/[a-z0-9-]{3,40}\/(?:games|works)\/[a-f\d-]{36})$/.test(url.pathname) &&
+        /^\/(?:artifacts\/[a-f\d-]{36}(?:\/open)?|w\/[a-z0-9-]{3,40}\/games\/[a-f\d-]{36})$/.test(url.pathname) &&
         /^(?:\?preview=true&release(?:Id)?=[a-f\d-]{36})?$/.test(url.search) && !url.hash)return url;
   }catch{}
 }
@@ -71,11 +71,11 @@ function card(row){
   if(row.description)details.append(element('p',row.description));
   item.append(details);
   const url=link(row.url);
-  if(url)item.append(opener(url,url.search?'Open preview':url.pathname.startsWith('/w/')?'Open studio':row.needsPurchase?'See the price':'Play',row.title));
+  if(url)item.append(opener(url,url.search?'Open preview':url.pathname.startsWith('/w/')?'Open studio':row.needsPurchase?'See the price':'Open',row.title));
   return item;
 }
 const drawn=['Picture','PNG, JPEG, WebP or SVG','.png,.jpg,.jpeg,.webp,.svg'];
-const kinds={logo:['Logo','Square PNG, JPEG or WebP','.png,.jpg,.jpeg,.webp'],illustration:drawn,screenshot:drawn,graphic:drawn,picture:['Picture','PNG, JPEG or WebP','.png,.jpg,.jpeg,.webp'],recording:['Recording','MP3 or WAV','.mp3,.wav'],build:['Build','ZIP with index.html','.zip']};
+const kinds={logo:['Logo','Square PNG, JPEG or WebP','.png,.jpg,.jpeg,.webp'],illustration:drawn,screenshot:drawn,picture:['Picture','PNG, JPEG or WebP','.png,.jpg,.jpeg,.webp'],build:['Build','ZIP with index.html','.zip']};
 // The file goes from here to Ayrport with the key of this one draft. The chat never sees it.
 function box(upload,file,done){
   const [name,types,accept]=kinds[file.role]??kinds[file.kind]??kinds.build;
@@ -118,7 +118,7 @@ function saved(data){
     if(!ready && window.openai?.sendFollowUpMessage)window.openai.sendFollowUpMessage({prompt:text});
     else send('ui/message',{role:'user',content:[{type:'text',text}]},true);
   };
-  for(const file of waiting)section.append(box(data.upload,data.kind==='graphic'?{...file,kind:'graphic'}:file,done));
+  for(const file of waiting)section.append(box(data.upload,file,done));
 }
 let shown='';
 function render(data){

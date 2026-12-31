@@ -132,11 +132,7 @@ A version says what it is with its `action` and its categories. These are the ty
 | Music | `music`, `track`, `audio`, `song` | `listen`, `explore` |
 
 Name one type, with any other categories next to it. A version that names two types, none, or a film has no type. That is
-fine for a free title, with these differences:
-
-- Only games and stories can have [mature themes](publishing.md#content-label).
-- Only for games and stories do [statistics](contracts.md#plays) have the time played and script errors.
-- Only a version with a type can [be sold](creator-marketplace.md).
+fine for a free title. Only a version with a type can [be sold](creator-marketplace.md).
 
 ## Explore and the full title
 

@@ -189,8 +189,7 @@ Under **Audience suitability**, say who the game or story is for:
 - **Mature themes**: say in the content notes what to expect, without giving away the ending. People see only the title and
   these notes until they choose to open it, and again when you change the notes. The catalog lists it only for people who
   turn on **Include titles with mature themes**, and Explore only for those who turn on **Mature themes** in their settings.
-  Recommendations and link previews leave it out. Only a version that [is a game or a story](artifacts.md#what-the-version-is)
-  can be published with them. Anything else is refused with `mature-not-allowed`.
+  Recommendations and link previews leave it out.
 
 Keep covers, titles and descriptions suitable for everyone. Material that needs a verified age can't be published.
 

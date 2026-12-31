@@ -198,41 +198,6 @@ public sealed class PlayStatsPostgresTests
         Assert.Equal(30, (await db.GamePlays.AsNoTracking().SingleAsync(p => p.LaunchId == guest)).Seconds);
     }
 
-    /// <summary>The time on the screen and script errors are recorded for games and stories, and for nothing else.</summary>
-    [PostgresFact]
-    public async Task Only_games_and_stories_have_their_time_and_errors_recorded()
-    {
-        await using var people = await TeamPeople.CreateAsync();
-        await using var db = people.Db();
-        var store = new PlayStatsStore(db, NullLogger<PlayStatsStore>.Instance);
-        foreach (var (action, category, recorded) in new[]
-        {
-            ("play", "game", true), ("read", "story", true), ("read", "poem", false), ("view", "graphic", false),
-            ("listen", "music", false), ("explore", "film", false)
-        })
-        {
-            var game = await PlayableGames.SeedAsync(db, "ws_plays", GameAudience.Public,
-                profile: new(action, [category], [], [], []));
-            var release = await db.GameReleases.Where(r => r.GameId == game).Select(r => r.Id).SingleAsync();
-            var play = Play(game, null, DateTimeOffset.UtcNow) with { ReleaseId = release };
-            db.GameLaunches.Add(new GameLaunchRecord
-            {
-                Id = play.LaunchId, GameId = game, ReleaseId = release, TicketHash = play.LaunchId.ToString("N").PadRight(64, '0'),
-                TicketExpiresAt = play.At, RedeemedAt = play.At, SessionExpiresAt = play.At.AddHours(2)
-            });
-            await db.SaveChangesAsync();
-            await store.RecordAsync(play);
-
-            await store.ReportAsync(new ReportPlayCommand(null, game, play.LaunchId, "link", "phone", 900, 60,
-                [new ScriptError("TypeError", "index.html", 1, 1)]), CancellationToken.None);
-
-            var kept = await db.GamePlays.AsNoTracking().SingleAsync(p => p.LaunchId == play.LaunchId);
-            Assert.Equal(("link", "phone", 900), (kept.Source, kept.Device, kept.LoadMilliseconds));
-            Assert.Equal(recorded ? (60, 1) : (null, 0), ((int?)kept.Seconds, kept.Errors));
-            Assert.Equal(recorded, await db.GameErrors.AnyAsync(e => e.GameId == game));
-        }
-    }
-
     [PostgresFact]
     public async Task Refuses_a_report_that_the_player_page_never_sends()
     {

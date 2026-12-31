@@ -34,7 +34,7 @@ config:
 ```
 
 Use `/artifacts` to browse. A community that highlights poetry can link to
-`/artifacts?category=poetry`. A label or category is a discovery filter. Use workspace
+`/artifacts?category=poem`. A label or category is a discovery filter. Use workspace
 admission and moderation to enforce any editorial policy.
 
 All publishing needs storage, isolated processing and delivery. Start with the

@@ -52,10 +52,10 @@ before relying on a managed builder.
 | Pulse Garden | Edit the score and compare the result with the visual cue. |
 | [Godot starters](../examples/godot-starters/README.md) | Change a scene, export single-threaded Web and test the controls. |
 
-## Ask OpenCode
+## Ask the Assistant
 
 An enabled host can offer **Assistant**. Select a passage in **Files & code**, choose
-**Ask OpenCode** and describe the change. Review the exact checked text, provider and
+**Ask the Assistant** and describe the change. Review the exact checked text, provider and
 operator cost before consenting. A whole-file selection sends the whole file. The service
 uses the saved revision and sends text only. Remove private or sensitive material first.
 
