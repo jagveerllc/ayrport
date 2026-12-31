@@ -1,4 +1,18 @@
-import { Component, computed, input, linkedSignal, output, signal } from '@angular/core';
+import {
+  Component,
+  DOCUMENT,
+  type ElementRef,
+  Injector,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  input,
+  linkedSignal,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 import {
   type StudioTitle,
@@ -18,6 +32,7 @@ import type { ProjectSession } from './project-session';
     @let state = session();
     @if (state.project()) {
       <section
+        #card
         id="new-version"
         tabindex="-1"
         class="card scroll-mt-24"
@@ -70,16 +85,36 @@ import type { ProjectSession } from './project-session';
               ></textarea>
             </div>
           </div>
-          @if (needsAudience()) {
+          @if (needsAudience() || answered()) {
             <fieldset class="mt-4" [disabled]="state.locked()" data-testid="ask-audience">
               <legend class="text-sm font-medium text-fg">Whom is it for?</legend>
+              <p class="mt-1 text-xs text-fg-3">
+                @if (audience() === 'mature') {
+                  Its mature themes go under
+                  <button type="button" class="link" (click)="show.emit('before')">
+                    Before it starts</button
+                  >.
+                } @else {
+                  It can be public once you have said this.
+                }
+              </p>
               <div class="mt-2 flex flex-wrap gap-x-6 gap-y-2 text-sm text-fg-2">
                 <label class="flex items-center gap-2">
-                  <input type="radio" [name]="id + 'audience'" (change)="say('everyone')" />
+                  <input
+                    type="radio"
+                    [name]="id + 'audience'"
+                    [checked]="audience() === 'everyone'"
+                    (change)="say('everyone')"
+                  />
                   Everyone
                 </label>
                 <label class="flex items-center gap-2">
-                  <input type="radio" [name]="id + 'audience'" (change)="say('mature')" />
+                  <input
+                    type="radio"
+                    [name]="id + 'audience'"
+                    [checked]="audience() === 'mature'"
+                    (change)="say('mature')"
+                  />
                   Adults: it has mature themes
                 </label>
               </div>
@@ -185,11 +220,14 @@ export class NewVersion {
         .checked()
         ?.problems.filter(({ level }) => level === 'error').length ?? 0
   );
-  protected readonly needsAudience = computed(
-    () =>
-      this.open() &&
-      !['everyone', 'mature'].includes(textIn(listIn(this.session().list(), 'content'), 'audience'))
+  protected readonly audience = computed(() =>
+    textIn(listIn(this.session().list(), 'content'), 'audience')
   );
+  protected readonly needsAudience = computed(
+    () => this.open() && !['everyone', 'mature'].includes(this.audience())
+  );
+  /** The question stays until there is a version, so that the answer can be changed. */
+  protected readonly answered = signal(false);
   protected readonly ready = computed(
     () =>
       this.allowed() &&
@@ -202,12 +240,29 @@ export class NewVersion {
     return studioPath(this.session().workspace?.slug ?? '', title);
   }
 
+  private readonly card = viewChild<ElementRef<HTMLElement>>('card');
+  /** A version was made here, and its number isn't shown yet. */
+  private made = false;
+
+  constructor() {
+    const [page, injector] = [inject(DOCUMENT), inject(Injector)];
+    effect(() => {
+      if (!this.same() || !this.made) return;
+      this.made = false;
+      this.answered.set(false);
+      // The pressed button is gone, and the focus with it.
+      afterNextRender(
+        () => page.activeElement === page.body && this.card()?.nativeElement.focus(),
+        { injector }
+      );
+    });
+  }
+
   protected say(audience: string) {
+    this.answered.set(true);
     this.session().write((list) =>
       withMembers(list, { content: { notes: [], ...listIn(list, 'content'), audience } })
     );
-    // An adult's work says what is in it.
-    if (audience === 'mature') this.show.emit('before');
   }
 
   protected separate() {
@@ -226,7 +281,9 @@ export class NewVersion {
       })
       .then((done) => {
         this.step.set('');
-        if (done && release) this.saved.emit({ release, publish });
+        if (!done || !release) return;
+        this.made = true;
+        this.saved.emit({ release, publish });
       });
   }
 }

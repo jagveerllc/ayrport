@@ -53,7 +53,50 @@ function editProject() {
   };
   return { fixture, root, edits, click, submit, add };
 }
+const getSelectionOf = (field: Element | null) =>
+  field instanceof HTMLInputElement
+    ? field.value.slice(field.selectionStart ?? 0, field.selectionEnd ?? 0)
+    : null;
+
 describe('Artifact files', () => {
+  it('leads the keyboard into the field for a name, and back out of it', async () => {
+    const { fixture, root, click, submit } = editProject();
+    const focused = async () => {
+      await fixture.whenStable();
+      return (
+        document.activeElement!.getAttribute('aria-label') ??
+        document.activeElement!.textContent!.trim()
+      );
+    };
+    const escape = () => {
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
+      );
+      fixture.detectChanges();
+    };
+    click('New file');
+    expect(await focused()).toBe('File path');
+    escape();
+    expect(root.querySelector('form')).toBeNull();
+    expect(await focused()).toBe('New file');
+    click('Rename');
+    expect(await focused()).toBe('File path');
+    // One can type a new name at once.
+    expect(getSelectionOf(document.activeElement)).toBe('index.html');
+    click('Cancel');
+    expect(await focused()).toBe('Rename');
+    click('Rename');
+    submit('start.html');
+    expect(await focused()).toBe('Rename');
+    click('New file');
+    submit('notes.txt');
+    expect(await focused()).toBe('Edit notes.txt');
+    // Choosing a file leaves the focus on it.
+    click('Rename');
+    root.querySelector<HTMLButtonElement>('button.path[title="main.js"]')!.focus();
+    click('main.js');
+    expect(document.activeElement!.getAttribute('title')).toBe('main.js');
+  });
   it('keeps a file intact on a conflicting rename and removes it only after confirmation', () => {
     const { click, root, submit, edits } = editProject();
     click('New file');
