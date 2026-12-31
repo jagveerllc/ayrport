@@ -25,14 +25,17 @@ namespace Ayrport.Tests.GameServices;
 /// </summary>
 public sealed class RealtimeRecheckTests
 {
-    [PostgresFact]
-    public async Task A_socket_rechecks_access_at_most_once_per_interval_and_still_fails_closed()
+    [PostgresTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_socket_rechecks_access_at_most_once_per_interval_and_still_fails_closed(bool lateAnswer)
     {
         var connection = PostgresFactAttribute.ServerConnectionString;
         await using (var migration = new AyrportDbContext(
             new DbContextOptionsBuilder<AyrportDbContext>().UseNpgsql(connection).Options))
             await migration.Database.MigrateAsync();
         var checks = new AccessChecks();
+        var clock = new FixedClock(DateTimeOffset.UtcNow);
         var accounts = new TestAccounts();
         var workspace = accounts.Personal("realtime-player");
         accounts.Publish(workspace);
@@ -49,8 +52,11 @@ public sealed class RealtimeRecheckTests
             }));
             builder.UseTestAccounts(accounts);
             builder.UseTestSubject("realtime-player");
-            builder.ConfigureTestServices(services => services.AddSingleton<IWorkspaceEntitlements>(
-                new CountingEntitlements(accounts, checks)));
+            builder.ConfigureTestServices(services =>
+            {
+                services.AddSingleton<TimeProvider>(clock);
+                services.AddSingleton<IWorkspaceEntitlements>(new CountingEntitlements(accounts, checks));
+            });
         });
         var game = await SeedAsync(factory, workspace);
         try
@@ -93,29 +99,41 @@ public sealed class RealtimeRecheckTests
             Assert.Contains($"\"data\":{cut}", await ReadAsync(socket, deadline.Token));
 
             // The next check starts while the last one still counts, so an answer that takes long holds up no event.
-            await Task.Delay(GameRealtimeRelay.MembershipRecheck / 2 + TimeSpan.FromMilliseconds(200), deadline.Token);
-            checks.Reset();
-            checks.Answer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var connectedAt = clock.Now;
+            clock.Now += GameRealtimeRelay.MembershipRecheck / 2 + TimeSpan.FromMilliseconds(200);
+            var recheck = checks.HoldNextCheck();
             for (var i = 20; i < 25; i++)
             {
                 await SendAsync(socket, $"{{\"type\":\"event\",\"data\":{{\"n\":{i}}}}}", deadline.Token);
                 Assert.Contains($"\"n\":{i}", await ReadAsync(socket, deadline.Token));
             }
+            // Delivery can finish before the background query reaches the entitlement service.
+            // Synchronize on that call, keeping its answer blocked through the whole burst.
+            await recheck.Started.Task.WaitAsync(deadline.Token);
             Assert.Equal(1, checks.Count);
-            checks.Answer.SetResult();
-
-            // Access ends. Within the interval an event may still pass (the documented bound); after it, the next
-            // event is checked, refused and ends the socket.
-            await using (var scope = factory.Services.CreateAsyncScope())
-                await scope.ServiceProvider.GetRequiredService<AyrportDbContext>().Games.Where(g => g.Id == game)
-                    .ExecuteUpdateAsync(set => set.SetProperty(g => g.HiddenAt, DateTimeOffset.UtcNow), deadline.Token);
-            await Task.Delay(GameRealtimeRelay.MembershipRecheck + TimeSpan.FromMilliseconds(500), deadline.Token);
-            await SendAsync(socket, "{\"type\":\"event\",\"data\":{\"n\":99}}", deadline.Token);
-            await Assert.ThrowsAnyAsync<Exception>(async () =>
+            if (lateAnswer)
             {
-                var message = await ReadAsync(socket, deadline.Token);
-                Assert.DoesNotContain("99", message);
-            });
+                // Even a successful answer expires five seconds after the check began.
+                clock.Now += GameRealtimeRelay.MembershipRecheck;
+                recheck.Answer.SetResult();
+            }
+            else
+            {
+                // Cross the original deadline. This event requires the new check to have succeeded.
+                clock.Now = connectedAt + GameRealtimeRelay.MembershipRecheck;
+                recheck.Answer.SetResult();
+                await SendAsync(socket, "{\"type\":\"event\",\"data\":{\"n\":25}}", deadline.Token);
+                Assert.Contains("\"n\":25", await ReadAsync(socket, deadline.Token));
+
+                // After access is revoked and that check expires, the next event must close the socket.
+                await using var scope = factory.Services.CreateAsyncScope();
+                await scope.ServiceProvider.GetRequiredService<AyrportDbContext>().Games.Where(g => g.Id == game)
+                    .ExecuteUpdateAsync(set => set.SetProperty(g => g.HiddenAt, clock.Now), deadline.Token);
+                clock.Now += GameRealtimeRelay.MembershipRecheck;
+                await SendAsync(socket, "{\"type\":\"event\",\"data\":{\"n\":99}}", deadline.Token);
+            }
+            await Assert.ThrowsAnyAsync<Exception>(() => ReadAsync(socket, deadline.Token));
+            Assert.False(deadline.IsCancellationRequested, "The socket must close before the test times out.");
         }
         finally
         {
@@ -205,8 +223,23 @@ public sealed class RealtimeRecheckTests
         public int Count => Volatile.Read(ref count);
         public void Increment() => Interlocked.Increment(ref count);
 
-        /// <summary>What an answer waits for, when it has to take long.</summary>
-        public TaskCompletionSource? Answer { get; set; }
+        public sealed class HeldCheck
+        {
+            public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            public TaskCompletionSource Answer { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+
+        private HeldCheck? held;
+        public HeldCheck? Pending => Volatile.Read(ref held);
+
+        public HeldCheck HoldNextCheck()
+        {
+            Reset();
+            var check = new HeldCheck();
+            Volatile.Write(ref held, check);
+            return check;
+        }
+
         public void Reset() => Interlocked.Exchange(ref count, 0);
     }
 
@@ -216,7 +249,11 @@ public sealed class RealtimeRecheckTests
         public async Task<PublishingEntitlement?> GetAsync(string workspaceId, CancellationToken cancellationToken = default)
         {
             checks.Increment();
-            if (checks.Answer is { } answer) await answer.Task.WaitAsync(cancellationToken);
+            if (checks.Pending is { } check)
+            {
+                check.Started.TrySetResult();
+                await check.Answer.Task.WaitAsync(cancellationToken);
+            }
             return await inner.GetAsync(workspaceId, cancellationToken);
         }
     }

@@ -179,14 +179,15 @@ public sealed class GameRealtimeRelay(IServiceScopeFactory scopes, TimeProvider 
 
     private async Task<bool> CheckAsync(LivePeer peer, CancellationToken ct)
     {
-        var now = clock.GetUtcNow();
+        // A waiter must never rely on an answer that is already stale when it arrives.
+        var validUntil = clock.GetUtcNow() + MembershipRecheck;
         try
         {
             using var scope = scopes.CreateScope();
             if (await scope.ServiceProvider.GetRequiredService<IMediator>()
-                    .Send(new IsRoomMemberQuery(peer.Caller, peer.Room), ct))
+                    .Send(new IsRoomMemberQuery(peer.Caller, peer.Room), ct) && clock.GetUtcNow() < validUntil)
             {
-                Interlocked.Exchange(ref peer.CheckedUntil, (now + MembershipRecheck).UtcTicks);
+                Interlocked.Exchange(ref peer.CheckedUntil, validUntil.UtcTicks);
                 return true;
             }
             peer.End();
