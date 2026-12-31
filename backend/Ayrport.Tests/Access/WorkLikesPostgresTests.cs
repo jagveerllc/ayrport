@@ -38,8 +38,7 @@ public sealed class WorkLikesPostgresTests
                          (liked, new[] { "genre:puzzle" }), (alike, new[] { "genre:puzzle", "style:3d" }), (other, new[] { "genre:racing" }),
                          (secret, new[] { "genre:puzzle" })
                      })
-                await db.Works.Where(g => g.Id == work).ExecuteUpdateAsync(set => set
-                    .SetProperty(g => g.Labels, labels).SetProperty(g => g.LiveLabels, labels));
+                await db.Works.Where(g => g.Id == work).ExecuteUpdateAsync(set => set.SetProperty(g => g.Labels, labels));
         }
 
         async Task<JsonElement> LikeAsync(HttpClient client, Guid work, bool like)

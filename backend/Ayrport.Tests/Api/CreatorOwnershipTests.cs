@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Ayrport.Application.Access;
+using Ayrport.Application.Publishing;
 using Ayrport.Domain.Access;
 using Ayrport.Tests.TestSupport;
 using Microsoft.EntityFrameworkCore;
@@ -76,5 +77,85 @@ public sealed partial class CreatorMarketPostgresTests
         Assert.Equal(300, await db.Works.AsNoTracking().Where(g => g.Id == id).Select(g => g.CreatorPrice).SingleAsync());
         foreach (var (action, expected) in new[] { ("pause", "paused"), ("offer", "active") })
             Assert.Equal(expected, (await Read(await partner.PostAsJsonAsync(listing, new { action }))).GetProperty("state").GetString());
+    }
+    [PostgresFact]
+    public async Task While_Accounts_is_silent_nobody_opens_a_title_for_sale_and_lists_show_it_closed()
+    {
+        await using var people = await StartAsync();
+        var workspace = people.Accounts.Team("works", "owner");
+        people.Accounts.Publish(workspace);
+        await using var db = people.Db();
+        using var owner = people.As("owner");
+        using var guest = people.Anonymous();
+        using var reader = people.As("reader");
+        using var buyer = people.As("buyer");
+        var (id, release) = await SeedPaidPoemAsync(db, workspace);
+        reviewed = true;
+        await Read(await PriceAsync(owner, workspace, id));
+        bought.Add(TitleBinding.Resource(id));
+        var launch = $"/api/works/{id}/launch";
+        var frame = await WorkFrame.OpenAsync(guest, await Read(await buyer.PostAsync(launch, null)));
+
+        offline = true;
+        // Nobody knows who bought it, so who did waits too. A visitor can't be told what it costs.
+        foreach (var person in new[] { guest, reader, buyer })
+            await TeamPeople.AssertProblemAsync(await person.PostAsync(launch, null),
+                HttpStatusCode.ServiceUnavailable, "accounts-unavailable");
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await frame.GetAsync("index.html")).StatusCode);
+        foreach (var person in new[] { guest, reader, buyer })
+        {
+            var card = Assert.Single((await Read(await person.GetAsync("/api/works"))).GetProperty("items").EnumerateArray());
+            Assert.Equal("""{"url":"","offers":[]}""", card.GetProperty("purchase").GetRawText());
+        }
+
+        offline = false;
+        Assert.Equal(PoemPage(release), await frame.ReadAsync("index.html"));
+    }
+
+    [PostgresFact]
+    public async Task A_title_for_sale_is_never_downloaded_and_its_page_doesnt_say_where_its_files_are()
+    {
+        await using var people = await StartAsync();
+        var workspace = people.Accounts.Team("works", "owner");
+        people.Accounts.Publish(workspace);
+        await using var db = people.Db();
+        using var owner = people.As("owner");
+        using var guest = people.Anonymous();
+        using var buyer = people.As("buyer");
+        string[] files = ["index.html", "story/one.html", "story/two.html", "free/opening.html", ReleasePackages.Work];
+        var id = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, title: "Sail", change: says => says with
+        {
+            Action = "read", Categories = ["story"], Chapters = [new("first", "One", files[1]), new("second", "Two", files[2])],
+            Previews = [new("opening", WorkPreview.Excerpt, "Opening", 15, files[3], ContinueAt: "second", Files: [files[3]])]
+        });
+        var release = db.WorkReleases.Local.Single();
+        foreach (var file in files[..^1]) await StoreAsync(db, release.Id, file, file);
+        var kept = Path.Combine(root, release.StorageKey, ReleasePackages.Work);
+        Directory.CreateDirectory(Path.GetDirectoryName(kept)!);
+        await File.WriteAllBytesAsync(kept, new byte[release.PackageBytes]);
+        var row = db.Works.Where(w => w.Id == id);
+        await row.ExecuteUpdateAsync(set => set.SetProperty(w => w.Download, true));
+
+        var work = $"/api/works/{id}";
+        Assert.True((await Read(await guest.GetAsync(work))).GetProperty("download").GetBoolean());
+        var address = (await Read(await guest.PostAsync(work + "/downloads", null))).GetProperty("address").GetString();
+        Assert.Equal(release.PackageBytes, (await guest.GetByteArrayAsync(address)).Length);
+        Assert.Contains("can’t be downloaded", await Refused(await PriceAsync(owner, workspace, id), HttpStatusCode.Conflict));
+        await Read(await owner.PutAsJsonAsync($"/api/workspaces/{workspace}/works/{id}",
+            new { stateToken = StateTokens.Of(await row.AsNoTracking().SingleAsync()), paid = true, price = 300, download = false }));
+
+        // It is the sale that refuses, not only the switch. An address from before is worth nothing either.
+        await row.ExecuteUpdateAsync(set => set.SetProperty(w => w.Download, true));
+        bought.Add(TitleBinding.Resource(id));
+        Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync(address)).StatusCode);
+        foreach (var person in new[] { guest, buyer })
+        {
+            Assert.Equal(HttpStatusCode.NotFound, (await person.PostAsync(work + "/downloads", null)).StatusCode);
+            var page = await Read(await person.GetAsync(work));
+            Assert.False(page.GetProperty("download").GetBoolean());
+            Assert.Equal("""[{"id":"first","title":"One"},{"id":"second","title":"Two"}]""",
+                page.GetProperty("file").GetProperty("chapters").GetRawText());
+            Assert.All(files, file => Assert.DoesNotContain(file, page.GetRawText()));
+        }
     }
 }

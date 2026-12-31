@@ -27,13 +27,8 @@ public sealed class WorkCatalogTests
         people.Accounts.Publish(workspace);
         var hidden = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Private, title: "Secret");
         var work = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, title: "Waves");
-        var id = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, title: "Tides");
-        db.WorkReleases.Local.Single(r => r.WorkId == id).ArtifactJson =
-            new ArtifactProfile("read", ["poem"], [], [], []).ToJson();
-        var tides = await db.Works.SingleAsync(g => g.Id == id);
-        tides.Tags = ["shore"];
-        tides.GoLive();
-        await db.SaveChangesAsync();
+        var id = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, title: "Tides",
+            change: says => says with { Action = "read", Categories = ["poem"], Tags = ["shore"] });
         var list = $"/api/makers/{workspace}/works";
         var cards = (await guest.GetFromJsonAsync<JsonElement>(list)).GetProperty("items");
         Assert.Equal([id, work], cards.EnumerateArray().Select(c => c.GetProperty("id").GetGuid()).ToArray());
@@ -84,10 +79,8 @@ public sealed class WorkCatalogTests
         people.Accounts.Publish(other);
         await using var db = people.Db();
         var work = await PlayableWorks.SeedAsync(db, team, WorkAudience.Team, title: "Waves");
-        var story = await PlayableWorks.SeedAsync(db, team, WorkAudience.Team, title: "Winter", rating: new("mature", "Bereavement"));
-        var poem = await PlayableWorks.SeedAsync(db, team, WorkAudience.Team, title: "Tides");
-        db.WorkReleases.Local.Single(r => r.WorkId == poem).ArtifactJson =
-            new ArtifactProfile("read", ["poem"], [], [], []).ToJson();
+        var story = await PlayableWorks.SeedAsync(db, team, WorkAudience.Team, title: "Winter", rating: new("mature", ["Bereavement"]));
+        var poem = await PlayableWorks.SeedAsync(db, team, WorkAudience.Team, title: "Tides", change: TestVersions.Kind("read", "poem"));
         var open = await PlayableWorks.SeedAsync(db, team, WorkAudience.Public, title: "Dawn");
         await PlayableWorks.SeedAsync(db, team, WorkAudience.Private, title: "Draft");
         await PlayableWorks.SeedAsync(db, team, WorkAudience.Team, published: false, title: "Offline");
@@ -102,12 +95,12 @@ public sealed class WorkCatalogTests
         // A title with mature themes shows its name and its notes.
         var notice = all.Single(c => c.GetProperty("id").GetGuid() == story);
         Assert.Equal(("Winter", "", "Bereavement"), (notice.GetProperty("title").GetString(),
-            notice.GetProperty("description").GetString(), notice.GetProperty("contentNotes").GetString()));
+            notice.GetProperty("description").GetString(), notice.GetProperty("content").GetProperty("notes")[0].GetString()));
         Assert.Equal([poem], await Ids("?category=poem"));
         Assert.Equal([work], await Ids("?q=wav"));
-        Assert.Empty(await Ids("?mobile=true"));
-        await db.Works.Where(g => g.Id == work).ExecuteUpdateAsync(s => s.SetProperty(g => g.LiveMobileFriendly, true));
-        Assert.Equal([work], await Ids("?mobile=true"));
+        Assert.Empty(await Ids("?touch=true"));
+        await db.Works.Where(g => g.Id == work).ExecuteUpdateAsync(s => s.SetProperty(g => g.Inputs, new[] { "touch" }));
+        Assert.Equal([work], await Ids("?touch=true"));
         (await viewer.GetAsync($"/api/works/{poem}")).EnsureSuccessStatusCode();
 
         // No public list has them, and the Team's list is only for its members.

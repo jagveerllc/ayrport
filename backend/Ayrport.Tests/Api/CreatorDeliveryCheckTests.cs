@@ -1,7 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
 using Ayrport.Application.Access;
-using Ayrport.Application.Publishing;
 using Ayrport.Domain.Access;
 using Ayrport.Tests.TestSupport;
 
@@ -10,16 +9,14 @@ namespace Ayrport.Tests.Api;
 public sealed partial class CreatorMarketPostgresTests
 {
     [PostgresFact]
-    public async Task Incomplete_artifact_stays_locked_without_checkout_even_when_Accounts_would_offer_it()
+    public async Task A_title_without_the_previews_that_a_sale_needs_stays_locked_and_has_no_checkout_even_when_Accounts_would_offer_it()
     {
         await using var people = await StartAsync();
         var workspace = people.Accounts.Team("works", "owner");
         people.Accounts.Publish(workspace);
         await using var db = people.Db();
-        var id = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public);
+        var id = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, change: TestVersions.Kind("listen", "music"));
         var release = db.WorkReleases.Local.Single();
-        release.ArtifactJson = new ArtifactProfile("listen", ["music"], [], [], []).ToJson();
-        await db.SaveChangesAsync();
         await SeedEntryPointAsync(db, release.Id);
         using var owner = people.As("owner");
         using var guest = people.Anonymous();
@@ -27,8 +24,8 @@ public sealed partial class CreatorMarketPostgresTests
         using var buyer = people.As("buyer");
         Assert.Equal(HttpStatusCode.BadRequest, (await PriceAsync(owner, workspace, id)).StatusCode);
 
-        // Simulate existing grants surviving a stricter sample policy. The upstream quote service
-        // would still return an offer. No page, listing, or delivery check should use it.
+        // Somebody bought it when less was asked of a sale, and Accounts would still make an offer. No page, list or delivery
+        // check uses it, and who bought it keeps it.
         var title = db.Works.Local.Single();
         title.CreatorSale = true;
         title.CreatorProduct = "ayrport";
@@ -63,18 +60,19 @@ public sealed partial class CreatorMarketPostgresTests
         var (id, version) = await SeedPaidPoemAsync(db, workspace);
         reviewed = true;
         await Read(await PriceAsync(owner, workspace, id));
-        var request = new { id=Guid.NewGuid().ToString("N"), product="ayrport", resource=TitleBinding.Resource(id),
-            version, kind="sale", subject="buyer" };
+        var request = new { id = Guid.NewGuid().ToString("N"), product = "ayrport", resource = TitleBinding.Resource(id),
+            version, kind = "sale", subject = "buyer" };
         const string path = "/api/commerce/delivery-check";
-        Assert.Equal(HttpStatusCode.NotFound,(await service.PostAsJsonAsync(path,request)).StatusCode);
-        foreach (var body in new HttpContent?[] { null, new StringContent("{"), JsonContent.Create("x"), new StringContent("{", null, "application/json") })
-            Assert.Equal(HttpStatusCode.NotFound,(await service.PostAsync(path,body)).StatusCode);
-        service.DefaultRequestHeaders.Add("X-Delivery-Key",new string('k',32));
-        Assert.Equal(HttpStatusCode.NotFound,(await service.PostAsJsonAsync(path,request with {version=Guid.NewGuid()})).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound,(await service.PostAsJsonAsync(path,request with {kind="tip"})).StatusCode);
-        using var response = await service.PostAsJsonAsync(path,request);
-        Assert.Equal(HttpStatusCode.NoContent,response.StatusCode);
-        Assert.Equal(request.id,response.Headers.GetValues("X-Delivery-Check").Single());
-        Assert.DoesNotContain(calls,c => c.Path=="/v1/commerce/quote");
+        Assert.Equal(HttpStatusCode.NotFound, (await service.PostAsJsonAsync(path, request)).StatusCode);
+        foreach (var body in new HttpContent?[]
+                 { null, new StringContent("{"), JsonContent.Create("x"), new StringContent("{", null, "application/json") })
+            Assert.Equal(HttpStatusCode.NotFound, (await service.PostAsync(path, body)).StatusCode);
+        service.DefaultRequestHeaders.Add("X-Delivery-Key", new string('k', 32));
+        Assert.Equal(HttpStatusCode.NotFound, (await service.PostAsJsonAsync(path, request with { version = Guid.NewGuid() })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await service.PostAsJsonAsync(path, request with { kind = "tip" })).StatusCode);
+        using var response = await service.PostAsJsonAsync(path, request);
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal(request.id, response.Headers.GetValues("X-Delivery-Check").Single());
+        Assert.DoesNotContain(calls, c => c.Path == "/v1/commerce/quote");
     }
 }

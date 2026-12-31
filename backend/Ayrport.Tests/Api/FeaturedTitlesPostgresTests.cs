@@ -26,9 +26,10 @@ public sealed class FeaturedTitlesPostgresTests
         var workspace = people.Accounts.Team("works", "editor");
         people.Accounts.Publish(workspace);
         await using var db = people.Db();
-        var work = await CatalogArtifact.SeedAsync(db, workspace, "Evening");
-        var story = await CatalogArtifact.SeedAsync(db, workspace, "Harbour", read: true);
-        await CatalogArtifact.SeedAsync(db, workspace, "Not chosen");
+        var work = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, title: "Evening");
+        var story = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, title: "Harbour",
+            change: TestVersions.Kind("read", "story"));
+        await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, title: "Not chosen");
         await PlayableWorks.PictureAsync(db, work);
         await PlayableWorks.PictureAsync(db, story);
 
@@ -69,7 +70,7 @@ public sealed class FeaturedTitlesPostgresTests
         var team = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Team);
         var unlisted = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Unlisted);
         var mature = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public,
-            rating: new(ContentRating.Mature, "Family bereavement"));
+            rating: new(ContentRating.ForAdults, ["Family bereavement"]));
         foreach (var id in new[] { team, unlisted, mature }) await PlayableWorks.PictureAsync(db, id);
 
         foreach (var id in new[] { bare, team, unlisted, mature })

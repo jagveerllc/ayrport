@@ -55,6 +55,9 @@ public sealed class TestAccounts : IWorkspaceDirectory, IWorkspaceEntitlements, 
     /// <summary>What it answers instead when somebody asks for everything that a person bought.</summary>
     public Func<HttpResponseMessage>? InsteadOfPurchases { get; set; }
 
+    /// <summary>Its marketplace doesn't answer: neither what something costs nor who bought it.</summary>
+    public bool MarketplaceDown { get; set; }
+
     /// <summary>What every workspace's plan has, besides publishing.</summary>
     public HashSet<string> PlanFeatures { get; } = ["ai"];
 
@@ -218,6 +221,7 @@ public static class TestAccountsExtensions
 
     private static HttpResponseMessage Commerce(this TestAccounts accounts, HttpRequestMessage request)
     {
+        if (accounts.MarketplaceDown) return new(HttpStatusCode.ServiceUnavailable);
         if (request.Method == HttpMethod.Get)
             return StubAccounts.Json(JsonSerializer.Serialize(new { offers = accounts.Offers }, JsonSerializerOptions.Web));
         using var body = request.Content!.ReadAsStream();

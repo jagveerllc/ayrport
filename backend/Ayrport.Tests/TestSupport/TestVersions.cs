@@ -18,6 +18,10 @@ public static class TestVersions
         Accessibility = new(["none"], ["none"], ["unknown"])
     };
 
+    /// <summary>Makes it another kind of work, by what people do with it and its category.</summary>
+    public static Func<WorkContents, WorkContents> Kind(string action, params string[] categories) =>
+        says => says with { Action = action, Categories = categories };
+
     /// <summary>A challenge that loads its own folder only, as a title for sale needs.</summary>
     public static WorkPreview Challenge(string id = "five", string title = "Five", int seconds = 10) =>
         new(id, WorkPreview.Challenge, title, seconds, $"{id}/index.html", "Tap five stars", Files: [$"{id}/*"]);

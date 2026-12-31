@@ -68,13 +68,13 @@ public sealed class CollectionListTests
         await using var db = people.Db();
         var waves = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, title: "Waves");
         var picture = await PlayableWorks.PictureAsync(db, waves);
-        await db.Works.Where(g => g.Id == waves).ExecuteUpdateAsync(set => set.SetProperty(g => g.LiveColor, "#123456"));
+        await db.Works.Where(g => g.Id == waves).ExecuteUpdateAsync(set => set.SetProperty(g => g.Color, "#123456"));
         var maze = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, title: "Maze");
         var small = await PlayableWorks.PictureAsync(db, maze);
         db.WorkMediaRenditions.Add(new() { MediaId = small, Name = "thumb", Width = 480, Height = 270, Bytes = 60, Sha256 = new string('e', 64) });
         await db.SaveChangesAsync();
         var tides = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, title: "Tides",
-            profile: new("read", ["poem"], [], [], []));
+            change: TestVersions.Kind("read", "poem"));
 
         var coast = await SaveAsync(ada, "Coast", [tides, waves, maze], color: "#1B3A8C", introduction: "Salt and wind");
         var puzzles = await SaveAsync(ada, "Puzzles 100%", [maze], color: "#e5162b", coverId: maze);
@@ -126,9 +126,10 @@ public sealed class CollectionListTests
             HttpStatusCode.BadRequest, "invalid-request");
 
         // A title that the card leaves out doesn't lead to a collection either.
-        await db.Works.Where(g => g.Id == waves).ExecuteUpdateAsync(set => set.SetProperty(g => g.LiveSuitability, ContentRating.Mature));
+        var row = db.Works.Where(g => g.Id == waves);
+        await row.ExecuteUpdateAsync(set => set.SetProperty(g => g.ContentAudience, ContentRating.ForAdults));
         Assert.Empty(Ids(await ReadAsync(guest, "?q=waves")));
-        await db.Works.Where(g => g.Id == waves).ExecuteUpdateAsync(set => set.SetProperty(g => g.LiveSuitability, ContentRating.General));
+        await row.ExecuteUpdateAsync(set => set.SetProperty(g => g.ContentAudience, ContentRating.ForEveryone));
         await db.Set<Profile>().Where(p => p.Id == workspace).ExecuteUpdateAsync(set => set.SetProperty(p => p.Hidden, true));
         Assert.Empty(Ids(await ReadAsync(guest, "?q=waves")));
         await db.Set<Profile>().Where(p => p.Id == workspace).ExecuteUpdateAsync(set => set.SetProperty(p => p.Hidden, false));
