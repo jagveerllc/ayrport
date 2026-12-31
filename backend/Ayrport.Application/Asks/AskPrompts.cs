@@ -43,6 +43,7 @@ internal static class AskPrompts
           works with a key also works with a finger. Text is at least 16 pixels and has a strong contrast to what is behind it, and so has
           everything that one has to see to play. Pictures have an alt text, or aria-hidden when they are only decoration.
           What waits outside the screen, such as the next pictures of a gallery, is inert until it comes in.
+          The style sheet begins with [hidden] { display: none !important; }. Without it, a display of yours shows what is hidden.
         - It begins at once with something to see. Sound begins only after a press, and there is a button to turn it off.
         - Whoever has read, played or heard it all comes to an end that the work shows and tells the player.
 
