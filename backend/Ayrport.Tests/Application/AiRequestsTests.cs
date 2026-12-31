@@ -37,11 +37,23 @@ public sealed class AiRequestsTests : IWorkspacePlans, IAiCallCounter, IUsageMet
 
     private AiModels Models => new(Options.Create(_options));
 
-    private Task<(string Answer, long Units)> AskAsync(AiModel? model = null, Func<JsonElement, string?>? read = null, CancellationToken ct = default) =>
-        new AiRequests(this, this, this, _ai, Models, Options.Create(new AiLimits { MaxModelCallsPerWorkspacePerDay = 2 }),
+    private async Task<(string Answer, long Units)> AskAsync(AiModel? model = null, Func<JsonElement, string?>? read = null, bool good = true, CancellationToken ct = default)
+    {
+        await using var bill = new AiBill();
+        var answer = await new AiRequests(this, this, this, _ai, Models, Options.Create(new AiLimits { MaxModelCallsPerWorkspacePerDay = 2 }),
                 new FixedClock(new(2026, 12, 31, 23, 59, 0, TimeSpan.Zero)), NullLogger<AiRequests>.Instance)
             .AskAsync(Person, Workspace, new AiRequest("Do it", "{}", "draft", default, 1000) { Model = model }, 500,
-                read ?? (json => json.GetString()), ct);
+                read ?? (json => json.GetString()), bill, ct);
+        if (good) bill.Charge();
+        return (answer, bill.Units);
+    }
+
+    [Fact]
+    public async Task An_answer_of_work_that_fails_later_is_given_back()
+    {
+        await AskAsync(good: false);
+        Assert.Equal((1, 0, 1), (_held.Count, _charged.Count, _givenBack));
+    }
 
     [Fact]
     public async Task An_answer_costs_what_the_model_used_with_the_weights_of_that_model()

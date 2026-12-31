@@ -34,7 +34,7 @@ public sealed class StopAskCommandHandler(DraftAccess access, IAskStore asks) : 
     {
         if (await access.OpenAsync(request.WorkspaceId, request.WorkId, request.Subject, cancellationToken) is null ||
             await asks.FindAsync(request.WorkId, request.AskId, cancellationToken) is null) return false;
-        await asks.FailAsync(request.AskId, "stopped", "Stopped. Nothing was changed.", 0, cancellationToken);
+        await asks.FailAsync(request.AskId, IAskStore.Stopped, "Stopped. Nothing was changed.", cancellationToken);
         return true;
     }
 }

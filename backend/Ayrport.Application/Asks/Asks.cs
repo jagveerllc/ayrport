@@ -67,6 +67,9 @@ public sealed record AskResult(string Note, AskQuestion? Question, IReadOnlyList
 /// </summary>
 public interface IAskStore
 {
+    /// <summary>The code of an ask that a person stopped.</summary>
+    const string Stopped = "stopped";
+
     /// <summary>So many are kept of a title. The oldest go first.</summary>
     const int Kept = 50;
 
@@ -82,15 +85,19 @@ public interface IAskStore
     Task<bool> StartAsync(NewAsk ask, CancellationToken ct = default);
 
     /// <summary>
-    /// The run goes on with this, and has charged <paramref name="units"/> more. Whoever doesn't hear of it before
-    /// <paramref name="aliveUntil"/> takes it for interrupted. False: somebody stopped it, or it is gone with its title.
+    /// The run goes on with this. Whoever doesn't hear of it before <paramref name="aliveUntil"/> takes it for interrupted. False: somebody
+    /// stopped it, somebody took it for interrupted, or it is gone with its title.
     /// </summary>
-    Task<bool> StepAsync(Guid id, AskStep step, long units, DateTimeOffset aliveUntil, CancellationToken ct = default);
+    Task<bool> StepAsync(Guid id, AskStep step, DateTimeOffset aliveUntil, CancellationToken ct = default);
 
-    Task ReadyAsync(Guid id, AskResult result, long units, CancellationToken ct = default);
+    /// <summary>False, and nothing is stored: it had ended before.</summary>
+    Task<bool> ReadyAsync(Guid id, AskResult result, long units, CancellationToken ct = default);
 
-    /// <summary>Only while it works. What was charged stays.</summary>
-    Task<bool> FailAsync(Guid id, string code, string reason, long units, CancellationToken ct = default);
+    /// <summary>Only while it works.</summary>
+    Task<bool> FailAsync(Guid id, string code, string reason, CancellationToken ct = default);
+
+    /// <summary>What the model had answered when a person stopped it. False: it ended in another way, and costs nothing.</summary>
+    Task<bool> StoppedAsync(Guid id, long units, CancellationToken ct = default);
 
     /// <summary>False: there is no such change.</summary>
     Task<bool> DecideAsync(Guid workId, Guid id, AskOutcome outcome, CancellationToken ct = default);

@@ -27,6 +27,32 @@ public interface IAiCallCounter
 }
 
 /// <summary>
+/// What a piece of work has asked the model for so far. It is charged together at the end, or not at all: <see cref="Charge"/> says that the
+/// person has got something for it. Without that, leaving the block gives everything back, and after a crash Accounts does.
+/// </summary>
+public sealed class AiBill : IAsyncDisposable
+{
+    private readonly List<(UsageHold Hold, long Units)> _answers = [];
+    private bool _charged;
+
+    /// <summary>In units of <see cref="AiRequests.Meter"/>.</summary>
+    public long Units => _answers.Sum(answer => answer.Units);
+
+    internal void Add(UsageHold hold, long units) => _answers.Add((hold, units));
+
+    public void Charge() => _charged = true;
+
+    public async ValueTask DisposeAsync()
+    {
+        foreach (var (hold, units) in _answers)
+        {
+            if (_charged) hold.Use(units);
+            await hold.DisposeAsync();
+        }
+    }
+}
+
+/// <summary>
 /// Asks the AI model for something a person wants now: when their plan has AI, within the workspace's limit for the day, paid
 /// from its usage, and free when nothing usable comes back. What is asked and answered is never logged, or stored here.
 /// </summary>
@@ -38,9 +64,9 @@ public sealed class AiRequests(IWorkspacePlans plans, IAiCallCounter calls, IUsa
 
     /// <param name="input">The most tokens that the instruction and the prompt can take.</param>
     /// <param name="read">What the answer says, or null when it can't be used.</param>
-    /// <returns>The answer, and the units of <see cref="Meter"/> that it was charged.</returns>
-    /// <exception cref="ProblemException">Why there is no answer, in words for the person. Then nothing was charged.</exception>
-    public async Task<(T Answer, long Units)> AskAsync<T>(string subject, string workspaceId, AiRequest request, long input, Func<JsonElement, T?> read,
+    /// <param name="bill">What the answer costs goes there, and is held until the bill is settled.</param>
+    /// <exception cref="ProblemException">Why there is no answer, in words for the person. It isn't on the bill.</exception>
+    public async Task<T> AskAsync<T>(string subject, string workspaceId, AiRequest request, long input, Func<JsonElement, T?> read, AiBill bill,
         CancellationToken ct) where T : class
     {
         if (!models.Enabled) throw new FeatureDisabledException("ai");
@@ -52,27 +78,28 @@ public sealed class AiRequests(IWorkspacePlans plans, IAiCallCounter calls, IUsa
         if (most > 0 && !await calls.CountAsync(workspaceId, day, most, ct))
             throw new RuleException(429, $"This workspace has asked the AI model {most} times today. Try again tomorrow.");
 
-        // From here it runs to its end on the server, also when the person closes the tab: the provider charges for it either
-        // way, and what was held is settled.
+        // From here it runs to its end on the server, also when the person closes the tab: the provider charges for it either way.
         var id = Guid.NewGuid();
         var model = request.Model ?? models.Default;
         var units = model.Reserve(input, request.MaxOutput);
         var ran = false;
+        UsageHold? unused = null;
         try
         {
-            // Leaving this block charges what was used, or gives it all back when there is no answer to show.
-            await using var hold = await meter.ReserveAsync(workspaceId, subject, Meter, units, $"request-{id:N}", CancellationToken.None);
+            var hold = unused = await meter.ReserveAsync(workspaceId, subject, Meter, units, $"request-{id:N}", CancellationToken.None);
             var answer = await AskAsync(id, request with { Model = model }, () => ran = true);
             if (read(answer.Json) is not { } result) throw Useless(declined: false);
 
             // Never more than was held, which is the most it should take.
             var used = model.Weigh(answer.Usage) ?? units;
             if (used > units) log.LogWarning("AI request {Request} used {Units} units, more than the {Held} held. The rest isn't charged", id, used, units);
-            hold.Use(Math.Min(used, units));
-            return (result, Math.Min(used, units));
+            bill.Add(hold, Math.Min(used, units));
+            unused = null;
+            return result;
         }
         finally
         {
+            if (unused is not null) await unused.DisposeAsync();
             if (!ran && most > 0) await ForgetAsync(id, workspaceId, day);
         }
     }

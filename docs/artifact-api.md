@@ -107,8 +107,8 @@ whether the work started and how it ended, the `errors` that are left, and how m
 **The server never changes the draft.** The page takes the change of a ready ask into the files as they are by then, [saves the draft](#work-on-a-project) as usual, and says `Kept`. What
 people wrote meanwhile isn't lost that way. One title has one ask at a time, and a person three in all their titles.
 
-A person can ask 8 times a minute. Ayrport keeps the asks with the title until it is deleted, and logs neither the request nor the answer. An answer costs the workspace the
-[usage](workspaces.md#ai-usage) that the model reports. One that fails or can't be used costs nothing. [Problems](contracts.md#ai-in-studio) has the errors.
+A person can ask 8 times a minute. Ayrport keeps the asks with the title until it is deleted, and logs neither the request nor the answer. An ask costs the workspace the
+[usage](workspaces.md#ai-usage) that the model reports for all its answers, charged once, when the result is stored. One that fails costs nothing. [Problems](contracts.md#ai-in-studio) has the errors.
 
 ## Optional media
 

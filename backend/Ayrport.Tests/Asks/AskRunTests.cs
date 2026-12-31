@@ -31,7 +31,7 @@ public sealed class AskRunTests : IWorkspacePlans, IAiCallCounter, IUsageMeter, 
     private AskResult? _result;
     private (string Code, string Reason)? _failed;
     private long _units;
-    private bool _stopped;
+    private string? _ended;
     private ProblemException? _nothingLeft;
     private readonly List<decimal> _charged = [];
     private int _givenBack;
@@ -52,6 +52,8 @@ public sealed class AskRunTests : IWorkspacePlans, IAiCallCounter, IUsageMeter, 
 
     private async Task RunAsync(AskKind kind, string brief, JsonElement? project = null, IReadOnlyList<Ask>? earlier = null, AskPoint? point = null, AskOpenFile? open = null)
     {
+        _charged.Clear();
+        _units = 0;
         var models = new AiModels(Options.Create(new AiOptions { Provider = AiProvider.OpenAI, BaseUrl = "https://ai.example.test/v1", Model = "plain" }));
         var ai = new AiRequests(this, this, this, _ai, models, Options.Create(new AiLimits()), TimeProvider.System, NullLogger<AiRequests>.Instance);
         await new AskRun(ai, this, this, TimeProvider.System, NullLogger<AskRun>.Instance)
@@ -167,8 +169,6 @@ public sealed class AskRunTests : IWorkspacePlans, IAiCallCounter, IUsageMeter, 
         Assert.Equal((Cost, 1), (_units, _givenBack));
 
         _result = null;
-        _charged.Clear();
-        _units = 0;
         Edits("Two.", new AskEdit("main.js", "nowhere", "2"));
         Edits("Two.", new AskEdit("main.js", "nowhere", "2"));
         await RunAsync(AskKind.Change, "Two moons");
@@ -207,18 +207,51 @@ public sealed class AskRunTests : IWorkspacePlans, IAiCallCounter, IUsageMeter, 
         Assert.Equal(Cost, _units);
     }
 
-    [Fact]
-    public async Task Whoever_stops_it_gets_nothing_and_pays_what_was_done()
+    [Theory]
+    [InlineData(IAskStore.Stopped, 1)]
+    [InlineData("interrupted", 0)] // Somebody took it for lost, or it went with its title.
+    public async Task Whoever_stops_it_gets_nothing_and_pays_what_was_done(string ended, int paid)
     {
         _answers.Enqueue(_ =>
         {
-            _stopped = true;
+            _ended = ended;
             return new(JsonSerializer.SerializeToElement(Answer("Two moons.", new AskEdit("main.js", "1", "2")), JsonSerializerOptions.Web), Used);
         });
         await RunAsync(AskKind.Change, "Two moons");
         Assert.Null(_result);
         Assert.Null(_failed);
-        Assert.Equal([Cost], _charged);
+        Assert.Equal((paid * Cost, 1 - paid), (_charged.Sum(), _givenBack));
+    }
+
+    [Fact]
+    public async Task What_breaks_after_an_answer_costs_nothing_either()
+    {
+        // The choice of files is there, and then the model declines.
+        var large = AskProjectTests.Project(("ayr.json", Contents), ("index.html", Page), ("a.txt", new string('a', 80_000)));
+        Answers(new { paths = new[] { "index.html" } });
+        _answers.Enqueue(_ => throw new AiAnswerException("SAFETY", null, declined: true));
+        await RunAsync(AskKind.Change, "Two moons", large);
+        Assert.Contains("weren't charged", _failed!.Value.Reason);
+        Assert.Equal((0, 2), (_charged.Count, _givenBack));
+
+        // The version is there, and then its check breaks.
+        (_failed, _givenBack) = (null, 0);
+        Edits("Two.", new AskEdit("main.js", "1", "2"));
+        _refusal = _ => throw new InvalidOperationException("The database is away.");
+        await RunAsync(AskKind.Change, "Two moons");
+        Assert.Equal("failed", _failed!.Value.Code);
+        Assert.Null(_result);
+        Assert.Equal((0, 1), (_charged.Count, _givenBack));
+    }
+
+    [Theory]
+    [InlineData(AskKind.Plan)]
+    [InlineData(AskKind.Make)]
+    public async Task A_plan_with_a_key_in_it_isn_t_sent(AskKind kind)
+    {
+        await RunAsync(kind, "Go on", AskProjectTests.Project(("ayr.json", Contents), ("index.html", Page), (AskProject.Plan, "Two moons.\napiKey = 'sk-123'\n")));
+        Assert.Contains("a key or a password", _failed!.Value.Reason);
+        Assert.Empty(_ai.Requests);
     }
 
     [Fact]
@@ -298,25 +331,31 @@ public sealed class AskRunTests : IWorkspacePlans, IAiCallCounter, IUsageMeter, 
         return Task.FromResult(_played.Dequeue());
     }
 
-    Task<bool> IAskStore.StepAsync(Guid id, AskStep step, long units, DateTimeOffset aliveUntil, CancellationToken ct)
+    Task<bool> IAskStore.StepAsync(Guid id, AskStep step, DateTimeOffset aliveUntil, CancellationToken ct)
     {
-        _units += units;
-        if (_stopped) return Task.FromResult(false);
+        if (_ended is not null) return Task.FromResult(false);
         _steps.Add(step);
         return Task.FromResult(true);
     }
 
-    Task IAskStore.ReadyAsync(Guid id, AskResult result, long units, CancellationToken ct)
+    Task<bool> IAskStore.ReadyAsync(Guid id, AskResult result, long units, CancellationToken ct)
     {
-        _units += units;
-        _result = result;
-        return Task.CompletedTask;
+        if (_ended is not null) return Task.FromResult(false);
+        Assert.Empty(_charged);
+        (_result, _units) = (result, units);
+        return Task.FromResult(true);
     }
 
-    Task<bool> IAskStore.FailAsync(Guid id, string code, string reason, long units, CancellationToken ct)
+    Task<bool> IAskStore.FailAsync(Guid id, string code, string reason, CancellationToken ct)
     {
-        _units += units;
         _failed = (code, reason);
+        return Task.FromResult(true);
+    }
+
+    Task<bool> IAskStore.StoppedAsync(Guid id, long units, CancellationToken ct)
+    {
+        if (_ended != IAskStore.Stopped) return Task.FromResult(false);
+        _units = units;
         return Task.FromResult(true);
     }
 

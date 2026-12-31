@@ -10,8 +10,8 @@ namespace Ayrport.Application.Asks;
 
 /// <summary>
 /// One ask from its first question to its end: the model writes, the result is checked and played, and the model repairs its own mistakes, at
-/// most twice. Each question is held, charged or given back by itself (<see cref="AiRequests"/>). The draft isn't touched: the person's
-/// page takes the change over.
+/// most twice. All its questions are one bill (<see cref="AiBill"/>), which is charged once the result is stored: what fails on the way costs
+/// nothing, whatever the model had answered. The draft isn't touched: the person's page takes the change over.
 /// </summary>
 public sealed class AskRun(AiRequests ai, IWorkPlayer player, IAskStore asks, TimeProvider clock, ILogger<AskRun> log)
 {
@@ -22,11 +22,11 @@ public sealed class AskRun(AiRequests ai, IWorkPlayer player, IAskStore asks, Ti
 
     private sealed class EndedException : Exception;
 
-    /// <summary>What was charged and isn't written down yet.</summary>
-    private long units;
+    private readonly AiBill bill = new();
 
     public async Task RunAsync(AskOrder order, CancellationToken ct)
     {
+        await using var _ = bill;
         try
         {
             var before = new AskProject(order.Project);
@@ -36,12 +36,10 @@ public sealed class AskRun(AiRequests ai, IWorkPlayer player, IAskStore asks, Ti
                 AskKind.Make => await MakeAsync(order, before, ct),
                 _ => await ChangeAsync(order, before, ct)
             };
-            await asks.ReadyAsync(order.Id, result, units, CancellationToken.None);
+            if (await asks.ReadyAsync(order.Id, result, bill.Units, CancellationToken.None)) bill.Charge();
+            else await StoppedAsync();
         }
-        catch (EndedException)
-        {
-            // Nobody waits for it any more. What was charged is on the workspace's usage either way.
-        }
+        catch (EndedException) { await StoppedAsync(); }
         catch (ProblemException problem) { await FailAsync(problem.Code, problem.Message); }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { await FailAsync("interrupted", Interrupted); }
         catch (Exception error)
@@ -50,7 +48,13 @@ public sealed class AskRun(AiRequests ai, IWorkPlayer player, IAskStore asks, Ti
             await FailAsync("failed", "Something went wrong here, and nothing was changed. Try again.");
         }
 
-        Task FailAsync(string code, string reason) => asks.FailAsync(order.Id, code, reason, units, CancellationToken.None);
+        Task FailAsync(string code, string reason) => asks.FailAsync(order.Id, code, reason, CancellationToken.None);
+
+        // Who stops it pays for what the model had answered by then.
+        async Task StoppedAsync()
+        {
+            if (await asks.StoppedAsync(order.Id, bill.Units, CancellationToken.None)) bill.Charge();
+        }
     }
 
     public const string Interrupted = "This was interrupted, and nothing was changed. Try again.";
@@ -58,7 +62,7 @@ public sealed class AskRun(AiRequests ai, IWorkPlayer player, IAskStore asks, Ti
     private async Task<AskResult> PlanAsync(AskOrder order, AskProject before, CancellationToken ct)
     {
         var answer = await AskAsync(order, AskStep.Writing, _ => AskPrompts.Plan(order.Model, new AskPrompts.Parts()
-            .Add("request", order.Brief).Add("plan", before.Texts.GetValueOrDefault(AskProject.Plan)).Add("earlier requests", Earlier(order))),
+            .Add("request", order.Brief).Add("plan", PlanOf(before)).Add("earlier requests", Earlier(order))),
             answer => AskPrompts.ReadPlan(answer), ct);
         // It says why it plans nothing.
         if (answer.Plan.Length == 0) return new(answer.Note, null, [], null);
@@ -69,7 +73,7 @@ public sealed class AskRun(AiRequests ai, IWorkPlayer player, IAskStore asks, Ti
     private async Task<AskResult> MakeAsync(AskOrder order, AskProject before, CancellationToken ct)
     {
         AskProject? after = null;
-        var plan = before.Texts.GetValueOrDefault(AskProject.Plan);
+        var plan = PlanOf(before);
         var answer = await AskAsync(order, AskStep.Writing, misfit => AskPrompts.Make(order.Model, new AskPrompts.Parts()
             .Add("request", order.Brief.Length > 0 ? order.Brief : "Make the work of the plan.").Add("plan", plan)
             .Files(Readable(before).Where(file => file.Key != AskProject.Plan && !Blank(file.Value))).Add("mistake in your last answer", misfit)),
@@ -140,6 +144,11 @@ public sealed class AskRun(AiRequests ai, IWorkPlayer player, IAskStore asks, Ti
     /// <summary>A file that looks as if it had a key or a password in it stays here.</summary>
     private static IEnumerable<KeyValuePair<string, string>> Readable(AskProject project) =>
         project.Open.Where(file => !ProviderInputs.Sensitive(file.Value));
+
+    /// <summary>Nothing can be planned or made without the plan that is there, so one with a key in it ends the ask.</summary>
+    private static string? PlanOf(AskProject project) => project.Texts.GetValueOrDefault(AskProject.Plan) is { } plan && ProviderInputs.Sensitive(plan)
+        ? throw new RuleException(422, "The plan looks as if it had a key or a password in it. Take it out, and ask again.")
+        : project.Texts.GetValueOrDefault(AskProject.Plan);
 
     private static bool Blank(string text) => string.IsNullOrWhiteSpace(text);
 
@@ -245,9 +254,7 @@ public sealed class AskRun(AiRequests ai, IWorkPlayer player, IAskStore asks, Ti
     private async Task StepAsync(AskOrder order, AskStep step, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        var charged = units;
-        if (!await asks.StepAsync(order.Id, step, charged, clock.GetUtcNow() + StepTime, ct)) throw new EndedException();
-        units -= charged;
+        if (!await asks.StepAsync(order.Id, step, clock.GetUtcNow() + StepTime, ct)) throw new EndedException();
     }
 
     /// <summary>One question. When the answer doesn't fit the project, which costs nothing, the model hears why and gets one more try.</summary>
@@ -261,9 +268,7 @@ public sealed class AskRun(AiRequests ai, IWorkPlayer player, IAskStore asks, Ti
             misfit = null;
             try
             {
-                var (answer, charged) = await ai.AskAsync(order.Subject, order.WorkspaceId, request, AskPrompts.Input(request), Fits, ct);
-                units += charged;
-                return answer;
+                return await ai.AskAsync(order.Subject, order.WorkspaceId, request, AskPrompts.Input(request), Fits, bill, ct);
             }
             catch (RuleException) when (misfit is not null && !again)
             {

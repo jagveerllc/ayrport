@@ -36,7 +36,7 @@ title with an editor, an address and rules each.
 - **From an idea to a work, with an AI model**, where the installation has [one](docs/configuration.md#ai-in-studio): say what you have in mind, read and edit the plan, and get a first
   version in files that are yours. Then [ask for changes](docs/native-studio.md#make-it-with-an-ai-model) in your own words. With [builders](deploy/artifact-builds/README.md), Studio plays each result on a
   computer and a phone and repairs it before you get it. You see what changed, line by line, and can undo it and bring it back. The price is on the button, a request
-  that fails or that you stop costs nothing, and workspaces pay from the usage that they have already. It never publishes, sets a price or deletes a title. It is off
+  that fails costs nothing, and workspaces pay from the usage that they have already. It never publishes, sets a price or deletes a title. It is off
   by default. The suggestions of 0.58.0, with a service, a price and a list of workspaces of their own, are gone.
 - **A refused file** says which rule of the format it breaks, and where. Keys, passwords, databases and source maps have [a reason of their own](docs/publishing.md#package-private-file).
 - **An upload whose plan ended meanwhile** [says so](docs/publishing.md#publishing-ended). The cleanup of old versions keeps the newest version of a title that has none in use.

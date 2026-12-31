@@ -54,42 +54,31 @@ public sealed class AskStore(AyrportDbContext db, TimeProvider clock) : IAskStor
         return begun;
     }
 
-    public async Task<bool> StepAsync(Guid id, AskStep step, long units, DateTimeOffset aliveUntil, CancellationToken ct = default)
-    {
-        if (await db.WorkAsks.Where(ask => ask.Id == id && ask.State == AskState.Working).ExecuteUpdateAsync(set => set
-                .SetProperty(ask => ask.Step, step).SetProperty(ask => ask.Units, ask => ask.Units + units).SetProperty(ask => ask.AliveUntil, aliveUntil), ct) == 1)
-            return true;
-        await ChargeAsync(id, units, ct);
-        return false;
-    }
+    public async Task<bool> StepAsync(Guid id, AskStep step, DateTimeOffset aliveUntil, CancellationToken ct = default) =>
+        await db.WorkAsks.Where(ask => ask.Id == id && ask.State == AskState.Working).ExecuteUpdateAsync(set => set
+            .SetProperty(ask => ask.Step, step).SetProperty(ask => ask.AliveUntil, aliveUntil), ct) == 1;
 
-    public async Task ReadyAsync(Guid id, AskResult result, long units, CancellationToken ct = default)
+    public async Task<bool> ReadyAsync(Guid id, AskResult result, long units, CancellationToken ct = default)
     {
         var (now, files) = (clock.GetUtcNow(), Write(result.Changes.Select(change => Lines.Compare(change)).ToArray()));
         var (question, changes, test) = (result.Question is null ? null : Write(result.Question), Write(result.Changes), result.Test is null ? null : Write(result.Test));
-        if (await db.WorkAsks.Where(ask => ask.Id == id && ask.State == AskState.Working).ExecuteUpdateAsync(set => set
-                .SetProperty(ask => ask.State, AskState.Ready).SetProperty(ask => ask.Step, (AskStep?)null).SetProperty(ask => ask.Note, result.Note)
-                .SetProperty(ask => ask.Question, question).SetProperty(ask => ask.Files, files).SetProperty(ask => ask.Changes, changes)
-                .SetProperty(ask => ask.Test, test).SetProperty(ask => ask.Units, ask => ask.Units + units).SetProperty(ask => ask.EndedAt, now), ct) == 0)
-            await ChargeAsync(id, units, ct);
+        return await db.WorkAsks.Where(ask => ask.Id == id && ask.State == AskState.Working).ExecuteUpdateAsync(set => set
+            .SetProperty(ask => ask.State, AskState.Ready).SetProperty(ask => ask.Step, (AskStep?)null).SetProperty(ask => ask.Note, result.Note)
+            .SetProperty(ask => ask.Question, question).SetProperty(ask => ask.Files, files).SetProperty(ask => ask.Changes, changes)
+            .SetProperty(ask => ask.Test, test).SetProperty(ask => ask.Units, units).SetProperty(ask => ask.EndedAt, now), ct) == 1;
     }
 
-    public async Task<bool> FailAsync(Guid id, string code, string reason, long units, CancellationToken ct = default)
+    public async Task<bool> FailAsync(Guid id, string code, string reason, CancellationToken ct = default)
     {
         var now = clock.GetUtcNow();
-        if (await db.WorkAsks.Where(ask => ask.Id == id && ask.State == AskState.Working).ExecuteUpdateAsync(set => set
-                .SetProperty(ask => ask.State, AskState.Failed).SetProperty(ask => ask.Step, (AskStep?)null).SetProperty(ask => ask.Code, code)
-                .SetProperty(ask => ask.Note, reason).SetProperty(ask => ask.Units, ask => ask.Units + units).SetProperty(ask => ask.EndedAt, now), ct) == 1)
-            return true;
-        await ChargeAsync(id, units, ct);
-        return false;
+        return await db.WorkAsks.Where(ask => ask.Id == id && ask.State == AskState.Working).ExecuteUpdateAsync(set => set
+            .SetProperty(ask => ask.State, AskState.Failed).SetProperty(ask => ask.Step, (AskStep?)null).SetProperty(ask => ask.Code, code)
+            .SetProperty(ask => ask.Note, reason).SetProperty(ask => ask.EndedAt, now), ct) == 1;
     }
 
-    /// <summary>What a stopped one was charged after it was stopped still belongs to it.</summary>
-    private async Task ChargeAsync(Guid id, long units, CancellationToken ct)
-    {
-        if (units > 0) await db.WorkAsks.Where(ask => ask.Id == id).ExecuteUpdateAsync(set => set.SetProperty(ask => ask.Units, ask => ask.Units + units), ct);
-    }
+    public async Task<bool> StoppedAsync(Guid id, long units, CancellationToken ct = default) =>
+        await db.WorkAsks.Where(ask => ask.Id == id && ask.Code == IAskStore.Stopped)
+            .ExecuteUpdateAsync(set => set.SetProperty(ask => ask.Units, units), ct) == 1;
 
     public async Task<bool> DecideAsync(Guid workId, Guid id, AskOutcome outcome, CancellationToken ct = default) =>
         await db.WorkAsks.Where(ask => ask.Id == id && ask.WorkId == workId && ask.State == AskState.Ready && ask.Changes != "[]")

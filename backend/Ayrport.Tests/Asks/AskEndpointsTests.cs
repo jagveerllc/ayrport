@@ -108,6 +108,7 @@ public sealed class AskEndpointsTests
         // The result was checked as a file. Nothing here can play it.
         Assert.Equal((0, 0), (done.Ask.GetProperty("test").GetProperty("errors").GetArrayLength(), done.Ask.GetProperty("test").GetProperty("screens").GetArrayLength()));
         Assert.Equal("large", Assert.Single(studio.Ai.Requests).Model!.Id);
+        await UntilAsync(() => Task.FromResult(studio.Api.Accounts.Charged.Count > 0)); // once the result is stored
         var (hold, quantity) = Assert.Single(studio.Api.Accounts.Charged);
         Assert.Equal((studio.Api.WorkspaceId, "ayrport", Owner, "ai_tokens", 1200m), (hold.WorkspaceId, hold.Product, hold.AccountSub, hold.Meter, quantity));
 
@@ -213,7 +214,12 @@ public sealed class AskEndpointsTests
         var next = Enumerable.Range(0, 4).Select(_ => New(now, now.AddMinutes(7))).ToArray();
         Assert.Single(await Task.WhenAll(next.Select(ask => Asks(asks => asks.StartAsync(ask)))), begun => begun);
         Assert.Equal((1, 0), (await Asks(asks => asks.RunningAsync(Owner)), await Asks(asks => asks.RunningAsync("somebody-else"))));
-        Assert.False(await Asks(asks => asks.StepAsync(lost.Id, AskStep.Playing, 5, now.AddMinutes(7))));
+        // Its run may still go on. What that has cost isn't the person's, unless they had stopped it.
+        Assert.False(await Asks(asks => asks.StepAsync(lost.Id, AskStep.Playing, now.AddMinutes(7))));
+        Assert.False(await Asks(asks => asks.ReadyAsync(lost.Id, new("Late.", null, [], null), 5)));
+        Assert.False(await Asks(asks => asks.StoppedAsync(lost.Id, 5)));
+        await api.DbAsync(db => db.WorkAsks.Where(ask => ask.Id == lost.Id).ExecuteUpdateAsync(set => set.SetProperty(ask => ask.Code, IAskStore.Stopped)));
+        Assert.True(await Asks(asks => asks.StoppedAsync(lost.Id, 5)));
         Assert.Equal(5, (await Asks(asks => asks.FindAsync(work, lost.Id)))!.Ask.Units);
 
         await api.DbAsync(db => db.WorkAsks.ExecuteUpdateAsync(set => set.SetProperty(ask => ask.State, AskState.Ready)));
