@@ -167,7 +167,11 @@ test('only the app may frame a game: its CSP names the app alone, and another si
   expect(index.headers['permissions-policy']).toContain('microphone=()');
   expect(ancestors(bootstrap.headers['content-security-policy'] as string)).toBe(APP);
   expect(ancestors(index.headers['content-security-policy'] as string)).toBe(APP);
-  expect(index.headers['content-security-policy']).toContain("connect-src 'self' blob: data:;");
+  expect(index.headers['content-security-policy']).toContain("connect-src 'self' blob: data:; frame-src blob: data:;");
+  const missing = await gameFile(session.host, '/not-in-the-release', { cookie: session.cookie });
+  expect(missing.status).toBe(404);
+  expect(missing.headers['content-security-policy']).toMatch(/^default-src 'none'; .*; sandbox$/);
+  for (const answer of [bootstrap, index, missing]) expect(answer.headers['connection-allowlist']).toBe('(response-origin)');
   expect(index.headers['referrer-policy']).toBe('no-referrer');
   expect(index.headers['cache-control']).toBe('no-store');
   expect(index.headers['x-content-type-options']).toBe('nosniff');

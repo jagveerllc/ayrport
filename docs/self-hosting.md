@@ -556,7 +556,7 @@ that backup and deploy the version it came from.
 
 Titles from before 0.60.0 can't be opened or converted. The upgrade stops while the database has one.
 
-1. Upgrade Accounts to 0.46.0 or later right before Ayrport. In between, Accounts links to pages that Ayrport
+1. Upgrade Accounts to 0.47.0 or later right before Ayrport. In between, Accounts links to pages that Ayrport
    doesn't have yet.
 2. Change your Helm values. `helm upgrade` refuses the old ones. `--reuse-values` brings back the old chart's defaults too, so
    use `--reset-then-reuse-values` or give all your values again.

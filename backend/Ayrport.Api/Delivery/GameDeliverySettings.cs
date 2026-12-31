@@ -16,7 +16,14 @@ public sealed class GameDeliverySettings
     internal bool RedirectSharedLibraries { get; }
     /// <summary>The first library of each kind, which browsers fetch before their first game needs it.</summary>
     internal IReadOnlyList<string> LibrariesAhead { get; }
+    /// <summary>The Content-Security-Policy of a game's own files.</summary>
     internal string ContentPolicy { get; }
+    /// <summary>The Content-Security-Policy of every other answer on a game host that has none of its own: a refusal.</summary>
+    internal string RefusalPolicy { get; }
+    /// <summary>
+    /// The Connection-Allowlist of every answer on a game host: the launch's own origin and the approved libraries.
+    /// </summary>
+    internal string Connections { get; }
 
     public GameDeliverySettings(IOptions<GameDeliveryOptions> options)
     {
@@ -32,13 +39,19 @@ public sealed class GameDeliverySettings
             ? [.. config.SharedLibraries.DistinctBy(pin => pin.Kind).Select(pin => SharedOrigin + pin.Path)] : [];
 
         // A fetch may follow the redirect for either type. Only a script pin needs script-src.
-        // The bootstrap, worker and frame policies do not change. blob: and data: are the game's own memory, which
-        // loaders fetch (Three.js reads the textures of a .glb file so); neither reaches the network.
+        // The bootstrap and worker policies do not change. blob: and data: are the game's own memory, which
+        // loaders fetch (Three.js reads the textures of a .glb file so); neither reaches the network. A frame inside a
+        // game is only ever such memory too: frame-ancestors lets nobody but the app frame a file.
         var shared = SharedLibraries.Count > 0 ? $" {SharedOrigin}/_shared/" : "";
         var scripts = config.SharedLibraries.Any(pin => pin.Kind == "javascript") ? shared : "";
         ContentPolicy = $"default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'{scripts}; " +
-            $"style-src 'self' 'unsafe-inline'; connect-src 'self' blob: data:{shared}; frame-ancestors {AppOrigin}; " +
-            "worker-src 'self' blob:; base-uri 'none'; object-src 'none'; form-action 'none'";
+            $"style-src 'self' 'unsafe-inline'; connect-src 'self' blob: data:{shared}; frame-src blob: data:; " +
+            $"frame-ancestors {AppOrigin}; worker-src 'self' blob:; base-uri 'none'; object-src 'none'; form-action 'none'";
+        RefusalPolicy = $"default-src 'none'; frame-ancestors {AppOrigin}; base-uri 'none'; form-action 'none'; sandbox";
+        // A browser that knows this header refuses redirects unless they are allowed, and then checks only where a request
+        // starts. Both origins are ours, and the only redirect on them is the one to a library.
+        Connections = SharedLibraries.Count > 0
+            ? $"(response-origin \"{SharedOrigin}/_shared/*\");redirects=allow" : "(response-origin)";
     }
 
     public bool IsGameHost(string host) => Enabled &&

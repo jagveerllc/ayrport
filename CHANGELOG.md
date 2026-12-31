@@ -32,9 +32,16 @@ What is gone:
 - the first version of a new title becoming active by itself. Choose it in Studio, or upload with `--activate`
 - `--allow` of the desktop uploader. Ayrport refused those files anyway
 
-**To do for an operator**: follow [the upgrade](docs/self-hosting.md#upgrade-to-0600). In short: update Accounts to 0.46.0 right before, take the settings of stories and of the old
+**To do for an operator**: follow [the upgrade](docs/self-hosting.md#upgrade-to-0600). In short: update Accounts to 0.47.0 right before, take the settings of stories and of the old
 suggestions out of your Helm values, empty the catalog, and give publishers the new upload scripts, which send the header `Ayrport-Release-Schema: 3`. The upgrade stops while the
 database has an old title. The manifest for Administration hasn't changed.
+
+## 0.59.1 (2026-12-31)
+
+- **A game's origin says which connections it has.** Its answers carry the `Connection-Allowlist` header, which Chrome and Edge know since version 152, with the
+  launch's own origin and the [shared libraries](docs/configuration.md#shared-libraries) you approved. The content policy names `frame-src` too
+  ([Game host and bridge](docs/contracts.md#game-host-and-bridge)). Games that use their own files and Ayrport's services need no change, and there is nothing to
+  do for an operator.
 
 ## 0.59.0 (2026-12-30)
 
