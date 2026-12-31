@@ -42,6 +42,7 @@ internal static class AskPrompts
           scrolling where that is possible. What is pressed is a <button>, at least 44 pixels high, with a name in words. Everything that
           works with a key also works with a finger. Text is at least 16 pixels and has a strong contrast to what is behind it, and so has
           everything that one has to see to play. Pictures have an alt text, or aria-hidden when they are only decoration.
+          What waits outside the screen, such as the next pictures of a gallery, is inert until it comes in.
         - It begins at once with something to see. Sound begins only after a press, and there is a button to turn it off.
         - Whoever has read, played or heard it all comes to an end that the work shows and tells the player.
 
@@ -68,9 +69,9 @@ internal static class AskPrompts
         one that is used is. "boards": [{ "id", "title", "order": "highest" or "lowest", "format": "number" or "time" }]. "previews" are
         short samples: [{ "id", "mode": "challenge" (won or lost, needs an "objective" in one sentence) or "excerpt" (ends with completed),
         "title", "seconds": 15 to 45 is best, 120 the most, "entry": "index.html?preview=id" }]. A preview starts without a menu, and nothing
-        is saved in it. It ends by
-        itself when its seconds are over, also when nobody does anything: a challenge is lost then, and an excerpt is completed. So it has
-        no button that pauses it or starts it again. The test presses what it finds there, and goes no route.
+        is saved in it. It ends by itself when its seconds are over, also when nobody does anything: a challenge is lost then, and an excerpt
+        is completed. So it has no button that pauses it, starts it again or begins another round: hide those of the work. The test presses
+        what it finds there, and goes no route.
         Titles and descriptions there have to fit what the work does. "creators" is [{ "name", "role" }], and it changes only when the person
         says who made what. "format", "id", "version", "date", "license" and "content" (for whom it is) are only for the person to say, in the
         forms under Publish.
