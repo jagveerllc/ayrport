@@ -15,11 +15,16 @@ public sealed class PreviewStore(AyrportDbContext db) : IPreviewStore
         Current(workId).AnyAsync(p => p.Name == preview && p.HiddenAt == null, ct);
 
     public async Task<IReadOnlyList<string>> HiddenAsync(Guid workId, CancellationToken ct) =>
-        await Current(workId).Where(p => p.HiddenAt != null).Select(p => p.Name).ToListAsync(ct);
+        await db.Previews.Where(p => p.WorkId == workId && p.HiddenAt != null).Select(p => p.Name).ToListAsync(ct);
 
-    public async Task<bool> ShowAsync(Guid workId, string preview, bool shown, DateTimeOffset now, CancellationToken ct) =>
-        await Current(workId).Where(p => p.Name == preview)
-            .ExecuteUpdateAsync(set => set.SetProperty(p => p.HiddenAt, p => shown ? null : p.HiddenAt ?? now), ct) != 0;
+    // One that no active version had yet has no record. An activation finds this one by its name, and keeps what it says.
+    public Task ShowAsync(Guid workId, Guid releaseId, WorkPreview preview, bool shown, DateTimeOffset now, CancellationToken ct) =>
+        db.Database.ExecuteSqlAsync($"""
+            INSERT INTO "Previews" ("Id", "WorkId", "Name", "ReleaseId", "Mode", "HiddenAt")
+            VALUES ({Guid.CreateVersion7()}, {workId}, {preview.Id}, {releaseId}, {preview.Mode}, {(shown ? null : now)})
+            ON CONFLICT ("WorkId", "Name") DO UPDATE SET "HiddenAt" =
+                CASE WHEN {shown} THEN NULL ELSE COALESCE("Previews"."HiddenAt", {now}) END
+            """, ct);
 
     public async Task<PreviewWin?> WinAsync(Guid workId, Guid launchId, string subject, DateTimeOffset now, CancellationToken ct)
     {

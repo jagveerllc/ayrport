@@ -14,11 +14,11 @@ public interface IPreviewStore
     /// <summary>The active version has it, and its maker didn't turn it off.</summary>
     Task<bool> IsShownAsync(Guid workId, string preview, CancellationToken ct);
 
-    /// <summary>The names of those that the maker turned off.</summary>
+    /// <summary>The names of those that the maker turned off, in whichever version.</summary>
     Task<IReadOnlyList<string>> HiddenAsync(Guid workId, CancellationToken ct);
 
-    /// <summary>False when the active version has no such preview.</summary>
-    Task<bool> ShowAsync(Guid workId, string preview, bool shown, DateTimeOffset now, CancellationToken ct);
+    /// <summary>Shows a preview of this version or turns it off, also before the version is the active one.</summary>
+    Task ShowAsync(Guid workId, Guid releaseId, WorkPreview preview, bool shown, DateTimeOffset now, CancellationToken ct);
 
     /// <summary>
     /// The person won what this launch opened. Null when it opened no preview of a public title that is still shown, or not for this
@@ -59,28 +59,38 @@ public sealed class PreviewProgressHandler(WorkReadService access, IWorkReposito
         (await access.ReadSampleAsync(workId, subject, preview: false, toPlay: false, ct)).Work?.Access.Audience == WorkAudience.Public;
 }
 
-/// <summary>A preview of the active version in Studio.</summary>
-/// <param name="Shown">Explore has it while the title is public.</param>
+/// <summary>A preview of a version in Studio.</summary>
+/// <param name="Shown">Explore has it while this version is the active one of a public title.</param>
 public sealed record StudioPreviewView(string Preview, string Mode, string Title, string? Objective, int Seconds, bool Shown);
 
-/// <summary><c>GET /api/workspaces/{workspaceId}/works/{workId}/previews</c></summary>
-public sealed record ListStudioPreviewsQuery(string? Subject, string WorkspaceId, Guid WorkId)
+/// <summary>
+/// <c>GET /api/workspaces/{workspaceId}/works/{workId}/previews</c>: those of a version. Without one, of the active or else the newest.
+/// </summary>
+public sealed record ListStudioPreviewsQuery(string? Subject, string WorkspaceId, Guid WorkId, Guid? ReleaseId = null)
     : IRequest<StudioResult<IReadOnlyList<StudioPreviewView>>>;
 
-/// <summary><c>PUT /api/workspaces/{workspaceId}/works/{workId}/previews/{preview}</c>: shows a preview, or turns it off.</summary>
+/// <summary>
+/// <c>PUT /api/workspaces/{workspaceId}/works/{workId}/previews/{preview}</c>: shows a preview, or turns it off, in every version that
+/// has it by this name. The version is chosen as in <see cref="ListStudioPreviewsQuery"/>.
+/// </summary>
 public sealed record ShowPreviewCommand(string? Subject, string WorkspaceId, Guid WorkId, string Preview, bool Shown,
-    bool DraftOnly = false) : IRequest<StudioResult<StudioPreviewView>>;
+    bool DraftOnly = false, Guid? ReleaseId = null) : IRequest<StudioResult<StudioPreviewView>>;
 
-public sealed class StudioPreviewsHandler(IStudioWorkStore works, IWorkRepository versions, IPreviewStore previews,
+public sealed class StudioPreviewsHandler(IStudioWorkStore works, IWorkReleaseStore releases, IPreviewStore previews,
     IWorkspaceMemberships memberships, IWorkspaceEntitlements entitlements, TimeProvider clock)
     : IRequestHandler<ListStudioPreviewsQuery, StudioResult<IReadOnlyList<StudioPreviewView>>>,
       IRequestHandler<ShowPreviewCommand, StudioResult<StudioPreviewView>>
 {
-    public async Task<StudioResult<IReadOnlyList<StudioPreviewView>>> Handle(ListStudioPreviewsQuery request, CancellationToken ct) =>
-        await works.FindAsync(request.WorkId, edit: false, ct) is { } work && work.WorkspaceId == request.WorkspaceId &&
-        await StudioAccess.IsEditorAsync(memberships, request.WorkspaceId, request.Subject, ct)
-            ? StudioResult<IReadOnlyList<StudioPreviewView>>.Ok(await ListAsync(request.WorkId, ct))
-            : StudioOutcome.NotFound;
+    public async Task<StudioResult<IReadOnlyList<StudioPreviewView>>> Handle(ListStudioPreviewsQuery request, CancellationToken ct)
+    {
+        if (await StudioViewers.FindAsync(works, memberships, request.Subject, request.WorkspaceId, request.WorkId, edit: false, ct)
+            is not { } work) return StudioOutcome.NotFound;
+        var version = await StudioViewers.VersionAsync(releases, work, request.ReleaseId, ct);
+        if (version is null && request.ReleaseId is not null) return StudioOutcome.ReleaseNotFound;
+        if (version?.Contents?.Previews is not { Count: > 0 } all) return StudioResult<IReadOnlyList<StudioPreviewView>>.Ok([]);
+        var hidden = await previews.HiddenAsync(request.WorkId, ct);
+        return StudioResult<IReadOnlyList<StudioPreviewView>>.Ok([.. all.Select(one => View(one, !hidden.Contains(one.Id)))]);
+    }
 
     public async Task<StudioResult<StudioPreviewView>> Handle(ShowPreviewCommand request, CancellationToken ct)
     {
@@ -90,16 +100,13 @@ public sealed class StudioPreviewsHandler(IStudioWorkStore works, IWorkRepositor
         if (decision != AccessDecision.Allowed) return StudioAccess.Refusal(decision);
         if (work.IsHidden) return StudioOutcome.Hidden;
         if (request.DraftOnly && work.IsPublished) return StudioOutcome.PublishedWorkEditForbidden;
-        return await previews.ShowAsync(request.WorkId, request.Preview, request.Shown, clock.GetUtcNow(), ct) &&
-            (await ListAsync(request.WorkId, ct)).SingleOrDefault(one => one.Preview == request.Preview) is { } view
-            ? StudioResult<StudioPreviewView>.Ok(view) : StudioOutcome.NotFound;
+        if (await StudioViewers.VersionAsync(releases, work, request.ReleaseId, ct) is not { Contents: { } contents } version)
+            return request.ReleaseId is null ? StudioOutcome.NotFound : StudioOutcome.ReleaseNotFound;
+        if (contents.Previews.SingleOrDefault(one => one.Id == request.Preview) is not { } preview) return StudioOutcome.NotFound;
+        await previews.ShowAsync(request.WorkId, version.Id, preview, request.Shown, clock.GetUtcNow(), ct);
+        return StudioResult<StudioPreviewView>.Ok(View(preview, request.Shown));
     }
 
-    private async Task<IReadOnlyList<StudioPreviewView>> ListAsync(Guid workId, CancellationToken ct)
-    {
-        if (await versions.GetActiveAsync(workId, ct) is not { Contents.Previews: { Count: > 0 } all }) return [];
-        var hidden = await previews.HiddenAsync(workId, ct);
-        return [.. all.Select(one => new StudioPreviewView(one.Id, one.Mode, one.Title, one.Objective, one.Seconds,
-            !hidden.Contains(one.Id)))];
-    }
+    private static StudioPreviewView View(WorkPreview preview, bool shown) =>
+        new(preview.Id, preview.Mode, preview.Title, preview.Objective, preview.Seconds, shown);
 }

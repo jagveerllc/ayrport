@@ -40,6 +40,16 @@ internal static class StudioViewers
         return work is not null && work.WorkspaceId == workspaceId &&
             await StudioAccess.IsEditorAsync(memberships, workspaceId, subject, ct) ? work : null;
     }
+
+    /// <summary>
+    /// The version that a page of the title's editors is about: the one they chose, so that they can try it before anybody else
+    /// gets it. Without a choice the active one, or the newest while none is.
+    /// </summary>
+    public static async Task<IEditableRelease?> VersionAsync(IWorkReleaseStore releases, IEditableWork work, Guid? chosen,
+        CancellationToken ct) =>
+        (chosen ?? work.ActiveReleaseId) is { } id
+            ? await releases.FindReleaseAsync(work.Id, id, validatedOnly: true, edit: false, ct)
+            : (await releases.ListValidatedReleasesAsync(work.Id, ct, limit: 1)).SingleOrDefault();
 }
 
 /// <summary>

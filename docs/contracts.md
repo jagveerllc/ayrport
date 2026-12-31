@@ -301,7 +301,7 @@ Only a person who may edit the title can ask, in the app. An API key gets 403 `i
 | `GET /api/config` | Anonymous: what the web page needs before it starts. `{app, signIn, account, customization, bugReports, textOnlyBugReports, supportAnswersBugReports, settings}`: the version, where to sign in, the account center's address, the instance's [name, look, links and menus](shared-settings.md), whether somebody takes bug reports, whether to omit screenshots, logs and page details, whether Support answers them, and the features, kinds and limits that are on. Nothing secret |
 | `GET /api/api-keys/current` | The [personal API key](#api-keys)'s workspace ID |
 | `GET /api/workspaces` | The caller's workspaces (`id`, `externalId`, `slug`, `name`, `kind`, `role`, `canPublish`, `paidThrough`, `entitlements`), from Accounts. `externalId` repeats `id`, and `entitlements` is always `included` with no features or limits: the pages every app shares read both |
-| `GET /api/workspaces/{id}/works[?q=&state=&audience=&page=&cursor=&limit=]` | The workspace's titles for its editors, last changed first: `{items, nextCursor, total}`, 50 to a page or up to 100 with `limit`. `total` counts those on all pages. `page` is the number of a page, from 1, and its answer has no `nextCursor`. To read all titles, follow `cursor` instead: a title that is added meanwhile moves no other to another page. `q` finds words in the title and the slug. `state` is `Draft`, `Published`, `Offline` (it [went offline with the plan](workspaces.md#publishing-rights) and can return) or `Hidden` (by a moderator), and `audience` is `Private`, `People`, `Team`, `Unlisted` or `Public` |
+| `GET /api/workspaces/{id}/works[?q=&state=&audience=&page=&cursor=&limit=]` | The workspace's titles for its editors, last changed first: `{items, nextCursor, total}`, 50 to a page or up to 100 with `limit`. `total` counts those on all pages. `page` is the number of a page, from 1, and its answer has no `nextCursor`. To read all titles, follow `cursor` instead: a title that is added meanwhile moves no other to another page. `q` finds words in the title and the slug. `state` is `Draft`, `Published`, `Offline` (it [went offline with the plan](workspaces.md#publishing-rights) and can return) or `Hidden` (by a moderator), and `audience` is `Private`, `People`, `Team`, `Unlisted` or `Public`. `hasVersion` is true once a version passed the check, active or not yet |
 | `POST /api/workspaces/{id}/works` | Create a private title with `title` and an optional `description` and `slug`. Requires publishing access |
 | `GET /api/workspaces/{id}/usage` | Editor-only counts: `works`, `publishedWorks`, `offlineWorks` that went offline with the plan and can return, retained bytes, delivered bytes this UTC month, current limits, paid-through, and `hidden` while a moderator has hidden everything the workspace makes public |
 | `GET\|PUT /api/workspaces/{id}/works/{workId}` | The title for its editors, and what isn't in its file: audience, [labels](labels.md#label-a-title), support link, price and download ([below](#a-title-in-studio)) |
@@ -311,8 +311,8 @@ Only a person who may edit the title can ask, in the app. An API key gets 403 `i
 | `GET .../releases`, `DELETE .../releases/{releaseId}`, `PUT .../active-release` | The checked versions, the newest first: `{id, createdAt, version, fingerprint, sha256, bytes, packageBytes, source, title, description, date, changes, content, file}`. `bytes` is what the files weigh, `packageBytes` the download, `source` whether it has a `source/` part, and `file` what [players see](#the-page-of-a-title). Delete one that isn't active, or activate one with `{releaseId, stateToken}` (409 `title-hidden` while a moderator hides the title) |
 | `POST .../releases/{releaseId}/downloads`, `GET .../retention` | [A version as a file](#downloads) for its editors; the retention notice ([above](#retention)) |
 | `GET .../stats[?days=30]` | The title's plays for its editors over the last 1 to 30 UTC days ([below](#plays)) |
-| `GET .../boards`, `DELETE .../boards/{board}/scores` | The boards of the active version with how many players they have; empty one ([below](#scoreboards)) |
-| `GET .../achievements` | The achievements of the active version, with how many players and testers unlocked them ([below](#achievements)) |
+| `GET .../boards[?release=]`, `DELETE .../boards/{board}/scores` | The boards of [a version](#the-version-that-an-editor-reads) with how many players they have; empty one ([below](#scoreboards)) |
+| `GET .../achievements[?release=]` | The achievements of [a version](#the-version-that-an-editor-reads), with how many players and testers unlocked them ([below](#achievements)) |
 | `PUT .../publication` | [Publish the active version](#publication) to the chosen audience, or unpublish. Requires an editor. Publishing also requires plan access, available quota and a title that isn't hidden |
 | `POST /api/workspaces/{id}/works/return` | Publishes again every title that [went offline with the plan](workspaces.md#publishing-rights) (`state=Offline` in the list above), until a limit refuses one. Answers `{restored, offline}` |
 | `POST .../delete` | Owners and Admins delete the title for good, confirming with its slug as `confirm` ([workspaces.md](workspaces.md#deleting-a-game)) |
@@ -575,6 +575,12 @@ A maker can [start any version](#start-a-title) before it is active, for everybo
 scores, achievements and rooms apart from the players'. The [private test of a draft](artifact-api.md#private-tests) and previews have no saves at all.
 
 A title that a [moderator hides](workspaces.md#moderation) can't be played or changed until they show it again, and then is as it was.
+
+### The version that an editor reads
+
+`release` is the ID of any checked version of the title. With it, an editor sees the boards, the achievements and the previews that a version has before anybody else gets it.
+Without it they are those of the active version, or of the newest while none is active, and the lists are empty for a title without a version. For a version of another title, or one
+that was deleted, the answer is 404 `release-not-found`.
 
 ### API keys
 
@@ -966,10 +972,10 @@ title goes offline or a new one comes before it. It never has mature themes.
 
 | Request | |
 |---|---|
-| `GET /api/works/{workId}/previews` | The previews of a public title, as cards of Explore |
+| `GET /api/works/{workId}/previews` | The previews of a public title in the order of the file, as cards of Explore |
 | `GET /api/works/{workId}/previews/progress` | `{ workId, completedIds, total }`: the challenges that the signed-in person has won |
-| `GET /api/workspaces/{workspaceId}/works/{workId}/previews` | All of the active version, with `shown`, for Studio |
-| `PUT /api/workspaces/{workspaceId}/works/{workId}/previews/{preview}` | `{ "shown": false }` turns one off, for later versions too |
+| `GET /api/workspaces/{workspaceId}/works/{workId}/previews[?release=]` | All of [a version](#the-version-that-an-editor-reads), with `shown`, for Studio |
+| `PUT /api/workspaces/{workspaceId}/works/{workId}/previews/{preview}[?release=]` | `{ "shown": false }` turns one off, by its ID and so for every version that has it, also before it is active |
 | `POST /api/works/{workId}/launch` | `{ "preview": "five-lights" }` [starts one](#start-a-title), without an account |
 | `POST /api/works/{workId}/launches/{launchId}/shown` | 204. A start with `ahead` counts from here on |
 | `POST /api/works/{workId}/launches/{launchId}/won` | `{ previewId, completed, firstWin }`. Records the signed-in person's win of a challenge |

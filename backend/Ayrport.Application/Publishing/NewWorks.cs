@@ -15,12 +15,13 @@ using MediatR;
 namespace Ayrport.Application.Publishing;
 
 /// <summary>
-/// A title as its workspace lists it. <paramref name="CanReturn"/>: it went offline when the workspace's right to publish
+/// A title as its workspace lists it. <paramref name="HasVersion"/>: it has a checked version, active or not yet.
+/// <paramref name="CanReturn"/>: it went offline when the workspace's right to publish
 /// ended, and nothing but that right keeps it offline.
 /// </summary>
 public sealed record NewWork(Guid Id, string WorkspaceId, string Slug, string Title, string Description,
     WorkAudience Audience, DateTimeOffset CreatedAt, bool IsPublished = false,
-    bool HasValidatedRelease = false, bool IsHidden = false, bool CanReturn = false,
+    bool HasVersion = false, bool IsHidden = false, bool CanReturn = false,
     [property: JsonConverter(typeof(LabelsJson))] IReadOnlyList<string>? Labels = null, bool Paid = false, long Price = 0);
 
 /// <summary>

@@ -471,7 +471,7 @@ public sealed class DeliveryHandlersTests
 
         public Task<IReadOnlyList<string>> HiddenAsync(Guid workId, CancellationToken ct) => throw new NotSupportedException();
 
-        public Task<bool> ShowAsync(Guid workId, string preview, bool shown, DateTimeOffset now, CancellationToken ct) =>
+        public Task ShowAsync(Guid workId, Guid releaseId, WorkPreview preview, bool shown, DateTimeOffset now, CancellationToken ct) =>
             throw new NotSupportedException();
 
         public Task<PreviewWin?> WinAsync(Guid workId, Guid launchId, string subject, DateTimeOffset now, CancellationToken ct) =>

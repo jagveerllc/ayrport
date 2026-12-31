@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Ayrport.Application.Previews;
 using Ayrport.Application.Publishing;
 using Ayrport.Application.Workspaces;
@@ -43,7 +44,8 @@ public sealed class StudioPreviewsTests
         await ActivateAsync("2.0.0-b", rollBack: false, tide, sail);
         Assert.Equal("sail Sail, tide Tide", await ShownAsync());
         var before = await db.Previews.AsNoTracking().ToDictionaryAsync(p => p.Name, p => p.Id);
-        Assert.True(await new PreviewStore(db).ShowAsync(id, "sail", shown: false, DateTimeOffset.UtcNow, default));
+        var active = (await db.Works.AsNoTracking().SingleAsync(w => w.Id == id)).ActiveReleaseId!.Value;
+        await new PreviewStore(db).ShowAsync(id, active, sail, shown: false, DateTimeOffset.UtcNow, default);
         Assert.Equal("tide Tide", await ShownAsync());
 
         // The same names are the same previews, also as another kind, and what the version doesn't have is gone while it is active.
@@ -56,6 +58,98 @@ public sealed class StudioPreviewsTests
         Assert.Equal(3, await db.Previews.CountAsync());
         await ActivateAsync("5.0.0", rollBack: false, tide, sail);
         Assert.Equal("tide Tide", await ShownAsync());
+    }
+
+    [PostgresFact]
+    public async Task Editors_look_at_a_version_and_turn_its_previews_off_before_anybody_else_gets_it()
+    {
+        await using var people = await TeamPeople.CreateAsync();
+        using var visitor = people.Anonymous();
+        using var maker = people.As("maker");
+        var workspace = people.Accounts.Team("studio", "maker");
+        people.Accounts.Publish(workspace);
+        await using var db = people.Db();
+        var (id, other) = (Guid.NewGuid(), await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public));
+        db.Works.Add(TestVersions.Work(workspace, id: id));
+        await db.SaveChangesAsync();
+        var path = $"/api/workspaces/{workspace}/works/{id}";
+        async Task<Guid> AddAsync(string version, string board, params string[] previews)
+        {
+            var release = TestVersions.Release(id, TestVersions.Says(version: version) with
+            {
+                Previews = [.. previews.Select(name => TestVersions.Challenge(name, name))],
+                Boards = [new(board, board, "highest", "number")],
+                Achievements = [new(board, board, "", Hidden: false)]
+            });
+            db.WorkReleases.Add(release);
+            await db.SaveChangesAsync();
+            db.ChangeTracker.Clear();
+            return release.Id;
+        }
+        async Task<string> SaysAsync(string query = "")
+        {
+            var said = (await maker.GetFromJsonAsync<StudioPreviewView[]>($"{path}/previews{query}"))!
+                .Select(one => one.Shown ? one.Preview : $"({one.Preview})").ToList();
+            foreach (var (list, name) in new[] { ("boards", "board"), ("achievements", "id") })
+                said.AddRange((await maker.GetFromJsonAsync<JsonElement[]>($"{path}/{list}{query}"))!
+                    .Select(one => one.GetProperty(name).GetString()!));
+            return string.Join(" ", said);
+        }
+        Task<HttpResponseMessage> TurnAsync(string preview, bool shown, string query = "") =>
+            maker.PutAsJsonAsync($"{path}/previews/{preview}{query}", new { shown });
+        async Task<bool> HasVersionAsync() =>
+            (await maker.GetFromJsonAsync<JsonElement>(path)).GetProperty("hasVersion").GetBoolean();
+
+        // Nothing yet, then a checked version that nobody can open but its editors.
+        Assert.Equal("", await SaysAsync());
+        Assert.Equal(HttpStatusCode.NotFound, (await TurnAsync("tide", shown: false)).StatusCode);
+        Assert.False(await HasVersionAsync());
+        var first = await AddAsync("1.0.0", "coins", "tide", "sail");
+        Assert.True(await HasVersionAsync());
+        Assert.Equal("tide sail coins coins", await SaysAsync());
+        Assert.Equal(HttpStatusCode.OK, (await TurnAsync("sail", shown: false)).StatusCode);
+        Assert.Equal("tide (sail) coins coins", await SaysAsync($"?release={first}"));
+
+        // It becomes public, and the one that was turned off stays so.
+        await db.Works.Where(w => w.Id == id).ExecuteUpdateAsync(set => set.SetProperty(w => w.ActiveReleaseId, first)
+            .SetProperty(w => w.IsPublished, true).SetProperty(w => w.Audience, WorkAudience.Public));
+        await new WorkReleaseStore(db).ShowPreviewsAsync(id, first, [TestVersions.Challenge("tide"), TestVersions.Challenge("sail")]);
+        Assert.Equal("tide", Assert.Single((await visitor.GetFromJsonAsync<ExploreCard[]>($"/api/works/{id}/previews"))!).Preview);
+
+        // The next version, while the first one is out. Without a choice Studio is about what people get.
+        var second = await AddAsync("2.0.0", "gems", "sail", "storm");
+        Assert.Equal("tide (sail) coins coins", await SaysAsync());
+        Assert.Equal("(sail) storm gems gems", await SaysAsync($"?release={second}"));
+        Assert.Equal(HttpStatusCode.NotFound, (await TurnAsync("storm", shown: false)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await TurnAsync("storm", shown: false, $"?release={second}")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await TurnAsync("sail", shown: true, $"?release={second}")).StatusCode);
+        Assert.Equal("sail (storm) gems gems", await SaysAsync($"?release={second}"));
+        Assert.Equal(["tide", "sail"], (await visitor.GetFromJsonAsync<ExploreCard[]>($"/api/works/{id}/previews"))!.Select(card => card.Preview));
+
+        // Another title's version, and one that didn't pass.
+        var foreign = (await db.Works.AsNoTracking().SingleAsync(w => w.Id == other)).ActiveReleaseId;
+        await db.WorkReleases.Where(r => r.Id == second).ExecuteUpdateAsync(set => set.SetProperty(r => r.IsValidated, false));
+        foreach (var list in new[] { "previews", "boards", "achievements" })
+            foreach (var version in new[] { foreign, second, Guid.NewGuid() })
+                await TeamPeople.AssertProblemAsync(await maker.GetAsync($"{path}/{list}?release={version}"),
+                    HttpStatusCode.NotFound, "release-not-found");
+        await TeamPeople.AssertProblemAsync(await TurnAsync("sail", shown: false, $"?release={second}"),
+            HttpStatusCode.NotFound, "release-not-found");
+    }
+
+    [PostgresFact]
+    public async Task A_title_shows_its_previews_in_the_order_of_its_file()
+    {
+        await using var people = await TeamPeople.CreateAsync();
+        using var visitor = people.Anonymous();
+        var workspace = people.Accounts.Team("studio", "maker");
+        people.Accounts.Publish(workspace);
+        await using var db = people.Db();
+        string[] names = [.. Enumerable.Range(0, 24).Select(n => $"p{(n * 7) % 24}")];
+        var id = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public,
+            change: says => says with { Previews = [.. names.Select(name => TestVersions.Excerpt(name))] });
+
+        Assert.Equal(names, (await visitor.GetFromJsonAsync<ExploreCard[]>($"/api/works/{id}/previews"))!.Select(card => card.Preview));
     }
 
     [PostgresFact]

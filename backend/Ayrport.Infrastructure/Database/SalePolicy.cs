@@ -94,7 +94,7 @@ public static class SalePolicy
         bool Shared(ReleaseFile file) => file.Sha256 == cover || file.IsOpen || engines.Contains(file.Sha256) ||
             file.Type == "text/css" || file.Type.StartsWith("font/", StringComparison.Ordinal);
         if (free.Values.SelectMany(own => own).FirstOrDefault(f => !folders.Contains(Folder(f.Path)) && !Shared(f)) is { } outside)
-            return $"A preview loads “{outside.Path}”, which is a part of what you sell. Give it an excerpt of its own.";
+            return $"A preview loads “{outside.Path}”, which is a part of what you sell. Give it an excerpt of its own, or name the license in “files” if everybody may pass the file on.";
         var sold = files.Where(f => !folders.Contains(Folder(f.Path))).ToArray();
 
         var excerpts = work.Previews.Where(p => p is { Mode: WorkPreview.Excerpt, ContinueAt: not null }).ToArray();
@@ -119,7 +119,7 @@ public static class SalePolicy
             if (copies is [var one] && Of(one, "image/")) copies = [];
         }
         return copies is [var copy, ..]
-            ? $"A preview has all of “{copy.Path}”, which is a part of what you sell. Give it an excerpt instead." : null;
+            ? $"A preview has all of “{copy.Path}”, which is a part of what you sell. Give it an excerpt instead, or name the license in “files” if everybody may pass the file on." : null;
     }
 
     private static bool Of(ReleaseFile file, string type) => file.Type.StartsWith(type, StringComparison.Ordinal);

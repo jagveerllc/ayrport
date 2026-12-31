@@ -14,7 +14,7 @@ public sealed class PreviewRecord
     /// <summary>Its ID in the file. A title has one preview by a name, whichever version it is in.</summary>
     public required string Name { get; init; }
 
-    /// <summary>The active version that last had it. Another one than the title has now: it is gone.</summary>
+    /// <summary>The active version that last had it. Another one than the title has now: it is gone, or not out yet.</summary>
     public Guid ReleaseId { get; set; }
     public required string Mode { get; set; }
     public DateTimeOffset? HiddenAt { get; set; }

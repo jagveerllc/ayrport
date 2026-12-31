@@ -52,7 +52,7 @@ public sealed class RemixCopyPostgresTests
         Assert.Equal(copy.Id, made!.Id);
         Assert.NotEqual(source, copy.Id);
         Assert.Equal(WorkAudience.Private, copy.Audience);
-        Assert.False(copy.IsPublished || copy.Paid || copy.HasValidatedRelease);
+        Assert.False(copy.IsPublished || copy.Paid || copy.HasVersion);
         Assert.Equal(workspace, copy.WorkspaceId);
         await api.DbAsync(async db =>
         {

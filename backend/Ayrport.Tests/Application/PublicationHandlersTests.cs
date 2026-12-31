@@ -36,7 +36,7 @@ public sealed class PublicationHandlersTests
         {
             IsPublished = published, IsHidden = hidden, ActiveReleaseId = Guid.NewGuid()
         });
-        works.With(new WorkSnapshot(work.Id, Workspace, audience, published, validated, hidden));
+        works.With(new WorkSnapshot(work.Id, Workspace, audience, published, validated, hidden, HasVersion: validated));
         return work;
     }
 
@@ -76,7 +76,7 @@ public sealed class PublicationHandlersTests
         Assert.Equal((work.Id, work.FileId, "A game", WorkAudience.Unlisted, true, "#ffb224"),
             (view.Id, view.FileId, view.Title, view.Audience, view.Download, view.Color));
         Assert.Equal((false, true, 1, work.ActiveReleaseId, State(work)),
-            (view.IsPublished, view.HasValidatedRelease, view.MetadataRevision, view.ActiveReleaseId, view.StateToken));
+            (view.IsPublished, view.HasVersion, view.MetadataRevision, view.ActiveReleaseId, view.StateToken));
         Assert.Equal(StudioOutcome.NotFound, (await Read("viewer", Workspace, work.Id)).Outcome);
         Assert.Equal(StudioOutcome.NotFound, (await Read("editor", "ws_other", work.Id)).Outcome);
         Assert.Equal(StudioOutcome.NotFound, (await Read("editor", Workspace, Guid.NewGuid())).Outcome);

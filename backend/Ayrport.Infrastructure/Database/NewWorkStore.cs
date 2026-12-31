@@ -24,7 +24,7 @@ public sealed class NewWorkStore(AyrportDbContext db, CatalogOptions catalog, Ti
         ListOrder<StudioTitle>.ByDescending(x => x.Work.UpdatedAt).ThenBy(x => x.Work.Id);
 
     private static readonly Expression<Func<StudioTitle, NewWork>> Draft = x => new NewWork(x.Work.Id, x.Work.WorkspaceId,
-        x.Work.Slug, x.Work.Title, x.Work.Description, x.Work.Audience, x.Work.CreatedAt, x.Work.IsPublished, x.Ready,
+        x.Work.Slug, x.Work.Title, x.Work.Description, x.Work.Audience, x.Work.CreatedAt, x.Work.IsPublished, x.HasVersion,
         x.Work.HiddenAt != null, x.CanReturn, x.Work.Labels, x.Work.CreatorSale, x.Work.CreatorPrice);
 
     public async Task<DraftCreationResult> CreateWithinLimitAsync(NewWork draft, int? limit, CreationReceipt? receipt,
@@ -166,10 +166,10 @@ internal sealed class StudioTitle
 {
     public required WorkRecord Work { get; init; }
 
-    /// <summary>Its active release passed the checks.</summary>
-    public bool Ready { get; init; }
+    /// <inheritdoc cref="NewWork"/>
+    public bool HasVersion { get; init; }
 
-    /// <inheritdoc cref="NewWork.CanReturn"/>
+    /// <inheritdoc cref="NewWork"/>
     public bool CanReturn { get; init; }
 
     /// <summary>The workspace's titles.</summary>
@@ -180,13 +180,13 @@ internal sealed class StudioTitle
             .Select(g => new
             {
                 Work = g,
-                Ready = g.ActiveReleaseId != null && db.WorkReleases.Any(r => r.Id == g.ActiveReleaseId &&
-                    r.WorkId == g.Id && r.IsValidated)
+                HasVersion = db.WorkReleases.Any(r => r.WorkId == g.Id && r.IsValidated),
+                Ready = db.WorkReleases.Any(r => r.Id == g.ActiveReleaseId && r.WorkId == g.Id && r.IsValidated)
             })
             .Select(x => new StudioTitle
             {
                 Work = x.Work,
-                Ready = x.Ready,
+                HasVersion = x.HasVersion,
                 CanReturn = x.Ready && !x.Work.IsPublished && x.Work.PublishedAt != null && x.Work.HiddenAt == null &&
                     x.Work.Audience != WorkAudience.Private
             });

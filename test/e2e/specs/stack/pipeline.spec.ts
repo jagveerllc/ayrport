@@ -50,7 +50,7 @@ async function publish(file: Buffer, ...options: string[]) {
   }
 }
 
-const resultOf = ({ stdout }: { stdout: string }) => (JSON.parse(stdout) as Published[])[0];
+const resultOf = ({ stdout }: { stdout: string }) => JSON.parse(stdout) as Published;
 
 test.beforeAll(async () => {
   workspaceId = await publishingWorkspace(publisher);

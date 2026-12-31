@@ -110,25 +110,28 @@ public sealed class ListWorkAchievementsQueryHandler(WorkReadService access, IWo
     }
 }
 
-/// <summary>One of the active version's achievements in Studio, with how many unlocked it.</summary>
+/// <summary>One of a version's achievements in Studio, with how many unlocked it.</summary>
 public sealed record StudioAchievementView(string Id, string Title, string Description, bool Hidden, int Players, int TestPlayers);
 
-/// <summary><c>GET /api/workspaces/{workspaceId}/works/{workId}/achievements</c>, for editors.</summary>
-public sealed record ListStudioAchievementsQuery(string? Subject, string WorkspaceId, Guid WorkId)
+/// <summary>
+/// <c>GET /api/workspaces/{workspaceId}/works/{workId}/achievements</c>: those of a version, for editors. Without one, of the active or
+/// else the newest.
+/// </summary>
+public sealed record ListStudioAchievementsQuery(string? Subject, string WorkspaceId, Guid WorkId, Guid? ReleaseId = null)
     : IRequest<StudioResult<IReadOnlyList<StudioAchievementView>>>;
 
-public sealed class ListStudioAchievementsQueryHandler(IStudioWorkStore works, IWorkRepository versions,
+public sealed class ListStudioAchievementsQueryHandler(IStudioWorkStore works, IWorkReleaseStore releases,
     IWorkspaceMemberships memberships, IWorkAchievementStore store)
     : IRequestHandler<ListStudioAchievementsQuery, StudioResult<IReadOnlyList<StudioAchievementView>>>
 {
     public async Task<StudioResult<IReadOnlyList<StudioAchievementView>>> Handle(ListStudioAchievementsQuery request,
         CancellationToken cancellationToken)
     {
-        if (await works.FindAsync(request.WorkId, edit: false, cancellationToken) is not { } work ||
-            work.WorkspaceId != request.WorkspaceId ||
-            !await StudioAccess.IsEditorAsync(memberships, work.WorkspaceId, request.Subject, cancellationToken))
-            return StudioOutcome.NotFound;
-        var defined = (await versions.GetActiveAsync(request.WorkId, cancellationToken))?.Contents.Achievements ?? [];
+        if (await StudioViewers.FindAsync(works, memberships, request.Subject, request.WorkspaceId, request.WorkId, edit: false,
+                cancellationToken) is not { } work) return StudioOutcome.NotFound;
+        var version = await StudioViewers.VersionAsync(releases, work, request.ReleaseId, cancellationToken);
+        if (version is null && request.ReleaseId is not null) return StudioOutcome.ReleaseNotFound;
+        var defined = version?.Contents?.Achievements ?? [];
         var counts = await store.CountsAsync(request.WorkId, cancellationToken);
         return StudioResult<IReadOnlyList<StudioAchievementView>>.Ok([.. defined.Select(one => new StudioAchievementView(one.Id,
             one.Title, one.Description, one.Hidden, counts.GetValueOrDefault(one.Id)?.Players ?? 0,

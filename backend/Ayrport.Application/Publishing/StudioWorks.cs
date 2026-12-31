@@ -138,7 +138,7 @@ public interface IStudioWorkStore
 
 /// <summary>A title as its editors see it: what the last or the active version says of it, and what Ayrport keeps.</summary>
 public sealed record StudioWorkView(Guid Id, string WorkspaceId, string Slug, Guid? FileId, string Title, string Description,
-    ContentRating Content, string? Color, WorkAudience Audience, bool IsPublished, bool HasValidatedRelease,
+    ContentRating Content, string? Color, WorkAudience Audience, bool IsPublished, bool HasVersion,
     bool IsHidden, int MetadataRevision, Guid? ActiveReleaseId,
     [property: JsonConverter(typeof(LabelsJson))] IReadOnlyList<string> Labels, string SupportUrl, bool Download)
 {
@@ -165,7 +165,7 @@ public sealed record StudioWorkView(Guid Id, string WorkspaceId, string Slug, Gu
     {
         var access = await works.GetAsync(work.Id, ct);
         return new(work.Id, work.WorkspaceId, work.Slug, work.FileId, work.Title, work.Description, work.Content, work.Color,
-            work.Audience, work.IsPublished, access?.Access.HasValidatedRelease == true, work.IsHidden, work.MetadataRevision,
+            work.Audience, work.IsPublished, access?.Access.HasVersion == true, work.IsHidden, work.MetadataRevision,
             work.ActiveReleaseId, labels.Keep(work.Labels), work.SupportUrl, work.Download)
         {
             Paid = work.CreatorSale,

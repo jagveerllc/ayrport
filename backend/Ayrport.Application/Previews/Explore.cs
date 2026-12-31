@@ -174,9 +174,11 @@ public sealed class ExploreHandler(IExploreSelector selector, IExploreViewerStor
             query.Following, query.Hide?.Contains(FeedHides.Seen) == true, query.Hide?.Contains(FeedHides.Won) == true,
             query is { Sort: FeedSorts.Personalized, Subject: { } viewer } ? await taste.ReadAsync(viewer, cursor.At, ct)
                 : new Dictionary<Guid, double>(), query.ChallengesOnly);
-        var (picks, next) = await PicksAsync(query, feed, cursor, ct);
+        // A title's own come all together and in the order of its file, which is its maker's.
+        var alone = query.WorkId is not null;
+        var (picks, next) = await PicksAsync(alone ? query with { Limit = int.MaxValue } : query, feed, cursor, ct);
         if (paid && picks.Count == 0) return null;
-        return new(picks.Count == 0 ? [] : await CardsAsync(picks, query.Subject, ct), next?.Encode());
+        return new(picks.Count == 0 ? [] : await CardsAsync(picks, query.Subject, alone, ct), next?.Encode());
     }
 
     /// <summary>One page, and where the next one starts, past offline and over-budget publishers. A page can be empty and still continue.</summary>
@@ -184,7 +186,7 @@ public sealed class ExploreHandler(IExploreSelector selector, IExploreViewerStor
         CancellationToken ct)
     {
         const int chunk = 64;
-        var picks = new List<Pick>(query.Limit);
+        var picks = new List<Pick>();
         for (var batch = 0; batch < 4; batch++)
         {
             var candidates = await selector.SelectAsync(feed, after, chunk, ct);
@@ -215,12 +217,15 @@ public sealed class ExploreHandler(IExploreSelector selector, IExploreViewerStor
         return (picks, after);
     }
 
-    private async Task<ExploreCard[]> CardsAsync(List<Pick> picks, string? subject, CancellationToken ct)
+    private async Task<ExploreCard[]> CardsAsync(List<Pick> picks, string? subject, bool inOrder, CancellationToken ct)
     {
         bool Warns(ExploreCandidate row) =>
             row.Content.NoticeVersion() is { } notice && !notices.Confirmed(row.WorkId, notice, subject);
         var titles = picks.Select(p => p.Row.WorkId).Distinct().ToArray();
         var versions = await selector.ReadAsync(picks.Select(p => p.Row.ReleaseId).Distinct().ToArray(), ct);
+        if (inOrder)
+            picks = [.. picks.OrderBy(p => versions.GetValueOrDefault(p.Row.ReleaseId)?.Previews
+                .TakeWhile(one => one.Id != p.Row.Preview).Count())];
         var prices = await purchases.UnboughtAsync(picks.Where(p => !Warns(p.Row)).Select(p => p.Row.WorkId), subject, ct, market,
             access: access);
         var pictures = await media.ListShownAsync(titles, ct);

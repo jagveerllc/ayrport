@@ -64,8 +64,11 @@ public sealed class ListWorkBoardsQueryHandler(WorkReadService access, IWorkRepo
     }
 }
 
-/// <summary><c>GET /api/workspaces/{workspaceId}/works/{workId}/boards</c>: the active version's boards, for editors.</summary>
-public sealed record ListStudioBoardsQuery(string? Subject, string WorkspaceId, Guid WorkId)
+/// <summary>
+/// <c>GET /api/workspaces/{workspaceId}/works/{workId}/boards</c>: the boards of a version, for editors. Without one, of the active or
+/// else the newest.
+/// </summary>
+public sealed record ListStudioBoardsQuery(string? Subject, string WorkspaceId, Guid WorkId, Guid? ReleaseId = null)
     : IRequest<StudioResult<IReadOnlyList<StudioBoardView>>>;
 
 /// <summary>
@@ -74,16 +77,17 @@ public sealed record ListStudioBoardsQuery(string? Subject, string WorkspaceId, 
 /// </summary>
 public sealed record ClearBoardCommand(string? Subject, string WorkspaceId, Guid WorkId, string Board) : IRequest<StudioOutcome>;
 
-public sealed class StudioBoardsHandler(IStudioWorkStore works, IWorkRepository versions, IWorkspaceMemberships memberships,
+public sealed class StudioBoardsHandler(IStudioWorkStore works, IWorkReleaseStore releases, IWorkspaceMemberships memberships,
     IWorkspaceEntitlements entitlements, IWorkBoardStore boards, TimeProvider clock)
     : IRequestHandler<ListStudioBoardsQuery, StudioResult<IReadOnlyList<StudioBoardView>>>, IRequestHandler<ClearBoardCommand, StudioOutcome>
 {
     public async Task<StudioResult<IReadOnlyList<StudioBoardView>>> Handle(ListStudioBoardsQuery request, CancellationToken ct)
     {
-        if (await works.FindAsync(request.WorkId, edit: false, ct) is not { } work || work.WorkspaceId != request.WorkspaceId ||
-            !await StudioAccess.IsEditorAsync(memberships, work.WorkspaceId, request.Subject, ct))
-            return StudioOutcome.NotFound;
-        var defined = (await versions.GetActiveAsync(request.WorkId, ct))?.Contents.Boards ?? [];
+        if (await StudioViewers.FindAsync(works, memberships, request.Subject, request.WorkspaceId, request.WorkId, edit: false, ct)
+            is not { } work) return StudioOutcome.NotFound;
+        var version = await StudioViewers.VersionAsync(releases, work, request.ReleaseId, ct);
+        if (version is null && request.ReleaseId is not null) return StudioOutcome.ReleaseNotFound;
+        var defined = version?.Contents?.Boards ?? [];
         var players = await boards.CountAsync(request.WorkId, ct);
         return StudioResult<IReadOnlyList<StudioBoardView>>.Ok([.. defined.Select(board => new StudioBoardView(board.Id, board.Title,
             board.Order, board.Format, board.Decimals, players.GetValueOrDefault(board.Id)?.Players ?? 0,

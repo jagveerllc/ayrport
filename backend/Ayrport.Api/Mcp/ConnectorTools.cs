@@ -131,7 +131,7 @@ internal sealed partial class ConnectorTools(ISender sender, IHttpContextAccesso
         catch (ProblemException) { return new { state = "unknown", reason = "The sale can't be read right now." }; }
     }
 
-    /// <summary>The boards and achievements of the active version's file, with how many players they have.</summary>
+    /// <summary>The boards and achievements of the active version, or of the newest while none is, with how many players they have.</summary>
     private async Task<object> ScoringAsync(AgentGrant grant, Guid titleId, CancellationToken ct) => new
     {
         boards = Value(await sender.Send(new ListStudioBoardsQuery(grant.Subject, grant.WorkspaceId, titleId), ct)),
@@ -235,7 +235,7 @@ internal sealed partial class ConnectorTools(ISender sender, IHttpContextAccesso
             title = "Your titles", titles.Total, items = titles.Items.Skip(offset % size).Select(title => new
             {
                 title.Id, kind = "artifact", title.Title, description = Summary(title.Description), title.Audience,
-                price = Cost(title.Paid, title.Price), title.IsPublished, title.HasValidatedRelease,
+                price = Cost(title.Paid, title.Price), title.IsPublished, title.HasVersion,
                 subtitle = $"Artifact · {title.Audience} · {(title.IsHidden ? "Hidden" : title.IsPublished ? "Published" : title.CanReturn ? "Offline" : "Draft")}",
                 url = StudioUrl(grant, title.Id)
             }),

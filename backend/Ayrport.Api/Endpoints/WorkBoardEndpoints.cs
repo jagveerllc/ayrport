@@ -18,12 +18,14 @@ public static class WorkBoardEndpoints
     {
         var studio = app.MapGroup("/api/workspaces/{workspaceId}/works/{workId:guid}").RequireAuthorization();
 
-        studio.MapGet("/boards", async (string workspaceId, Guid workId, HttpContext http, ISender sender, CancellationToken ct) =>
-            StudioProblems.Answer(await sender.Send(new ListStudioBoardsQuery(http.User.Subject(), workspaceId, workId), ct)))
+        studio.MapGet("/boards", async (string workspaceId, Guid workId, Guid? release, HttpContext http, ISender sender,
+            CancellationToken ct) =>
+            StudioProblems.Answer(await sender.Send(new ListStudioBoardsQuery(http.User.Subject(), workspaceId, workId, release), ct)))
             .AllowKeys(AgentScopes.Read);
 
-        studio.MapGet("/achievements", async (string workspaceId, Guid workId, HttpContext http, ISender sender, CancellationToken ct) =>
-            StudioProblems.Answer(await sender.Send(new ListStudioAchievementsQuery(http.User.Subject(), workspaceId, workId), ct)))
+        studio.MapGet("/achievements", async (string workspaceId, Guid workId, Guid? release, HttpContext http, ISender sender,
+            CancellationToken ct) =>
+            StudioProblems.Answer(await sender.Send(new ListStudioAchievementsQuery(http.User.Subject(), workspaceId, workId, release), ct)))
             .AllowKeys(AgentScopes.Read);
 
         // Players lose their scores with it, so no key does it.

@@ -51,13 +51,13 @@ public static class PreviewEndpoints
 
         // The previews are in the title's file. Studio only says which of them Explore shows.
         var studio = app.MapGroup("/api/workspaces/{workspaceId}" + route).RequireAuthorization();
-        studio.MapGet("", async (HttpContext http, string workspaceId, Guid workId, ISender sender, CancellationToken ct) =>
-            StudioProblems.Answer(await sender.Send(new ListStudioPreviewsQuery(http.User.Subject(), workspaceId, workId), ct)))
+        studio.MapGet("", async (HttpContext http, string workspaceId, Guid workId, Guid? release, ISender sender, CancellationToken ct) =>
+            StudioProblems.Answer(await sender.Send(new ListStudioPreviewsQuery(http.User.Subject(), workspaceId, workId, release), ct)))
             .AllowKeys(AgentScopes.Read).LimitCatalog();
-        studio.MapPut("/{preview}", async (HttpContext http, string workspaceId, Guid workId, string preview, ShowBody body,
-            ISender sender, CancellationToken ct) =>
+        studio.MapPut("/{preview}", async (HttpContext http, string workspaceId, Guid workId, string preview, Guid? release,
+            ShowBody body, ISender sender, CancellationToken ct) =>
             StudioProblems.Answer(await sender.Send(new ShowPreviewCommand(http.User.Subject(), workspaceId, workId, preview, body.Shown,
-                DraftOnly: http.DraftOnly()), ct)))
+                DraftOnly: http.DraftOnly(), release), ct)))
             .AllowKeys(AgentScopes.Write).LimitEdits();
     }
 }
