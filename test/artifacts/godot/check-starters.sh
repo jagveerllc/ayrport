@@ -14,7 +14,10 @@ for starter in blank-2d blank-3d adventure-3d platformer-2d; do
     project="$root/$starter"
     mkdir "$project" "$root/site"
     cp examples/godot-starters/"$starter"/* "$project/"
-    if [[ "$starter" == platformer-2d ]]; then
+    if [[ "$starter" == adventure-3d ]]; then
+        # Instrument this copy only. Wait for each actual collision instead of assuming a frame rate.
+        sed -i '/^            lit += 1$/a\            Challenge.emit(MAPS[level].ID, "lit")' "$project/main.gd"
+    elif [[ "$starter" == platformer-2d ]]; then
         # Change terrain in level two and check the first level is unchanged.
         sed -i 's/428, 290, 112/428, 285, 128/' "$project/summit.gd"
         grep -q '428, 285, 128' "$project/summit.gd"
@@ -26,7 +29,9 @@ for starter in blank-2d blank-3d adventure-3d platformer-2d; do
     if grep -a -F 'ERROR:' "$log"; then cat "$log" >&2; exit 1; fi
     cp "$project/ayrport-game.json" "$root/site/"
     python3 -I tools/artifacts/artifact.py pack "$root/site" --out "$root/release.zip"
-    if [[ "$starter" == platformer-2d ]]; then
+    if [[ "$starter" == adventure-3d ]]; then
+        node test/artifacts/godot/play-starter.mjs "$root/site" "$starter"
+    elif [[ "$starter" == platformer-2d ]]; then
         cmp "$project/harbor.gd" examples/godot-starters/platformer-2d/harbor.gd
         node test/artifacts/godot/play-starter.mjs "$root/site"
     fi

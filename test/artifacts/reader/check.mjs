@@ -1,11 +1,18 @@
 // Run with test/e2e dependencies and its Chromium installation.
 import { createRequire } from "node:module";
 import { readFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
 const require = createRequire(
   new URL("../../e2e/package.json", import.meta.url),
 );
 const { chromium, expect } = require("@playwright/test");
 const { AxeBuilder } = require("@axe-core/playwright");
+// A local speech fixture exercises the entire playback path without a provider or a recording.
+const opening = execFileSync("ffmpeg", [
+  "-loglevel", "error", "-f", "lavfi", "-i",
+  "flite=text='On the last day of the flood, I found a letter from my sister wedged under the kitchen door.'",
+  "-c:a", "libvorbis", "-f", "ogg", "pipe:1",
+]);
 const browser = await chromium.launch({
   executablePath: process.env.BROWSER_EXECUTABLE || undefined,
 });
@@ -17,7 +24,7 @@ try {
         : { width: 1366, height: 768 },
     });
     const page = await context.newPage();
-    page.setDefaultTimeout(5000);
+    page.setDefaultTimeout(30000);
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
     if (blocked)
@@ -40,7 +47,10 @@ try {
         "../../../examples/artifacts" + url.pathname,
         import.meta.url,
       );
-      if (file.pathname.endsWith("opening.ogg")) return route.abort();
+      if (file.pathname.endsWith("opening.ogg")) {
+        if (blocked) return route.abort();
+        return route.fulfill({ body: opening, contentType: "audio/ogg" });
+      }
       if (file.pathname.endsWith("reader.js")) {
         const body = (await readFile(file, "utf8")).replace(
           "// post:",
@@ -71,6 +81,11 @@ try {
     const story = "https://player.invalid/paper-lighthouse/index.html";
     await page.goto(story);
     await expect(page.locator("audio")).toBeVisible();
+    if (!blocked) {
+      await page.locator("audio").evaluate((audio) => audio.play());
+      await page.waitForFunction(() => document.querySelector("audio").currentTime > 0.15);
+      await page.locator("audio").evaluate((audio) => audio.pause());
+    }
     await checkLayout();
     editText = true;
     await page.reload();

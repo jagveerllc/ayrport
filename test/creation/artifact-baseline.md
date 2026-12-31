@@ -1,29 +1,26 @@
-# Pre-cutover control cases
+# Universal artifact acceptance
 
-Use these cases to verify access controls during replacement of the old formats. This inventory does not require preserving old files, tools or runtime adapters. Compare against Ayrport 0.59.0 (d751d20). Run the fixtures against a disposable database with a separate local Accounts stand-in and synthetic titles. Never archive bearer tokens, cookies, private source or customer data as evidence.
+The cutover targets a fresh schema 3 catalog. Use an isolated PostgreSQL database, a local Accounts stand-in and synthetic titles. Keep customer data, credentials, tickets and private source out of test artifacts. Older format-specific suites from d751d20 describe a retired implementation. Their access and retention requirements still apply to the single format.
 
-| Surface | Historical fixture and result | Owner of the decision |
-|---|---|---|
-| Game | An unlabelled HTML ZIP and a v2 release launch from /games. Test saves, score and challenge separately. | GamePackageManifest, GameDelivery, GameServiceCalls |
-| Story | /stories keeps its route, bookmarks, standalone excerpts and protected continuation. | StoryManifestTests, StoryExcerptTests, GameletLaunchStore |
-| Poem | /poetry preserves full lines and any shorter, approved excerpt. | NativePublicationTests, NativeEdition |
-| Graphic | /graphics keeps only the approved cover publicly available for a paid set. | GameLiveDetails, TitleDelivery, NativePublicationTests |
-| Track | /music requires a separate 5–30 second sample shorter than the protected master. | TrackStore, NativeEdition, CreatorDeliveryCheckTests |
-| All five | Keep the title and release IDs, deny hidden and offline titles, distinguish team members, guests and buyers. Preserve title-{id:N} for creator products and GUIDs for operator sales. | CreatorMarketPostgresTests.Legacy_artifact_access_follows_the_title_and_its_current_rights, GameAccessTests |
-| Manual operation | Features:authoring=false disables nested tools, keeps external uploads, ordinary drafts, rights checks and purchases. No optional provider is required. | Program, InstanceFeatureBehavior, FoundingCatalogBehavior, InstanceSwitchTests |
-| Existing grants | No broader remix or sharing rights after upload, retirement, withdrawal or restoration. | RemixGrantPostgresTests, HiddenTitleDeliveryPostgresTests, AdministrationRetirementsTests |
-| Mixed package | Publish the two-file Last Ferry fixture only on the local test stack. Test a private desktop launch and a separate anonymous touch session. | test/e2e/specs/stack/multimedia.spec.ts |
+| Scenario | Required observation | Check |
+| --- | --- | --- |
+| Create a still and a poem | Original pixels, description, line breaks and text survive offline packaging | `node test/artifacts/check-creations.mjs` |
+| Read with and without storage | Narration plays, an edited paragraph invalidates the recording and the reader remains accessible | `node test/artifacts/reader/check.mjs` |
+| Play music and a film | Audio follows the controls, captions and seeking work with no outside host | `node test/artifacts/audio/check.mjs`, `bash test/artifacts/check-video.sh` |
+| Build games | All four Godot exports pass inspection. Play both 3D charts by touch and jump by keyboard and touch in 2D | `bash test/artifacts/godot/check-starters.sh` |
+| Combine media | Launch The Last Ferry privately, then publish and open it anonymously on a touch viewport | `multimedia.spec.ts` |
+| Recover an edit | Restore an earlier project, review a proposed edit and undo it. A changed draft prompts comparison | `artifact-workspace.spec.ts` and Angular artifact specs |
+| Revoke access | Canceled previews stop serving files. Testing alone does not activate a version | `artifact-test.spec.ts`, `artifact-preview.spec.ts` |
+| Sell a work | Guest samples remain independent, withdrawn versions refuse new sales and buyer access is checked anew | [Marketplace checks](../../docs/paid-artifacts.md) |
 
-## Repeatable checks
-
-From the repository root with the documented test dependencies, use:
+Run commands from the repository root. Install the locked dependencies in `test/e2e` and the matching Playwright Chromium, or set `BROWSER_EXECUTABLE` to a local Chromium executable. Install FFmpeg with libflite, libvorbis and libvpx for the narration and film fixtures. Use Godot 4.7.2 with matching Web templates and set `GODOT_BIN` if needed. The game checks instrument temporary copies only. A simulated model response exercises review and undo in the workspace test. It does not demonstrate provider connectivity.
 
 ```sh
-dotnet test backend/Ayrport.slnx --filter 'FullyQualifiedName~Legacy_artifact_access|FullyQualifiedName~InstanceSwitchTests|FullyQualifiedName~GamePackageInspectorTests|FullyQualifiedName~StoryManifestTests|FullyQualifiedName~NativePublicationTests|FullyQualifiedName~CreatorDeliveryCheckTests|FullyQualifiedName~RemixGrantPostgresTests|FullyQualifiedName~HiddenTitleDeliveryPostgresTests'
-python3 -I spa/ayrport/public/ayrport-desktop-upload.py --check examples/artifacts/the-last-ferry
-test/e2e/run.sh -- multimedia.spec.ts creation-compatibility.spec.ts stories.spec.ts
+test/creation/check.sh
+bash test/artifacts/check-catalog.sh
+backend/scripts/check-migrations.sh
+dotnet test backend/Ayrport.slnx
+test/e2e/run.sh -- multimedia.spec.ts artifact-workspace.spec.ts artifact-test.spec.ts artifact-preview.spec.ts
 ```
 
-Set AYRPORT_TEST_POSTGRES to the disposable test instance. A skipped database or GPU test is inconclusive. Retain the commit, test counts, build hashes, browser and viewport. Separately test on a real touch device before rollout.
-
-For deployment parity, render the chart with the target overlays, compare effective feature settings and pinned image digests with the installed release, and exercise both master switch states. Record only selected feature flags and versions. Repository values alone cannot confirm live settings.
+Set `AYRPORT_TEST_POSTGRES` to the disposable instance. A skipped database or GPU test is inconclusive. Record the tested revisions, image digests, configuration, browser, viewport, counts and any omitted checks. Repeat on real devices. See the [release gates](../../docs/rollout.md) before enabling a capability.
