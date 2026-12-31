@@ -124,6 +124,7 @@ public sealed class WorkRepository(AyrportDbContext db, ProfileDirectory people,
         Work = g,
         ReleasedAt = db.WorkReleases.Where(r => r.Id == g.ActiveReleaseId && r.WorkId == g.Id && r.IsValidated)
             .Select(r => (DateTimeOffset?)r.CreatedAt).FirstOrDefault(),
+        HasVersion = db.WorkReleases.Any(r => r.WorkId == g.Id && r.IsValidated),
         RemixCredit = db.RemixCopies.Where(c => c.WorkId == g.Id).Select(c => c.Credit).FirstOrDefault()
     });
 
@@ -131,7 +132,7 @@ public sealed class WorkRepository(AyrportDbContext db, ProfileDirectory people,
     {
         var work = row.Work;
         return new(new WorkSnapshot(work.Id, work.WorkspaceId, work.Audience, work.IsPublished, row.ReleasedAt is not null,
-            work.IsHidden, work.FirstPublishedAt is not null), work.Slug, work.Title, work.Description, work.Content)
+            work.IsHidden, work.FirstPublishedAt is not null, row.HasVersion), work.Slug, work.Title, work.Description, work.Content)
         {
             Labels = catalog.Labels.Keep(work.Labels),
             Tags = work.Tags,
@@ -156,6 +157,7 @@ public sealed class WorkRepository(AyrportDbContext db, ProfileDirectory people,
 
         /// <summary>When its active version was taken in. Null without one.</summary>
         public DateTimeOffset? ReleasedAt { get; init; }
+        public bool HasVersion { get; init; }
         public string? RemixCredit { get; init; }
     }
 }

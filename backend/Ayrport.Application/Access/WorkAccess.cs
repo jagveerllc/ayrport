@@ -39,7 +39,7 @@ public static class WorkAccess
     {
         // An operator can still open what a moderator hid, to judge an appeal.
         var hidden = work.IsHidden || work.Audience.IsOpen() && !player.SeesMaker && !preview;
-        if (hidden && !player.IsOperator || !work.HasValidatedRelease)
+        if (hidden && !player.IsOperator || !work.HasValidatedRelease && !(preview && work.HasVersion))
             return AccessDecision.NotFound;
         if (ownerEntitlement?.WorkspaceId != work.WorkspaceId || !ownerEntitlement.IsActiveAt(now))
             return AccessDecision.PublisherOffline;
