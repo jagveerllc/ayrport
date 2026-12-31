@@ -61,6 +61,9 @@ public static class WorkTakedown
         CancellationToken ct) =>
         await db.Works.Where(g => g.RetiredAt == null || db.WorkReleases.Any(r => r.WorkId == g.Id && r.IsValidated))
             .Select(g => g.WorkspaceId)
+            // A file without a title yet, or that was refused before it had one.
+            .Union(db.WorkUploads.Where(u => u.WorkId == null && (u.ErrorPlace != null ||
+                u.Status == WorkUploadStatus.Pending || u.Status == WorkUploadStatus.Processing)).Select(u => u.WorkspaceId))
             .Union(db.ArtifactTests.Select(t => t.WorkspaceId))
             .Union(db.WorkspaceAssets.Select(a => a.WorkspaceId))
             .Union(db.Downloads.Select(u => u.WorkspaceId))
