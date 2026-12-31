@@ -257,7 +257,7 @@ What people ask for is paid from [usage in Accounts](workspaces.md#ai-usage). Tw
    has already. When that is gone, a request ends with `usage-limit`. Without the meter, it ends with `usage-rejected`.
 
 **Results are played before people get them** where [builders](#game-projects) are configured that have an image for the recipe `play-v1`. They play one work at a time, for half a minute to two minutes, so
-plan for as many as people will ask at once. While all are busy, a result waits for 90 seconds and is then only checked as a file. Without builders, that is all, and Studio says so.
+plan for as many as people will ask at once. While all are busy, a result waits for three minutes and is then only checked as a file. Without builders, that is all, and Studio says so.
 
 A request goes on after its page is closed, in the API's own process. When that restarts, the request ends with `interrupted`, and what was held for it goes back.
 

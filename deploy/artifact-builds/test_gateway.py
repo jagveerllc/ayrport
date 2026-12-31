@@ -100,14 +100,14 @@ class GatewayTests(unittest.TestCase):
             server.pins = pins
             server.scratch = Path(folder)
             server.authorization = token.encode()
-            def request(path="/web-v1", auth=token):
+            def request(path="/web-v1", auth=token, data=input_zip().getvalue()):
                 conn = http.client.HTTPConnection(*server.server_address, timeout=5)
-                conn.request("POST", path, body=input_zip().getvalue(),
+                conn.request("POST", path, body=data,
                              headers={"Authorization": auth, "Content-Type": "application/zip"})
                 response = conn.getresponse()
-                data = response.read()
+                answer = response.read()
                 conn.close()
-                return response, data
+                return response, answer
             # Replace the worker before any HTTP request. A real daemon is never needed.
             with patch.object(gateway["build"], "__defaults__", (fake_job,)):
                 thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -116,7 +116,8 @@ class GatewayTests(unittest.TestCase):
                     self.assertEqual(request(auth="wrong")[0].status, 401)
                     self.assertEqual(request("/unknown")[0].status, 404)
                     with gateway["LOCK"]:
-                        self.assertEqual(request()[0].status, 429)
+                        # The answer comes through also when more is sent than fits on the way.
+                        self.assertEqual(request(data=bytes(8 << 20))[0].status, 429)
                     response, body = request()
                     self.assertEqual(response.status, 200)
                     self.assertEqual(response.headers["Content-Type"], "application/zip")

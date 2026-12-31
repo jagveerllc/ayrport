@@ -26,7 +26,8 @@ internal sealed class WorkPlayer(AyrportDbContext db, BuildGateway gateway, Buil
     /// <summary>How long one that nobody gave a route is tried, on each screen.</summary>
     private const int Seconds = 45;
 
-    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(90), Pause = TimeSpan.FromSeconds(2);
+    /// <summary>How long it waits for a free worker. With the longest test it is shorter than <see cref="AskRun.StepTime"/>.</summary>
+    private static readonly TimeSpan Patience = TimeSpan.FromMinutes(3), Pause = TimeSpan.FromSeconds(2);
 
     public bool Plays => gateway.Enabled;
 

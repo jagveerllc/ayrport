@@ -172,6 +172,17 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(text)
 
+    def body(self, remaining):
+        deadline = time.monotonic() + 20
+        while remaining:
+            if time.monotonic() >= deadline:
+                raise TimeoutError()
+            block = self.rfile.read1(min(remaining, 65536))
+            if not block:
+                raise ValueError()
+            yield block
+            remaining -= len(block)
+
     def do_POST(self):
         self.close_connection = True
         recipe = self.path.removeprefix("/")
@@ -186,21 +197,19 @@ class Handler(BaseHTTPRequestHandler):
                 or not re.fullmatch("[0-9]{1,9}", lengths[0]) or not 0 < int(lengths[0]) <= MAX):
             return self.send_error(400)
         if not LOCK.acquire(blocking=False):
+            # Whoever is still sending when the connection closes never reads the answer.
+            try:
+                for _ in self.body(int(lengths[0])):
+                    pass
+            except (ValueError, OSError):
+                return None
             return self.send_error(429)
         try:
             with tempfile.TemporaryFile(dir=self.server.scratch) as request, tempfile.TemporaryFile(
                     dir=self.server.scratch) as result:
                 try:
-                    remaining = int(lengths[0])
-                    deadline = time.monotonic() + 20
-                    while remaining:
-                        if time.monotonic() >= deadline:
-                            raise TimeoutError()
-                        block = self.rfile.read1(min(remaining, 65536))
-                        if not block:
-                            raise ValueError()
+                    for block in self.body(int(lengths[0])):
                         request.write(block)
-                        remaining -= len(block)
                     size = build(recipe, self.server.pins, self.server.scratch, request, result)
                 except paths["Refused"] as error:
                     return self.refuse(str(error))
