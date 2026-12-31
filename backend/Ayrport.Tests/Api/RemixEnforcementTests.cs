@@ -180,7 +180,7 @@ public sealed class RemixProviderTests
         using var client = host.CreateClient();
         var text = await client.GetFromJsonAsync<Capability>(suggestions);
         var image = await client.GetFromJsonAsync<MediaOffers>(jobs);
-        Assert.False(text!.Enabled);
+        Assert.True(text!.Enabled);
         Assert.True(image!.Capability.Enabled);
         var input = new MediaRequest(Guid.NewGuid(), image.Capability.Notice!, true, "A shore", Rights: true);
         Assert.Equal(HttpStatusCode.Accepted, (await client.PostAsJsonAsync(jobs, input)).StatusCode);
