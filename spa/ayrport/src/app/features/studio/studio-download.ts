@@ -60,8 +60,8 @@ export class StudioDownloadComponent {
     this.saving.set(download);
     this.error.set('');
     try {
-      const { stateToken } = this.work();
-      const change = { stateToken, download };
+      const { stateToken, audience } = this.work();
+      const change = { stateToken, audience, download };
       this.saved.emit(
         await firstValueFrom(this.http.put<StudioWork>(this.base(), change, inlineErrors()))
       );

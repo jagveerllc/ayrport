@@ -11,29 +11,19 @@ describe('CreatorTools', () => {
     return fixture.nativeElement;
   }
 
-  it('shows a complete version 3 declaration and every tool', () => {
+  it('says how a file is made, where the guides are, and has every download', () => {
     const tools = render();
-    const example = tools.querySelector('code.box')!;
-    expect(JSON.parse(example.textContent)).toEqual({
-      schemaVersion: 3,
-      runtime: 'web',
-      entrypoint: 'index.html',
-    });
+    expect(tools.textContent).toContain('ayr.json');
+    expect(tools.querySelector('a[target]')?.getAttribute('href')).toBe(
+      'https://ayrport.org/docs/'
+    );
     expect(
       [...tools.querySelectorAll('a[download]')].map((link) => link.getAttribute('href'))
-    ).toEqual([
-      '/sdk/ayrport.v2.js',
-      '/sdk/ayrport.v2.d.ts',
-      '/sdk/ayrport-godot.zip',
-      '/sdk/ayrport-sample-work.zip',
-      '/sdk/ayrport-upload.mjs',
-      '/ayrport-desktop-upload.py',
-    ]);
+    ).toEqual(['/sdk/rocket-run.ayr', '/sdk/ayrport-upload.mjs', '/ayrport-desktop-upload.py']);
   });
 
   it('leaves out the uploader that cannot sign in', () => {
     const tools = render({ customization: { features: { connectors: false } } });
-    expect(tools.textContent).toContain('ayrport-game.json');
     expect(tools.querySelector('a[href="/sdk/ayrport-upload.mjs"]')).not.toBeNull();
     expect(tools.querySelector('a[href="/ayrport-desktop-upload.py"]')).toBeNull();
   });

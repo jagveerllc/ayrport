@@ -176,8 +176,8 @@ export class StudioPreviewsComponent {
         this.previews.set(null);
         this.error.set('');
       });
-      const request = this.http.get<{ items: StudioPreview[] }>(url, inlineErrors()).subscribe({
-        next: ({ items }) => this.previews.set(items),
+      const request = this.http.get<StudioPreview[]>(url, inlineErrors()).subscribe({
+        next: (previews) => this.previews.set(previews),
         error: (error) => this.error.set(errorMessage(error)),
       });
       cleanup(() => request.unsubscribe());

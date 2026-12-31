@@ -45,7 +45,7 @@ async function render(workspace: Partial<Workspace> = {}, config: TestInstance =
       provideRouter([]),
       provideHttpClient(),
       provideHttpClientTesting(),
-      provideTestInstance(config),
+      provideTestInstance({ artifactStudioEnabled: true, ...config }),
       provideStubAuth(new StubAuthProvider().signIn()),
       provideTestWorkspaces([testWorkspace({ id: 'ws_1', ...workspace })]),
     ],
@@ -61,7 +61,12 @@ async function render(workspace: Partial<Workspace> = {}, config: TestInstance =
 }
 
 describe('StudioPage', () => {
-  afterEach(() => TestBed.inject(HttpTestingController).verify());
+  afterEach(() => {
+    const http = TestBed.inject(HttpTestingController);
+    // Whom a new title's file names. The draft has its own tests (studio-draft.spec.ts).
+    for (const request of http.match('/api/profiles/me')) request.flush({ profile: null });
+    http.verify();
+  });
 
   it("lists the current workspace's games, linked under its slug, and its usage", async () => {
     const { http, settle, element } = await render();
@@ -71,7 +76,7 @@ describe('StudioPage', () => {
 
     element.querySelector<HTMLButtonElement>('[aria-controls="new-work"]')!.click();
     expect(document.activeElement).toBe(element.querySelector('#work-title'));
-    expect(element.querySelector<HTMLInputElement>('#work-title')!.maxLength).toBe(200);
+    expect(element.querySelector<HTMLInputElement>('#work-title')!.maxLength).toBe(120);
     expect(element.textContent).toContain('Arcade');
     expect(element.textContent).toContain('Hidden');
     expect(element.querySelector('a[href="/w/arcade/works/g-1"]')?.textContent).toContain('Manage');
@@ -79,13 +84,13 @@ describe('StudioPage', () => {
     expect(element.querySelector('[data-testid="cannot-publish"]')).toBeNull();
   });
 
-  it('places the release guide beside the titles, below the new draft', async () => {
+  it('places the guide for one’s own tools beside the titles, below the new draft', async () => {
     const { http, settle, element } = await render();
     titles(http).flush(page([work]));
     http.expectOne('/api/workspaces/ws_1/usage').flush(usage);
     await settle();
     const tools = element.querySelector('app-creator-tools')!;
-    expect(tools.textContent).toContain('Version 3 release guide');
+    expect(tools.textContent).toContain('Build on your computer');
     expect(tools.querySelector('a[href="/ayrport-desktop-upload.py"]')).not.toBeNull();
     expect(tools.previousElementSibling!.tagName).toBe('APP-STUDIO-DRAFT');
     expect(tools.parentElement!.previousElementSibling!.tagName).toBe('APP-STUDIO-TITLES');
@@ -199,11 +204,11 @@ describe('StudioPage', () => {
     await settle();
 
     const request = http.expectOne({ method: 'POST', url: '/api/workspaces/ws_1/works' });
-    expect(request.request.body).toEqual({ title: 'Space Rocks' });
+    expect(request.request.body.title).toBe('Space Rocks');
     request.flush(work);
     await settle();
 
-    expect(navigate).toHaveBeenCalledWith(['/w', 'arcade', 'works', 'g-1']);
+    expect(navigate).toHaveBeenCalledWith(['/w', 'arcade', 'works', 'g-1', 'edit']);
     expect(unsaved()).toBe(false);
   });
 

@@ -3,7 +3,7 @@ import { DOCUMENT, DestroyRef, computed, inject, signal } from '@angular/core';
 import { AuthService } from '@jagveerllc/platform/auth';
 import { errorMessage, inlineErrors, problemCode } from '@jagveerllc/platform/http';
 import { firstValueFrom } from 'rxjs';
-import type { WorkRelease } from './studio-release-details';
+import type { WorkRelease } from './studio-work';
 
 const SAVE_AFTER_MS = 2000;
 const TRY_AGAIN_AFTER_MS = 15_000;

@@ -7,31 +7,6 @@ import {
   type ArtifactFile,
 } from './project';
 
-export const examples = [
-  {
-    id: 'paper-lighthouse',
-    title: 'Paper Lighthouse',
-    detail: 'Story · Illustrated chapters and branching paths',
-  },
-  { id: 'tide-lines', title: 'Tide Lines', detail: 'Poem · Typography and reading cues' },
-  {
-    id: 'coast-gallery',
-    title: 'Coast Gallery',
-    detail: 'Images · A collection of layered illustrations',
-  },
-  { id: 'orbit-studio', title: 'Orbit Studio', detail: 'Animation · A scene in motion' },
-  {
-    id: 'pulse-garden',
-    title: 'Pulse Garden',
-    detail: 'Music · An editable score with a visualizer',
-  },
-  { id: 'tidal-light', title: 'Tidal light', detail: 'Web · TypeScript with lazy loading' },
-  { id: 'blank-2d', title: 'Blank 2D', detail: 'Godot · A canvas for a new scene' },
-  { id: 'blank-3d', title: 'Blank 3D', detail: 'Godot · A first 3D space' },
-  { id: 'platformer-2d', title: 'Platformer', detail: 'Godot · Two playable levels' },
-  { id: 'adventure-3d', title: 'Adventure', detail: 'Godot · Explore in 3D' },
-];
-
 // The build gateway returns stored entries only. Validate every path before accessing a byte.
 // Decoding is data-only. The content is never opened on Studio's origin.
 export async function attachOutput(project: ArtifactProject, archive: Blob) {

@@ -45,7 +45,7 @@ const webAddress = (address: string | undefined): string | null =>
       }
     </ng-template>
 
-    <section class="mt-12" aria-labelledby="statement" data-testid="work-statement">
+    <section aria-labelledby="statement" data-testid="work-statement">
       <h2 id="statement" class="section-title" i18n>What the maker says</h2>
       <p class="mt-1 mb-4 text-fg-3" i18n>This comes with the file, and nobody has checked it.</p>
       <dl class="title-facts">

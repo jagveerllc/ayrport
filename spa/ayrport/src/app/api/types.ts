@@ -107,6 +107,3 @@ export interface AcceptedShare {
   workId: string;
   expiresAt: string | null;
 }
-
-/** Who a title is for, as its publisher says. */
-export type Suitability = 'general' | 'mature';

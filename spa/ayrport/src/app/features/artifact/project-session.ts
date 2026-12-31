@@ -3,12 +3,12 @@ import { DestroyRef, effect, inject, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { AuthService } from '@jagveerllc/platform/auth';
 import { inlineErrors } from '@jagveerllc/platform/http';
+import { MyProfile } from '@jagveerllc/platform/profiles';
 import { trackUnsavedChanges } from '@jagveerllc/platform/ui';
 import { firstValueFrom } from 'rxjs';
 import { WorkspaceService } from '@/core/workspaces/workspace.service';
 import { DraftAutosave, type DraftSnapshot } from '../studio/draft-autosave';
-import type { StudioWork } from '../studio/studio-work';
-import type { WorkRelease } from '../studio/studio-release-details';
+import type { StudioWork, WorkRelease } from '../studio/studio-work';
 import { ArtifactCandidate } from './candidate';
 import {
   type ArtifactProject,
@@ -18,10 +18,8 @@ import {
   isProject,
   projectHashes,
 } from './project';
-import { attachOutput, examples } from './managed';
-import { catalog } from './catalog.lock';
-import { sha256 } from '@/shared/utils/sha256';
-import { blankProject } from './starter';
+import { attachOutput } from './managed';
+import { blankProject, makerOf } from './starter';
 
 type Change = { project: ArtifactProject; attachments?: Map<string, Blob> };
 type Comparison = Awaited<ReturnType<DraftAutosave['compare']>>;
@@ -46,6 +44,7 @@ export class ProjectSession {
   private readonly route = inject(ActivatedRoute);
   private readonly workspaces = inject(WorkspaceService);
   private readonly auth = inject(AuthService);
+  private readonly me = inject(MyProfile);
   readonly author = this.auth.userId();
   readonly workspace = this.workspaces.current();
   readonly id = this.route.snapshot.paramMap.get('workId') ?? '';
@@ -129,31 +128,16 @@ export class ProjectSession {
     this.title.set(title);
     this.baseVersion = stored?.releaseId ?? null;
     this.attachments.clear();
-    this.project.set((stored?.content as ArtifactProject) ?? blankProject());
+    this.project.set(
+      (stored?.content as ArtifactProject) ??
+        blankProject(title.title, makerOf(this.workspace!, this.me.profile()))
+    );
     this.comparison.set(null);
     if (!stored) this.draft.changed();
   }
 
   update(change: Change) {
     if (isSource(change.project)) this.edit(change);
-  }
-  async example(id: string) {
-    if (!examples.some((item) => item.id === id)) return;
-    const bytes = await firstValueFrom(
-      this.http.get('/examples/managed/' + id + '.json', {
-        ...inlineErrors(),
-        responseType: 'blob',
-      })
-    );
-    if ((await sha256(bytes)) !== catalog[id])
-      throw new Error('Reload Studio to get the latest example.');
-    const project: unknown = JSON.parse(await bytes.text());
-    if (!isProject(project) || project.starter !== id + '@1')
-      throw new Error('Check the example and try again.');
-    this.check();
-    this.baseVersion = null;
-    this.edit({ project });
-    await this.draft.flush();
   }
   async compile() {
     const snapshot = await this.draft.flushAndSnapshot();

@@ -51,7 +51,7 @@ async function openWorkspace(recipe = 'static-v1') {
   );
   await vi.waitFor(() => {
     harness.detectChanges();
-    expect(button('Examples'), root.textContent ?? '').toBeDefined();
+    expect(button('History'), root.textContent ?? '').toBeDefined();
   });
   return { harness, root, button, click, http, base };
 }
@@ -70,16 +70,6 @@ it('offers comparison when the ZIP endpoint returns a draft conflict as a Blob',
     expect(button('Compare')).toBeDefined();
   });
   expect(button('Test').disabled).toBe(true);
-  http.verify();
-});
-
-it('names the example before replacing a draft', async () => {
-  const { root, click, harness, http } = await openWorkspace();
-  click('Examples');
-  root.querySelector('button strong')!.closest('button')!.click();
-  harness.detectChanges();
-  expect(root.querySelector('[role=alertdialog]')?.textContent).toContain('Paper Lighthouse');
-  click('Cancel');
   http.verify();
 });
 

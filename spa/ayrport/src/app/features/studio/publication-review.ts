@@ -1,34 +1,31 @@
-import { Component, input } from '@angular/core';
-import { RegionDatePipe } from '@jagveerllc/platform/i18n';
-import type { StudioWork } from './studio-work';
-import type { WorkRelease } from './studio-release-details';
+import { Component, computed, input } from '@angular/core';
+import { audienceFor } from '@/core/work/words';
+import type { StudioWork, WorkRelease } from './studio-work';
 
-export type ListingReview = Pick<
-  StudioWork,
-  'title' | 'description' | 'contentNotes' | 'suitability'
-> & {
-  paid: boolean;
-  credits: string;
-};
-
-/** Reflect the same release selection, listing form and blockers as the publish button. */
+/** What visitors find once the chosen version is live, with what stands in its way. */
 @Component({
   selector: 'app-publication-review',
-  imports: [RegionDatePipe],
-  template: ` @if (listing(); as details) {
-    <details class="mt-5 rounded-xl border border-line p-3 text-sm">
-      <summary class="cursor-pointer font-semibold py-1">Review listing and access</summary>
-      <div class="mt-3 grid gap-x-6 gap-y-3 sm:grid-cols-2 break-words">
+  template: `
+    <details
+      class="mt-5 rounded-xl border border-line p-3 text-sm"
+      data-testid="publication-review"
+    >
+      <summary class="cursor-pointer py-1 font-semibold">Review listing and access</summary>
+      <div class="mt-3 grid gap-x-6 gap-y-3 wrap-anywhere sm:grid-cols-2">
         <section>
           <h3 class="font-semibold">Public listing</h3>
-          <p class="mt-1">{{ details.title }}</p>
-          <p class="text-fg-2 whitespace-pre-wrap">{{ details.description || 'No description' }}</p>
-          <p class="mt-2 capitalize">{{ details.suitability }}</p>
-          @if (details.contentNotes) {
-            <p>{{ details.contentNotes }}</p>
-          }
-          @if (details.credits) {
-            <p class="mt-2 whitespace-pre-wrap">Credits · {{ details.credits }}</p>
+          @if (release(); as version) {
+            <p class="mt-1" dir="auto">{{ version.title }}</p>
+            <p class="whitespace-pre-line text-fg-2" dir="auto">{{ version.description }}</p>
+            @if (credits(); as names) {
+              <p class="mt-2">Credits · {{ names }}</p>
+            }
+            <p class="mt-2">{{ audienceFor(version.content.audience) }}</p>
+            @for (note of version.content.notes; track $index) {
+              <p dir="auto">{{ note }}</p>
+            }
+          } @else {
+            <p class="mt-1">{{ work().title }}</p>
           }
           @if (work().remixCredit; as credit) {
             <p class="mt-2">Required attribution · {{ credit }}</p>
@@ -36,13 +33,9 @@ export type ListingReview = Pick<
         </section>
         <section>
           <h3 class="font-semibold">Version and audience</h3>
-          @if (release(); as target) {
-            <p>{{ target.version || (target.createdAt | regionDate: 'dateTime') }}</p>
-          } @else {
-            <p>No version selected</p>
-          }
+          <p class="mt-1">{{ release()?.version ?? 'No version selected' }}</p>
           <p class="mt-1">{{ access() }}</p>
-          @if (details.paid) {
+          @if (paid()) {
             <h4 class="mt-2 font-semibold">Free preview</h4>
             <p>Published previews are always free.</p>
             <h4 class="mt-2 font-semibold">For buyers</h4>
@@ -53,18 +46,18 @@ export type ListingReview = Pick<
       @if (issue()) {
         <p class="mt-3 text-danger-fg">{{ issue() }}</p>
       }
-      @if (work().isPublished) {
-        <p class="mt-3">
-          Saving listing changes can update the live page. Publishing a version changes what opens.
-        </p>
-      }
     </details>
-  }`,
+  `,
 })
 export class PublicationReview {
-  readonly listing = input<ListingReview>();
   readonly work = input.required<StudioWork>();
-  readonly access = input.required<string>();
-  readonly issue = input.required<string>();
   readonly release = input<WorkRelease | null>();
+  readonly access = input.required<string>();
+  /** It costs something, as the form has it. */
+  readonly paid = input(false);
+  readonly issue = input.required<string>();
+  protected readonly audienceFor = audienceFor;
+  protected readonly credits = computed(() =>
+    (this.release()?.file?.creators ?? []).map(({ name }) => name).join(', ')
+  );
 }

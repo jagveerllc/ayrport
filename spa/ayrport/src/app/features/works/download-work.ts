@@ -1,9 +1,8 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, input, signal } from '@angular/core';
-import { inlineErrors } from '@jagveerllc/platform/http';
 import { formatBytes } from '@jagveerllc/platform/i18n';
-import { firstValueFrom } from 'rxjs';
 import { Icon } from '@/shared/components/icon';
+import { downloadFile } from '@/shared/utils/download-file';
 import type { WorkView } from './work-view';
 
 /** The whole work as one file, for whoever may open it. Nothing where its maker didn't allow that. */
@@ -52,13 +51,7 @@ export class DownloadWork {
     this.busy.set(true);
     this.problem.set('');
     try {
-      const url = `/api/works/${encodeURIComponent(this.work().id)}/downloads`;
-      const { address, name } = await firstValueFrom(
-        this.http.post<{ address: string; name: string }>(url, null, inlineErrors())
-      );
-      // The browser fetches it itself: it can be larger than what a page holds, and go on after a break.
-      const link = Object.assign(document.createElement('a'), { href: address, download: name });
-      link.click();
+      await downloadFile(this.http, `/api/works/${encodeURIComponent(this.work().id)}/downloads`);
     } catch (error) {
       this.problem.set(
         error instanceof HttpErrorResponse && error.status === 404

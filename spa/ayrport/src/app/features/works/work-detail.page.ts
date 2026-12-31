@@ -285,7 +285,7 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
             </section>
           }
           @if (item.file; as file) {
-            <app-work-statement [file]="file" />
+            <app-work-statement class="mt-12" [file]="file" />
           }
         </div>
         <div>

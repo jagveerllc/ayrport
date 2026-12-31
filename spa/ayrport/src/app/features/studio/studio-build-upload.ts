@@ -13,87 +13,66 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { Router } from '@angular/router';
-import { AuthService } from '@jagveerllc/platform/auth';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter, firstValueFrom, tap } from 'rxjs';
 import { UPLOAD_HTTP, errorMessage, inlineErrors } from '@jagveerllc/platform/http';
+import { formatBytes } from '@jagveerllc/platform/i18n';
 import { Instance } from '@/core/instance';
-import { formatSize } from '@/shared/utils/format-size';
+import { MIB } from '@/shared/utils/format-size';
 import { poll } from '@/shared/utils/poll';
-import { StudioStart, zipProblem } from './studio-start';
 import { packageGuideUrl } from './package-guide';
-import { MAX_RELEASE_VERSION } from './studio-release-details';
 
 export type UploadStatus = 'Pending' | 'Processing' | 'Ready' | 'Failed';
 
 export interface WorkUpload {
   id: string;
-  workId: string;
   status: UploadStatus;
-  archiveBytes: number;
+  bytes: number;
+  /** The title and the version that it became, or that were there already. */
+  workId: string | null;
   releaseId: string | null;
+  version?: string | null;
   errorCode: string | null;
   /** Why it failed and what to change. */
   detail: string | null;
 }
 
+const MEDIA_TYPE = 'application/vnd.ayrport.ayr+zip';
+const MAX_FILE = 256 * MIB;
+
 /**
- * The studio's browser build card: choose a ZIP, upload it, follow its processing, and show why it was refused.
- * A validated upload is announced through `validated`; the page rereads the work
- * and its releases. An upload still processing when the page closes is picked up again from session storage.
+ * Chooses an `.ayr` file, uploads it, follows its check, and shows why it was refused. It becomes a version of `workId`, or
+ * without one of the title that has the file's `id`, or a new private title. `validated` says which. An upload that is still
+ * being checked when the page closes is picked up again from session storage.
  */
 @Component({
   selector: 'app-studio-build-upload',
   template: `
-    <div class="card" data-testid="build-upload">
-      <h2 class="section-title">Upload a version</h2>
-      <p class="mt-2 text-sm text-fg-2">
-        Choose a self-contained version 3 ZIP with <code>index.html</code>,
-        <code>ayrport-game.json</code> and every file needed by your artifact.
-      </p>
-      <p class="mt-2 text-xs text-fg-3">
-        Use a self-contained, single-threaded web build with uncompressed asset files. External
-        services are unavailable. Preview each version before you publish it.
+    <div data-testid="build-upload">
+      <p class="text-sm text-fg-2">
+        Its title, credits, cover and everything else on its page come from the file. Nobody else
+        sees it before you publish it.
         @if (guideUrl(); as guide) {
-          <a
-            class="font-medium text-accent-fg underline"
-            [href]="guide"
-            target="_blank"
-            rel="noopener"
-            >Packaging guide</a
+          <a class="link font-medium" [href]="guide" target="_blank" rel="noopener"
+            >How to make an .ayr file</a
           >
         }
       </p>
       @if (!available()) {
         <p class="mt-5 text-sm text-fg-2">This Ayrport takes no uploads right now.</p>
       } @else {
-        <label for="work-zip" class="mt-6 block text-sm font-medium text-fg"
-          >Web artifact ZIP</label
-        >
+        <label for="work-file" class="mt-5 block text-sm font-medium text-fg">.ayr file</label>
         <input
-          #zip
-          id="work-zip"
+          #field
+          id="work-file"
           type="file"
-          accept=".zip,application/zip"
+          accept=".ayr"
           (change)="chooseFile($event)"
-          class="mt-2 block w-full text-sm text-fg-2 file:mr-4 file:rounded-full file:border-0 file:bg-surface-2 file:px-4 file:py-2 file:text-fg"
+          class="mt-2 block w-full text-sm text-fg-2 file:mr-4 file:min-h-11 file:rounded-full file:border-0 file:bg-surface-2 file:px-4 file:py-2 file:text-fg"
         />
         @if (selectedFile(); as file) {
           <p class="mt-2 text-xs text-fg-3">{{ file.name }} · {{ size(file.size) }}</p>
         }
-        <label for="build-version" class="mt-4 block text-sm font-medium text-fg"
-          >Version number <span class="font-normal text-fg-3">(optional)</span></label
-        >
-        <input
-          id="build-version"
-          class="input mt-2 max-w-xs"
-          autocomplete="off"
-          placeholder="1.2.0"
-          [maxLength]="maxVersion"
-          [value]="version()"
-          (input)="version.set($any($event.target).value)"
-        />
         @if (uploading()) {
           <div class="mt-5">
             <div class="flex justify-between text-sm text-fg-2">
@@ -109,7 +88,7 @@ export interface WorkUpload {
         @if (upload(); as current) {
           @if (current.status !== 'Failed') {
             <p class="mt-4 text-sm text-fg-2" role="status">
-              {{ current.status === 'Ready' ? 'Your version is ready.' : 'Checking your version…' }}
+              {{ current.status === 'Ready' ? 'Your file is ready.' : 'Checking your file…' }}
             </p>
           }
           @if ((current.status === 'Pending' || current.status === 'Processing') && !processing()) {
@@ -124,7 +103,7 @@ export interface WorkUpload {
         }
         @if (refused(); as failed) {
           <div class="notice notice-danger mt-5" role="alert" data-testid="upload-problem">
-            <p class="font-medium">This version wasn’t accepted.</p>
+            <p class="font-medium">This file wasn’t accepted.</p>
             <p class="mt-1 text-sm">{{ failed.detail }}</p>
             @if (failed.guide; as guide) {
               <a
@@ -132,7 +111,7 @@ export interface WorkUpload {
                 [href]="guide"
                 target="_blank"
                 rel="noopener"
-                >How to package an artifact</a
+                >What to change</a
               >
             }
           </div>
@@ -146,22 +125,21 @@ export interface WorkUpload {
           (click)="uploadBuild()"
           [disabled]="!selectedFile() || uploading() || processing() || !canPublish()"
         >
-          {{ uploading() ? 'Uploading…' : processing() ? 'Checking…' : 'Upload version' }}
+          {{ uploading() ? 'Uploading…' : processing() ? 'Checking…' : 'Upload' }}
         </button>
       }
     </div>
   `,
 })
 export class StudioBuildUploadComponent implements OnInit, OnDestroy {
-  /** The work's studio route, `/api/workspaces/{workspaceId}/works/{workId}`. */
-  readonly base = input.required<string>();
-  /** The session storage key of an upload still being processed, to pick it up again. */
-  readonly resumeKey = input.required<string>();
+  readonly workspaceId = input.required<string>();
+  /** The title that it has to be a version of. */
+  readonly workId = input<string | null>(null);
   /** The workspace may publish now. */
   readonly canPublish = input(false);
   /** Storage and processing can take uploads (the `publishing` feature). */
   readonly available = input(true);
-  /** An upload was validated: its release exists (and may be active). */
+  /** The file is a version now. */
   readonly validated = output<WorkUpload>();
 
   private readonly http = inject(HttpClient);
@@ -171,15 +149,12 @@ export class StudioBuildUploadComponent implements OnInit, OnDestroy {
   private readonly docs = inject(Instance).docs;
 
   hasEdits(): boolean {
-    return !!(this.selectedFile() || this.version());
+    return !!this.selectedFile();
   }
 
   protected readonly selectedFile = signal<File | null>(null);
-  private readonly zip = viewChild<ElementRef<HTMLInputElement>>('zip');
-  /** The new release's version label, sent as `?version=`. */
-  protected readonly version = signal('');
-  protected readonly size = formatSize;
-  protected readonly maxVersion = MAX_RELEASE_VERSION;
+  private readonly field = viewChild<ElementRef<HTMLInputElement>>('field');
+  protected readonly size = formatBytes;
   protected readonly uploading = signal(false);
   protected readonly uploadProgress = signal(0);
   protected readonly processing = signal(false);
@@ -194,15 +169,18 @@ export class StudioBuildUploadComponent implements OnInit, OnDestroy {
   });
   private destroyed = false;
 
-  private readonly router = inject(Router);
-  private readonly auth = inject(AuthService);
+  private readonly url = computed(
+    () => `/api/workspaces/${encodeURIComponent(this.workspaceId())}/uploads`
+  );
+  private readonly resumeKey = computed(
+    () => `ayrport.pendingUpload.${this.workspaceId()}.${this.workId() ?? 'new'}`
+  );
+
+  focus(): void {
+    this.field()?.nativeElement.focus();
+  }
 
   ngOnInit(): void {
-    const info = this.router.lastSuccessfulNavigation()?.extras.info;
-    if (info instanceof StudioStart) {
-      const file = info.takeZip(this.auth.userId(), this.base());
-      if (file) this.selectFile(file);
-    }
     try {
       const pendingId = this.document.defaultView?.sessionStorage.getItem(this.resumeKey());
       if (pendingId && /^[0-9a-f-]{36}$/i.test(pendingId)) void this.follow(pendingId);
@@ -215,19 +193,12 @@ export class StudioBuildUploadComponent implements OnInit, OnDestroy {
     this.destroyed = true;
   }
 
-  private uploadUrl(): string {
-    const version = this.version().trim();
-    return `${this.base()}/uploads` + (version ? `?version=${encodeURIComponent(version)}` : '');
-  }
-
   protected chooseFile(event: Event): void {
-    this.selectFile((event.target as HTMLInputElement).files?.[0] ?? null);
-  }
-
-  private selectFile(file: File | null): void {
-    const problem = file && zipProblem(file);
-    this.error.set(problem || '');
-    this.selectedFile.set(problem ? null : file);
+    const file = (event.target as HTMLInputElement).files?.[0] ?? null;
+    const fits = !!file?.size && file.size <= MAX_FILE && /\.ayr$/i.test(file.name);
+    this.error.set(!file || fits ? '' : 'Choose an .ayr file of up to 256 MiB.');
+    this.upload.set(null);
+    this.selectedFile.set(fits ? file : null);
   }
 
   protected async uploadBuild(): Promise<void> {
@@ -242,9 +213,10 @@ export class StudioBuildUploadComponent implements OnInit, OnDestroy {
       if (!file || this.destroyed) return;
       const response = await firstValueFrom(
         this.uploads
-          .post<WorkUpload>(this.uploadUrl(), file, {
+          .post<WorkUpload>(this.url(), file, {
             ...inlineErrors(),
-            headers: { 'Content-Type': 'application/zip', 'Ayrport-Release-Schema': '3' },
+            headers: { 'Content-Type': MEDIA_TYPE },
+            params: this.workId() ? { work: this.workId()! } : {},
             observe: 'events',
             reportProgress: true,
           })
@@ -266,9 +238,8 @@ export class StudioBuildUploadComponent implements OnInit, OnDestroy {
       this.upload.set(upload);
       this.selectedFile.set(null);
       // A field that keeps the file says nothing when the next export, with the same name, is chosen.
-      const field = this.zip()?.nativeElement;
+      const field = this.field()?.nativeElement;
       if (field) field.value = '';
-      this.version.set('');
       this.uploading.set(false);
       try {
         this.document.defaultView?.sessionStorage.setItem(this.resumeKey(), upload.id);
@@ -296,7 +267,7 @@ export class StudioBuildUploadComponent implements OnInit, OnDestroy {
         () =>
           firstValueFrom(
             this.http.get<WorkUpload>(
-              `${this.base()}/uploads/${encodeURIComponent(uploadId)}`,
+              `${this.url()}/${encodeURIComponent(uploadId)}`,
               inlineErrors()
             )
           ),
@@ -310,9 +281,7 @@ export class StudioBuildUploadComponent implements OnInit, OnDestroy {
         this.forgetPending();
         if (checked.status === 'Ready') this.validated.emit(checked);
       } else if (!this.destroyed) {
-        this.error.set(
-          'Package validation is taking longer than expected. Check its status later.'
-        );
+        this.error.set('The check is taking longer than usual. Look again in a few minutes.');
       }
     } catch (error) {
       if (error instanceof HttpErrorResponse && error.status === 404) this.forgetPending();

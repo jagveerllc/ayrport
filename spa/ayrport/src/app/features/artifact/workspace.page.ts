@@ -9,13 +9,12 @@ import { ArtifactAssistant } from './artifact-assistant';
 import { ArtifactFiles } from './artifact-files';
 import { ProjectSession, changedFiles } from './project-session';
 import { StudioStart } from '../studio/studio-start';
-import type { WorkRelease } from '../studio/studio-release-details';
+import type { WorkRelease } from '../studio/studio-work';
 
 import { Instance } from '@/core/instance';
 import { sourceOnly } from './project';
-import { examples } from './managed';
 
-type Pane = 'assistant' | 'templates' | 'files' | 'preview' | 'history';
+type Pane = 'assistant' | 'files' | 'preview' | 'history';
 
 @Component({
   selector: 'app-artifact-workspace',
@@ -33,7 +32,6 @@ type Pane = 'assistant' | 'templates' | 'files' | 'preview' | 'history';
 })
 export class ArtifactWorkspacePage {
   protected readonly canBuild = inject(Instance).managedBuilds;
-  protected readonly examples = examples;
   protected compile() {
     return this.run('Building in isolation', async () => {
       await this.session.compile();
@@ -58,12 +56,10 @@ export class ArtifactWorkspacePage {
   protected readonly notice = signal('');
   protected readonly problem = signal('');
   protected readonly brief = signal('');
-  protected readonly pending = signal<WorkRelease | File | string | null>(null);
+  protected readonly pending = signal<WorkRelease | File | null>(null);
   protected readonly replacementName = computed(() => {
     const source = this.pending();
     if (!source) return '';
-    if (typeof source === 'string')
-      return 'the example “' + (examples.find((item) => item.id === source)?.title ?? source) + '”';
     if (source instanceof File) return 'the archive “' + source.name + '”';
     return (
       'version ' + (source.version || source.createdAt) + ' (' + source.sha256.slice(0, 12) + ')'
@@ -166,8 +162,7 @@ export class ArtifactWorkspacePage {
     if (this.draft.state() === 'conflict') return;
     return this.run('Restoring project', async () => {
       this.stop();
-      if (typeof source === 'string') await this.session.example(source);
-      else if (source instanceof File) await this.session.import(source);
+      if (source instanceof File) await this.session.import(source);
       else await this.session.restore(source);
       if (this.draft.state() === 'saved')
         this.notice.set('Project restored. The published version is unchanged.');

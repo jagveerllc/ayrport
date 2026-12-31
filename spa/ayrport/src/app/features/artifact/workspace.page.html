@@ -131,14 +131,6 @@
           <button
             class="view"
             [disabled]="importing()"
-            [attr.aria-pressed]="pane() === 'templates'"
-            (click)="show('templates')"
-          >
-            Examples
-          </button>
-          <button
-            class="view"
-            [disabled]="importing()"
             [attr.aria-pressed]="pane() === 'history'"
             (click)="show('history')"
           >
@@ -159,31 +151,6 @@
           </button>
         </div>
       </div>
-      @if (pane() === 'templates') {
-        <section class="card mb-4">
-          <h2 class="section-title">Open an example</h2>
-          <p class="mt-2 text-sm text-fg-2">
-            Each example is an editable copy. Static examples run directly in Test.
-            {{
-              canBuild
-                ? 'Build and test here.'
-                : 'For Web and Godot, download the source, build locally and upload your export from Manage.'
-            }}
-          </p>
-          <div class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            @for (example of examples; track example.id) {
-              <button
-                class="rounded-xl bg-surface-2 p-4 text-left hover:bg-surface-3"
-                [disabled]="busy() || draft.state() === 'conflict'"
-                (click)="pending.set(example.id)"
-              >
-                <strong>{{ example.title }}</strong>
-                <span class="block text-sm text-fg-2">{{ example.detail }}</span>
-              </button>
-            }
-          </div>
-        </section>
-      }
       @if (project.recipe !== 'static-v1' && pane() === 'files') {
         <aside class="card mb-3 flex flex-wrap gap-3 items-center justify-between">
           <div class="flex-1 text-sm text-fg-2">
@@ -194,7 +161,7 @@
               Build sends this source to the isolated builder. Only the generated dist folder is
               released. Editing a file clears generated output.
             } @else {
-              Download source for local builds. Submit the exported ZIP in Manage.
+              Download source for local builds. Upload the .ayr file that you make of it in Manage.
             }
           </div>
           @if (canBuild) {
@@ -334,7 +301,10 @@
                       <span> · Active</span>
                     }
                     <p class="text-sm text-fg-3">
-                      {{ version.sha256.slice(0, 12) }} · {{ version.notes }}
+                      {{ version.createdAt | date: 'medium' }}
+                      @if (version.changes) {
+                        · {{ version.changes }}
+                      }
                     </p>
                   </div>
                   <button

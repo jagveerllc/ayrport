@@ -5,7 +5,7 @@ import { StudioDownloadComponent } from './studio-download';
 import type { StudioWork } from './studio-work';
 
 const base = '/api/workspaces/ws_1/works/w-1';
-const work = { id: 'w-1', stateToken: 'one', download: false } as StudioWork;
+const work = { id: 'w-1', stateToken: 'one', audience: 'Team', download: false } as StudioWork;
 
 function render(given: Partial<StudioWork> = {}, canEdit = true) {
   TestBed.configureTestingModule({
@@ -47,7 +47,11 @@ describe('StudioDownloadComponent', () => {
     control!.click();
     control!.click();
     const request = http.expectOne({ method: 'PUT', url: base });
-    expect(request.request.body).toEqual({ stateToken: 'one', download: true });
+    expect(request.request.body).toEqual({
+      stateToken: 'one',
+      audience: 'Team',
+      download: true,
+    });
     const answer = { ...work, stateToken: 'two', download: true };
     request.flush(answer);
     await settle();

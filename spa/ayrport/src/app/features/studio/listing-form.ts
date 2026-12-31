@@ -1,45 +1,21 @@
 import { type Labels, labelKeys, titleLabels } from '@/core/labels';
-import { INPUT_DEVICES, DISPLAY_MODES, chosenOf } from '@/features/works/work-view';
 import { audienceOf, type StudioWork } from './studio-work';
 import { priceCents, priceText } from './studio-sale';
 
-/** The listing details a publisher edits. Tags and the price are the text of their box, labels as an address has them. */
-export type ListingForm = Required<
-  Pick<
-    StudioWork,
-    | 'title'
-    | 'description'
-    | 'audience'
-    | 'controls'
-    | 'inputDevices'
-    | 'mobileFriendly'
-    | 'displayMode'
-    | 'suitability'
-    | 'contentNotes'
-    | 'supportUrl'
-    | 'color'
-    | 'paid'
-  >
-> & { tags: string; labels: readonly string[]; price: string };
+/** What a publisher decides about a title here. The price is the text of its box, labels are as an address has them. */
+export type ListingForm = Required<Pick<StudioWork, 'audience' | 'supportUrl' | 'paid'>> & {
+  labels: readonly string[];
+  price: string;
+};
 
 /** `labels` are those that this instance has for the kind of title. */
 export function listingForm(work: StudioWork | null, labels: Labels): ListingForm {
   return {
-    title: work?.title ?? '',
-    description: work?.description ?? '',
     audience: work ? audienceOf(work) : 'Public',
     paid: work?.paid ?? false,
     price: priceText(work?.price),
     labels: labels.chosen(labelKeys(work?.labels)),
-    controls: work?.controls ?? '',
-    inputDevices: chosenOf(INPUT_DEVICES, work?.inputDevices).map((option) => option.key),
-    mobileFriendly: work?.mobileFriendly ?? false,
-    displayMode: DISPLAY_MODES.find((mode) => mode.key === work?.displayMode)?.key ?? 'wide',
-    suitability: work?.suitability ?? 'general',
-    contentNotes: work?.contentNotes ?? '',
     supportUrl: work?.supportUrl ?? '',
-    color: work?.color ?? '',
-    tags: (work?.tags ?? []).join(', '),
   };
 }
 
@@ -60,22 +36,13 @@ export function listingEdits(
 /** What saving the form sends. The price is only there when it changed: just an owner can change it. */
 export function listingBody({ paid, price, ...form }: ListingForm, base: StudioWork) {
   return {
-    ...form,
     ...((paid !== !!base.paid || price.trim() !== priceText(base.price)) && {
       paid,
       price: priceCents(price) ?? 0,
     }),
     // Everyone can find a paid title. Only buyers open all of it.
     audience: paid ? ('Public' as const) : form.audience,
-    title: form.title.trim(),
-    description: form.description.trim(),
-    controls: form.controls.trim(),
-    contentNotes: form.contentNotes.trim(),
     supportUrl: form.supportUrl.trim(),
     labels: titleLabels(form.labels),
-    tags: form.tags
-      .split(',')
-      .map((tag) => tag.trim())
-      .filter(Boolean),
   };
 }

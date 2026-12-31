@@ -52,7 +52,7 @@ describe('StudioPreviewsComponent', () => {
 
   it('lists the previews of the version, and leads to those that Explore has', async () => {
     const { element, http, rows, settle, fixture } = render();
-    http.expectOne(`${base}/previews`).flush({ items: [orbit, song] });
+    http.expectOne(`${base}/previews`).flush([orbit, song]);
     await settle();
     expect(rows()).toEqual([
       ['Orbit', 'Fly around it', 'Challenge · 20 seconds · orbit'],
@@ -63,14 +63,14 @@ describe('StudioPreviewsComponent', () => {
 
     fixture.componentRef.setInput('release', 'r-2');
     fixture.detectChanges();
-    http.expectOne(`${base}/previews`).flush({ items: [] });
+    http.expectOne(`${base}/previews`).flush([]);
     await settle();
     expect(element.textContent).toContain('The active version has no previews.');
   });
 
   it('turns one off and on, and takes that back when it isn’t saved', async () => {
     const { element, fixture, http, settle } = render();
-    http.expectOne(`${base}/previews`).flush({ items: [orbit] });
+    http.expectOne(`${base}/previews`).flush([orbit]);
     await settle();
     const box = element.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
     box.click();
@@ -91,7 +91,7 @@ describe('StudioPreviewsComponent', () => {
 
   it('tries one as its maker’s own test', async () => {
     const { element, http, settle } = render();
-    http.expectOne(`${base}/previews`).flush({ items: [orbit] });
+    http.expectOne(`${base}/previews`).flush([orbit]);
     await settle();
     [...element.querySelectorAll('button')]
       .find((button) => button.textContent!.includes('Try it'))!
@@ -104,7 +104,7 @@ describe('StudioPreviewsComponent', () => {
 
   it('only shows them to who can’t change the title', async () => {
     const { element, http, settle } = render({ canEdit: false, isPublic: false });
-    http.expectOne(`${base}/previews`).flush({ items: [orbit] });
+    http.expectOne(`${base}/previews`).flush([orbit]);
     await settle();
     expect(element.textContent).toContain('Orbit');
     expect(element.querySelector('button, input, a')).toBeNull();

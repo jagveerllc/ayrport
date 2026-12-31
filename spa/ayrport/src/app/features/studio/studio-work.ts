@@ -1,7 +1,6 @@
 import type { Params } from '@angular/router';
-import type { Suitability } from '@/api/types';
 import type { TitleLabels } from '@/core/labels';
-import type { DisplayMode } from '@/features/works/work-view';
+import type { WorkContent, WorkFile } from '@/features/works/work-view';
 
 /** What the Studio's title page and its cards share. */
 export type Audience = 'Private' | 'People' | 'Team' | 'Unlisted' | 'Public';
@@ -10,6 +9,7 @@ export type Audience = 'Private' | 'People' | 'Team' | 'Unlisted' | 'Public';
 export const isOpen = (audience: Audience): boolean =>
   audience === 'Public' || audience === 'Unlisted';
 
+/** What its file says of it comes from the active version, or the newest one before there is one. The rest is Ayrport's. */
 export interface StudioWork {
   /** The permanent credit of a community copy, independent of any edited byline. */
   remixCredit?: string | null;
@@ -19,8 +19,11 @@ export interface StudioWork {
   stateToken: string;
   workspaceId: string;
   slug: string;
+  /** The `id` in its files. Null until its first version. */
+  fileId?: string | null;
   title: string;
   description: string;
+  content?: WorkContent;
   audience: Audience;
   isPublished: boolean;
   /** It can have a price here. */
@@ -33,28 +36,41 @@ export interface StudioWork {
   hasValidatedRelease: boolean;
   /** A moderator hid it: nobody sees it and it can't change. */
   isHidden: boolean;
-  metadataRevision: number;
-  liveMetadataRevision: number;
   activeReleaseId: string | null;
   /** What the operator sorts titles by: `genre:puzzle`. */
   labels?: TitleLabels;
   /** People can keep it as one file. */
   download?: boolean;
-  /** How to play, shown on the work's page. */
-  controls?: string;
-  /** Device keys (`INPUT_DEVICES`) it can be played with. */
-  inputDevices?: string[];
-  tags?: string[];
-  mobileFriendly?: boolean;
-  suitability: Suitability;
-  contentNotes: string;
   /** The publisher's page for tips or a shop; empty for none. */
   supportUrl: string;
-  /** What its page stands on, `#rrggbb`; empty for none. */
-  color: string;
-  /** How the play page frames the work. */
-  displayMode?: DisplayMode;
 }
+
+/** A version of a title (`GET …/works/{id}/releases`). What it says of itself is in its file and never changes. */
+export interface WorkRelease {
+  id: string;
+  createdAt: string;
+  version: string;
+  title: string;
+  description?: string;
+  changes?: string | null;
+  content: WorkContent;
+  /** Everything else that the file says, as the title's page has it. */
+  file?: WorkFile;
+  fingerprint: string;
+  sha256: string;
+  /** What its files weigh together. */
+  bytes: number;
+  /** The size of the file that people download. */
+  packageBytes: number;
+  /** The file as it was uploaded is kept, because it also has what the work was made from. */
+  source?: boolean;
+}
+
+/** Why everyone can't get this version yet: public titles say whom they are for. */
+export const contentIssue = (audience: Audience, release: WorkRelease | null | undefined) =>
+  audience === 'Public' && release?.content.audience === 'unknown'
+    ? `Version ${release.version} doesn’t say whether it is for everyone or for adults. Write it into “content” in its ayr.json and save another version.`
+    : '';
 
 /** A draft is private until it is published, so the audience it offers first is everyone. */
 export const audienceOf = ({
@@ -63,29 +79,17 @@ export const audienceOf = ({
 }: Pick<StudioWork, 'audience' | 'isPublished'>): Audience =>
   audience === 'Private' && !isPublished ? 'Public' : audience;
 
-/** A save or activation changes the token. Only continue if the reviewed listing still matches. */
-export function sameListing(reviewed: StudioWork, current: StudioWork): boolean {
+/** A save or activation changes the token. Only continue if who can open it is still what was reviewed. */
+export function sameAccess(reviewed: StudioWork, current: StudioWork): boolean {
   return (
     current.id === reviewed.id &&
     !current.isHidden &&
     current.isPublished === reviewed.isPublished &&
-    current.metadataRevision === reviewed.metadataRevision &&
     current.audience === reviewed.audience &&
-    current.displayMode === reviewed.displayMode
+    !!current.paid === !!reviewed.paid &&
+    (current.price ?? 0) === (reviewed.price ?? 0)
   );
 }
-
-/** Name the exact build and listing reviewed for either publication change. */
-export const publicationChange = (work: StudioWork, published: boolean) => ({
-  published,
-  expected: {
-    stateToken: work.stateToken,
-    revision: work.metadataRevision,
-    liveRevision: work.liveMetadataRevision,
-    audience: work.audience,
-    activeReleaseId: work.activeReleaseId,
-  },
-});
 
 /** How the Studio, which is in English, speaks about titles: what one is, who opens it and what they do, and where its page is. */
 export const WORDS = {

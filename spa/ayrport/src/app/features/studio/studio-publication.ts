@@ -1,4 +1,3 @@
-import { PublicationReview, type ListingReview } from './publication-review';
 import { HttpClient } from '@angular/common/http';
 import { Component, DOCUMENT, computed, inject, input, output, signal } from '@angular/core';
 import { Router, RouterLink, type Params } from '@angular/router';
@@ -6,10 +5,17 @@ import { inlineErrors } from '@jagveerllc/platform/http';
 import { ToastService, copyText } from '@jagveerllc/platform/ui';
 import { firstValueFrom } from 'rxjs';
 import { Instance } from '@/core/instance';
-import { WORDS, audienceText, previewOf, publicationChange, type StudioWork } from './studio-work';
+import { PublicationReview } from './publication-review';
+import {
+  type Audience,
+  type StudioWork,
+  WORDS,
+  audienceText,
+  contentIssue,
+  previewOf,
+} from './studio-work';
 import type { StudioMediaEditorComponent } from './studio-media-editor';
 import type { StudioReleasesComponent } from './studio-releases';
-import { RegionDatePipe } from '@jagveerllc/platform/i18n';
 
 interface Step {
   label: string;
@@ -22,31 +28,30 @@ interface Step {
 /** What is left before a title can go live, and its links and next steps once it is. */
 @Component({
   selector: 'app-studio-publication',
-  imports: [RegionDatePipe, RouterLink, PublicationReview],
+  imports: [PublicationReview, RouterLink],
   template: `
     <section class="card" aria-labelledby="publication-title">
       @if (work().isPublished) {
         <h2 class="section-title" id="publication-title">This {{ words.name }} is live</h2>
-        <p class="mt-1 text-sm text-fg-2" data-testid="live-for">{{ audience() }}</p>
+        <p class="mt-1 text-sm text-fg-2" data-testid="live-for">{{ liveFor() }}</p>
         @if (waiting(); as newer) {
           <div
             class="box mt-4 grid justify-items-start gap-3 p-4 text-sm text-fg-2"
             data-testid="newer-version"
           >
             <p>
-              <strong>{{
-                newer.version
-                  ? 'Version ' + newer.version
-                  : 'The version from ' + (newer.createdAt | regionDate: 'dateTime')
-              }}</strong>
+              <strong>Version {{ newer.version }}</strong>
               is saved but not live. {{ words.people }} still get the one you published.
+              {{ releases().issue() }}
             </p>
             <div class="flex flex-wrap gap-2">
               @if (!releases().awaitsReview(newer.id)) {
                 <button
                   type="button"
                   class="btn btn-primary min-h-11"
-                  [disabled]="!allowed() || releases().busy() || !!blocked()"
+                  [disabled]="
+                    !allowed() || releases().busy() || !!blocked() || !!releases().issue()
+                  "
                   (click)="releases().publishSelected()"
                 >
                   Publish this version
@@ -97,13 +102,7 @@ interface Step {
           @if (blocked(); as reason) {
             {{ reason }}
           } @else {
-            @let release = releases().target()!;
-            Ready to go live with
-            {{
-              release.version
-                ? 'version ' + release.version
-                : 'the version from ' + (release.createdAt | regionDate: 'dateTime')
-            }}. {{ access() }}
+            Ready to go live with version {{ releases().target()!.version }}. {{ access() }}
             @if (unsaved()) {
               Your unsaved details are saved too.
             }
@@ -112,11 +111,11 @@ interface Step {
       }
 
       <app-publication-review
-        [listing]="listing()"
         [work]="work()"
         [release]="releases().target()"
         [issue]="releases().error() || blocked()"
         [access]="access()"
+        [paid]="paid()"
       />
       <div class="mt-5 flex flex-wrap gap-2">
         @if (work().isPublished && canPreview()) {
@@ -211,7 +210,6 @@ interface Step {
   `,
 })
 export class StudioPublicationComponent {
-  readonly listing = input<ListingReview>();
   readonly base = input.required<string>();
   readonly work = input.required<StudioWork>();
   /** The workspace may publish, and this Ayrport takes new versions. */
@@ -224,6 +222,9 @@ export class StudioPublicationComponent {
   readonly issue = input.required<string>();
   /** What it costs and who can open it, as the details have it. */
   readonly access = input.required<string>();
+  /** Who can open it and whether it costs something, as the form has it. */
+  readonly audience = input.required<Audience>();
+  readonly paid = input(false);
   /** Saves what is on the page. Null when something wasn't saved. */
   readonly save = input.required<() => Promise<StudioWork | null>>();
   readonly releases = input.required<StudioReleasesComponent>();
@@ -251,7 +252,7 @@ export class StudioPublicationComponent {
       ? newest
       : null;
   });
-  protected readonly audience = computed(() => {
+  protected readonly liveFor = computed(() => {
     const { paid, audience } = this.work();
     return paid
       ? `Everyone can find it. Only people who buy it can open the full ${this.words.name}.`
@@ -261,12 +262,12 @@ export class StudioPublicationComponent {
     this.instance.artifactStudioEnabled
       ? {
           label: 'Save a version',
-          help: 'Test your draft in Studio or upload a finished web build.',
+          help: 'Test your draft in Studio, or upload an .ayr file.',
         }
-      : { label: 'Upload your artifact', help: 'Choose the ZIP of the finished web build.' }
+      : { label: 'Upload your artifact', help: 'Choose its .ayr file.' }
   );
   protected readonly steps = computed((): Step[] => {
-    const { hasValidatedRelease, description } = this.work();
+    const { hasValidatedRelease } = this.work();
     const media = this.media();
     return [
       {
@@ -277,18 +278,12 @@ export class StudioPublicationComponent {
           : this.firstStep().help,
         section: this.instance.artifactStudioEnabled || this.work().remixCredit ? 'work' : 'upload',
       },
-      {
-        label: 'Describe it',
-        done: !!description.trim(),
-        help: 'Tell visitors what to expect when they open your artifact.',
-        section: 'description',
-      },
       ...(media
         ? [
             {
               label: 'Add artwork',
               done: media.hasArtwork(),
-              help: 'A logo and a screenshot for the catalog and shared links.',
+              help: 'A logo and screenshots, besides the cover in the file.',
               section: 'media',
             },
           ]
@@ -307,8 +302,8 @@ export class StudioPublicationComponent {
       ...(this.media()?.hasArtwork()
         ? []
         : [{ label: 'Add a logo and a screenshot', section: 'media' }]),
-      { label: 'Set up scoreboards and achievements', section: 'scores' },
-      ...(open ? [{ label: 'Offer a short challenge in Explore', section: 'previews' }] : []),
+      { label: 'See its scoreboards and achievements', section: 'scores' },
+      ...(open ? [{ label: 'Choose its previews in Explore', section: 'previews' }] : []),
     ];
   });
   /** Why it can't be published right now. */
@@ -320,7 +315,9 @@ export class StudioPublicationComponent {
       return 'People may have bought it, so a new version is reviewed first. Save it, then send it for review.';
     if (releases.loading()) return 'Loading its versions…';
     if (!releases.releases().length) return `${this.firstStep().label} first.`;
-    return releases.target() ? '' : 'Choose the version you want to publish.';
+    const release = releases.target();
+    if (!release) return 'Choose the version you want to publish.';
+    return this.work().isPublished ? '' : contentIssue(this.audience(), release);
   });
   protected readonly canPublish = computed(
     () => this.allowed() && !this.blocked() && !this.releases().busy() && !this.releases().error()
@@ -336,7 +333,7 @@ export class StudioPublicationComponent {
     () =>
       this.instance.publicAccess &&
       this.work().audience === 'Public' &&
-      this.work().suitability !== 'mature'
+      this.work().content?.audience !== 'mature'
   );
   readonly publishing = signal(false);
   private readonly uncopied = signal<{ label: string; href: string; work: StudioWork } | null>(
@@ -363,7 +360,7 @@ export class StudioPublicationComponent {
       const updated = await firstValueFrom(
         this.http.put<StudioWork>(
           `${this.base()}/publication`,
-          publicationChange(work, !wasLive),
+          { published: !wasLive, stateToken: work.stateToken },
           inlineErrors()
         )
       );

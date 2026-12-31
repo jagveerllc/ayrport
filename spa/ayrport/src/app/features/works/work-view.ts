@@ -7,38 +7,11 @@ import { formatNumber } from '@jagveerllc/platform/i18n';
 /** The shape that a work is made for: 16:9, 9:16, or all the room there is. */
 export type Layout = 'any' | 'wide' | 'tall';
 
-/** How the play page frames a work: 16:9, 4:3, 9:16, or all the room the page has. */
-export type DisplayMode = 'wide' | 'standard' | 'portrait' | 'fill';
-
-export const DISPLAY_MODES: readonly { key: DisplayMode; label: string }[] = [
-  { key: 'wide', label: $localize`Widescreen (16:9)` },
-  { key: 'standard', label: $localize`Standard (4:3)` },
-  { key: 'portrait', label: $localize`Portrait (9:16)` },
-  { key: 'fill', label: $localize`Fill the player` },
-];
-
-/** The input devices a publisher can list, in the order pages show them. */
-export const INPUT_DEVICES: readonly { key: string; label: string }[] = [
-  { key: 'keyboard', label: $localize`Keyboard` },
-  { key: 'mouse', label: $localize`Mouse` },
-  { key: 'touch', label: $localize`Touch` },
-  { key: 'gamepad', label: $localize`Gamepad` },
-];
-
 /** The catalog's filter by device; each key is the parameter that asks for it. */
 export const DEVICE_FILTERS: readonly { key: 'mobile' | 'controller'; label: string }[] = [
   { key: 'mobile', label: $localize`Works on phones` },
   { key: 'controller', label: $localize`Works with a controller` },
 ];
-
-/** The options among `keys`, in the list's order; keys this app doesn't know are dropped. */
-export function chosenOf<T extends { key: string }>(
-  options: readonly T[],
-  keys: readonly string[] | null | undefined
-): T[] {
-  const chosen = new Set(keys ?? []);
-  return options.filter((option) => chosen.has(option.key));
-}
 
 /** What to know before a work opens, as its file says it. */
 export interface WorkContent {
