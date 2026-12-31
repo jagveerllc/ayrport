@@ -12,14 +12,17 @@ export interface ListingText {
 }
 
 /** The title and description in the first of these languages that the file has them in, and otherwise as they are. */
-export function textIn({ file, title, description }: WorkView, wanted: readonly string[]) {
-  const own: ListingText = { title, description, language: file?.language ?? null };
+export function textIn(
+  { file, language, title, description }: WorkView,
+  wanted: readonly string[]
+) {
+  const own: ListingText = { title, description, language: language ?? null };
   const all = Object.entries(file?.translations ?? {});
-  for (const language of wanted) {
-    if (file && base(language) === base(file.language)) break;
+  for (const want of wanted) {
+    if (language && base(want) === base(language)) break;
     const found =
-      all.find(([one]) => one.toLowerCase() === language.toLowerCase()) ??
-      all.find(([one]) => base(one) === base(language));
+      all.find(([one]) => one.toLowerCase() === want.toLowerCase()) ??
+      all.find(([one]) => base(one) === base(want));
     if (found) return { ...own, ...found[1], language: found[0] };
   }
   return own;

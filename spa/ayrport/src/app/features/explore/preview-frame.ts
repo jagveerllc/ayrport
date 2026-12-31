@@ -44,7 +44,7 @@ const ENDING = 1800;
   selector: 'app-preview-frame',
   host: {
     class: 'relative block h-full w-full overflow-hidden',
-    '(document:visibilitychange)': 'hidden.set(document.hidden)',
+    '(document:visibilitychange)': 'visibilityChanged()',
   },
   template: `
     <div
@@ -60,28 +60,23 @@ const ENDING = 1800;
         <button type="button" class="btn btn-secondary" (click)="restart()" i18n>Try again</button>
       </div>
     } @else if (state() === 'loading') {
-      <div
-        class="pointer-events-none absolute inset-x-0 bottom-6 flex justify-center"
-        role="status"
-      >
+      <div class="pointer-events-none absolute inset-x-0 bottom-6 flex justify-center">
         <div
+          aria-hidden="true"
           class="flex items-center gap-3 rounded-full border border-white/15 bg-black/70 px-4 py-2 text-sm font-medium text-white"
         >
-          <span class="spinner" aria-hidden="true"></span>
+          <span class="spinner"></span>
           @if (run()?.progress(); as amount) {
-            <progress
-              class="h-1.5 w-28 accent-sky-300"
-              [value]="amount"
-              max="1"
-              aria-label="Loading preview"
-              i18n-aria-label
-            ></progress>
+            <progress class="h-1.5 w-28 accent-sky-300" [value]="amount" max="1"></progress>
             <span>{{ percent(amount) }}%</span>
           } @else {
             <ng-container i18n>Starting…</ng-container>
           }
         </div>
-        <span class="sr-only" i18n>Loading {{ title() }}</span>
+        <!-- Said once, and not again for each step. -->
+        <span class="sr-only" role="status" i18n
+          >Loading <span [attr.lang]="language()">{{ title() }}</span></span
+        >
       </div>
     }
   `,
@@ -91,6 +86,10 @@ export class PreviewFrameComponent {
   /** Its id in the work's file. */
   readonly preview = input.required<string>();
   readonly title = input.required<string>();
+  /** The title of the whole work, which names the frame. */
+  readonly workTitle = input.required<string>();
+  /** Of both titles. */
+  readonly language = input<string | null>();
   /** A maker's own test. Nobody counts it, and it can't be won. */
   readonly test = input(false);
   /** Only in a test: the version to try. Without it, the active one. */
@@ -102,6 +101,11 @@ export class PreviewFrameComponent {
   readonly audioAvailable = output<boolean>();
   readonly finished = output<PreviewRound>();
   readonly win = output<PreviewWin>();
+  /**
+   * The person went to another tab while it ran. It has to stay paused when they come back: a work can keep every key for
+   * itself, and this is the way out of it (the format's rule ACC-7).
+   */
+  readonly left = output();
 
   private readonly auth = inject(AuthService);
   private readonly http = inject(HttpClient);
@@ -114,6 +118,10 @@ export class PreviewFrameComponent {
   protected readonly state = signal<PreviewState>('loading');
   protected readonly run = signal<PreviewRun | null>(null);
   protected readonly suspended = computed(() => this.paused() || this.hidden());
+  /** A round that is over doesn't go on behind its result. An excerpt can be looked at again. */
+  private readonly still = computed(
+    () => this.suspended() || (this.state() === 'completed' && this.run()?.end() !== 'completed')
+  );
   protected readonly percent = (amount: number) => Math.floor(amount * 100);
   private readonly attempt = signal(0);
   /** A new frame whenever this changes. */
@@ -156,15 +164,18 @@ export class PreviewFrameComponent {
     });
     effect(() => {
       const run = this.run();
-      const suspended = this.suspended();
+      const still = this.still();
       const state = this.state();
       if (!run) return;
-      // A round that is over doesn't go on behind its result. An excerpt can be looked at again.
-      run.cover(suspended || (state === 'completed' && run.end() !== 'completed'));
+      run.cover(still);
       run.sound(!this.muted());
-      run.frame.title = this.title();
-      run.frame.tabIndex = suspended || state === 'loading' ? -1 : 0;
-      this.clock.run(!suspended && state === 'ready' && !run.end());
+      run.frame.title = this.workTitle();
+      const language = this.language();
+      if (language) run.frame.lang = language;
+      run.frame.tabIndex = still || state === 'loading' ? -1 : 0;
+      // Not while it loads: an engine focuses its own canvas then, which it can't in an inert frame.
+      run.frame.inert = still && state !== 'loading';
+      this.clock.run(!still && state === 'ready' && !run.end());
     });
     effect((cleanup) => {
       const run = this.run();
@@ -179,6 +190,15 @@ export class PreviewFrameComponent {
       }, ENDING);
       cleanup(() => clearTimeout(timer));
     });
+  }
+
+  protected visibilityChanged(): void {
+    const { hidden } = this.document;
+    const state = this.state();
+    // One that has just ended is about to show its result, which holds it.
+    const running = state === 'completed' || (state === 'ready' && !this.run()?.end());
+    if (hidden && running && !this.still()) this.left.emit();
+    this.hidden.set(hidden);
   }
 
   private setState(state: PreviewState): void {
@@ -234,7 +254,10 @@ export class PreviewFrameComponent {
   /** Once the frame can be seen: browsers ignore focus() before that. */
   focus(): void {
     this.document.defaultView?.requestAnimationFrame(() => {
-      if (!this.suspended()) this.run()?.frame.focus({ preventScroll: true });
+      // Firefox notices a moment later that the frame isn't inert any more.
+      setTimeout(() => {
+        if (!this.still()) this.run()?.frame.focus({ preventScroll: true });
+      });
     });
   }
 }

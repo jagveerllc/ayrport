@@ -118,7 +118,7 @@ public sealed class SaveHandlersTests
 
         /// <summary>One save, whose revision is how many were asked for.</summary>
         public Task<IReadOnlyList<MySaveView>> ListAsync(string subject, int take, CancellationToken ct = default) =>
-            Task.FromResult<IReadOnlyList<MySaveView>>([new(Playable.Id, "A game", "slot1", take, Now)]);
+            Task.FromResult<IReadOnlyList<MySaveView>>([new(Playable.Id, "A game", "en", "slot1", take, Now)]);
 
         public IAsyncEnumerable<SaveExportItem> ExportAsync(string subject, Guid? workId, CancellationToken ct = default) =>
             throw new NotSupportedException();

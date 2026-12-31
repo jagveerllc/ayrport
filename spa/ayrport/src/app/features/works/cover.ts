@@ -13,6 +13,7 @@ import { MediaSrcDirective, still } from '../works/work-media';
         [style.object-position]="top() ? '50% 14%' : null"
         [appMediaSrc]="((large() ? null : art.renditions.preview) ?? still(art)).url"
         [alt]="decorative() ? '' : art.altText"
+        [attr.lang]="card().language"
         [mediaPublic]="art.public"
         [mediaOptional]="true"
         (mediaError)="failed.set(art.id)"

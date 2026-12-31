@@ -168,7 +168,7 @@ export class PreviewRun {
    */
   private createFrame(mount: Element): HTMLIFrameElement {
     const frame = this.page.document.createElement('iframe');
-    frame.className = 'absolute inset-0 block h-full w-full border-0 scheme-dark opacity-0';
+    frame.className = 'work-frame absolute inset-0 block h-full w-full border-0 opacity-0';
     frame.setAttribute('sandbox', SANDBOX);
     frame.allow = RIGHTS;
     frame.referrerPolicy = 'no-referrer';

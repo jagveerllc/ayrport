@@ -20,6 +20,7 @@ import { type WorkView, workPath } from './work-view';
           <app-title-tile
             [link]="path(work)"
             [name]="work.title"
+            [language]="work.language"
             [line]="line(work) || labels.brief(work.labels)"
             [purchase]="work.purchase"
           >

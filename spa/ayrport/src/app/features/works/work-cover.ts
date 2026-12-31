@@ -7,7 +7,7 @@ import { ArtImage, type Card } from './works';
   imports: [ArtImage, TitleColor],
   template: `
     @if (card().coverUrl; as url) {
-      <app-art-image [url]="url" [alt]="card().alt ?? ''" />
+      <app-art-image [url]="url" [alt]="card().alt ?? ''" [attr.lang]="card().language" />
     } @else {
       <div class="own" [appTitleColor]="card().color">
         <p dir="auto" [attr.lang]="card().language">{{ card().title }}</p>

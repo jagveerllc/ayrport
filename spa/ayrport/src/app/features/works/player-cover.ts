@@ -42,7 +42,7 @@ const LATE_MS = 30_000;
         <div class="player-starting" role="status" data-testid="work-starting">
           @if (work(); as work) {
             <strong class="heavy"
-              ><bdi>{{ work.title }}</bdi></strong
+              ><bdi [attr.lang]="work.language">{{ work.title }}</bdi></strong
             >
           }
           <span class="inline-flex items-center gap-2 font-semibold">

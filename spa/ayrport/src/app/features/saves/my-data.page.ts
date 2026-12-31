@@ -60,7 +60,7 @@ import { formatNumber } from '@jagveerllc/platform/i18n';
             </p>
             <button
               type="button"
-              class="btn btn-secondary mt-4 min-h-11"
+              class="btn btn-secondary mt-4 h-auto min-h-11 max-w-full py-2 whitespace-normal"
               [disabled]="takingBack()"
               (click)="takeNamesBack()"
               i18n

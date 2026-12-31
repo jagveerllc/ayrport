@@ -1,14 +1,15 @@
 import { languageName, textIn } from './listing-text';
 import type { WorkFile } from './work-view';
 
+const language = 'en-GB';
 const file = {
-  language: 'en-GB',
+  language,
   translations: {
     'pt-BR': { title: 'Lua', description: 'Uma lua' },
     de: { title: 'Mond', description: 'Ein Mond' },
   },
 } as unknown as WorkFile;
-const work = { id: 'w-1', slug: 'moon', title: 'Moon', description: 'A moon', file };
+const work = { id: 'w-1', slug: 'moon', title: 'Moon', description: 'A moon', language, file };
 
 describe('textIn', () => {
   it.each([
@@ -25,7 +26,7 @@ describe('textIn', () => {
   });
 
   it('is as it is without a file', () => {
-    expect(textIn({ ...work, file: undefined }, ['de'])).toEqual({
+    expect(textIn({ ...work, language: null, file: undefined }, ['de'])).toEqual({
       title: 'Moon',
       description: 'A moon',
       language: null,

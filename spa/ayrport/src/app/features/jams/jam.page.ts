@@ -157,7 +157,9 @@ import { JamForm } from './jam-form';
                         (click)="vote(entry)"
                       >
                         {{ voteWord(entry) }}
-                        <span class="sr-only">&ngsp;{{ entry.work.title }}</span>
+                        <span class="sr-only" [attr.lang]="entry.work.language"
+                          >&ngsp;{{ entry.work.title }}</span
+                        >
                       </button>
                     }
                     @if (canLeave(entry)) {
@@ -168,7 +170,9 @@ import { JamForm } from './jam-form';
                         (click)="leave(entry)"
                       >
                         <ng-container i18n>Take out of the jam</ng-container>
-                        <span class="sr-only">&ngsp;{{ entry.work.title }}</span>
+                        <span class="sr-only" [attr.lang]="entry.work.language"
+                          >&ngsp;{{ entry.work.title }}</span
+                        >
                       </button>
                     }
                   </app-catalog-tile>

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { launchOf, serveWorks, workPage } from '../../lib/ayr.ts';
-import { config, signedIn } from '../../lib/browser-app.ts';
+import { anotherTab, config, signedIn } from '../../lib/browser-app.ts';
 
 const cards = ['Firefly', 'Night flight', 'Go for gold'].map((title, i) => ({
   workId: 'orbit',
@@ -20,6 +20,8 @@ const cards = ['Firefly', 'Night flight', 'Go for gold'].map((title, i) => ({
   discussionEnabled: true,
 }));
 
+/** The name of the preview on the card. Its frame has that of the whole title. */
+const name = (page: Page) => page.locator('app-feed-caption').getByRole('heading');
 const originOf = (preview: string) => `https://g-l${preview}.works.example.test`;
 
 /** A round that can be won and lost. Its body says how it is run: whether it stands still, sounds, and how often it began. */
@@ -141,7 +143,7 @@ test('a free preview of a paid title plays without offering a locked Like action
     nextCursor: null,
   } }));
   await page.goto('/explore');
-  await expect(page.getByTestId('preview-frame')).toHaveAttribute('title', 'Firefly');
+  await expect(name(page)).toHaveText('Firefly');
   await expect(page.getByTestId('full-title')).toHaveAttribute('href', '/u/ada/orbit');
   await expect(page.getByTestId('explore-like')).toHaveCount(0);
 });
@@ -157,7 +159,7 @@ test('a guest autoplays, comments, advances on a win and swipes from the control
   const body = frame.contentFrame().locator('body');
   await expect(frame).toHaveCount(1);
   await expect(body).toHaveAttribute('data-play', 'playing');
-  await expect(frame).toHaveAttribute('title', 'Firefly');
+  await expect(name(page)).toHaveText('Firefly');
   await expect(frame).toHaveAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-pointer-lock');
   await expect(frame).toHaveAttribute('allow', "autoplay *; fullscreen *; gamepad *; picture-in-picture 'none'");
   await expect(page.getByTestId('full-title')).toHaveAttribute('href', '/u/ada/orbit/open');
@@ -170,7 +172,7 @@ test('a guest autoplays, comments, advances on a win and swipes from the control
   await page.getByRole('button', { name: 'Close' }).tap();
   await expect(body).toHaveAttribute('data-play', 'playing');
   await frame.contentFrame().getByRole('button', { name: 'Win' }).tap();
-  await expect(frame).toHaveAttribute('title','Night flight');
+  await expect(name(page)).toHaveText('Night flight');
   await expect(page.getByText(/^Won in [\d.]+s$/)).toBeVisible();
   // The time it took goes with the link: the work that was won, not the one that follows.
   await shareSheet(page);
@@ -181,7 +183,7 @@ test('a guest autoplays, comments, advances on a win and swipes from the control
     url: expect.stringMatching(/\/explore\?work=orbit&preview=round-0&beat=[\d.]+$/),
   });
   await page.getByTestId('explore-prev').tap();
-  await expect(frame).toHaveAttribute('title','Firefly');
+  await expect(name(page)).toHaveText('Firefly');
   await expect(body).toHaveAttribute('data-play','playing');
   // A win counts only for somebody who is signed in.
   expect(reported.filter((url) => url.endsWith('/won'))).toEqual([]);
@@ -192,23 +194,23 @@ test('a guest autoplays, comments, advances on a win and swipes from the control
   await page.mouse.down();
   await page.mouse.move(rail.x + 20, rail.y - 110, { steps: 5 });
   await page.mouse.up();
-  await expect(frame).toHaveAttribute('title', 'Night flight');
+  await expect(name(page)).toHaveText('Night flight');
   await expect(body).toHaveAttribute('data-play', 'playing');
   await page.getByTestId('explore-next').tap();
-  await expect(frame).toHaveAttribute('title', 'Go for gold');
+  await expect(name(page)).toHaveText('Go for gold');
   await page.getByTestId('explore-prev').tap();
-  await expect(frame).toHaveAttribute('title', 'Night flight');
+  await expect(name(page)).toHaveText('Night flight');
   await expect(body).toHaveAttribute('data-play', 'playing');
   await expect(page).toHaveURL(/work=orbit&preview=round-1$/);
   expect(page.url()).not.toContain('ticket');
   await page.reload();
-  await expect(frame).toHaveAttribute('title', 'Night flight');
+  await expect(name(page)).toHaveText('Night flight');
   await expect(body).toHaveAttribute('data-play', 'playing');
 });
 
 test('a guest reports a title: signing in comes back to it, and a copyright notice needs no account', async ({ page }) => {
   await page.goto('/explore');
-  await expect(page.getByTestId('preview-frame')).toHaveAttribute('title', 'Firefly');
+  await expect(name(page)).toHaveText('Firefly');
   await page.getByTestId('explore-comments').tap();
   await page.getByRole('button', { name: 'Report this artifact' }).tap();
   const report = page.getByRole('dialog', { name: 'Report this artifact' });
@@ -263,6 +265,49 @@ test('controls stay in view outside gameplay on phone, landscape and desktop', a
       expect(rect.y >= play.y + play.height - 1 || rect.x >= play.x + play.width - 1).toBe(true);
     }
   }
+});
+
+test('with a keyboard the buttons are on the way out of a game, and Page Down goes on from the header', async ({ page }) => {
+  await page.route('**/api/explore?*', (route) => route.fulfill({ json: {
+    items: cards.map((card) => ({ ...card, language: 'de' })), nextCursor: null,
+  } }));
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/explore');
+  const frame = page.getByTestId('preview-frame');
+  const body = frame.contentFrame().locator('body');
+  await expect(body).toHaveAttribute('data-play', 'playing');
+  await expect(frame).toHaveAttribute('title', 'Orbit');
+  await expect(frame).toHaveAttribute('lang', 'de');
+  await expect(name(page)).toHaveAttribute('lang', 'de');
+  await body.getByRole('button', { name: 'Win' }).focus();
+  await page.keyboard.press('Shift+Tab');
+  await expect(page.getByTestId('explore-next')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(name(page)).toHaveText('Night flight');
+  await page.locator('header a').first().focus();
+  await page.keyboard.press('PageDown');
+  await expect(name(page)).toHaveText('Go for gold');
+  await page.keyboard.press('PageUp');
+  await expect(name(page)).toHaveText('Night flight');
+});
+
+test('a game that keeps the keyboard waits when the person comes back from another tab', async ({ page }) => {
+  await page.goto('/explore');
+  const frame = page.getByTestId('preview-frame');
+  const body = frame.contentFrame().locator('body');
+  await expect(body).toHaveAttribute('data-play', 'playing');
+  await body.getByRole('button', { name: 'Win' }).focus();
+  await anotherTab(page, true);
+  await anotherTab(page, false);
+  const resume = page.getByTestId('work-paused').getByRole('button', { name: 'Resume' });
+  await expect(resume).toBeFocused();
+  await expect(body).toHaveAttribute('data-play', 'paused');
+  await expect(page.getByTestId('explore-pause')).toHaveAccessibleName('Resume');
+  await page.keyboard.press('Shift+Tab');
+  await expect(page.getByTestId('explore-next')).toBeFocused();
+  await resume.press('Enter');
+  await expect(body).toHaveAttribute('data-play', 'playing');
+  await expect(frame).toBeFocused();
 });
 
 test('a game waits while the menu is open', async ({ page }) => {
@@ -350,14 +395,14 @@ for (const pending of ['none', 'feed', 'start']) {
     await expect(page).toHaveURL(/\/explore/);
     unblock();
     const frame = page.getByTestId('preview-frame');
-    await expect(frame).toHaveAttribute('title', 'Night flight');
+    await expect(name(page)).toHaveText('Night flight');
     await expect(frame.contentFrame().locator('body')).toHaveAttribute('data-play', 'playing');
     expect(feeds).toBe(1);
     expect(asked.filter(id => id === 'round-1')).toHaveLength(1);
     expect(pages.filter(id => id === 'round-1')).toHaveLength(1);
     await expect.poll(() => shown.length).toBe(ahead.includes('round-1') ? 1 : 0);
     await page.getByTestId('explore-next').tap();
-    await expect(frame).toHaveAttribute('title', 'Firefly');
+    await expect(name(page)).toHaveText('Firefly');
   });
 }
 
@@ -405,12 +450,12 @@ test('a game like follows the viewer between its previews without relaunching th
   expect(pages).toEqual(['round-0']);
   await like.focus();
   await page.keyboard.press('PageDown');
-  await expect(frame).toHaveAttribute('title', 'Night flight');
+  await expect(name(page)).toHaveText('Night flight');
   await expect(like).toHaveAttribute('aria-pressed', 'true');
   await like.tap();
   await expect(like).toHaveText('12');
   await page.getByTestId('explore-prev').tap();
-  await expect(frame).toHaveAttribute('title', 'Firefly');
+  await expect(name(page)).toHaveText('Firefly');
   await expect(like).toHaveAttribute('aria-pressed', 'false');
   expect(writes).toEqual(['PUT', 'DELETE']);
   // A long name leaves room for the rest of the bar.
@@ -441,16 +486,16 @@ test('a game keeps every touch on it, a swipe below it leads on, and sound start
   await expect(body).toHaveAttribute('data-delegated', 'true');
   await expect(sound).toHaveAccessibleName('Mute');
   await swipe(page, -152);
-  await expect(frame).toHaveAttribute('title', 'Firefly');
+  await expect(name(page)).toHaveText('Firefly');
   await expect(body).toHaveAttribute('data-play', 'playing');
 
   await swipeBelow(page, -152);
-  await expect(frame).toHaveAttribute('title', 'Night flight');
+  await expect(name(page)).toHaveText('Night flight');
   await waitForWorkInput(page);
   await sound.tap();
   await expect(body).toHaveAttribute('data-audio', 'muted');
   await page.getByTestId('explore-prev').tap();
-  await expect(frame).toHaveAttribute('title', 'Firefly');
+  await expect(name(page)).toHaveText('Firefly');
   await expect(body).toHaveAttribute('data-audio', 'muted');
   await page.reload();
   await expect(sound).toHaveAccessibleName('Turn sound on');
@@ -459,17 +504,17 @@ test('a game keeps every touch on it, a swipe below it leads on, and sound start
   const lost = page.getByTestId('round-result');
   await expect(lost).toContainText('Round lost');
   await expect(lost.getByRole('button', { name: 'Try again' })).toBeVisible();
-  await expect(frame).toHaveAttribute('title', 'Firefly');
+  await expect(name(page)).toHaveText('Firefly');
   await lost.getByRole('button', { name: 'Next' }).tap();
-  await expect(frame).toHaveAttribute('title', 'Night flight');
+  await expect(name(page)).toHaveText('Night flight');
   await waitForWorkInput(page);
   await body.getByRole('button', { name: 'Win' }).tap();
-  await expect(frame).toHaveAttribute('title', 'Go for gold');
+  await expect(name(page)).toHaveText('Go for gold');
   await waitForWorkInput(page);
   await body.getByRole('button', { name: 'Win' }).tap();
-  await expect(frame).toHaveAttribute('title', 'Firefly');
+  await expect(name(page)).toHaveText('Firefly');
   await page.getByTestId('explore-prev').tap();
-  await expect(frame).toHaveAttribute('title', 'Go for gold');
+  await expect(name(page)).toHaveText('Go for gold');
   await expect(body).toHaveAttribute('data-play', 'playing');
 });
 
@@ -487,8 +532,7 @@ test('a preview that may not be loaded early starts with its card, and one witho
     }) });
   });
   await page.goto('/explore');
-  const frame = page.getByTestId('preview-frame');
-  await expect(frame).toHaveAttribute('title', 'Firefly');
+  await expect(name(page)).toHaveText('Firefly');
   await expect(page.getByTestId('explore-pause')).toBeEnabled();
   await expect(page.getByTestId('explore-sound')).toHaveCount(0);
   // The feed waits a moment before it loads ahead.
@@ -496,18 +540,18 @@ test('a preview that may not be loaded early starts with its card, and one witho
   await expect(page.getByTestId('preview-ahead')).toHaveCount(0);
   expect(asked).toEqual(['round-0']);
   await page.getByTestId('explore-next').tap();
-  await expect(frame).toHaveAttribute('title', 'Night flight');
+  await expect(name(page)).toHaveText('Night flight');
   await expect(page.getByTestId('explore-pause')).toBeEnabled();
   expect(asked).toEqual(['round-0', 'round-1']);
 });
 
-for (const [name, settings, memory, ready] of [
+for (const [kind, settings, memory, ready] of [
   ['much memory', {}, 8, 'started'],
   ['less memory', {}, 4, 'let in'],
   ['a slow connection', { downlink: 0.7 }, 8, 'nothing'],
   ['data to save', { saveData: true }, 8, 'nothing'],
 ] as const) {
-  test(`with ${name} the next preview is ${ready} ahead, and starts once`, async ({ page }) => {
+  test(`with ${kind} the next preview is ${ready} ahead, and starts once`, async ({ page }) => {
     await device(page, settings, memory);
     const { asked, ahead } = starts(page);
     const pages = running(page);
@@ -529,7 +573,7 @@ for (const [name, settings, memory, ready] of [
     expect(ahead).toEqual(ready === 'nothing' ? [] : ['round-1']);
     expect(pages).toEqual(ready === 'started' ? ['round-0', 'round-1'] : ['round-0']);
     await page.getByTestId('explore-next').tap();
-    await expect(frame).toHaveAttribute('title', 'Night flight');
+    await expect(name(page)).toHaveText('Night flight');
     await expect(body).toHaveAttribute('data-play', 'playing');
     await expect(body).toHaveAttribute('data-starts', '1');
     expect(await shown).toBe(ready !== 'nothing');
@@ -579,13 +623,13 @@ test('going on overtakes a preview that is being made ready, and skipping it sto
   await expect(page.getByRole('heading', { name: 'Night flight' })).toBeVisible();
   await swipe(page, -175);
   const frame = page.getByTestId('preview-frame');
-  await expect(frame).toHaveAttribute('title', 'Go for gold');
+  await expect(name(page)).toHaveText('Go for gold');
   await hold.evaluate(node => { node.parentNode?.removeChild(node); });
   release();
   await expect(frame.contentFrame().locator('body')).toHaveAttribute('data-play', 'playing');
   expect(pages.filter(id => id !== 'round-2')).toEqual(['round-0']);
   await page.getByTestId('explore-prev').press('Enter');
-  await expect(frame).toHaveAttribute('title', 'Night flight');
+  await expect(name(page)).toHaveText('Night flight');
   await expect(frame).toBeVisible();
 });
 
@@ -612,9 +656,9 @@ test('a win of somebody who went on at once is still kept, on the card before', 
   await body.getByRole('button', { name: 'Win' }).tap();
   await expect.poll(() => writes).toBe(1);
   // The game shows its own end for a moment, and the feed waits for it.
-  await expect(frame).toHaveAttribute('title', 'Firefly');
+  await expect(name(page)).toHaveText('Firefly');
   await page.getByTestId('explore-next').tap();
-  await expect(frame).toHaveAttribute('title', 'Night flight');
+  await expect(name(page)).toHaveText('Night flight');
   release();
   await expect(page.getByText('Completed', { exact: true })).toHaveCount(0);
   await page.getByTestId('explore-prev').tap();
@@ -628,7 +672,7 @@ test('the next card comes by itself after a win, without a result over it', asyn
   const body = frame.contentFrame().locator('body');
   await expect(body).toHaveAttribute('data-play', 'playing');
   await body.getByRole('button', { name: 'Win' }).tap();
-  await expect(frame).toHaveAttribute('title', 'Night flight');
+  await expect(name(page)).toHaveText('Night flight');
   await expect(body).toHaveAttribute('data-play', 'playing');
   await expect(page.getByTestId('round-result')).toHaveCount(0);
 });
@@ -638,7 +682,7 @@ test('a friend’s time waits for an answer: lose, try again, win and send it ba
   const frame = page.getByTestId('preview-frame');
   const body = frame.contentFrame().locator('body');
   const result = page.getByTestId('round-result');
-  await expect(frame).toHaveAttribute('title', 'Night flight');
+  await expect(name(page)).toHaveText('Night flight');
   await expect(page.getByText('Beat 599 seconds')).toBeVisible();
   await expect(body).toHaveAttribute('data-play', 'playing');
   await body.getByRole('button', { name: 'Lose' }).tap();
@@ -653,14 +697,14 @@ test('a friend’s time waits for an answer: lose, try again, win and send it ba
   await body.getByRole('button', { name: 'Win' }).tap();
   await expect(result).toContainText(/You won in [\d.]+ seconds/);
   await expect(result).toContainText('That beats 599 seconds.');
-  await expect(frame).toHaveAttribute('title', 'Night flight');
+  await expect(name(page)).toHaveText('Night flight');
   await shareSheet(page);
   await result.getByRole('button', { name: 'Challenge a friend' }).tap();
   expect(await shared(page)).toMatchObject({
     url: expect.stringMatching(/\/explore\?work=orbit&preview=round-1&beat=[\d.]+$/),
   });
   await result.getByRole('button', { name: 'Next' }).tap();
-  await expect(frame).not.toHaveAttribute('title', 'Night flight');
+  await expect(name(page)).not.toHaveText('Night flight');
   await expect(result).toHaveCount(0);
   await expect(page).not.toHaveURL(/beat=/);
 });
@@ -678,7 +722,7 @@ test('today’s challenge starts from the catalog and its days in a row are kept
   await expect(page).toHaveURL('/explore?daily=1');
   const frame = page.getByTestId('preview-frame');
   const body = frame.contentFrame().locator('body');
-  await expect(frame).toHaveAttribute('title', 'Go for gold');
+  await expect(name(page)).toHaveText('Go for gold');
   await expect(body).toHaveAttribute('data-play', 'playing');
   await body.getByRole('button', { name: 'Win' }).tap();
   await expect(page.getByTestId('round-result')).toContainText('5 days in a row');
@@ -694,7 +738,7 @@ test('swipes slide the outgoing and incoming cards in opposite travel directions
   for (const direction of [1, -1]) {
     const hold = await holdSlide(page);
     await swipeBelow(page, -148 * direction);
-    await expect(frame).toHaveAttribute('title', direction === 1 ? 'Night flight' : 'Firefly');
+    await expect(name(page)).toHaveText(direction === 1 ? 'Night flight' : 'Firefly');
     const offsets = () => page.evaluate(() => ['old', 'new'].map(which => {
       const style = getComputedStyle(document.documentElement, '::view-transition-' + which + '(explore-deck)');
       return new DOMMatrix(style.transform === 'none' ? '' : style.transform).m42;
@@ -716,9 +760,9 @@ test('reduced motion skips the slide, including when auto-advancing', async ({ p
   await page.goto('/explore');
   const frame = page.getByTestId('preview-frame');
   await frame.contentFrame().getByRole('button', { name: 'Win' }).tap();
-  await expect(frame).toHaveAttribute('title', 'Night flight');
+  await expect(name(page)).toHaveText('Night flight');
   await page.getByTestId('explore-prev').tap();
-  await expect(frame).toHaveAttribute('title', 'Firefly');
+  await expect(name(page)).toHaveText('Firefly');
 });
 
 test('poster fallback never runs a second game or blocks rapid navigation', async ({ page }) => {
@@ -731,9 +775,9 @@ test('poster fallback never runs a second game or blocks rapid navigation', asyn
     next.click();
     next.dispatchEvent(new KeyboardEvent('keydown', { key: 'PageDown', bubbles: true }));
   });
-  await expect(frame).toHaveAttribute('title', 'Go for gold');
+  await expect(name(page)).toHaveText('Go for gold');
   await expect(page.locator('iframe:not([hidden])')).toHaveCount(1);
   await page.keyboard.press('PageUp');
-  await expect(frame).toHaveAttribute('title', 'Night flight');
+  await expect(name(page)).toHaveText('Night flight');
   await expect(frame).toBeVisible();
 });

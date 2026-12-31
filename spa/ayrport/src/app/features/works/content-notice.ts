@@ -1,13 +1,26 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Component, Injectable, computed, inject, input, output, signal } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  Injectable,
+  computed,
+  inject,
+  input,
+  output,
+  signal,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { inlineErrors } from '@jagveerllc/platform/http';
 import { firstValueFrom } from 'rxjs';
 import { Instance } from '@/core/instance';
+import { takeFreeFocus } from '@/shared/utils/free-focus';
 import { type WorkAccessibility, type WorkView, flashes } from './work-view';
 
 /** What the notice is about: a card of Explore has it beside its content, the work's page in the file. */
-export type NoticeCard = Pick<WorkView, 'id' | 'content' | 'requiresAcknowledgement'> & {
+export type NoticeCard = Pick<
+  WorkView,
+  'id' | 'language' | 'content' | 'requiresAcknowledgement'
+> & {
   accessibility?: WorkAccessibility;
 };
 
@@ -39,7 +52,7 @@ export class FlashingConsent {
       @if (card().requiresAcknowledgement) {
         <p class="eyebrow mb-3" i18n>Mature themes</p>
       }
-      <p class="section-title" role="heading" [attr.aria-level]="level()">
+      <p class="section-title" role="heading" tabindex="-1" [attr.aria-level]="level()">
         <ng-container i18n>Before you open</ng-container>
       </p>
       @if (card().requiresAcknowledgement) {
@@ -49,7 +62,7 @@ export class FlashingConsent {
         <ul class="mt-2 list-disc pl-5 text-base">
           @for (note of card().content?.notes; track $index) {
             <li>
-              <bdi>{{ note }}</bdi>
+              <bdi [attr.lang]="card().language">{{ note }}</bdi>
             </li>
           }
         </ul>
@@ -103,6 +116,11 @@ export class ContentNoticeComponent {
   protected readonly busy = signal(false);
   protected readonly problem = signal('');
 
+  constructor() {
+    const { nativeElement: host } = inject<ElementRef<HTMLElement>>(ElementRef);
+    takeFreeFocus(() => host.querySelector('[role=heading]'));
+  }
+
   protected async confirm(): Promise<void> {
     const { id, content, requiresAcknowledgement } = this.card();
     this.busy.set(true);
@@ -146,7 +164,7 @@ export class ContentNoticeComponent {
           }
         </strong>
         @for (note of content?.notes; track $index) {
-          · <bdi>{{ note }}</bdi>
+          · <bdi [attr.lang]="card().language">{{ note }}</bdi>
         }
       </p>
     }

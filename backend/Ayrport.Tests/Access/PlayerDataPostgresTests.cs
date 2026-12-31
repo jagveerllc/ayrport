@@ -152,6 +152,7 @@ public sealed class PlayerDataPostgresTests
 
         var listed = await player.GetFromJsonAsync<JsonElement[]>("/api/me/saves") ?? [];
         Assert.Equal(3, listed.Length);
+        Assert.All(listed, save => Assert.Equal("en", save.GetProperty("language").GetString()));
 
         var all = await player.GetAsync("/api/me/saves/export");
         Assert.Equal("attachment; filename=ayrport-saves.json", all.Content.Headers.ContentDisposition?.ToString());

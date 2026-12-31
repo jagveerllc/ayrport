@@ -337,7 +337,7 @@ public sealed class WorkHandlersTests
         {
             var snapshot = new WorkSnapshot(Guid.NewGuid(), Workspace, WorkAudience.Public, true, true, false);
             works.With(new WorkDetails(snapshot, content.IsMature ? "adults" : "night-boat", "Night boat", "About a boat.",
-                content) { Download = download });
+                content) { Language = "de", Download = download });
             works.Versions[snapshot.Id] = new(Guid.NewGuid(), TestVersions.Says("Night boat", "1.2.0") with
             {
                 Content = content, Entry = "secret/start.html", License = new("CC-BY-4.0", File: "secret/license.txt"),
@@ -353,7 +353,7 @@ public sealed class WorkHandlersTests
         var handler = Page(works, entitlements, names: new Names { [(open.Id, "fan")] = true });
 
         var page = (await handler.Handle(new FindWorkDetailsQuery("fan", "h-" + Workspace, "night-boat"), default)).Work!;
-        Assert.Equal((open.Id, true, true, true), (page.Id, page.Public, page.Download, page.ShowsName));
+        Assert.Equal((open.Id, true, true, true, "de"), (page.Id, page.Public, page.Download, page.ShowsName, page.Language));
         var file = page.File!.Value;
         Assert.Equal(("1.2.0", 1234, $"/api/works/{open.Id}/license"), (file.GetProperty("version").GetString(),
             file.GetProperty("bytes").GetInt64(), file.GetProperty("license").GetProperty("text").GetString()));
@@ -373,7 +373,7 @@ public sealed class WorkHandlersTests
 
         // A mature title tells what it is before somebody agrees to see it, and no more.
         var notice = await Read(null, mature.Id);
-        Assert.Equal((true, "", true), (notice.RequiresAcknowledgement, notice.Description, notice.Public));
+        Assert.Equal((true, "", true, "de"), (notice.RequiresAcknowledgement, notice.Description, notice.Public, notice.Language));
         Assert.NotEqual(true, notice.Download);
         Assert.Equal(["Violence"], notice.Content.Notes);
         Assert.Null(notice.File);

@@ -239,7 +239,7 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog,
             if (work.Content.IsMature)
             {
                 result.Add(new(work.Id, work.Slug, work.Title, "", null, [], [], by, [], work.Content, null, null,
-                    work.FirstPublishedAt, null));
+                    work.FirstPublishedAt, null) { Language = work.Language });
                 continue;
             }
             string? url = null, thumb = null, alt = null;

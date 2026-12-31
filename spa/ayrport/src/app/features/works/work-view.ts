@@ -88,6 +88,8 @@ export interface WorkView {
   slug: string;
   title: string;
   description: string;
+  /** The language of its texts. */
+  language?: string | null;
   action?: string | null;
   categories?: readonly string[];
   /** Whom the file names, on a card. */

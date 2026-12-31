@@ -155,7 +155,7 @@ describe('the frame of a work', () => {
 
   it('is named after the work, and so is the page', async () => {
     const { frame, play, el } = setup();
-    await play({ ...work, file: { ...file, language: 'de' } });
+    await play({ ...work, language: 'de' });
     expect(frame.title).toBe('Test game');
     expect(frame.lang).toBe('de');
     expect(el.querySelector('h1')!.lang).toBe('de');
@@ -486,6 +486,66 @@ describe('sound', () => {
   });
 });
 
+describe('a person who comes back from another tab', () => {
+  function tabs() {
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    return (away: boolean) => {
+      hidden.mockReturnValue(away);
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+  }
+
+  it('finds the work paused, with the focus outside of it', async () => {
+    const { frame, find, play, settle, work: running } = setup();
+    const away = tabs();
+    await play();
+    await vi.waitFor(() => expect(document.activeElement).toBe(frame));
+    away(true);
+    await settle();
+    away(false);
+    await settle();
+    const paused = find('work-paused')!;
+    expect(paused.textContent).toContain('Shift+Tab');
+    expect(document.activeElement).toBe(paused.querySelector('button'));
+    // It can’t take the focus back.
+    expect(frame.inert).toBe(true);
+    await running.ask('nothing.here');
+    expect(running.events.at(-1)!.event).toBe('pause');
+
+    paused.querySelector('button')!.click();
+    await settle();
+    expect(find('work-paused')).toBeNull();
+    await vi.waitFor(() => expect(document.activeElement).toBe(frame));
+    await running.ask('nothing.here');
+    expect(running.events.at(-1)!.event).toBe('resume');
+  });
+
+  it('still hears what plays on out of sight, and has the focus on a button of the page', async () => {
+    const { frame, find, play, settle } = setup();
+    const away = tabs();
+    await play({ ...work, file: { ...file, uses: ['background-sound'] } });
+    await vi.waitFor(() => expect(document.activeElement).toBe(frame));
+    away(true);
+    away(false);
+    await settle();
+    expect(find('work-paused')).toBeNull();
+    expect(document.activeElement).toBe(find('sound'));
+  });
+
+  it('gets the keys into a work that was still loading', async () => {
+    const { frame, find, launch, settle, work: running } = setup();
+    const away = tabs();
+    await launch();
+    await running.start();
+    away(true);
+    away(false);
+    await running.say('ready');
+    await settle();
+    expect(find('work-paused')).toBeNull();
+    await vi.waitFor(() => expect(document.activeElement).toBe(frame));
+  });
+});
+
 describe('player fullscreen', () => {
   it('enters and leaves fullscreen without replacing or relaunching the game', async () => {
     const { fixture, frame, play, work: running } = setup();
@@ -530,6 +590,15 @@ describe('player fullscreen', () => {
     fullscreenElement = null;
     document.dispatchEvent(new Event('fullscreenchange'));
     await fixture.whenStable();
+    expect(surface.querySelector('.player-toolbar')).toBeNull();
+    // The work may keep every key for itself: with the keyboard, this was the way out of it.
+    expect(frame.inert).toBe(true);
+    const resume = surface.querySelector<HTMLButtonElement>('app-work-paused button')!;
+    expect(document.activeElement).toBe(resume);
+    resume.click();
+    await fixture.whenStable();
+    await vi.waitFor(() => expect(document.activeElement).toBe(frame));
+    expect(frame.inert).toBe(false);
     expect(surface.querySelector('button')).toBeNull();
     expect(surface.querySelector('iframe')).toBe(frame);
     expect(frame.classList.contains('opacity-0')).toBe(false);

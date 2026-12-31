@@ -544,7 +544,7 @@ The pictures of a page have codes of their own (`image-too-large`, `unsupported-
 | `GET /api/workspaces/{id}/works/{workId}/people`, `DELETE …/people/{shareId}` | The people the game is shared with; revoke one by id |
 | `GET\|POST …/people/invitations`, `DELETE …/people/invitations/{invitationId}`, `POST …/{invitationId}/renew` | Share invitations: list the pending ones and those somebody asks to renew, create (`201` with `token` and `link`, shown once, and `emailed`), withdraw, renew |
 | `GET /api/share-invitations`, `POST /api/share-invitations/{id}/accept`, `…/decline`, `…/ask` | The caller's share invitations; accept with `{token}` (answers `{workId, expiresAt}`), decline, ask for a new one |
-| `GET /api/me/shares` | The titles shared with the caller that are online: `{workId, workTitle, sharedBy, expiresAt}` each |
+| `GET /api/me/shares` | The titles shared with the caller that are online: `{workId, workTitle, language, sharedBy, expiresAt}` each |
 | `GET /api/settings`, `PUT /api/settings/{key}` `{value}` | What the caller decided in their [settings](#settings), and what is the same in every app. Accounts keeps it. A `null` goes back to the default. Not for API keys |
 | `POST /api/me/data/delete` | `{confirm}`: deletes the caller's Ayrport data ([contracts](contracts.md#player-data)) |
 | `POST /api/reports` | `{kind, id, category, reason}`: reports a `title`, `comment` or `collection` ([moderation](#moderation)) |
