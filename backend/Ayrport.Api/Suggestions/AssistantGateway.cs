@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Ayrport.Infrastructure.Database;
+using Microsoft.Extensions.Options;
 
 namespace Ayrport.Api.Suggestions;
 
@@ -30,20 +31,47 @@ internal sealed class SuggestionOptions
 
     public Capability For(string workspace, ProviderBudget budget)
     {
-        if (!Enabled || !Workspaces.Contains(workspace, StringComparer.Ordinal) ||
-            !Uri.TryCreate(Endpoint, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps ||
-            uri.UserInfo.Length > 0 || uri.Query.Length > 0 || uri.Fragment.Length > 0 ||
-            uri.AbsolutePath != "/runs" || Token is not { Length: >= 32 and <= 256 } ||
-            Token.Any(c => c is <= ' ' or > '~') || string.IsNullOrWhiteSpace(Provider) ||
-            string.IsNullOrWhiteSpace(Model) || string.IsNullOrWhiteSpace(Disclosure) ||
-            !budget.Allows(MaxCostMicros) ||
-            !Installation.Allows(AssistantContract.MaximumTokens) || !Workspace.Allows(AssistantContract.MaximumTokens) ||
-            !Person.Allows(AssistantContract.MaximumTokens)) return Capability.Off;
+        if (!Enabled || !Workspaces.Contains(workspace, StringComparer.Ordinal) || !budget.Allows(MaxCostMicros))
+            return Capability.Off;
         var notice = Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
         {
             Provider, Model, Endpoint, Disclosure, MaxCostMicros, protocol = "selected-text-v1"
         })));
         return new(true, $"{Provider} · {Model}", notice, Disclosure, MaxCostMicros);
+    }
+}
+
+/// <summary>The assistant that an operator turned on has everything it needs, or the app doesn't start.</summary>
+internal sealed class SuggestionOptionsValidator : IValidateOptions<SuggestionOptions>
+{
+    public ValidateOptionsResult Validate(string? name, SuggestionOptions options)
+    {
+        if (!options.Enabled) return ValidateOptionsResult.Success;
+        var failures = new List<string>();
+        void Require(bool valid, string setting, string value)
+        {
+            if (!valid) failures.Add($"Suggestions:{setting} has to be {value} when Suggestions:Enabled is true.");
+        }
+        Require(Uri.TryCreate(options.Endpoint, UriKind.Absolute, out var uri) && uri is
+            { Scheme: "https", UserInfo: "", Query: "", Fragment: "", AbsolutePath: "/runs" },
+            nameof(options.Endpoint), "the broker's https address with the path /runs");
+        Require(options.Token is { Length: >= 32 and <= 256 } token && token.All(c => c is > ' ' and <= '~'),
+            nameof(options.Token), "32 to 256 printable ASCII characters without spaces");
+        foreach (var (setting, value) in new[]
+        {
+            (nameof(options.Provider), options.Provider), (nameof(options.Model), options.Model),
+            (nameof(options.Disclosure), options.Disclosure)
+        })
+            Require(!string.IsNullOrWhiteSpace(value), setting, "set");
+        Require(options.MaxCostMicros > 0, nameof(options.MaxCostMicros), "above 0");
+        foreach (var (setting, limit) in new[]
+        {
+            (nameof(options.Installation), options.Installation), (nameof(options.Workspace), options.Workspace),
+            (nameof(options.Person), options.Person)
+        })
+            Require(limit.Allows(AssistantContract.MaximumTokens), setting,
+                $"given Requests and Concurrent above 0 and at least {AssistantContract.MaximumTokens} Tokens");
+        return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
     }
 }
 

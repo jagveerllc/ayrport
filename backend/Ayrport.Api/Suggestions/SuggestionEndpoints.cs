@@ -14,6 +14,7 @@ using Jagveer.Platform.Runtime.RateLimits;
 using Jagveer.Platform.Runtime.SignIn;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace Ayrport.Api.Suggestions;
 
@@ -26,7 +27,9 @@ internal sealed class SuggestionEndpoints(DraftAccess access, IDraftStore drafts
 {
     public static void Register(IServiceCollection services, IConfiguration config)
     {
-        services.AddSingleton(config.GetSection("Suggestions").Get<SuggestionOptions>() ?? new());
+        services.AddOptions<SuggestionOptions>().Bind(config.GetSection("Suggestions")).ValidateOnStart();
+        services.AddSingleton<IValidateOptions<SuggestionOptions>, SuggestionOptionsValidator>();
+        services.AddSingleton(provider => provider.GetRequiredService<IOptions<SuggestionOptions>>().Value);
         services.AddSingleton(config.GetSection("ProviderBudget").Get<ProviderBudget>() ?? new());
         services.AddScoped<ProviderAdmission>();
         services.AddScoped<SuggestionEndpoints>();

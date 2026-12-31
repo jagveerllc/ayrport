@@ -46,9 +46,9 @@ public sealed class PublicationHandlersTests
     private static string Version(EditableGame game) => GameExpectation.From(game).Token(game.Id);
 
     private UpdateGameCommandHandler Update() =>
-        new(store, games, memberships, entitlements, directory, makers, live, unitOfWork, clock, ExampleLabels.Catalog);
+        new(store, games, memberships, entitlements, directory, makers, releases, live, unitOfWork, clock, ExampleLabels.Catalog);
     private SetPublicationCommandHandler Publication() =>
-        new(store, games, memberships, entitlements, makers, unitOfWork, clock, ExampleLabels.Catalog);
+        new(store, games, memberships, entitlements, makers, releases, unitOfWork, clock, ExampleLabels.Catalog);
     private ActivateReleaseCommandHandler Activation() =>
         new(store, releases, memberships, entitlements, live, unitOfWork, clock);
 
@@ -543,6 +543,54 @@ public sealed class PublicationHandlersTests
         await Activation().Handle(new ActivateReleaseCommand("editor", Workspace, game.Id, release.Id),
             CancellationToken.None);
         Assert.Single(releases.Deactivations);
+    }
+
+    /// <summary>The Terms allow mature themes in games and stories only, and a title has one label for all its versions.</summary>
+    [Theory]
+    [InlineData("play", "game", true)]
+    [InlineData("read", "story", true)]
+    [InlineData("read", "poem", false)]
+    [InlineData("view", "graphic", false)]
+    [InlineData("listen", "music", false)]
+    [InlineData("explore", null, false)]
+    public async Task Only_games_and_stories_are_published_with_mature_themes(string action, string? category, bool allowed)
+    {
+        EditableRelease Release(EditableGame game, string action, string? category)
+        {
+            var release = new EditableRelease(game.Id)
+            {
+                ArtifactJson = new ArtifactProfile(action, category is null ? [] : [category], [], [], []).ToJson()
+            };
+            releases.Releases.Add(release);
+            return release;
+        }
+        var mature = new ContentRating(ContentRating.Mature, "Violence");
+        var expected = allowed ? StudioOutcome.Ok : StudioOutcome.GeneralOnly;
+
+        // Publishing a title that has the label.
+        var draft = Game(GameAudience.Public);
+        draft.Rating = mature;
+        draft.ActiveReleaseId = Release(draft, action, category).Id;
+        Assert.Equal(expected, (await Publication().Handle(new SetPublicationCommand("editor", Workspace, draft.Id, true,
+            GameExpectation.From(draft)), CancellationToken.None)).Outcome);
+        Assert.Equal(allowed, draft.IsPublished);
+
+        // Giving it to a title that is published.
+        var live = Game(GameAudience.Public, published: true);
+        live.ActiveReleaseId = Release(live, action, category).Id;
+        var label = new UpdateGameCommand("editor", Workspace, live.Id, "A game", "About a game.", GameAudience.Public,
+            Version(live), Rating: mature);
+        Assert.Equal(expected, (await Update().Handle(label, CancellationToken.None)).Outcome);
+        Assert.Equal(allowed, live.Rating.IsMature);
+
+        // Making another version the one that players get.
+        var story = Game(GameAudience.Public, published: true);
+        story.Rating = mature;
+        story.ActiveReleaseId = Release(story, "read", "story").Id;
+        var next = Release(story, action, category).Id;
+        Assert.Equal(expected, (await Activation().Handle(new ActivateReleaseCommand("editor", Workspace, story.Id, next),
+            CancellationToken.None)).Outcome);
+        Assert.Equal(allowed, story.ActiveReleaseId == next);
     }
 
     [Fact]

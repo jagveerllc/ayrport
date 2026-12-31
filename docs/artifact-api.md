@@ -58,6 +58,9 @@ creation request ID only for an identical retry.
    storage and a fresh Ayrport database when starting over. Keep the previous
    installation offline with its originals. Protect receipts, grants and reports.
    Never point an empty installation at a paid catalog with unresolved grants.
+   While the database has a title from before release schema 3 that isn't deleted, the
+   migration Job, or the API that migrates at its start, stops with an error, so the
+   upgrade ends and the earlier version stays.
 4. Compare the same report after restore, test a buyer and a guest, then switch
    readers and writers together. A rollback restores the matched old installation.
    Do not let an old processor take new work.

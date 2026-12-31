@@ -1,5 +1,4 @@
 using Ayrport.Application.Publishing;
-using Ayrport.Infrastructure.Database;
 
 namespace Ayrport.Tests.Publishing;
 
@@ -23,6 +22,6 @@ public sealed class ArtifactCommercialTypeTests
         string action, string categories, string? expected)
     {
         var profile = new ArtifactProfile(action, categories.Split(',', StringSplitOptions.RemoveEmptyEntries), [], [], []);
-        Assert.Equal(expected, TitleBindings.ProposedType(profile));
+        Assert.Equal(expected, profile.ProposedType());
     }
 }

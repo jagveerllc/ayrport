@@ -785,6 +785,8 @@ day's numbers remain. Anonymous plays count without a player.
   - `errors` is up to 10 `[{type, file, line, column}]` that are new: where a script failed, never the text of the error. One
     play has up to 10, and only files of its release count.
 
+  `seconds` and `errors` are kept only when the release [is a game or a story](artifacts.md#what-the-version-is).
+
   It counts while the play's session lasts, and only from the person who launched it (a guest's launch from anyone). The
   answer is 204 whether it counted or not. The launch id is the one in the launch's `contentOrigin` (`g-l<launch id>.`).
   Ayrport keeps a row for each play with these facts and without who played, and deletes it after 31 days.

@@ -80,8 +80,8 @@ public sealed class UpdateGameCommandValidator : AbstractValidator<UpdateGameCom
 
 public sealed class UpdateGameCommandHandler(
     IStudioGameStore store, IGameRepository games, IWorkspaceMemberships memberships,
-    IWorkspaceEntitlements entitlements, IWorkspaceDirectory directory, IMakers makers, IGameLiveDetails live,
-    IUnitOfWork unitOfWork, TimeProvider clock, CatalogOptions catalog, CreatorMarket? market = null,
+    IWorkspaceEntitlements entitlements, IWorkspaceDirectory directory, IMakers makers, IGameReleaseStore releases,
+    IGameLiveDetails live, IUnitOfWork unitOfWork, TimeProvider clock, CatalogOptions catalog, CreatorMarket? market = null,
     TitleSales? sales = null)
     : IRequestHandler<UpdateGameCommand, StudioResult<StudioGameView>>
 {
@@ -149,6 +149,8 @@ public sealed class UpdateGameCommandHandler(
             game.Rating != rating || game.SupportUrl != support || game.Color != color || repriced ||
             request.Work?.Matches(game.Work) == false;
         var offline = audience == GameAudience.Private;
+        if (rating.IsMature && game.IsPublished && !offline && !await releases.MayBeMatureAsync(game, cancellationToken))
+            return StudioOutcome.GeneralOnly;
         // Whoever opens it to everyone is seen by everyone.
         var widened = game.IsPublished && audience.IsOpen() && audience > game.Audience;
         if (widened) await makers.RequirePublicAsync(game.WorkspaceId, cancellationToken);
@@ -239,8 +241,8 @@ public sealed class SetPublicationCommandValidator : AbstractValidator<SetPublic
 
 public sealed class SetPublicationCommandHandler(
     IStudioGameStore store, IGameRepository games, IWorkspaceMemberships memberships,
-    IWorkspaceEntitlements entitlements, IMakers makers, IUnitOfWork unitOfWork, TimeProvider clock, CatalogOptions catalog,
-    CreatorMarket? market = null, TitleSales? sales = null)
+    IWorkspaceEntitlements entitlements, IMakers makers, IGameReleaseStore releases, IUnitOfWork unitOfWork, TimeProvider clock,
+    CatalogOptions catalog, CreatorMarket? market = null, TitleSales? sales = null)
     : IRequestHandler<SetPublicationCommand, StudioResult<StudioGameView>>
 {
     private const SaveConflict Handled = SaveConflict.Concurrency | SaveConflict.SerializationFailure;
@@ -281,6 +283,8 @@ public sealed class SetPublicationCommandHandler(
             var snapshot = await games.GetAsync(game.Id, cancellationToken);
             if (snapshot is null || !snapshot.Access.HasValidatedRelease)
                 return StudioOutcome.ReleaseRequired;
+            if (game.Rating.IsMature && !await releases.MayBeMatureAsync(game, cancellationToken))
+                return StudioOutcome.GeneralOnly;
             if (game.Audience.IsOpen()) await makers.RequirePublicAsync(game.WorkspaceId, cancellationToken);
             // MCP already checked its full state token on this tracked row. Studio must
             // name the target it displayed. Concurrent changes after the read fail on save.
