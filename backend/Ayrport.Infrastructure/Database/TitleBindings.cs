@@ -3,10 +3,11 @@ using Ayrport.Application.Access;
 using Ayrport.Application.Publishing;
 using Ayrport.Domain.Access;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace Ayrport.Infrastructure.Database;
 
-public sealed class TitleBindings(AyrportDbContext db, IGameDeliveryConfig delivery) : ITitleBindings
+public sealed class TitleBindings(AyrportDbContext db, IGameDeliveryConfig delivery, IMemoryCache cache) : ITitleBindings
 {
     public async Task<IReadOnlyList<ListingWithdrawal>> ClaimAsync(string product, Guid? id, CancellationToken ct) =>
         await db.Database.SqlQuery<ListingWithdrawal>($"""
@@ -100,6 +101,6 @@ public sealed class TitleBindings(AyrportDbContext db, IGameDeliveryConfig deliv
         if (kind != PublicationKinds.Game || await ProfileAsync(id, release, ct) is not { } profile)
             return "Choose a validated multimedia release of this title.";
         if (ProposedType(profile) is null) return ITitleBindings.ClassificationIssue;
-        return await ArtifactSalePolicy.IssueAsync(db, delivery, id, release, profile, live, ct);
+        return await ArtifactSalePolicy.IssueAsync(db, delivery, id, release, profile, live, ct, cache);
     }
 }

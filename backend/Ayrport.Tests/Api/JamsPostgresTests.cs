@@ -86,6 +86,11 @@ public sealed class JamsPostgresTests
         Assert.Empty((await PageAsync(editor, jam)).Entries);
         Assert.Equal(0, Assert.Single((await viewer.GetFromJsonAsync<JamListView>("/api/jams"))!.Items).Entries);
         await db.Games.Where(g => g.Id == second).ExecuteUpdateAsync(s => s.SetProperty(g => g.HiddenAt, (DateTimeOffset?)null));
+        Assert.Single((await PageAsync(editor, jam)).Entries);
+        await db.GameReleases.Where(r => r.GameId == second).ExecuteUpdateAsync(s => s.SetProperty(r => r.IsValidated, false));
+        Assert.Empty((await PageAsync(editor, jam)).Entries);
+        Assert.Equal(0, Assert.Single((await viewer.GetFromJsonAsync<JamListView>("/api/jams"))!.Items).Entries);
+        Assert.DoesNotContain(second, (await PageAsync(editor, jam)).Enterable.Select(g => g.Id));
 
         Assert.Equal(HttpStatusCode.NotFound, (await viewer.DeleteAsync(Entry(jam, second))).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await editor.DeleteAsync(Entry(jam, second))).StatusCode);

@@ -115,9 +115,8 @@ public sealed class JamStore(AyrportDbContext db, ProfileDirectory people) : IJa
         get
         {
             var makers = people.VisibleTo(null);
-            return db.Games.AsNoTracking().Where(g => g.Kind == PublicationKinds.Game && g.IsPublished &&
-                g.Audience == GameAudience.Public && g.HiddenAt == null && g.RetiredAt == null &&
-                makers.Any(p => p.Id == g.WorkspaceId));
+            return db.Games.AsNoTracking().PublishedArtifacts(db.GameReleases)
+                .Where(g => g.Audience == GameAudience.Public && makers.Any(p => p.Id == g.WorkspaceId));
         }
     }
 
