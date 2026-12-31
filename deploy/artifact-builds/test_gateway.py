@@ -135,6 +135,9 @@ class GatewayTests(unittest.TestCase):
                     self.assertEqual(int(response.headers["Content-Length"]), len(body))
                     self.assertEqual(gateway["inventory"](io.BytesIO(body)), {"index.html", "assets/main.js"})
                     self.assertEqual(list(server.scratch.iterdir()), [])
+                    # The gateway takes the next build only when it is done with its answer.
+                    with gateway["LOCK"]:
+                        pass
                     # What is wrong with a project goes to its maker, as text only.
                     with patch.object(gateway["build"], "__defaults__", (broken,)):
                         response, body = request()
