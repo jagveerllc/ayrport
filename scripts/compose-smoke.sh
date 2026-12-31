@@ -41,6 +41,10 @@ request -f "$base/" >"$work/index.html"
 grep -q '<app-root' "$work/index.html"
 echo "ok    the web app's index"
 
+request -f "$base/3rdpartylicenses.txt" >"$work/licenses.txt"
+grep -q '^License: ' "$work/licenses.txt" || { echo "FAIL  /3rdpartylicenses.txt has no licenses" >&2; exit 1; }
+echo "ok    the licenses of the web app's npm dependencies"
+
 # The large header must reach authentication (401), not be rejected by the proxy (400/431).
 expect_status "a 15 KB invalid bearer token is refused by authentication" 401 \
   -H "Authorization: Bearer $(head -c 15000 /dev/zero | tr '\0' 'a')" "$base/api/workspaces"

@@ -26,6 +26,8 @@ COPY --link --chmod=0755 docker/nginx/templates/ /etc/nginx/templates/
 COPY --link --chmod=0755 docker/nginx/snippets/ /etc/nginx/snippets/
 COPY --link --chmod=0755 docker/nginx/entrypoint/ /docker-entrypoint.d/
 COPY --link --from=build /src/dist/ayrport/browser/ /usr/share/nginx/html/
+# The licenses of the web app's npm dependencies (NOTICE), which Angular writes next to browser/.
+COPY --link --from=build /src/dist/ayrport/3rdpartylicenses.txt /usr/share/nginx/html/
 ENV API_UPSTREAM="" \
     CSP_CONNECT_SRC="" \
     CSP_FRAME_SRC="" \
