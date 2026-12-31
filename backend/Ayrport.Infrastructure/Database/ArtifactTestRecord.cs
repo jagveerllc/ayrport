@@ -12,4 +12,5 @@ public sealed class ArtifactTestRecord
     public DateTimeOffset ExpiresAt { get; set; }
     public required string TicketHash { get; set; }
     public string? SessionHash { get; set; }
+    public DateTimeOffset? ServedAt { get; set; }
 }

@@ -36,7 +36,8 @@ serves them to browsers with `Content-Encoding: br`, so an uncompressed build do
 ZIP compression of the upload is fine.
 
 **One thread.** Game origins aren't cross-origin isolated, so `SharedArrayBuffer` and threaded WebAssembly builds are
-unavailable. Use the engine's single-threaded web export. Web Workers work.
+unavailable. Use the engine's single-threaded web export. Private Studio tests block dedicated workers,
+shared workers and service workers. Keep a working main-thread path even if the published player permits a dedicated worker.
 
 **Shared libraries.** Keep the engine and dependencies in your ZIP and load them by relative URL.
 If your host [approves a shared library](configuration.md#shared-libraries), Ayrport can redirect a

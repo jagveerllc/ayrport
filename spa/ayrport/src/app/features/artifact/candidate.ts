@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { DestroyRef, inject, signal } from '@angular/core';
-import { inlineErrors } from '@jagveerllc/platform/http';
+import { inlineErrors, problemCode } from '@jagveerllc/platform/http';
 import { firstValueFrom } from 'rxjs';
 import { poll } from '@/shared/utils/poll';
 import { sha256 } from '@/shared/utils/sha256';
@@ -68,6 +68,14 @@ interface Candidate {
   file: File;
 }
 
+/** Keep local changes for comparison when another editor saved after the snapshot. */
+function onDraftConflict(draft: Pick<DraftAutosave, 'conflictAt'>, snapshot: DraftSnapshot) {
+  return (error: unknown): never => {
+    if (problemCode(error) === 'draft-conflict') draft.conflictAt(snapshot);
+    throw error;
+  };
+}
+
 const stale = () =>
   new Error('The draft changed or the test expired. Test again to save a version.');
 
@@ -83,7 +91,7 @@ export class ArtifactCandidate {
   constructor(
     private readonly draft: Pick<
       DraftAutosave,
-      'flushAndSnapshot' | 'file' | 'isCurrent' | 'acceptOwnRelease'
+      'flushAndSnapshot' | 'file' | 'isCurrent' | 'acceptOwnRelease' | 'conflictAt'
     >,
     private readonly project: () => ArtifactProject | null
   ) {
@@ -144,7 +152,7 @@ export class ArtifactCandidate {
           { revision, releaseRevision },
           inlineErrors()
         )
-      );
+      ).catch(onDraftConflict(this.draft, snapshot));
       if (!valid() || !(Date.parse(session.expiresAt) > Date.now())) {
         await this.revoke(base, session);
         throw stale();
@@ -197,7 +205,7 @@ export class ArtifactCandidate {
             'Ayrport-Project-Mode': 'full',
           },
         })
-      );
+      ).catch(onDraftConflict(this.draft, candidate.snapshot));
       const done = (upload: GameUpload) => upload.status === 'Ready' || upload.status === 'Failed';
       const active = () => this.staged === candidate && this.draft.isCurrent(candidate.snapshot);
       const result = done(submitted)

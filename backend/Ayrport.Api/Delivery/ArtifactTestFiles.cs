@@ -2,6 +2,8 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Threading.RateLimiting;
+using Microsoft.EntityFrameworkCore;
 using Ayrport.Application.Publishing;
 using Ayrport.Application.Works;
 using Ayrport.Infrastructure.Database;
@@ -12,7 +14,11 @@ namespace Ayrport.Api.Delivery;
 internal static class ArtifactTestFiles
 {
     // Even a one-byte range checks the binary digest. At most 2 x 64 MiB are held per process.
-    private static readonly SemaphoreSlim BinaryReads = new(2, 2);
+    private static readonly ConcurrencyLimiter BinaryReads = CreateBinaryQueue();
+    internal static ConcurrencyLimiter CreateBinaryQueue() => new(new ConcurrencyLimiterOptions
+    {
+        PermitLimit = 2, QueueLimit = 32, QueueProcessingOrder = QueueProcessingOrder.OldestFirst
+    });
 
     internal static bool MayRead(HttpRequest request, string path) =>
         (HttpMethods.IsGet(request.Method) || HttpMethods.IsHead(request.Method)) &&
@@ -68,26 +74,32 @@ internal static class ArtifactTestFiles
         if (!blobs.Enabled || await drafts.FileAsync(run.GameId, hash, clock.GetUtcNow(), ct)
             is not { Bytes: > 0 and <= WorkDrafts.MaxFileBytes } file || clock.GetUtcNow() >= run.ExpiresAt) return;
         if (Head(http, mime, file.Bytes)) return;
-        if (!BinaryReads.Wait(0))
+        // Browsers request a group of images and audio ranges in parallel. Bound the
+        // backlog and hold a permit until streaming finishes so slow readers cannot exhaust memory.
+        using var permit = await BinaryReads.AcquireAsync(1, ct);
+        if (!permit.IsAcquired)
         {
             response.StatusCode = StatusCodes.Status429TooManyRequests;
             response.Headers.RetryAfter = "1";
             return;
         }
-        try
-        {
-            // A fixed-size buffer prevents a replaced object from causing an unbounded allocation.
-            var bytes = new byte[checked((int)file.Bytes)];
-            using var destination = new MemoryStream(bytes);
-            await blobs.CopyAsync(file.Id, destination, ct);
-            if (destination.Position != file.Bytes || Convert.ToHexStringLower(SHA256.HashData(bytes)) != hash ||
-                clock.GetUtcNow() >= run.ExpiresAt) return;
-            await SendAsync(http, mime, bytes);
-        }
-        finally
-        {
-            BinaryReads.Release();
-        }
+        if (clock.GetUtcNow() >= run.ExpiresAt) return;
+        var bytes = new byte[checked((int)file.Bytes)];
+        using var destination = new MemoryStream(bytes);
+        await blobs.CopyAsync(file.Id, destination, ct);
+        if (destination.Position != file.Bytes || Convert.ToHexStringLower(SHA256.HashData(bytes)) != hash) return;
+
+        // The queue and the storage read both give an editor time to change or cancel
+        // a test. An old request may no longer serve even an otherwise valid blob.
+        var services = http.RequestServices;
+        if (!ArtifactTests.Allowed(services, run.WorkspaceId, run.Subject) ||
+            await services.GetRequiredService<DraftAccess>().OpenAsync(run.WorkspaceId, run.GameId, run.Subject, ct)
+                is not { IsHidden: false, Kind: PublicationKinds.Game } ||
+            !(await drafts.StateAsync(run.GameId, ct)).Matches(run.Revision, run.ReleaseRevision) ||
+            !await services.GetRequiredService<AyrportDbContext>().ArtifactTests
+                .AnyAsync(t => t.Id == run.Id && t.SessionHash == run.SessionHash, ct) ||
+            clock.GetUtcNow() >= run.ExpiresAt) return;
+        await SendAsync(http, mime, bytes);
     }
 
     internal static bool Head(HttpContext http, string mime, long bytes)

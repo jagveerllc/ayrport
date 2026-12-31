@@ -66,7 +66,7 @@ public sealed class ProjectSourcesPostgresTests
             {
                 Id = test, WorkspaceId = api.WorkspaceId, GameId = title, Subject = Owner, Revision = revision,
                 ReleaseRevision = releaseRevision, TicketHash = new string('a', 64), SessionHash = new string('b', 64),
-                ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(15)
+                ServedAt = DateTimeOffset.UtcNow, ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(15)
             });
             return await db.SaveChangesAsync();
         });

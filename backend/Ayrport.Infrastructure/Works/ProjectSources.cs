@@ -39,9 +39,9 @@ public sealed class ProjectSources(AyrportDbContext db, DraftAccess access, IDra
             // Claim the same redeemed test only once. Cancellation or an edit wins before this transaction.
             if (revision.BuildId is { } buildId && await db.ArtifactTests.Where(r =>
                     r.Id == buildId && r.GameId == request.GameId && r.WorkspaceId == request.WorkspaceId &&
-                    r.Subject == request.Subject && r.SessionHash != null && r.ExpiresAt > now &&
+                    r.Subject == request.Subject && r.SessionHash != null && r.ServedAt != null && r.ExpiresAt > now &&
                     r.Revision == revision.Draft && r.ReleaseRevision == revision.Releases)
-                .ExecuteDeleteAsync(ct) != 1) return StudioOutcome.DraftConflict;
+                .ExecuteDeleteAsync(ct) != 1) return StudioOutcome.TestExpired;
             if (await db.ProjectSources.Where(s => s.Id == id && s.ExpiresAt > now)
                 .ExecuteUpdateAsync(set => set.SetProperty(s => s.OutputSha256, body.Sha256)
                     .SetProperty(s => s.ExpiresAt, (DateTimeOffset?)null), ct) != 1) return StudioOutcome.DraftConflict;

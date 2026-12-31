@@ -257,7 +257,7 @@ export class ArtifactMediaJobs implements OnInit {
             jobs: page.jobs.map((x) => (x.id === job.id ? { ...x, state: 'accepted' } : x)),
           }
       );
-      this.message.set('Added ' + path + ' to the shared draft.');
+      this.message.set('Added ' + path + ' locally. Check the draft save status before sharing.');
     });
   }
 }

@@ -1,4 +1,14 @@
-@if (choices().length || page()?.jobs?.length) {
+@if (!page() && !busy()) {
+  <section class="card mt-4 space-y-2 text-sm">
+    <h2 class="section-title">Generate an asset</h2>
+    @if (error()) {
+      <p role="alert" class="text-danger-fg">{{ error() }}</p>
+    }
+    <button type="button" class="btn btn-secondary" [disabled]="disabled()" (click)="refresh()">
+      Refresh jobs
+    </button>
+  </section>
+} @else if (choices().length || page()?.jobs?.length) {
   <section class="card mt-4 space-y-4 text-sm">
     <h2 class="section-title">Generate an asset</h2>
     <fieldset class="min-w-0 space-y-3" [disabled]="busy() || disabled()">

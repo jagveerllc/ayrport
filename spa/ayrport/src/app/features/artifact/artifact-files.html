@@ -36,23 +36,18 @@
     }}</span>
   </div>
   @if (operation(); as op) {
-    <div class="mb-3 rounded-xl bg-surface-2 p-3 text-sm">
-      @if (op === 'delete') {
-        <p class="wrap-anywhere">
-          Remove <strong>{{ selectedFile()?.path }}</strong> from this project?
-        </p>
-        <div class="mt-2 flex flex-wrap gap-2">
-          <button
-            type="button"
-            class="btn btn-danger btn-sm"
-            [disabled]="locked()"
-            (click)="apply('')"
-          >
-            Delete file
-          </button>
-          <button type="button" class="btn btn-ghost btn-sm" (click)="begin(null)">Cancel</button>
-        </div>
-      } @else {
+    @if (op === 'delete') {
+      <app-confirm-dialog
+        title="Delete file?"
+        [message]="'Remove “' + selectedFile()?.path + '” from this project?'"
+        confirmLabel="Delete file"
+        [error]="error() || null"
+        [busy]="locked()"
+        (confirmed)="apply('')"
+        (cancelled)="begin(null)"
+      />
+    } @else {
+      <div class="mb-3 rounded-xl bg-surface-2 p-3 text-sm">
         <form
           class="flex flex-wrap items-center gap-2"
           (submit)="$event.preventDefault(); apply(path.value)"
@@ -73,8 +68,8 @@
           </button>
           <button type="button" class="btn btn-ghost btn-sm" (click)="begin(null)">Cancel</button>
         </form>
-      }
-    </div>
+      </div>
+    }
   }
   @if (error()) {
     <p class="mb-3 text-sm text-danger-fg wrap-anywhere" role="alert">{{ error() }}</p>
@@ -215,7 +210,7 @@
           </div>
         } @else {
           <div
-            class="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 overflow-auto px-4 pb-4 text-sm"
+            class="flex min-h-0 flex-1 flex-col items-center justify-start gap-3 overflow-auto px-4 pb-4 text-sm"
           >
             @if (media(); as asset) {
               @switch (asset.kind) {
@@ -243,14 +238,14 @@
                     playsinline
                     preload="metadata"
                     [attr.aria-label]="file.path"
-                    class="min-h-0 max-w-full"
+                    class="max-h-64 min-h-36 w-full shrink-0 object-contain"
                   ></video>
                 }
               }
               <span class="text-xs text-fg-3">{{ asset.bytes.toLocaleString() }} bytes</span>
               <code class="max-w-full select-all text-xs wrap-anywhere">{{ asset.snippet }}</code>
               @if (hasPage() && asset.kind === 'video') {
-                <div class="grid gap-2">
+                <div class="grid w-full min-w-0 shrink-0 grid-cols-1 gap-2">
                   <label
                     >Captions
                     <select #cues class="input w-full">

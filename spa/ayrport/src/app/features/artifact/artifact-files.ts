@@ -5,11 +5,13 @@ import {
   effect,
   inject,
   input,
+  model,
   output,
   signal,
   viewChild,
   type ElementRef,
 } from '@angular/core';
+import { ConfirmDialogComponent } from '@jagveerllc/platform/ui';
 import { selection, shareable, type Scope } from './assistant-scope';
 import { videoSnippet } from './video';
 import { Icon } from '@/shared/components/icon';
@@ -70,7 +72,7 @@ type Operation = 'new' | 'rename' | 'delete';
 
 @Component({
   selector: 'app-artifact-files',
-  imports: [Icon],
+  imports: [Icon, ConfirmDialogComponent],
   templateUrl: './artifact-files.html',
   styleUrl: './artifact-files.css',
 })
@@ -93,7 +95,7 @@ export class ArtifactFiles {
   private readonly editor = viewChild<ElementRef<HTMLTextAreaElement>>('editor');
   protected readonly query = signal('');
   protected readonly assetsOnly = signal(false);
-  protected readonly importing = signal(false);
+  readonly importing = model(false);
   protected readonly locked = computed(() => this.disabled() || this.importing());
   protected readonly operation = signal<Operation | null>(null);
   protected readonly error = signal('');
@@ -296,14 +298,16 @@ export class ArtifactFiles {
           attachments.set(hash, file);
         }
       }
-      if (this.destroy.destroyed || this.disabled() || initial !== this.project()) return;
+      if (this.destroy.destroyed) return;
+      if (this.disabled() || initial !== this.project())
+        throw new Error('Import cancelled because the editor changed. Try adding the files again.');
       const next = { ...initial, files: [...initial.files, ...additions] };
       if (!isProject(next)) throw new Error('Check paths and the 2 MiB total source limit.');
       this.publish({ project: next, attachments }, additions[0].path);
     } catch (error) {
       this.report(error);
     } finally {
-      this.importing.set(false);
+      if (!this.destroy.destroyed) this.importing.set(false);
     }
   }
   private report(error: unknown): void {

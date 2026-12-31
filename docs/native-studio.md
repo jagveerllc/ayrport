@@ -15,9 +15,10 @@ A visitor follows one link. The [release declaration](artifacts.md) sets its lau
    for **Saved**. Alternatively, use **Examples** and confirm replacement to start from a working project.
    Download your existing source first if you need to keep it.
 4. Choose **Test**. Check the result, including input and sound. The short-lived private test
-   uses an isolated frame without player services. Test links are private. Start a fresh test
-   after changing a file.
-5. Select **Save version**, review the files and confirm. Wait for package verification.
+   uses an isolated frame without player services. This frame blocks all Web Workers.
+   Use single-threaded output with a main-thread fallback. Keep the link private and start
+   a fresh test after changing a file.
+5. Select **Save version**, review the files and confirm that you checked playback. Wait for package verification.
    Use **Manage** to check the listing, audience and [public previews](gamelets.md) before
    [publishing](publishing.md). Saving a version alone does not publish the title.
 

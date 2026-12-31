@@ -41,6 +41,9 @@ namespace Ayrport.Infrastructure.Migrations
                     b.Property<Guid>("Revision")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTimeOffset?>("ServedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("SessionHash")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");

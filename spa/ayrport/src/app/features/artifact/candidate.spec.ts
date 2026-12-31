@@ -47,6 +47,7 @@ describe('Private candidate review', () => {
   let candidate: ArtifactCandidate;
   let valid: boolean;
   const accepted = vi.fn();
+  const conflictAt = vi.fn();
   beforeEach(() => {
     TestBed.configureTestingModule({
       providers: [provideHttpClient(), provideHttpClientTesting()],
@@ -54,6 +55,7 @@ describe('Private candidate review', () => {
     http = TestBed.inject(HttpTestingController);
     valid = true;
     accepted.mockClear();
+    conflictAt.mockClear();
     candidate = TestBed.runInInjectionContext(
       () =>
         new ArtifactCandidate(
@@ -70,6 +72,7 @@ describe('Private candidate review', () => {
             isCurrent: () => valid,
             file: async () => new Blob(),
             acceptOwnRelease: accepted,
+            conflictAt,
           },
           project
         )
@@ -90,6 +93,25 @@ describe('Private candidate review', () => {
     );
     removal.flush(null);
   };
+  it.each(['builds', 'uploads'])(
+    'offers comparison after a draft conflict on %s',
+    async (route) => {
+      if (route === 'uploads') await launch();
+      const request = route === 'builds' ? candidate.start() : candidate.saveVersion();
+      const pending = await vi.waitFor(() => http.expectOne(base + '/' + route));
+      pending.flush({ code: 'draft-conflict' }, { status: 409, statusText: 'Conflict' });
+      await expect(request).rejects.toMatchObject({ status: 409 });
+      expect(conflictAt).toHaveBeenCalledWith(
+        expect.objectContaining({ revision: 'r', releaseRevision: '2' })
+      );
+      expect(accepted).not.toHaveBeenCalled();
+      if (route === 'uploads') {
+        const cancellation = candidate.cancel();
+        await stop();
+        await cancellation;
+      }
+    }
+  );
   it('keeps testing private and refuses to promote a changed draft', async () => {
     const ready = computed(() => candidate.current());
     expect(ready()).toBe(false);

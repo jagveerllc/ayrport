@@ -2,6 +2,12 @@
 
 Only execute a creator's project in an isolated job. Godot imports can run tools supplied by the project. Neither a Vite plugin nor a path check can replace the [worker isolation policy](../../deploy/artifact-builds/README.md). Treat job output as untrusted until the independent release verifier accepts it.
 
+## Browser targets
+
+Target a single-threaded browser and include the code needed to run on the main thread.
+Private Studio tests enforce `worker-src 'none'` to prevent a worker from outliving the test.
+This covers dedicated, shared and service workers. Verify the actual result in Studio before publication.
+
 ## Image layout
 
 Build each image from a reviewed, immutable base. Place this tree under `/opt/ayrport`. Include Python 3.10+, `tools/build/`, `tools/artifacts/artifact.py` and `spa/ayrport/public/ayrport-desktop-upload.py` from the same revision in each image. The desktop helper is loaded for offline validation. No sign-in takes place.

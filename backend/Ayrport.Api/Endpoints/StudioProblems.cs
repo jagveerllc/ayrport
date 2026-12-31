@@ -48,6 +48,8 @@ internal static class StudioProblems
             "This is the version in use. Choose another one before you delete it."),
         StudioOutcome.DraftConflict => ApiProblems.Problem(409, "draft-conflict",
             "The project or its versions changed. Compare changes before saving again."),
+        StudioOutcome.TestExpired => ApiProblems.Problem(409, "test-expired",
+            "The private preview is unavailable. Run Test again and check the version before saving."),
         StudioOutcome.StorageFull => ApiProblems.Problem(402, "storage-quota-exceeded",
             "The workspace storage limit has been reached."),
         StudioOutcome.DraftNeedsRelease => ApiProblems.Problem(409, "draft-needs-version",

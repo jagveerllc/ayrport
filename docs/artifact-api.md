@@ -33,10 +33,15 @@ private projects. Uploading a standalone ZIP needs no access to private source.
 For a version built from Studio, submit `If-Ayrport-Build` with the ID of the
 current test, `If-Ayrport-Draft-Revision` and `If-Ayrport-Release-Revision`.
 The server checks the exact bytes, including linked files. Test runs never
-make a version public. Keep leases, signed URLs and raw source out of logs.
+make a version public. The private frame blocks all Web Workers, so provide a
+main-thread path. Studio must load the entry document with a successful GET and
+the creator must check playback before saving. A ticket or HEAD request alone
+cannot establish delivery. For `test-expired`, rerun Test before saving. For
+`draft-conflict`, compare the shared source and release counter first.
+Keep leases, signed URLs and raw source out of logs.
 
 A missing title and absent access can both return 404. A 400 indicates an
-invalid request. A 409 requires refreshing state and reviewing changes again.
+invalid request. Resolve a 409 according to its problem code before retrying.
 Respect `Retry-After` for a 429. For a lost response, inspect the upload or
 release list first. Direct ZIP uploads are not idempotent. Repeat a multipart
 completion with the same bytes, version, part IDs and schema. Reuse a connector

@@ -158,6 +158,15 @@ internal static class ArtifactTests
         {
             response.StatusCode = StatusCodes.Status200OK;
             await ArtifactTestFiles.ServeAsync(http, delivery, run, ct);
+            // Redeeming a ticket alone does not mean the browser accepted the partitioned
+            // session cookie. Only a complete document response counts as a delivered test.
+            if (run.ServedAt == null && HttpMethods.IsGet(request.Method) &&
+                request.Path.Value is "/" or "/index.html" && response.StatusCode == StatusCodes.Status200OK)
+            {
+                var served = clock.GetUtcNow();
+                await matches.Where(r => r.ServedAt == null && r.ExpiresAt > served)
+                    .ExecuteUpdateAsync(set => set.SetProperty(r => r.ServedAt, served), ct);
+            }
             return;
         }
         var session = Secret();

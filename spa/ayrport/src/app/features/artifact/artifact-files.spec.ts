@@ -50,8 +50,28 @@ describe('Artifact files', () => {
     submit('scenes/second.js');
     click('Delete');
     expect(edits.at(-1)?.files[2].path).toBe('scenes/second.js');
+    expect(root.querySelector('app-confirm-dialog')?.textContent).toContain('scenes/second.js');
+    click('Cancel');
+    expect(root.querySelector('app-confirm-dialog')).toBeNull();
+    click('Delete');
     click('Delete file');
     expect(edits.at(-1)?.files.map((f) => f.path)).toEqual(['index.html', 'main.js']);
+  });
+  it('signals active imports and explains interruption before applying changes', async () => {
+    const { fixture, root, edits } = editProject();
+    const activity: boolean[] = [];
+    fixture.componentInstance.importing.subscribe((value) => activity.push(value));
+    const picker = root.querySelector<HTMLInputElement>('input[type=file]')!;
+    Object.defineProperty(picker, 'files', { value: [new File(['line'], 'story.txt')] });
+    picker.dispatchEvent(new Event('change'));
+    expect(activity).toEqual([true]);
+    fixture.componentRef.setInput('disabled', true);
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    fixture.detectChanges();
+    expect(activity).toEqual([true, false]);
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain('Import cancelled');
+    expect(edits).toHaveLength(0);
   });
   it('offers the visible selection for review without sending the file contents', () => {
     const { fixture, root, click } = editProject();

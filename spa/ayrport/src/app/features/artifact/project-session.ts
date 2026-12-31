@@ -167,7 +167,12 @@ export class ProjectSession {
         { revision: snapshot.revision, releaseRevision: snapshot.releaseRevision },
         { ...inlineErrors(), responseType: 'blob' }
       )
-    );
+    ).catch((error: unknown) => {
+      // Compile returns a ZIP, so even its error body may be a Blob. Only a changed draft returns 409 here.
+      if (error instanceof HttpErrorResponse && error.status === 409)
+        this.draft.conflictAt(snapshot);
+      throw error;
+    });
     const change = await attachOutput(project, zip);
     if (!this.draft.isCurrent(snapshot)) throw new Error('The draft changed. Build again.');
     this.edit(change);

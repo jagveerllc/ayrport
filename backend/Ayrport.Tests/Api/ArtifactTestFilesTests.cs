@@ -23,9 +23,29 @@ public sealed class ArtifactTestFilesTests
         Assert.Equal(allowed, ArtifactTestFiles.MayRead(request, path));
         request.Headers["Sec-Fetch-Dest"] = "serviceworker";
         Assert.False(ArtifactTestFiles.MayRead(request, path));
+        request.Headers["Sec-Fetch-Dest"] = "worker";
+        Assert.False(ArtifactTestFiles.MayRead(request, path));
         request.Headers.Remove("Sec-Fetch-Dest");
         request.Headers["Service-Worker"] = "script";
         Assert.False(ArtifactTestFiles.MayRead(request, path));
+    }
+
+    [Fact]
+    public async Task Parallel_asset_fetches_wait_in_order_and_canceled_waiters_release_the_queue()
+    {
+        using var queue = ArtifactTestFiles.CreateBinaryQueue();
+        using var first = queue.AttemptAcquire();
+        using var second = queue.AttemptAcquire();
+        Assert.True(first.IsAcquired && second.IsAcquired);
+        using var canceled = new CancellationTokenSource();
+        var third = queue.AcquireAsync(1, canceled.Token).AsTask();
+        var fourth = queue.AcquireAsync().AsTask();
+        Assert.False(third.IsCompleted || fourth.IsCompleted);
+        canceled.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => third);
+        first.Dispose();
+        using var next = await fourth.WaitAsync(TimeSpan.FromSeconds(3));
+        Assert.True(next.IsAcquired);
     }
 
     [Fact]

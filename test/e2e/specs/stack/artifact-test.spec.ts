@@ -80,10 +80,11 @@ test('test an exact private revision, revoke it, then create an inactive version
     'If-Ayrport-Release-Revision': '0',
     'Ayrport-Release-Schema': '3',
   };
-  expect(
-    (await publisher.call('POST', base + '/uploads', data, { ...headers, 'If-Ayrport-Build': first.run.id }))
-      .status,
-  ).toBe(409);
+  const stopped = await publisher.call('POST', base + '/uploads', data, {
+    ...headers,
+    'If-Ayrport-Build': first.run.id,
+  });
+  expect(stopped).toMatchObject({ status: 409, json: { code: 'test-expired' } });
   const version = await publisher.upload(workspace, created.id, data, {
     ...headers,
     'If-Ayrport-Build': second.run.id,

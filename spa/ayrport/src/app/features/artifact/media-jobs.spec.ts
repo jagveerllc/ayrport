@@ -32,7 +32,7 @@ const page = {
 };
 const image = new Blob(['png'], { type: 'image/png' });
 
-async function setup(enabled = true) {
+async function setup(enabled = true, initial: 'ok' | 'offline' | 'busy' = 'ok') {
   TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
   const http = TestBed.inject(HttpTestingController);
   const fixture = TestBed.createComponent(ArtifactMediaJobs);
@@ -53,11 +53,15 @@ async function setup(enabled = true) {
     update: vi.fn(),
   };
   fixture.componentRef.setInput('session', session);
+  fixture.componentRef.setInput('disabled', initial === 'busy');
   fixture.detectChanges();
   const off = { enabled: false };
-  http
-    .expectOne(endpoint + '?page=1')
-    .flush(enabled ? page : { capability: off, audio: off, voice: off, jobs: [] });
+  if (initial === 'offline')
+    http.expectOne(endpoint + '?page=1').flush(null, { status: 503, statusText: 'Unavailable' });
+  else if (initial === 'ok')
+    http
+      .expectOne(endpoint + '?page=1')
+      .flush(enabled ? page : { capability: off, audio: off, voice: off, jobs: [] });
   const tick = async () => {
     await new Promise<void>((resolve) => setTimeout(resolve, 0));
     fixture.detectChanges();
@@ -94,6 +98,17 @@ async function setup(enabled = true) {
 }
 
 describe('Generated assets', () => {
+  it.each(['offline', 'busy'] as const)('allows a retry when opened while %s', async (initial) => {
+    const { http, root, button, fixture, tick } = await setup(true, initial);
+    if (initial === 'offline') expect(root.querySelector('[role="alert"]')).not.toBeNull();
+    fixture.componentRef.setInput('disabled', false);
+    await tick();
+    button('Refresh jobs').click();
+    http.expectOne(endpoint + '?page=1').flush(page);
+    await tick();
+    expect(button('Review asset')).toBeDefined();
+    http.verify();
+  });
   it('keeps manual editing free of provider controls by default', async () => {
     const { http, root } = await setup(false);
     expect(root.querySelector('button')).toBeNull();
@@ -141,7 +156,7 @@ describe('Generated assets', () => {
     http.verify();
   });
   it('requires explicit acceptance and verifies the result again before inserting', async () => {
-    const { http, tick, button, review, session } = await setup();
+    const { http, root, tick, button, review, session } = await setup();
     await review();
     expect(session.update).not.toHaveBeenCalled();
     button('Add to shared draft').click();
@@ -149,6 +164,8 @@ describe('Generated assets', () => {
     await tick();
     http.expectOne(endpoint + '/asset/result').flush(image);
     await vi.waitFor(() => expect(session.update).toHaveBeenCalledTimes(1));
+    await tick();
+    expect(root.textContent).toContain('Added ' + path + ' locally');
     expect(session.update).toHaveBeenCalledWith({
       project: {
         ...session.project(),

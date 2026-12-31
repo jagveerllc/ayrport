@@ -29,6 +29,8 @@ test('create, edit, reload, preview, save a version and restore a private projec
   await expect(frame.getByRole('heading')).toHaveText('Keep the light on', { timeout: 30000 });
   await frame.getByRole('button').click();
   await button('Save version').click();
+  await expect(button('Confirm and save')).toBeDisabled();
+  await page.getByRole('checkbox', { name: /I checked that this version opens/ }).check();
   await button('Confirm and save').click();
   await expect(button('Restore source')).toBeVisible({ timeout: 60000 });
   await button('Files & code').click();
@@ -36,6 +38,10 @@ test('create, edit, reload, preview, save a version and restore a private projec
   await button('Save draft').click();
   await expect(page.getByText('Saved', { exact: true })).toBeVisible();
   await button('History').click();
+  await button('Restore source').click();
+  await expect(page.getByRole('alertdialog', { name: 'Replace the current draft?' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(button('Restore source')).toBeFocused();
   await button('Restore source').click();
   await button('Replace draft').click();
   await expect(code).toHaveValue(/Keep the light on/);
