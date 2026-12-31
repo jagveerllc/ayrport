@@ -56,7 +56,10 @@ export class PreviewRun {
     readonly workId: string,
     private readonly request: LaunchRequest & { preview: string }
   ) {
-    const frame = (this.frame = this.createFrame(mount));
+    const frame = (this.frame = this.createFrame(
+      mount,
+      request.ahead ? 'opacity-0' : 'work-starting'
+    ));
     const launched: Observable<Launch> = requestLaunch(page.http, workId, request).pipe(
       timeout(LAUNCH_TIME),
       switchMap((launch) =>
@@ -84,8 +87,9 @@ export class PreviewRun {
     if (launch) this.start(launch);
   }
 
-  /** The person got to a preview that was loaded ahead: from now on it counts as opened. */
+  /** The person got to a preview that was loaded ahead: from now on it counts as opened, and has the screen. */
   shown(): void {
+    this.frame.classList.replace('opacity-0', 'work-starting');
     const report = (launch: Launch) =>
       reportLaunch(this.page.http, this.workId, launch, 'shown').subscribe({
         error: () => undefined,
@@ -176,12 +180,13 @@ export class PreviewRun {
   }
 
   /**
-   * Transparent until the person can begin, but always drawn: a frame of another origin that is hidden belongs to a process
-   * in the background, which phones give next to no time.
+   * Not to be seen until the person can begin, but never hidden: a hidden frame of another origin belongs to a process in the
+   * background, which phones give next to no time. One that is loaded ahead is transparent, so that it draws only a few pictures
+   * a second and leaves the device to the card on the screen.
    */
-  private createFrame(mount: Element): HTMLIFrameElement {
+  private createFrame(mount: Element, look = 'work-starting'): HTMLIFrameElement {
     const frame = this.page.document.createElement('iframe');
-    frame.className = 'work-frame absolute inset-0 block h-full w-full border-0 opacity-0';
+    frame.className = `work-frame absolute inset-0 block h-full w-full border-0 ${look}`;
     frame.setAttribute('sandbox', SANDBOX);
     frame.allow = RIGHTS;
     frame.referrerPolicy = 'no-referrer';

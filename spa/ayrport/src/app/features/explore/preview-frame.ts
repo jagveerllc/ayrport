@@ -207,7 +207,7 @@ export class PreviewFrameComponent {
   }
 
   private begin(run: PreviewRun): void {
-    run.frame.classList.remove('opacity-0');
+    run.frame.classList.remove('work-starting');
     this.audioAvailable.emit(run.launch()?.contents.display?.sound !== 'none');
     this.clock.reset(!this.suspended());
     this.setState('ready');

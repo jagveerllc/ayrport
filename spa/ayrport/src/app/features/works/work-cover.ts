@@ -6,7 +6,7 @@ import { ArtImage, type Card } from './works';
   selector: 'app-work-cover',
   imports: [ArtImage, TitleColor],
   template: `
-    @if (card().coverUrl; as url) {
+    @if (card().tileUrl || card().coverUrl; as url) {
       <app-art-image [url]="url" [alt]="card().alt ?? ''" [attr.lang]="card().language" />
     } @else {
       <div class="own" [appTitleColor]="card().color">

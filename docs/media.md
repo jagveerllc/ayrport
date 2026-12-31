@@ -57,8 +57,8 @@ the actual bytes. A moving drawing stands still on the cover and can move inside
   namespaces, document types and processing instructions are rejected.
 
 The API constructs a clean drawing from supported elements and attributes. The isolated processor repeats
-the check and draws the base geometry as still WebP posters. The preview fits 960 × 960 and the thumbnail
-is a centred 480 × 270 crop. The full rendition is a normalized SVG that retains motion. The trusted worker
+the check and draws the base geometry as still WebP posters. The preview fits 960 × 960, the thumbnail
+is a centred 480 × 270 crop and the tile a centred square of 480. The full rendition is a normalized SVG that retains motion. The trusted worker
 parses that file again, checks its dimensions and animation type and requires byte-for-byte canonical output.
 Use matching API and processor versions for the `svg` processing profile.
 
@@ -94,6 +94,7 @@ is applied, colours are converted to sRGB, and the output carries no EXIF, XMP, 
 | Gallery | `full` | Fits 1920 × 1920, aspect kept, never enlarged |
 | Gallery | `preview` | Fits 960 × 960 |
 | Gallery | `thumb` | Centre-cropped to 16:9, at most 480 × 270 |
+| Gallery | `tile` | Centre-cropped square for lists, at most 480 × 480 |
 
 ## Processing and isolation
 
@@ -191,7 +192,7 @@ interface StudioMedia {
 interface MediaImage {
   id: string; kind: 'logo' | 'illustration' | 'screenshot'; altText: string; caption: string | null;
   public: boolean;                 // the URLs need no credentials
-  renditions: { full: Rendition; preview?: Rendition; thumb?: Rendition };
+  renditions: { full: Rendition; preview?: Rendition; thumb?: Rendition; tile?: Rendition };
 }
 interface Rendition {
   url: string; width: number; height: number;

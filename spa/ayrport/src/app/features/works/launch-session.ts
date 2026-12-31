@@ -336,7 +336,10 @@ function whileOpen<T extends object>(allowed: () => boolean, service: T): T {
   ) as T;
 }
 
-/** Out of sight and out of the way, at the size it had: a frame with no size stops running its work. */
+/**
+ * Out of the way, at the size it had: a frame with no size stops running its work. A trace of it lies over the next page, because
+ * a work that nothing can be seen of gets one picture in a second from Chrome, and some save only with their next ones.
+ */
 function putAway(page: HTMLElement): void {
   const { width, height } = page.getBoundingClientRect();
   page.inert = true;
@@ -346,8 +349,8 @@ function putAway(page: HTMLElement): void {
     inset: '0 auto auto 0',
     width: `${width}px`,
     height: `${height}px`,
-    zIndex: '-1',
-    opacity: '0',
+    zIndex: '100',
+    opacity: '0.001',
     pointerEvents: 'none',
   });
 }

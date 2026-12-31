@@ -355,7 +355,7 @@ describe('how a start looks', () => {
       illustration.renditions.preview!.url
     );
     expect(find('work-starting')!.getAttribute('role')).toBe('status');
-    expect(frame.frame.classList.contains('opacity-0')).toBe(true);
+    expect(frame.frame.classList.contains('work-starting')).toBe(true);
     // An engine focuses its own canvas while it starts.
     expect(frame.frame.hasAttribute('inert')).toBe(false);
     expect(frame.frame.tabIndex).toBe(-1);
@@ -364,7 +364,7 @@ describe('how a start looks', () => {
     await frame.say('ready');
     await settle();
     expect(find('work-starting')).toBeNull();
-    expect(frame.frame.classList.contains('opacity-0')).toBe(false);
+    expect(frame.frame.classList.contains('work-starting')).toBe(false);
     const { request } = await next(report);
     expect(request.body).toMatchObject({ device: 'computer', loadMilliseconds: 2_456 });
 
@@ -416,7 +416,7 @@ describe('how a start looks', () => {
     (await next(report)).flush(null, { status: 503, statusText: 'Service Unavailable' });
     await settle();
     expect(el.querySelector('app-title-unavailable')).toBeNull();
-    expect(frame.frame.classList.contains('opacity-0')).toBe(false);
+    expect(frame.frame.classList.contains('work-starting')).toBe(false);
   });
 });
 
@@ -424,7 +424,7 @@ describe('the keyboard', () => {
   it('goes to the work once it can be seen', async () => {
     const { frame, play } = setup();
     const focus = vi.spyOn(frame, 'focus').mockImplementation(() => {
-      expect(frame.classList.contains('opacity-0')).toBe(false);
+      expect(frame.classList.contains('work-starting')).toBe(false);
     });
     await play();
     await vi.waitFor(() => expect(focus).toHaveBeenCalledWith({ preventScroll: true }));
@@ -603,7 +603,7 @@ describe('player fullscreen', () => {
     expect(frame.inert).toBe(false);
     expect(surface.querySelector('button')).toBeNull();
     expect(surface.querySelector('iframe')).toBe(frame);
-    expect(frame.classList.contains('opacity-0')).toBe(false);
+    expect(frame.classList.contains('work-starting')).toBe(false);
     expect(running.addresses).toHaveLength(3);
   });
 
@@ -716,7 +716,7 @@ describe('an account that changes', () => {
     expect(frame.parentElement!.classList.contains('hidden')).toBe(true);
     running.loaded();
     await settle();
-    expect(frame.classList.contains('opacity-0')).toBe(true);
+    expect(frame.classList.contains('work-starting')).toBe(true);
     expect(el.textContent).toContain('Your sign-in session ended.');
   });
 

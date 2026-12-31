@@ -242,21 +242,22 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog,
                     work.FirstPublishedAt, null) { Language = work.Language });
                 continue;
             }
-            string? url = null, thumb = null, alt = null;
+            string? url = null, tile = null, alt = null;
             if (pictures.GetValueOrDefault(work.Id)?.FirstOrDefault(i =>
                     i.Renditions.Any(r => !i.SourceFormat.IsSvg() || r.Name != "full")) is { } image)
             {
                 // Where a link is shown elsewhere, an SVG isn't: its smaller renditions are WebP.
                 var renditions = image.SourceFormat.IsSvg() ? image.Renditions.Where(r => r.Name != "full") : image.Renditions;
                 string Address(WorkMediaRendition rendition) => WorkMediaViews.PlayerUrl(work.Id, image.Id, rendition.Name, false);
-                (url, thumb) = (Address(renditions.MinBy(r => Math.Abs(r.Width - 600))!), Address(renditions.MinBy(r => r.Width)!));
+                url = Address(renditions.Where(r => r.Name != MediaRenditions.Tile).MinBy(r => Math.Abs(r.Width - 600))!);
+                tile = renditions.FirstOrDefault(r => r.Name == MediaRenditions.Tile) is { } square ? Address(square) : null;
                 alt = image.AltText;
             }
             result.Add(new(work.Id, work.Slug, work.Title, work.Description, work.Action, work.Categories,
                 [.. work.Creators.Take(WorkView.MaxCreators)], by, catalog.Labels.Keep(work.Labels), work.Content, url, alt,
                 work.FirstPublishedAt, work.Color)
             {
-                Language = work.Language, ThumbUrl = thumb, RemixCredit = row.RemixCredit
+                Language = work.Language, TileUrl = tile, RemixCredit = row.RemixCredit
             });
         }
         return result;

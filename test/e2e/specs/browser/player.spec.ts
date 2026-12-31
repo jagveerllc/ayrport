@@ -84,6 +84,46 @@ const trap = workPage(`
   player.ready();
   keep.focus();`, '<button>Mine</button>');
 
+test('a work draws on where nobody sees it: behind its cover, and until its last save is there', async ({ page }) => {
+  // Chrome gives a frame one picture in a second when nothing of it can be seen, each picture is a new one and the page
+  // itself stands still. In a small window the cover has no round corners, beside which something of the frame shows.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await serveWorks(page, origin, workPage(`
+    let pictures = 0;
+    const draw = () => { text.textContent = ++pictures; requestAnimationFrame(draw); };
+    const took = async (count) => {
+      const start = performance.now();
+      for (let left = count; left; left--) await new Promise(requestAnimationFrame);
+      return Math.round(performance.now() - start);
+    };
+    const text = document.querySelector('p');
+    draw();
+    player.loading(0.5);
+    await took(60);
+    const loading = await took(20);
+    player.on('closing', async () => {
+      await took(60);
+      await player.saves.save('main', { loading, closing: await took(5) });
+    });
+    player.ready();
+    document.body.dataset.ready = '';`, '<p></p>'));
+  const saves: { loading: number; closing: number }[] = [];
+  await page.route(services, async (route) => {
+    const { service, with: given } = route.request().postDataJSON();
+    if (service === 'saves.save') saves.push(given.data);
+    await stored(route);
+  });
+  await page.goto('/artifacts/orbit/open');
+  await expect(page.frameLocator('iframe').locator('body')).toHaveAttribute('data-ready');
+  await expect(page.getByTestId('work-starting')).toHaveCount(0);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.getByRole('link', { name: 'Ayrport' }).first().click();
+  await expect.poll(() => saves.length).toBe(1);
+  expect(saves[0]!.loading).toBeLessThan(2000);
+  expect(saves[0]!.closing).toBeLessThan(800);
+});
+
 test('a work that keeps every key is left through another tab', async ({ page }) => {
   await serveWorks(page, origin, trap);
   await page.goto('/artifacts/orbit/open');

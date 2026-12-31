@@ -45,8 +45,12 @@ public static class MediaRenditions
     [
         new("full", 1920, 1920, Crop: false),
         new("preview", 960, 960, Crop: false),
-        new("thumb", 480, 270, Crop: true)
+        new("thumb", 480, 270, Crop: true),
+        new(Tile, 480, 480, Crop: true)
     ];
+
+    /// <summary>What a list of works shows: the middle of the picture, as a square.</summary>
+    public const string Tile = "tile";
 
     public static IReadOnlyList<RenditionSpec> For(MediaProfile profile) =>
         profile == MediaProfile.Logo ? Logo : Gallery;
@@ -62,7 +66,7 @@ public static class MediaRenditions
             Math.Max(1, (int)Math.Round(height * scale)));
     }
 
-    public static bool IsName(string? name) => name is "full" or "preview" or "thumb";
+    public static bool IsName(string? name) => Gallery.Any(spec => spec.Name == name);
 
     /// <summary>
     /// Sizes <paramref name="spec"/> for a <paramref name="width"/> × <paramref name="height"/> source: a centred crop
