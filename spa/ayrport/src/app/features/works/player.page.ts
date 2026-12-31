@@ -30,6 +30,7 @@ import { DeviceProgressStore } from '@/core/work/device-progress';
 import { type LaunchRequest, LaunchRefused, requestLaunch } from '@/core/work/launch';
 import { missingFor } from '@/core/work/needs';
 import { ROOM } from '@/core/work/rooms';
+import { WorkLibraries } from '@/core/work-libraries';
 import { Icon } from '@/shared/components/icon';
 import { Instance } from '@/core/instance';
 import { BackLink, PageHistory } from '@/core/page-history';
@@ -451,6 +452,7 @@ export class PlayPage implements OnInit, OnDestroy {
   private readonly achievements = viewChild.required(AchievementNotice);
   private readonly http = inject(HttpClient);
   private readonly pages = inject(WorkPages);
+  private readonly libraries = inject(WorkLibraries);
   private readonly consent = inject(FlashingConsent);
   private readonly device = inject(DeviceProgressStore);
   private readonly preferences = inject(Preferences);
@@ -763,6 +765,7 @@ export class PlayPage implements OnInit, OnDestroy {
     try {
       const work = await this.pages.load(this.route.snapshot.paramMap, { test: this.preview });
       if (this.destroyed) return;
+      this.libraries.opens(work.file);
       this.title.set(work.title);
       this.work.set(work);
       if (work.purchase) {

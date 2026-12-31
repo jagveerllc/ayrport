@@ -54,6 +54,7 @@ import { TitleName } from '@/shared/titles/title-name';
 import { WorkLogoComponent } from './work-logo';
 import { Instance } from '@/core/instance';
 import { labelKeys } from '@/core/labels';
+import { WorkLibraries, needsEngine } from '@/core/work-libraries';
 import { RegionDatePipe } from '@jagveerllc/platform/i18n';
 
 @Component({
@@ -392,6 +393,7 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
 export class WorkDetailPage {
   private readonly http = inject(HttpClient);
   private readonly pages = inject(WorkPages);
+  private readonly libraries = inject(WorkLibraries);
   private readonly route = inject(ActivatedRoute);
   protected readonly still = still;
   protected readonly auth = inject(AuthService);
@@ -509,6 +511,7 @@ export class WorkDetailPage {
       if (request !== this.request) return;
       this.workId.set(work.id);
       this.work.set(work);
+      if (needsEngine(work.file)) this.libraries.soon(true);
       this.title.set(this.words(work).title);
     } catch (error) {
       if (request === this.request) this.failure.set(error);

@@ -5,6 +5,7 @@ import { provideTestInstance } from '@/core/instance.testing';
 import { RIGHTS, SANDBOX } from '@/core/work/launch';
 import { TestWork, testLaunch } from '@/core/work/work.testing';
 import { MAX_AGE, PreviewLaunchService, canStartAhead, mayLoadAhead } from './preview-launch';
+import { LOAD_TIME } from './preview-run';
 
 const card = { workId: 'orbit', preview: 'stars' };
 const launch = {
@@ -176,5 +177,26 @@ describe('the next preview', () => {
     http.expectNone(path);
     run.close();
     expect(run.again()).toBe(false);
+  });
+
+  it('has failed only when nothing more of it comes', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const { service, http, mount } = setup();
+    const run = service.open(card, 'member', mount);
+    const work = new TestWork(run.frame);
+    http.expectOne(path).flush(launch);
+    await work.start();
+    await work.say('loading', { progress: 0 });
+    for (const progress of [0.1, 0.2, 0.3]) {
+      vi.advanceTimersByTime(LOAD_TIME - 5000);
+      await work.say('loading', { progress });
+      expect(run.phase()).toBe('loading');
+    }
+    vi.advanceTimersByTime(LOAD_TIME - 5000);
+    await work.say('loading', { progress: 0.3 });
+    vi.advanceTimersByTime(5000);
+    expect([run.phase(), run.progress()]).toEqual(['failed', 0.3]);
+    run.close();
+    vi.useRealTimers();
   });
 });

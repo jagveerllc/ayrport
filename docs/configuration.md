@@ -488,9 +488,10 @@ list in one place. The chart requires game delivery and rejects a second list in
 | `Kind` | `kind` | `wasm` for a `.wasm` file or `javascript` for a self-contained `.js` or `.mjs` file |
 | `Sha256` | `sha256` | Unique SHA-256 of the file, 64 lowercase hexadecimal digits |
 
-The web app loads the first entry of each kind as soon as somebody arrives, at low priority and at most once a day,
-so that the first game finds its engine in the browser's cache. Browsers that save data or have a slow connection skip
-this. Put the build that most of your games use first.
+The web app loads the first entry of each kind ahead, so that the first game finds its engine in the browser's cache. It waits until
+Discover, Explore or the page of a title that needs WebAssembly has loaded and nothing more arrives, and stops when somebody opens a
+title that doesn't need it. It tries once a day, and skips browsers that save data, use a phone's network or say that their connection
+is slower than 5 Mbit/s. Put the build that most of your games use first.
 
 1. Check that the [game wildcard](self-hosting.md#game-delivery) routes `shared.<RootDomain>`
    to the API. Deploy the list to every replica with redirects disabled. This prepares the

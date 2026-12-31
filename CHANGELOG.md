@@ -29,6 +29,8 @@ title with an editor, an address and rules each.
   maker's words. Chapters open where they begin. If the browser or the player lacks what a title needs, Ayrport says so before the start.
 - **Addresses name the maker and the title**: `/u/{maker}/{title}`. `/artifacts/{id}` leads there.
 - **After a lost challenge in Explore you can try again.** The next card came by itself before, also after a loss.
+- **Titles open sooner on a slow connection.** The engine that most games share is loaded ahead only when a page is done and nothing else is arriving, and it makes way for a title that
+  doesn't need it. A preview in Explore is given up only when nothing more of it arrives for 90 seconds.
 - **Makers can offer their file for download**, with a switch in Studio that is off at first. Titles for sale can't be downloaded.
 - **A title gets a person's name only with a yes for this title.** Ayrport asks before the start, on its own page. The switch for all titles at once is gone, and Settings has a
   button that takes every yes back.

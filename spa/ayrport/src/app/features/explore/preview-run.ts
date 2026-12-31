@@ -15,9 +15,9 @@ import {
   requestLaunch,
 } from '@/core/work/launch';
 
-/** How long the server has for a launch, and a preview from its address until the person can begin. */
+/** How long the server has for a launch, and a preview until it has loaded more or the person can begin. */
 const LAUNCH_TIME = 15_000;
-const START_TIME = 90_000;
+export const LOAD_TIME = 90_000;
 /** A launch ends after half an hour. An older one isn't played again. */
 const REPLAY_AGE = 20 * 60_000;
 
@@ -138,9 +138,15 @@ export class PreviewRun {
     this.phase.set('failed');
   }
 
+  /** On a slow line a game loads for minutes. It has failed only when nothing more comes. */
+  private expectMore(): void {
+    clearTimeout(this.limit);
+    this.limit = setTimeout(() => this.fail(), LOAD_TIME);
+  }
+
   private start(launch: Launch): void {
     const { document, player, reducedMotion } = this.page;
-    this.limit = setTimeout(() => this.fail(), START_TIME);
+    this.expectMore();
     this.host = new Host({
       frame: this.frame,
       origin: launch.origin,
@@ -152,7 +158,11 @@ export class PreviewRun {
       reducedMotion: reducedMotion(),
       lists: launch.contents,
       on: {
-        loading: (progress) => this.progress.set(progress),
+        loading: (progress) => {
+          if (this.phase() !== 'loading' || progress === this.progress()) return;
+          this.progress.set(progress);
+          this.expectMore();
+        },
         ready: () => {
           clearTimeout(this.limit);
           if (this.phase() === 'loading') this.phase.set('ready');

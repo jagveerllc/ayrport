@@ -51,6 +51,7 @@ import { SwipeDirective } from './swipe.directive';
 import { formatNumber } from '@jagveerllc/platform/i18n';
 import { missingFor } from '@/core/work/needs';
 import { wordFor } from '@/core/work/words';
+import { WorkLibraries } from '@/core/work-libraries';
 import { SingleKeys } from '@jagveerllc/platform/palette';
 import { Preferences } from '@jagveerllc/platform/preferences';
 import { likesOf } from '../works/work-view';
@@ -156,6 +157,7 @@ export class ExplorePage implements OnDestroy {
   private readonly deck = viewChild<ElementRef<HTMLElement>>('deck');
   private readonly surface = viewChild<ElementRef<HTMLElement>>('surface');
   private readonly launches = inject(PreviewLaunchService);
+  private readonly libraries = inject(WorkLibraries);
   private readonly detector = inject(ChangeDetectorRef);
   protected readonly liking = signal<string | null>(null);
   protected readonly hint = computed(() => {
@@ -229,6 +231,10 @@ export class ExplorePage implements OnDestroy {
       const start = canStartAhead(this.device);
       const timer = setTimeout(() => this.launches.prepare(next, owner, surface, start), 300);
       cleanup(() => clearTimeout(timer));
+    });
+    effect(() => {
+      if (this.status() === 'loading') this.libraries.wait();
+      else this.libraries.soon();
     });
     this.device.connection?.addEventListener?.('change', this.updateLimit);
     this.document.defaultView?.addEventListener('offline', this.updateLimit);
