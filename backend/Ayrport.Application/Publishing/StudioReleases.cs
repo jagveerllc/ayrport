@@ -84,20 +84,16 @@ public sealed class DeleteReleaseCommandHandler(
             return StudioOutcome.ReleaseNotFound;
         if (!release.IsValidated)
             return StudioOutcome.Ok;
-        await using var transaction = game.Kind == PublicationKinds.Story
-            ? await unitOfWork.BeginAsync(IsolationLevel.ReadCommitted, cancellationToken) : null;
+        await using var transaction = await unitOfWork.BeginAsync(IsolationLevel.ReadCommitted, cancellationToken);
         release.Invalidate();
         store.Touch(game, clock.GetUtcNow());
         if (!(await unitOfWork.SaveAsync(SaveConflict.Concurrency, cancellationToken)).IsSaved)
             return StudioOutcome.Conflict;
-        if (transaction is not null)
-        {
-            // The write holds the title until commit. Check now, after any concurrent draft save has finished.
-            // Roll back both the invalidation and the counter if a draft still takes files from this version.
-            if (await drafts.StartedFromAsync(request.GameId, request.ReleaseId, cancellationToken))
-                return StudioOutcome.DraftNeedsRelease;
-            await transaction.CommitAsync(SaveConflict.None, cancellationToken);
-        }
-        return StudioOutcome.Ok;
+        // The write holds the title until commit. Check after any concurrent draft save has finished.
+        // Roll back both the invalidation and the counter if this version is still the draft's base.
+        if (await drafts.StartedFromAsync(request.GameId, request.ReleaseId, cancellationToken))
+            return StudioOutcome.DraftNeedsRelease;
+        return (await transaction.CommitAsync(SaveConflict.None, cancellationToken)).IsSaved
+            ? StudioOutcome.Ok : StudioOutcome.Conflict;
     }
 }

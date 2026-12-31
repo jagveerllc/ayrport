@@ -1,7 +1,10 @@
 using Ayrport.Application.Common;
 using Ayrport.Application.Publishing;
 using Ayrport.Domain.Access;
+using Ayrport.Infrastructure.Database;
+using Ayrport.Infrastructure.Works;
 using Ayrport.Tests.TestSupport;
+using Microsoft.EntityFrameworkCore;
 
 namespace Ayrport.Tests.Application;
 
@@ -46,10 +49,11 @@ public sealed class ReleaseHandlersTests
 
         var list = await handler.Handle(new ListReleasesQuery("editor", Workspace, game.Id), CancellationToken.None);
 
+        var profile = new ArtifactProfile("explore", [], [], [], []);
         Assert.Equal([
-            new GameReleaseView(active.Id, active.CreatedAt, active.Sha256, 1234, "1.1", "Faster.\nFewer bugs."),
-            new GameReleaseView(previous.Id, previous.CreatedAt, previous.Sha256, 0),
-            new GameReleaseView(older.Id, older.CreatedAt, older.Sha256, 0)
+            new GameReleaseView(active.Id, active.CreatedAt, active.Sha256, 1234, "1.1", "Faster.\nFewer bugs.", profile),
+            new GameReleaseView(previous.Id, previous.CreatedAt, previous.Sha256, 0, Artifact: profile),
+            new GameReleaseView(older.Id, older.CreatedAt, older.Sha256, 0, Artifact: profile)
         ], list.Value);
         Assert.Equal(StudioOutcome.NotFound,
             (await handler.Handle(new ListReleasesQuery("viewer", Workspace, game.Id), CancellationToken.None)).Outcome);
@@ -65,8 +69,9 @@ public sealed class ReleaseHandlersTests
         var (game, active) = PublicGame();
         var other = new EditableRelease(game.Id);
         releases.Releases.Add(other);
-        var handler = new DeleteReleaseCommandHandler(store, releases,
-            null!, // Only a story's draft holds a release: WorkDraftsPostgresTests.
+        await using var db = new AyrportDbContext(new DbContextOptionsBuilder<AyrportDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        var handler = new DeleteReleaseCommandHandler(store, releases, new DraftStore(db),
             memberships, unitOfWork, clock);
         DeleteReleaseCommand Delete(Guid releaseId, string subject = "editor") => new(subject, Workspace, game.Id, releaseId);
 
@@ -84,6 +89,7 @@ public sealed class ReleaseHandlersTests
         Assert.False(other.IsValidated);
         Assert.Equal(Now, game.UpdatedAt);
         Assert.Equal(1, unitOfWork.Saved);
+        Assert.Equal(1, unitOfWork.Committed);
 
         // Already being removed: the same answer, nothing written.
         Assert.Equal(StudioOutcome.Ok, await handler.Handle(Delete(other.Id), CancellationToken.None));

@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Ayrport.Api.Storage;
+using Ayrport.Application.Works;
 using Ayrport.Domain.Access;
 using Ayrport.Infrastructure.Database;
 using Ayrport.Tests.Media;
@@ -156,7 +157,8 @@ public sealed class WorkDraftsPostgresTests
         {
             db.GameReleases.Add(new GameReleaseRecord
             {
-                Id = upload, GameId = story, Sha256 = new string('b', 64), StorageKey = "releases/late",
+                Id = upload, GameId = story, ArtifactJson = ArtifactOutput.DefaultManifest,
+                Sha256 = new string('b', 64), StorageKey = "releases/late",
                 CreatedAt = previous.AddDays(days), IsValidated = true, ValidatedAt = now, InactiveSince = now
             });
             await db.SaveChangesAsync();
@@ -226,7 +228,7 @@ public sealed class WorkDraftsPostgresTests
     }
 
     [PostgresFact]
-    public async Task A_version_stays_while_a_storys_draft_takes_its_files_from_it()
+    public async Task A_project_drafts_base_version_survives_explicit_removal_and_inactive_expiry()
     {
         await using var api = await StartAsync(projects: true);
         var story = await api.CreateGameAsync(GameAudience.Team, published: false);
@@ -234,7 +236,8 @@ public sealed class WorkDraftsPostgresTests
         {
             var release = new GameReleaseRecord
             {
-                Id = Guid.NewGuid(), GameId = story, Sha256 = new string('a', 64), StorageKey = "releases/older", IsValidated = true,
+                Id = Guid.NewGuid(), GameId = story, ArtifactJson = ArtifactOutput.DefaultManifest,
+                Sha256 = new string('a', 64), StorageKey = "releases/older", IsValidated = true,
                 CreatedAt = DateTimeOffset.UtcNow.AddDays(-1), ValidatedAt = DateTimeOffset.UtcNow.AddDays(-1)
             };
             db.GameReleases.Add(release);

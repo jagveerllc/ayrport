@@ -52,7 +52,7 @@ internal static class StudioProblems
         StudioOutcome.StorageFull => ApiProblems.Problem(402, "storage-quota-exceeded",
             "The workspace storage limit has been reached."),
         StudioOutcome.DraftNeedsRelease => ApiProblems.Problem(409, "draft-needs-version",
-            "The draft in the story editor uses the pictures and sounds of this version. Save or discard the draft first."),
+            "The Studio draft still references this version. Save the project without that reference or discard the draft first."),
         StudioOutcome.BoardLimit => ApiProblems.Problem(409, "board-limit",
             $"This game has reached its {GameScores.MaxBoards}-board limit."),
         StudioOutcome.UploadsUnavailable =>

@@ -210,11 +210,10 @@ public sealed class RetentionRepository(AyrportDbContext db)
         return releases;
     }
 
-    // A story's draft still takes unchanged files from its base. This exception applies only to
+    // Keep the version a project draft references. This exception applies only to
     // inactive-version expiry, never to moderation, lost publishing rights or erasure.
     internal static IQueryable<GameReleaseRecord> Unpinned(AyrportDbContext db) =>
-        db.GameReleases.Where(r => !db.WorkDrafts.Any(d => d.GameId == r.GameId && d.ReleaseId == r.Id &&
-            db.Games.Any(g => g.Id == d.GameId && g.Kind == PublicationKinds.Story)));
+        db.GameReleases.Where(r => !db.WorkDrafts.Any(d => d.GameId == r.GameId && d.ReleaseId == r.Id));
 
     /// <summary>Claim the release against activation and its title against draft saves. Busy rows wait for
     /// another pass. The second statement sees any draft that committed just before we took the locks.</summary>
