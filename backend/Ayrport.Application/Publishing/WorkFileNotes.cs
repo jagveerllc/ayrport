@@ -18,7 +18,7 @@ public sealed record WorkFileNotes(IReadOnlyDictionary<string, int>? ByAi, IRead
     private static readonly string[] Ai = ["trainedAlgorithmicMedia"], Partly = ["compositeWithTrainedAlgorithmicMedia", "compositeSynthetic"];
 
     /// <summary>In the order in which a page names them. The player has the same ones.</summary>
-    private static readonly string[] Kinds = ["picture", "sound", "film", "page", "text", "code", "other"];
+    private static readonly string[] Kinds = ["picture", "sound", "film", "game", "page", "text", "code", "font", "other"];
 
     /// <summary>Null when it says nothing about any.</summary>
     public static WorkFileNotes? Of(JsonElement contents)
@@ -39,22 +39,27 @@ public sealed record WorkFileNotes(IReadOnlyDictionary<string, int>? ByAi, IRead
 
     private static IReadOnlyDictionary<string, int>? Count(IEnumerable<Said> files)
     {
-        var counts = files.CountBy(file => Kind(file.Type)).OrderBy(kind => Array.IndexOf(Kinds, kind.Key)).ToDictionary();
+        var counts = files.CountBy(Kind).OrderBy(kind => Array.IndexOf(Kinds, kind.Key)).ToDictionary();
         return counts.Count > 0 ? counts : null;
     }
 
-    private static string Kind(string type) => type.Split(';')[0].Trim().ToLowerInvariant() switch
+    private static string Kind(Said file) => file.Type.Split(';')[0].Trim().ToLowerInvariant() switch
     {
+        // Godot packs a whole game into this one.
+        _ when file.Path.EndsWith(".pck", StringComparison.OrdinalIgnoreCase) => "game",
         var name when name.StartsWith("image/", StringComparison.Ordinal) => "picture",
         var name when name.StartsWith("audio/", StringComparison.Ordinal) => "sound",
         var name when name.StartsWith("video/", StringComparison.Ordinal) => "film",
+        var name when name.StartsWith("font/", StringComparison.Ordinal) => "font",
         "text/html" => "page",
-        "text/javascript" or "text/css" or "application/json" or "application/wasm" => "code",
+        "text/javascript" or "text/css" or "application/wasm" => "code",
+        // It often has the words of a work, such as a story's.
+        "application/json" => "text",
         var name when name.StartsWith("text/", StringComparison.Ordinal) => "text",
         _ => "other"
     };
 
-    private sealed record Said(string Type, string? DigitalSourceType = null, IReadOnlyList<WorkCreator>? Creators = null, string? Copyright = null,
+    private sealed record Said(string Path, string Type, string? DigitalSourceType = null, IReadOnlyList<WorkCreator>? Creators = null, string? Copyright = null,
         WorkLicense? License = null, string? Origin = null);
 }
 

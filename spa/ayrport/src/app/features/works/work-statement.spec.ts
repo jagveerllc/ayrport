@@ -77,7 +77,7 @@ describe('WorkStatement', () => {
     const { element, said } = render({
       files: {
         byAi: { sound: 1, picture: 5 },
-        partlyByAi: { page: 1, code: 9 },
+        partlyByAi: { game: 1, code: 9 },
         credits: [
           {
             files: { picture: 2 },
@@ -85,15 +85,15 @@ describe('WorkStatement', () => {
             license: { spdx: 'CC-BY-4.0' },
             origins: ['https://ed.example/a', 'javascript:alert(1)'],
           },
-          { files: { code: 1, other: 2 }, copyright: '© The font people' },
+          { files: { code: 1, font: 2 }, copyright: '© The font people' },
         ],
         more: 3,
       },
     });
     expect(said('Made with AI')).toBe('5 pictures, 1 sound');
-    expect(said('Partly made with AI')).toBe('1 page, 9 code files');
+    expect(said('Partly made with AI')).toBe('The game itself, 9 code files');
     expect(said('Single files')).toMatch(
-      /^2 pictures ?Ed <i> ?License: CC-BY-4.0 ?Where this is from ?https:\/\/ed.example\/a ?1 code file, 2 other files ?© The font people ?And 3 more in the file.$/
+      /^2 pictures ?Ed <i> ?License: CC-BY-4.0 ?Where this is from ?https:\/\/ed.example\/a ?1 code file, 2 typefaces ?© The font people ?And 3 more in the file.$/
     );
     expect(element.querySelectorAll('details a')).toHaveLength(1);
     for (const name of ['Made with AI', 'Partly made with AI', 'Single files'])

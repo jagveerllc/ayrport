@@ -326,6 +326,8 @@ app-made-by app-profile-picture,
   color: var(--color-fg-3);
 }
 .title-facts dd {
+  /* On the same side, also below its name. */
+  margin-inline-start: auto;
   font-weight: 600;
   text-align: end;
 }

@@ -37,10 +37,11 @@ public sealed class WorkFileNotesTests
               { "path": "a.jpg", "type": "image/jpeg", "digitalSourceType": "trainedAlgorithmicMedia" },
               { "path": "b.svg", "type": "image/svg+xml", "digitalSourceType": "trainedAlgorithmicMedia" },
               { "path": "fox.txt", "type": "text/plain", "digitalSourceType": "trainedAlgorithmicMedia" },
+              { "path": "story.json", "type": "application/json", "digitalSourceType": "trainedAlgorithmicMedia" },
               { "path": "mine.jpg", "type": "image/jpeg" }
             ]
             """);
-        Assert.Equal("""{"byAi":{"picture":2,"sound":1,"text":1},"partlyByAi":{"page":1,"code":1,"other":1}}""", notes?.GetRawText());
+        Assert.Equal("""{"byAi":{"picture":2,"sound":1,"text":2},"partlyByAi":{"game":1,"page":1,"code":1}}""", notes?.GetRawText());
     }
 
     [Fact]
@@ -55,7 +56,7 @@ public sealed class WorkFileNotesTests
             ]
             """);
         Assert.Equal("""
-            {"credits":[{"files":{"picture":3},"creators":[{"name":"Ed"}],"license":{"spdx":"CC-BY-4.0"},"origins":["https://ed.example/a","https://ed.example/b"]},{"files":{"other":1},"copyright":"The font people","license":{"name":"Font license"}}]}
+            {"credits":[{"files":{"picture":3},"creators":[{"name":"Ed"}],"license":{"spdx":"CC-BY-4.0"},"origins":["https://ed.example/a","https://ed.example/b"]},{"files":{"font":1},"copyright":"The font people","license":{"name":"Font license"}}]}
             """.Trim(), notes?.GetRawText());
     }
 

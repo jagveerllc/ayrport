@@ -401,7 +401,7 @@ which the page sends when it opens. `POST /api/notifications/read` with `{ids}` 
   `fingerprint` and the `bytes` of the download. It never says where a file of the work is. `license.text` is the address of the license's text, as `text/plain`.
 - **`file.files`** sums up what `ayr.json` says about single files, and is there only when it says something. `byAi` counts the ones that an AI model made
   (`digitalSourceType` is `trainedAlgorithmicMedia`), and `partlyByAi` the ones that have something in them that one made: `{picture: 5, sound: 1}`, with `picture`, `sound`, `film`,
-  `page`, `text`, `code` and `other`. `credits` has the files that are somebody else's, together where the same is said about them: `{files, creators, copyright, license, origins}`.
+  `game` (the pack of a Godot game), `page`, `text` (JSON too), `code`, `font` and `other`. `credits` has the files that are somebody else's, together where the same is said about them: `{files, creators, copyright, license, origins}`.
   `files` counts them in the same way, and `origins` has up to 20 addresses that they were taken from. After 50 credits, `more` says how many are left out.
 
 All of it is the maker's text: show it as such, and never as HTML.

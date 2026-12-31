@@ -79,19 +79,25 @@ export const soundFor = (sound: string | undefined): string | null =>
 
 /** How many files of each kind, in the order in which they are named. */
 export type FileCounts = Partial<
-  Record<'picture' | 'sound' | 'film' | 'page' | 'text' | 'code' | 'other', number>
+  Record<
+    'picture' | 'sound' | 'film' | 'game' | 'page' | 'text' | 'code' | 'font' | 'other',
+    number
+  >
 >;
 
 /** Files in numbers, such as “5 pictures, 1 sound, 3 code files”. */
 export function filesFor(counts: FileCounts): string {
-  const { picture, sound, film, page, text, code, other } = counts;
+  const { picture, sound, film, game, page, text, code, font, other } = counts;
   const words = [
     picture && (picture === 1 ? $localize`1 picture` : $localize`${picture}:count: pictures`),
     sound && (sound === 1 ? $localize`1 sound` : $localize`${sound}:count: sounds`),
     film && (film === 1 ? $localize`1 film` : $localize`${film}:count: films`),
+    // One file with everything in it: its pictures, its sounds and its code.
+    game && $localize`the game itself`,
     page && (page === 1 ? $localize`1 page` : $localize`${page}:count: pages`),
     text && (text === 1 ? $localize`1 text` : $localize`${text}:count: texts`),
     code && (code === 1 ? $localize`1 code file` : $localize`${code}:count: code files`),
+    font && (font === 1 ? $localize`1 typeface` : $localize`${font}:count: typefaces`),
     other && (other === 1 ? $localize`1 other file` : $localize`${other}:count: other files`),
   ];
   const line = words.filter(Boolean).join(', ');

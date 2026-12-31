@@ -117,7 +117,7 @@ const full = {
       byAi: { picture: 5, sound: 1 }, partlyByAi: { page: 1, code: 3 }, more: 2,
       credits: [
         { files: { picture: 2 }, creators: [{ name: 'Ed', homepage: 'https://ed.example' }], license: { spdx: 'CC-BY-4.0' }, origins: ['https://ed.example/photos/harbor'] },
-        { files: { other: 1 }, copyright: '© The font people', license: { spdx: 'OFL-1.1' } },
+        { files: { font: 1 }, copyright: '© The font people', license: { spdx: 'OFL-1.1' } },
       ],
     },
     uses: ['saves', 'person'], requires: [] as string[], chapters: [{ id: 'one', title: 'Dusk' }, { id: 'two', title: 'Dawn' }],
