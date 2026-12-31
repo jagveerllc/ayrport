@@ -18,7 +18,7 @@ const sampleFiles: Files = Object.fromEntries(readdirSync(SAMPLE)
 
 /** What every work has to say about itself, for those that say nothing else. Its cover is the sample's. */
 const LEAST: Contents = {
-  format: '0.9', version: '1.0.0', description: 'An end-to-end test.', language: 'en', creators: [{ name: 'Ada Example' }],
+  format: '1.0', version: '1.0.0', description: 'An end-to-end test.', language: 'en', creators: [{ name: 'Ada Example' }],
   cover: { file: 'cover.webp', alt: 'A rocket' }, entry: 'index.html', content: { audience: 'everyone', notes: [] },
   accessibility: { features: ['none'], hazards: ['none'], controls: ['fullKeyboardControl', 'fullMouseControl', 'fullTouchControl'] },
 };

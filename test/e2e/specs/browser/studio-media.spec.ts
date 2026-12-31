@@ -12,7 +12,7 @@ const drawn = Buffer.from(screenshot());
 const sha256 = createHash('sha256').update(drawn).digest('hex');
 const price = { model: 'pictures', about: 0.03, most: 0.12 };
 const contents = {
-  format: '0.9', id: 'org.example.snow', version: '1.0.0', title: 'Snow', description: 'A fox in the snow.', language: 'en',
+  format: '1.0', id: 'org.example.snow', version: '1.0.0', title: 'Snow', description: 'A fox in the snow.', language: 'en',
   creators: [{ name: 'Ada' }], entry: 'index.html',
 };
 type File = { path: string; text?: string; sha256?: string };

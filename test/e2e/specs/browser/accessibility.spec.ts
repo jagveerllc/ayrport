@@ -25,7 +25,7 @@ const project = '/api/workspaces/team/works/' + id(1);
 const site = config();
 /** A draft with a source of its own, and with things left to do. */
 const files = {
-  'ayr.json': JSON.stringify({ format: '0.9', id: 'org.example.waves', version: '1.0.0', title: 'Waves', language: 'en', creators: [{ name: 'Ada' }], entry: 'index.html' }),
+  'ayr.json': JSON.stringify({ format: '1.0', id: 'org.example.waves', version: '1.0.0', title: 'Waves', language: 'en', creators: [{ name: 'Ada' }], entry: 'index.html' }),
   'index.html': '<!doctype html><html lang="en"><title>Waves</title><h1>Waves</h1></html>',
   'source/source.json': '{"kind":"example.org:notes"}', 'source/notes.md': 'Low tide.',
 };
