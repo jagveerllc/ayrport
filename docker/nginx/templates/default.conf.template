@@ -28,7 +28,7 @@ map $request_uri $former_page {
     "~^/games(?:[/?]|$)"               /artifacts?category=game;
     "~^/stories(?:[/?]|$)"             /artifacts?category=story;
     "~^/poetry(?:[/?]|$)"              /artifacts?category=poem;
-    "~^/(?:graphics|images)(?:[/?]|$)" /artifacts?category=illustration;
+    "~^/(?:graphics|images)(?:[/?]|$)" /artifacts?category=picture;
     "~^/music(?:[/?]|$)"               /artifacts?category=music;
     "~^/explore/?\?(?:.*&)?story=."    /artifacts?category=story;
     default                            "";

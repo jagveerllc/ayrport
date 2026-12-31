@@ -10,7 +10,7 @@ import { formatDuration } from '@/shared/utils/duration';
 /** The previews shown before all of them are asked for. */
 const SHOWN = 6;
 
-/** The short challenges of a work, on its page. */
+/** The short ways into a work, on its page. */
 @Component({
   selector: 'app-previews',
   imports: [Icon, RouterLink],
@@ -37,12 +37,12 @@ const SHOWN = 6;
                 @if (item.completed && challenge(item)) {
                   <span class="block text-right font-semibold text-fg" i18n>Mastered</span>
                 }
-                {{ time(item.durationSeconds) }}
+                {{ time(item.seconds) }}
               </span>
               <a
                 class="round after:absolute after:inset-0"
                 routerLink="/explore"
-                [queryParams]="{ work: workId(), preview: item.previewId }"
+                [queryParams]="{ work: workId(), preview: item.preview }"
               >
                 <app-icon name="play" [size]="15" />
                 <span class="sr-only" i18n>Open {{ item.title }}</span>

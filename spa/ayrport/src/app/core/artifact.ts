@@ -1,12 +1,12 @@
 import type { ParamMap } from '@angular/router';
 
-/** Public metadata of the active release. An action names a button, never an access rule. */
+/** What its file says that a work is. An action names a button, never an access rule. An unknown one is `explore`. */
 export interface PublicArtifact {
-  action: 'explore' | 'play' | 'read' | 'watch' | 'listen' | 'view';
-  categories: readonly string[];
+  action?: string | null;
+  categories?: readonly string[];
 }
 
-const actions: Record<PublicArtifact['action'], string> = {
+const actions: Record<string, string> = {
   explore: $localize`Explore`,
   play: $localize`Play`,
   read: $localize`Read`,
@@ -15,24 +15,28 @@ const actions: Record<PublicArtifact['action'], string> = {
   view: $localize`View`,
 };
 
-export const actionLabel = (profile?: PublicArtifact | null) =>
-  profile && Object.hasOwn(actions, profile.action) ? actions[profile.action] : $localize`Open`;
+export const actionLabel = ({ action }: PublicArtifact = {}) =>
+  Object.hasOwn(actions, action ?? '') ? actions[action!] : actions['explore'];
 
 export function artifactSlug(raw: string | null): string | null {
   return raw && raw.length <= 64 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(raw) ? raw : null;
 }
 
 const NAMES: Record<string, string> = {
-  work: $localize`Game`,
+  game: $localize`Game`,
   story: $localize`Story`,
-  music: $localize`Music`,
-  illustration: $localize`Illustration`,
-  animation: $localize`Animation`,
   poem: $localize`Poem`,
+  comic: $localize`Comic`,
+  picture: $localize`Picture`,
+  animation: $localize`Animation`,
+  music: $localize`Music`,
+  audio: $localize`Audio`,
   film: $localize`Film`,
+  lesson: $localize`Lesson`,
+  tool: $localize`Tool`,
 };
 
-/** The categories that the list always offers. A creator may use others too. */
+/** The categories of the format. The list always offers them, and a maker may use others too. */
 export const CATEGORIES: readonly string[] = Object.keys(NAMES);
 
 export const categoryName = (slug: string) =>
@@ -40,15 +44,19 @@ export const categoryName = (slug: string) =>
     ? NAMES[slug]
     : slug.charAt(0).toUpperCase() + slug.slice(1).replaceAll('-', ' ');
 
-export const artifactLine = (profile: PublicArtifact, label?: string) =>
-  [actionLabel(profile), ...profile.categories.slice(0, 2).map(categoryName), label]
+/** What a work is, under its name in a list. Without a word of its own about that, it is only the label. */
+export const artifactLine = (work: PublicArtifact, label?: string) =>
+  [
+    ...(work.action ? [actionLabel(work)] : []),
+    ...(work.categories ?? []).slice(0, 2).map(categoryName),
+    label,
+  ]
     .filter(Boolean)
     .join(' · ');
 
-// Continue sends an immutable preview reference. Only the server chooses its route.
-const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
-export function continuationOf(query: ParamMap) {
-  const slot = query.get('slot');
-  const revision = query.get('revision');
-  return slot && revision && uuid.test(slot) && uuid.test(revision) ? { slot, revision } : null;
+const CHAPTER = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
+/** The chapter that the address asks for. The server knows whether the work has it. */
+export function chapterOf(query: ParamMap): string | null {
+  const chapter = query.get('chapter');
+  return chapter && CHAPTER.test(chapter) ? chapter : null;
 }

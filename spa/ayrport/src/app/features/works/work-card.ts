@@ -16,12 +16,19 @@ import type { Card } from './works';
       @if (note(); as text) {
         <p class="mt-1.5 whitespace-pre-wrap">{{ text }}</p>
       }
-      @if (card().contentNotes; as notes) {
-        <p class="tile-line line-clamp-2">{{ notes }}</p>
+      @if (card().content?.notes?.length) {
+        <p class="tile-line line-clamp-2">{{ card().content!.notes.join(' · ') }}</p>
       }
       @if (bylines()) {
-        @if (card().author; as author) {
-          <p class="tile-line">{{ author }}</p>
+        @if (card().creators?.length) {
+          <p class="tile-line">
+            @for (creator of card().creators; track $index) {
+              @if (!$first) {
+                ,&ngsp;
+              }
+              <bdi>{{ creator }}</bdi>
+            }
+          </p>
         }
         @if (card().maker; as maker) {
           <app-profile-name class="mt-1" [profile]="maker" />

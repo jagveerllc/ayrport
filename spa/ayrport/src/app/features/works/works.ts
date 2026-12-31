@@ -1,4 +1,3 @@
-import type { PublicArtifact } from '@/core/artifact';
 import { Component, effect, inject, Injectable, input, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { AuthService } from '@jagveerllc/platform/auth';
@@ -7,21 +6,25 @@ import { inlineErrors } from '@jagveerllc/platform/http';
 import type { ProfileSummary } from '@jagveerllc/platform/profiles';
 import type { TitleLabels } from '@/core/labels';
 import type { Purchase } from '@/shared/titles/buy';
+import type { WorkContent } from './work-view';
 
 export interface Card {
-  artifact?: PublicArtifact | null;
   id: string;
+  /** With its maker's handle, the address of its page. */
+  slug?: string;
   title: string;
   description: string;
-  /** Whom the work itself names. */
-  author?: string | null;
+  action?: string | null;
+  categories?: readonly string[];
+  /** Whom the work's file names. */
+  creators?: readonly string[];
   /** The original creator's required credit, independent of optional bylines. */
   remixCredit?: string | null;
   /** The person or Team that publishes it. */
   maker?: ProfileSummary | null;
   language?: string;
   labels?: TitleLabels;
-  contentNotes?: string;
+  content?: WorkContent;
   coverUrl?: string;
   alt?: string;
   publishedAt?: string | null;
@@ -30,7 +33,6 @@ export interface Card {
   /** What its name stands on, `#rrggbb`. */
   color?: string | null;
 }
-export const workPath = (work: Pick<Card, 'id'>) => '/artifacts/' + encodeURIComponent(work.id);
 
 /** The titles that somebody saved. */
 @Injectable({ providedIn: 'root' })

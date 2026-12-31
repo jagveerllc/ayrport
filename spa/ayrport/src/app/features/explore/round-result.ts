@@ -76,7 +76,7 @@ export class RoundResult {
   protected readonly heading = computed(() => {
     const { outcome, seconds } = this.round();
     if (outcome === 'won') return $localize`You won in ${formatDuration(seconds, 'second')}:time:`;
-    return outcome === 'timeout' ? $localize`Time’s up` : $localize`Round lost`;
+    return $localize`Round lost`;
   });
   protected readonly lines = computed(() => {
     const { beat, daily } = this.card();

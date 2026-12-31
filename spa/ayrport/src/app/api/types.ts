@@ -20,7 +20,7 @@ export interface MySave {
   workId: string;
   workTitle: string;
   slot: string;
-  revision: string;
+  revision: number;
   updatedAt: string;
 }
 

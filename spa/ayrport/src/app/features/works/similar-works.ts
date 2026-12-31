@@ -7,7 +7,7 @@ import { Instance } from '@/core/instance';
 import { Shelf } from '@/shared/titles/shelf';
 import { TitleTile } from '@/shared/titles/title-tile';
 import { CoverComponent } from './cover';
-import type { WorkView } from './work-view';
+import { type WorkView, workPath } from './work-view';
 
 /** "More like this": other public works that share a label of the main type. Shows nothing when there are none or they can't load. */
 @Component({
@@ -18,9 +18,9 @@ import type { WorkView } from './work-view';
       <app-shelf name="More like this" i18n-name data-testid="similar-works">
         @for (work of works(); track work.id) {
           <app-title-tile
-            [link]="['/artifacts', work.id]"
+            [link]="path(work)"
             [name]="work.title"
-            [line]="work.artifact ? line(work.artifact) : labels.brief(work.labels)"
+            [line]="line(work) || labels.brief(work.labels)"
             [purchase]="work.purchase"
           >
             <app-cover [card]="work" />
@@ -35,6 +35,7 @@ export class SimilarWorksComponent {
   readonly workId = input.required<string>();
   protected readonly works = signal<WorkView[]>([]);
   protected readonly line = artifactLine;
+  protected readonly path = workPath;
   protected readonly labels = inject(Instance).labels;
 
   constructor() {

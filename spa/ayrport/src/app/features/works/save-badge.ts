@@ -14,10 +14,10 @@ import type { PlayerSaves } from './player-saves';
       data-testid="save-status"
       [class.font-bold]="status.warning"
       [attr.title]="
-        status.detail + (status.updatedAt ? ' ' + (status.updatedAt | regionDate: 'dateTime') : '')
+        status.detail + (status.savedAt ? ' ' + (status.savedAt | regionDate: 'dateTime') : '')
       "
     >
-      @if (status.updatedAt) {
+      @if (status.savedAt) {
         <svg
           viewBox="0 0 24 24"
           width="16"
@@ -36,10 +36,10 @@ import type { PlayerSaves } from './player-saves';
         </svg>
       }
       <span>{{ status.label }}</span>
-      @if (status.updatedAt) {
-        <time [attr.datetime]="status.updatedAt">{{ status.updatedAt | regionDate: 'time' }}</time>
+      @if (status.savedAt) {
+        <time [attr.datetime]="status.savedAt">{{ status.savedAt | regionDate: 'time' }}</time>
       }
-      @if (saves().deviceRevision()) {
+      @if (saves().onDevice()) {
         <button type="button" class="underline" (click)="startFresh.emit()" i18n>
           Start fresh
         </button>

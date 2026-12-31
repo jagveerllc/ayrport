@@ -22,28 +22,34 @@ import { Dialog, LinkSharing, ToastService, reducedMotion } from '@jagveerllc/pl
 import { inlineErrors } from '@jagveerllc/platform/http';
 import { ReportButton, ReportDialogComponent } from '@jagveerllc/platform/accounts';
 import { DiscussionComponent } from '../discussion/discussion';
-import { ContentNoticeComponent } from '../works/content-notice';
+import { ContentNoticeComponent, FlashingConsent } from '../works/content-notice';
 import { MediaSrcDirective, type MediaImage, thumbnail } from '../works/work-media';
 import {
   cardId,
   cardsUrl,
   type ExploreCard,
   type ExplorePageResult,
-  isChallenge,
+  noticeOf,
 } from './explore-card';
-import type { PreviewState } from './card-frame';
 import { beatOf, cardLink, cardParams, challenge } from './challenge';
 import { DailyStreak, type DailyChallenge } from './daily-streak';
-import { ExploreWarmup, feedWarmCount, FIRST_PAGE } from './explore-warmup';
+import { ExploreWarmup, FIRST_PAGE } from './explore-warmup';
 import { FeedCaption } from './feed-caption';
 import { FeedChoice } from './feed-choice';
 import { formatCount } from '../works/work-view';
-import { PreviewFrameComponent, PreviewWin, PreviewRound, PreviewSound } from './preview-frame';
-import { canStartAhead, type Device, PreviewLaunchService } from './preview-launch';
+import {
+  PreviewFrameComponent,
+  type PreviewRound,
+  type PreviewState,
+  type PreviewWin,
+} from './preview-frame';
+import { canStartAhead, type Device, mayLoadAhead, PreviewLaunchService } from './preview-launch';
 import { FeedSlide } from './feed-slide';
 import { RoundResult } from './round-result';
 import { SwipeDirective } from './swipe.directive';
 import { formatNumber } from '@jagveerllc/platform/i18n';
+import { missingFor } from '@/core/work/needs';
+import { wordFor } from '@/core/work/words';
 import { SingleKeys } from '@jagveerllc/platform/palette';
 import { Preferences } from '@jagveerllc/platform/preferences';
 import { likesOf } from '../works/work-view';
@@ -86,13 +92,18 @@ export class ExplorePage implements OnDestroy {
   private readonly instance = inject(Instance);
   protected readonly starters = this.instance.canRemix;
   protected readonly choice = inject(FeedChoice);
-  /** The card's title has mature themes, and it waits for the person to say that they want to see it. */
-  protected readonly asks = computed(() => this.current()?.requiresAcknowledgement === true);
-  protected readonly stays = computed(() => {
-    const card = this.current();
-    return !!card?.mode && !isChallenge(card);
-  });
-  protected readonly plays = computed(() => !!this.current() && !this.asks());
+  private readonly consent = inject(FlashingConsent);
+  protected readonly noticeOf = noticeOf;
+  /** The card's title has mature themes or flashes, and waits for the person to say that they want to see it. */
+  protected readonly asks = computed(() => this.asksFor(this.current()));
+  /** What the card's preview needs and doesn't get here: it can't start. */
+  protected readonly missing = computed(() => this.missingOf(this.current()));
+  /** An excerpt is there to be looked at, so the feed doesn't go on by itself after it. */
+  protected readonly stays = computed(() => this.current()?.mode === 'excerpt');
+  protected readonly plays = computed(
+    () => !!this.current() && !this.asks() && !this.missing().length
+  );
+  protected readonly needs = (names: readonly string[]) => names.map(wordFor).join(', ');
   protected readonly reportLabel = $localize`Report this artifact`;
   protected readonly like = $localize`Like`;
   protected readonly unlike = $localize`Unlike`;
@@ -105,8 +116,8 @@ export class ExplorePage implements OnDestroy {
   );
   private readonly auth = inject(AuthService);
   private readonly device: Device = this.document.defaultView?.navigator ?? {};
-  private readonly warmLimit = signal(feedWarmCount(this.device));
-  private readonly updateLimit = () => this.warmLimit.set(feedWarmCount(this.device));
+  private readonly loadsAhead = signal(mayLoadAhead(this.device));
+  private readonly updateLimit = () => this.loadsAhead.set(mayLoadAhead(this.device));
   private readonly hidden = signal(this.document.hidden);
   private readonly pendingEnd = signal<PreviewRound | null>(null);
   /** How the round went on a card that stays: one that someone was challenged to, or the day's. */
@@ -124,26 +135,16 @@ export class ExplorePage implements OnDestroy {
   protected readonly paused = signal(false);
   private readonly soundOn = this.preferences.value(EXPLORE_SOUND);
   protected readonly muted = computed(() => !this.soundOn());
-  protected readonly sound = signal<PreviewSound | null>(null);
-  protected readonly blocked = computed(() => !this.muted() && this.sound() === 'blocked');
   protected readonly soundLabel = computed(() =>
-    this.muted()
-      ? $localize`Turn sound on`
-      : this.blocked()
-        ? $localize`Mute. Tap the preview to allow sound.`
-        : $localize`Mute`
+    this.muted() ? $localize`Turn sound on` : $localize`Mute`
   );
   protected readonly audio = signal(false);
   protected readonly playbackLabel = computed(() =>
     this.status() === 'completed'
       ? $localize`Replay`
-      : this.stays()
-        ? this.paused()
-          ? $localize`Restart preview`
-          : $localize`Stop preview`
-        : this.paused()
-          ? $localize`Resume`
-          : $localize`Pause`
+      : this.paused()
+        ? $localize`Resume`
+        : $localize`Pause`
   );
   protected readonly discussing = signal(false);
   protected readonly loading = signal(false);
@@ -158,10 +159,9 @@ export class ExplorePage implements OnDestroy {
   protected readonly hint = computed(() => {
     const card = this.current();
     if (this.feedback()) return this.feedback();
-    if (this.asks()) return '';
+    if (!this.plays()) return '';
     if (card?.beat) return $localize`Beat ${formatDuration(card.beat, 'second')}:time:`;
     if (card?.daily) return $localize`Today’s challenge`;
-    if (this.blocked() && card) return $localize`Tap game for sound`;
     if (!this.swiped() && this.canAdvance()) return $localize`Swipe ↑ for next`;
     return '';
   });
@@ -178,20 +178,10 @@ export class ExplorePage implements OnDestroy {
       // Past the last one it says that everything was seen.
       this.choice.hidesSeen()
   );
-  /** The next challenges, however many other cards are before them: they take longest to start. */
-  protected readonly upcoming = computed(() =>
-    this.hidden()
-      ? []
-      : this.cards()
-          .slice(this.index() + 1)
-          .filter(isChallenge)
-          .filter((card) => card.warmupAllowed !== false)
-          .slice(0, this.warmLimit())
-  );
-  /** The card after this one, when it may be loaded ahead of time. */
+  /** The card after this one, when it may be loaded before anybody gets there. */
   private readonly next = computed<ExploreCard | undefined>(() => {
     const card = this.cards()[this.index() + 1];
-    return this.warmLimit() && !this.hidden() && card?.warmupAllowed !== false ? card : undefined;
+    return this.loadsAhead() && !this.hidden() && card?.warmupAllowed !== false ? card : undefined;
   });
   protected readonly nextImage = computed(() => {
     // A work's images are metered and served with no-store. A preload would count twice.
@@ -199,7 +189,7 @@ export class ExplorePage implements OnDestroy {
     return this.instance.publicAccess && cover?.public ? this.artwork(cover).url : null;
   });
   protected artwork(image: MediaImage) {
-    return this.warmLimit() && image.renditions.preview
+    return this.loadsAhead() && image.renditions.preview
       ? image.renditions.preview
       : thumbnail(image);
   }
@@ -227,13 +217,16 @@ export class ExplorePage implements OnDestroy {
     });
     effect((cleanup) => {
       const owner = this.auth.userId();
-      const works = this.upcoming();
-      if (this.hidden()) this.launches.prepare([], owner);
+      const next = this.next();
+      if (!next || this.asksFor(next) || this.missingOf(next).length) {
+        this.launches.prepare(null, owner);
+        return;
+      }
       // A phone can’t load two works at once.
-      if (!works.length || this.status() === 'loading') return;
-      const start = canStartAhead(this.device, isChallenge(this.current() ?? {}));
+      if (this.status() === 'loading') return;
       const surface = this.surface()?.nativeElement;
-      const timer = setTimeout(() => this.launches.prepare(works, owner, surface, start), 300);
+      const start = canStartAhead(this.device);
+      const timer = setTimeout(() => this.launches.prepare(next, owner, surface, start), 300);
       cleanup(() => clearTimeout(timer));
     });
     this.device.connection?.addEventListener?.('change', this.updateLimit);
@@ -254,14 +247,18 @@ export class ExplorePage implements OnDestroy {
     this.hidden.set(this.document.hidden);
   }
 
-  protected toggleSound(): void {
-    this.sound.set(null);
-    void this.preferences.set(EXPLORE_SOUND, this.muted());
+  private asksFor(card: ExploreCard | undefined): boolean {
+    return (
+      !!card && (card.requiresAcknowledgement === true || this.consent.asks(this.noticeOf(card)))
+    );
   }
 
-  protected audioState(sound: PreviewSound): void {
-    this.sound.set(sound);
-    this.audio.set(sound !== 'silent');
+  private missingOf(card: ExploreCard | undefined): readonly string[] {
+    return missingFor(card?.requires, { signedIn: true }).missing;
+  }
+
+  protected toggleSound(): void {
+    void this.preferences.set(EXPLORE_SOUND, this.muted());
   }
 
   protected finished(round: PreviewRound): void {
@@ -271,23 +268,14 @@ export class ExplorePage implements OnDestroy {
       this.updateCard(cardId(card), { best: Math.min(card.best ?? Infinity, round.seconds) });
       if (card.daily) this.streak.win(card.daily);
     }
+    if (this.stays()) return;
     if (card.beat || card.daily) this.result.set(round);
     else this.pendingEnd.set(round);
   }
 
-  protected stepFromFrame(step: 1 | -1): void {
-    // Ignore duplicate events from a frame that's already being replaced.
-    const before = this.current();
-    // A work that asks for the next one after its own ending doesn't take the result away.
-    const shown = this.status() === 'completed' && this.result();
-    if (this.status() !== 'loading' && !this.pendingEnd() && !this.deferredAdvance && !shown)
-      this.move(step);
-    if (!this.slide.pending && before === this.current()) this.frame()?.stay();
-  }
-
   ngOnDestroy(): void {
     this.slide.cancel();
-    this.launches.prepare([], null);
+    this.launches.prepare(null, null);
     this.device.connection?.removeEventListener?.('change', this.updateLimit);
     this.document.defaultView?.removeEventListener('offline', this.updateLimit);
     this.document.defaultView?.removeEventListener('online', this.updateLimit);
@@ -309,7 +297,6 @@ export class ExplorePage implements OnDestroy {
     this.loading.set(false);
     this.paused.set(false);
     this.discussing.set(false);
-    this.sound.set(null);
     this.swiped.set(false);
     this.feedback.set('');
     this.pendingEnd.set(null);
@@ -356,12 +343,13 @@ export class ExplorePage implements OnDestroy {
 
   private prepare(card: ExploreCard): void {
     this.paused.set(this.still(card));
-    this.status.set(card.requiresAcknowledgement ? 'ready' : 'loading');
+    const waits = this.asksFor(card) || this.missingOf(card).length > 0;
+    this.status.set(waits ? 'ready' : 'loading');
   }
 
-  /** Someone who asked for less motion starts an animation themselves. */
-  private still(card: ExploreCard): boolean {
-    return card.mode === 'view' && this.reducedMotion();
+  /** Someone who asked for less motion starts it themselves, when its maker says that it can make people dizzy. */
+  private still({ accessibility }: ExploreCard): boolean {
+    return this.reducedMotion() && accessibility?.hazards.includes('motionSimulation') === true;
   }
 
   /** The card that the page's address asks for, and what to say when it isn't there. */
@@ -382,7 +370,7 @@ export class ExplorePage implements OnDestroy {
       card: this.http.get<ExploreCard[]>(cardsUrl({ workId }), inlineErrors()).pipe(
         timeout(12000),
         map((rows) => {
-          const card = rows.find((row) => cardId(row) === id);
+          const card = rows.find((row) => row.preview === id);
           return card && beat ? { ...card, beat } : card;
         })
       ),
@@ -490,24 +478,14 @@ export class ExplorePage implements OnDestroy {
 
   private showCard(next: number, round?: PreviewRound): void {
     const before = this.current();
-    const told = this.frame()?.showedResult;
     this.pendingEnd.set(null);
     this.result.set(null);
     this.deferredAdvance = false;
     this.swiped.set(true);
-    this.sound.set(null);
     clearTimeout(this.hintTimer);
     const won = round?.outcome === 'won';
     this.justWon.set(won && before ? before : null);
-    this.feedback.set(
-      told || won
-        ? ''
-        : round?.outcome === 'timeout'
-          ? $localize`Time’s up`
-          : round
-            ? $localize`Round lost`
-            : ''
-    );
+    this.feedback.set(round?.outcome === 'lost' ? $localize`Round lost` : '');
     if (round)
       this.hintTimer = setTimeout(
         () => {
@@ -529,8 +507,13 @@ export class ExplorePage implements OnDestroy {
     if (left === 0 || (this.cursor() && left < 3)) this.loadPage();
   }
 
-  /** The person wants to see this title: its cards come again, now with all that is on them. */
+  /** The person wants to see this title. After a yes to mature themes its cards come again, with all that is on them. */
   protected acknowledged(card: ExploreCard): void {
+    if (!card.requiresAcknowledgement) {
+      this.prepare(card);
+      this.pin(card);
+      return;
+    }
     this.pending.add(
       this.http
         .get<ExploreCard[]>(cardsUrl(card), inlineErrors())

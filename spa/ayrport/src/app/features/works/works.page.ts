@@ -37,7 +37,7 @@ import { CatalogTile } from './catalog-tile';
 import { LabelButtons, LabelSelects } from '@/shared/components/label-filters';
 import { Instance } from '@/core/instance';
 import type { Labels } from '@/core/labels';
-import { CATALOG_SORTS, DEVICE_FILTERS, type WorkView } from './work-view';
+import { CATALOG_SORTS, DEVICE_FILTERS, type WorkView, workPath } from './work-view';
 import { inlineErrors } from '@jagveerllc/platform/http';
 import { formatRelativeTime } from '@jagveerllc/platform/i18n';
 
@@ -226,7 +226,7 @@ function paramsOf(filter: CatalogFilter): Record<string, string | readonly strin
           <app-shelf class="mt-0! mb-10" name="Continue" i18n-name data-testid="recent-works">
             @for (item of recent(); track item.work.id) {
               <app-title-tile
-                [link]="['/artifacts', item.work.id, 'open']"
+                [link]="play(item.work)"
                 [name]="item.work.title"
                 [line]="played(item.lastPlayedAt)"
               >
@@ -366,6 +366,7 @@ export class WorksPage {
     return query;
   });
   /** The signed-in player's recently played works; empty for everyone else. */
+  protected readonly play = (work: WorkView) => `${workPath(work)}/open`;
   protected readonly recent = signal<RecentWork[]>([]);
   private readonly recentLoads = signal(0);
 

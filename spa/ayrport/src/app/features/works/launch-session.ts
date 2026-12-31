@@ -1,69 +1,88 @@
 import { HttpClient } from '@angular/common/http';
 import { DOCUMENT, ElementRef, Injectable, OnDestroy, inject, signal } from '@angular/core';
-import { Observable, firstValueFrom } from 'rxjs';
+import {
+  type Finished,
+  Host,
+  RequestError,
+  type SaveInfo,
+  type Services,
+} from '@jagveerllc/ayrport-player/messages';
 import { inlineErrors } from '@jagveerllc/platform/http';
 import { formatDate } from '@jagveerllc/platform/i18n';
 import { ConfirmService, ToastService } from '@jagveerllc/platform/ui';
 import { AuthService } from '@jagveerllc/platform/auth';
+import { Observable, Subject, firstValueFrom, takeUntil } from 'rxjs';
 import { Arrival } from '@/core/arrival';
-import { AUTOSAVE, AutosaveStore } from '@/core/autosave-store';
+import { APP_CONFIG } from '@/core/instance';
 import { LastSaves } from '@/core/last-saves';
-import {
-  type WorkLifecycle,
-  type LaunchResponse,
-  PlayerBridge,
-  launchIdOf,
-  prepareEmbedUrl,
-} from '@/core/player-bridge';
-import { PlayerDataApi } from '../saves/player-data-api';
+import { accountServices, askAccount } from '@/core/work/account-services';
+import { DeviceProgressStore, moveToAccount } from '@/core/work/device-progress';
+import { type Launch, admit, checkLaunch, enter } from '@/core/work/launch';
+import { ROOMS, Rooms, type RoomsHost } from '@/core/work/rooms';
+import { dropOldUnsent, withUnsent } from '@/core/work/unsent-saves';
 import { PlayReport } from './play-report';
 import { PlayerSaves } from './player-saves';
 
 export interface LaunchTarget {
   frame: HTMLIFrameElement;
   workId: string;
+  /** The address of its page, by which the visit knows how the person came to it. */
+  path: string;
   /** What the title is called, for a message after its page is gone. */
   name: string;
   /** Who was signed in when the page asked for the launch. */
   owner: string | null;
-  preview: boolean;
+  /** A maker's own test, which no statistics count. */
+  test: boolean;
   /** Whether the page still shows this launch. */
   current: () => boolean;
-  /** Whether leaving now must not save: the person's own bookmark stays as it is. */
-  keep?: () => boolean;
-  events: Omit<WorkLifecycle, 'saveStarted'>;
+  events: {
+    /** How much is loaded, from 0 to 1. It can come again after `ready`. */
+    loading(progress: number): void;
+    ready(): void;
+    finished?(end: Finished): void;
+    unlocked(achievement: { id: string; title?: string }): void;
+  } & Pick<RoomsHost, 'invitation' | 'invite'>;
 }
 
-/** How long a title gets to send its last checkpoint, and how long that may take to be confirmed. */
-const FLUSH = 350;
+/** How long a last save may take, and how long a work has to begin one when the page asks before it is left. */
 const LAST_SAVE = 3500;
+const FLUSH = 350;
+
+const pause = (milliseconds: number) => new Promise<void>((done) => setTimeout(done, milliseconds));
 
 /**
- * One play of an artifact in its isolated frame, for the page that provides it: the checks before the frame
- * opens, the save store and bridge that belong to the launch's owner, the report for the studio, and leaving without
- * losing progress. Leaving takes no time: the page goes at once, and its frame stays in the document, out of sight,
- * until the last save is confirmed. The page keeps it there with `(animate.leave)` and `finished`.
+ * One play of a work in its isolated frame, for the page that provides it: the checks before the frame opens, what
+ * answers the work for the launch's owner, the report for the studio, and leaving without losing progress. Leaving takes
+ * no time: the page goes at once, and its frame stays in the document, out of sight, until the last save is confirmed.
+ * The page keeps it there with `(animate.leave)` and `finished`.
  */
 @Injectable()
 export class LaunchSession implements OnDestroy {
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef, { optional: true });
+  private readonly page = inject<ElementRef<HTMLElement>>(ElementRef, { optional: true });
   private readonly document = inject(DOCUMENT);
+  private readonly view = this.document.defaultView!;
   private readonly http = inject(HttpClient);
   private readonly auth = inject(AuthService);
+  private readonly app = inject(APP_CONFIG).app;
   private readonly confirm = inject(ConfirmService);
-  private readonly data = inject(PlayerDataApi);
+  private readonly device = inject(DeviceProgressStore);
   private readonly arrival = inject(Arrival);
   private readonly toast = inject(ToastService);
   private readonly lastSaves = inject(LastSaves);
+  private readonly closed = new Subject<void>();
   private report?: PlayReport;
   private target?: LaunchTarget;
+  private host?: Host;
+  private rooms?: Rooms;
   private leaving = false;
+  private covered = false;
+  private silent = false;
   /** Settles when a page that was left may go from the document. */
   finished: Promise<void> = Promise.resolve();
   readonly saves = new PlayerSaves();
   /** Set while the person decides whether to leave unsaved progress behind. */
   readonly leaveDecision = signal<((leave: boolean) => void) | null>(null);
-  bridge?: PlayerBridge;
 
   owner(): string | null {
     return this.auth.isAuthenticated() ? this.auth.userId() : null;
@@ -71,35 +90,35 @@ export class LaunchSession implements OnDestroy {
 
   /**
    * Before a signed-in launch: offers to move the progress this browser kept from before the person signed in. The
-   * account's own progress is replaced only when they choose that. Without an answer from either store the launch goes
+   * account's own saves are replaced only when they choose that. Without an answer from either store the launch goes
    * on, and the question comes back next time.
    */
-  async offerDeviceSave(title: { id: string; title: string }, current: () => boolean) {
+  async offerDeviceProgress(title: { id: string; title: string }, current: () => boolean) {
     const subject = this.owner();
     if (!subject) return;
+    const same = () => current() && this.owner() === subject;
     try {
-      const store = AutosaveStore.forGuest(title.id);
-      const device = await store?.offerTo(subject);
-      if (!store || !device || !current()) return;
-      const account = await this.data.autosave(title.id);
-      if (!current()) return;
-      const here = $localize`This browser has progress in ${title.title}:title: from before you signed in, last saved ${formatDate(device.updatedAt, 'dateTime')}:updatedAt:.`;
+      const progress = await this.device.offer(title.id, subject);
+      if (!progress || !same()) return;
+      const account = accountServices(askAccount(this.http, { workId: title.id }, same));
+      const saved: SaveInfo[] = await account.saves.list();
+      if (!same()) return;
+      const replaces = saved.length > 0 && progress.saves.length > 0;
+      const here = $localize`This browser has progress in ${title.title}:title: from before you signed in, last saved ${formatDate(progress.savedAt, 'dateTime')}:updatedAt:.`;
+      const last = saved.map(({ savedAt }) => savedAt).sort();
       const move = await this.confirm.ask({
         title: $localize`Use the progress from this device?`,
-        message: account
-          ? $localize`${here}:here: Your account has progress from ${formatDate(account.updatedAt, 'dateTime')}:updatedAt:. Using this device's progress replaces it.`
+        message: replaces
+          ? $localize`${here}:here: Your account has progress from ${formatDate(last.at(-1)!, 'dateTime')}:updatedAt:. Using this device's progress replaces it.`
           : $localize`${here}:here: Move it to your account to continue from it on any device.`,
-        confirmLabel: account ? $localize`Use this device's` : $localize`Move to my account`,
-        cancelLabel: account ? $localize`Keep my account's` : $localize`Leave it here`,
+        confirmLabel: replaces ? $localize`Use this device's` : $localize`Move to my account`,
+        cancelLabel: replaces ? $localize`Keep my account's` : $localize`Leave it here`,
         destructive: false,
       });
-      if (!current() || this.owner() !== subject) return;
-      if (!move) return await store.leave(subject, device.revision);
-      await firstValueFrom(this.data.replaceAutosave(title.id, device.data, account));
-      await store.guestRequest('deleteSave', {
-        slot: AUTOSAVE,
-        expectedRevision: device.revision,
-      });
+      if (!same()) return;
+      if (!move) return await this.device.leave(title.id, subject, progress);
+      await moveToAccount(progress, account, saved);
+      await this.device.delete(title.id);
     } catch (error) {
       console.warn('[Player] Could not move the progress on this device', error);
     }
@@ -110,99 +129,109 @@ export class LaunchSession implements OnDestroy {
     return this.lastSaves.settled(titleId);
   }
 
-  /** Throws when the launch doesn't fit the frame or the person signed in. */
-  open(launch: LaunchResponse, target: LaunchTarget): void {
-    const { frame, workId, owner, preview } = target;
-    const url = prepareEmbedUrl(launch, this.document.location.origin);
-    const child = frame.contentWindow;
-    const view = this.document.defaultView;
-    if (!child || !view) throw new Error('The player frame is unavailable.');
+  /**
+   * Opens the launch in its frame, and is done when the work's own address is in it. Fails when the launch doesn't fit
+   * the frame or the person signed in, or isn't let in. When it is closed meanwhile, it answers false.
+   */
+  async open(launch: Launch, target: LaunchTarget): Promise<boolean> {
+    const { frame, workId, owner, test, events } = target;
+    checkLaunch(launch, this.document.location.origin);
     if (owner !== this.owner() || (launch.canSave && !owner))
       throw new Error('Session changed during launch.');
-
-    const store = this.store(view, launch, target);
-    if (!launch.canSave) {
-      if (store)
-        void store.available().then((ok) => {
-          if (!ok && target.current()) this.saves.unavailable();
-        });
-      else this.saves.unavailable();
-    }
+    this.close();
     this.target = target;
-    this.bridge = new PlayerBridge(
+    const admitted = firstValueFrom(admit(frame, launch).pipe(takeUntil(this.closed)), {
+      defaultValue: 'closed' as const,
+    });
+    const allowed = () =>
+      this.target === target && (this.leaving || target.current()) && this.owner() === owner;
+    const services = this.answers(launch, target, allowed);
+    // A page that is slow to let the work in can fail before the browser's store has answered.
+    const [entered, { answering, additions }] = await Promise.all([admitted, services]);
+    if (entered === 'closed' || this.target !== target) return false;
+
+    const { contents, preview, chapter } = launch;
+    if (!test && !preview) this.report = this.startReport(target, launch);
+    const { report } = this;
+    let ready = false;
+    this.host = new Host({
       frame,
-      view,
-      this.http,
-      workId,
-      launch,
-      () => (this.leaving || target.current()) && this.owner() === owner,
-      preview,
-      {
-        ...target.events,
-        saveStarted: (slot, method, local) => this.saves.begin(slot, method, local),
+      origin: launch.origin,
+      player: { name: this.app.name, version: this.app.version },
+      language: this.document.documentElement.lang,
+      preview: preview?.id ?? null,
+      chapter,
+      sound: !this.silent,
+      paused: this.covered,
+      reducedMotion: this.view.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false,
+      services: answering,
+      additions,
+      lists: contents,
+      on: {
+        loading: (progress) => target.current() && events.loading(progress),
         ready: () => {
           if (!target.current()) return;
-          target.events.ready?.();
-          this.report?.ready();
+          events.ready();
+          if (!ready) report?.ready();
+          ready = true;
         },
-        failed: (error) => this.report?.failed(error),
+        finished: (end) => target.current() && events.finished?.(end),
+        error: ({ kind, ...place }) => report?.failed({ type: kind, ...place }),
+        unlocked: (id) =>
+          target.current() &&
+          events.unlocked(contents.achievements?.find((one) => one.id === id) ?? { id }),
       },
-      store
-    );
-    // Replace the blank frame instead of adding a joint session-history entry. Otherwise browser Back can show an
-    // empty player before returning to the previous app page. prepareEmbedUrl checked the isolated content origin.
-    if (!preview) this.report = this.startReport(view, workId, launch);
-    child.location.replace(url.href);
+    });
+    enter(frame, launch);
+    return true;
   }
 
-  /** Ends the play and blanks its frame. */
+  /** Something of the page lies over the work, which stops for as long. */
+  cover(covered: boolean): void {
+    this.covered = covered;
+    if (covered) this.host?.pause();
+    else this.host?.resume();
+  }
+
+  sound(on: boolean): void {
+    this.silent = !on;
+    if (this.host) this.host.sound = on;
+  }
+
+  /** Ends the play at once and empties its frame. What the work still asks for is refused. */
   close(frame?: HTMLIFrameElement): void {
-    this.report?.close();
-    this.report = undefined;
-    this.bridge?.dispose();
-    this.bridge = undefined;
     this.target = undefined;
+    this.closed.next();
+    this.endReport();
+    this.rooms?.close();
+    this.rooms = undefined;
+    void this.host?.close();
+    this.host = undefined;
     this.saves.reset();
     frame?.contentWindow?.location.replace('about:blank');
   }
 
-  /** The page is left: it is out of sight now, and its frame sends the last save. */
+  /** The page is left: it is out of sight now, and its work saves. */
   ngOnDestroy(): void {
-    const { target, bridge } = this;
-    if (!target || !bridge || target.preview || target.keep?.() || !this.saves.shouldFlush())
-      return this.close(target?.frame);
+    const { target, host } = this;
+    if (!target || !host) return this.close(target?.frame);
     this.leaving = true;
-    this.report?.close();
-    this.report = undefined;
-    if (this.host) putAway(this.host.nativeElement);
+    this.endReport();
+    if (this.page) putAway(this.page.nativeElement);
     target.frame.blur();
-    this.finished = new Promise((finish) => {
-      const deadline = Date.now() + LAST_SAVE;
-      const check = () => {
-        if (this.saves.needsWait() && Date.now() < deadline) return setTimeout(check, 75);
-        const lost = this.saves.unconfirmed() && this.owner() === target.owner;
-        this.close(target.frame);
-        finish();
-        if (lost)
-          this.toast.error(
-            $localize`Your latest progress in ${target.name}:title: may not be saved.`
-          );
-        return undefined;
-      };
-      setTimeout(check, FLUSH);
-    });
+    this.finished = this.lastSave(target, host);
     this.lastSaves.add(target.workId, this.finished);
   }
 
   /**
    * People leave at once while their progress is safe. When a save already failed, or can't get through without a
-   * connection, the frame gets a moment to send it again, and then the page asks before it is lost. `flush` makes the
-   * frame send it, and gets `false` when the wait is over.
+   * connection, the work gets a moment to send it again, and then the page asks before it is lost.
    */
-  canLeave(playing: () => boolean, flush: (waiting: boolean) => void): true | Observable<boolean> {
-    if (!playing() || !this.saves.shouldFlush() || !this.atRisk()) return true;
+  canLeave(playing: () => boolean): true | Observable<boolean> {
+    if (!playing() || !this.atRisk()) return true;
     return new Observable<boolean>((decision) => {
-      flush(true);
+      const { covered } = this;
+      this.cover(true);
       const finish = (leave: boolean) => {
         decision.next(leave);
         decision.complete();
@@ -218,42 +247,85 @@ export class LaunchSession implements OnDestroy {
       return () => {
         clearTimeout(timer);
         this.leaveDecision.set(null);
-        flush(false);
+        this.cover(covered);
       };
     });
   }
 
-  private atRisk(): boolean {
-    const offline = this.document.defaultView?.navigator.onLine === false;
-    return this.saves.unsafe() || (offline && !!this.owner());
+  private async lastSave(target: LaunchTarget, host: Host): Promise<void> {
+    const deadline = Date.now() + LAST_SAVE;
+    await host.close();
+    while (this.saves.needsWait() && Date.now() < deadline) await pause(75);
+    const lost = this.saves.unconfirmed() && this.owner() === target.owner;
+    this.close(target.frame);
+    if (lost)
+      this.toast.error($localize`Your latest progress in ${target.name}:title: may not be saved.`);
   }
 
-  private store(view: Window, launch: LaunchResponse, target: LaunchTarget) {
-    const { workId, owner, preview } = target;
-    if (!launch.canSave && (owner || preview)) return undefined;
-    try {
-      return view.indexedDB && new AutosaveStore(view.indexedDB, workId, owner, preview);
-    } catch {
-      // Browser policy can block storage. Cloud saves still work without it.
-      return undefined;
+  private atRisk(): boolean {
+    return this.saves.unsafe() || (this.view.navigator.onLine === false && !!this.owner());
+  }
+
+  /** What answers the work: the account, or for a visitor this browser. Nothing does in a preview. */
+  private async answers(launch: Launch, target: LaunchTarget, allowed: () => boolean) {
+    const { releaseId, contents, preview, canSave } = launch;
+    const { workId, owner, test, events } = target;
+    if (preview) return { answering: {}, additions: {} };
+    if (!canSave || !owner) {
+      const kept = await this.device.services(workId, contents);
+      if (!kept?.saves) {
+        this.saves.unavailable();
+        return { answering: {}, additions: {} };
+      }
+      const saves = this.saves.watch(kept.saves, { device: true });
+      const guarded = Object.entries({ ...kept, saves, person: { get: () => ({ name: null }) } });
+      const answering: Services = Object.fromEntries(
+        guarded.map(([name, service]) => [name, whileOpen(allowed, service)])
+      );
+      return { answering, additions: {} };
     }
+    const ask = askAccount(this.http, { workId, releaseId, test }, allowed);
+    const services = accountServices(ask);
+    const saves = this.saves.watch(withUnsent(services.saves, owner, workId), { device: false });
+    void dropOldUnsent();
+    const wantsRooms = [contents.requires, contents.uses].some((names) => names?.includes(ROOMS));
+    if (wantsRooms)
+      this.rooms = new Rooms(ask, workId, {
+        origin: this.document.location.origin,
+        invitation: events.invitation,
+        invite: events.invite,
+        emit: (event, data) => this.host?.send(`${ROOMS}.${event}`, data),
+      });
+    return { answering: { ...services, saves }, additions: this.rooms?.additions ?? {} };
+  }
+
+  private endReport(): void {
+    this.report?.close();
+    this.report = undefined;
   }
 
   /** A report that fails changes nothing for the player. `keepalive` lets the last one outlive the page. */
-  private startReport(
-    view: Window,
-    workId: string,
-    launch: LaunchResponse
-  ): PlayReport | undefined {
-    const launchId = launchIdOf(launch);
-    if (!launchId) return undefined;
-    const url = `/api/works/${encodeURIComponent(workId)}/launches/${launchId}/report`;
-    return new PlayReport(view, this.arrival.source(workId), (body) =>
+  private startReport({ workId, path }: LaunchTarget, { launchId }: Launch): PlayReport {
+    const url = `/api/works/${encodeURIComponent(workId)}/launches/${encodeURIComponent(launchId)}/report`;
+    return new PlayReport(this.view, this.arrival.source(path), (body) =>
       this.http
         .post(url, body, { ...inlineErrors(), keepalive: true })
         .subscribe({ error: () => undefined })
     );
   }
+}
+
+/** The same service, as long as the play goes on: a work that was closed can still have asked for something. */
+function whileOpen<T extends object>(allowed: () => boolean, service: T): T {
+  return Object.fromEntries(
+    Object.entries(service).map(([name, run]) => [
+      name,
+      (...given: unknown[]) => {
+        if (!allowed()) throw new RequestError('unavailable', 'The work was closed.');
+        return (run as (...given: unknown[]) => unknown)(...given);
+      },
+    ])
+  ) as T;
 }
 
 /** Out of sight and out of the way, at the size it had: a frame with no size stops running its work. */

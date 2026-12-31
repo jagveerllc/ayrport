@@ -12,7 +12,8 @@ import {
 } from '@jagveerllc/platform/shell';
 import { unsavedChangesGuard } from '@jagveerllc/platform/ui';
 import { Instance, type Settings } from '@/core/instance';
-import type { VisitKind } from '@/core/page-history';
+import type { PageAbove, VisitKind } from '@/core/page-history';
+import { toNamedAddress } from '@/features/works/work-pages';
 import type { PlayPage } from '@/features/works/player.page';
 import { draftGuard } from '@/features/studio/draft-guard';
 import { MainLayout } from './main-layout';
@@ -43,6 +44,8 @@ export function pages({ catalog }: Settings): RoutePolicy {
       'u/:handle': 'discovery',
       'artifacts/:workId': 'delivery',
       'artifacts/:workId/open': 'delivery',
+      'u/:handle/:slug': 'delivery',
+      'u/:handle/:slug/open': 'delivery',
     },
     unavailable: [
       ...(catalog.discoverable ? [] : ['artifacts', 'explore', 'settings/explore']),
@@ -53,6 +56,8 @@ export function pages({ catalog }: Settings): RoutePolicy {
 
 /** What a page is on the way to a title and back (`PageHistory`). */
 const visit = (kind: VisitKind) => ({ visit: kind });
+/** From the address where a title plays to the one of its page. */
+const titleOf: PageAbove = (url) => url.replace(/\/open(?=[?#]|$)/, '');
 
 /**
  * Every kind of title once had pages of its own. Those titles are gone, so an old link opens the list of what is like
@@ -63,8 +68,8 @@ const FORMER: Routes = Object.entries({
   games: '/artifacts?category=game',
   stories: '/artifacts?category=story',
   poetry: '/artifacts?category=poem',
-  graphics: '/artifacts?category=illustration',
-  images: '/artifacts?category=illustration',
+  graphics: '/artifacts?category=picture',
+  images: '/artifacts?category=picture',
   music: '/artifacts?category=music',
 }).map(([path, redirectTo]) => ({ path, redirectTo }));
 
@@ -134,7 +139,7 @@ const catalogRoutes: Routes = [
   {
     path: 'explore',
     title: $localize`Explore`,
-    data: { layout: 'full' },
+    data: { layout: 'full', above: (() => '/artifacts') satisfies PageAbove },
     canMatch: [lists, formerScene],
     loadComponent: () => import('./features/explore/explore.page').then((m) => m.ExplorePage),
   },
@@ -158,21 +163,30 @@ const catalogRoutes: Routes = [
     canMatch: [lists],
     loadComponent: () => import('./features/jams/jam.page').then((m) => m.JamPage),
   },
-  {
-    path: 'artifacts/:workId',
-    title: $localize`Artifact`,
-    data: visit('title'),
-    canMatch: [opens],
-    loadComponent: () => import('./features/works/work-detail.page').then((m) => m.WorkDetailPage),
-  },
-  {
-    path: 'artifacts/:workId/open',
-    title: $localize`Open`,
-    data: visit('play'),
-    canMatch: [opens],
-    canDeactivate: [(player: PlayPage) => player.canLeave()],
-    loadComponent: () => import('./features/works/player.page').then((m) => m.PlayPage),
-  },
+  // A title's page has its maker's name and its own in its address. The address with its ID leads there.
+  ...['artifacts/:workId', 'u/:handle/:slug'].flatMap((path): Routes => {
+    const canActivate = path.startsWith('u/') ? [] : [toNamedAddress];
+    return [
+      {
+        path,
+        title: $localize`Artifact`,
+        data: visit('title'),
+        canMatch: [opens],
+        canActivate,
+        loadComponent: () =>
+          import('./features/works/work-detail.page').then((m) => m.WorkDetailPage),
+      },
+      {
+        path: `${path}/open`,
+        title: $localize`Open`,
+        data: { ...visit('play'), above: titleOf },
+        canMatch: [opens],
+        canActivate,
+        canDeactivate: [(player: PlayPage) => player.canLeave()],
+        loadComponent: () => import('./features/works/player.page').then((m) => m.PlayPage),
+      },
+    ];
+  }),
 ];
 
 export const routes: Routes = [

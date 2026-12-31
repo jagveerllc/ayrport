@@ -3,8 +3,9 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
 import { APP_CONFIG } from './instance';
 
-const TITLE = /^\/artifacts\/([^/?#]+)/;
-const titleOf = (path: string | null) => TITLE.exec(path ?? '')?.[1];
+/** The title's page, also for what is below it. */
+const TITLE = /^\/(?:artifacts\/[^/?#]+|u\/[^/?#]+\/[^/?#]+)/;
+const titleOf = (path: string | null) => TITLE.exec(path ?? '')?.[0];
 
 /** What somebody is on, by its pointer and its screen. */
 export function deviceOf(view: Window): 'phone' | 'tablet' | 'computer' {
@@ -42,8 +43,9 @@ export class Arrival {
       });
   }
 
-  source(title: string): string {
-    return this.sources.get(title) ?? 'here';
+  /** How the visitor came to the title with this page. */
+  source(page: string): string {
+    return this.sources.get(page) ?? 'here';
   }
 
   /** Where the visit began. Nothing is kept on the device, so one that signs in on the way counts as one by the address. */

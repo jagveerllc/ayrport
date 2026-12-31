@@ -14,14 +14,19 @@ import { errorMessage, inlineErrors } from '@jagveerllc/platform/http';
 import { firstValueFrom } from 'rxjs';
 import { LoadErrorComponent } from '@jagveerllc/platform/ui';
 import { ConfirmDialogComponent } from '@jagveerllc/platform/ui';
-import {
-  BoardFormat,
-  BoardOrder,
-  MAX_BOARD_DECIMALS,
-  formatLabel,
-  formatScore,
-  orderLabel,
-} from '@/features/works/score-format';
+import { formatScore } from '@/features/works/score-format';
+
+type BoardOrder = 'descending' | 'ascending';
+type BoardFormat = 'integer' | 'time' | 'decimal';
+const MAX_BOARD_DECIMALS = 4;
+
+const orderLabel = (order: BoardOrder) => (order === 'ascending' ? 'Lower wins' : 'Higher wins');
+
+function formatLabel({ format, decimals }: { format: BoardFormat; decimals: number }): string {
+  if (format === 'time') return 'Time';
+  if (format === 'integer') return 'Points';
+  return `Decimal (${decimals} ${decimals === 1 ? 'place' : 'places'})`;
+}
 
 /** `GET /api/workspaces/{id}/works/{workId}/boards`: a board's settings and players, for the work's editors. */
 export interface StudioBoard {
@@ -60,7 +65,8 @@ export function readableKey(board: string): string {
 
 /** An example score for the format's preview: 83,456 points, 1:23.456 or 834.56. */
 function sample(format: BoardFormat, decimals: number): string {
-  return formatScore(83_456, { format, decimals });
+  if (format === 'time') return formatScore(83_456, { format });
+  return formatScore(83_456, { format: 'number', decimals: format === 'decimal' ? decimals : 0 });
 }
 
 /**

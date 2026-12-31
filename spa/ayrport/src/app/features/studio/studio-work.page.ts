@@ -334,10 +334,10 @@ export class StudioPartDirective {
           @if (opened().has('previews')) {
             <app-studio-previews
               [base]="base"
+              [workId]="item.id"
+              [release]="item.activeReleaseId ?? null"
               [canEdit]="canChange()"
-              [hasBuild]="item.hasValidatedRelease && !!item.activeReleaseId"
               [isPublic]="item.isPublished && item.audience === 'Public'"
-              [achievements]="achievementEditor.savedAchievements()"
             />
           }
         </div>
@@ -386,7 +386,6 @@ export class StudioPartDirective {
 })
 export class StudioWorkPage implements OnInit, OnDestroy {
   private readonly achievements = viewChild(StudioAchievementsComponent);
-  private readonly previews = viewChild(StudioPreviewsComponent);
   private readonly boards = viewChild(StudioBoardsComponent);
   protected readonly media = viewChild(StudioMediaEditorComponent);
   private readonly buildUpload = viewChild(StudioBuildUploadComponent);
@@ -401,7 +400,6 @@ export class StudioWorkPage implements OnInit, OnDestroy {
       this.details()?.hasEdits() ||
       this.people()?.hasEdits() ||
       this.achievements()?.hasEdits() ||
-      this.previews()?.hasEdits() ||
       this.boards()?.hasEdits() ||
       this.media()?.hasEdits() ||
       this.buildUpload()?.hasEdits() ||

@@ -3,7 +3,7 @@ import { Component, computed, inject, input } from '@angular/core';
 import { Instance } from '@/core/instance';
 import { TitleTile } from '@/shared/titles/title-tile';
 import { CoverComponent } from './cover';
-import { type WorkView, needsNotice } from './work-view';
+import { type WorkView, needsNotice, workPath } from './work-view';
 
 /** A work in a list of works. What a list adds to each work goes inside: `<app-catalog-tile …><button …></app-catalog-tile>`. */
 @Component({
@@ -12,7 +12,7 @@ import { type WorkView, needsNotice } from './work-view';
   host: { class: 'block min-w-0' },
   template: `
     <app-title-tile
-      [link]="['/artifacts', work().id]"
+      [link]="path()"
       [name]="work().title"
       [line]="line()"
       [purchase]="work().purchase"
@@ -31,11 +31,13 @@ export class CatalogTile {
   private readonly labels = inject(Instance).labels;
   readonly work = input.required<WorkView>();
   /** What to know before opening it. */
-  protected readonly notes = computed(() => needsNotice(this.work()) && this.work().contentNotes);
+  protected readonly notes = computed(
+    () => needsNotice(this.work()) && this.work().content?.notes.join(' · ')
+  );
+  protected readonly path = computed(() => workPath(this.work()));
   protected readonly line = computed(() => {
     const work = this.work();
     if (needsNotice(work)) return $localize`Mature themes`;
-    const label = this.labels.brief(work.labels);
-    return work.artifact ? artifactLine(work.artifact, label) : label;
+    return artifactLine(work, this.labels.brief(work.labels));
   });
 }

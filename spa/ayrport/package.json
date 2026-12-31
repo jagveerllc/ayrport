@@ -51,6 +51,8 @@
     "@breezystack/lamejs": "1.2.7",
     "@fontsource-variable/golos-text": "5.3.1",
     "@fontsource-variable/jetbrains-mono": "5.3.1",
+    "@jagveerllc/ayrport-player": "file:vendor/jagveerllc-ayrport-player-0.9.0.tgz",
+    "@jagveerllc/ayrport-sdk": "file:vendor/jagveerllc-ayrport-sdk-0.9.0.tgz",
     "@jagveerllc/design": "0.1.10",
     "@jagveerllc/platform": "0.1.10",
     "fflate": "0.8.4",

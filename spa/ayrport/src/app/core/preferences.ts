@@ -14,3 +14,6 @@ export const SHOW_MATURE = onOff('explore.mature', false);
 export const ONLY_FOLLOWED = onOff('explore.onlyFollowed', false);
 
 export const EXPLORE_SOUND = onOff('explore.sound', true);
+
+/** Whether works that are played may have sound. */
+export const PLAYER_SOUND = onOff('player.sound', true);

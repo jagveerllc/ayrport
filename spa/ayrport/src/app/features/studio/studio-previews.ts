@@ -1,274 +1,212 @@
 import { HttpClient } from '@angular/common/http';
-import {
-  Component,
-  DestroyRef,
-  OnInit,
-  computed,
-  inject,
-  input,
-  signal,
-  viewChild,
-} from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { FormsModule } from '@angular/forms';
+import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Observable, finalize } from 'rxjs';
-import { ToastService, Dialog } from '@jagveerllc/platform/ui';
 import { errorMessage, inlineErrors } from '@jagveerllc/platform/http';
-import type { PreviewState } from '@/features/explore/card-frame';
-import { PreviewFrameComponent } from '@/features/explore/preview-frame';
-import { ConfirmDialogComponent } from '@jagveerllc/platform/ui';
-import type { StudioAchievement } from './studio-achievements';
-import {
-  StudioPreviewFormComponent,
-  type PreviewDeclaration,
-  type PreviewDetails,
-} from './studio-preview-form';
-import { RegionDatePipe } from '@jagveerllc/platform/i18n';
+import { Dialog } from '@jagveerllc/platform/ui';
+import { firstValueFrom } from 'rxjs';
+import type { PreviewMode } from '@/features/explore/explore-card';
+import { PreviewFrameComponent, type PreviewState } from '@/features/explore/preview-frame';
+import { formatDuration } from '@/shared/utils/duration';
 
-interface Revision extends PreviewDetails {
-  id: string;
-  available: boolean;
-  createdAt: string;
+interface StudioPreview {
+  /** Its id in the work's file. */
+  preview: string;
+  mode: PreviewMode;
+  title: string;
+  objective?: string | null;
+  seconds: number;
+  /** Whether Explore and the title's page have it, once the title is public. */
+  shown: boolean;
 }
-interface Preview {
-  id: string;
-  workId: string;
-  slug: string;
-  stateToken: string;
-  activeRevisionId: string | null;
-  revisions: Revision[];
-}
-interface PreviewList {
-  limit: number;
-  releaseId: string | null;
-  declarations: PreviewDeclaration[];
-  items: Preview[];
-}
-interface Selection {
-  preview: Preview;
-  revision: Revision;
-}
-type Action = 'publish' | 'disable' | 'delete';
 
+/** The previews of the active version. They come from its file; here they are tried, and turned off or on for Explore. */
 @Component({
   selector: 'app-studio-previews',
-  imports: [
-    RegionDatePipe,
-    FormsModule,
-    RouterLink,
-    ConfirmDialogComponent,
-    Dialog,
-    PreviewFrameComponent,
-    StudioPreviewFormComponent,
-  ],
-  templateUrl: './studio-previews.html',
+  imports: [Dialog, PreviewFrameComponent, RouterLink],
+  template: `
+    <section class="card" data-testid="studio-previews">
+      <h2 class="section-title">Explore previews</h2>
+      <p class="mt-1 text-sm text-fg-2">
+        Short ways into your work: a challenge, or an excerpt to read, watch or hear. They come from
+        <code>previews</code> in your <code>ayr.json</code>. Explore shows them as soon as the title
+        is public.
+      </p>
+      @if (error()) {
+        <p class="mt-3 text-sm text-danger-fg" role="alert">{{ error() }}</p>
+      }
+      @if (previews(); as list) {
+        <ul class="mt-4 divide-y divide-line border-t border-line">
+          @for (item of list; track item.preview) {
+            <li class="flex flex-wrap items-center gap-3 py-3">
+              <div class="min-w-0 flex-1 basis-56 wrap-anywhere">
+                <p class="font-medium" dir="auto">{{ item.title }}</p>
+                @if (item.objective) {
+                  <p class="text-sm text-fg-2" dir="auto">{{ item.objective }}</p>
+                }
+                <p class="text-xs text-fg-2">
+                  {{ item.mode === 'challenge' ? 'Challenge' : 'Excerpt' }} ·
+                  {{ time(item.seconds) }} · <code>{{ item.preview }}</code>
+                </p>
+              </div>
+              @if (canEdit()) {
+                <label class="flex min-h-11 items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    [checked]="item.shown"
+                    [disabled]="saving() === item.preview"
+                    (change)="show(item, $any($event.target).checked)"
+                  />
+                  <span
+                    >Show <span class="sr-only">{{ item.title }}</span> in Explore</span
+                  >
+                </label>
+                <button
+                  type="button"
+                  class="btn btn-secondary min-h-11"
+                  aria-haspopup="dialog"
+                  (click)="play(item)"
+                >
+                  Try it <span class="sr-only">: {{ item.title }}</span>
+                </button>
+              }
+              @if (isPublic() && item.shown) {
+                <a
+                  class="btn btn-ghost min-h-11"
+                  routerLink="/explore"
+                  [queryParams]="{ work: workId(), preview: item.preview }"
+                  >Open in Explore <span class="sr-only">: {{ item.title }}</span></a
+                >
+              }
+            </li>
+          } @empty {
+            <li class="py-3 text-sm text-fg-2">
+              {{
+                hasBuild()
+                  ? 'The active version has no previews.'
+                  : 'Activate a version of the title first.'
+              }}
+            </li>
+          }
+        </ul>
+      } @else if (!error()) {
+        <p role="status" class="mt-4 text-sm text-fg-2">Loading previews…</p>
+      }
+    </section>
+
+    @if (playing(); as item) {
+      <app-dialog
+        [heading]="item.title"
+        detail="Private preview · Nobody counts it, and a win isn’t saved"
+        (closed)="playing.set(null)"
+      >
+        <div class="dialog-body min-h-0 overscroll-contain">
+          <div
+            class="relative mx-auto aspect-[9/16] w-full max-w-[min(35dvh,22rem)] overflow-hidden rounded-xl bg-black"
+          >
+            <app-preview-frame
+              #frame
+              [workId]="workId()"
+              [preview]="item.preview"
+              [title]="item.title"
+              [test]="true"
+              [paused]="paused()"
+              [muted]="muted()"
+              (stateChange)="state.set($event)"
+            />
+          </div>
+          @if (item.objective) {
+            <p class="mt-3 text-center text-sm text-fg-2" dir="auto">{{ item.objective }}</p>
+          }
+        </div>
+        <footer class="flex flex-wrap justify-center gap-2 border-t border-line p-3">
+          <button
+            type="button"
+            class="btn btn-secondary min-h-11 px-3"
+            [disabled]="state() !== 'ready'"
+            (click)="paused.set(!paused())"
+          >
+            {{ paused() ? 'Resume' : 'Pause' }}
+          </button>
+          <button
+            type="button"
+            class="btn btn-secondary min-h-11 px-3"
+            (click)="muted.set(!muted())"
+          >
+            {{ muted() ? 'Unmute' : 'Mute' }}
+          </button>
+          <button
+            type="button"
+            class="btn btn-secondary min-h-11 px-3"
+            [disabled]="state() === 'loading'"
+            (click)="paused.set(false); frame.restart()"
+          >
+            Replay
+          </button>
+        </footer>
+      </app-dialog>
+    }
+  `,
 })
-export class StudioPreviewsComponent implements OnInit {
+export class StudioPreviewsComponent {
+  /** The title's address in the workspace's API. */
   readonly base = input.required<string>();
+  readonly workId = input.required<string>();
+  /** The version that is active: another one has other previews. */
+  readonly release = input<string | null>(null);
   readonly canEdit = input.required<boolean>();
-  readonly hasBuild = input.required<boolean>();
   readonly isPublic = input.required<boolean>();
-  readonly achievements = input.required<StudioAchievement[]>();
 
   private readonly http = inject(HttpClient);
-  private readonly destroy = inject(DestroyRef);
-  private readonly toast = inject(ToastService);
-  private readonly form = viewChild(StudioPreviewFormComponent);
-  private readonly frame = viewChild(PreviewFrameComponent);
   private readonly url = computed(() => this.base() + '/previews');
-  protected readonly list = signal<PreviewList | null>(null);
-  protected readonly busy = signal(false);
+  protected readonly hasBuild = computed(() => this.release() !== null);
+  protected readonly previews = signal<StudioPreview[] | null>(null);
   protected readonly error = signal('');
-  protected readonly editing = signal<Selection | 'new' | null>(null);
-  protected readonly confirmation = signal<
-    (Selection & { action: Action; title: string; message: string; label: string }) | null
-  >(null);
-  protected readonly preview = signal<Selection | null>(null);
+  protected readonly saving = signal<string | null>(null);
+  protected readonly playing = signal<StudioPreview | null>(null);
   protected readonly paused = signal(false);
   protected readonly muted = signal(true);
-  protected readonly status = signal<PreviewState>('loading');
-  protected readonly declarations = computed(() => this.list()?.declarations ?? []);
-  protected readonly unused = computed(() =>
-    this.declarations().filter((row) => !this.list()?.items.some((slot) => slot.slug === row.slug))
-  );
-  protected readonly canRevise = computed(() =>
-    this.declarations().some((row) => row.slug === this.selected()?.preview.slug)
-  );
-  protected readonly available = computed(() => this.selected()?.revision.available === true);
-  protected readonly canPreview = computed(
-    () => this.canEdit() && this.hasBuild() && this.available()
-  );
-  protected readonly canPublish = computed(() => this.canPreview() && this.isPublic());
+  protected readonly state = signal<PreviewState>('loading');
+  protected readonly time = (seconds: number) => formatDuration(seconds, 'second');
 
-  private readonly previewId = signal('');
-  private readonly revisionId = signal('');
-  protected readonly selected = computed((): Selection | null => {
-    const items = this.list()?.items;
-    const preview = items?.find((g) => g.id === this.previewId()) ?? items?.[0];
-    if (!preview) return null;
-    const revision =
-      preview.revisions.find((r) => r.id === this.revisionId()) ?? preview.revisions[0];
-    return { preview, revision };
-  });
-  protected readonly active = computed(() => {
-    const item = this.selected()?.preview;
-    return item?.revisions.find((r) => r.id === item.activeRevisionId);
-  });
-
-  hasEdits(): boolean {
-    return !!this.form()?.hasEdits();
-  }
-
-  ngOnInit(): void {
-    this.load();
-  }
-
-  protected load(): void {
-    if (this.busy() || this.editing()) return;
-    this.request(this.http.get<PreviewList>(this.url(), inlineErrors()), (result) => {
-      this.list.set(result);
-    });
-  }
-
-  protected select(previewId: string, revisionId = ''): void {
-    this.previewId.set(previewId);
-    this.revisionId.set(revisionId);
-    this.error.set('');
-  }
-
-  protected edit(target: Selection | 'new' | null): void {
-    if (this.busy()) return;
-    this.error.set('');
-    this.editing.set(target);
-  }
-
-  protected saveDraft(slug: string): void {
-    const target = this.editing();
-    const list = this.list();
-    if (!this.canEdit() || !list?.releaseId || !target || this.busy()) return;
-    const item = target === 'new' ? null : target.preview;
-    if (!item && list.items.length >= list.limit) return;
-    if (item && item.slug !== slug) return;
-    if (!(item ? this.declarations() : this.unused()).some((row) => row.slug === slug)) return;
-    const content = { entry: 'project', releaseId: list.releaseId };
-    const url = item ? this.path(item) + '/revisions' : this.url();
-    const body = item ? { ...content, stateToken: item.stateToken } : { ...content, slug };
-    this.request(this.http.post<Preview>(url, body, inlineErrors()), (saved) => {
-      this.editing.set(null);
-      this.replace(saved);
-      this.select(saved.id);
-      this.toast.success(
-        saved.revisions[0].id === saved.activeRevisionId
-          ? 'This revision is already live.'
-          : 'Private draft saved.'
-      );
-    });
-  }
-
-  protected ask(action: Action, selection: Selection): void {
-    const { preview, revision } = selection;
-    const name = '“' + revision.title + '”';
-    const copy = {
-      publish: {
-        title: 'Publish this revision?',
-        label: 'Publish revision',
-        message:
-          name +
-          ' will be playable in Explore and on the public title page.' +
-          (preview.activeRevisionId ? ' This replaces the current revision immediately.' : ''),
-      },
-      disable: {
-        title: 'Disable this preview?',
-        label: 'Disable preview',
-        message:
-          'Players will lose access to “' +
-          this.active()?.title +
-          '”. To publish again, choose a project revision that matches the current version of the title.',
-      },
-      delete: {
-        title: 'Delete this preview?',
-        label: 'Delete preview',
-        message:
-          'This permanently removes all revisions of ' +
-          preview.slug +
-          ' and frees one slot. The slug stays reserved.',
-      },
-    };
-    this.confirmation.set({ ...selection, action, ...copy[action] });
-  }
-
-  protected confirm(): void {
-    const pending = this.confirmation();
-    if (!pending || this.busy()) return;
-    const { action, preview, revision } = pending;
-    if (!this.canEdit() || (action === 'publish' && !this.canPublish())) {
-      this.confirmation.set(null);
-      this.error.set('Check publication and workspace access before continuing.');
-      return;
-    }
-    const url = this.path(preview);
-    const stateToken = preview.stateToken;
-    if (action === 'delete') {
-      this.request(this.http.delete(url, { ...inlineErrors(), params: { stateToken } }), () => {
-        this.list.update(
-          (list) =>
-            list && {
-              ...list,
-              items: list.items.filter((g) => g.id !== preview.id),
-              declarations: list.declarations.filter((row) => row.slug !== preview.slug),
-            }
-        );
-        this.select('');
-        this.toast.success('Gamelet deleted. Its slot is available.');
+  constructor() {
+    effect((cleanup) => {
+      const url = this.url();
+      this.release();
+      untracked(() => {
+        this.previews.set(null);
+        this.error.set('');
       });
-      return;
-    }
-    const body = { stateToken, revisionId: action === 'publish' ? revision.id : null };
-    this.request(this.http.put<Preview>(url + '/publication', body, inlineErrors()), (saved) => {
-      this.replace(saved);
-      this.toast.success(action === 'publish' ? 'Gamelet published.' : 'Gamelet disabled.');
+      const request = this.http.get<{ items: StudioPreview[] }>(url, inlineErrors()).subscribe({
+        next: ({ items }) => this.previews.set(items),
+        error: (error) => this.error.set(errorMessage(error)),
+      });
+      cleanup(() => request.unsubscribe());
     });
   }
 
-  private path(item: Preview): string {
-    return this.url() + '/' + encodeURIComponent(item.id);
-  }
-
-  private replace(saved: Preview): void {
-    this.list.update((list) => {
-      if (!list) return null;
-      const items = list.items.slice();
-      const index = items.findIndex((g) => g.id === saved.id);
-      items[index === -1 ? items.length : index] = saved;
-      return { ...list, items };
-    });
-  }
-
-  private request<T>(source: Observable<T>, accept: (result: T) => void): void {
-    this.busy.set(true);
-    this.error.set('');
-    source
-      .pipe(
-        takeUntilDestroyed(this.destroy),
-        finalize(() => {
-          this.busy.set(false);
-          this.confirmation.set(null);
-        })
-      )
-      .subscribe({ next: accept, error: (error) => this.error.set(errorMessage(error)) });
-  }
-
-  protected startPreview(selection: Selection): void {
-    if (!this.canPreview()) return;
+  protected play(item: StudioPreview): void {
     this.paused.set(false);
-    this.muted.set(true);
-    this.status.set('loading');
-    this.preview.set(selection);
+    this.state.set('loading');
+    this.playing.set(item);
   }
 
-  protected togglePause(): void {
-    this.paused.update((paused) => !paused);
-    if (!this.paused()) this.frame()?.focus();
+  protected async show({ preview }: StudioPreview, shown: boolean): Promise<void> {
+    this.saving.set(preview);
+    this.error.set('');
+    const mark = (value: boolean) =>
+      this.previews.update(
+        (list) =>
+          list?.map((one) => (one.preview === preview ? { ...one, shown: value } : one)) ?? null
+      );
+    mark(shown);
+    try {
+      const url = `${this.url()}/${encodeURIComponent(preview)}`;
+      await firstValueFrom(this.http.put(url, { shown }, inlineErrors()));
+    } catch (error) {
+      mark(!shown);
+      this.error.set(errorMessage(error));
+    } finally {
+      this.saving.set(null);
+    }
   }
 }

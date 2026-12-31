@@ -41,30 +41,31 @@
             @if (asks()) {
               <div class="absolute inset-0 grid place-items-center overflow-y-auto p-4">
                 <app-content-notice
-                  [card]="{
-                    id: card.workId,
-                    contentNotes: card.contentNotes ?? undefined,
-                  }"
+                  [card]="noticeOf(card)"
                   [level]="2"
                   [inFeed]="true"
                   (confirmed)="acknowledged(card)"
                   (skipped)="move(1)"
                 />
               </div>
+            } @else if (missing().length) {
+              <div
+                class="absolute inset-0 grid place-content-center gap-2 bg-surface p-4 text-center"
+                data-testid="preview-missing"
+              >
+                <p i18n>This can’t start here. It needs:</p>
+                <p class="font-semibold">{{ needs(missing()) }}</p>
+              </div>
             } @else {
               <app-preview-frame
                 [workId]="card.workId"
-                [previewId]="card.previewId"
-                [revisionId]="card.revisionId"
+                [preview]="card.preview"
                 [title]="card.title"
                 [paused]="paused() || discussing() || menuOpen()"
                 [muted]="muted()"
                 (stateChange)="status.set($event)"
-                (step)="stepFromFrame($event)"
                 (finished)="finished($event)"
-                (soundChange)="audioState($event)"
                 (audioAvailable)="audio.set($event)"
-                (pauseRequest)="togglePause()"
                 (win)="won($event)"
               />
             }
@@ -150,7 +151,7 @@
               [attr.aria-label]="soundLabel()"
               [title]="soundLabel()"
             >
-              <app-icon [name]="muted() || blocked() ? 'muted' : 'sound'" [size]="25" />
+              <app-icon [name]="muted() ? 'muted' : 'sound'" [size]="25" />
             </button>
           }
           @if (plays()) {

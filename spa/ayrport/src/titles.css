@@ -326,6 +326,13 @@ app-made-by app-profile-picture,
   font-weight: 600;
   text-align: end;
 }
+/* Words from a file stay in their place, also a letter with a hundred accents. */
+.said-by-file,
+.title-facts dd {
+  overflow: clip;
+  overflow-clip-margin: 0.25em;
+  overflow-wrap: anywhere;
+}
 /* Pictures of any shape in rows of one height. */
 .shots {
   display: flex;

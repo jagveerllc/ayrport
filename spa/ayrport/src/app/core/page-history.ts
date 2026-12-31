@@ -41,6 +41,12 @@ import { WorkspaceService } from '@/core/workspaces/workspace.service';
  */
 export type VisitKind = 'list' | 'title' | 'play';
 
+/**
+ * The page above one that runs works, as its route's data says under `above`. A work can go back in the tab's history in
+ * some browsers. It gets no further than this page when the person came from elsewhere.
+ */
+export type PageAbove = (url: string) => string;
+
 /** One entry of the browser's history that this app made. */
 interface Visit {
   /** The navigation that made it. */
@@ -55,6 +61,9 @@ interface Visit {
 
 /** How many pages stay in memory. */
 const MAX_PAGES = 10;
+
+/** Where the router keeps the place of an entry among its own, which it needs to undo a step back. */
+const ENTRY = 'ɵrouterPageId';
 
 const kindOf = (route: ActivatedRouteSnapshot | null): VisitKind | undefined =>
   route?.routeConfig?.data?.['visit'];
@@ -287,6 +296,7 @@ export class PageHistory {
       trail.update((visits) => [...visits.slice(0, at() + 1), visit]);
       at.update((index) => index + 1);
     }
+    if (this.target === undefined && at() === 0) this.putAbove(visit, route.snapshot);
     this.target = undefined;
     trail()
       .filter((kept) => kept.page)
@@ -298,6 +308,21 @@ export class PageHistory {
     if (!returned?.place) return;
     this.restore(returned.place);
     void this.lastSaves.settled().then(() => this.returns.next(route));
+  }
+
+  /** Gives the first page of the tab that is ours an entry before it, for the page above it. */
+  private putAbove(visit: Visit, route: ActivatedRouteSnapshot): void {
+    const above = route.data['above'] as PageAbove | undefined;
+    const { history, navigator } = this.document.defaultView!;
+    const state = (this.location.getState() ?? {}) as Record<string, unknown>;
+    // Chromium keeps works out of the history by itself. After a reload the entry is there already.
+    if (!above || history.length < 2 || 'userAgentData' in navigator) return;
+    if (state['above'] || state[ENTRY]) return;
+    const url = above(visit.url);
+    this.location.replaceState(url, '', { navigationId: -1, [ENTRY]: -1 });
+    this.location.go(visit.url, '', { ...state, above: true });
+    this.trail.set([{ id: -1, url }, visit]);
+    this.at.set(1);
   }
 
   /** Before the browser paints, so that nothing moves. */
