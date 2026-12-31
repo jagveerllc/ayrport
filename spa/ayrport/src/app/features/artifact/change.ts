@@ -118,9 +118,10 @@ function mergeLists(lists: readonly List[], now: string, whole: boolean): string
   return list ? printList(list, now) : undefined;
 }
 
-/** There is nothing yet but what the work is called and a plan. */
+/** There is nothing yet but what the work is called and a plan. A project that has to be built is more, also before its first build. */
 export const isIdea = (project: ArtifactProject | null): boolean =>
-  !!project?.files.every(({ path }) => path === CONTENTS || path.startsWith(SOURCE));
+  !!project?.files.every(({ path }) => OF_AN_IDEA.has(path));
+const OF_AN_IDEA = new Set([CONTENTS, SOURCE_LIST, PLAN, SOURCE + 'route.json']);
 
 const asked = (question: string) => `**${question.replace(/\s+/g, ' ')}** `;
 

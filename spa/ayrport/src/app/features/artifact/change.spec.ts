@@ -197,6 +197,8 @@ describe('A plan', () => {
     expect(isIdea(idea)).toBe(true);
     expect(isIdea(project)).toBe(false);
     expect(isIdea(null)).toBe(false);
+    // A game that was opened and not built yet.
+    expect(isIdea(putFile(idea, { path: 'source/main.gd', text: 'pass' }))).toBe(false);
   });
   it('keeps one answer to a question', () => {
     const asked = 'How does it end?';
