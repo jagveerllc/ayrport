@@ -5,7 +5,9 @@ using Ayrport.Api.MediaJobs;
 using Ayrport.Application.Publishing;
 using Ayrport.Application.Workspaces;
 using Ayrport.Domain.Access;
+using Ayrport.Format;
 using Ayrport.Infrastructure.Database;
+using Ayrport.Tests.Format;
 using Ayrport.Tests.Media;
 using Ayrport.Tests.TestSupport;
 using Microsoft.EntityFrameworkCore;
@@ -42,39 +44,38 @@ public sealed partial class CreatorMarketPostgresTests
         await using var db = people.Db();
         using var owner = people.As("owner");
         using var guest = people.Anonymous();
-        var id = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, title: "Evening");
+        var id = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, published: false);
         var original = db.Works.Local.Single().ActiveReleaseId!.Value;
         await AcceptedRemix.AddAsync(db, id, workspace);
         var titles = $"/api/workspaces/{workspace}/works";
         var path = $"{titles}/{id}";
+        var live = await Read(await owner.PutAsJsonAsync(path + "/publication", PublicationBody.For(db.Works.Local.Single())));
+        Assert.Equal((true, AcceptedRemix.Credit), (live.GetProperty("isPublished").GetBoolean(),
+            live.GetProperty("remixCredit").GetString()));
         var studio = await Read(await owner.GetAsync(path));
         Assert.Equal(AcceptedRemix.Credit, studio.GetProperty("remixCredit").GetString());
         Assert.False(studio.GetProperty("creatorSales").GetBoolean());
 
         var details = new
         {
-            title = "Evening", description = "New", stateToken = studio.GetProperty("stateToken").GetString(),
-            audience = "Public",
-            remixCredit = "Fake", supportUrl = ""
+            stateToken = studio.GetProperty("stateToken").GetString(), audience = "Public", remixCredit = "Fake", supportUrl = "",
+            download = false
         };
-        Assert.Equal(HttpStatusCode.Forbidden, (await owner.PutAsJsonAsync(path,
-            details with { supportUrl = "https://support.example.org" })).StatusCode);
+        foreach (var more in new[] { details with { supportUrl = "https://support.example.org" }, details with { download = true } })
+            Assert.Equal(HttpStatusCode.Forbidden, (await owner.PutAsJsonAsync(path, more)).StatusCode);
         var updated = await Read(await owner.PutAsJsonAsync(path, details));
         Assert.Equal(AcceptedRemix.Credit, updated.GetProperty("remixCredit").GetString());
-        var second = Guid.NewGuid();
-        db.WorkReleases.Add(new WorkReleaseRecord
-        {
-            Id = second, WorkId = id, CreatedAt = DateTimeOffset.UtcNow, ValidatedAt = DateTimeOffset.UtcNow,
-            Sha256 = new string('a', 64), IsValidated = true, StorageKey = $"releases/{second:N}",
-            ArtifactJson = Ayrport.Application.Works.ArtifactOutput.DefaultManifest
-        });
+        var second = db.WorkReleases.Add(TestVersions.Release(id, TestVersions.Says(version: "1.1.0"))).Entity.Id;
         await db.SaveChangesAsync();
         foreach (var releaseId in new[] { second, original })
         {
             await Read(await owner.PutAsJsonAsync(path + "/active-release", new { releaseId }));
             var page = await Read(await guest.GetAsync($"/api/works/{id}"));
             Assert.Equal(AcceptedRemix.Credit, page.GetProperty("remixCredit").GetString());
-            Assert.Equal(HttpStatusCode.NotFound, (await owner.GetAsync($"{path}/releases/{releaseId}/package")).StatusCode);
+            // It stays on this installation, so nobody gets its file, its editors neither.
+            Assert.False(page.GetProperty("download").GetBoolean());
+            foreach (var file in new[] { $"{path}/releases/{releaseId}/downloads", $"/api/works/{id}/downloads" })
+                Assert.Equal(HttpStatusCode.NotFound, (await owner.PostAsync(file, null)).StatusCode);
             foreach (var paid in new[] { true, false })
                 Assert.Equal(HttpStatusCode.Forbidden, (await PriceAsync(owner, workspace, id, paid)).StatusCode);
         }
@@ -94,28 +95,6 @@ public sealed partial class CreatorMarketPostgresTests
         Assert.Equal(AcceptedRemix.Credit, (await Read(await guest.GetAsync("/api/works")))
             .GetProperty("items")[0].GetProperty("remixCredit").GetString());
     }
-
-    [PostgresFact]
-    public async Task A_work_has_credit_even_without_work_metadata_and_cannot_export_a_zip()
-    {
-        await using var people = await StartAsync();
-        var workspace = people.Accounts.Team("works", "owner");
-        people.Accounts.Publish(workspace);
-        await using var db = people.Db();
-        using var owner = people.As("owner");
-        using var guest = people.Anonymous();
-        var id = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, published: false);
-        var work = db.Works.Local.Single();
-        await AcceptedRemix.AddAsync(db, id, workspace);
-        var path = $"/api/workspaces/{workspace}/works/{id}";
-        var live = await Read(await owner.PutAsJsonAsync(path + "/publication", PublicationBody.For(work)));
-        Assert.Equal(AcceptedRemix.Credit, live.GetProperty("remixCredit").GetString());
-        var page = await Read(await guest.GetAsync($"/api/works/{id}"));
-        Assert.Equal(AcceptedRemix.Credit, page.GetProperty("remixCredit").GetString());
-        Assert.Equal(HttpStatusCode.NotFound, (await owner.GetAsync($"{path}/releases/{work.ActiveReleaseId}/package")).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await PriceAsync(owner, workspace, id, paid: false)).StatusCode);
-        Assert.Empty(calls);
-    }
 }
 
 public sealed class RemixEnforcementTests : ConnectorWorkshop
@@ -123,11 +102,13 @@ public sealed class RemixEnforcementTests : ConnectorWorkshop
     [PostgresFact]
     public async Task An_assistant_cannot_inspect_replace_or_read_any_version_even_if_it_knows_the_ids()
     {
-        static object[] Files(string text) => [new { path = "index.html", content = $"<p>{text}</p>" }];
+        static object[] Files(string text, string version = "1.0.0") =>
+            [new { path = "index.html", content = $"<p>{text}</p>" },
+                new { path = "ayr.json", content = $$"""{ "version": "{{version}}" }""" }];
         var saved = await ReadyAsync(await Call("ayrport_save_artifact", new { title = "Evening", files = Files("The moon") }));
         var titleId = saved.GetProperty("titleId").GetGuid();
         var releaseId = saved.GetProperty("releaseId").GetGuid();
-        await ReadyAsync(await Call("ayrport_save_artifact", new { titleId, files = Files("The sun") }));
+        await ReadyAsync(await Call("ayrport_save_artifact", new { titleId, files = Files("The sun", "1.1.0") }));
         var workId = Guid.Empty;
         await DbAsync(async db =>
         {
@@ -139,7 +120,14 @@ public sealed class RemixEnforcementTests : ConnectorWorkshop
         await ConnectorApi.RefusalAsync(mcp, "ayrport_title", new { titleId });
         await ConnectorApi.RefusalAsync(mcp, "ayrport_read_version", new { titleId });
         await ConnectorApi.RefusalAsync(mcp, "ayrport_read_version", new { titleId, releaseId });
-        await ConnectorApi.RefusalAsync(mcp, "ayrport_save_artifact", new { titleId, files = Files("A change") });
+        await ConnectorApi.RefusalAsync(mcp, "ayrport_save_artifact", new { titleId, files = Files("A change", "1.2.0") });
+        await DbAsync(async db =>
+        {
+            var stateToken = StateTokens.Of(await db.Works.SingleAsync(work => work.Id == titleId));
+            await ConnectorApi.RefusalAsync(mcp, "ayrport_edit_title", new { titleId, stateToken, download = true });
+            await ConnectorApi.RefusalAsync(mcp, "ayrport_publish", new { titleId, stateToken, releaseId, audience = "Unlisted" });
+            Assert.False(await db.Works.AsNoTracking().Where(work => work.Id == titleId).Select(work => work.IsPublished).SingleAsync());
+        });
         await ConnectorApi.RefusalAsync(mcp, "ayrport_play", new { workId });
         await ConnectorApi.RefusalAsync(mcp, "ayrport_read_version", new { titleId = workId, paths = new[] { "index.html" } });
         Assert.Equal(2, await CountAsync(db => db.WorkReleases.Where(r => r.WorkId == titleId)));
@@ -179,17 +167,21 @@ public sealed class RemixProviderTests
         var input = new MediaRequest(Guid.NewGuid(), image.Capability.Notice!, true, "A shore", Rights: true);
         Assert.Equal(HttpStatusCode.Accepted, (await client.PostAsJsonAsync(jobs, input)).StatusCode);
 
-        // Simulate stale capabilities and a queued request from an older service.
+        async Task<HttpStatusCode> Upload()
+        {
+            using var file = new StreamContent(AyrBuilder.Work([])) { Headers = { ContentType = new(AyrFile.MediaType) } };
+            return (await client.PostAsync($"/api/workspaces/{api.WorkspaceId}/uploads?work={work}", file)).StatusCode;
+        }
+        Assert.Equal(HttpStatusCode.Accepted, await Upload());
+
+        // What the browser still offers, and a job that was queued before.
         await api.DbAsync(db => AcceptedRemix.AddAsync(db, work, api.WorkspaceId));
         Assert.False((await client.GetFromJsonAsync<AssistantOffer>(assistant))!.Enabled);
         Assert.False((await client.GetFromJsonAsync<MediaOffers>(jobs))!.Capability.Enabled);
         var prompt = new AssistantBody(Guid.NewGuid(), "1", "A shore", [new("index.html")]);
         Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync(assistant, prompt)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync(jobs, input)).StatusCode);
-        using var upload = new ByteArrayContent([1, 2, 3]);
-        upload.Headers.ContentType = new("application/zip");
-        client.DefaultRequestHeaders.Add("Ayrport-Release-Schema", "3");
-        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync(path + "/uploads", upload)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, await Upload());
         await using var scopeForWorker = host.Services.CreateAsyncScope();
         var worker = scopeForWorker.ServiceProvider.GetRequiredService<MediaJobRunner>();
         var claim = await worker.ClaimAsync(default);

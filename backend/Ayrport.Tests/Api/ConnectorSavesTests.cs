@@ -1,18 +1,11 @@
-using System.IO.Compression;
 using System.Net;
-using System.Net.Http.Json;
 using System.Text.Json;
-using Ayrport.Api.Storage;
-using Ayrport.Application.Publishing;
-using Ayrport.Application.Works;
+using System.Text.Json.Nodes;
 using Ayrport.Domain.Access;
-using Ayrport.Infrastructure.Database;
+using Ayrport.Tests.Format;
 using Ayrport.Tests.Media;
 using Ayrport.Tests.TestSupport;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
-using ModelContextProtocol.Client;
 
 namespace Ayrport.Tests.Api;
 
@@ -22,66 +15,78 @@ namespace Ayrport.Tests.Api;
 /// </summary>
 public sealed class ConnectorSavesTests : ConnectorWorkshop
 {
-    private static byte[] Zip()
-    {
-        using var stream = new MemoryStream();
-        using (var zip = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
-        {
-            using (var writer = new StreamWriter(zip.CreateEntry("index.html").Open()))
-                writer.Write("<!doctype html><title>Tide</title>");
-            using (var manifest = new StreamWriter(zip.CreateEntry("ayrport-game.json").Open()))
-                manifest.Write(ArtifactOutput.DefaultManifest);
-        }
-        return stream.ToArray();
-    }
+    /// <summary>A version of one work, as its maker's own tools pack it.</summary>
+    private static byte[] Tide(string version) => AyrBuilder.Work([], change: list => list["version"] = version).ToArray();
 
     [PostgresFact]
-    public async Task A_build_of_a_work_comes_from_the_chat_or_over_the_link()
+    public async Task A_file_of_a_work_comes_from_the_chat_or_over_the_link()
     {
-        api.Chat = _ => new(HttpStatusCode.OK) { Content = new ByteArrayContent(Zip()) };
-        var first = await Call("ayrport_save_artifact", new { title = "Tide", zip = ChatFile("tide.zip"), version = "1.0" });
+        api.Chat = _ => new(HttpStatusCode.OK) { Content = new ByteArrayContent(Tide("1.0.0")) };
+        var first = await Call("ayrport_save_artifact", new { title = "Tide", file = ChatFile("tide.ayr") });
         Assert.Equal("Pending", first.GetProperty("status").GetString());
         var titleId = (await ReadyAsync(first)).GetProperty("titleId").GetGuid();
 
         // The chat's file is gone, so the person adds it.
         api.Chat = _ => new(HttpStatusCode.Gone);
-        var second = await Call("ayrport_save_artifact", new { titleId, zip = ChatFile("tide.zip"), version = "1.1" });
+        var second = await Call("ayrport_save_artifact", new { titleId, file = ChatFile("tide.ayr") });
         Assert.Contains("couldn't be read from this chat", second.GetProperty("problem").GetString());
-        Assert.Equal("Uploaded", (await SentAsync(Link(second), 0, Zip())).GetProperty("state").GetString());
+        Assert.Equal("Uploaded", (await SentAsync(Link(second), 0, Tide("1.1.0"))).GetProperty("state").GetString());
         var ready = await ReadyAsync(second);
 
         Assert.Equal(titleId, ready.GetProperty("titleId").GetGuid());
-        await DbAsync(async db => Assert.Equal(["1.0", "1.1"], await db.WorkReleases.Where(r => r.IsValidated).Select(r => r.Version).Order().ToListAsync()));
+        await DbAsync(async db => Assert.Equal(["1.0.0", "1.1.0"],
+            await db.WorkReleases.Where(r => r.IsValidated).Select(r => r.Version).Order().ToListAsync()));
         Assert.Equal(1, await CountAsync(db => db.Works));
     }
 
     [PostgresFact]
-    public async Task A_first_version_from_a_chat_has_the_sdk_that_its_pages_load_and_is_published_without_its_id()
+    public async Task A_work_from_a_chat_is_read_changed_and_published_when_it_says_who_it_is_for()
     {
-        var ready = await ReadyAsync(await Call("ayrport_save_artifact", new
+        const string page = "<!doctype html><script type=\"module\">import { ayrport } from './ayrport.js';</script>";
+        var pictures = 0;
+        api.Chat = _ => { pictures++; return new(HttpStatusCode.OK) { Content = new ByteArrayContent(TestImages.Png(1600, 900)) }; };
+        var first = await ReadyAsync(await Call("ayrport_save_artifact", new
         {
-            title = "Tide",
-            files = new[]
-            {
-                new { path = "index.html", content = "<!doctype html><script src=\"ayrport.v2.js\"></script>" },
-                new { path = "levels/two.html", content = "<!doctype html><script defer src='../ayrport.v2.js?v=2'></script><script src=https://example.org/ayrport.v2.js></script>" },
-                new { path = "levels/three.html", content = "<!doctype html><script src=\"lib/ayrport.v2.js\"></script>" },
-                new { path = "levels/lib/ayrport.v2.js", content = "'my own copy'" }
-            }
+            title = "Tide", files = new[] { new { path = "index.html", content = page } }, cover = ChatFile("tide.png"),
+            coverAltText = "A boat"
         }));
-        var titleId = ready.GetProperty("titleId").GetGuid();
-        async Task<JsonElement> Read(params string[] paths) =>
-            (await Call("ayrport_read_version", new { titleId, paths })).GetProperty("package");
-        Assert.Equal(["ayrport-game.json", "ayrport.v2.js", "index.html", "levels/lib/ayrport.v2.js", "levels/three.html", "levels/two.html"],
-            (await Read()).GetProperty("files").EnumerateArray().Select(file => file.GetProperty("path").GetString()).Order(StringComparer.Ordinal));
-        var scripts = (await Read("ayrport.v2.js", "levels/lib/ayrport.v2.js")).GetProperty("contents");
-        Assert.Contains("window.Ayrport", scripts[0].GetProperty("text").GetString());
-        Assert.Equal("'my own copy'", scripts[1].GetProperty("text").GetString());
+        var titleId = first.GetProperty("titleId").GetGuid();
+        async Task<JsonElement> Read(params string[] paths) => await Call("ayrport_read_version", new { titleId, paths });
+        async Task<JsonElement> Title() => (await Call("ayrport_title", new { titleId })).GetProperty("title");
+        var version = await Read("ayrport.js", "index.html");
+        var package = version.GetProperty("package");
+        Assert.Equal(["ayrport.js", "cover.png", "index.html"], package.GetProperty("files").EnumerateArray()
+            .Select(file => file.GetProperty("path").GetString()).Order(StringComparer.Ordinal));
+        var texts = package.GetProperty("contents").EnumerateArray()
+            .ToDictionary(file => file.GetProperty("path").GetString()!, file => file.GetProperty("text").GetString());
+        Assert.Equal(page, texts["index.html"]);
+        Assert.Contains("ayrport", texts["ayrport.js"]);
+        Assert.Contains("cover.png isn't a text file", await ConnectorApi.RefusalAsync(mcp, "ayrport_read_version",
+            new { titleId, paths = new[] { "cover.png" } }));
 
-        var stateToken = (await Call("ayrport_title", new { titleId })).GetProperty("title").GetProperty("stateToken").GetString();
-        var published = await Call("ayrport_publish", new { titleId, stateToken, audience = "Public" });
-        Assert.Equal((true, ready.GetProperty("releaseId").GetGuid()),
-            (published.GetProperty("isPublished").GetBoolean(), published.GetProperty("activeReleaseId").GetGuid()));
+        // Nobody said who it is for, so it isn't for everyone, and asking changed nothing.
+        var draft = await Title();
+        Assert.Contains("who its content is for", await ConnectorApi.RefusalAsync(mcp, "ayrport_publish",
+            new { titleId, stateToken = draft.GetProperty("stateToken").GetString(), audience = "Public" }));
+        Assert.Equal(draft.GetRawText(), (await Title()).GetRawText());
+
+        // The next version starts from this one's list. It keeps the id, and the cover that the chat doesn't have any more.
+        var list = JsonNode.Parse(version.GetProperty("contentsList").GetRawText())!;
+        list["version"] = "1.1.0";
+        list["title"] = "Ebb";
+        list["content"] = new JsonObject { ["audience"] = "everyone", ["notes"] = new JsonArray() };
+        var second = await ReadyAsync(await Call("ayrport_save_artifact", new
+        {
+            titleId, files = new[] { new { path = "index.html", content = page }, new { path = "ayr.json", content = list.ToJsonString() } }
+        }));
+        var next = JsonNode.Parse((await Read()).GetProperty("contentsList").GetRawText())!;
+        Assert.Equal(((string?)list["id"], "1.1.0", list["cover"]!.ToJsonString(), 1),
+            ((string?)next["id"], (string?)next["version"], next["cover"]!.ToJsonString(), pictures));
+        Assert.Equal(1, await CountAsync(db =>
+            db.ReleaseFiles.Where(file => file.Path == "cover.png").Select(file => file.Sha256).Distinct()));
+        var published = await PublishAsync(second);
+        Assert.Equal((true, "Ebb", second.GetProperty("releaseId").GetGuid()), (published.GetProperty("isPublished").GetBoolean(),
+            published.GetProperty("title").GetString(), published.GetProperty("activeReleaseId").GetGuid()));
     }
 
     [PostgresFact]
@@ -96,16 +101,16 @@ public sealed class ConnectorSavesTests : ConnectorWorkshop
         var first = await Call("ayrport_save_artifact", new { title = "Song" });
         var titleId = first.GetProperty("titleId").GetGuid();
         var second = Link(await Call("ayrport_save_artifact", new { titleId }));
-        using (var replaced = await SendAsync(Link(first), 0, Zip())) Assert.Equal(HttpStatusCode.NotFound, replaced.StatusCode);
+        using (var replaced = await SendAsync(Link(first), 0, Tide("1.0.0"))) Assert.Equal(HttpStatusCode.NotFound, replaced.StatusCode);
         using (var outside = await SendAsync(second, 1, [1])) Assert.Equal(HttpStatusCode.NotFound, outside.StatusCode);
 
         api.Memberships.With(ConnectorApi.Team, ConnectorApi.Subject, WorkspaceRole.Viewer);
-        using (var refused = await SendAsync(second, 0, Zip())) Assert.False(refused.IsSuccessStatusCode);
+        using (var refused = await SendAsync(second, 0, Tide("1.0.0"))) Assert.False(refused.IsSuccessStatusCode);
         Assert.Equal(0, await CountAsync(db => db.WorkUploads));
         api.Memberships.With(ConnectorApi.Team, ConnectorApi.Subject, WorkspaceRole.Member);
 
         await DbAsync(db => db.PendingVersions.ExecuteUpdateAsync(set => set.SetProperty(work => work.LinkEndsAt, DateTimeOffset.UtcNow)));
-        using (var ended = await SendAsync(second, 0, Zip())) Assert.Equal(HttpStatusCode.NotFound, ended.StatusCode);
+        using (var ended = await SendAsync(second, 0, Tide("1.0.0"))) Assert.Equal(HttpStatusCode.NotFound, ended.StatusCode);
 
         // The database keeps a hash of the link.
         await DbAsync(async db => Assert.DoesNotContain(second, await db.PendingVersions.Select(work => work.LinkHash).ToListAsync()));

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Ayrport.Domain.Media;
 using Ayrport.Infrastructure.Database;
 using Ayrport.Tests.Media;
 using Ayrport.Tests.TestSupport;
@@ -9,14 +10,19 @@ using static Ayrport.Tests.TestSupport.ConnectorApi;
 
 namespace Ayrport.Tests.Api;
 
-/// <summary>What an assistant does to a title that is there: its pictures, scores and details, and reading a version to go on from.</summary>
+/// <summary>What an assistant does to a title that is there: its pictures and details, and reading a version to go on from.</summary>
 public sealed class ConnectorStudioTests : ConnectorWorkshop
 {
     private static object Page(string content = "<!doctype html><title>Tide</title>") => new { path = "index.html", content };
 
+    private static readonly object Everyone = new
+    {
+        path = "ayr.json", content = """{ "content": { "audience": "everyone", "notes": [] } }"""
+    };
+
     private async Task<(Guid Id, JsonElement Ready)> WorkAsync(string title = "Tide")
     {
-        var ready = await ReadyAsync(await Call("ayrport_save_artifact", new { title, files = new[] { Page() } }));
+        var ready = await ReadyAsync(await Call("ayrport_save_artifact", new { title, files = new[] { Page(), Everyone } }));
         return (ready.GetProperty("titleId").GetGuid(), ready);
     }
 
@@ -27,6 +33,9 @@ public sealed class ConnectorStudioTests : ConnectorWorkshop
         [.. (await Call("ayrport_title", new { titleId })).GetProperty("artwork").GetProperty("pictures").EnumerateArray()];
 
     private static string[] Texts(IEnumerable<JsonElement> pictures) => [.. pictures.Select(picture => picture.GetProperty("altText").GetString()!)];
+
+    /// <summary>The cover that a version has when nobody sent one. It is there before the gallery and isn't part of it.</summary>
+    private const string Plain = "A plain color.";
 
     private static string Next(JsonElement answer) => answer.GetProperty("next").GetString()!;
 
@@ -60,15 +69,17 @@ public sealed class ConnectorStudioTests : ConnectorWorkshop
             Assert.Equal(["logo", "illustration", "screenshot", "screenshot"], work.GetProperty("files").EnumerateArray().Select(file => file.GetProperty("role").GetString()));
         }
         // A new version meanwhile leaves the link alone.
-        await Call("ayrport_save_artifact", new { titleId, zip = ChatFile("gone.zip") });
+        await Call("ayrport_save_artifact", new { titleId, file = ChatFile("gone.ayr") });
         Assert.Equal("Uploaded", (await SentAsync(Link(saved), 3, TestImages.Png(640, 360))).GetProperty("state").GetString());
 
         Assert.Contains("private draft", Next(await ReadyAsync(saved)));
 
         var pictures = await PicturesAsync(titleId);
-        Assert.Equal(["A wave", "A lighthouse", "Level 1", "Level 2"], Texts(pictures));
-        Assert.All(pictures, picture => Assert.Equal("Ready", picture.GetProperty("status").GetString()));
-        // They belong to the listing: no version has them, and they stay when the work that brought them is gone.
+        Assert.Equal(["A wave", Plain, "A lighthouse", "Level 1", "Level 2"], Texts(pictures));
+        // The cover may still be on its way: the version doesn't wait for it.
+        Assert.All(pictures.Where(picture => picture.GetProperty("kind").GetString() != "cover"),
+            picture => Assert.Equal("Ready", picture.GetProperty("status").GetString()));
+        // They belong to the page: no version has them, and they stay when the work that brought them is gone.
         Assert.Equal(1, await CountAsync(db => db.WorkReleases));
         await DbAsync(async db =>
         {
@@ -78,8 +89,12 @@ public sealed class ConnectorStudioTests : ConnectorWorkshop
         await PublishAsync(ready);
         var page = await visitor.GetFromJsonAsync<JsonElement>($"/api/works/{titleId}");
         Assert.Equal("A wave", page.GetProperty("media").GetProperty("logo").GetProperty("altText").GetString());
-        var cover = page.GetProperty("media").GetProperty("gallery")[0].GetProperty("renditions");
-        Assert.Equal(("image/svg+xml", "image/webp"), (cover.GetProperty("full").GetProperty("mediaType").GetString(), cover.GetProperty("preview").GetProperty("mediaType").GetString()));
+        var gallery = page.GetProperty("media").GetProperty("gallery");
+        Assert.Equal(["A lighthouse", "Level 1", "Level 2"], Texts(gallery.EnumerateArray()).Except([Plain]));
+        var drawing = gallery.EnumerateArray().Single(picture => picture.GetProperty("altText").GetString() == "A lighthouse")
+            .GetProperty("renditions");
+        Assert.Equal(("image/svg+xml", "image/webp"), (drawing.GetProperty("full").GetProperty("mediaType").GetString(),
+            drawing.GetProperty("preview").GetProperty("mediaType").GetString()));
     }
 
     [PostgresFact]
@@ -90,7 +105,9 @@ public sealed class ConnectorStudioTests : ConnectorWorkshop
         {
             titleId, pictures = new[] { "One", "Two", "Three" }.Select(altText => new { altText, caption = "Old", svg = Drawing.Replace("0 0 1200 800", "0 0 600 400") })
         }));
-        var ids = (await PicturesAsync(titleId)).Select(picture => picture.GetProperty("id").GetGuid()).ToArray();
+        var before = await PicturesAsync(titleId);
+        var (cover, ids) = (before[0].GetProperty("id").GetGuid(),
+            before[1..].Select(picture => picture.GetProperty("id").GetGuid()).ToArray());
         var stateToken = await TokenAsync(titleId);
         Assert.Contains("no picture", await RefusalAsync(mcp, "ayrport_edit_artwork", new { titleId, stateToken, remove = new[] { ids[0], Guid.NewGuid() } }));
         Assert.Contains("no picture", await RefusalAsync(mcp, "ayrport_edit_artwork", new { titleId, stateToken, remove = new[] { Guid.Empty } }));
@@ -101,7 +118,14 @@ public sealed class ConnectorStudioTests : ConnectorWorkshop
                  })
             Assert.Contains("one change for picture", await RefusalAsync(mcp, "ayrport_edit_artwork", new { titleId, stateToken, pictures, remove }));
         await RefusalAsync(mcp, "ayrport_edit_artwork", new { titleId, stateToken });
-        Assert.Equal(["One", "Two", "Three"], Texts(await PicturesAsync(titleId)));
+        foreach (var change in new object[]
+                 {
+                     new { titleId, stateToken, remove = new[] { cover } }, new { titleId, stateToken, order = new[] { ids[1], cover } },
+                     new { titleId, stateToken, pictures = new object[] { new { id = ids[1], altText = "Second" },
+                         new { id = cover, altText = "Blue" } } }
+                 })
+            Assert.Contains("belongs to a version", await RefusalAsync(mcp, "ayrport_edit_artwork", change));
+        Assert.Equal([Plain, "One", "Two", "Three"], Texts(await PicturesAsync(titleId)));
 
         var edited = await Call("ayrport_edit_artwork", new
         {
@@ -110,8 +134,10 @@ public sealed class ConnectorStudioTests : ConnectorWorkshop
         });
 
         var left = edited.GetProperty("artwork").GetProperty("pictures").EnumerateArray().ToArray();
-        Assert.Equal(["Three", "Second"], Texts(left));
-        Assert.Equal((JsonValueKind.Null, "Old", "screenshot"), (left[0].GetProperty("caption").ValueKind, left[1].GetProperty("caption").GetString(), left[1].GetProperty("kind").GetString()));
+        Assert.Equal([Plain, "Three", "Second"], Texts(left));
+        Assert.Equal((JsonValueKind.Null, "Old", "screenshot"),
+            (left[1].GetProperty("caption").ValueKind, left[2].GetProperty("caption").GetString(),
+            left[2].GetProperty("kind").GetString()));
         Assert.Equal(6, edited.GetProperty("artwork").GetProperty("roomLeft").GetInt32());
         Assert.Contains("changed meanwhile", await RefusalAsync(mcp, "ayrport_edit_artwork", new { titleId, stateToken, order = new[] { ids[1] } }));
 
@@ -122,7 +148,10 @@ public sealed class ConnectorStudioTests : ConnectorWorkshop
         api.Scopes = "ayrport.read ayrport.write ayrport.publish";
         using (var replaced = await SendAsync(Link(waiting), 0, TestImages.Png(256, 256))) Assert.Equal(HttpStatusCode.NotFound, replaced.StatusCode);
         await PublishAsync(ready);
-        // Other sites show no SVG, so the picture they get is never the drawing itself, also when its size fits best.
+        // Without a cover that is ready, other sites get the first of the gallery. They show no SVG, so it is never the drawing itself,
+        // also when its size fits best.
+        await DbAsync(db => db.WorkMedia.Where(picture => picture.Id == cover)
+            .ExecuteUpdateAsync(set => set.SetProperty(picture => picture.Status, WorkMediaStatus.Failed)));
         Assert.Contains($"/media/{ids[2]}/thumb", await visitor.GetStringAsync("/api/works"));
         using (var refused = await SendAsync(Link(writing), 0, TestImages.Png(256, 256)))
             await TeamPeople.AssertProblemAsync(refused, HttpStatusCode.Forbidden, "insufficient-scope");
@@ -160,19 +189,23 @@ public sealed class ConnectorStudioTests : ConnectorWorkshop
     public async Task A_work_is_read_file_by_file()
     {
         var files = new[] { new { path = "index.html", content = "<!doctype html><script src='js/game.js'></script>" }, new { path = "js/game.js", content = "let score = 1; // 🌊" } };
-        var first = await ReadyAsync(await Call("ayrport_save_artifact", new { title = "Tide", files, version = "1" }));
+        var first = await ReadyAsync(await Call("ayrport_save_artifact", new { title = "Tide", files }));
         var titleId = first.GetProperty("titleId").GetGuid();
 
         var read = (await Call("ayrport_read_version", new { titleId })).GetProperty("package");
+        // With the cover.
         Assert.Equal(3, read.GetProperty("fileCount").GetInt32());
         Assert.Equal(files.Select(file => (file.path, file.content)), read.GetProperty("contents").EnumerateArray()
-            .Where(file => file.GetProperty("path").GetString() != "ayrport-game.json")
             .Select(file => (file.GetProperty("path").GetString()!, file.GetProperty("text").GetString()!)).OrderBy(file => file.Item1));
 
         // A long file comes in parts, and no part ends in the middle of a character.
         var story = string.Concat(Enumerable.Repeat("🌊", 60_000));
         var long1 = "a" + story;
-        var second = await ReadyAsync(await Call("ayrport_save_artifact", new { titleId, files = new[] { files[0], new { path = "sea.txt", content = long1 } } }));
+        var longer = new[]
+        {
+            files[0], new { path = "sea.txt", content = long1 }, new { path = "ayr.json", content = """{ "version": "1.1.0" }""" }
+        };
+        var second = await ReadyAsync(await Call("ayrport_save_artifact", new { titleId, files = longer }));
         var listed = await Call("ayrport_read_version", new { titleId });
         Assert.Equal(second.GetProperty("releaseId").GetGuid(), listed.GetProperty("releaseId").GetGuid());
         Assert.Equal(("index.html", 3), (Assert.Single(listed.GetProperty("package").GetProperty("contents").EnumerateArray()).GetProperty("path").GetString(),
@@ -192,43 +225,6 @@ public sealed class ConnectorStudioTests : ConnectorWorkshop
         // Only a connection that may edit reads what is inside.
         api.Scopes = "ayrport.read";
         Assert.Contains("unavailable", await RefusalAsync(mcp, "ayrport_read_version", new { titleId }));
-    }
-
-    [PostgresFact]
-    public async Task Scoreboards_and_achievements_are_set_up_one_by_one()
-    {
-        var (titleId, ready) = await WorkAsync();
-        var stateToken = await TokenAsync(titleId);
-        Assert.Contains("Board best time", await RefusalAsync(mcp, "ayrport_edit_scoring", new
-        {
-            titleId, stateToken, boards = new[] { new { key = "best time" } }, achievements = new[] { new { id = "first", name = "First tide" } }
-        }));
-        await RefusalAsync(mcp, "ayrport_edit_scoring", new { titleId, stateToken });
-        await RefusalAsync(mcp, "ayrport_edit_scoring", new { titleId, stateToken, removeAchievements = new[] { "none" } });
-        Assert.Contains("once", await RefusalAsync(mcp, "ayrport_edit_scoring", new { titleId, stateToken, achievements = new[] { new { id = "a", name = "A" }, new { id = "a", name = "B" } } }));
-        Assert.Empty((await Scoring()).GetProperty("achievements").EnumerateArray());
-
-        await Call("ayrport_edit_scoring", new
-        {
-            titleId, stateToken, boards = new object[] { new { key = "best_time", title = "Best time", order = "ascending", format = "time" }, new { key = "points" } },
-            achievements = new object[] { new { id = "first", name = "First tide" }, new { id = "moon", name = "Moon", description = "Play at night", hidden = true } }
-        });
-        Assert.Contains("changed meanwhile", await RefusalAsync(mcp, "ayrport_edit_scoring", new { titleId, stateToken, removeAchievements = new[] { "moon" } }));
-        await Call("ayrport_edit_scoring", new
-        {
-            titleId, stateToken = await TokenAsync(titleId), achievements = new[] { new { id = "first", name = "The first tide" }, new { id = "shell", name = "Shell" } }, removeAchievements = new[] { "moon" }
-        });
-
-        var scoring = await Scoring();
-        Assert.Equal([("best_time", "ascending", "time"), ("points", "descending", "integer")], scoring.GetProperty("boards").EnumerateArray()
-            .Select(board => (board.GetProperty("key").GetString(), board.GetProperty("order").GetString(), board.GetProperty("format").GetString())));
-        Assert.Equal([("first", "The first tide"), ("shell", "Shell")], scoring.GetProperty("achievements").EnumerateArray()
-            .Select(one => (one.GetProperty("id").GetString(), one.GetProperty("name").GetString())));
-
-        await PublishAsync(ready);
-        api.Scopes = "ayrport.read ayrport.write";
-        Assert.Contains("publishing permission", await RefusalAsync(mcp, "ayrport_edit_scoring", new { titleId, stateToken = await TokenAsync(titleId), boards = new[] { new { key = "points", order = "ascending" } } }));
-        async Task<JsonElement> Scoring() => (await Call("ayrport_title", new { titleId })).GetProperty("scoring");
     }
 
     [PostgresFact]

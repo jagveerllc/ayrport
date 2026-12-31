@@ -9,25 +9,24 @@ namespace Ayrport.Tests.Api;
 
 public sealed partial class CreatorMarketPostgresTests
 {
-    // Categories describe one web release. Every action uses the same access and refund checks.
+    /// <summary>What a work is for describes it. It opens nothing and closes nothing.</summary>
     [PostgresTheory]
     [InlineData("play", "game")]
-    [InlineData("read", "story")]
     [InlineData("read", "poem")]
     [InlineData("view", "graphics")]
     [InlineData("listen", "music")]
-    public async Task Artifact_access_follows_the_title_and_current_rights_across_actions(string action, string category)
+    public async Task Access_follows_the_title_and_the_current_rights_whatever_the_work_is_for(string action, string category)
     {
         await using var people = await StartAsync();
         var workspace = people.Accounts.Team("studio", "owner", ("member", WorkspaceRole.Member));
         people.Accounts.Publish(workspace);
         await using var db = people.Db();
         const WorkAudience open = WorkAudience.Public;
-        var profile = new ArtifactProfile(action, [category], [], [], []);
-        var id = await PlayableWorks.SeedAsync(db, workspace, open, profile: profile);
+        var id = await PlayableWorks.SeedAsync(db, workspace, open, change: says => says with { Action = action, Categories = [category] });
         var title = db.Works.Local.Single();
         var release = title.ActiveReleaseId!.Value;
-        var originalSha = db.WorkReleases.Local.Single().Sha256;
+        var seeded = db.WorkReleases.Local.Single();
+        var (sha256, contents) = (seeded.Sha256, seeded.ContentsJson);
         var app = people.Host("buyer");
         async Task<WorkReadResult> Open(string? subject)
         {
@@ -38,9 +37,7 @@ public sealed partial class CreatorMarketPostgresTests
 
         var first = await Open(null);
         Assert.Equal(AccessDecision.Allowed, first.Decision);
-        var artifact = Assert.IsType<ArtifactCard>(first.Work!.Artifact);
-        Assert.Equal(action, artifact.Action);
-        Assert.Equal(category, Assert.Single(artifact.Categories));
+        Assert.Equal((action, category), (first.Work!.Action, Assert.Single(first.Work.Categories)));
         title.Audience = WorkAudience.Team;
         Assert.Equal(AccessDecision.NotFound, (await Open("buyer")).Decision);
         Assert.Equal(AccessDecision.Allowed, (await Open("member")).Decision);
@@ -82,8 +79,7 @@ public sealed partial class CreatorMarketPostgresTests
 
         var current = await db.WorkReleases.AsNoTracking().SingleAsync(r => r.WorkId == id);
         Assert.Equal(release, current.Id);
-        Assert.Equal(originalSha, current.Sha256);
-        Assert.Equal(profile.ToJson(), ArtifactProfile.Read(current.ArtifactJson)?.ToJson());
+        Assert.Equal((sha256, contents), (current.Sha256, current.ContentsJson));
         Assert.True(current.IsValidated);
     }
 }

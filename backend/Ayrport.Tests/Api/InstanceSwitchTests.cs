@@ -57,8 +57,9 @@ public sealed class InstanceSwitchTests
             new[] { HttpStatusCode.NotFound, HttpStatusCode.MethodNotAllowed });
         Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync($"/api/works/{id}/launch", null)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync($"/api/works/{id}/services",
-            new { method = "player.get", payload = new { } })).StatusCode);
-        var response = await client.PutAsJsonAsync($"/api/workspaces/personal/works/{id}/publication", new { published = true });
+            new { service = "saves.list" })).StatusCode);
+        var response = await client.PutAsJsonAsync($"/api/workspaces/personal/works/{id}/publication",
+            new { published = true, stateToken = "any" });
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 

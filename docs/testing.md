@@ -46,7 +46,7 @@ Where to look for a behaviour:
 |---|---|
 | Launches, game files, saves, access loss | `PlayerApiPostgresTests`, `SaveHandlersTests`, `PlayerDataPostgresTests` |
 | Publishing, replacement releases, moderation | `PublicReleaseWorkflowPostgresTests`, `ReportableContentPostgresTests`, `HiddenTitleDeliveryPostgresTests`, `WorkPackageInspectorTests` |
-| Project source and assistant | `ArtifactSourcePostgresTests`, `ConnectorProjectTests`, `DraftAssistantTests`, `MediaJobTests` |
+| Project source and assistant | `ProjectVersionsPostgresTests`, `ConnectorProjectTests`, `DraftAssistantTests`, `MediaJobTests` |
 | Explore feed, order and cursors | `ExploreFeedTests`, `ExploreChoiceTests`, `ExploreCursorTests` |
 | Reading `.ayr` files | `AyrCollectionTests`, with [the format's test collection](../test/fixtures/ayr-format/README.md), and `AyrFileTests` |
 | Processing and verification | `HostedArtifactExtractorTests`, `HostedPackageProcessingPostgresTests` |

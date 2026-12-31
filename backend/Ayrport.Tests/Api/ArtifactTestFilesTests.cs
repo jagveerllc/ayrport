@@ -1,12 +1,27 @@
+using System.Text;
 using System.Text.Json;
 using Ayrport.Api.Delivery;
 using Ayrport.Application.Works;
-using Microsoft.AspNetCore.Http;
+using Ayrport.Format;
+using Ayrport.Infrastructure.Works;
 
 namespace Ayrport.Tests.Api;
 
 public sealed class ArtifactTestFilesTests
 {
+    private const string List = """
+        {
+          "version": "1.0.0", "title": "Tide", "description": "Watch it.", "language": "en", "creators": [{ "name": "Mara Example" }],
+          "entry": "index.html", "action": "watch"
+        }
+        """;
+
+    private static JsonElement Project(string list, params object[] more) => JsonSerializer.SerializeToElement(new
+    {
+        kit = "artifact-v1", recipe = "static-v1",
+        files = new object[] { new { path = "ayr.json", text = list }, new { path = "index.html", text = "<h1>Tide</h1>" } }.Concat(more)
+    });
+
     [Theory]
     [InlineData("http", 80, "")]
     [InlineData("https", 443, "")]
@@ -25,64 +40,40 @@ public sealed class ArtifactTestFilesTests
         Assert.NotEqual(expected, ArtifactTests.Origin(settings, Guid.NewGuid()));
     }
 
-    [Theory]
-    [InlineData("", false)]
-    [InlineData("Preview", true)]
-    [InlineData(null, true)]
-    public void A_private_test_checks_the_preview_document_before_issuing_a_ticket(string? text, bool valid)
+    /// <summary>Otherwise what somebody tried isn't what everybody gets.</summary>
+    [Fact]
+    public async Task A_test_is_the_version_that_would_be_made()
     {
-        const string path = "previews/intro/index.html";
-        var content = JsonSerializer.SerializeToElement(new
+        var (id, stored, sound) = (Guid.NewGuid(), Guid.NewGuid(), Encoding.UTF8.GetBytes("not text here"));
+        var sha256 = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(sound));
+        var project = Project(List, new { path = "sounds/rain.mp3", sha256 });
+        var test = await ArtifactTestFiles.ReadAsync(project, id, asked =>
         {
-            kit = "artifact-v1", recipe = "static-v1",
-            files = new object[]
-            {
-                new { path = "index.html", text = "Main" },
-                new { path = "ayrport-game.json", text = """
-                    {"schemaVersion":3,"runtime":"web","entrypoint":"index.html",
-                     "previews":[{"slug":"intro","mode":"view","durationSeconds":10,"title":"Intro"}]}
-                    """ },
-                text == null ? new { path, sha256 = new string('a', 64) } : new { path, text }
-            }
+            Assert.Equal(sha256, asked);
+            return new DraftFile(stored, sound.Length);
         });
-        var draft = new WorkDraft(content, null, Guid.NewGuid(), DateTimeOffset.UtcNow, "1", []);
-        Assert.Equal(valid, ArtifactTests.CanTest(draft));
+
+        using var file = new MemoryStream();
+        var made = await AyrPack.WriteAsync(ProjectParts.Of(project, id, (path, _) => AyrPart.Of(path, sound)), file);
+        Assert.Equal((made.Fingerprint, id, "watch"), (test.Fingerprint, test.Contents.Id, test.Contents.Action));
+        Assert.Equal(["cover.png", "index.html", "sounds/rain.mp3"], test.Files.Keys.Order(StringComparer.Ordinal));
+        Assert.All(test.Files, part => Assert.Equal((made.Find(part.Key)!.Type, made.Find(part.Key)!.Sha256, made.Find(part.Key)!.Size),
+            (part.Value.Type, part.Value.Sha256, part.Value.Bytes)));
+        Assert.Equal((stored, null), (test.Files["sounds/rain.mp3"].Stored, test.Files["sounds/rain.mp3"].Text));
     }
 
     [Theory]
-    [InlineData("GET", "index.html", true)]
-    [InlineData("HEAD", "media/title.webm", true)]
-    [InlineData("POST", "index.html", false)]
-    [InlineData("GET", "api/settings", false)]
-    [InlineData("GET", "MCP/tools", false)]
-    [InlineData("HEAD", "__session", false)]
-    [InlineData("GET", "__launch", false)]
-    [InlineData("HEAD", "release-inventory.json", false)]
-    public void A_test_origin_has_only_ordinary_file_reads(string method, string path, bool allowed)
-    {
-        var request = new DefaultHttpContext().Request;
-        request.Method = method;
-        Assert.Equal(allowed, ArtifactTestFiles.MayRead(request, path));
-        request.Headers["Sec-Fetch-Dest"] = "serviceworker";
-        Assert.False(ArtifactTestFiles.MayRead(request, path));
-        request.Headers["Sec-Fetch-Dest"] = "worker";
-        Assert.False(ArtifactTestFiles.MayRead(request, path));
-        request.Headers.Remove("Sec-Fetch-Dest");
-        request.Headers["Service-Worker"] = "script";
-        Assert.False(ArtifactTestFiles.MayRead(request, path));
-    }
+    [InlineData("{}", "LIST-2")]
+    [InlineData("a tide", "LIST-1")]
+    public async Task A_test_is_refused_for_what_a_version_would_be(string list, string rule) =>
+        Assert.Equal(rule, (await Assert.ThrowsAsync<AyrException>(() =>
+            ArtifactTestFiles.ReadAsync(Project(list), Guid.NewGuid(), _ => throw new InvalidOperationException()))).Rule);
 
     [Fact]
     public void The_test_ends_if_the_draft_release_or_asset_set_changes()
     {
         var revision = Guid.NewGuid();
-        var content = JsonSerializer.SerializeToElement(new
-        {
-            kit = "artifact-v1",
-            recipe = "static-v1",
-            files = new[] { new { path = "index.html", text = "<h1>Testing</h1>" } }
-        });
-        var draft = new WorkDraft(content, null, revision, DateTimeOffset.UtcNow, "4", []);
+        var draft = new WorkDraft(Project(List), null, revision, DateTimeOffset.UtcNow, "4", []);
         bool Current(WorkDraft? edited, long counter = 4) =>
             ArtifactTestFiles.Current(new DraftSnapshot(edited, counter), revision, 4);
         Assert.True(Current(draft));
@@ -91,5 +82,6 @@ public sealed class ArtifactTestFilesTests
         Assert.False(Current(draft with { Revision = Guid.NewGuid() }));
         Assert.False(Current(draft with { ReleaseRevision = "3" }));
         Assert.False(Current(draft with { Files = [new string('a', 64)] }));
+        Assert.False(Current(draft with { Content = Project(" ") }));
     }
 }

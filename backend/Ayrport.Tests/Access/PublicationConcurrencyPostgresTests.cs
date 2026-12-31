@@ -41,23 +41,7 @@ public sealed class PublicationConcurrencyPostgresTests
         var db = scope.ServiceProvider.GetRequiredService<AyrportDbContext>();
         Assert.Equal(new Npgsql.NpgsqlConnectionStringBuilder(connection).Database, db.Database.GetDbConnection().Database);
         await db.Database.MigrateAsync();
-        await db.KnowAsync(workspaceId);
-        var workId = Guid.NewGuid();
-        var releaseId = Guid.NewGuid();
-        var now = DateTimeOffset.UtcNow;
-        db.Works.Add(new WorkRecord
-        {
-            Id = workId, WorkspaceId = workspaceId, Slug = "race-" + workId.ToString("N"),
-            Title = "Publication race", Description = "Test", Audience = WorkAudience.Public,
-            IsPublished = false, ActiveReleaseId = releaseId, MetadataRevision = 1, CreatedAt = now, UpdatedAt = now
-        });
-        db.WorkReleases.Add(new WorkReleaseRecord
-        {
-            ArtifactJson = Ayrport.Application.Works.ArtifactOutput.DefaultManifest,
-            Id = releaseId, WorkId = workId, Sha256 = new string('a', 64),
-            StorageKey = "test", IsValidated = true, CreatedAt = now, ValidatedAt = now
-        });
-        await db.SaveChangesAsync();
+        var workId = await PlayableWorks.SeedAsync(db, workspaceId, WorkAudience.Public, published: false);
         try
         {
             var publish = client.PutAsJsonAsync($"/api/workspaces/{workspaceId}/works/{workId}/publication",

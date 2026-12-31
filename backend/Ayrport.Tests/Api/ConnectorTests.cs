@@ -5,15 +5,16 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Ayrport.Api.Mcp;
-using Ayrport.Api.Storage;
 using Ayrport.Application.Publishing;
+using Ayrport.Format;
 using Ayrport.Infrastructure.Database;
+using Ayrport.Tests.Format;
 using Ayrport.Tests.TestSupport;
 using Jagveer.Platform.Runtime.Tools;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.Http.Metadata;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using ModelContextProtocol;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using static Ayrport.Tests.TestSupport.ConnectorApi;
@@ -80,7 +81,7 @@ public sealed class ConnectorTests
     }
 
     [Fact]
-    public async Task Every_tool_says_what_it_does_and_there_are_at_most_twenty()
+    public async Task Every_tool_says_what_it_does_and_there_are_few()
     {
         var scratch = Directory.CreateTempSubdirectory("ayrport-connector-");
         try
@@ -93,7 +94,7 @@ public sealed class ConnectorTests
             var tools = await client.ListToolsAsync();
             Assert.Contains(tools, tool => tool.Name == "ayrport_save_project");
             // More of them, and assistants choose worse and some clients leave tools out.
-            Assert.Equal(20, tools.Count);
+            Assert.Equal(18, tools.Count);
             Assert.All(tools, tool =>
             {
                 Assert.StartsWith("ayrport_", tool.Name);
@@ -123,13 +124,13 @@ public sealed class ConnectorTests
     }
 
     [Fact]
-    public async Task Permissions_are_live_on_list_call_and_zip_upload()
+    public async Task Permissions_are_live_on_list_call_and_upload()
     {
         using var app = api.Server();
         using var http = app.CreateClient();
         await using var client = await ConnectAsync(http);
         var tools = await client.ListToolsAsync();
-        Assert.Equal(16, tools.Count);
+        Assert.Equal(14, tools.Count);
         Assert.DoesNotContain(tools, tool => tool.Name == "ayrport_read_project");
         Assert.Contains("unavailable", await RefusalAsync(client, "ayrport_read_project", new { titleId = Guid.NewGuid() }));
         foreach (var name in new[] { "ayrport_publish", "ayrport_unpublish" })
@@ -141,7 +142,8 @@ public sealed class ConnectorTests
         var titleId = Guid.NewGuid();
         api.Paid = false;
         Assert.Equal(7, (await client.ListToolsAsync()).Count);
-        await RefusalAsync(client, "ayrport_save_artifact", new { title = "Trial", text = "Trial" });
+        await RefusalAsync(client, "ayrport_save_artifact",
+            new { title = "Trial", files = new[] { new { path = "index.html", content = "Trial" } } });
         api.Paid = true;
         api.Role = "viewer";
         Assert.Equal(3, (await client.ListToolsAsync()).Count);
@@ -149,12 +151,12 @@ public sealed class ConnectorTests
         Assert.False((await CallAsync(client, "ayrport_context", new { })).GetProperty("studio").GetBoolean());
         api.Role = "owner";
         api.Scopes = "ayrport.read ayrport.write";
-        Assert.Equal(14, (await client.ListToolsAsync()).Count);
+        Assert.Equal(12, (await client.ListToolsAsync()).Count);
         await RefusalAsync(client, "ayrport_publish", new { titleId, stateToken = "unused", audience = "Public" });
         await RefusalAsync(client, "ayrport_unpublish", new { titleId, stateToken = "unused" });
         api.Scopes = "ayrport.read";
         Assert.Equal(7, (await client.ListToolsAsync()).Count);
-        Assert.Equal(HttpStatusCode.Forbidden, (await http.PostAsync($"/mcp/works/{titleId}/uploads", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await http.PostAsync($"/mcp/uploads?work={titleId}", null)).StatusCode);
     }
 
     [Fact]
@@ -210,7 +212,7 @@ public sealed class ConnectorTests
                     """)), field.ToJsonString());
             }
         }
-        Assert.Equal(["zip"], fields["ayrport_save_artifact"]);
+        Assert.Equal(["file", "cover"], fields["ayrport_save_artifact"]);
         Assert.Equal(["logo", "files"], fields["ayrport_save_artwork"]);
         Assert.Equal(2, fields.Count);
     }
@@ -249,25 +251,25 @@ public sealed class ConnectorTests
         using var http = app.CreateClient();
         await using var client = await ConnectAsync(http);
         // This server has no database: only what is refused first gets an answer of its own.
-        foreach (var path in new[] { "../index.html", "test.exe", "folder/index.html", "https://test/index.html" })
-            await RefusalAsync(client, "ayrport_save_artifact", new { title = "Tide", files = new[] { new { path, content = "test" } } });
-        Assert.Contains("1 MiB", await RefusalAsync(client, "ayrport_save_artifact",
-            new { title = "Tide", files = new[] { new { path = "index.html", content = new string('a', 1024 * 1024 + 1) } } }));
-    }
+        Task<string> Refused(object work) => RefusalAsync(client, "ayrport_save_artifact", work);
+        var files = new[] { new { path = "index.html", content = "test" } };
+        var chat = new { download_url = "https://files.oaiusercontent.com/a", file_id = "a" };
+        Assert.Contains("../index.html", await Refused(new { title = "Tide",
+            files = new[] { new { path = "../index.html", content = "test" } } }));
+        Assert.Contains("1 MiB", await Refused(new { title = "Tide",
+            files = new[] { new { path = "index.html", content = new string('a', 1024 * 1024 + 1) } } }));
+        Assert.Contains("never both", await Refused(new { title = "Tide", files, file = chat }));
+        Assert.Contains("has its cover in it", await Refused(new { title = "Tide", cover = chat }));
+        Assert.Contains("couldn't be read", await Refused(new { title = "Tide", files, cover = chat }));
+        Assert.Contains("a name", await Refused(new { files }));
 
-    [Fact]
-    public void A_release_gets_the_sdk_in_a_few_places_and_counts_it()
-    {
-        static string Loading(int places) => string.Concat(Enumerable.Range(0, places).Select(i => $"<script src=\"{i}/ayrport.v2.js\"></script>"));
-        static string Refusal(params WorkFile[] files) => Assert.Throws<McpException>(() => WorkFiles.Complete(files)).Message;
-
-        var files = WorkFiles.Complete([new("index.html", Loading(WorkFiles.MaxSdkCopies) + Loading(2))]);
-        Assert.Equal(["index.html", "ayrport-game.json", "0/ayrport.v2.js", "1/ayrport.v2.js", "2/ayrport.v2.js", "3/ayrport.v2.js"],
-            files.Select(file => file.Path));
-        Assert.Contains("at most 4 places", Refusal(new WorkFile("index.html", Loading(20_000))));
-        // What is added counts like what was sent.
-        Assert.Contains("1 MiB", Refusal(new("index.html", Loading(1)), new("data.txt", new string('a', 1024 * 1024 - 1000))));
-        Assert.Contains("96 text files", Refusal([new("index.html", Loading(1)), .. Enumerable.Range(0, 95).Select(i => new WorkFile($"{i}.txt", "a"))]));
+        // What brings files counts with the uploads of the person: five a minute.
+        for (var i = 0; i < 3; i++) Assert.Contains("a name", await Refused(new { files }));
+        Assert.Contains("Upload limit reached", await Refused(new { files }));
+        var tools = app.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
+            .Where(route => route.RoutePattern.RawText!.TrimEnd('/') == "/mcp");
+        Assert.All(tools, route => Assert.Equal(4 * 1024 * 1024L,
+            route.Metadata.GetMetadata<IRequestSizeLimitMetadata>()?.MaxRequestBodySize));
     }
 
     [PostgresFact]
@@ -284,91 +286,85 @@ public sealed class ConnectorTests
             var db = scope.ServiceProvider.GetRequiredService<AyrportDbContext>();
             Assert.Equal(new Npgsql.NpgsqlConnectionStringBuilder(temporary.ConnectionString).Database, db.Database.GetDbConnection().Database);
             await db.KnowAsync(Team);
-            var files = new[]
-            {
-                new { path = "index.html", content = "<!doctype html><script src='js/game.js'></script>" },
-                new { path = "js/game.js", content = "document.title='Tide';" }
-            };
+            var files = new[] { new { path = "index.html", content = "<!doctype html><title>Tide</title>" } };
             var saved = await CallAsync(mcp, "ayrport_save_artifact", new { title = "Tide", files });
             var titleId = saved.GetProperty("titleId").GetGuid();
             Assert.Equal(("artifact", "Pending", false), (saved.GetProperty("kind").GetString(), saved.GetProperty("status").GetString(),
                 saved.GetProperty("isPublished").GetBoolean()));
             Assert.Contains("as many titles as its plan allows", await RefusalAsync(mcp, "ayrport_save_artifact", new { title = "Over limit", files }));
-            var uploadId = await db.WorkUploads.Select(u => u.Id).SingleAsync();
-            var path = app.Services.GetRequiredService<StoragePaths>().Upload(uploadId);
-            await using (var archive = File.OpenRead(path))
-                Assert.Equal(3, WorkPackageInspector.Inspect(archive).Files.Count);
+            var uploadId = saved.GetProperty("uploadId").GetGuid();
 
             async Task<JsonElement> Read() => (await CallAsync(mcp, "ayrport_title", new { titleId })).GetProperty("title");
-            async Task<string> Version() => (await Read()).GetProperty("stateToken").GetString()!;
+            async Task<string> Token() => (await Read()).GetProperty("stateToken").GetString()!;
             Assert.Equal(("Private", "tide"), ((await Read()).GetProperty("audience").GetString(), await db.Works.Select(g => g.Slug).SingleAsync()));
             var labels = (await CallAsync(mcp, "ayrport_context", new { })).GetProperty("labelTypes").EnumerateArray().ToArray();
             Assert.Equal(["Genre", "Style", "Multiplayer"], labels.Select(type => type.GetProperty("name").GetString()));
             Assert.Equal(("genre", """{"key":"action","name":"Action"}""", true), (labels[0].GetProperty("key").GetString(),
                 labels[0].GetProperty("values")[0].GetRawText(), labels[2].GetProperty("boolean").GetBoolean()));
-            var stateToken = await Version();
+            var stateToken = await Token();
             await RefusalAsync(mcp, "ayrport_edit_title", new { titleId, stateToken, labels = new { genre = "unheard-of" } });
             await RefusalAsync(mcp, "ayrport_edit_title", new { titleId, stateToken });
-            await CallAsync(mcp, "ayrport_edit_title", new
-            {
-                titleId, stateToken, controls = "Tap to jump", labels = new { genre = "arcade", multiplayer = false },
-                inputDevices = new[] { "touch" }, mobileFriendly = true
-            });
-            Assert.Contains("changed meanwhile", await RefusalAsync(mcp, "ayrport_edit_title", new { titleId, stateToken, title = "Stale" }));
+            await CallAsync(mcp, "ayrport_edit_title", new { titleId, stateToken, labels = new { genre = "arcade", multiplayer = false },
+                download = true });
+            Assert.Contains("changed meanwhile", await RefusalAsync(mcp, "ayrport_edit_title",
+                new { titleId, stateToken, download = false }));
             Assert.Equal("Send the title's stateToken. ayrport_title gives it.",
-                await RefusalAsync(mcp, "ayrport_edit_title", new { titleId, stateToken = "", title = "No token" }));
+                await RefusalAsync(mcp, "ayrport_edit_title", new { titleId, stateToken = "", download = false }));
 
-            var basePath = $"/mcp/works/{titleId}/uploads";
-            using var zip = new ByteArrayContent(await File.ReadAllBytesAsync(path));
-            zip.Headers.ContentType = new("application/zip");
-            zip.Headers.Add("Ayrport-Release-Schema", "3");
-            var desktop = await http.PostAsync(basePath + "?version=1.0", zip);
+            // What a program beside the assistant sent has a status here too.
+            var link = $"/mcp/uploads?work={titleId}";
+            ByteArrayContent Sent() => new(AyrBuilder.Work([]).ToArray()) { Headers = { ContentType = new(AyrFile.MediaType) } };
+            var desktop = await http.PostAsync(link, Sent());
             Assert.Equal(HttpStatusCode.Accepted, desktop.StatusCode);
             var desktopId = (await desktop.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
-            var desktopPath = $"{basePath}/{desktopId}";
-            Assert.Equal(HttpStatusCode.OK, (await http.GetAsync(desktopPath)).StatusCode);
-            // What the desktop helper sent has a status here too.
+            Assert.Equal(HttpStatusCode.OK, (await http.GetAsync($"/mcp/uploads/{desktopId}")).StatusCode);
             Assert.Equal("Pending", (await CallAsync(mcp, "ayrport_upload_status", new { titleId, uploadId = desktopId })).GetProperty("status").GetString());
-            api.Workspace = "ws_other";
-            await RefusalAsync(mcp, "ayrport_title", new { titleId });
-            await RefusalAsync(mcp, "ayrport_upload_status", new { titleId, uploadId });
-            await RefusalAsync(mcp, "ayrport_save_artifact", new { titleId, files });
-            Assert.Equal(HttpStatusCode.NotFound, (await http.GetAsync(desktopPath)).StatusCode);
-            Assert.Equal(HttpStatusCode.NotFound, (await http.PostAsync(basePath, zip)).StatusCode);
-            api.Workspace = Team;
 
-            // Seed only the isolated processor's validated candidates.
-            var (releaseId, second) = (Guid.NewGuid(), Guid.NewGuid());
-            var now = DateTimeOffset.UtcNow;
-            db.WorkReleases.AddRange(new[] { releaseId, second }.Select((id, i) => new WorkReleaseRecord
-            {
-                Id = id, WorkId = titleId, Sha256 = new string("ab"[i], 64),
-                ArtifactJson = Ayrport.Application.Works.ArtifactOutput.DefaultManifest,
-                StorageKey = "releases/fixture" + i, IsValidated = true, CreatedAt = now, ValidatedAt = now
-            }));
+            // Only checked versions, as the isolated check leaves them.
+            var quiet = TestVersions.Release(titleId, TestVersions.Says("Tide", "0.9.0") with { Content = ContentRating.Unknown });
+            var first = TestVersions.Release(titleId, TestVersions.Says("Tide") with { Display = new(null, ["touch"], null) });
+            var second = TestVersions.Release(titleId, TestVersions.Says("Ebb", "2.0.0"));
+            db.WorkReleases.AddRange(quiet, first, second);
             await db.SaveChangesAsync();
-            stateToken = await Version();
-            await CallAsync(mcp, "ayrport_edit_release", new { titleId, stateToken, releaseId, notes = "First build" });
-            Assert.Contains("private", await RefusalAsync(mcp, "ayrport_publish", new { titleId, stateToken = await Version(), releaseId }));
-            Assert.Contains("no such version", await RefusalAsync(mcp, "ayrport_publish",
-                new { titleId, stateToken = await Version(), releaseId = Guid.NewGuid(), audience = "Public" }));
-            Assert.Contains("several versions", await RefusalAsync(mcp, "ayrport_publish",
-                new { titleId, stateToken = await Version(), audience = "Public" }));
+
+            // A grant is for one workspace. The other one's titles, versions and uploads aren't there.
+            api.Workspace = "ws_other";
+            stateToken = StateTokens.Of(await db.Works.AsNoTracking().SingleAsync());
+            foreach (var (tool, args) in new (string, object)[]
+            {
+                ("ayrport_title", new { titleId }), ("ayrport_stats", new { titleId }),
+                ("ayrport_upload_status", new { titleId, uploadId }),
+                ("ayrport_read_version", new { titleId, releaseId = first.Id }), ("ayrport_save_artifact", new { titleId, files }),
+                ("ayrport_edit_title", new { titleId, stateToken, download = false }), ("ayrport_unpublish", new { titleId, stateToken }),
+                ("ayrport_publish", new { titleId, stateToken, releaseId = first.Id, audience = "Public" })
+            })
+                Assert.DoesNotContain("changed meanwhile", await RefusalAsync(mcp, tool, args));
+            Assert.Equal(HttpStatusCode.NotFound, (await http.GetAsync($"/mcp/uploads/{desktopId}")).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await http.PostAsync(link, Sent())).StatusCode);
+            api.Workspace = Team;
+            Assert.Equal(stateToken, await Token());
+
+            Task<string> Refused(object asked) => RefusalAsync(mcp, "ayrport_publish", asked);
+            Assert.Contains("The title is private", await Refused(new { titleId, stateToken, releaseId = first.Id }));
+            Assert.Contains("no such version", await Refused(new { titleId, stateToken, releaseId = Guid.NewGuid(), audience = "Public" }));
+            Assert.Contains("several versions", await Refused(new { titleId, stateToken, audience = "Public" }));
+            Assert.Contains("who its content is for", await Refused(new { titleId, stateToken, releaseId = quiet.Id,
+                audience = "Public" }));
+            Assert.Contains("Choose Public", await Refused(new { titleId, stateToken, releaseId = first.Id, audience = "Everyone" }));
             // A refusal changes nothing, also not who the title is for.
-            Assert.Equal("Private", (await Read()).GetProperty("audience").GetString());
-            await RefusalAsync(mcp, "ayrport_publish", new { titleId, stateToken = await Version(), releaseId, audience = "Everyone" });
-            stateToken = await Version();
-            var published = await CallAsync(mcp, "ayrport_publish", new { titleId, stateToken, releaseId, audience = "Public" });
-            Assert.True(published.GetProperty("isPublished").GetBoolean());
-            Assert.Equal(("Public", $"{Origin}/artifacts/{titleId}"),
-                (published.GetProperty("audience").GetString(), published.GetProperty("publicUrl").GetString()));
+            Assert.Equal(("Private", stateToken), ((await Read()).GetProperty("audience").GetString(), await Token()));
+            var published = await CallAsync(mcp, "ayrport_publish", new { titleId, stateToken, releaseId = first.Id, audience = "Public" });
+            Assert.Equal(("Public", $"{Origin}/artifacts/{titleId}", true), (published.GetProperty("audience").GetString(),
+                published.GetProperty("publicUrl").GetString(), published.GetProperty("isPublished").GetBoolean()));
             // The answer to a request that was made before it is stale, whatever it asks for.
-            Assert.Contains("changed meanwhile", await RefusalAsync(mcp, "ayrport_publish", new { titleId, stateToken, releaseId = second }));
+            Assert.Contains("changed meanwhile", await Refused(new { titleId, stateToken, releaseId = second.Id }));
             await RefusalAsync(mcp, "ayrport_unpublish", new { titleId, stateToken });
+            Assert.Contains("who its content is for", await Refused(new { titleId, stateToken = await Token(), releaseId = quiet.Id }));
+            Assert.Equal(first.Id, (await Read()).GetProperty("activeReleaseId").GetGuid());
             // Who can open a live title changes in place, for fewer people and for more.
             foreach (var audience in new[] { "Unlisted", "Public" })
             {
-                var changed = await CallAsync(mcp, "ayrport_publish", new { titleId, stateToken = await Version(), audience });
+                var changed = await CallAsync(mcp, "ayrport_publish", new { titleId, stateToken = await Token(), audience });
                 Assert.Equal((audience, true), (changed.GetProperty("audience").GetString(), changed.GetProperty("isPublished").GetBoolean()));
             }
             var play = await CallAsync(mcp, "ayrport_play", new { workId = titleId });
@@ -379,14 +375,13 @@ public sealed class ConnectorTests
             await CallAsync(mcp, "ayrport_stats", new { titleId });
 
             api.Scopes = "ayrport.read ayrport.write";
-            stateToken = await Version();
-            await RefusalAsync(mcp, "ayrport_edit_title", new { titleId, stateToken, title = "Live" });
-            await RefusalAsync(mcp, "ayrport_edit_release", new { titleId, stateToken, releaseId, notes = "Live" });
-            await CallAsync(mcp, "ayrport_edit_release", new { titleId, stateToken, releaseId = second, notes = "Not live" });
+            Assert.Contains("publishing permission",
+                await RefusalAsync(mcp, "ayrport_edit_title", new { titleId, stateToken = await Token(), download = false }));
             api.Scopes = "ayrport.read ayrport.publish";
-            var switched = await CallAsync(mcp, "ayrport_publish", new { titleId, stateToken = await Version(), releaseId = second });
-            Assert.Equal((second, true), (switched.GetProperty("activeReleaseId").GetGuid(), switched.GetProperty("isPublished").GetBoolean()));
-            await CallAsync(mcp, "ayrport_unpublish", new { titleId, stateToken = await Version() });
+            var switched = await CallAsync(mcp, "ayrport_publish", new { titleId, stateToken = await Token(), releaseId = second.Id });
+            Assert.Equal((second.Id, true, "Ebb"), (switched.GetProperty("activeReleaseId").GetGuid(),
+                switched.GetProperty("isPublished").GetBoolean(), switched.GetProperty("title").GetString()));
+            await CallAsync(mcp, "ayrport_unpublish", new { titleId, stateToken = await Token() });
             await RefusalAsync(mcp, "ayrport_play", new { workId = titleId });
         }
         finally { scratch.Delete(recursive: true); }
