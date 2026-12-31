@@ -25,7 +25,7 @@ import {
     <article class="collection-card" [appTitleColor]="color()">
       <div class="collection-cover" aria-hidden="true">
         @if (card().cover; as cover) {
-          <app-collection-image [url]="cover.url" [open]="open()" [eager]="lead()" />
+          <app-collection-image [url]="cover.url" [open]="open()" />
         }
         @if (card().peek.length) {
           <div class="collection-peek">

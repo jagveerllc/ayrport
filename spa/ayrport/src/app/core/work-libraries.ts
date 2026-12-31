@@ -10,6 +10,9 @@ export const QUIET = 3000;
 /** Below this speed, in Mbit/s, the engine keeps the line busy for longer than most people stay on a page. */
 const LEAST_SPEED = 5;
 
+/** So many bytes say how fast the line is. */
+const SAMPLE = 200_000;
+
 interface Connection {
   saveData?: boolean;
   effectiveType?: string;
@@ -45,7 +48,9 @@ export class WorkLibraries {
     if (!view || !page || this.stop || isScarce(view)) return;
     const last = this.recall(view);
     if (last === today('done', page) || (last === today('begun', page) && !needed)) return;
-    this.whenQuiet(view, () => this.load(view, page));
+    this.whenQuiet(view, () => {
+      if (speedOf(view) >= LEAST_SPEED) this.load(view, page);
+    });
   }
 
   /** Something opens now: nothing begins until that is there. */
@@ -120,12 +125,30 @@ export class WorkLibraries {
 const today = (state: 'begun' | 'done', page: string) =>
   `${state} ${new Date().toDateString()} ${page}`;
 
-/** Only some browsers say how fast the line is, and whether it is a phone's. */
+/** Only some browsers know anything about the line. */
+const connectionOf = (view: Window): Connection =>
+  (view.navigator as Navigator & { connection?: Connection }).connection ?? {};
+
 function isScarce(view: Window): boolean {
-  const { connection } = view.navigator as Navigator & { connection?: Connection };
-  if (!connection) return false;
-  const { saveData, effectiveType = '4g', downlink = LEAST_SPEED, type } = connection;
-  return !!saveData || effectiveType !== '4g' || downlink < LEAST_SPEED || type === 'cellular';
+  const { saveData, effectiveType = '4g', type } = connectionOf(view);
+  return !!saveData || effectiveType !== '4g' || type === 'cellular';
+}
+
+/**
+ * How fast this visit's files came, in Mbit/s: their bytes over the time in which at least one of them was arriving. When nearly
+ * all was in the browser's cache, what the browser says, which for a new visitor is a low guess. 0 when nobody knows.
+ */
+function speedOf(view: Window & typeof globalThis): number {
+  const files = (view.performance.getEntriesByType('resource') as PerformanceResourceTiming[])
+    .filter(({ transferSize }) => transferSize > 0)
+    .sort((a, b) => a.responseStart - b.responseStart);
+  let [bytes, time, end] = [0, 0, 0];
+  for (const { transferSize, responseStart, responseEnd } of files) {
+    bytes += transferSize;
+    time += Math.max(0, responseEnd - Math.max(responseStart, end));
+    end = Math.max(end, responseEnd);
+  }
+  return bytes < SAMPLE ? (connectionOf(view).downlink ?? 0) : (bytes * 8) / 1000 / time;
 }
 
 /** Safari, and every browser on an iPhone. */

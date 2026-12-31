@@ -2,7 +2,7 @@ import { Component, computed, input, signal } from '@angular/core';
 import { type WorkView, needsNotice } from '../works/work-view';
 import { MediaSrcDirective, still } from '../works/work-media';
 
-/** A static, access-checked image. A cover never loads the executable package. */
+/** The square picture of a title in a list, whose name stands below it. */
 @Component({
   selector: 'app-cover',
   imports: [MediaSrcDirective],
@@ -10,14 +10,12 @@ import { MediaSrcDirective, still } from '../works/work-media';
     @if (image(); as art) {
       <img
         class="h-full w-full object-cover"
-        [style.object-position]="top() ? '50% 14%' : null"
-        [appMediaSrc]="((large() ? null : art.renditions.preview) ?? still(art)).url"
-        [alt]="decorative() ? '' : art.altText"
-        [attr.lang]="card().language"
+        [appMediaSrc]="(art.renditions.tile ?? art.renditions.preview ?? still(art)).url"
+        alt=""
         [mediaPublic]="art.public"
         [mediaOptional]="true"
         (mediaError)="failed.set(art.id)"
-        [attr.loading]="eager() ? 'eager' : 'lazy'"
+        mediaNear
       />
     } @else {
       <span
@@ -37,11 +35,6 @@ import { MediaSrcDirective, still } from '../works/work-media';
 })
 export class CoverComponent {
   readonly card = input.required<WorkView>();
-  readonly decorative = input(true);
-  readonly eager = input(false);
-  readonly top = input(false);
-  /** Its whole size, where it is as wide as the page. */
-  readonly large = input(false);
   protected readonly still = still;
   readonly failed = signal('');
   readonly image = computed(() => {

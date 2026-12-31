@@ -17,12 +17,13 @@ namespace Ayrport.Application.Publishing;
 /// <summary>
 /// A title as its workspace lists it. <paramref name="HasVersion"/>: it has a checked version, active or not yet.
 /// <paramref name="CanReturn"/>: it went offline when the workspace's right to publish
-/// ended, and nothing but that right keeps it offline.
+/// ended, and nothing but that right keeps it offline. <paramref name="Language"/>: of its title and description.
 /// </summary>
 public sealed record NewWork(Guid Id, string WorkspaceId, string Slug, string Title, string Description,
     WorkAudience Audience, DateTimeOffset CreatedAt, bool IsPublished = false,
     bool HasVersion = false, bool IsHidden = false, bool CanReturn = false,
-    [property: JsonConverter(typeof(LabelsJson))] IReadOnlyList<string>? Labels = null, bool Paid = false, long Price = 0);
+    [property: JsonConverter(typeof(LabelsJson))] IReadOnlyList<string>? Labels = null, bool Paid = false, long Price = 0,
+    string? Language = null);
 
 /// <summary>
 /// What the studio says a title is. <see cref="Offline"/>: it <see cref="NewWork.CanReturn"/>. <see cref="Hidden"/>: a

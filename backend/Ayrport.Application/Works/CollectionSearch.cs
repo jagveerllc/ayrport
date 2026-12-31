@@ -129,7 +129,7 @@ public sealed class CollectionCards(IWorkCatalog works)
         var cover = CollectionCover.Of(collection, cards);
         var peek = looked.Select(cards.GetValueOrDefault).OfType<WorkCard>()
             .Where(work => work.CoverUrl is not null && work.CoverUrl != cover?.Url).Take(Peeks)
-            .Select(work => new CollectionPeek(work.Id, work.Title, work.ThumbUrl ?? work.CoverUrl!, work.Color));
+            .Select(work => new CollectionPeek(work.Id, work.Title, work.TileUrl ?? work.CoverUrl!, work.Color));
         return new CollectionCard(collection.Id, collection.Title, collection.Introduction, collection.Visibility,
             collection.Owner == viewer, collection.Hidden, collection.ShownMaker, CollectionColor.Shown(collection.Color), cover,
             shown, [.. peek]);

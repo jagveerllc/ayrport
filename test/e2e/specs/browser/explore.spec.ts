@@ -171,6 +171,7 @@ test('a guest autoplays, comments, advances on a win and swipes from the control
   await expect(body).toHaveAttribute('data-play', 'paused');
   await page.getByRole('button', { name: 'Close' }).tap();
   await expect(body).toHaveAttribute('data-play', 'playing');
+  await waitForWorkInput(page);
   await frame.contentFrame().getByRole('button', { name: 'Win' }).tap();
   await expect(name(page)).toHaveText('Night flight');
   await expect(page.getByText(/^Won in [\d.]+s$/)).toBeVisible();
@@ -500,6 +501,7 @@ test('a game keeps every touch on it, a swipe below it leads on, and sound start
   await page.reload();
   await expect(sound).toHaveAccessibleName('Turn sound on');
   // Who lost can try again, or go on.
+  await waitForWorkInput(page);
   await body.getByRole('button', { name: 'Lose' }).tap();
   const lost = page.getByTestId('round-result');
   await expect(lost).toContainText('Round lost');
@@ -653,6 +655,7 @@ test('a win of somebody who went on at once is still kept, on the card before', 
   const frame = page.getByTestId('preview-frame');
   const body = frame.contentFrame().locator('body');
   await expect(body).toHaveAttribute('data-play', 'playing');
+  await waitForWorkInput(page);
   await body.getByRole('button', { name: 'Win' }).tap();
   await expect.poll(() => writes).toBe(1);
   // The game shows its own end for a moment, and the feed waits for it.
@@ -671,6 +674,7 @@ test('the next card comes by itself after a win, without a result over it', asyn
   const frame = page.getByTestId('preview-frame');
   const body = frame.contentFrame().locator('body');
   await expect(body).toHaveAttribute('data-play', 'playing');
+  await waitForWorkInput(page);
   await body.getByRole('button', { name: 'Win' }).tap();
   await expect(name(page)).toHaveText('Night flight');
   await expect(body).toHaveAttribute('data-play', 'playing');
@@ -685,6 +689,7 @@ test('a friend’s time waits for an answer: lose, try again, win and send it ba
   await expect(name(page)).toHaveText('Night flight');
   await expect(page.getByText('Beat 599 seconds')).toBeVisible();
   await expect(body).toHaveAttribute('data-play', 'playing');
+  await waitForWorkInput(page);
   await body.getByRole('button', { name: 'Lose' }).tap();
   await expect(result).toContainText('Round lost');
   await expect(result).toContainText('The time to beat is 599 seconds.');
@@ -694,6 +699,7 @@ test('a friend’s time waits for an answer: lose, try again, win and send it ba
   await expect(body).toHaveAttribute('data-starts', '2');
   await expect(result).toHaveCount(0);
   // The result stays until the player goes on.
+  await waitForWorkInput(page);
   await body.getByRole('button', { name: 'Win' }).tap();
   await expect(result).toContainText(/You won in [\d.]+ seconds/);
   await expect(result).toContainText('That beats 599 seconds.');
@@ -724,6 +730,7 @@ test('today’s challenge starts from the catalog and its days in a row are kept
   const body = frame.contentFrame().locator('body');
   await expect(name(page)).toHaveText('Go for gold');
   await expect(body).toHaveAttribute('data-play', 'playing');
+  await waitForWorkInput(page);
   await body.getByRole('button', { name: 'Win' }).tap();
   await expect(page.getByTestId('round-result')).toContainText('5 days in a row');
   await page.goto('/artifacts');
@@ -759,6 +766,7 @@ test('reduced motion skips the slide, including when auto-advancing', async ({ p
   });
   await page.goto('/explore');
   const frame = page.getByTestId('preview-frame');
+  await waitForWorkInput(page);
   await frame.contentFrame().getByRole('button', { name: 'Win' }).tap();
   await expect(name(page)).toHaveText('Night flight');
   await page.getByTestId('explore-prev').tap();

@@ -37,7 +37,7 @@ public sealed class MediaPipelineTests : IDisposable
 
         var processed = await ProcessedMediaVerifier.VerifyAsync(Path.Combine(scratch, "image-out"),
             MediaProfile.Gallery, 1280, 720);
-        Assert.Equal(["full", "preview", "thumb"], processed.Inventory!.Renditions.Select(r => r.Name));
+        Assert.Equal(["full", "preview", "thumb", "tile"], processed.Inventory!.Renditions.Select(r => r.Name));
         Assert.Equal(MediaRejectedException.Unsupported, (await ProcessedMediaVerifier.VerifyAsync(
             Path.Combine(scratch, "svg-out"), MediaProfile.Gallery, 0, 0)).RejectionCode);
         await File.WriteAllBytesAsync(svg, VectorGraphicTests.Mobile);

@@ -57,13 +57,13 @@ test('leaving a story shows its page at once, and its last bookmark still arrive
   await expect(page.getByTestId('work-frame')).toBeVisible();
   await expect.poll(() => saves).toEqual(['one']);
 
-  // The first frame may still belong to the story. After it there is only its page, however long the save takes.
+  // The first frame may still belong to the story. After it there is only its page to be seen, however long the save takes.
   const seen = await goBack(page, () => ({
     heading: document.querySelector('app-work-detail h1')?.textContent?.trim(),
     player: getComputedStyle(document.querySelector('app-play')!).opacity,
     title: document.title,
   }));
-  expect(seen.slice(1)).toEqual(Array(seen.length - 1).fill({ heading: 'Crossings', player: '0', title: 'Crossings · Ayrport' }));
+  expect(seen.slice(1)).toEqual(Array(seen.length - 1).fill({ heading: 'Crossings', player: '0.001', title: 'Crossings · Ayrport' }));
   expect(saves).toEqual(['one']);
   release();
   await expect(page.locator('app-play')).toHaveCount(0);

@@ -23,8 +23,13 @@ function troubles(page: Page): string[] {
   const heard: string[] = [];
   page.on('pageerror', (error) => heard.push(error.message));
   page.on('console', (message) => {
+    if (message.type() !== 'error') return;
+    const text = message.text();
     // A work may not take the focus from what somebody does on the page. The player gives it the focus when it starts.
-    if (message.type() === 'error' && !message.text().includes('focus-without-user-activation')) heard.push(message.text());
+    if (text.includes('focus-without-user-activation')) return;
+    // The page that ends a start allows no script, not even the one that Playwright's trace puts into every page.
+    if (/^Blocked script execution in '[^']*\/__ayr\/[^/']+\/close'/.test(text)) return;
+    heard.push(text);
   });
   return heard;
 }

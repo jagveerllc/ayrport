@@ -145,6 +145,10 @@ body {
 
 /* ─── The page and the bar ───────────────────────────────────────────────────────────────────────────────── */
 
+/* The footer begins below the window, or it would be there while a page loads and jump away then. */
+app-shell > #main-content:not(:has(app-explore, .player-page)) {
+  min-height: calc(100svh - var(--appbar));
+}
 .page {
   max-width: none;
   padding: clamp(1.5rem, 3.2vw, 2.75rem) var(--gutter) 4rem;

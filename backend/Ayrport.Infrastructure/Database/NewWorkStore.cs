@@ -25,7 +25,7 @@ public sealed class NewWorkStore(AyrportDbContext db, CatalogOptions catalog, Ti
 
     private static readonly Expression<Func<StudioTitle, NewWork>> Draft = x => new NewWork(x.Work.Id, x.Work.WorkspaceId,
         x.Work.Slug, x.Work.Title, x.Work.Description, x.Work.Audience, x.Work.CreatedAt, x.Work.IsPublished, x.HasVersion,
-        x.Work.HiddenAt != null, x.CanReturn, x.Work.Labels, x.Work.CreatorSale, x.Work.CreatorPrice);
+        x.Work.HiddenAt != null, x.CanReturn, x.Work.Labels, x.Work.CreatorSale, x.Work.CreatorPrice, x.Work.Language);
 
     public async Task<DraftCreationResult> CreateWithinLimitAsync(NewWork draft, int? limit, CreationReceipt? receipt,
         Func<Task<CreationAccess>> recheck,

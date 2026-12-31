@@ -26,9 +26,8 @@ public sealed record WorkCard(Guid Id, string Slug, string Title, string Descrip
     public PartForSale? Purchase { get; init; }
     public string? RemixCredit { get; init; }
 
-    /// <summary>Its cover as small as there is, for where many show at once.</summary>
-    [JsonIgnore]
-    public string? ThumbUrl { get; init; }
+    /// <summary>The middle of its cover, small and square, for where many show at once. Null when it has none.</summary>
+    public string? TileUrl { get; init; }
 }
 
 /// <summary>

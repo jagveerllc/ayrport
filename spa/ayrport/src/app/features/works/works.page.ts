@@ -19,7 +19,7 @@ import {
   Router,
   RouterLink,
 } from '@angular/router';
-import { firstValueFrom, skip } from 'rxjs';
+import { finalize, firstValueFrom, skip } from 'rxjs';
 import { Announcer, LoadErrorComponent } from '@jagveerllc/platform/ui';
 import { AuthService } from '@jagveerllc/platform/auth';
 import { LoadMore, type Page, pagedList } from '@jagveerllc/platform/lists';
@@ -51,6 +51,8 @@ const MAX_RECENT_SHOWN = 8;
 /** The API's limit on a search. */
 const MAX_QUERY = 100;
 const SEARCH_DELAY_MS = 300;
+/** How long the list waits for what stands above it. */
+const ABOVE_MS = 1000;
 /** What the list shows, as its address says (`?q=`, `?label=`…); null or empty for everything. */
 interface CatalogFilter {
   q: string;
@@ -251,7 +253,7 @@ function paramsOf(filter: CatalogFilter): Record<string, string | readonly strin
       >
         {{ heading() }}
       </h2>
-      @if (works.loading()) {
+      @if (works.loading() || !settled()) {
         <p class="text-fg-2" i18n>Loading artifacts…</p>
       } @else if (works.error(); as error) {
         <app-load-error [message]="error" (retry)="works.load()" />
@@ -371,6 +373,18 @@ export class WorksPage {
   protected readonly play = (work: WorkView) => `${workPath(work)}/open`;
   protected readonly recent = signal<RecentWork[]>([]);
   private readonly recentLoads = signal(0);
+  private readonly recentSettled = signal(true);
+  private readonly featured = viewChild(FeaturedTitles);
+  private readonly challenge = viewChild(DailyChallengePanel);
+  private readonly jam = viewChild(JamBanner);
+  private readonly late = signal(false);
+  /** The list comes together with what stands above it, which would push it down later. */
+  protected readonly settled = computed(
+    () =>
+      this.late() ||
+      (this.recentSettled() &&
+        [this.featured(), this.challenge(), this.jam()].every((part) => part?.settled() ?? true))
+  );
 
   constructor() {
     inject(DestroyRef).onDestroy(() => clearTimeout(this.searchTimer));
@@ -403,16 +417,25 @@ export class WorksPage {
       this.mature();
       untracked(() => void this.list());
     });
+    effect((onCleanup) => {
+      if (this.works.loading()) return;
+      const timer = setTimeout(() => this.late.set(true), ABOVE_MS);
+      onCleanup(() => clearTimeout(timer));
+    });
     let player: string | null = null;
     effect((onCleanup) => {
       const next = this.auth.isAuthenticated() ? this.auth.userId() : null;
-      if (next !== player) this.recent.set([]);
+      if (next !== player) {
+        this.recent.set([]);
+        this.recentSettled.set(!next);
+      }
       player = next;
       // Again after a work, when what is shown stays until the answer.
       this.recentLoads();
       if (!player) return;
       const subscription = this.http
         .get<RecentWork[]>('/api/me/recent-works', inlineErrors())
+        .pipe(finalize(() => this.recentSettled.set(true)))
         .subscribe({
           next: (recent) => this.recent.set(recent.slice(0, MAX_RECENT_SHOWN)),
           error: () => undefined,

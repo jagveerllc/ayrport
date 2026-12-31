@@ -421,7 +421,7 @@ import { type WorkView, needsNotice, uses, workPath } from './work-view';
           [title]="headline()"
           class="work-frame absolute inset-0 block h-full w-full border-0"
           [attr.lang]="work()?.language"
-          [class.opacity-0]="waiting()"
+          [class.work-starting]="waiting()"
           [attr.tabindex]="waiting() ? -1 : null"
           [class.pointer-events-none]="waiting()"
           [inert]="paused()"

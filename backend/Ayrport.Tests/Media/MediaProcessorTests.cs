@@ -18,12 +18,12 @@ public sealed class MediaProcessorTests : IDisposable
     public void Dispose() => Directory.Delete(scratch, recursive: true);
 
     [Fact]
-    public async Task A_gallery_image_becomes_three_plain_webp_renditions_the_verifier_accepts()
+    public async Task A_gallery_image_becomes_plain_webp_renditions_the_verifier_accepts()
     {
         var (output, result) = await ProcessAsync(TestImages.Png(3840, 2160), MediaProfile.Gallery);
 
         Assert.Null(result.RejectionCode);
-        Assert.Equal([("full", 1920, 1080), ("preview", 960, 540), ("thumb", 480, 270)],
+        Assert.Equal([("full", 1920, 1080), ("preview", 960, 540), ("thumb", 480, 270), ("tile", 480, 480)],
             result.Inventory!.Renditions.Select(r => (r.Name, r.Width, r.Height)));
         var verified = await ProcessedMediaVerifier.VerifyAsync(output, MediaProfile.Gallery, 3840, 2160);
         Assert.Equal(result.Inventory.Renditions, verified.Inventory!.Renditions);
