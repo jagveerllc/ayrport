@@ -79,6 +79,20 @@ describe('An .ayr file in Studio', () => {
     expect(paths((await openFile(bare.file!)).project)).not.toContain('source/notes.txt');
   });
 
+  it('says that a signature stays behind', async () => {
+    const { file } = await packFiles(work(), {});
+    const signed = zipSync(
+      {
+        ...unzipSync(new Uint8Array(await file!.arrayBuffer())),
+        'META-INF/signatures.xml': strToU8('<signatures/>'),
+      },
+      { level: 0 }
+    );
+    const opened = await openFile(new Blob([signed as BlobPart]));
+    expect(opened.leftOut).toEqual(['META-INF/signatures.xml']);
+    expect(paths(opened.project)).not.toContain('META-INF/signatures.xml');
+  });
+
   it('is refused with a reason for a person, when it isn’t one or breaks a rule', async () => {
     await expect(openFile(new Blob(['Hello']))).rejects.toThrow('This file can’t be opened.');
     const broken = zipSync(

@@ -335,8 +335,8 @@ leave it out. If it is something else that the game needs, rename it.
 
 ### `package-other-work`
 
-You uploaded the file to one title, and its `id` is that of another. Upload it on Studio's first page to get a title of its own, or give the file the `id` of
-this title if it is a new version of it.
+You uploaded the file to one title, and its `id` is that of another. Upload it on Studio's first page: there it becomes a version of the title that
+has its `id`, or a title of its own when none has. If it is a new version of this title, give the file the `id` of this one.
 
 ### `package-remix`
 

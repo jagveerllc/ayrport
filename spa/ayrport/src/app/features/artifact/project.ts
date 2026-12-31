@@ -54,7 +54,7 @@ export function pathIssue(path: string): string {
     parts.some((part) => privateName.test(part)) ||
     ((!name.includes('.') || /\.(?:json|txt|ya?ml|ini|env)$/i.test(name)) && credentials.test(name))
   )
-    return 'A name like this is for keys, passwords or a tool’s own files. They don’t belong in a work.';
+    return 'A name like this is for keys, passwords or a tool’s own files. They don’t belong in a work. Rename the file if it is something else.';
   if (/^(?:mimetype|meta-inf|__ayr)$/i.test(parts[0])) return 'The format uses this name itself.';
   return '';
 }

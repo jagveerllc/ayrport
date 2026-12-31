@@ -73,6 +73,31 @@ describe('Artifact files', () => {
     click('Delete file');
     expect(edits.at(-1)?.files.map((f) => f.path)).toEqual(['index.html', 'main.js']);
   });
+  it('writes into no other file than the one it shows', () => {
+    const { root, edits } = editProject();
+    const box = root.querySelector('textarea')!;
+    // Somebody chose another file and typed, and the page had no time to draw it yet.
+    root.querySelector<HTMLButtonElement>('button[title="main.js"]')!.click();
+    box.value = '<body>Page</body>x';
+    box.dispatchEvent(new Event('input'));
+    expect(edits).toHaveLength(0);
+    expect(box.value).toBe('// scene');
+  });
+  it('keeps the ends of the lines', () => {
+    const { fixture, root, edits, click } = editProject();
+    fixture.componentRef.setInput('project', {
+      files: [{ path: 'notes.txt', text: 'one\r\ntwo\r\n' }],
+    });
+    fixture.detectChanges();
+    click('notes.txt');
+    const box = root.querySelector('textarea')!;
+    box.value = 'one\ntwo\nthree\n';
+    box.dispatchEvent(new Event('input'));
+    expect(edits.at(-1)?.files[0]).toEqual({
+      path: 'notes.txt',
+      text: 'one\r\ntwo\r\nthree\r\n',
+    });
+  });
   it('signals active imports and explains interruption before applying changes', async () => {
     const { fixture, root, edits, add } = editProject();
     const activity: boolean[] = [];

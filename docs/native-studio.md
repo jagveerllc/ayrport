@@ -34,6 +34,9 @@ finished `.ayr` file where the host takes new titles.
 
 Both are also under **Make**, where they take the place of the draft. Studio asks before it does that.
 
+The next version of a title that you have is opened there, under **Make** of that title, not on the first page: from that Studio makes a new title. If you publish one with the ID
+of another title, Studio leads you to that one.
+
 **Upload a finished file** makes a version of an `.ayr` file as it is, without a draft. The file can be larger than what Studio can edit.
 
 ## Files
@@ -42,7 +45,7 @@ Add pictures, sounds and films with **Add files**, or drop them on the list. The
 `pictures/coast.png`. When you rename or delete a file, `ayr.json` follows by itself. Your own pages and scripts don't.
 
 Everything in the draft goes into the version, so keep notes and anything that you can't share out of it, or in `source/`, which people never get from Ayrport.
-A file that looks like it has a password or a key in it stops **Check** until you take that out or say that it is no secret.
+A file that looks like it has a password or a key in it stops **Check** until you take that out or say that it is no secret. Your browser remembers that you said so.
 
 The forms under **Publish** write `ayr.json` for you: title, description, cover, language and translations, makers, license, what it was made from, content notes, how it is
 played, and who can use it. For each picture you can say what is on it, and whose it is. What the forms don't have you can write in `ayr.json` yourself. They leave it alone.
@@ -91,7 +94,11 @@ accepting. Copies keep attribution and remain free. See [community remixes](conf
 
 - **The preview says that something is missing.** Open **Check**, which has the whole list.
 - **The preview stopped.** It ends after 15 minutes. Choose **Restart**.
-- **A build fails.** The page says what the builder found. Put it right in `source/` and build again.
+- **The preview waits for you.** The work didn't answer when it played there last, mostly because of a loop that never ends. In Firefox and Safari such a loop stops the whole page: close it, open the
+  title again, repair the file and choose **Start it**.
+- **A file can't be opened because of a name in it.** Names such as `secrets.txt` or `server.key` are for passwords and keys, and
+  [no title can have them](publishing.md#package-private-file). Rename the file on your computer if it is something else.
+- **A build fails.** The page says what the builder found. Put it right in `source/` and build again. Only [so much can be built](artifacts.md#building-web-and-godot-projects) at a time.
 - **A version isn't made.** The page says why, and what people have stays as it is. [Reasons for a refused file](publishing.md#if-the-upload-fails).
 
 Programs can do the same with [the API](artifact-api.md).

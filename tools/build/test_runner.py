@@ -132,13 +132,63 @@ class Runner(unittest.TestCase):
         for name in ("index.html", "levels/secret garden.webp", "é/ü (2).png", "a.b.c", "keys/monkey.json", "contour.txt", "art/.gdignore"):
             paths["check_name"](name)
 
+    def test_ordinary_projects(self):
+        """As Vite's own starters are: a public folder, names from the project's folder, links and namespaces."""
+        for name, text in {
+            "index.html": '<!doctype html><link rel="icon" href="/icon.svg"><a href="https://example.com/">More</a>'
+                          '<script type="module" src="/src/main.ts"></script>',
+            "src/main.ts": '// From https://example.com/docs\nimport "./style.css";\nimport picture from "/art/a.svg";\n'
+                           'document.body.append(document.createElementNS("http://www.w3.org/2000/svg", "svg"), picture);',
+            "src/style.css": 'body { background: url("/icon.svg"); }',
+            "art/a.svg": '<svg xmlns="http://www.w3.org/2000/svg"/>',
+            "public/icon.svg": '<svg xmlns="http://www.w3.org/2000/svg"/>',
+        }.items():
+            (self.source / name).parent.mkdir(exist_ok=True)
+            (self.source / name).write_text(text)
+        runner["build"]("web-v1", self.source, self.out)
+        page = (self.out / "index.html").read_text()
+        self.assertIn('href="./icon.svg"', page)
+        self.assertIn('href="https://example.com/"', page)
+        self.assertRegex(page, r'src="\./assets/[^"]+\.js"')
+        self.assertTrue((self.out / "icon.svg").is_file())
+
     def test_no_external_modules(self):
-        for dependency, why in (("https://example.invalid/a.js", "main.ts names something outside the project"),
-                                ("bare", "Only relative imports are allowed, not “bare”"), ("../absent.ts", "outside the project"),
-                                ("./absent.ts", "absent.ts")):
+        for dependency, why in (("https://example.invalid/a.js", "Only relative imports are allowed, not “https:"),
+                                ("bare", "Only relative imports are allowed, not “bare”"), ("../absent.ts", "main.ts names something outside the project"),
+                                ("./absent.ts", "absent.ts"), ("/absent.ts", "main.ts names /absent.ts, which isn’t in the project")):
             with self.subTest(dependency=dependency):
                 (self.source / "main.ts").write_text(f'import "{dependency}";')
                 self.refuses(why=why)
+
+    def test_takes_in_nothing_from_outside(self):
+        """However a project names a file of the machine that builds it."""
+        secret = self.path / "secret.css"
+        secret.write_text(".secret-of-the-machine { color: red }" * 200) # Too large to be written into the page.
+        far = "./" + "../" * 12 + str(secret)[1:]
+        for name in (far, str(secret)):
+            for file, text in (("index.html", f'<!doctype html><link rel="stylesheet" href="{name}"><script type="module" src="./main.ts"></script>'),
+                               ("index.html", f'<!doctype html><img src="{name}"><script type="module" src="./main.ts"></script>'),
+                               ("main.ts", f'import text from "{name}?raw"; document.body.append(text);'),
+                               ("main.ts", f'document.body.append(String(new URL("{name}", import.meta.url)));'),
+                               ("main.ts", f'document.body.append(JSON.stringify(import.meta.glob("{name}", {{ query: "?raw", eager: true }})));'),
+                               ("a.css", f'@import "{name}";'), ("a.css", f'body {{ background: url("{name}"); }}')):
+                with self.subTest(text=text):
+                    shutil.rmtree(self.source)
+                    shutil.copytree(fixture, self.source)
+                    shutil.rmtree(self.out)
+                    self.out.mkdir()
+                    (self.source / file).write_text(text)
+                    if file == "a.css":
+                        (self.source / "main.ts").write_text('import "./a.css";')
+                    try:
+                        runner["build"]("web-v1", self.source, self.out)
+                    except runner["Refused"]:
+                        pass
+                    self.assertFalse([made for made in self.out.rglob("*") if made.is_file() and b"secret-of-the-machine" in made.read_bytes()])
+
+    def test_ends(self):
+        with self.assertRaisesRegex(runner["Refused"], "stopped after 1 seconds"):
+            runner["run"](["sleep", "20"], dict(os.environ), self.path, 1)
 
     def test_says_where_a_mistake_is(self):
         for text in ("const a = 1;\nlet b = ;", "const a = 1;\nconst a = 2;"):

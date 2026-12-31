@@ -1,5 +1,11 @@
 import { Component, computed, input, linkedSignal, output, signal } from '@angular/core';
-import type { StudioWork, WorkRelease } from '../studio/studio-work';
+import { RouterLink } from '@angular/router';
+import {
+  type StudioTitle,
+  type StudioWork,
+  type WorkRelease,
+  studioPath,
+} from '../studio/studio-work';
 import { listIn, nextVersion, textIn, withMembers } from './contents';
 import { fieldId } from './fields';
 import type { ProjectSession } from './project-session';
@@ -7,6 +13,7 @@ import type { ProjectSession } from './project-session';
 /** Makes a version of the draft: with one press, a version that people get, or one that waits. */
 @Component({
   selector: 'app-new-version',
+  imports: [RouterLink],
   template: `
     @let state = session();
     @if (state.project()) {
@@ -112,15 +119,19 @@ import type { ProjectSession } from './project-session';
               Save as a version
             </button>
           </div>
-          @if (elsewhere()) {
+          @if (state.elsewhere(); as other) {
             <div class="notice notice-info mt-4 flex-col" role="alert">
-              <p>
-                Another title of this workspace has this file’s ID, so this can’t be a version of
-                it. If this is a work of its own, give it an ID of its own.
+              <p class="wrap-anywhere">
+                “{{ other.title }}” has this file’s ID, so this is another version of it. Open that
+                title and choose this file there, under Make. If this is a work of its own, give it
+                an ID of its own.
               </p>
-              <button type="button" class="btn btn-secondary btn-sm" (click)="separate()">
-                It is a work of its own
-              </button>
+              <div class="flex flex-wrap gap-2">
+                <a class="btn btn-primary btn-sm" [routerLink]="pathOf(other)">Open that title</a>
+                <button type="button" class="btn btn-secondary btn-sm" (click)="separate()">
+                  It is a work of its own
+                </button>
+              </div>
             </div>
           }
         }
@@ -187,7 +198,9 @@ export class NewVersion {
       !this.versionIssue()
   );
   protected readonly step = signal('');
-  protected readonly elsewhere = signal(false);
+  protected pathOf(title: StudioTitle) {
+    return studioPath(this.session().workspace?.slug ?? '', title);
+  }
 
   protected say(audience: string) {
     this.session().write((list) =>
@@ -198,15 +211,14 @@ export class NewVersion {
   }
 
   protected separate() {
-    this.elsewhere.set(false);
+    this.session().elsewhere.set(null);
     this.session().write((list) => ({ ...list, id: crypto.randomUUID() }));
   }
 
   protected save(publish: boolean) {
     const session = this.session();
     const [version, changes] = [this.version(), this.changes().trim()];
-    let release = '';
-    this.elsewhere.set(false);
+    let release: string | null = null;
     void session
       .run('Saving a version', async () => {
         session.write((list) => withMembers(list, { version, changes }));
@@ -214,7 +226,6 @@ export class NewVersion {
       })
       .then((done) => {
         this.step.set('');
-        this.elsewhere.set(session.elsewhere);
         if (done && release) this.saved.emit({ release, publish });
       });
   }

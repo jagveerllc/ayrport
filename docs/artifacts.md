@@ -57,6 +57,11 @@ Such a project has its source in `source/`, with a list in `source/source.json` 
 [builder](../deploy/artifact-builds/README.md) that your host has set up, and puts what comes back in the place of what the last build made. A Godot project is exported by the
 [format's add-on](engines.md), as on your computer, and so gets its `ayr.json` completed. Without a builder, build the project on your computer and open the `.ayr` file in Studio.
 
+A web project starts at its `index.html`. It can be as `npm create vite` makes it: `/src/main.ts` is in the project's folder, and what is in `public/` goes along as it is. Imports name files of the
+project only, because no packages are installed: put a library that you use among your files. The project's own settings for Vite and TypeScript aren't used, so Studio leaves them out when you open the folder.
+
+A build that takes longer than 90 seconds, or 150 for Godot, is stopped. You can have one build at a time and 20 minutes of building at once, which come back over an hour.
+
 ## A short captioned film
 
 Add a video (prefer WebM), a `.vtt` file with captions and a poster picture to a project. Select the video under **Make**, choose the captions and the

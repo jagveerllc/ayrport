@@ -21,6 +21,8 @@ RUN test "$(godot --version)" = '4.7.2.stable.official.ed1daf0bf' && \
 FROM common AS web
 USER 0
 COPY spa/ayrport/package.json spa/ayrport/package-lock.json spa/ayrport/
+# The format's packages are files that the lock names.
+COPY spa/ayrport/vendor/ spa/ayrport/vendor/
 RUN test "$(node --version)" = v24.22.3 && npm ci --ignore-scripts --no-fund --no-audit --prefix spa/ayrport
 USER 10001:10001
 

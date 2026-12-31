@@ -9,7 +9,7 @@
 #   chart      helm lint, Kubernetes' schemas and template assertions for every ci/*-values.yaml
 #   compose    the optional Compose profiles of deploy/
 #   images     the images of images.txt, then the compose stack from them with a stand-in for Accounts:
-#              scripts/compose-smoke.sh, and test/e2e's scenarios
+#              scripts/compose-smoke.sh, and test/e2e's scenarios. Also the worker that builds web projects
 #
 # A failed check doesn't stop the others; the last step fails the build and names them. Test results go to
 # $_CI_REPORTS/$BUILD_ID/ when the trigger sets _CI_REPORTS. Nothing is pushed: publish.yaml publishes. The cb_ functions
@@ -162,6 +162,16 @@ steps:
           docker buildx build --load --target local -t ayrport-backend:local -f docker/backend.Dockerfile .
         }
         cb_check images images
+        # The worker that builds web projects, on a stand-in for its toolchain (tools/build/README.md), with its own tests.
+        builder() {
+          docker build -t toolchain:local - <<'EOF'
+        FROM mirror.gcr.io/library/node:22-bookworm@sha256:9e8b1147e80ab337b0f2f41bfac690fea276ca07260da6131096cee403152d63
+        RUN npm install --global --force node@24.22.3
+        EOF
+          docker build --build-arg TOOLCHAIN=toolchain:local --target web -t builder:local -f docker/artifact-builder.Dockerfile .
+          docker run --rm --network none --read-only --tmpfs /tmp builder:local python3 -I -B /opt/ayrport/tools/build/test_runner.py
+        }
+        cb_check builder builder
 
   # The stack from those images on the build VM's 127.0.0.1. Its stand-in for Accounts is in the web app's packages, which
   # the frontend step installed. The browser finds *.localhost by itself; the tests' own requests need the hosts file.
@@ -210,4 +220,4 @@ steps:
   - id: ci-verified
     name: gcr.io/cloud-builders/docker:29@sha256:d495d41c3986504a473c0dc0cc39c01139f62451b2b3112b6ff31fe11ae499d5
     entrypoint: bash
-    args: ["-c", ". cloudbuild/lib.sh && cb_verify_ci lint secrets backend frontend scenarios browser chart compose images stack"]
+    args: ["-c", ". cloudbuild/lib.sh && cb_verify_ci lint secrets backend frontend scenarios browser chart compose images builder stack"]

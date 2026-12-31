@@ -53,7 +53,7 @@ export interface Opened {
   project: ArtifactProject;
   /** What the project names by its SHA-256. */
   attachments: Map<string, Blob>;
-  /** Files of a folder that aren't for a work. */
+  /** Files of a folder that aren't for a work, or signatures of a file. */
   leftOut: string[];
 }
 
@@ -149,10 +149,10 @@ const bytesOf = async (content: Blob | string): Promise<Uint8Array> =>
 export async function openFile(file: Blob): Promise<Opened> {
   try {
     const ayr = await open(file);
-    const names = [...ayr.entries.keys()].filter(
-      (name) => name !== 'mimetype' && !name.startsWith('META-INF/')
-    );
-    return { ...(await collect(names, (name) => ayr.read(name))), leftOut: [] };
+    const all = [...ayr.entries.keys()].filter((name) => name !== 'mimetype');
+    const leftOut = all.filter((name) => name.startsWith('META-INF/'));
+    const names = all.filter((name) => !leftOut.includes(name));
+    return { ...(await collect(names, (name) => ayr.read(name))), leftOut };
   } catch (error) {
     if (!(error instanceof Refused)) throw error;
     const more = error.problems.length - 1;

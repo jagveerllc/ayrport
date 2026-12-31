@@ -199,7 +199,7 @@
             [readOnly]="locked()"
             [attr.aria-label]="'Edit ' + source.path"
             [value]="source.text"
-            (input)="edit(editor)"
+            (input)="edit(editor, source.path)"
             (keyup)="moveCursor(editor)"
             (select)="moveCursor(editor)"
             (click)="moveCursor(editor)"

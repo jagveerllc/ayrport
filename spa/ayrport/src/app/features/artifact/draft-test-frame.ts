@@ -5,6 +5,7 @@ import {
   effect,
   inject,
   input,
+  output,
   signal,
   viewChild,
 } from '@angular/core';
@@ -38,6 +39,8 @@ import type { DraftTest } from './draft-preview';
 })
 export class DraftTestFrame {
   readonly test = input.required<DraftTest>();
+  /** The work is there, or says that it loads. */
+  readonly answered = output();
   private readonly document = inject(DOCUMENT);
   private readonly app = inject(APP_CONFIG).app;
   private readonly frame = viewChild.required<ElementRef<HTMLIFrameElement>>('frame');
@@ -60,7 +63,11 @@ export class DraftTestFrame {
             language: this.document.documentElement.lang,
             lists: test.contents,
             on: {
-              ready: () => this.ready.set(true),
+              loading: () => this.answered.emit(),
+              ready: () => {
+                this.answered.emit();
+                this.ready.set(true);
+              },
               error: ({ kind, file, line }) =>
                 this.problem.set(
                   `${kind} in ${file}, line ${line}. The browser’s console says more.`
