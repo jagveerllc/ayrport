@@ -235,9 +235,10 @@ public sealed class LaunchWorkCommandHandler(
                 { Contents: { } contents } release)
             return DeliveryOutcome.NotFound;
 
+        // A link to a chapter that this version has no more still opens the work, at its start.
         var chapter = contents.Chapters.SingleOrDefault(one => one.Id == request.Chapter);
         var preview = contents.Previews.SingleOrDefault(one => one.Id == request.Preview);
-        if (request.Chapter is not null && chapter is null || request.Preview is not null && preview is null ||
+        if (request.Preview is not null && preview is null ||
             preview is not null && !request.Test && !(await previews.IsShownAsync(request.WorkId, preview.Id, cancellationToken) &&
                 await access.OpensPreviewsAsync(read.Work, releaseId, cancellationToken)))
             return DeliveryOutcome.NotFound;

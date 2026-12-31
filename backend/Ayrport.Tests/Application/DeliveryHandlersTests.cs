@@ -105,6 +105,9 @@ public sealed class DeliveryHandlersTests
         var chapter = (await LaunchAsync(new("player", work.Id, Chapter: "two"))).Value!;
         Assert.Equal(("two.html", "two", true), (chapter.Entry, chapter.Chapter, chapter.CanSave));
         Assert.Equal(["one", "two"], chapter.Contents.Chapters!.Select(one => one.Id));
+        // A link from an earlier version can name a chapter that isn't there any more.
+        var start = (await LaunchAsync(new("player", work.Id, Chapter: "five"))).Value!;
+        Assert.Equal(("index.html", null), (start.Entry, start.Chapter));
         Assert.Equal(("best", "gold"), (Assert.Single(chapter.Contents.Boards!).Id, Assert.Single(chapter.Contents.Achievements!).Id));
 
         var preview = (await LaunchAsync(new("player", work.Id, Preview: "five", Ahead: true))).Value!;
@@ -123,7 +126,7 @@ public sealed class DeliveryHandlersTests
         previews.Shown.Remove((work.Id, "five"));
         foreach (var command in new LaunchWorkCommand[]
         {
-            new("player", work.Id, Chapter: "five"), new("player", work.Id, Preview: "two"), new("player", work.Id, Preview: "five"),
+            new("player", work.Id, Preview: "two"), new("player", work.Id, Preview: "five"),
             new("player", work.Id, Preview: "five", Test: true)
         })
             Assert.Equal(DeliveryOutcome.NotFound, (await LaunchAsync(command)).Outcome);

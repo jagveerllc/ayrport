@@ -28,7 +28,7 @@ public sealed class TeamMembershipAccessPostgresTests
         var member = fixture.Member;
         var path = $"/api/workspaces/{fixture.Team}/team-works";
         fixture.Accounts.Join(fixture.Team, WorkFixture.MemberSubject, WorkspaceRole.Viewer);
-        var response = await member.GetAsync(path + "?q=TEAM&mobile=true");
+        var response = await member.GetAsync(path + "?q=TEAM&touch=true");
         response.EnsureSuccessStatusCode();
         Assert.True(response.Headers.CacheControl?.NoStore);
         var card = Assert.Single((await response.Content.ReadFromJsonAsync<ListPage<JsonElement>>())!.Items);

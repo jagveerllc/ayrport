@@ -854,7 +854,7 @@ get it also while a moderator hides the title.
 
 | Body | |
 |---|---|
-| `{ "chapter": "two" }` | Begins at a chapter |
+| `{ "chapter": "two" }` | Begins at a chapter, or at the start when the version has none of this name |
 | `{ "preview": "five-lights" }` | A preview, for everybody |
 | `{ "preview": "five-lights", "ahead": true }` | Loaded before the person gets there: it counts only from `…/launches/{launchId}/shown` on |
 | `{ "test": true, "release": "…" }` | A maker's own test of any version, also of a chapter or a preview |

@@ -139,9 +139,6 @@ public sealed class TitlePagePostgresTests
     private static async Task<string> CoverAsync(AyrportDbContext db, Guid work)
     {
         var id = await PlayableWorks.PictureAsync(db, work);
-        db.WorkMediaRenditions.Add(new() { MediaId = id, Name = "preview",
-            Width = 960, Height = 540, Bytes = 100, Sha256 = new string('e', 64) });
-        await db.SaveChangesAsync();
         return $"/api/works/{work}/media/{id}/preview";
     }
 

@@ -85,9 +85,9 @@ public sealed class WorkLikesPostgresTests
         Assert.False(top[0].TryGetProperty("liked", out var cardLiked) && cardLiked.ValueKind != JsonValueKind.Null);
         await TeamPeople.AssertProblemAsync(await anonymous.GetAsync("/api/works?sort=best"),
             HttpStatusCode.BadRequest, "invalid-request");
-        await TeamPeople.AssertProblemAsync(await anonymous.GetAsync("/api/works?mobile=yes"),
+        await TeamPeople.AssertProblemAsync(await anonymous.GetAsync("/api/works?touch=yes"),
             HttpStatusCode.BadRequest, "invalid-request");
-        Assert.Empty((await anonymous.GetFromJsonAsync<ListPage<JsonElement>>("/api/works?mobile=true"))!.Items);
+        Assert.Empty((await anonymous.GetFromJsonAsync<ListPage<JsonElement>>("/api/works?touch=true"))!.Items);
 
         // More like this: other catalog works sharing a label, with the work's own access.
         var similar = (await anonymous.GetFromJsonAsync<JsonElement[]>($"/api/works/{liked}/similar"))!;

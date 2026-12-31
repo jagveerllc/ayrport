@@ -45,7 +45,7 @@ public sealed class PublicPagesPostgresTests
             Assert.Contains("<title>Waves &amp; &lt;Wind&gt; · Ayrport</title>", head);
             Assert.Contains($"<link rel=\"canonical\" href=\"{Address(work)}\">", head);
             Assert.Contains("<meta property=\"og:description\" content=\"A test game.\">", head);
-            Assert.Contains($"<meta property=\"og:image\" content=\"{App}/api/works/{work}/media/{cover}/w640\">", head);
+            Assert.Contains($"<meta property=\"og:image\" content=\"{App}/api/works/{work}/media/{cover}/preview\">", head);
             Assert.Contains("<meta property=\"og:image:alt\" content=\"A boat\">", head);
             Assert.DoesNotContain("noindex", head);
             Assert.Contains("application/ld+json", head);
@@ -92,7 +92,7 @@ public sealed class PublicPagesPostgresTests
         var card = await answer.Content.ReadAsStringAsync();
         Assert.Equal("text/html", answer.Content.Headers.ContentType?.MediaType);
         Assert.Contains("<h1 dir=\"auto\">Waves &amp; &lt;Wind&gt;</h1>", card);
-        Assert.Contains($"<img src=\"/api/works/{work}/media/{cover}/w640\" alt=\"A boat\">", card);
+        Assert.Contains($"<img src=\"/api/works/{work}/media/{cover}/preview\" alt=\"A boat\">", card);
         Assert.Contains($"<a href=\"{Address(work)}\" target=\"_blank\" rel=\"noopener\">Play on Ayrport</a>", card);
         var policy = answer.Headers.GetValues("Content-Security-Policy").Single();
         Assert.Contains("default-src 'none'; img-src 'self';", policy);
