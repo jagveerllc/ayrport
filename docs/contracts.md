@@ -266,7 +266,7 @@ access when offered and copied.
   retries. A committed copy returns the same title when retried by that editor.
 - The copy retains its private grant record and public `remixCredit`. Human editors may
   restore versions through Studio. Automation cannot export a copy or read a prior version.
-  A copied title requires its approved Studio source. License, pricing, tips, support links, new grants
+  A copied title requires its approved Studio source. License, pricing, tips, support links, downloads, new grants
   and model requests remain restricted even after withdrawal or disabling new grants.
 - Permanent retirement clears a title’s offers and its own acceptance. A different title’s
   acceptance keeps the IDs of the parties, release, terms, credit, digest, components and

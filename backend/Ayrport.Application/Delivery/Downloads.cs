@@ -38,7 +38,7 @@ public sealed record PrepareDownloadCommand(string? Subject, Guid WorkId) : IReq
 
 /// <summary>
 /// <c>POST /api/workspaces/{workspaceId}/works/{workId}/releases/{releaseId}/downloads</c>: any version for the title's editors, as it was
-/// uploaded. They need no publishing right, and get it also while a moderator hides the title: it is their work.
+/// uploaded. They need no publishing right, and get it also while a moderator hides the title: it is their work. A remix has none.
 /// </summary>
 public sealed record PrepareReleaseDownloadCommand(string? Subject, string WorkspaceId, Guid WorkId, Guid ReleaseId)
     : IRequest<DeliveryResult<PreparedDownload>>;
@@ -92,7 +92,8 @@ public sealed class DownloadsHandler(IWorkDeliveryConfig delivery, WorkReadServi
     private async Task<DeliveryResult<DownloadGrant>> GrantAsync(DownloadRow download, CancellationToken ct)
     {
         if (!delivery.CanServeFiles) return DeliveryOutcome.Unavailable;
-        if (await works.FindAsync(download.WorkId, edit: false, ct) is not { } work ||
+        // The terms of a remix keep it on this installation, for its editors too.
+        if (await works.FindAsync(download.WorkId, edit: false, ct) is not { RemixCredit: null } work ||
             await releases.FindReleaseAsync(download.WorkId, download.ReleaseId, validatedOnly: true, edit: false, ct) is not { } release)
             return DeliveryOutcome.NotFound;
         int? limitMb;
