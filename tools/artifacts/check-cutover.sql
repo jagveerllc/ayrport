@@ -49,7 +49,8 @@ SELECT part, count(*) AS records,
 FROM fingerprints GROUP BY part ORDER BY part;
 
 WITH issues AS (
-  SELECT 'unsupported title' AS problem FROM "Games" WHERE "Kind" <> 'game'
+  -- What is left of a deleted title is never shown or opened.
+  SELECT 'unsupported title' AS problem FROM "Games" WHERE "Kind" <> 'game' AND "RetiredAt" IS NULL
   UNION ALL
   -- Retention clears the manifest on tombstones. Their full rows still participate
   -- in the fingerprint and an active pointer to a tombstone is always invalid.
