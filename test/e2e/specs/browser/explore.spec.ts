@@ -68,6 +68,9 @@ async function device(page:Page,connection:Record<string,unknown>={},memory=8){
     Object.defineProperty(navigator,'hardwareConcurrency',{value:8});
   },[connection,memory] as const);
 }
+/** The browser knows a new frame of another origin as a target for touches only once it has drawn it. */
+const drawn = (page: Page) => page.evaluate(() =>
+  new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
 // A ready work can still be behind a slide. Wait for actual gameplay hit testing
 // before sending touches into the cross-origin document.
 async function waitForWorkInput(page: Page) {
@@ -76,11 +79,11 @@ async function waitForWorkInput(page: Page) {
     const { x, y, width, height } = element.getBoundingClientRect();
     return document.elementFromPoint(x + width / 2, y + height / 2) === element;
   })).toBe(true);
+  await drawn(page);
 }
 
 async function swipe(page:Page,dy:number,x=120,y=285) {
-  // Wait for the cross-origin compositor to expose its new input target.
-  await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+  await drawn(page);
   const session=await page.context().newCDPSession(page);
   for(const [type,touchPoints] of [
     ['touchStart',[{x,y}]],
