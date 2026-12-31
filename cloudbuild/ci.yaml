@@ -104,7 +104,8 @@ steps:
         cb_check frontend frontend
 
   - id: scenarios
-    waitFor: [scripts]
+    # It reads the types of the format's package from what the step frontend installs in spa/ayrport.
+    waitFor: [frontend]
     name: mirror.gcr.io/library/node:22-bookworm@sha256:9e8b1147e80ab337b0f2f41bfac690fea276ca07260da6131096cee403152d63
     entrypoint: bash
     args:
