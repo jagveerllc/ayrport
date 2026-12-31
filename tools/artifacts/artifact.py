@@ -150,14 +150,18 @@ def film(files, source, captions, poster):
         files["captions.vtt"] = text.encode()
         track = b'<track default kind="captions" label="Captions" src="captions.vtt">'
         files["index.html"] = files["index.html"].replace(b"</video>", track + b"</video>")
-    files[MANIFEST] = json.dumps({"schemaVersion": 3, "runtime": "web", "entrypoint": "index.html",
-                                  "action": "watch", "categories": ["film"]}).encode()
 
 
-def build(source, output, label=None, *, captions=None, poster=None):
+def build(source, output, label=None, *, captions=None, poster=None, action=None, categories=()):
     files = collect(source, label)
     if captions or poster:
         film(files, source, captions, poster)
+        action, categories = action or "watch", categories or ["film"]
+    if action or categories:
+        if MANIFEST in files:
+            raise Refused("Set the action and categories in the project's own ayrport-game.json.")
+        files[MANIFEST] = json.dumps({**json.loads(DEFAULT_MANIFEST), **({"action": action} if action else {}),
+                                      **({"categories": list(categories)} if categories else {})}).encode()
     files.setdefault(MANIFEST, DEFAULT_MANIFEST)
     with zipfile.ZipFile(output, "w") as archive:
         for name, item in sorted(files.items()):
@@ -203,6 +207,8 @@ def main():
         cmd.add_argument("--label", help="Page title and media description")
         cmd.add_argument("--captions", type=Path, help="WebVTT cues for a single video")
         cmd.add_argument("--poster", type=Path, help="Poster image for a single video")
+        cmd.add_argument("--action", help="Launch verb, for a source without a declaration: play, read, view, listen, watch or explore")
+        cmd.add_argument("--category", action="append", default=[], help="Category, such as poem (repeatable, up to 12)")
         if command == "pack":
             cmd.add_argument("--out", type=Path, required=True)
         if command == "preview":
@@ -217,11 +223,12 @@ def main():
 
     with tempfile.TemporaryFile() as package:
         if args.command == "check" and args.source.suffix.lower() == ".zip" and args.source.is_file():
-            if args.captions or args.poster:
-                raise Refused("Check the source video with its sidecars before packaging.")
+            if args.captions or args.poster or args.action or args.category:
+                raise Refused("These options are for a source, not for a finished ZIP.")
             report = require_artifact(upload["prepare"](args.source, package))
         else:
-            report = build(args.source, package, args.label, captions=args.captions, poster=args.poster)
+            report = build(args.source, package, args.label, captions=args.captions, poster=args.poster,
+                           action=args.action, categories=args.category)
         if args.command == "pack":
             if args.source.is_dir() and args.out.resolve().is_relative_to(args.source.resolve()):
                 raise Refused("Save the ZIP outside the input directory.")

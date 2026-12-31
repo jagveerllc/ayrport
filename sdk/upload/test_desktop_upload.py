@@ -149,16 +149,13 @@ class DesktopUploadTests(unittest.TestCase):
                 uploader.prepare(self.build, io.BytesIO())
             path.unlink()
 
-    def test_ordinary_asset_names_pass_and_private_ones_need_allow(self):
+    def test_ordinary_asset_names_pass_and_private_ones_do_not(self):
         for name in ("secret-door.png", "secrets.ogg", "env.hdr", "forest.map", "secret-rooms/level.bin"):
             uploader.check_name(name)
         uploader.check_name("secrets/")
         for name in ("secrets.json", "prod.env", "client_secret", "credentials.txt", "app.js.map", "style.css.map"):
-            with self.subTest(name=name), self.assertRaisesRegex(uploader.Refused, "--allow"):
+            with self.subTest(name=name), self.assertRaises(uploader.Refused):
                 uploader.check_name(name)
-            uploader.check_name(name, [name])
-        with self.assertRaises(uploader.Refused):
-            uploader.check_name("../secrets.json", ["../secrets.json", ".."])
 
     def test_size_and_file_limits_apply_before_consent(self):
         for key in ("MAX_ZIP", "MAX_FILES", "MAX_BYTES"):

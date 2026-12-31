@@ -52,7 +52,7 @@ def info(text):
     print(text, file=sys.stderr, flush=True)
 
 
-def check_name(name, allowed=(), *, prebuilt=False):
+def check_name(name, *, prebuilt=False):
     parts = name.removesuffix("/").split("/")
     if (len(name.encode("utf-16-le")) > 1024 or len(name.encode()) > 900
             or any(len(part.encode()) > 255 for part in parts) or ":" in name or "\\" in name or CONTROLS.search(name)
@@ -62,12 +62,9 @@ def check_name(name, allowed=(), *, prebuilt=False):
     # is uploaded unchanged, so check the underlying names for credentials there too.
     if prebuilt and name.startswith(MAC_METADATA):
         parts = [part.removeprefix("._") for part in parts[1:]]
-    if name.removesuffix("/") in allowed:
-        return
     if any(not part or PRIVATE.search(part) for part in parts) or (
             not name.endswith("/") and TEXT.search(parts[-1]) and CREDENTIALS.search(parts[-1])):
-        raise Refused(f"Remove hidden files, credentials and development files from the export: {name!r}. "
-                      "If players need this file, repeat the command with --allow and its path.")
+        raise Refused(f"Remove hidden files, credentials and development files from the export: {name!r}.")
 
 
 def reserved_path(path):
@@ -221,7 +218,7 @@ def check_manifest(archive, prefix, paths, compiled=True):
     raise Refused("A multimedia release needs schemaVersion 3.")
 
 
-def inspect(package, allowed=()):
+def inspect(package):
     """Check ZIP structure and the release manifest without extracting or running the game."""
     size = package.tell()
     if not 0 < size <= MAX_ZIP:
@@ -233,7 +230,7 @@ def inspect(package, allowed=()):
         expanded = 0
         for entry in archive.infolist():
             name = entry.filename
-            check_name(name, allowed, prebuilt=True)
+            check_name(name, prebuilt=True)
             kind = stat.S_IFMT(entry.external_attr >> 16)
             if entry.orig_filename != name or kind not in (0, stat.S_IFDIR if entry.is_dir() else stat.S_IFREG):
                 raise Refused("Links, special files and unsafe names are not supported.")
@@ -298,7 +295,7 @@ def copy_exact(path, meta, output):
             raise Refused("The export changed while packaging. Finish building first.")
 
 
-def prepare(source, package, allowed=()):
+def prepare(source, package):
     """Snapshot the selected bytes before consent, including a prebuilt ZIP."""
     meta = checked_stat(source)
     if stat.S_ISREG(meta.st_mode):
@@ -318,7 +315,7 @@ def prepare(source, package, allowed=()):
                         raise Refused("Links are not supported in a game export.")
                     if path.name in (".DS_Store", "Thumbs.db") and stat.S_ISREG(item.st_mode):
                         continue
-                    check_name(name + "/" if stat.S_ISDIR(item.st_mode) else name, allowed)
+                    check_name(name + "/" if stat.S_ISDIR(item.st_mode) else name)
                     if stat.S_ISDIR(item.st_mode):
                         todo.append(path)
                         continue
@@ -330,7 +327,7 @@ def prepare(source, package, allowed=()):
                         copy_exact(path, item, target)
                     if package.tell() > MAX_ZIP:
                         raise Refused("The ZIP exceeds 256 MiB.")
-    return inspect(package, allowed)
+    return inspect(package)
 
 
 class NoRedirects(urllib.request.HTTPRedirectHandler):
@@ -505,8 +502,6 @@ def main():
     parser.add_argument("--issuer", type=origin, help="Optional: refuse any authorization server but this origin")
     parser.add_argument("--game", type=uuid.UUID, help="Title ID from Studio or ayrport_save_artifact")
     parser.add_argument("--version", help="Optional release label (up to 40 characters)")
-    parser.add_argument("--allow", action="append", default=[], metavar="PATH",
-                        help="Include this path of the export although its name looks private (repeatable)")
     parser.add_argument("--check", action="store_true", help="Validate locally without sending anything")
     args = parser.parse_args()
     if args.version and (len(args.version.encode("utf-16-le")) > 80 or CONTROLS.search(args.version)):
@@ -514,7 +509,7 @@ def main():
     if not args.check and (not args.url or not args.game):
         parser.error("Specify --url and --game.")
     with tempfile.TemporaryFile() as package:
-        report = prepare(args.build, package, args.allow)
+        report = prepare(args.build, package)
         if args.check:
             print(json.dumps(report))
             return

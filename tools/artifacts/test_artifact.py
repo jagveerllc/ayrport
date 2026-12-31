@@ -78,6 +78,25 @@ class Artifacts(unittest.TestCase):
         self.assertNotEqual(cli("pack", "hello", "--out", "two.zip"), 0)
         self.assertNotEqual(cli("pack", "hello", "--out", "hello/out.zip"), 0)
 
+    def test_action_and_categories_describe_a_source_without_a_declaration(self):
+        poem = self.root / "tide.txt"
+        poem.write_text("The tide comes in.", encoding="utf-8")
+        package = io.BytesIO()
+        artifact["build"](poem, package, action="read", categories=["poem", "sea"])
+        with zipfile.ZipFile(package) as archive:
+            self.assertEqual(json.loads(archive.read(artifact["MANIFEST"])), {
+                "schemaVersion": 3, "runtime": "web", "entrypoint": "index.html",
+                "action": "read", "categories": ["poem", "sea"]})
+        with self.assertRaises(Refused):
+            artifact["build"](poem, io.BytesIO(), action="hum")
+        # A project says it in its own declaration.
+        site = self.root / "site"
+        site.mkdir()
+        (site / "index.html").write_text("Tide", encoding="utf-8")
+        (site / artifact["MANIFEST"]).write_bytes(artifact["DEFAULT_MANIFEST"])
+        with self.assertRaises(Refused):
+            artifact["build"](site, io.BytesIO(), action="read")
+
     def test_media_preserves_original_and_escapes_label(self):
         source = self.root / "sound.wav"
         with wave.open(str(source), "wb") as wav:

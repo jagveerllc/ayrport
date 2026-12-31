@@ -54,8 +54,7 @@ python3 -I ayrport-desktop-upload.py --url https://ayrport.example.org --game GA
 
 The helper signs in at the
 authorization server the app names; add `--issuer <HTTPS origin>` to refuse any other. It refuses hidden files
-and files that look like credentials or development leftovers. If players need one of them, name it with
-`--allow PATH` (its path inside the export).
+and files whose names look like credentials or development leftovers, as Ayrport does. Rename one that players need.
 
 In the browser, check the sign-in address, select the workspace that owns the game and
 allow the desktop client to read and upload builds. The helper requests `ayrport.read` and
@@ -64,9 +63,8 @@ finishes. Never paste a token or sign-in callback into chat. If you interrupt th
 check Creator studio before trying again and remove any remaining grant where you signed in.
 
 The helper waits for validation and prints one JSON line with `gameId`, `uploadId`,
-`releaseId` and a `Ready` status. An unpublished game can automatically switch to this
-build. A published game keeps its active release. Ask your connected assistant to preview
-the new release, then publish or activate it when you are ready. Publishing and activation
+`releaseId` and a `Ready` status. The build isn't active yet, also when it is the title's first. Ask your connected
+assistant to preview the new release, then activate and publish it when you are ready. Publishing and activation
 need a separate permission.
 
 ## Publishing from a build pipeline
@@ -99,7 +97,7 @@ The key is read only from `AYRPORT_API_KEY`, never from an argument. `--url` and
 use HTTPS (plain HTTP only for local development hosts such as `*.localhost`), and the script never
 follows a redirect with the key. Progress goes to stderr. On success, stdout has one JSON line with
 `uploadId`, `releaseId` and `activated`. The last field records whether the script received confirmation
-for an explicit `--activate` request. Without this flag the upload creates an inactive version.
+for an explicit `--activate` request. Without this flag the upload creates an inactive version, also for a new title.
 It leaves the previously active version and the audience unchanged.
 
 The script exits with 0 for success, 2 for usage errors and 1 for a refusal, processing failure or timeout
