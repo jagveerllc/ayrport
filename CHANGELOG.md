@@ -15,6 +15,7 @@ title with an editor, an address and rules each.
   says what is still missing, and publishes. Forms write what people read about a title: makers, license, languages, credits, descriptions of pictures and content notes.
   Any version can be opened again, and downloaded as a file. The packer is the one of the format's command, in the browser. With
   [builders](docs/artifacts.md#building-web-and-godot-projects) of the operator's, Studio also builds web projects, and Godot projects with the format's add-on.
+- **Studio finds private details in pictures, sounds and films**, such as the place where a photo was taken, and takes them out when you ask for it.
 - **Studio asks whom a title is for** when it becomes public and its file doesn't say.
 - **Previews instead of samples and gamelets.** A version has up to fifty [free previews](docs/gamelets.md): a challenge to win, the beginning of a story, a clip or a
   view. They are entries in the file and need no files of their own. Explore has them while the title is public, and Studio has a switch for each. In Studio they

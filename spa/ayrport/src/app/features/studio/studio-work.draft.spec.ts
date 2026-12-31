@@ -269,7 +269,7 @@ describe('The workspace of a title', () => {
     expect(button('Save as a version')!.disabled).toBe(true);
     button('See what')!.click();
     await until(() => find('[data-testid="draft-check"]')?.textContent.includes('2 things to fix'));
-    button('Open the file : It names a file that isn’t there.')!.click();
+    button('Open the file main.js: It names a file that isn’t there.')!.click();
     await until(() => shown() === 'make');
     await until(() => find('textarea[aria-label="Edit main.js"]'));
   });
@@ -460,5 +460,47 @@ describe('The workspace of a title', () => {
     await until(() => packer.run.mock.lastCall?.[2]);
     await vi.waitFor(() => expect(packer.run.mock.lastCall![2]).toMatchObject(asked));
     expect(localStorage.getItem('ayrport.no-secrets.g-1')).toBe('password:1a2b');
+  });
+
+  it('takes hidden details out of files when their maker asks for it', async () => {
+    const drawing = (name: string) => ({ path: name, text: `<svg>${name} by Jane</svg>` });
+    const blank = blankProject('Waves', 'Ada');
+    const { until, find, button, packer, server } = await open({
+      draft: { files: [...blank.files, drawing('a.svg'), drawing('b.svg')] },
+    });
+    const told = (entry: string): Checked['problems'][number] => ({
+      level: 'warning',
+      rule: 'SEC-23',
+      message: 'Hidden in it: a name.',
+      entry,
+      hidden: ['name'],
+      removable: true,
+    });
+    packer.checked = { ...packer.checked, problems: [told('a.svg'), told('b.svg')] };
+    packer.run.mockImplementation(async (job, files) => {
+      if (job !== 'cleanFiles') return packer.checked;
+      const names = (files as { name: string }[]).map(({ name }) => name);
+      const { problems } = packer.checked;
+      packer.checked = {
+        ...packer.checked,
+        problems: problems.filter(({ entry }) => !names.includes(entry!)),
+      };
+      const project = { files: names.map((path) => ({ path, text: '<svg></svg>' })) };
+      return { project, attachments: new Map() } as never;
+    });
+    find('#check-tab')!.click();
+    await until(() => button('Take hidden details out of all 2 files'));
+    // It is worth a look, and stops nobody.
+    expect(find('[data-testid="draft-check"]')!.textContent).toContain('Ready to publish');
+    const one = button('Take it out of a.svg')!;
+    one.focus();
+    one.click();
+    await until(() => find('[role="status"]') && button('Take it out of b.svg'));
+    await until(() => !button('Take it out of a.svg'));
+    await until(() => document.activeElement === find('[data-testid="draft-check"]'));
+    expect(button('Take hidden details out of all 2 files')).toBeUndefined();
+    await until(() => server.saved.length);
+    const texts = server.saved.at(-1)!.files.slice(-2);
+    expect(texts).toEqual([{ path: 'a.svg', text: '<svg></svg>' }, drawing('b.svg')]);
   });
 });

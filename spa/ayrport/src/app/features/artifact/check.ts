@@ -1,4 +1,16 @@
-import { Component, computed, input, output } from '@angular/core';
+import {
+  Component,
+  DOCUMENT,
+  type ElementRef,
+  Injector,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  input,
+  output,
+  viewChild,
+} from '@angular/core';
 import { type Finding, findingOf } from './findings';
 import { CONTENTS } from './project';
 import type { ProjectSession } from './project-session';
@@ -10,7 +22,13 @@ import type { ProjectSession } from './project-session';
     @if (!session().project()) {
       <p class="text-fg-2">Open the files under Make first.</p>
     } @else if (session().checked(); as result) {
-      <section class="card max-w-3xl" aria-labelledby="check-title" data-testid="draft-check">
+      <section
+        #card
+        tabindex="-1"
+        class="card max-w-3xl"
+        aria-labelledby="check-title"
+        data-testid="draft-check"
+      >
         <div role="status">
           <h2 id="check-title" class="section-title">
             @if (errors().length) {
@@ -28,6 +46,16 @@ import type { ProjectSession } from './project-session';
         @for (group of groups(); track group.title) {
           @if (group.title) {
             <h3 class="mt-6 card-title">{{ group.title }}</h3>
+            @if (removable().length > 1) {
+              <button
+                type="button"
+                class="btn btn-secondary btn-sm mt-3"
+                [disabled]="session().locked()"
+                (click)="clean(removable())"
+              >
+                Take hidden details out of all {{ removable().length }} files
+              </button>
+            }
           }
           <ul class="mt-4 grid gap-3">
             @for (one of group.findings; track $index) {
@@ -44,14 +72,24 @@ import type { ProjectSession } from './project-session';
                       type="button"
                       class="btn btn-ghost btn-sm"
                       [disabled]="session().locked()"
-                      (click)="session().allow(one.problem.allow)"
+                      (click)="allow(one.problem.allow)"
                     >
                       It’s no secret
                     </button>
                   }
+                  @if (one.problem.removable && one.file; as file) {
+                    <button
+                      type="button"
+                      class="btn btn-secondary btn-sm"
+                      [disabled]="session().locked()"
+                      (click)="clean([file])"
+                    >
+                      Take it out<span class="sr-only"> of {{ file }}</span>
+                    </button>
+                  }
                   <button type="button" class="btn btn-secondary btn-sm" (click)="go(one)">
-                    {{ one.file ? 'Open the file' : 'Fill it in' }}
-                    <span class="sr-only">: {{ one.text }}</span>
+                    {{ one.section === 'make' ? 'Open the file' : 'Fill it in' }}
+                    <span class="sr-only">{{ one.file }}: {{ one.text }}</span>
                   </button>
                 </div>
               </li>
@@ -102,10 +140,42 @@ export class StudioCheck {
     ];
   });
 
+  /** Files that tell something about somebody beside what they show. */
+  protected readonly removable = computed(() =>
+    this.findings().flatMap(({ problem, file }) => (problem.removable && file ? [file] : []))
+  );
+
+  private readonly card = viewChild<ElementRef<HTMLElement>>('card');
+  /** Something was put right here, and the files aren't checked again yet. */
+  private acted = false;
+
+  constructor() {
+    const [page, injector] = [inject(DOCUMENT), inject(Injector)];
+    effect(() => {
+      if (!this.session().checked() || this.session().locked() || !this.acted) return;
+      this.acted = false;
+      // The pressed button is gone, and the focus with it.
+      afterNextRender(
+        () => page.activeElement === page.body && this.card()?.nativeElement.focus(),
+        { injector }
+      );
+    });
+  }
+
+  protected allow(finding: string) {
+    this.acted = true;
+    this.session().allow(finding);
+  }
+
+  protected async clean(files: readonly string[]) {
+    this.acted = await this.session().clean(files);
+  }
+
   protected go({ file, section }: Finding) {
     // A file that ayr.json names and that isn't there is put right in ayr.json, or by adding it.
     const files = this.session().project()?.files ?? [];
-    if (file) this.session().file.set(files.some(({ path }) => path === file) ? file : CONTENTS);
+    if (file && section === 'make')
+      this.session().file.set(files.some(({ path }) => path === file) ? file : CONTENTS);
     this.show.emit(section);
   }
 }
