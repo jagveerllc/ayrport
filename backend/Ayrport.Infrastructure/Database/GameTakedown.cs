@@ -68,6 +68,7 @@ public static class GameTakedown
         CancellationToken ct) =>
         await db.Games.Where(g => g.RetiredAt == null || db.GameReleases.Any(r => r.GameId == g.Id && r.IsValidated))
             .Select(g => g.WorkspaceId)
+            .Union(db.ArtifactTests.Select(t => t.WorkspaceId))
             .Union(db.WorkspaceAssets.Select(a => a.WorkspaceId))
             .Union(db.Downloads.Select(u => u.WorkspaceId))
             .Union(db.WorkspaceRetention.Select(w => w.WorkspaceId))

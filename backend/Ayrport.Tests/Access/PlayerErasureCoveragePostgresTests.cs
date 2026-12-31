@@ -33,7 +33,7 @@ public sealed class PlayerErasureCoveragePostgresTests
     [
         "GameSaves.Subject", "GameSaveMutations.Subject", "GamePreferences.Subject", "GameScores.Subject",
         "GameScores.PlayerId", "GamePlayGrants.Subject", "GamePlayGrants.Email", "GameLaunches.Subject",
-        "GameSocketTickets.Subject", "GameRooms.Creator", "GameRoomPlayers.Subject", "GameRoomMessages.PlayerId",
+        "ArtifactTests.Subject", "GameSocketTickets.Subject", "GameRooms.Creator", "GameRoomPlayers.Subject", "GameRoomMessages.PlayerId",
         "GameAchievementUnlocks.SubjectHash", "GameDayPlayers.SubjectHash", "PlayerRecentGames.Subject",
         "GameLikes.Subject", "JamVotes.Subject", "AgentKeys.Subject", "NamedPlayers.Subject",
         "GameletLaunches.Subject", "GameletCompletions.Subject", "SeenCards.Subject", "GameComments.AuthorSubject", "GameComments.Body",
@@ -132,6 +132,7 @@ public sealed class PlayerErasureCoveragePostgresTests
             Assert.Equal([GameMediaKind.Cover], await db.GameMedia.Where(m => m.DeletedAt != null).Select(m => m.Kind).ToListAsync());
             // Everyone else's data stays.
             Assert.Equal(Other, (await db.Set<ExhibitionRecord>().SingleAsync()).Owner);
+            Assert.Equal(Other, (await db.ArtifactTests.SingleAsync()).Subject);
             Assert.Equal(1, await db.GameSaves.CountAsync(s => s.Subject == Other));
             Assert.Equal(1, await db.GamePlayGrants.CountAsync(g => g.Subject == Other));
             Assert.Equal(1, await db.GameLikes.CountAsync(l => l.Subject == Other));
@@ -201,6 +202,11 @@ public sealed class PlayerErasureCoveragePostgresTests
         });
         foreach (var subject in new[] { Person, Other })
         {
+            db.ArtifactTests.Add(new ArtifactTestRecord
+            {
+                Id = Guid.NewGuid(), GameId = game, WorkspaceId = Team, Subject = subject,
+                Revision = Guid.NewGuid(), TicketHash = Hash(), SessionHash = Hash(), ExpiresAt = Now.AddMinutes(15)
+            });
             db.GameSaves.Add(new GameSaveRecord
             {
                 GameId = game, Subject = subject, Slot = "main", DataJson = "{}", Revision = Guid.NewGuid(),

@@ -74,6 +74,7 @@ public sealed class WorkspaceErasurePostgresTests
         var other = await SeedAsync(options, Bystander);
         var before = await SnapshotAsync(options, Bystander, other);
         Assert.Equal("1", before["WorkspaceRetention"]);
+        Assert.Equal("1", before["ArtifactTests"]);
 
         await using (var db = new AyrportDbContext(options))
         {
@@ -89,9 +90,16 @@ public sealed class WorkspaceErasurePostgresTests
         Assert.Equal(Expected, left);
         Assert.Equal(before, await SnapshotAsync(options, Bystander, other));
 
-        // Every replica may do it, and again after a failure.
+        // A test already starting when the workspace was erased could finish writing its lease later.
         await using (var db = new AyrportDbContext(options))
-            await new WorkspaceEraser(db, TimeProvider.System).EraseAsync(Gone, null, default);
+        {
+            db.ArtifactTests.Add(TestLease(Gone, game));
+            await db.SaveChangesAsync();
+            var eraser = new WorkspaceEraser(db, TimeProvider.System);
+            Assert.Equal([Bystander, Gone], await eraser.ListAsync(null, 100, default));
+            await eraser.EraseAsync(Gone, null, default);
+            Assert.Equal([Bystander], await eraser.ListAsync(null, 100, default));
+        }
         Assert.Equal(left, await SnapshotAsync(options, Gone, game));
         Assert.Equal(before, await SnapshotAsync(options, Bystander, other));
     }
@@ -307,6 +315,7 @@ public sealed class WorkspaceErasurePostgresTests
         ["GameUploads"] = "Failed:game-retired, Failed:game-retired, Failed:invalid-zip, Ready:",
         ["GamePlayGrants"] = "0",
         ["GameShareInvitations"] = "",
+        ["ArtifactTests"] = "0",
         ["GameLaunches"] = "0",
         ["Gamelets"] = "active=False retired=True",
         ["GameletRevisions"] = "0",
@@ -388,6 +397,7 @@ public sealed class WorkspaceErasurePostgresTests
         ["GamePlayGrants"] = (db, _, game) => Count(db.GamePlayGrants.Where(g => g.GameId == game)),
         ["GameShareInvitations"] = async (db, _, game) => Join((await db.GameShareInvitations.AsNoTracking()
             .Where(i => i.GameId == game).OrderBy(i => i.Email).ToListAsync()).Select(i => i.Email + ":" + i.Status)),
+        ["ArtifactTests"] = (db, workspace, _) => Count(db.ArtifactTests.Where(t => t.WorkspaceId == workspace)),
         ["GameLaunches"] = (db, _, game) => Count(db.GameLaunches.Where(l => l.GameId == game)),
         ["Gamelets"] = async (db, _, game) =>
         {
@@ -442,6 +452,12 @@ public sealed class WorkspaceErasurePostgresTests
 
     private static string Join(IEnumerable<string> rows) => string.Join(", ", rows);
 
+    private static ArtifactTestRecord TestLease(string workspaceId, Guid game) => new()
+    {
+        Id = Guid.NewGuid(), GameId = game, WorkspaceId = workspaceId, Subject = Owner,
+        Revision = Guid.NewGuid(), TicketHash = Hash(), SessionHash = Hash(), ExpiresAt = Start.AddMinutes(15)
+    };
+
     /// <summary>
     /// A public game of the workspace with something in every table a game reaches: an active release and a second build,
     /// an image, uploads in every state, a people share and share invitations, a launch, a room with its
@@ -472,7 +488,11 @@ public sealed class WorkspaceErasurePostgresTests
             {
                 Id = release, GameId = game, Sha256 = Hash(), StorageKey = "releases/" + release.ToString("N"),
                 IsValidated = true, CreatedAt = Start, ValidatedAt = Start, Version = words + version,
-                Notes = words, NativeJson = $"[\"{words}\"]", StoryManifestJson = $"[\"{words}\"]",
+                Notes = words,
+                NativeJson = release == waiting ? $"[\"{words}\"]" : null,
+                StoryManifestJson = release == waiting ? $"[\"{words}\"]" : null,
+                ArtifactJson = release == active ? new ArtifactProfile("play", ["game"], [], [],
+                    [new ArtifactPreview("five", "challenge", words, 30, words)]).ToJson() : null,
                 InactiveSince = release == active ? null : Start
             });
             db.Set<ReleaseGameletRecord>().Add(ReleaseGameletRecord.From(release,
@@ -525,6 +545,7 @@ public sealed class WorkspaceErasurePostgresTests
                 RespondedAt = status == InvitationStatus.Accepted ? Start : null,
                 RespondedBySubject = status == InvitationStatus.Accepted ? Friend : null
             });
+        db.ArtifactTests.Add(TestLease(workspaceId, game));
         db.GameLaunches.Add(new GameLaunchRecord
         {
             Id = Guid.NewGuid(), GameId = game, ReleaseId = active, Subject = Player, TicketHash = Hash(),
