@@ -34,9 +34,6 @@ public static class RateLimits
     public static TBuilder LimitSeenCards<TBuilder>(this TBuilder endpoint) where TBuilder : IEndpointConventionBuilder =>
         endpoint.Limit("seen-cards", 90);
 
-    public static TBuilder LimitLaunches<TBuilder>(this TBuilder endpoint) where TBuilder : IEndpointConventionBuilder =>
-        endpoint.Limit("launch", 30);
-
     /// <summary>
     /// Creating, changing, publishing and deleting titles. A plan limits how many there are, not how often they come and go, and each one
     /// that goes public is new in the catalog.
@@ -83,7 +80,7 @@ public static class RateLimits
         "ip:" + RateLimitSetup.AddressOf(context);
 
     /// <summary>
-    /// A ticket redemption (<c>/__session</c>) or a WebSocket handshake carries no token, so the route's own policy
+    /// A ticket redemption (<c>/__ayr/session</c>) or a WebSocket handshake carries no token, so the route's own policy
     /// can only count its address: <c>work-session</c> and <c>socket-connect</c> are generous guards against floods
     /// from one address, and <see cref="SubjectRateLimits"/> counts each signed-in player once their launch or
     /// ticket names them.
@@ -106,15 +103,15 @@ public static class RateLimits
     public const int MediaBurst = 600;
     public const int MediaPerSecond = 10;
 
-    /// <summary>Work file requests one launch may make at once (<c>work-files</c>): every file of the largest package.</summary>
-    public const int WorkFileBurst = Ayrport.Application.Publishing.WorkPackageInspector.MaxFiles;
+    /// <summary>Work file requests one launch may make at once (<c>work-files</c>): every file of the largest work.</summary>
+    public static readonly int WorkFileBurst = new Ayrport.Format.AyrLimits().Entries;
 
     /// <summary>
-    /// <c>preview-launch</c>: opening previews one after another while scrolling, warm-ups included. 90 at once, then
-    /// 2 a second, per caller. Their sessions are counted the same way (<see cref="SubjectRateLimits"/>).
+    /// <c>launch</c>: opening previews one after another while scrolling, those ahead included. 90 at once, then 2 a second, per
+    /// caller. Their sessions are counted the same way, and those of whole works more strictly (<see cref="SubjectRateLimits"/>).
     /// </summary>
-    public const int PreviewBurst = 90;
-    public const int PreviewsPerSecond = 2;
+    public const int LaunchBurst = 90;
+    public const int LaunchesPerSecond = 2;
 
     // Limits that aren't a count per person and minute.
 
@@ -131,8 +128,8 @@ public static class RateLimits
     public static TBuilder LimitMediaBytes<TBuilder>(this TBuilder endpoint) where TBuilder : IEndpointConventionBuilder =>
         endpoint.Limit("media-bytes", context => Bucket(Caller(context), MediaBurst, MediaPerSecond));
 
-    public static TBuilder LimitPreviewLaunches<TBuilder>(this TBuilder endpoint) where TBuilder : IEndpointConventionBuilder =>
-        endpoint.Limit("preview-launch", context => Bucket(Caller(context), PreviewBurst, PreviewsPerSecond));
+    public static TBuilder LimitLaunches<TBuilder>(this TBuilder endpoint) where TBuilder : IEndpointConventionBuilder =>
+        endpoint.Limit("launch", context => Bucket(Caller(context), LaunchBurst, LaunchesPerSecond));
 
     /// <summary>
     /// Work files (GET and HEAD) on a launch's own origin, per launch. Every request asks Accounts for the right to
@@ -153,6 +150,10 @@ public static class RateLimits
 
     public static TBuilder LimitSocketConnects<TBuilder>(this TBuilder endpoint) where TBuilder : IEndpointConventionBuilder =>
         endpoint.LimitAddress("socket-connect");
+
+    /// <summary>A download's address is all it takes, so there is nobody else to count.</summary>
+    public static TBuilder LimitDownloads<TBuilder>(this TBuilder endpoint) where TBuilder : IEndpointConventionBuilder =>
+        endpoint.LimitAddress("downloads");
 
     public static TBuilder LimitWorkSessions<TBuilder>(this TBuilder endpoint) where TBuilder : IEndpointConventionBuilder =>
         endpoint.LimitAddress("work-session");
@@ -180,7 +181,7 @@ public static class RateLimits
 }
 
 /// <summary>
-/// Limits applied inside a handler, once it knows whom a request is for: a ticket redemption (<c>/__session</c>) by its
+/// Limits applied inside a handler, once it knows whom a request is for: a ticket redemption (<c>/__ayr/session</c>) by its
 /// launch's player, a WebSocket handshake by its ticket's player, each 30 a minute, and work file requests by their
 /// launch's player across all their launches (anonymous launches by address). The routes' own policies only guard against
 /// floods from one address (<see cref="RateLimits.AddressGuardPerMinute"/>) or, for work files, count each
@@ -196,7 +197,7 @@ public sealed class SubjectRateLimits : IDisposable
     /// package (<see cref="RateLimits.WorkFileBurst"/>), so even reloading the biggest work a few times never waits,
     /// and a work of a few hundred files can be reloaded dozens of times.
     /// </summary>
-    public const int FileBurst = 5 * RateLimits.WorkFileBurst;
+    public static readonly int FileBurst = 5 * RateLimits.WorkFileBurst;
 
     /// <summary>
     /// Then this many a second: five launches at the per-launch rate (10 a second, which no single session can pass),
@@ -228,26 +229,30 @@ public sealed class SubjectRateLimits : IDisposable
         TokenLimit = permits, TokensPerPeriod = Math.Max(1, refill), ReplenishmentPeriod = TimeSpan.FromHours(1), QueueLimit = 0
     };
 
-    // One budget for browser, CI, desktop ZIPs and in-chat files.
-    private readonly PartitionedRateLimiter<string> uploads = PerMinute(5);
+    // One budget for browsers, pipelines and files from a chat.
+    private readonly PartitionedRateLimiter<string> uploads;
     public bool TryUpload(string partition) => TryAcquire(uploads, partition);
 
     private readonly PartitionedRateLimiter<string> sessions = PerMinute(SessionsPerMinute);
     private readonly PartitionedRateLimiter<string> sockets = PerMinute(SocketsPerMinute);
     private readonly PartitionedRateLimiter<string> previews = PartitionedRateLimiter.Create<string, string>(
-        partition => RateLimits.Bucket(partition, RateLimits.PreviewBurst, RateLimits.PreviewsPerSecond));
+        partition => RateLimits.Bucket(partition, RateLimits.LaunchBurst, RateLimits.LaunchesPerSecond));
     private readonly PartitionedRateLimiter<string> files;
 
-    public SubjectRateLimits() : this(FileBurst, FilesPerSecond, TimeSpan.FromSeconds(1)) { }
+    /// <param name="uploadsPerMinute"><see cref="Storage.ProcessingOptions.UploadsPerMinute"/>.</param>
+    public SubjectRateLimits(int uploadsPerMinute = 5) : this(FileBurst, FilesPerSecond, TimeSpan.FromSeconds(1), uploadsPerMinute) { }
 
     /// <summary>Other work file limits than <see cref="FileBurst"/> and <see cref="FilesPerSecond"/> (tests).</summary>
-    public SubjectRateLimits(int fileBurst, int filesPerPeriod, TimeSpan filePeriod) =>
+    public SubjectRateLimits(int fileBurst, int filesPerPeriod, TimeSpan filePeriod, int uploadsPerMinute = 5)
+    {
+        uploads = PerMinute(uploadsPerMinute);
         files = PartitionedRateLimiter.Create<string, string>(partition => RateLimitPartition.GetTokenBucketLimiter(
             partition, _ => new TokenBucketRateLimiterOptions
             {
                 TokenLimit = fileBurst, TokensPerPeriod = filesPerPeriod, ReplenishmentPeriod = filePeriod,
                 QueueLimit = 0
             }));
+    }
 
     /// <summary>
     /// Takes one ticket redemption from <paramref name="partition"/> (<see cref="RateLimits.Partition"/>).

@@ -14,7 +14,7 @@ namespace Ayrport.Api.Mcp;
 public sealed record ArtworkInput(
     [property: Description("Describes the picture for people who can't see it, up to 250 characters")] string AltText,
     [property: Description("Up to 200 characters")] string? Caption = null,
-    [property: Description("illustration for a drawing, a painting or key art, screenshot for a picture of the game itself. An illustration, unless given.")] string? Kind = null,
+    [property: Description("illustration for a drawing, a painting or key art, screenshot for a picture of the work itself. An illustration, unless given.")] string? Kind = null,
     [property: Description(ConnectorTools.SvgHint)] string? Svg = null);
 
 public sealed record ArtworkChange(
@@ -24,16 +24,16 @@ public sealed record ArtworkChange(
     [property: Description("illustration or screenshot. A logo stays a logo.")] string? Kind = null);
 
 /// <summary>The logo and the gallery of an artifact. They are part of its listing, not of a version.</summary>
-public sealed partial class ConnectorTools
+internal sealed partial class ConnectorTools
 {
     internal const string SvgHint = "The picture as a complete SVG with its xmlns and a viewBox: shapes, paths, gradients, animate and animateTransform. No text, CSS, filters, scripts or links. Leave it out for a PNG, JPEG or WebP file.";
     private const string LivePictures = " On a published title they are visible as soon as Ayrport has checked them, and that also needs publishing permission.";
 
-    [McpServerTool(Name = "ayrport_save_artwork", Title = "Add cover art, screenshots or a logo", ReadOnly = false, Destructive = true, OpenWorld = true)]
+    [McpServerTool(Name = "ayrport_save_artwork", Title = "Add pictures or a logo", ReadOnly = false, Destructive = true, OpenWorld = true)]
     [McpMeta("securitySchemes", JsonValue = Write), McpMeta("ui", JsonValue = Ui), McpMeta("openai/outputTemplate", WorksResource.Uri)]
     [McpMeta("openai/fileParams", JsonValue = """["logo","files"]""")]
-    [Description("Add pictures to the page of an artifact: a logo, which replaces the one before, and up to 8 gallery pictures. The first gallery picture is the cover, and lists show the logo when there is one. Describe every picture. Draw one as SVG, or use PNG, JPEG or WebP files of at least 320 by 180 pixels, a logo of at least 128 by 128, and up to 16 MiB. Files from this chat go to the pictures without svg, in order." + LivePictures + Missing)]
-    public Task<CallToolResult> SaveArtwork(Guid titleId, [Description("The gallery pictures to add, the cover first")] ArtworkInput[]? pictures = null,
+    [Description("Add pictures to the page of an artifact: a logo, which replaces the one before, and up to 8 gallery pictures. The cover is in the title's file: ayrport_save_artifact changes it. Describe every picture. Draw one as SVG, or use PNG, JPEG or WebP files of at least 320 by 180 pixels, a logo of at least 128 by 128, and up to 16 MiB. Files from this chat go to the pictures without svg, in order." + LivePictures + Missing)]
+    public Task<CallToolResult> SaveArtwork(Guid titleId, [Description("The gallery pictures to add, in their order")] ArtworkInput[]? pictures = null,
         [Description("The gallery's picture files from this chat")] ChatFile[]? files = null,
         [Description("The logo's file from this chat: a square picture, not SVG")] ChatFile? logo = null,
         [Description("Describes the logo for people who can't see it. Needed for a new logo.")] string? logoAltText = null,
@@ -64,7 +64,7 @@ public sealed partial class ConnectorTools
     [McpMeta("securitySchemes", JsonValue = Write)]
     [Description("Change the descriptions, captions and order of a title's pictures, or remove some. Leave out what stays. On a published title the change is visible at once and also needs publishing permission. Remove a picture only when the person asked for it: it can't be brought back.")]
     public Task<CallToolResult> EditArtwork(Guid titleId, [Description(TokenHint)] string stateToken, ArtworkChange[]? pictures = null,
-        [Description("Ids of gallery pictures in their new order, the cover first. Those left out follow as they are.")] Guid[]? order = null,
+        [Description("Ids of gallery pictures in their new order. Those left out follow as they are.")] Guid[]? order = null,
         [Description("Ids of the pictures or logo to remove")] Guid[]? remove = null, CancellationToken ct = default) => Execute(async grant =>
     {
         if (pictures is not { Length: > 0 } && order is not { Length: > 0 } && remove is not { Length: > 0 })

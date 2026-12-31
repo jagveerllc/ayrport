@@ -5,7 +5,7 @@ using MediatR;
 namespace Ayrport.Application.Media;
 
 /// <summary>
-/// <c>PUT …/media/order</c>: the gallery's order, naming every gallery item that isn't deleted exactly once.
+/// <c>PUT …/media/order</c>: the order of the gallery after the cover, naming every item of it that isn't deleted exactly once.
 /// A new order of ready images is a change to the work's metadata.
 /// </summary>
 public sealed record ReorderWorkMediaCommand(

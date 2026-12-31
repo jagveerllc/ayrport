@@ -2,7 +2,6 @@ using System.ComponentModel;
 using System.Text;
 using Ayrport.Api.Auth;
 using Ayrport.Application.Publishing;
-using Ayrport.Application.Retention;
 using Ayrport.Application.Works;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
@@ -14,7 +13,7 @@ namespace Ayrport.Api.Mcp;
 /// What is in a version of a title, for the people who make it: an assistant can only change a work that it can read. It
 /// needs the permission to edit, because a connection that only reads has no use for the files of a work.
 /// </summary>
-public sealed partial class ConnectorTools
+internal sealed partial class ConnectorTools
 {
     /// <summary>About what an assistant takes in one answer.</summary>
     private const int MaxText = 100_000;
@@ -23,7 +22,7 @@ public sealed partial class ConnectorTools
 
     [McpServerTool(Name = "ayrport_read_version", Title = "Read what is in a version", ReadOnly = true, Destructive = false, OpenWorld = false)]
     [McpMeta("securitySchemes", JsonValue = Write)]
-    [Description("Read an immutable release. Select text files by paths. Binary files are only listed. For private Studio source, request project access separately.")]
+    [Description("Read an immutable release: its ayr.json, without the list of files that Ayrport makes, and its files. Select text files by paths. Binary files are only listed. For private Studio source, request project access separately.")]
     public Task<CallToolResult> ReadVersion(Guid titleId, [Description("A release from ayrport_title. The newest, unless given.")] Guid? releaseId = null,
         [Description("Up to 20 files of an artifact to read")] string[]? paths = null,
         [Description("With one path: where to go on in a long file, from its nextOffset")] int offset = 0,
@@ -31,15 +30,13 @@ public sealed partial class ConnectorTools
     {
         CheckPages(paths, offset);
         var title = await FindAsync(grant, titleId, ct);
-        var release = releaseId ?? (Value(await sender.Send(new ListReleasesQuery(grant.Subject, grant.WorkspaceId, titleId, 0, 1), ct)) is [{ } newest]
-            ? newest.Id : throw new McpException("The title has no version yet."));
-        var found = await sender.Send(new GetReleasePackageQuery(grant.Subject, grant.WorkspaceId, titleId, release), ct);
-        var package = found is { Outcome: RetentionOutcome.Ok, Value: { } files }
-            ? await ReadPackageAsync(files, paths ?? [], offset, ct) : throw NoVersion();
+        var version = await sender.Send(new ReadVersionQuery(grant.Subject, grant.WorkspaceId, titleId, releaseId), ct) is { Value: { } found }
+            ? found : throw NoVersion();
         return Result(new
         {
-            titleId, kind = "artifact", title = title.Title, releaseId = release, active = release == title.ActiveReleaseId,
-            previewUrl = PreviewUrl(titleId, release), package
+            titleId, kind = "artifact", title = title.Title, releaseId = version.Id, active = version.Id == title.ActiveReleaseId,
+            previewUrl = PreviewUrl(titleId, version.Id), contentsList = version.List,
+            package = await ReadPackageAsync(version, paths ?? [], offset, ct)
         });
     });
 
@@ -50,17 +47,17 @@ public sealed partial class ConnectorTools
         if (offset > 0 && paths is not { Length: 1 }) throw new McpException("Send the one path that offset belongs to.");
     }
 
-    private static McpException NoVersion() => new("The title has no such version. ayrport_title lists them.");
+    private static McpException NoVersion() => new("The title has no such version, or none yet. ayrport_title lists them.");
 
-    private async Task<object> ReadPackageAsync(ReleasePackageFiles package, string[] paths, int offset, CancellationToken ct)
+    private async Task<object> ReadPackageAsync(StoredVersion package, string[] paths, int offset, CancellationToken ct)
     {
         // Recorded paths passed the package checks when the release was made; refuse anything else regardless.
-        var files = package.Files.Where(file => PackagePath.IsSafe(file.Path)).ToDictionary(file => file.Path);
+        var files = package.Files.Where(file => PackagePath.Refusal(file.Path) is null).ToDictionary(file => file.Path);
         if (paths.FirstOrDefault(path => !files.ContainsKey(path)) is { } unknown)
             throw new McpException($"The version has no file {unknown}. Read it without paths for the list.");
         if (paths.FirstOrDefault(path => !IsText(files[path])) is { } binary)
             throw new McpException($"{binary} isn't a text file of up to {MaxFileBytes / (1024 * 1024)} MiB.");
-        if (!releases.CanRead(package.ReleaseId, files.Keys)) throw new McpException("This version can't be read right now. Try again later.");
+        if (!releases.CanRead(package.Id, files.Keys)) throw new McpException("This version can't be read right now. Try again later.");
 
         if (paths.Length == 0)
         {
@@ -70,7 +67,7 @@ public sealed partial class ConnectorTools
                 : files.TryGetValue("index.html", out var page) && page.Bytes <= MaxText ? [page.Path] : [];
         }
         var (contents, notRead) = await PagesAsync(paths, offset,
-            path => ReadTextAsync(stream => releases.CopyAsync(package.ReleaseId, path, stream, ct)));
+            path => ReadTextAsync(stream => releases.CopyAsync(package.Id, path, stream, ct)));
         return new
         {
             fileCount = files.Count, files = files.Values.Take(MaxListed).Select(file => new { file.Path, file.Bytes }), contents, notRead
@@ -105,7 +102,7 @@ public sealed partial class ConnectorTools
         return (contents, left.Count > 0 ? left : null);
     }
 
-    private static bool IsText(PackageFile file) => file.Bytes <= MaxFileBytes && Path.GetExtension(file.Path).ToLowerInvariant() is
+    private static bool IsText(ReleaseFile file) => file.Bytes <= MaxFileBytes && Path.GetExtension(file.Path).ToLowerInvariant() is
         ".html" or ".htm" or ".css" or ".js" or ".mjs" or ".json" or ".txt" or ".svg" or ".md" or ".xml" or ".csv" or ".glsl" or ".vert" or ".frag";
 
     private static async Task<string?> ReadTextAsync(Func<Stream, Task> copy)

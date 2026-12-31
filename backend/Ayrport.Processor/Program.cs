@@ -1,17 +1,5 @@
 using Ayrport.Domain.Media;
 using Ayrport.Processor;
-using Ayrport.Application.Publishing;
-
-if (!WorkPackageManifest.Compatible(Environment.GetEnvironmentVariable("ArtifactProtocol__Version")))
-{
-    Console.Error.WriteLine("ArtifactProtocol:Version must match the installed release schema.");
-    return 1;
-}
-if (args is ["--artifact-protocol"])
-{
-    Console.WriteLine(WorkPackageManifest.ArtifactSchemaVersion);
-    return 0;
-}
 
 if (args.Length == 3 && args[0] == "--remote")
 {
@@ -49,7 +37,7 @@ if (args.Length == 4 && args[0] is "--media" or "--media-remote" && MediaProfile
 }
 if (args.Length != 2)
 {
-    Console.Error.WriteLine("Usage: Ayrport.Processor <archive.zip> <new-output-directory>" +
+    Console.Error.WriteLine("Usage: Ayrport.Processor <work.ayr> <new-output.tar>" +
         " | --remote <signed-source-get-url> <signed-output-put-url>" +
         " | --media <logo|gallery|svg> <image> <new-output-directory>" +
         " | --media-remote <logo|gallery|svg> <signed-source-get-url> <signed-output-put-url>");
@@ -57,8 +45,10 @@ if (args.Length != 2)
 }
 try
 {
-    // A refused package is a normal result: its rejection is in the output.
-    await WorkPackageProcessor.ProcessOrRejectAsync(args[0], args[1]);
+    // A refused file is a normal result: its rejection is in the output.
+    await using var file = File.OpenRead(args[0]);
+    await using var tar = new FileStream(args[1], FileMode.CreateNew, FileAccess.ReadWrite);
+    await WorkPackageProcessor.ProcessAsync(file, tar, Path.GetDirectoryName(Path.GetFullPath(args[1]))!);
     return 0;
 }
 catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException)

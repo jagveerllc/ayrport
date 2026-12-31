@@ -32,9 +32,9 @@ public sealed class SharedLibraryStore(IOptions<StorageOptions> storage, IServic
     private readonly Queue<string> insertionOrder = new();
     private int residentBytes;
 
-    public async Task<bool> EnsureAsync(WorkFileGrant file, CancellationToken ct) =>
-        file.Bytes is > 0 and <= MaxBytes &&
-        await GetAsync(file.Sha256, file, ct) is { } data && data.Raw.Length == file.Bytes;
+    public async Task<bool> EnsureAsync(WorkFileGrant source, CancellationToken ct) =>
+        source.File.Bytes is > 0 and <= MaxBytes &&
+        await GetAsync(source.File.Sha256, source, ct) is { } data && data.Raw.Length == source.File.Bytes;
 
     public async Task<(Stream? Content, bool Encoded)> OpenAsync(string sha256, bool acceptsBrotli,
         CancellationToken ct)
@@ -64,7 +64,7 @@ public sealed class SharedLibraryStore(IOptions<StorageOptions> storage, IServic
                 // Never cache misses: another replica may be publishing this digest now.
                 if (source is null) return null;
                 bytes = await ReadAsync(GcsWorkStorage.ReleaseKey(source.ReleaseId, source.Path), ct);
-                if (bytes is null || bytes.Length != source.Bytes) return null;
+                if (bytes is null || bytes.Length != source.File.Bytes) return null;
             }
 
             if (bytes is not { Length: > 0 } || Convert.ToHexStringLower(SHA256.HashData(bytes)) != sha256)
@@ -100,10 +100,10 @@ public sealed class SharedLibraryStore(IOptions<StorageOptions> storage, IServic
         {
             if (source is null)
                 encoded = await ReadAsync(key, ct);
-            else if (source.BrotliBytes is > 0 and <= MaxBytes)
+            else if (source.File.BrotliBytes is > 0 and <= MaxBytes)
                 encoded = await ReadAsync(ReleaseEncodings.ObjectKey(source.ReleaseId, source.Path), ct);
 
-            if (encoded is not null && (source is null || encoded.Length == source.BrotliBytes) &&
+            if (encoded is not null && (source is null || encoded.Length == source.File.BrotliBytes) &&
                 ReleaseEncodings.IsWorthKeeping(raw.Length, encoded.Length) && Matches(encoded, raw))
             {
                 if (source is null) return encoded;

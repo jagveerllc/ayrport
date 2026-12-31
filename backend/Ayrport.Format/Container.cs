@@ -15,7 +15,8 @@ namespace Ayrport.Format;
 /// </param>
 internal sealed record Container(IReadOnlyList<AyrEntry> Entries, AyrException? Fault)
 {
-    private const int EndBytes = 22, DirectoryBytes = 46, HeaderBytes = 30, MaxNameBytes = 240;
+    internal const int MaxNameBytes = 240;
+    private const int EndBytes = 22, DirectoryBytes = 46, HeaderBytes = 30;
 
     private static readonly UTF8Encoding StrictUtf8 = new(false, throwOnInvalidBytes: true);
 

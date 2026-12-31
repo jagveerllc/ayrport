@@ -10,48 +10,41 @@ namespace Ayrport.Infrastructure.Database;
 
 public sealed class WorkMediaRepository(AyrportDbContext db) : IWorkMediaRepository
 {
-    // Shared by the catalog, Studio and player byte routes. Old rows may still carry live flags.
-    private IQueryable<WorkMediaRecord> TitleMedia => db.WorkMedia.AsNoTracking().Where(m =>
-        db.Works.Any(g => g.Id == m.WorkId && g.RetiredAt == null));
+    /// <summary>
+    /// The pictures of titles, with the text of their cover. A title keeps the covers of all its versions: only the one of the
+    /// version that its page is about is here.
+    /// </summary>
+    private IQueryable<Picture> Pictures =>
+        from m in db.WorkMedia.AsNoTracking()
+        join g in db.Works on m.WorkId equals g.Id
+        where g.RetiredAt == null && m.DeletedAt == null && (m.Kind != WorkMediaKind.Cover || m.SourceSha256 == g.CoverSha256)
+        select new Picture { Media = m, CoverAlt = g.CoverAlt };
 
-    private IQueryable<WorkMediaRecord> LiveMedia => TitleMedia.Where(m =>
-        m.IsLive && m.DeletedAt == null && m.Status == WorkMediaStatus.Ready);
+    private sealed class Picture
+    {
+        public required WorkMediaRecord Media { get; init; }
+        public required string CoverAlt { get; init; }
+    }
 
     public async Task<IReadOnlyList<WorkMediaItem>> ListAsync(Guid workId, CancellationToken ct = default) =>
-        await ItemsAsync(TitleMedia.Where(m => m.WorkId == workId && m.DeletedAt == null), ct);
+        await ItemsAsync(Pictures.Where(p => p.Media.WorkId == workId), ct);
 
-    public async Task<IReadOnlyDictionary<Guid, IReadOnlyList<WorkMediaItem>>> ListReadyAsync(
+    public async Task<IReadOnlyDictionary<Guid, IReadOnlyList<WorkMediaItem>>> ListShownAsync(
         IReadOnlyCollection<Guid> workIds, CancellationToken ct = default)
     {
         var ids = workIds.Distinct().ToArray();
-        var items = ids.Length == 0 ? [] : await ItemsAsync(TitleMedia.Where(m =>
-            ids.Contains(m.WorkId!.Value) && m.DeletedAt == null && m.Status == WorkMediaStatus.Ready), ct);
+        var items = ids.Length == 0 ? [] : await ItemsAsync(Pictures.Where(p =>
+            ids.Contains(p.Media.WorkId!.Value) && p.Media.Status == WorkMediaStatus.Ready), ct);
         return ids.ToDictionary(id => id,
             id => (IReadOnlyList<WorkMediaItem>)items.Where(item => item.WorkId == id).ToList());
     }
-
-    public async Task<IReadOnlyDictionary<Guid, IReadOnlyList<WorkMediaItem>>> ListLiveAsync(
-        IReadOnlyCollection<Guid> workIds, CancellationToken ct = default)
-    {
-        var ids = workIds.Distinct().ToArray();
-        var items = ids.Length == 0 ? [] : await LiveItemsAsync(LiveMedia.Where(m =>
-            ids.Contains(m.WorkId!.Value)), ct);
-        return ids.ToDictionary(id => id,
-            id => (IReadOnlyList<WorkMediaItem>)items.Where(item => item.WorkId == id).ToList());
-    }
-
-    public async Task<WorkMediaItem?> GetLiveAsync(Guid workId, Guid mediaId, CancellationToken ct = default) =>
-        (await LiveItemsAsync(LiveMedia.Where(m => m.Id == mediaId && m.WorkId == workId), ct)).SingleOrDefault();
 
     public async Task<WorkMediaItem?> GetAsync(Guid workId, Guid mediaId, CancellationToken ct = default) =>
-        (await ItemsAsync(TitleMedia.Where(m =>
-            m.Id == mediaId && m.WorkId == workId && m.DeletedAt == null), ct)).SingleOrDefault();
+        (await ItemsAsync(Pictures.Where(p => p.Media.Id == mediaId && p.Media.WorkId == workId), ct)).SingleOrDefault();
 
     // Moderation and publication can change after authorization. Lock even when the
     // item isn't ready and its mutation won't advance the work's metadata revision.
-    private Task<WorkRecord?> LockWorkAsync(Guid workId, CancellationToken ct) =>
-        db.Works.FromSqlInterpolated($"SELECT *, xmin FROM \"Works\" WHERE \"Id\" = {workId} FOR NO KEY UPDATE")
-            .AsNoTracking().SingleOrDefaultAsync(ct);
+    private Task<WorkRecord?> LockWorkAsync(Guid workId, CancellationToken ct) => WorkRecord.LockAsync(db, workId, ct);
 
     public async Task<(MediaAddOutcome Outcome, WorkMediaItem? Item)> AddPendingAsync(NewWorkMedia media, bool draftOnly,
         CancellationToken ct = default)
@@ -78,17 +71,17 @@ public sealed class WorkMediaRepository(AyrportDbContext db) : IWorkMediaReposit
             return (MediaAddOutcome.PublishRequired, null);
         if (work.HiddenAt != null)
             return (MediaAddOutcome.Hidden, null);
-        var live = db.WorkMedia.Where(m => m.WorkId == media.WorkId && m.DeletedAt == null);
+        var current = db.WorkMedia.Where(m => m.WorkId == media.WorkId && m.DeletedAt == null);
         var position = 0;
         if (media.Kind == WorkMediaKind.Logo)
         {
-            if (await live.AnyAsync(m => m.Kind == WorkMediaKind.Logo &&
+            if (await current.AnyAsync(m => m.Kind == WorkMediaKind.Logo &&
                     (m.Status == WorkMediaStatus.Pending || m.Status == WorkMediaStatus.Processing), ct))
                 return (MediaAddOutcome.UploadPending, null);
         }
         else
         {
-            var gallery = live.Where(m => m.Kind != WorkMediaKind.Logo);
+            var gallery = current.Where(m => m.Kind != WorkMediaKind.Logo && m.Kind != WorkMediaKind.Cover);
             if (await gallery.CountAsync(m => m.Status != WorkMediaStatus.Failed, ct) >= WorkMediaLimits.MaxGalleryImages)
                 return (MediaAddOutcome.LimitReached, null);
             position = (await gallery.MaxAsync(m => (int?)m.Position, ct) ?? -1) + 1;
@@ -122,7 +115,7 @@ public sealed class WorkMediaRepository(AyrportDbContext db) : IWorkMediaReposit
         if (work.HiddenAt != null)
             return (MediaChangeOutcome.Hidden, null);
         var record = await db.WorkMedia.SingleOrDefaultAsync(m =>
-            m.Id == mediaId && m.WorkId == workId && m.DeletedAt == null, ct);
+            m.Id == mediaId && m.WorkId == workId && m.DeletedAt == null && m.Kind != WorkMediaKind.Cover, ct);
         if (record is null)
             return (MediaChangeOutcome.NotFound, null);
         if (record.Kind == kind && record.AltText == altText && record.Caption == caption)
@@ -131,7 +124,7 @@ public sealed class WorkMediaRepository(AyrportDbContext db) : IWorkMediaReposit
         record.AltText = altText;
         record.Caption = caption;
         if (record.Status == WorkMediaStatus.Ready)
-            await ChangeVisibleMediaAsync(workId, now, ct);
+            ChangePage(work, now);
         if (!await TrySaveAsync(ct))
             return (MediaChangeOutcome.Conflict, null);
         await transaction.CommitAsync(ct);
@@ -150,7 +143,7 @@ public sealed class WorkMediaRepository(AyrportDbContext db) : IWorkMediaReposit
         if (work.HiddenAt != null)
             return MediaChangeOutcome.Hidden;
         var gallery = await db.WorkMedia.Where(m => m.WorkId == workId && m.DeletedAt == null &&
-            m.Kind != WorkMediaKind.Logo).ToListAsync(ct);
+            m.Kind != WorkMediaKind.Logo && m.Kind != WorkMediaKind.Cover).ToListAsync(ct);
         if (gallery.Count != mediaIds.Count || mediaIds.Distinct().Count() != mediaIds.Count ||
             !gallery.Select(m => m.Id).ToHashSet().SetEquals(mediaIds))
             return MediaChangeOutcome.InvalidOrder;
@@ -168,7 +161,7 @@ public sealed class WorkMediaRepository(AyrportDbContext db) : IWorkMediaReposit
             return MediaChangeOutcome.Unchanged;
         var readyAfter = mediaIds.Where(id => byId[id].Status == WorkMediaStatus.Ready).ToList();
         if (!readyBefore.SequenceEqual(readyAfter))
-            await ChangeVisibleMediaAsync(workId, now, ct);
+            ChangePage(work, now);
         if (!await TrySaveAsync(ct))
             return MediaChangeOutcome.Conflict;
         await transaction.CommitAsync(ct);
@@ -178,10 +171,10 @@ public sealed class WorkMediaRepository(AyrportDbContext db) : IWorkMediaReposit
     /// <summary>Discard only unlisted pictures from a failed, expired or replaced upload link.</summary>
     public async Task<int> DiscardAbandonedAsync(DateTimeOffset now, CancellationToken ct)
     {
-        var abandoned = await TitleMedia.Where(m => m.PendingVersionId != null &&
-                m.DeletedAt == null && !m.IsLive &&
+        var abandoned = await db.WorkMedia.Where(m => m.PendingVersionId != null &&
+                m.DeletedAt == null && m.Status != WorkMediaStatus.Ready &&
                 !db.PendingVersions.Any(w => w.Id == m.PendingVersionId && w.State != Application.Works.PendingVersionState.Failed) &&
-                db.Works.Any(g => g.Id == m.WorkId && g.HiddenAt == null))
+                db.Works.Any(g => g.Id == m.WorkId && g.HiddenAt == null && g.RetiredAt == null))
             .OrderBy(m => m.CreatedAt).Take(100).Select(m => new { m.Id, WorkId = m.WorkId!.Value }).ToListAsync(ct);
         var deleted = 0;
         foreach (var picture in abandoned)
@@ -209,24 +202,26 @@ public sealed class WorkMediaRepository(AyrportDbContext db) : IWorkMediaReposit
         if (work.HiddenAt != null)
             return MediaChangeOutcome.Hidden;
         var record = await db.WorkMedia.SingleOrDefaultAsync(m =>
-            m.Id == mediaId && m.WorkId == workId && m.DeletedAt == null, ct);
+            m.Id == mediaId && m.WorkId == workId && m.DeletedAt == null && m.Kind != WorkMediaKind.Cover, ct);
         if (record is null)
             return MediaChangeOutcome.NotFound;
         // The media id can no longer be selected. Unlink only this copy, leaving sibling placements alone.
         await db.Set<MediaAssetOrigin>().Where(o => o.MediaId == mediaId).ExecuteDeleteAsync(ct);
         record.DeletedAt = now;
         if (record.Status == WorkMediaStatus.Ready)
-            await ChangeVisibleMediaAsync(workId, now, ct);
+            ChangePage(work, now);
         if (!await TrySaveAsync(ct))
             return MediaChangeOutcome.Conflict;
         await transaction.CommitAsync(ct);
         return MediaChangeOutcome.Changed;
     }
 
-    /// <summary>Visible media changes advance the metadata revision and update the live listing together.</summary>
-    private async Task ChangeVisibleMediaAsync(Guid workId, DateTimeOffset now, CancellationToken ct) =>
-        await WorkLiveDetails.RefreshListingAsync(db, await db.Works.SingleAsync(g => g.Id == workId, ct), now,
-            ct);
+    /// <summary>Another picture is a change of the title's page.</summary>
+    internal static void ChangePage(WorkRecord work, DateTimeOffset now)
+    {
+        work.MetadataRevision++;
+        work.UpdatedAt = now;
+    }
 
     private async Task<bool> TrySaveAsync(CancellationToken ct)
     {
@@ -242,41 +237,21 @@ public sealed class WorkMediaRepository(AyrportDbContext db) : IWorkMediaReposit
         }
     }
 
-    internal static IEnumerable<WorkMediaRecord> Ordered(IEnumerable<WorkMediaRecord> records) =>
-        records.OrderBy(m => m.Kind == WorkMediaKind.Logo ? 0 : 1).ThenBy(m => m.Position)
+    private static IEnumerable<WorkMediaRecord> Ordered(IEnumerable<WorkMediaRecord> records) =>
+        records.OrderBy(m => m.Kind switch { WorkMediaKind.Logo => 0, WorkMediaKind.Cover => 1, _ => 2 }).ThenBy(m => m.Position)
             .ThenBy(m => m.CreatedAt).ThenBy(m => m.Id);
 
-    private async Task<List<WorkMediaItem>> ItemsAsync(IQueryable<WorkMediaRecord> query, CancellationToken ct)
+    private async Task<List<WorkMediaItem>> ItemsAsync(IQueryable<Picture> query, CancellationToken ct)
     {
-        var records = await query.ToListAsync(ct);
-        var ids = records.Where(r => r.Status == WorkMediaStatus.Ready).Select(r => r.Id).ToArray();
+        var pictures = await query.ToListAsync(ct);
+        var ids = pictures.Where(p => p.Media.Status == WorkMediaStatus.Ready).Select(p => p.Media.Id).ToArray();
         var renditions = ids.Length == 0 ? [] : await db.WorkMediaRenditions.AsNoTracking()
             .Where(r => ids.Contains(r.MediaId)).ToListAsync(ct);
         var byMedia = renditions.ToLookup(r => r.MediaId);
-        return Ordered(records).Select(record => ToItem(record, byMedia[record.Id]
+        foreach (var cover in pictures.Where(p => p.Media.Kind == WorkMediaKind.Cover)) cover.Media.AltText = cover.CoverAlt;
+        return [.. Ordered(pictures.Select(p => p.Media)).Select(record => ToItem(record, [.. byMedia[record.Id]
             .OrderBy(r => r.Name, StringComparer.Ordinal)
-            .Select(r => new WorkMediaRendition(r.Name, r.Width, r.Height, r.Bytes, r.Sha256))
-            .ToList())).ToList();
-    }
-
-    /// <summary>Live images as players see them: their live kind, place and text, in the live order.</summary>
-    private async Task<List<WorkMediaItem>> LiveItemsAsync(IQueryable<WorkMediaRecord> query, CancellationToken ct)
-    {
-        var records = await query.ToListAsync(ct);
-        var ids = records.Select(r => r.Id).ToArray();
-        var renditions = ids.Length == 0 ? [] : await db.WorkMediaRenditions.AsNoTracking()
-            .Where(r => ids.Contains(r.MediaId)).ToListAsync(ct);
-        var byMedia = renditions.ToLookup(r => r.MediaId);
-        return records
-            .OrderBy(m => m.LiveKind == WorkMediaKind.Logo ? 0 : 1).ThenBy(m => m.LivePosition)
-            .ThenBy(m => m.CreatedAt).ThenBy(m => m.Id)
-            .Select(record => new WorkMediaItem(record.Id, record.WorkId!.Value, record.LiveKind, record.LivePosition,
-                record.LiveAltText, record.LiveCaption, WorkMediaStatus.Ready, null, record.SourceFormat,
-                record.SourceWidth, record.SourceHeight, record.CreatedAt, byMedia[record.Id]
-                    .OrderBy(r => r.Name, StringComparer.Ordinal)
-                    .Select(r => new WorkMediaRendition(r.Name, r.Width, r.Height, r.Bytes, r.Sha256))
-                    .ToList()))
-            .ToList();
+            .Select(r => new WorkMediaRendition(r.Name, r.Width, r.Height, r.Bytes, r.Sha256))]))];
     }
 
     private static WorkMediaItem ToItem(WorkMediaRecord record, IReadOnlyList<WorkMediaRendition> renditions) =>
@@ -365,7 +340,7 @@ public sealed class WorkMediaPipeline(AyrportDbContext db, FoundingCatalogOption
 
     /// <summary>
     /// Makes a verified upload visible: the renditions, <see cref="WorkMediaStatus.Ready"/>, a work's metadata revision
-    /// bump, and for a logo or a cover the tombstoning of the one it replaces, all in one
+    /// bump, and for a logo or a collection's cover the tombstoning of the one it replaces, all in one
     /// transaction. A work's renditions count toward the workspace's <c>retained_bytes_mb</c>
     /// (<paramref name="retainedLimitMb"/>, null: unlimited), checked under its quota lock as packages are.
     /// </summary>
@@ -380,17 +355,19 @@ public sealed class WorkMediaPipeline(AyrportDbContext db, FoundingCatalogOption
                 m.Status == WorkMediaStatus.Processing, ct);
             if (media is null)
                 return MediaCommitOutcome.Gone;
-            var work = media.CollectionId is null ? await db.Works.SingleAsync(g => g.Id == media.WorkId, ct) : null;
-            if (founding?.Allows(media.CreatedBySubject, work?.WorkspaceId) == false)
+            var workspace = media.CollectionId is null
+                ? await db.Works.Where(g => g.Id == media.WorkId).Select(g => g.WorkspaceId).SingleAsync(ct) : null;
+            if (founding?.Allows(media.CreatedBySubject, workspace) == false)
                 return MediaCommitOutcome.Hidden;
-            if (work is not null)
+            WorkRecord? work = null;
+            if (workspace is not null)
             {
-                // RefreshListingAsync changes the work's version below, so a
-                // moderator's decision at the same time conflicts, and the retry sees it before replacing a logo.
-                if (work.RetiredAt != null || work.HiddenAt != null)
+                await WorkspaceQuotaLock.AcquireAsync(db, workspace, ct);
+                // A moderator's decision at the same moment comes before this or after it.
+                work = await WorkRecord.LockAsync(db, media.WorkId!.Value, ct);
+                if (work is not { RetiredAt: null, HiddenAt: null })
                     return MediaCommitOutcome.Hidden;
-                await WorkspaceQuotaLock.AcquireAsync(db, work.WorkspaceId, ct);
-                if (!await RetainedStorage.FitsAsync(db, work.WorkspaceId, inventory.Renditions.Sum(r => r.Bytes),
+                if (!await RetainedStorage.FitsAsync(db, workspace, inventory.Renditions.Sum(r => r.Bytes),
                         retainedLimitMb, ct))
                     return MediaCommitOutcome.QuotaExceeded;
             }
@@ -404,14 +381,16 @@ public sealed class WorkMediaPipeline(AyrportDbContext db, FoundingCatalogOption
                     MediaId = mediaId, Name = rendition.Name, Width = rendition.Width,
                     Height = rendition.Height, Bytes = rendition.Bytes, Sha256 = rendition.Sha256
                 });
-            if (media.Kind is WorkMediaKind.Logo or WorkMediaKind.Cover)
+            // A title keeps the covers of all its versions.
+            if (media.Kind == WorkMediaKind.Logo || media.CollectionId is not null)
                 foreach (var previous in await db.WorkMedia.Where(m => m.WorkId == media.WorkId &&
                              m.CollectionId == media.CollectionId && m.Kind == media.Kind && m.Id != mediaId && m.DeletedAt == null &&
                              m.Status != WorkMediaStatus.Pending && m.Status != WorkMediaStatus.Processing)
                              .ToListAsync(ct))
                     previous.DeletedAt = now;
-            if (work is not null)
-                await WorkLiveDetails.RefreshListingAsync(db, work, now, ct);
+            // The cover was a part of the version from the start: who is about to publish it has nothing new to look at.
+            if (work is not null && media.Kind != WorkMediaKind.Cover)
+                WorkMediaRepository.ChangePage(work, now);
             try
             {
                 await db.SaveChangesAsync(ct);
@@ -420,7 +399,7 @@ public sealed class WorkMediaPipeline(AyrportDbContext db, FoundingCatalogOption
             }
             catch (DbUpdateConcurrencyException) when (attempt < 4)
             {
-                // The work or the item changed. Read both again and retry.
+                // The item changed. Read it again and retry.
             }
         }
     }
@@ -448,13 +427,12 @@ public sealed class WorkMediaPipeline(AyrportDbContext db, FoundingCatalogOption
                 .SetProperty(m => m.ProcessedAt, now), ct);
 
     /// <summary>
-    /// Deleted images whose files can go: not live, or of a retired work (whose images players never see again). One that
-    /// was deleted while it was processed waits until its Job is gone, for <see cref="StopTime"/> at most.
+    /// Deleted images whose files can go. One that was deleted while it was processed waits until its Job is gone, for
+    /// <see cref="StopTime"/> at most.
     /// </summary>
     public async Task<IReadOnlyList<Guid>> ListTombstonesAsync(int take, DateTimeOffset now, CancellationToken ct) =>
         await db.WorkMedia.AsNoTracking().Where(m => m.DeletedAt != null &&
-                (m.Status != WorkMediaStatus.Processing || m.DeletedAt < now - StopTime) &&
-                (!m.IsLive || db.Works.Any(g => g.Id == m.WorkId && g.RetiredAt != null)))
+                (m.Status != WorkMediaStatus.Processing || m.DeletedAt < now - StopTime))
             .OrderBy(m => m.DeletedAt).Take(take).Select(m => m.Id).ToListAsync(ct);
 
     /// <summary>
@@ -463,6 +441,18 @@ public sealed class WorkMediaPipeline(AyrportDbContext db, FoundingCatalogOption
     public Task<int> DropOrphansAsync(DateTimeOffset now, CancellationToken ct) =>
         CollectionCoverStore.DropAsync(db.WorkMedia.Where(m => m.CollectionId != null &&
             !db.Set<ExhibitionRecord>().Any(c => c.Id == m.CollectionId)), now, ct);
+
+    /// <summary>
+    /// Tombstones the covers of titles that no version has any more. A new version with the same cover makes its row young again
+    /// before it is committed, so the two never miss each other.
+    /// </summary>
+    public Task<int> RemoveUnusedCoversAsync(DateTimeOffset now, CancellationToken ct)
+    {
+        var cutoff = now.AddHours(-1);
+        return db.WorkMedia.Where(m => m.Kind == WorkMediaKind.Cover && m.WorkId != null && m.DeletedAt == null && m.CreatedAt <= cutoff &&
+                !db.WorkReleases.Any(r => r.WorkId == m.WorkId && r.IsValidated && r.CoverSha256 == m.SourceSha256))
+            .ExecuteUpdateAsync(set => set.SetProperty(m => m.DeletedAt, now), ct);
+    }
 
     /// <summary>Removes a tombstoned item's rows once its files are gone.</summary>
     public async Task PurgeAsync(Guid mediaId, CancellationToken ct)

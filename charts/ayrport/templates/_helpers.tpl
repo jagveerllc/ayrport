@@ -10,8 +10,6 @@
 {{- $root := .root }}
 {{- $v := $root.Values }}
 {{- $worker := eq .role "worker" }}
-- name: ArtifactProtocol__Version
-  value: "3"
 {{- if not $worker }}
 {{- $c := $v.config }}
 - name: Projects__Enabled

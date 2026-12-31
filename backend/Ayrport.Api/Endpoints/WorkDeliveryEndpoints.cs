@@ -1,25 +1,35 @@
-using Jagveer.Platform.Runtime.SignIn;
+using Ayrport.Application.Publishing;
 using System.Text.Json;
-using MediatR;
 using Ayrport.Api.Auth;
 using Ayrport.Api.Delivery;
 using Ayrport.Api.Middleware;
 using Ayrport.Api.Startup;
 using Ayrport.Api.Storage;
 using Ayrport.Application.Delivery;
+using Ayrport.Application.Previews;
 using Ayrport.Application.Workspaces;
+using Jagveer.Platform.Runtime.Measurement;
+using Jagveer.Platform.Runtime.SignIn;
+using MediatR;
+using Microsoft.AspNetCore.Mvc;
 
 namespace Ayrport.Api.Endpoints;
 
-public sealed record WorkLaunchDto(string EmbedUrl, string ContentOrigin, string BridgeNonce,
-    DateTimeOffset ExpiresAt, bool CanSave);
+/// <summary>A start's answer (docs/contracts.md): what goes into the frame first, and what the player needs before it does.</summary>
+/// <param name="ReleaseId">Null for a draft, which is no version yet.</param>
+/// <param name="Address">The page that lets the frame in. It works once, until <paramref name="ExpiresAt"/>.</param>
+public sealed record WorkLaunchDto(Guid LaunchId, Guid? ReleaseId, string Address, string Origin, DateTimeOffset ExpiresAt, string Entry,
+    string? Chapter, long Bytes, bool CanSave, LaunchedPreview? Preview, JsonElement Contents);
+
+/// <summary><c>POST /api/works/{workId}/launch</c>'s body. Without any of it the whole work begins.</summary>
+public sealed record LaunchBody(string? Chapter = null, string? Preview = null, bool Test = false, Guid? Release = null, bool Ahead = false);
 public sealed record RedeemLaunchBody(string? Ticket);
 
 /// <summary>
-/// Work delivery's routes: launch tickets for players and editors, and on each launch's own origin the first page
-/// (<see cref="LaunchPages"/>), the ticket's redemption and the release's files (<see cref="ReleaseFiles"/>). Every check
-/// is in the delivery handlers (Application/Delivery); this keeps what is HTTP: the launch's URL, the host-only session
-/// cookie and the per-player limit between finding a ticket and redeeming it.
+/// Work delivery's routes: launches for players and makers, and at each launch's own address the first page
+/// (<see cref="LaunchPages"/>), the ticket's redemption and the release's files (<see cref="ReleaseFiles"/>). A private test of a
+/// draft (<see cref="ArtifactTests"/>) has the same three. Every check is in the delivery handlers (Application/Delivery); this keeps
+/// what is HTTP: the launch's address, the host-only session cookie and the per-player limit between finding a ticket and redeeming it.
 /// </summary>
 public static class WorkDeliveryEndpoints
 {
@@ -32,78 +42,84 @@ public static class WorkDeliveryEndpoints
             app.MapMethods("/_shared/{sha256}/{filename}", ["GET", "HEAD"], SharedLibraryAsync)
                 .RequireHost(settings.SharedHost).OnWorkHosts().LimitSharedLibraries();
 
-        app.MapPost("/api/works/{workId:guid}/launch", (Guid workId, HttpContext http, IMediator mediator,
-            WorkDeliverySettings delivery, CancellationToken ct) =>
-            LaunchAsync(workId, http, mediator, delivery, ct)).LimitLaunches();
-        app.MapGet("/__launch", (HttpContext http, WorkDeliverySettings delivery) =>
-            delivery.TryWorkHost(http.Request.Host.Host, out _)
-                ? LaunchPages.Work(http, delivery)
-                : ApiProblems.NotFound()).OnWorkHosts();
-
-        app.MapPost("/__session", async (RedeemLaunchBody? body, HttpContext http, WorkDeliverySettings delivery,
-            IMediator mediator, SubjectRateLimits limits, CancellationToken ct) =>
+        const string launches = "/api/works/{workId:guid}/launches/{launchId:guid}";
+        app.MapPost("/api/works/{workId:guid}/launch", LaunchAsync).LimitLaunches().WithMetadata(new RequestSizeLimitAttribute(2048));
+        app.MapPost(launches + "/shown", async (Guid workId, Guid launchId, HttpContext http, ISender sender, CancellationToken ct) =>
         {
-            var found = await mediator.Send(new FindLaunchTicketQuery(
-                delivery.TryWorkHost(http.Request.Host.Host, out var launchId) ? launchId : null, body?.Ticket), ct);
-            if (found.Outcome != DeliveryOutcome.Ok)
-                return found.Outcome == DeliveryOutcome.LaunchExpired
-                    ? ApiProblems.Problem(404, "launch-expired", "This launch expired. Start the game again.")
-                    : ApiProblems.NotFound();
-            // The work's origin never sees the player's token, so the launch says whom this redemption counts for:
-            // its signed-in player, or an anonymous launch's address. Checked before any control-plane call.
-            if (!limits.TryRedeemSession(RateLimits.Partition(found.Value!.Launch.Subject, http)))
-                return Results.StatusCode(StatusCodes.Status429TooManyRequests);
-            var redeemed = await mediator.Send(new RedeemLaunchCommand(found.Value), ct);
-            switch (redeemed.Outcome)
-            {
-                case DeliveryOutcome.Ok:
-                    break;
-                case DeliveryOutcome.ReleaseChanged:
-                    return ApiProblems.Problem(409, "release-changed",
-                        "A new version of this game is out. Start it again.");
-                case DeliveryOutcome.LaunchExpired:
-                    return ApiProblems.Problem(404, "launch-expired", "This launch expired. Start the game again.");
-                default:
-                    return ApiProblems.NotFound();
-            }
-            if (redeemed.Value!.ContinueSlug is { } slug) http.Response.Headers["X-Ayrport-Continue"] = slug;
-            http.Response.Cookies.Append(CookieName(delivery), redeemed.Value.Token,
-                SessionCookieOptions(delivery, redeemed.Value.ExpiresAt));
-            http.Response.Headers.CacheControl = "no-store";
+            await sender.Send(new ShowLaunchCommand(http.User.Subject(), workId, launchId), ct);
             return Results.NoContent();
-        }).OnWorkHosts().LimitWorkSessions();
+        }).LimitLaunches();
+        app.MapPost(launches + "/won", async (Guid workId, Guid launchId, HttpContext http, ISender sender, CancellationToken ct) =>
+            await sender.Send(new WinPreviewCommand(http.User.Subject()!, workId, launchId), ct) is { } win
+                ? Results.Ok(win) : ApiProblems.NotFound())
+            .MeasureOnSuccess("preview_completed").RequireAuthorization().LimitPlayerData();
 
-        app.MapMethods("/{**filePath}", ["GET", "HEAD"], (string? filePath, HttpContext http, ReleaseFiles files,
-            CancellationToken ct) => files.SendAsync(filePath, http, ct)).OnWorkHosts().LimitWorkFiles();
+        app.MapGet(LaunchPages.Open, (HttpContext http, WorkDeliverySettings delivery) =>
+            delivery.TryWorkHost(http.Request.Host.Host, out _) || ArtifactTests.TryHost(delivery, http.Request.Host.Host, out _)
+                ? LaunchPages.Show(http, delivery) : ApiProblems.NotFound()).OnWorkHosts();
+        app.MapPost(LaunchPages.Session, RedeemAsync).OnWorkHosts().LimitWorkSessions().WithMetadata(new RequestSizeLimitAttribute(1024));
+        app.MapMethods("/{**filePath}", ["GET", "HEAD"], (string? filePath, HttpContext http, WorkDeliverySettings delivery,
+            ReleaseFiles files, CancellationToken ct) => ArtifactTests.TryHost(delivery, http.Request.Host.Host, out var test)
+                ? ArtifactTests.SendAsync(filePath, test, http, delivery, ct)
+                : files.SendAsync(filePath, http, ct)).OnWorkHosts().LimitWorkFiles();
     }
 
-    private static async Task<IResult> LaunchAsync(Guid workId, HttpContext http, IMediator mediator,
+    private static async Task<IResult> LaunchAsync(Guid workId, LaunchBody? body, HttpContext http, ISender sender,
         WorkDeliverySettings delivery, CancellationToken ct)
     {
-        var query = http.Request.Query;
-        var preview = query["preview"] == "true";
         if (http.User.IsKey()) return ApiProblems.NotFound();
-        Guid? Id(string key) => query.TryGetValue(key, out var value)
-            ? Guid.TryParse(value, out var id) ? id : Guid.Empty : null;
-        var release = Id("release");
-        var slot = Id("slot");
-        var revision = Id("revision");
-        if (release == Guid.Empty || slot == Guid.Empty || revision == Guid.Empty)
-            return ApiProblems.NotFound();
-        DeliveryHealth.Track(http, preview ? DeliveryAction.OwnerPreview : slot is null ? DeliveryAction.Work : DeliveryAction.Continue);
-        var result = await mediator.Send(new LaunchWorkCommand(http.User.Subject(), workId,
-            preview, release, slot, revision), ct);
-        return result.Outcome switch
-        {
-            DeliveryOutcome.Ok => Launched(http, delivery, result.Value!),
-            DeliveryOutcome.Unavailable =>
-                ApiProblems.Problem(503, "delivery-unavailable", "Playing is unavailable right now. Try again later."),
-            DeliveryOutcome.DownloadLimit => ApiProblems.DownloadLimitReached(),
-            DeliveryOutcome.VisitorDownloadLimit => ApiProblems.VisitorDownloadLimitReached(http.User.Subject()),
-            DeliveryOutcome.PurchaseRequired => ApiProblems.PurchaseRequired(result.PurchaseUrl),
-            _ => ApiProblems.NotFound()
-        };
+        body ??= new();
+        DeliveryHealth.Track(http, body.Test ? DeliveryAction.OwnerPreview : body.Ahead ? DeliveryAction.Prefetch :
+            body.Preview is not null ? DeliveryAction.Preview : DeliveryAction.Work);
+        var result = await sender.Send(new LaunchWorkCommand(http.User.Subject(), workId, body.Chapter, body.Preview, body.Test,
+            body.Release, body.Ahead), ct);
+        if (result.Value is not { } launch) return Refuse(result, http);
+        http.Response.Headers.CacheControl = "no-store";
+        var origin = delivery.Origin(launch.LaunchId);
+        return Results.Ok(new WorkLaunchDto(launch.LaunchId, launch.ReleaseId, LaunchPages.Address(origin, launch.Ticket), origin,
+            launch.ExpiresAt, launch.Entry, launch.Chapter, launch.Bytes, launch.CanSave, launch.Preview,
+            WorkContents.Say(launch.Contents)));
     }
+
+    private static async Task<IResult> RedeemAsync(RedeemLaunchBody? body, HttpContext http, WorkDeliverySettings delivery,
+        ISender sender, SubjectRateLimits limits, CancellationToken ct)
+    {
+        WorkSession session;
+        if (ArtifactTests.TryHost(delivery, http.Request.Host.Host, out var test))
+        {
+            if (await ArtifactTests.RedeemAsync(http, test, body?.Ticket, ct) is not { } tried)
+                return ApiProblems.Problem(404, "launch-expired", "This test ended. Start it again in Studio.");
+            session = tried;
+        }
+        else
+        {
+            var found = await sender.Send(new FindLaunchTicketQuery(
+                delivery.TryWorkHost(http.Request.Host.Host, out var launchId) ? launchId : null, body?.Ticket), ct);
+            if (found.Value is not { } ticket) return Refuse(found, http);
+            // The work's origin never sees the player's token, so the launch says whom this redemption counts for:
+            // its signed-in player, or an anonymous launch's address. Checked before anything asks Accounts.
+            var player = RateLimits.Partition(ticket.Launch.Subject, http);
+            if (!(ticket.Launch.Preview is null ? limits.TryRedeemSession(player) : limits.TryRedeemPreview(player)))
+                return Results.StatusCode(StatusCodes.Status429TooManyRequests);
+            var redeemed = await sender.Send(new RedeemLaunchCommand(ticket), ct);
+            if (redeemed.Value is not { } opened) return Refuse(redeemed, http);
+            session = opened;
+        }
+        http.Response.Cookies.Append(CookieName(delivery), session.Token, SessionCookieOptions(delivery, session.ExpiresAt));
+        return Results.NoContent();
+    }
+
+    internal static IResult Refuse<T>(DeliveryResult<T> result, HttpContext http) => result.Outcome switch
+    {
+        DeliveryOutcome.Unavailable =>
+            ApiProblems.Problem(503, "delivery-unavailable", "Playing is unavailable right now. Try again later."),
+        DeliveryOutcome.DownloadLimit => ApiProblems.DownloadLimitReached(),
+        DeliveryOutcome.VisitorDownloadLimit => ApiProblems.VisitorDownloadLimitReached(http.User.Subject()),
+        DeliveryOutcome.PurchaseRequired => ApiProblems.PurchaseRequired(result.PurchaseUrl),
+        DeliveryOutcome.LaunchExpired => ApiProblems.Problem(404, "launch-expired", "This launch expired. Start it again."),
+        DeliveryOutcome.ReleaseChanged => ApiProblems.Problem(409, "release-changed", "A new version is out. Start it again."),
+        _ => ApiProblems.NotFound()
+    };
 
     /// <summary>
     /// One operator-pinned, immutable resource per digest on the shared host. No release ids, launch
@@ -131,16 +147,6 @@ public static class WorkDeliveryEndpoints
         if (encoded) headers.ContentEncoding = ReleaseEncodings.Brotli;
         var tag = encoded ? $"{sha256}-{ReleaseEncodings.Brotli}" : sha256;
         return Results.Stream(content, pin.MediaType, entityTag: new($"\"{tag}\""));
-    }
-
-    /// <summary>A launch's answer: its embed URL on its own origin, with the ticket only in the fragment.</summary>
-    private static IResult Launched(HttpContext http, WorkDeliverySettings delivery, IssuedLaunch launch)
-    {
-        http.Response.Headers.CacheControl = "no-store";
-        var origin = delivery.Origin(launch.LaunchId);
-        const string bootstrap = "/__launch";
-        return Results.Ok(new WorkLaunchDto(origin + bootstrap + "#ticket=" + Uri.EscapeDataString(launch.Ticket), origin,
-            launch.BridgeNonce, launch.ExpiresAt, launch.CanSave));
     }
 
     internal static string CookieName(WorkDeliverySettings delivery) =>

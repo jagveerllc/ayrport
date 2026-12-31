@@ -4,10 +4,16 @@ using Ayrport.Application.Publishing;
 
 namespace Ayrport.Application.Works;
 
-/// <summary>A private source tree may be incomplete. Each binary reference must pin a file on this title.</summary>
+/// <summary>
+/// What somebody writes in Studio: the files of a work, or what a build makes them from. While it is written it may be incomplete.
+/// Each binary reference must pin a file on this title.
+/// </summary>
 public static partial class ArtifactProject
 {
     public const string Kit = "artifact-v1";
+
+    /// <summary>What the work says about itself, at the root of the project whatever makes the rest (LIST-1).</summary>
+    public const string Contents = "ayr.json";
 
     public static bool IsArtifact(JsonElement project)
     {
@@ -21,6 +27,7 @@ public static partial class ArtifactProject
         TryRead(project, out var references, out _) && references.Count == (files?.Count ?? 0) &&
         references.SetEquals(files ?? []);
 
+    /// <summary>What makes a version of it, once there is something to make one of.</summary>
     public static string? CompilerFor(JsonElement project) =>
         TryRead(project, out _, out var compiler) ? compiler : null;
 
@@ -41,7 +48,7 @@ public static partial class ArtifactProject
 
             var recipe = ProjectJson.Text(project, "recipe");
             if (recipe is not ("static-v1" or "web-v1" or "godot-v1")) return false;
-            var entry = recipe == "godot-v1" ? "project.godot" : "index.html";
+            var start = recipe switch { "godot-v1" => "project.godot", "web-v1" => "index.html", _ => Contents };
             var files = project.GetProperty("files");
             if (files.ValueKind != JsonValueKind.Array || files.GetArrayLength() > WorkDrafts.MaxFiles) return false;
             var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -59,7 +66,7 @@ public static partial class ArtifactProject
                 {
                     if (!ProjectJson.Fields(file, "path", "text") ||
                         ProjectJson.Text(file, "text") is not { } text || text.Contains('\0')) return false;
-                    if (path == entry && !string.IsNullOrWhiteSpace(text)) compiler = recipe;
+                    if (path == start && !string.IsNullOrWhiteSpace(text)) compiler = recipe;
                 }
             }
             return true;

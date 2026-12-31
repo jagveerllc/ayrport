@@ -34,7 +34,6 @@ x-backend-environment: &backend-environment
   Accounts__Issuer: ${ACCOUNTS_ISSUER:-}
   Accounts__MetadataAddress: ${ACCOUNTS_METADATA_ADDRESS:-}
   Accounts__ClientSecret: ${ACCOUNTS_CLIENT_SECRET:-}
-  ArtifactProtocol__Version: "3"
   # The URL the browser opens. It is also the only origin allowed to frame
   # games (WorkDelivery:AppOrigin), so open the app at exactly this address.
   App__PublicUrl: http://${APP_HOST:-app.ayrport.localhost}:${HTTP_PORT:-8080}

@@ -34,16 +34,14 @@ public sealed class GetStudioWorkQueryHandler(
 }
 
 /// <summary>
-/// <c>PUT /api/workspaces/{workspaceId}/works/{workId}</c>: an editor of a workspace that may publish changes the
-/// work's details. Changes to a live listing take effect immediately, also who can open it. Private takes it offline.
+/// <c>PUT /api/workspaces/{workspaceId}/works/{workId}</c>: an editor of a workspace that may publish changes what isn't in
+/// the title's file: who can open it, its labels, its support link, its price and whether people may download it. Changes to a
+/// live title take effect immediately. Private takes it offline. What is null stays as it is.
 /// </summary>
 /// <param name="Assisted">An assistant asks. It can price a draft that was never public, and makes nothing free.</param>
-public sealed record UpdateWorkCommand(string? Subject, string WorkspaceId, Guid WorkId, string? Title,
-    string? Description, WorkAudience? Audience, string? StateToken, IReadOnlyList<string>? Labels = null,
-    string? Controls = null, IReadOnlyList<string>? InputDevices = null, bool? MobileFriendly = null,
-    string? DisplayMode = null, bool DraftOnly = false,
-    IReadOnlyList<string>? Tags = null, ContentRating? Rating = null,
-    string? SupportUrl = null, string? Color = null, bool? Paid = null, long? Price = null, bool Assisted = false)
+public sealed record UpdateWorkCommand(string? Subject, string WorkspaceId, Guid WorkId, WorkAudience? Audience, string? StateToken,
+    IReadOnlyList<string>? Labels = null, string? SupportUrl = null, bool? Download = null, bool? Paid = null, long? Price = null,
+    bool DraftOnly = false, bool Assisted = false)
     : IRequest<StudioResult<StudioWorkView>>;
 
 public sealed class UpdateWorkCommandValidator : AbstractValidator<UpdateWorkCommand>
@@ -51,36 +49,19 @@ public sealed class UpdateWorkCommandValidator : AbstractValidator<UpdateWorkCom
     public UpdateWorkCommandValidator()
     {
         ClassLevelCascadeMode = CascadeMode.Stop;
-        RuleFor(x => x.Title).Must(title => !string.IsNullOrWhiteSpace(title) && title.Trim().Length <= 200)
-            .WithMessage(Invalid);
-        RuleFor(x => x.Description).Must(description => description is { Length: <= 2000 })
-            .WithMessage(Invalid);
-        // Without one, the title would become private and go offline.
-        RuleFor(x => x.Audience).Must(audience => audience is { } value && Enum.IsDefined(value))
+        RuleFor(x => x.Audience).Must(audience => audience is not { } value || Enum.IsDefined(value))
             .WithMessage("Choose who can open the title.");
-        RuleFor(x => x.Controls).Must(controls => controls is null || controls.Trim().Length <= WorkDetailsText.MaxControls)
-            .WithMessage(Invalid);
-        RuleFor(x => x.InputDevices).Must(WorkFacts.InputDevices.IsValid).WithMessage(Invalid);
-        RuleFor(x => x.Tags).Must(WorkTags.IsValid).WithMessage(WorkTags.Invalid);
-        RuleFor(x => x.Rating).Must(rating => rating is null || rating.IsValid()).WithMessage(
-            $"Choose general or mature. Mature titles need content notes, of up to {ContentRating.MaxNotes} characters.");
         RuleFor(x => x.SupportUrl).Must(url => url is null || SupportLink.Read(url) is not null).WithMessage(
             $"A support link is a full https address of up to {SupportLink.MaxLength} characters.");
-        RuleFor(x => x.Color).Must(color => color is null || TitleColor.Read(color) is not null)
-            .WithMessage("A color is six digits after #, such as #ffb224.");
         // A paid title has a price. A free one can name a tip.
         RuleFor(x => x).Must(x => (x.Paid is null) == (x.Price is null) && x.Price is null or >= 0 and <= 999_999 &&
             !(x.Paid == true && x.Price == 0)).WithMessage("Enter a price.");
-        RuleFor(x => x.DisplayMode).Must(mode => mode is null || WorkDisplayModes.IsMode(mode))
-            .WithMessage(Invalid);
     }
-
-    private const string Invalid = "Check the title, description and controls.";
 }
 
 public sealed class UpdateWorkCommandHandler(
     IStudioWorkStore store, IWorkRepository works, IWorkspaceMemberships memberships,
-    IWorkspaceEntitlements entitlements, IWorkspaceDirectory directory, IMakers makers, IWorkLiveDetails live,
+    IWorkspaceEntitlements entitlements, IWorkspaceDirectory directory, IMakers makers,
     IUnitOfWork unitOfWork, TimeProvider clock, CatalogOptions catalog, CreatorMarket? market = null,
     TitleSales? sales = null)
     : IRequestHandler<UpdateWorkCommand, StudioResult<StudioWorkView>>
@@ -97,30 +78,24 @@ public sealed class UpdateWorkCommandHandler(
             return StudioAccess.Refusal(decision);
         if (work.IsHidden)
             return StudioOutcome.Hidden;
-        var audience = request.Audience!.Value;
+        var audience = request.Audience ?? work.Audience;
 
         // Check access first, even for missing or outdated tokens. The tracked row covers races until save.
-        if (request.StateToken != WorkExpectation.From(work).Token(work.Id))
+        if (!StateTokens.Matches(request.StateToken, work))
             return StudioOutcome.Conflict;
 
         // Check the tracked row, so publishing between a key's read and update cannot widen its access.
         if (request.DraftOnly && (work.IsPublished || audience != work.Audience))
             return StudioOutcome.PublishedWorkEditForbidden;
-        var title = request.Title!.Trim();
-        var description = request.Description!.Trim();
         var labels = request.Labels is null ? work.Labels : catalog.Labels.Accept(request.Labels);
-        var controls = request.Controls?.Trim() ?? work.Controls;
-        var devices = request.InputDevices is null
-            ? work.InputDevices : WorkFacts.InputDevices.Normalize(request.InputDevices);
-        var tags = request.Tags is null ? work.Tags : WorkTags.Normalize(request.Tags);
-        var mobile = request.MobileFriendly ?? work.MobileFriendly;
-        var rating = request.Rating ?? work.Rating;
         var support = request.SupportUrl is null ? work.SupportUrl : SupportLink.Read(request.SupportUrl)!;
-        var color = request.Color is null ? work.Color : TitleColor.Read(request.Color)!;
+        var download = request.Download ?? work.Download;
         var paid = request.Paid ?? work.CreatorSale;
         var price = request.Price ?? work.CreatorPrice;
         if (work.RemixCredit is not null && (paid || price != 0 || support.Length > 0))
             throw new RuleException(403, "A community remix must stay free and keep its grant. Remove the price, tip or support link.");
+        if (download && (paid || market?.OperatorSale(work.Id) == true))
+            throw new RuleException(409, "A title for sale can’t be downloaded. Turn off its price or its download.");
         var repriced = paid != work.CreatorSale || price != work.CreatorPrice;
         if (repriced)
         {
@@ -135,38 +110,22 @@ public sealed class UpdateWorkCommandHandler(
         if (audience == WorkAudience.Team && work.Audience != WorkAudience.Team &&
             await directory.FindAsync(request.Subject!, work.WorkspaceId, cancellationToken) is not { Kind: "Team" })
             return StudioOutcome.TeamRequired;
-        var displayMode = request.DisplayMode ?? work.DisplayMode;
-        var listingChanged = work.Title != title || work.Description != description || work.Audience != audience ||
-            !work.Labels.SequenceEqual(labels) || work.Controls != controls ||
-            !work.InputDevices.SequenceEqual(devices) ||
-            !work.Tags.SequenceEqual(tags) || work.MobileFriendly != mobile ||
-            work.Rating != rating || work.SupportUrl != support || work.Color != color || repriced;
         var offline = audience == WorkAudience.Private;
         // Whoever opens it to everyone is seen by everyone.
         var widened = work.IsPublished && audience.IsOpen() && audience > work.Audience;
+        if (widened && Publicity.Refusal(work, audience) is { } unsaid) return unsaid;
         if (widened) await makers.RequirePublicAsync(work.WorkspaceId, cancellationToken);
-        var refreshListing = listingChanged || work.LiveMetadataRevision != work.MetadataRevision;
-        if (!refreshListing && work.DisplayMode == displayMode && !(offline && work.IsPublished))
+        if (work.Audience == audience && work.Labels.SequenceEqual(labels) && work.SupportUrl == support &&
+            work.Download == download && !repriced && !(offline && work.IsPublished))
             return StudioResult<StudioWorkView>.Ok(await StudioWorkView.OfAsync(work, works, catalog.Labels, cancellationToken, market));
 
-        var withdraw = work.IsPublished && (offline || work.Title != title || work.Audience != audience ||
-            work.Rating.Suitability != rating.Suitability || repriced && (paid != work.CreatorSale || price == 0));
-        work.DisplayMode = displayMode;
-        if (listingChanged)
-        {
-            work.Title = title;
-            work.Rating = rating;
-            work.SupportUrl = support;
-            work.Color = color;
-            work.Description = description;
-            work.Audience = audience;
-            work.Labels = labels;
-            work.Controls = controls;
-            work.InputDevices = devices;
-            work.Tags = tags;
-            work.MobileFriendly = mobile;
-            work.MetadataRevision++;
-        }
+        var withdraw = work.IsPublished && (offline || work.Audience != audience ||
+            repriced && (paid != work.CreatorSale || price == 0));
+        work.Audience = audience;
+        work.Labels = labels;
+        work.SupportUrl = support;
+        work.Download = download;
+        work.MetadataRevision++;
         var priceOnly = repriced && !withdraw && work.CreatorPrice > 0;
         if (repriced)
         {
@@ -188,8 +147,6 @@ public sealed class UpdateWorkCommandHandler(
             work.PublishedAt = work.UpdatedAt;
             if (audience == WorkAudience.Public) work.FirstPublishedAt ??= work.UpdatedAt;
         }
-        if (refreshListing)
-            await live.GoLiveAsync(work.Id, cancellationToken);
         if (!(await unitOfWork.SaveAsync(SaveConflict.Concurrency, cancellationToken)).IsSaved)
             return StudioOutcome.Conflict;
         if (withdraw && work.CreatorProduct is not null && market is not null)
@@ -200,14 +157,16 @@ public sealed class UpdateWorkCommandHandler(
     }
 }
 
-/// <summary>The Studio listing and build that an editor chose to publish.</summary>
-public sealed record PublicationTarget(int? Revision, int? LiveRevision, WorkAudience? Audience, Guid? ActiveReleaseId,
-    string? StateToken = null)
+/// <summary>What a title needs before everyone finds it.</summary>
+public static class Publicity
 {
-    public bool Matches(IEditableWork work) =>
-        Revision == work.MetadataRevision && LiveRevision == work.LiveMetadataRevision &&
-        Audience == work.Audience && ActiveReleaseId != null && ActiveReleaseId == work.ActiveReleaseId &&
-        (StateToken is null || StateToken == WorkExpectation.From(work).Token(work.Id));
+    /// <summary>
+    /// Public titles say whether they are for everyone or for adults. One that nobody finds here (a link, a team) may leave
+    /// it open.
+    /// </summary>
+    public static StudioOutcome? Refusal(IEditableWork work, WorkAudience audience, ContentRating? content = null) =>
+        audience == WorkAudience.Public && (content ?? work.Content).Audience == ContentRating.NotSaid
+            ? StudioOutcome.AudienceUnknown : null;
 }
 
 /// <summary>
@@ -217,9 +176,10 @@ public sealed record PublicationTarget(int? Revision, int? LiveRevision, WorkAud
 /// is counted under the workspace's quota lock. Unpublishing needs only the editor. <see cref="Published"/> is null
 /// when the request had no body.
 /// </summary>
-/// <param name="Assisted">An assistant asks. Like an API key (<paramref name="RequireTarget"/>), it can't put a paid title on sale.</param>
+/// <param name="StateToken">What the editor saw (<see cref="StateTokens"/>). Publishing needs it, and an API key always does.</param>
+/// <param name="Assisted">An assistant asks. Like an API key (<paramref name="ByKey"/>), it can't put a paid title on sale.</param>
 public sealed record SetPublicationCommand(string? Subject, string WorkspaceId, Guid WorkId, bool? Published,
-    WorkExpectation? Expected = null, PublicationTarget? Target = null, bool RequireTarget = false, bool Assisted = false)
+    string? StateToken = null, bool ByKey = false, bool Assisted = false)
     : IRequest<StudioResult<StudioWorkView>>;
 
 public sealed class SetPublicationCommandValidator : AbstractValidator<SetPublicationCommand>
@@ -244,15 +204,13 @@ public sealed class SetPublicationCommandHandler(
         var work = await store.FindAsync(request.WorkId, edit: true, cancellationToken);
         if (work is null || work.WorkspaceId != request.WorkspaceId)
             return StudioOutcome.NotFound;
-        if (request.Expected is { } expected && !expected.Matches(work))
-            return StudioOutcome.Conflict;
         var subject = request.Subject!;
         var membership = await memberships.GetAsync(work.WorkspaceId, subject, cancellationToken);
         if (membership is not { Role: not WorkspaceRole.Viewer })
             return StudioOutcome.NotFound;
 
-        // Older interactive clients may take a title offline without a target. Honor a target in both directions.
-        if ((request.RequireTarget || !published && request.Target is not null) && request.Target?.Matches(work) != true)
+        // Whoever takes a title offline may do it as it is. Changes after this read fail on save.
+        if ((published || request.ByKey || request.StateToken is not null) && !StateTokens.Matches(request.StateToken, work))
             return StudioOutcome.Conflict;
         PublishingEntitlement? entitlement = null;
         if (published)
@@ -269,14 +227,11 @@ public sealed class SetPublicationCommandHandler(
             var snapshot = await works.GetAsync(work.Id, cancellationToken);
             if (snapshot is null || !snapshot.Access.HasValidatedRelease)
                 return StudioOutcome.ReleaseRequired;
+            if (Publicity.Refusal(work, work.Audience) is { } unsaid) return unsaid;
             if (work.Audience.IsOpen()) await makers.RequirePublicAsync(work.WorkspaceId, cancellationToken);
-            // MCP already checked its full state token on this tracked row. Studio must
-            // name the target it displayed. Concurrent changes after the read fail on save.
-            if (request.Expected is null && request.Target?.Matches(work) != true)
-                return StudioOutcome.Conflict;
             if (work.CreatorSale)
             {
-                if (request.Assisted || request.RequireTarget)
+                if (request.Assisted || request.ByKey)
                     throw new RuleException(403, "Publishing a paid title puts it on sale, so its owner does that in Studio.");
                 if (sales is null) return StudioOutcome.NotFound;
                 await sales.RequireOwnerAsync(work, subject, "Only an owner of the workspace can publish a paid title.", cancellationToken);
@@ -305,7 +260,7 @@ public sealed class SetPublicationCommandHandler(
                 : StudioOutcome.PublicationConflict;
         if (!published && work.CreatorProduct is not null && market is not null)
             await market.FlushAsync(work.Id, cancellationToken);
-        if (published && !request.Assisted && !request.RequireTarget && sales is not null)
+        if (published && !request.Assisted && !request.ByKey && sales is not null)
             await sales.FollowAsync(work, subject, priceOnly: false, cancellationToken);
         return StudioResult<StudioWorkView>.Ok(await StudioWorkView.OfAsync(work, works, catalog.Labels, cancellationToken, market));
     }
@@ -340,10 +295,11 @@ public sealed class RestorePublicationsCommandHandler(ISender sender, IStudioWor
             try
             {
                 outcome = (await sender.Send(new SetPublicationCommand(request.Subject, request.WorkspaceId, title.Id, true,
-                    WorkExpectation.From(work)), cancellationToken)).Outcome;
+                    StateTokens.Of(work)), cancellationToken)).Outcome;
             }
             // A paid title that can't be sold right now stays offline, for its owner to see why.
             catch (RuleException) when (work.CreatorSale) { continue; }
+            if (outcome == StudioOutcome.AudienceUnknown) continue;
             if (outcome == StudioOutcome.Ok) restored++;
             else if (restored == 0) return outcome;
             else break;

@@ -126,10 +126,8 @@ shows the Job the worker creates.
 
 ## Studio profiles
 
-Deploy a matching processor, backend and frontend as one release. The API
-and worker declare `ArtifactProtocol__Version=3`. Check the processor
-image with `--artifact-protocol` before deploying it. A chart render cannot
-verify the contents of a pinned image. Keep authoring off until the
+Deploy the processor, backend and frontend of one release together. A chart
+render cannot verify the contents of a pinned image. Keep authoring off until the
 [release and recovery checks](../../docs/operations.md) pass.
 
 Start with the publishing and delivery settings above and below. Use your

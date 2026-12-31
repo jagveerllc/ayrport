@@ -13,7 +13,7 @@ public interface INoticeConfirmations
 }
 
 /// <summary><c>POST /api/works/{workId}/acknowledge</c>: false unless these are the title's content notes now.</summary>
-public sealed record ConfirmNoticeCommand(Guid Id, string? Subject, string? Notes) : IRequest<bool>;
+public sealed record ConfirmNoticeCommand(Guid Id, string? Subject, IReadOnlyList<string>? Notes) : IRequest<bool>;
 
 public sealed class ConfirmNoticeCommandHandler(WorkReadService access, INoticeConfirmations confirmations)
     : IRequestHandler<ConfirmNoticeCommand, bool>
@@ -21,7 +21,8 @@ public sealed class ConfirmNoticeCommandHandler(WorkReadService access, INoticeC
     public async Task<bool> Handle(ConfirmNoticeCommand command, CancellationToken ct)
     {
         var read = await access.ReadNoticeAsync(command.Id, command.Subject, ct);
-        if (read.Work?.Rating is not { } rating || command.Notes != rating.Notes || rating.NoticeVersion() is not { } notice)
+        if (read.Work?.Content is not { } content || command.Notes is null || !content.Notes.SequenceEqual(command.Notes) ||
+            content.NoticeVersion() is not { } notice)
             return false;
         confirmations.Confirm(command.Id, notice, command.Subject);
         return true;

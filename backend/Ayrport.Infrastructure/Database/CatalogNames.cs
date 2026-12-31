@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Ayrport.Application.Publishing;
 using Jagveer.Platform.Runtime.Profiles;
 using Microsoft.EntityFrameworkCore;
@@ -6,8 +5,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Ayrport.Infrastructure.Database;
 
 /// <summary>
-/// What people call a title, for the catalog's search: its name and tags, what kind of thing it is and
-/// on which devices, in the words people type. The search reads this text, the description, the names of the title's
+/// What people call a title, for the catalog's search: its name, who made it, its categories and tags, and what it is played
+/// with, in the words people type. The search reads this text, the description, the names of the title's
 /// labels (as the operator set them now) and the name of its maker.
 /// </summary>
 internal static class CatalogNames
@@ -20,56 +19,41 @@ internal static class CatalogNames
 
     private static readonly Dictionary<string, string> Words = new()
     {
+        ["play"] = "game games",
         ["gamepad"] = "gamepad controller",
         ["touch"] = "touch phone mobile"
     };
 
     public static string Of(WorkRecord work) => string.Join('\n',
-        new[] { work.Title, "artifact artifacts" }
-            .Concat(work.Tags)
-            .Concat(work.InputDevices.Select(key => Words.GetValueOrDefault(key, key)))
+        new[] { work.Title, Words.GetValueOrDefault(work.Action ?? "") }
+            .Concat(work.Creators).Concat(work.Categories).Concat(work.Tags)
+            .Concat(work.Inputs.Select(input => Words.GetValueOrDefault(input, input)))
             .Where(name => !string.IsNullOrWhiteSpace(name)));
 
-    /// <summary>Both catalogs require an active, validated artifact before ranking, paging or resolving links.</summary>
-    public static IQueryable<WorkRecord> PublishedArtifacts(this IQueryable<WorkRecord> works,
-        IQueryable<WorkReleaseRecord> releases) => works.Where(g => g.IsPublished && g.HiddenAt == null && g.RetiredAt == null && releases.Any(r =>
-                r.WorkId == g.Id && r.Id == g.ActiveReleaseId && r.IsValidated && r.ArtifactJson != null));
-
-    /// <summary>Category matches use JSONB containment, so the active profile's category index is usable.</summary>
-    public static IQueryable<WorkReleaseRecord> InCategory(this IQueryable<WorkReleaseRecord> releases, string category)
-    {
-        var filter = JsonSerializer.Serialize(new { categories = new[] { category } });
-        return releases.Where(r => r.IsValidated && r.ArtifactJson != null && EF.Functions.JsonContains(r.ArtifactJson, filter));
-    }
+    /// <summary>What a list can have at all: published titles with an active version.</summary>
+    public static IQueryable<WorkRecord> Published(this IQueryable<WorkRecord> works, IQueryable<WorkReleaseRecord> releases) =>
+        works.Where(g => g.IsPublished && g.HiddenAt == null && g.RetiredAt == null &&
+            releases.Any(r => r.WorkId == g.Id && r.Id == g.ActiveReleaseId && r.IsValidated));
 
     /// <summary>The titles that have every word, or with <paramref name="close"/> a name close to it.</summary>
     /// <param name="makers">Whom the viewer sees.</param>
-    /// <param name="releases">Only categories of active releases can match a search word.</param>
     public static IQueryable<WorkRecord> Named(this IQueryable<WorkRecord> works, IReadOnlyList<string> words,
-        bool close, CatalogLabels offered, IQueryable<Profile> makers, IQueryable<WorkReleaseRecord> releases)
+        bool close, CatalogLabels offered, IQueryable<Profile> makers)
     {
         foreach (var word in words)
         {
-            var key = word.ToLowerInvariant();
-            var category = key is "game" or "games"
-                ? releases.Where(r => r.IsValidated && r.ArtifactJson != null && (
-                    EF.Functions.JsonContains(r.ArtifactJson, """{"action":"play"}""") ||
-                    EF.Functions.JsonContains(r.ArtifactJson, """{"categories":["game"]}""")))
-                : releases.InCategory(key);
             var labels = offered.Named(word, close);
             var pattern = Containing(word);
             works = close && word.Length >= MinCloseLength
-                ? works.Where(g => EF.Functions.ILike(g.LiveNames, pattern, "\\") ||
-                    EF.Functions.TrigramsWordSimilarity(word, g.LiveNames) >= Close ||
-                    category.Any(r => r.WorkId == g.Id && r.Id == g.ActiveReleaseId) ||
-                    g.LiveLabels.Any(label => labels.Contains(label)) ||
+                ? works.Where(g => EF.Functions.ILike(g.Names, pattern, "\\") ||
+                    EF.Functions.TrigramsWordSimilarity(word, g.Names) >= Close ||
+                    g.Labels.Any(label => labels.Contains(label)) ||
                     makers.Any(p => p.Id == g.WorkspaceId && (EF.Functions.ILike("@" + p.Handle, pattern, "\\") ||
                         EF.Functions.ILike(p.Name!, pattern, "\\") ||
                         EF.Functions.TrigramsWordSimilarity(word, p.Handle + " " + p.Name) >= Close)))
-                : works.Where(g => EF.Functions.ILike(g.LiveNames, pattern, "\\") ||
-                    EF.Functions.ILike(g.LiveDescription, pattern, "\\") ||
-                    category.Any(r => r.WorkId == g.Id && r.Id == g.ActiveReleaseId) ||
-                    g.LiveLabels.Any(label => labels.Contains(label)) ||
+                : works.Where(g => EF.Functions.ILike(g.Names, pattern, "\\") ||
+                    EF.Functions.ILike(g.Description, pattern, "\\") ||
+                    g.Labels.Any(label => labels.Contains(label)) ||
                     makers.Any(p => p.Id == g.WorkspaceId && (EF.Functions.ILike("@" + p.Handle, pattern, "\\") ||
                         EF.Functions.ILike(p.Name!, pattern, "\\"))));
         }
@@ -85,8 +69,8 @@ internal static class CatalogNames
     {
         foreach (var (labels, without) in filters)
             works = without
-                ? works.Where(g => !g.LiveLabels.Any(label => labels.Contains(label)))
-                : works.Where(g => g.LiveLabels.Any(label => labels.Contains(label)));
+                ? works.Where(g => !g.Labels.Any(label => labels.Contains(label)))
+                : works.Where(g => g.Labels.Any(label => labels.Contains(label)));
         return works;
     }
 }

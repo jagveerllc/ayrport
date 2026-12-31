@@ -10,44 +10,32 @@ namespace Ayrport.Infrastructure.Database;
 
 public sealed class WorkRepository(AyrportDbContext db, ProfileDirectory people, CatalogOptions catalog, TitleReader reader) : IWorkRepository
 {
-    public async Task<WorkDetails?> GetAsync(Guid workId, CancellationToken cancellationToken = default,
-        bool current = false)
-    {
-        // A retired work (its publisher deleted their data) is gone for everyone, its editors included.
-        var works = reader.Titles(db).AsNoTracking().Where(g => g.Id == workId && g.RetiredAt == null);
-        var row = await (current ? ProjectCurrent(works) : Project(works)).SingleOrDefaultAsync(cancellationToken);
-        return row is null ? null : ToDetails(row);
-    }
+    public async Task<WorkDetails?> GetAsync(Guid workId, CancellationToken cancellationToken = default) =>
+        // A retired work (its publisher deleted it) is gone for everyone, its editors included.
+        await Read(reader.Titles(db).AsNoTracking().Where(g => g.Id == workId && g.RetiredAt == null))
+            .SingleOrDefaultAsync(cancellationToken) is { } row ? ToDetails(row) : null;
 
-    public async Task<WorkReleaseNotes?> GetActiveReleaseNotesAsync(Guid workId,
-        CancellationToken cancellationToken = default)
-    {
-        var release = await db.WorkReleases.AsNoTracking()
-            .Where(r => r.WorkId == workId && r.IsValidated && r.ArtifactJson != null &&
-                db.Works.Any(g => g.Id == workId && g.ActiveReleaseId == r.Id))
-            .Select(r => new { r.Version, r.Notes })
-            .SingleOrDefaultAsync(cancellationToken);
-        return release is null || (release.Version is null && release.Notes is null)
-            ? null
-            : new WorkReleaseNotes(release.Version, release.Notes);
-    }
+    public Task<Guid?> FindAsync(string workspaceId, string slug, CancellationToken cancellationToken = default) =>
+        db.Works.Where(g => g.WorkspaceId == workspaceId && g.Slug == slug && g.RetiredAt == null)
+            .Select(g => (Guid?)g.Id).SingleOrDefaultAsync(cancellationToken);
+
+    public async Task<ActiveVersion?> GetActiveAsync(Guid workId, CancellationToken cancellationToken = default) =>
+        await db.WorkReleases.AsNoTracking()
+            .Where(r => r.WorkId == workId && r.IsValidated && db.Works.Any(g => g.Id == workId && g.ActiveReleaseId == r.Id))
+            .SingleOrDefaultAsync(cancellationToken) is { Contents: { } contents } release
+            ? new(release.Id, contents, release.Fingerprint, release.PackageBytes) : null;
 
     public async Task<IReadOnlyList<CatalogCandidate>> ListCatalogCandidatesAsync(string? viewer, CatalogOrder order,
         CatalogCursor? after, int take, CatalogSearch? search = null, CancellationToken cancellationToken = default)
     {
         // The filter is IX_Works_PublicCatalog's (a search filters the scanned rows further); each order's key is
         // computed per work, then the page continues after the cursor's key.
-        var works = reader.Titles(db).AsNoTracking().PublishedArtifacts(db.WorkReleases)
+        var works = reader.Titles(db).AsNoTracking().Published(db.WorkReleases)
             .Where(g => g.Audience == WorkAudience.Public);
         if (search?.Category is { } category)
-        {
-            // A containment lookup on the indexed JSONB document, before ranking and keyset pagination.
-            // A hybrid matches at most once. Never match a historical or pending version of a title.
-            var matches = db.WorkReleases.InCategory(category);
-            works = works.Where(g => matches.Any(r => r.Id == g.ActiveReleaseId && r.WorkId == g.Id));
-        }
+            works = works.Where(g => g.Categories.Contains(category));
         if (search?.IncludeMature != true)
-            works = works.Where(g => g.LiveSuitability == ContentRating.General);
+            works = works.Where(g => g.ContentAudience != ContentRating.ForAdults);
         if (search?.Featured == true)
             works = works.Where(g => g.IsFeatured);
         if (search?.Following == true)
@@ -59,15 +47,15 @@ public sealed class WorkRepository(AyrportDbContext db, ProfileDirectory people,
         if (search?.Jam is { } jam)
             works = works.Where(g => db.JamEntries.Any(e => e.JamId == jam && e.WorkId == g.Id));
         works = works.Labelled(search?.Labels ?? []);
-        if (search?.MobileFriendly == true)
-            works = works.Where(g => g.LiveMobileFriendly);
+        if (search?.Touch == true)
+            works = works.Where(g => g.Inputs.Contains("touch"));
         if (search?.Similar is { } similar)
             works = works.Where(g => g.Id != similar.WorkId).Labelled([similar.Label]);
         if (search?.Controller == true)
-            works = works.Where(g => g.LiveInputDevices.Contains("gamepad"));
+            works = works.Where(g => g.Inputs.Contains("gamepad"));
         if (search?.Words is { Count: > 0 } words)
             works = works.Named(words, search.Close, catalog.Labels,
-                await people.SeenByAsync(viewer, cancellationToken), db.WorkReleases);
+                await people.SeenByAsync(viewer, cancellationToken));
         var keyed = Keys(works, order, string.Join(' ', search?.Words ?? []));
         if (after is not null)
             keyed = keyed.Where(k => EF.Functions.LessThan(ValueTuple.Create(k.Score, k.At, k.Id),
@@ -76,8 +64,8 @@ public sealed class WorkRepository(AyrportDbContext db, ProfileDirectory people,
             .Take(take).ToListAsync(cancellationToken);
         if (keys.Count == 0) return [];
         var ids = keys.Select(k => k.Id).ToArray();
-        var rows = (await Project(works.Where(g => ids.Contains(g.Id)))
-            .ToListAsync(cancellationToken)).ToDictionary(row => row.Id);
+        var rows = (await Read(works.Where(g => ids.Contains(g.Id)))
+            .ToListAsync(cancellationToken)).ToDictionary(row => row.Work.Id);
         // A work that changed between the two reads is skipped; the cursor still continues after its key.
         return keys.Where(k => rows.ContainsKey(k.Id))
             .Select(k => new CatalogCandidate(ToDetails(rows[k.Id]), new CatalogCursor(k.Score, k.At, k.Id)))
@@ -103,7 +91,7 @@ public sealed class WorkRepository(AyrportDbContext db, ProfileDirectory people,
             {
                 Id = g.Id, Score = 0L,
                 At = db.WorkReleases.Where(r => r.Id == g.ActiveReleaseId && r.WorkId == g.Id)
-                    .Select(r => (DateTimeOffset?)(r.ValidatedAt ?? r.CreatedAt)).FirstOrDefault() ?? g.CreatedAt
+                    .Select(r => (DateTimeOffset?)r.CreatedAt).FirstOrDefault() ?? g.CreatedAt
             }),
             CatalogSorts.Top => works.Select(g => new CatalogKeyRow
             {
@@ -114,7 +102,7 @@ public sealed class WorkRepository(AyrportDbContext db, ProfileDirectory people,
             {
                 Id = g.Id,
                 Score = (words == "" ? 0L
-                            : (long)(EF.Functions.TrigramsWordSimilarity(words, g.LiveTitle) * 20) * 1_000_000_000L) +
+                            : (long)(EF.Functions.TrigramsWordSimilarity(words, g.Title) * 20) * 1_000_000_000L) +
                         db.WorkDayPlayers.Where(p => p.WorkId == g.Id && p.Day >= since)
                             .Select(p => p.SubjectHash).Distinct().LongCount() +
                         Math.Min(db.WorkPlayDays.Where(d => d.WorkId == g.Id && d.Day >= since)
@@ -131,58 +119,45 @@ public sealed class WorkRepository(AyrportDbContext db, ProfileDirectory people,
         public DateTimeOffset At { get; init; }
     }
 
-    /// <summary>
-    /// The work as players see it, including validation of its active release.
-    /// </summary>
-    private IQueryable<WorkRow> Project(IQueryable<WorkRecord> works) => works.Select(g => new WorkRow(
-        g.Id, g.WorkspaceId, g.Slug, g.LiveTitle, g.LiveDescription, g.LiveLabels, g.Audience, g.IsPublished,
-        g.UpdatedAt, g.HiddenAt != null,
-        g.ActiveReleaseId != null && db.WorkReleases.Any(r =>
-            r.Id == g.ActiveReleaseId && r.WorkId == g.Id && r.IsValidated && r.ArtifactJson != null),
-        g.LiveControls, g.LiveInputDevices, g.LiveMobileFriendly, g.DisplayMode,
-        db.WorkReleases.Where(r => r.Id == g.ActiveReleaseId && r.WorkId == g.Id && r.IsValidated && r.ArtifactJson != null)
-            .Select(r => (DateTimeOffset?)(r.ValidatedAt ?? r.CreatedAt)).FirstOrDefault(),
-        g.LiveTags, g.FirstPublishedAt != null,
-        new ContentRating(g.LiveSuitability, g.LiveContentNotes), g.LiveSupportUrl, g.LiveColor, g.ActiveReleaseId,
-        g.CreatorProduct, g.CreatorSale, g.CreatorTips,
-        db.RemixCopies.Where(c => c.WorkId == g.Id).Select(c => c.Credit).FirstOrDefault(),
-        db.WorkReleases.Where(r => r.Id == g.ActiveReleaseId && r.WorkId == g.Id && r.IsValidated)
-            .Select(r => r.ArtifactJson).FirstOrDefault()));
+    private IQueryable<Row> Read(IQueryable<WorkRecord> works) => works.Select(g => new Row
+    {
+        Work = g,
+        ReleasedAt = db.WorkReleases.Where(r => r.Id == g.ActiveReleaseId && r.WorkId == g.Id && r.IsValidated)
+            .Select(r => (DateTimeOffset?)r.CreatedAt).FirstOrDefault(),
+        RemixCredit = db.RemixCopies.Where(c => c.WorkId == g.Id).Select(c => c.Credit).FirstOrDefault()
+    });
 
-    /// <summary><see cref="Project"/> with the current details: what editors preview, also before a version is active.</summary>
-    private IQueryable<WorkRow> ProjectCurrent(IQueryable<WorkRecord> works) => works.Select(g => new WorkRow(
-        g.Id, g.WorkspaceId, g.Slug, g.Title, g.Description, g.Labels, g.Audience, g.IsPublished,
-        g.UpdatedAt, g.HiddenAt != null,
-        db.WorkReleases.Any(r => r.WorkId == g.Id && r.IsValidated && r.ArtifactJson != null),
-        g.Controls, g.InputDevices, g.MobileFriendly, g.DisplayMode,
-        db.WorkReleases.Where(r => r.Id == g.ActiveReleaseId && r.WorkId == g.Id && r.IsValidated && r.ArtifactJson != null)
-            .Select(r => (DateTimeOffset?)(r.ValidatedAt ?? r.CreatedAt)).FirstOrDefault(),
-        g.Tags, g.FirstPublishedAt != null,
-        new ContentRating(g.Suitability, g.ContentNotes), g.SupportUrl, g.Color, g.ActiveReleaseId,
-        g.CreatorProduct, g.CreatorSale, g.CreatorTips,
-        db.RemixCopies.Where(c => c.WorkId == g.Id).Select(c => c.Credit).FirstOrDefault(),
-        db.WorkReleases.Where(r => r.Id == g.ActiveReleaseId && r.WorkId == g.Id && r.IsValidated)
-            .Select(r => r.ArtifactJson).FirstOrDefault()));
-
-    private WorkDetails ToDetails(WorkRow row) => new(
-        new WorkSnapshot(row.Id, row.WorkspaceId, row.Audience, row.IsPublished,
-            row.HasValidatedRelease, row.IsHidden, row.WasPublic),
-        row.Slug, row.Title, row.Description, catalog.Labels.Keep(row.Labels), row.Controls, row.InputDevices, row.MobileFriendly,
-        row.DisplayMode, row.ReleasedAt, row.Tags, row.Rating,
-        row.SupportUrl, Color: row.Color)
+    private WorkDetails ToDetails(Row row)
+    {
+        var work = row.Work;
+        return new(new WorkSnapshot(work.Id, work.WorkspaceId, work.Audience, work.IsPublished, row.ReleasedAt is not null,
+            work.IsHidden, work.FirstPublishedAt is not null), work.Slug, work.Title, work.Description, work.Content)
         {
+            Labels = catalog.Labels.Keep(work.Labels),
+            Tags = work.Tags,
+            Creators = work.Creators,
+            Action = work.Action,
+            Categories = work.Categories,
+            Layout = work.Layout,
+            Inputs = work.Inputs,
+            Color = work.Color,
+            SupportUrl = work.SupportUrl,
+            Download = work.Download,
+            ReleasedAt = row.ReleasedAt,
             RemixCredit = row.RemixCredit,
-            Artifact = ArtifactCard.From(row.ArtifactJson),
-            Binding = row.Sale || row.Tips ? new(row.Id, row.Version, row.Product, row.Sale, row.Tips, WorkspaceId: row.WorkspaceId) : null
+            Binding = work.CreatorSale || work.CreatorTips ? new(work.Id, work.ActiveReleaseId, work.CreatorProduct,
+                work.CreatorSale, work.CreatorTips, WorkspaceId: work.WorkspaceId) : null
         };
+    }
 
-    private sealed record WorkRow(Guid Id, string WorkspaceId, string Slug, string Title,
-        string Description, string[] Labels, WorkAudience Audience, bool IsPublished, DateTimeOffset UpdatedAt,
-        bool IsHidden,
-        bool HasValidatedRelease, string Controls, string[] InputDevices,
-        bool MobileFriendly, string DisplayMode, DateTimeOffset? ReleasedAt,
-        string[] Tags, bool WasPublic, ContentRating Rating, string SupportUrl, string Color,
-        Guid? Version, string? Product, bool Sale, bool Tips, string? RemixCredit, string? ArtifactJson);
+    private sealed class Row
+    {
+        public required WorkRecord Work { get; init; }
+
+        /// <summary>When its active version was taken in. Null without one.</summary>
+        public DateTimeOffset? ReleasedAt { get; init; }
+        public string? RemixCredit { get; init; }
+    }
 }
 
 public sealed class PlayGrantRepository(AyrportDbContext db) : IPlayGrantRepository

@@ -30,8 +30,6 @@ public static class WorkDrafts
 
     public static bool IsSha256(string? value) =>
         value is { Length: 64 } && value.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f');
-
-    /// <summary>Work projects are an explicit server capability.</summary>
 }
 
 /// <summary>

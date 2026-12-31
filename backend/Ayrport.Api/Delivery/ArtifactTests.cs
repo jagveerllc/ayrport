@@ -1,27 +1,27 @@
 using System.Globalization;
-using System.Security.Cryptography;
-using System.Text;
 using Ayrport.Api.Auth;
 using Ayrport.Api.Endpoints;
 using Ayrport.Api.Startup;
 using Ayrport.Application.Access;
+using Ayrport.Application.Delivery;
 using Ayrport.Application.Publishing;
 using Ayrport.Application.Works;
+using Ayrport.Format;
 using Ayrport.Infrastructure.Database;
+using Ayrport.Infrastructure.Works;
 using Jagveer.Platform.Runtime.SignIn;
 using Microsoft.EntityFrameworkCore;
 
 namespace Ayrport.Api.Delivery;
 
-/// <summary>A static test leases the current draft. An edit, cancellation or expiry ends access.
-/// No release, live launch, player session or play record is created.</summary>
+/// <summary>
+/// A maker tries the draft before a version is made of it, at an address of its own and with the rules of a published work. An
+/// edit, cancellation or expiry ends access. No release, live launch, player session or play record is created.
+/// </summary>
 internal static class ArtifactTests
 {
     internal sealed record Start(Guid Revision, string ReleaseRevision);
     private const string HostPrefix = "t-";
-
-    internal static string CookieName(WorkDeliverySettings delivery) =>
-        delivery.Scheme == "https" ? "__Host-ayrport-test" : "ayrport-test";
 
     public static void Map(WebApplication app)
     {
@@ -31,16 +31,12 @@ internal static class ArtifactTests
         builds.MapDelete("/{id:guid}", CancelAsync).LimitDrafts();
     }
 
-    private static string Secret() => Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
-    private static string Digest(string secret) =>
-        Convert.ToHexStringLower(SHA256.HashData(Encoding.ASCII.GetBytes(secret)));
-
     internal static bool Allowed(IServiceProvider services, string workspaceId, string subject) =>
         WebSettings.Read(services).ArtifactStudioEnabled &&
         services.GetRequiredService<FoundingCatalogOptions>().Allows(subject, workspaceId);
 
     private static async Task<IResult> BeginAsync(string workspaceId, Guid workId, Start body,
-        HttpContext http, DraftAccess access, IDraftStore drafts, AyrportDbContext db,
+        HttpContext http, DraftAccess access, IDraftStore drafts, AyrportDbContext db, ArtifactTestFiles tests,
         WorkDeliverySettings settings, TimeProvider clock, CancellationToken ct)
     {
         http.Response.Headers.CacheControl = "private, no-store";
@@ -48,48 +44,23 @@ internal static class ArtifactTests
             !settings.Enabled || !Allowed(http.RequestServices, workspaceId, subject) ||
             await access.OpenAsync(workspaceId, workId, subject, ct) is not { IsHidden: false })
             return ApiProblems.NotFound();
-        var snapshot = await drafts.FindAsync(workId, ct);
-        if (snapshot?.Draft is not { } draft || draft.Revision != body.Revision ||
-            snapshot.ReleaseRevision.ToString(CultureInfo.InvariantCulture) != body.ReleaseRevision ||
-            draft.ReleaseRevision != body.ReleaseRevision)
+        if (!long.TryParse(body.ReleaseRevision, NumberStyles.None, CultureInfo.InvariantCulture, out var releaseRevision) ||
+            !(await drafts.StateAsync(workId, ct)).Matches(body.Revision, releaseRevision))
             return ApiProblems.Problem(409, "draft-conflict", "Save the current project before testing.");
-        if (!ArtifactTestFiles.Current(snapshot, body.Revision, snapshot.ReleaseRevision) || !CanTest(draft)) return ApiProblems.Invalid("Check the entry point, release declaration and assets.");
-        var ticket = Secret();
+        if (await tests.FindAsync(http.RequestServices, workId, body.Revision, releaseRevision, ct) is not { } work) return ApiProblems.Invalid("The project isn't ready yet: it needs an ayr.json and the work's own files.");
+        var ticket = LaunchTokens.Create();
         var run = new ArtifactTestRecord
         {
             Id = Guid.NewGuid(), WorkspaceId = workspaceId, WorkId = workId, Subject = subject,
-            Revision = body.Revision, ReleaseRevision = snapshot.ReleaseRevision, TicketHash = Digest(ticket),
+            Revision = body.Revision, ReleaseRevision = releaseRevision, TicketHash = LaunchTokens.Hash(ticket),
             ExpiresAt = clock.GetUtcNow().AddMinutes(15)
         };
         db.ArtifactTests.Add(run);
         await db.SaveChangesAsync(ct);
         var origin = Origin(settings, run.Id);
-        return Results.Ok(new { run.Id, embedUrl = origin + "/__launch#ticket=" + ticket, run.ExpiresAt });
-    }
-
-    internal static bool CanTest(WorkDraft draft)
-    {
-        var files = ArtifactOutput.Files(draft.Content)
-            .ToDictionary(entry => entry.Path, entry => entry.File, StringComparer.Ordinal);
-        if (WorkPackageInspector.ReservedPath(files.Keys) != null ||
-            files.Keys.Any(p => p.StartsWith("__", StringComparison.Ordinal))) return false;
-        var content = ArtifactOutput.DefaultManifest;
-        if (files.TryGetValue(WorkPackageManifest.FileName, out var declaration))
-        {
-            if (!declaration.TryGetProperty("text", out var text)) return false;
-            content = text.GetString()!;
-        }
-        else files.Add(WorkPackageManifest.FileName, default);
-        try
-        {
-            using var manifest = new MemoryStream(Encoding.UTF8.GetBytes(content));
-            var declarations = WorkPackageManifest.Parse(manifest, files.Keys);
-            bool Nonempty(string path) =>
-                !files[path].TryGetProperty("text", out var entry) || entry.GetString() is { Length: > 0 };
-            return Nonempty(WorkPackageManifest.EntryPoint) &&
-                declarations.Samples.All(sample => Nonempty($"previews/{sample.Slug}/index.html"));
-        }
-        catch (PackageRejectedException) { return false; }
+        return Results.Ok(new WorkLaunchDto(run.Id, null, LaunchPages.Address(origin, ticket), origin, run.ExpiresAt, work.Contents.Entry,
+            null, work.Files.Values.Sum(file => file.Bytes), CanSave: false, null,
+            WorkContents.Say(LaunchedContents.Of(work.Contents, work.Fingerprint, preview: false))));
     }
 
     private static async Task<IResult> CancelAsync(string workspaceId, Guid workId, Guid id, HttpContext http,
@@ -113,78 +84,58 @@ internal static class ArtifactTests
             Guid.TryParseExact(host[HostPrefix.Length..host.IndexOf('.')], "N", out id);
     }
 
-    public static async Task ServeAsync(HttpContext http, WorkDeliverySettings delivery, Guid id)
+    /// <summary>Trades the ticket for a session, once. Null when it has ended.</summary>
+    public static async Task<WorkSession?> RedeemAsync(HttpContext http, Guid id, string? ticket, CancellationToken ct)
     {
-        var request = http.Request;
-        var response = http.Response;
-        response.StatusCode = StatusCodes.Status404NotFound;
-        response.Headers.CacheControl = "private, no-store";
-        response.Headers["Referrer-Policy"] = "no-referrer";
-        response.Headers.XContentTypeOptions = "nosniff";
-        if (request.Headers.ContainsKey("Service-Worker") || request.Headers["Sec-Fetch-Dest"] == "serviceworker" ||
-            request.Method is not ("GET" or "HEAD" or "POST")) return;
-        var origin = Origin(delivery, id);
-        if (request.Path == "/__launch" && request.Method == "GET")
-        {
-            var nonce = Secret();
-            response.StatusCode = StatusCodes.Status200OK;
-            response.ContentType = "text/html; charset=utf-8";
-            response.Headers.ContentSecurityPolicy = $"default-src 'none'; script-src 'nonce-{nonce}'; " +
-                $"connect-src 'self'; frame-ancestors {delivery.AppOrigin}; base-uri 'none'; form-action 'none'";
-            await response.WriteAsync($$"""
-                <!doctype html><meta charset=utf-8><title>Private test</title>
-                <p>Opening the test…</p><script nonce="{{nonce}}">
-                const ticket = new URLSearchParams(location.hash.slice(1)).get('ticket');
-                history.replaceState(null, '', '/__launch');
-                fetch('/__session', {method:'POST', headers:{'Ayrport-Test': ticket} })
-                  .then(result => { if (!result.ok) throw Error(); location.replace('/index.html'); })
-                  .catch(() => { document.querySelector('p').textContent='This test ended. Run it again in Studio.'; });
-                </script>
-                """, http.RequestAborted);
-            return;
-        }
+        if (!LaunchTokens.IsWellFormed(ticket)) return null;
+        var (hash, session) = (LaunchTokens.Hash(ticket!), LaunchTokens.Create());
+        var db = http.RequestServices.GetRequiredService<AyrportDbContext>();
+        if (await FindAsync(http, id, run => run.SessionHash == null && run.TicketHash == hash, ct) is not { } run) return null;
+        var stored = LaunchTokens.Hash(session);
+        return await db.ArtifactTests.Where(r => r.Id == id && r.SessionHash == null)
+            .ExecuteUpdateAsync(set => set.SetProperty(r => r.SessionHash, stored), ct) == 1
+            ? new(session, run.ExpiresAt) : null;
+    }
 
-        var services = http.RequestServices;
-        var db = services.GetRequiredService<AyrportDbContext>();
-        var clock = services.GetRequiredService<TimeProvider>();
-        var ct = http.RequestAborted;
-        var redeem = request.Method == "POST";
-        var token = redeem ? request.Headers["Ayrport-Test"].ToString() : request.Cookies[CookieName(delivery)];
-        if (token is not { Length: 64 } || !token.All(char.IsAsciiHexDigitLower) ||
-            redeem && (request.Path != "/__session" || request.Headers.Origin != origin)) return;
+    public static async Task<IResult> SendAsync(string? path, Guid id, HttpContext http, WorkDeliverySettings delivery, CancellationToken ct)
+    {
         // Before the first question to the database: anyone can send a well-formed token.
-        if (!services.GetRequiredService<SubjectRateLimits>().TryRequestFile(RateLimits.Partition(null, http)))
+        if (!http.RequestServices.GetRequiredService<SubjectRateLimits>().TryRequestFile(RateLimits.Partition(null, http)))
+            return Results.StatusCode(StatusCodes.Status429TooManyRequests);
+        var token = http.Request.Cookies[WorkDeliveryEndpoints.CookieName(delivery)];
+        if (path is null || !LaunchTokens.IsWellFormed(token)) return ApiProblems.NotFound();
+        var hash = LaunchTokens.Hash(token!);
+        TestWork? work;
+        try
         {
-            response.StatusCode = StatusCodes.Status429TooManyRequests;
-            return;
+            work = await FindAsync(http, id, run => run.SessionHash == hash, ct) is { } run
+                ? await http.RequestServices.GetRequiredService<ArtifactTestFiles>()
+                    .FindAsync(http.RequestServices, run.WorkId, run.Revision, run.ReleaseRevision, ct) : null;
         }
-        var hash = Digest(token);
-        var now = clock.GetUtcNow();
-        var matches = db.ArtifactTests.Where(r => r.Id == id && r.ExpiresAt > now &&
-            (redeem ? r.SessionHash == null && r.TicketHash == hash : r.SessionHash == hash));
-        var run = await matches.AsNoTracking().SingleOrDefaultAsync(ct);
-        if (run == null || !Allowed(services, run.WorkspaceId, run.Subject) ||
+        // It was right when the test began, so this is another draft.
+        catch (AyrException) { return ApiProblems.NotFound(); }
+        if (work?.Files.GetValueOrDefault(path) is not { } file) return ApiProblems.NotFound();
+
+        if (!ByteRange.TryRead(http, $"\"{file.Sha256}\"", file.Bytes, out var range))
+            return Results.StatusCode(StatusCodes.Status416RangeNotSatisfiable);
+        http.Response.Headers.ContentSecurityPolicy = delivery.ContentPolicy;
+        var (start, bytes) = ByteRange.Describe(http.Response, WorkHeaders.Answer(file.Type), file.Bytes, range);
+        if (HttpMethods.IsHead(http.Request.Method)) return Results.Empty;
+        if (file.Text is { } text) await http.Response.Body.WriteAsync(text.AsMemory((int)start, (int)bytes), ct);
+        else await http.RequestServices.GetRequiredService<IDraftFiles>()
+            .CopyAsync(file.Stored, http.Response.Body, ct, range?.Start, range?.End);
+        return Results.Empty;
+    }
+
+    private static async Task<ArtifactTestRecord?> FindAsync(HttpContext http, Guid id,
+        System.Linq.Expressions.Expression<Func<ArtifactTestRecord, bool>> token, CancellationToken ct)
+    {
+        var services = http.RequestServices;
+        var now = services.GetRequiredService<TimeProvider>().GetUtcNow();
+        return await services.GetRequiredService<AyrportDbContext>().ArtifactTests.AsNoTracking()
+                .Where(run => run.Id == id && run.ExpiresAt > now).SingleOrDefaultAsync(token, ct) is { } run &&
+            Allowed(services, run.WorkspaceId, run.Subject) &&
             await services.GetRequiredService<DraftAccess>().OpenAsync(run.WorkspaceId, run.WorkId, run.Subject, ct)
-                is not { IsHidden: false }) return;
-        if (!redeem)
-        {
-            response.StatusCode = StatusCodes.Status200OK;
-            await ArtifactTestFiles.ServeAsync(http, delivery, run, ct);
-            // Redeeming a ticket alone does not mean the browser accepted the partitioned
-            // session cookie. Only a complete document response counts as a delivered test.
-            if (run.ServedAt == null && HttpMethods.IsGet(request.Method) &&
-                request.Path.Value is "/" or "/index.html" && response.StatusCode == StatusCodes.Status200OK)
-            {
-                var served = clock.GetUtcNow();
-                await matches.Where(r => r.ServedAt == null && r.ExpiresAt > served)
-                    .ExecuteUpdateAsync(set => set.SetProperty(r => r.ServedAt, served), ct);
-            }
-            return;
-        }
-        var session = Secret();
-        var sessionHash = Digest(session);
-        if (await matches.ExecuteUpdateAsync(set => set.SetProperty(r => r.SessionHash, sessionHash), ct) != 1) return;
-        response.Cookies.Append(CookieName(delivery), session, WorkDeliveryEndpoints.SessionCookieOptions(delivery, run.ExpiresAt));
-        response.StatusCode = StatusCodes.Status204NoContent;
+                is { IsHidden: false } ? run : null;
     }
 }

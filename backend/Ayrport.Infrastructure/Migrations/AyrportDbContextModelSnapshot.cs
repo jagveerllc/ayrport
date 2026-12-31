@@ -24,6 +24,8 @@ namespace Ayrport.Infrastructure.Migrations
             NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "pg_trgm");
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.HasSequence("SaveRevisions");
+
             modelBuilder.Entity("Ayrport.Infrastructure.Database.AiCallDay", b =>
                 {
                     b.Property<string>("WorkspaceId")
@@ -54,9 +56,6 @@ namespace Ayrport.Infrastructure.Migrations
 
                     b.Property<Guid>("Revision")
                         .HasColumnType("uuid");
-
-                    b.Property<DateTimeOffset?>("ServedAt")
-                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("SessionHash")
                         .HasMaxLength(64)
@@ -468,17 +467,6 @@ namespace Ayrport.Infrastructure.Migrations
                     b.ToTable("MediaJobs", (string)null);
                 });
 
-            modelBuilder.Entity("Ayrport.Infrastructure.Database.NamedPlayerRecord", b =>
-                {
-                    b.Property<string>("Subject")
-                        .HasMaxLength(256)
-                        .HasColumnType("character varying(256)");
-
-                    b.HasKey("Subject");
-
-                    b.ToTable("NamedPlayers");
-                });
-
             modelBuilder.Entity("Ayrport.Infrastructure.Database.NotificationReadRecord", b =>
                 {
                     b.Property<string>("Subject")
@@ -616,9 +604,6 @@ namespace Ayrport.Infrastructure.Migrations
                     b.Property<DateTimeOffset>("CompletedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<Guid>("RevisionId")
-                        .HasColumnType("uuid");
-
                     b.Property<Guid>("WorkId")
                         .HasColumnType("uuid");
 
@@ -631,93 +616,28 @@ namespace Ayrport.Infrastructure.Migrations
                     b.ToTable("PreviewCompletions", (string)null);
                 });
 
-            modelBuilder.Entity("Ayrport.Infrastructure.Database.PreviewLaunchRecord", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("ApprovedNotice")
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
-
-                    b.Property<DateTimeOffset?>("CompletedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<DateTimeOffset>("ExpiresAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<DateTimeOffset>("IssuedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<bool>("Preview")
-                        .HasColumnType("boolean");
-
-                    b.Property<Guid>("PreviewId")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTimeOffset?>("RedeemedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<Guid>("ReleaseId")
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid>("RevisionId")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTimeOffset?>("ServedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("SessionHash")
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
-
-                    b.Property<string>("Subject")
-                        .HasMaxLength(256)
-                        .HasColumnType("character varying(256)");
-
-                    b.Property<string>("TicketHash")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
-
-                    b.Property<Guid>("WorkId")
-                        .HasColumnType("uuid");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("ExpiresAt");
-
-                    b.HasIndex("RevisionId");
-
-                    b.HasIndex("Subject");
-
-                    b.ToTable("PreviewLaunches", (string)null);
-                });
-
             modelBuilder.Entity("Ayrport.Infrastructure.Database.PreviewRecord", b =>
                 {
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
-                    b.Property<Guid?>("ActiveRevisionId")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
+                    b.Property<DateTimeOffset?>("HiddenAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<DateTimeOffset?>("RetiredAt")
-                        .HasColumnType("timestamp with time zone");
+                    b.Property<string>("Mode")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
 
-                    b.Property<int>("Slot")
-                        .HasColumnType("integer");
-
-                    b.Property<string>("Slug")
+                    b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
-                    b.Property<Guid>("StateToken")
-                        .IsConcurrencyToken()
+                    b.Property<bool>("NamesFiles")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("ReleaseId")
                         .HasColumnType("uuid");
 
                     b.Property<Guid>("WorkId")
@@ -725,62 +645,10 @@ namespace Ayrport.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Id", "ActiveRevisionId");
-
-                    b.HasIndex("WorkId", "Slot")
-                        .IsUnique()
-                        .HasFilter("\"RetiredAt\" IS NULL");
-
-                    b.HasIndex("WorkId", "Slug")
+                    b.HasIndex("WorkId", "Name")
                         .IsUnique();
 
-                    b.ToTable("Previews", null, t =>
-                        {
-                            t.HasCheckConstraint("CK_Previews_Slot", "\"Slot\" BETWEEN 1 AND 20");
-                        });
-                });
-
-            modelBuilder.Entity("Ayrport.Infrastructure.Database.PreviewRevisionRecord", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("AchievementId")
-                        .HasMaxLength(32)
-                        .HasColumnType("character varying(32)");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<int>("DurationSeconds")
-                        .HasColumnType("integer");
-
-                    b.Property<string>("Objective")
-                        .IsRequired()
-                        .HasMaxLength(1600)
-                        .HasColumnType("character varying(1600)");
-
-                    b.Property<Guid>("PreviewId")
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid?>("ReleaseId")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("Sha256")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
-
-                    b.Property<string>("Title")
-                        .IsRequired()
-                        .HasMaxLength(640)
-                        .HasColumnType("character varying(640)");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("PreviewId", "CreatedAt");
-
-                    b.ToTable("PreviewRevisions", (string)null);
+                    b.ToTable("Previews", (string)null);
                 });
 
             modelBuilder.Entity("Ayrport.Infrastructure.Database.ProjectSourceFileRecord", b =>
@@ -871,61 +739,21 @@ namespace Ayrport.Infrastructure.Migrations
                     b.Property<long>("Bytes")
                         .HasColumnType("bigint");
 
+                    b.Property<bool>("IsOpen")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("Sha256")
                         .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasColumnType("text");
 
                     b.HasKey("ReleaseId", "Path");
 
                     b.ToTable("ReleaseFiles", (string)null);
-                });
-
-            modelBuilder.Entity("Ayrport.Infrastructure.Database.ReleasePreviewRecord", b =>
-                {
-                    b.Property<Guid>("ReleaseId")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("Slug")
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
-
-                    b.Property<string>("AchievementId")
-                        .HasMaxLength(32)
-                        .HasColumnType("character varying(32)");
-
-                    b.Property<int>("DurationSeconds")
-                        .HasColumnType("integer");
-
-                    b.Property<string>("Mode")
-                        .HasMaxLength(16)
-                        .HasColumnType("character varying(16)");
-
-                    b.Property<string>("Objective")
-                        .IsRequired()
-                        .HasMaxLength(1600)
-                        .HasColumnType("character varying(1600)");
-
-                    b.Property<int>("Position")
-                        .HasColumnType("integer");
-
-                    b.Property<string>("RouteId")
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
-
-                    b.Property<string>("Sha256")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
-
-                    b.Property<string>("Title")
-                        .IsRequired()
-                        .HasMaxLength(640)
-                        .HasColumnType("character varying(640)");
-
-                    b.HasKey("ReleaseId", "Slug");
-
-                    b.ToTable("ReleasePreviews", (string)null);
                 });
 
             modelBuilder.Entity("Ayrport.Infrastructure.Database.ReleaseRevisionRecord", b =>
@@ -1130,7 +958,7 @@ namespace Ayrport.Infrastructure.Migrations
                     b.Property<Guid>("WorkId")
                         .HasColumnType("uuid");
 
-                    b.Property<bool>("Preview")
+                    b.Property<bool>("Test")
                         .HasColumnType("boolean");
 
                     b.Property<string>("SubjectHash")
@@ -1138,54 +966,17 @@ namespace Ayrport.Infrastructure.Migrations
                         .HasColumnType("character varying(64)");
 
                     b.Property<string>("Achievement")
-                        .HasMaxLength(32)
-                        .HasColumnType("character varying(32)");
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<DateTimeOffset>("UnlockedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.HasKey("WorkId", "Preview", "SubjectHash", "Achievement");
+                    b.HasKey("WorkId", "Test", "SubjectHash", "Achievement");
 
                     b.HasIndex("SubjectHash");
 
                     b.ToTable("WorkAchievementUnlocks");
-                });
-
-            modelBuilder.Entity("Ayrport.Infrastructure.Database.WorkBoardRecord", b =>
-                {
-                    b.Property<Guid>("WorkId")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("Board")
-                        .HasMaxLength(32)
-                        .HasColumnType("character varying(32)");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<int>("Decimals")
-                        .HasColumnType("integer");
-
-                    b.Property<string>("Format")
-                        .IsRequired()
-                        .HasMaxLength(16)
-                        .HasColumnType("character varying(16)");
-
-                    b.Property<string>("Order")
-                        .IsRequired()
-                        .HasMaxLength(16)
-                        .HasColumnType("character varying(16)");
-
-                    b.Property<string>("Title")
-                        .HasMaxLength(320)
-                        .HasColumnType("character varying(320)");
-
-                    b.Property<DateTimeOffset>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.HasKey("WorkId", "Board");
-
-                    b.ToTable("WorkBoards");
                 });
 
             modelBuilder.Entity("Ayrport.Infrastructure.Database.WorkComment", b =>
@@ -1273,6 +1064,43 @@ namespace Ayrport.Infrastructure.Migrations
                     b.HasIndex("SubjectHash");
 
                     b.ToTable("WorkDayPlayers");
+                });
+
+            modelBuilder.Entity("Ayrport.Infrastructure.Database.WorkDownloadRecord", b =>
+                {
+                    b.Property<string>("TokenHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("ApprovedNotice")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("ForEditors")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("ReleaseId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Subject")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<Guid>("WorkId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("TokenHash");
+
+                    b.HasIndex("ExpiresAt");
+
+                    b.HasIndex("ReleaseId");
+
+                    b.HasIndex("Subject");
+
+                    b.ToTable("WorkDownloads", (string)null);
                 });
 
             modelBuilder.Entity("Ayrport.Infrastructure.Database.WorkDraftFileRecord", b =>
@@ -1380,20 +1208,18 @@ namespace Ayrport.Infrastructure.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
-                    b.Property<Guid?>("ContinueRevisionId")
-                        .HasColumnType("uuid");
+                    b.PrimitiveCollection<string[]>("Files")
+                        .HasColumnType("text[]");
 
-                    b.Property<bool>("Preview")
-                        .HasColumnType("boolean");
+                    b.Property<string>("Preview")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<DateTimeOffset?>("RedeemedAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<Guid>("ReleaseId")
                         .HasColumnType("uuid");
-
-                    b.Property<DateTimeOffset?>("ServedAt")
-                        .HasColumnType("timestamp with time zone");
 
                     b.Property<DateTimeOffset?>("SessionExpiresAt")
                         .HasColumnType("timestamp with time zone");
@@ -1402,9 +1228,15 @@ namespace Ayrport.Infrastructure.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<DateTimeOffset?>("ShownAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Subject")
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)");
+
+                    b.Property<bool>("Test")
+                        .HasColumnType("boolean");
 
                     b.Property<DateTimeOffset>("TicketExpiresAt")
                         .HasColumnType("timestamp with time zone");
@@ -1423,6 +1255,8 @@ namespace Ayrport.Infrastructure.Migrations
 
                     b.HasIndex("SessionHash")
                         .IsUnique();
+
+                    b.HasIndex("Subject");
 
                     b.HasIndex("TicketHash")
                         .IsUnique();
@@ -1486,32 +1320,10 @@ namespace Ayrport.Infrastructure.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
-                    b.Property<bool>("IsLive")
-                        .HasColumnType("boolean");
-
                     b.Property<string>("Kind")
                         .IsRequired()
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)");
-
-                    b.Property<string>("LiveAltText")
-                        .IsRequired()
-                        .ValueGeneratedOnAdd()
-                        .HasMaxLength(250)
-                        .HasColumnType("character varying(250)")
-                        .HasDefaultValue("");
-
-                    b.Property<string>("LiveCaption")
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
-
-                    b.Property<string>("LiveKind")
-                        .IsRequired()
-                        .HasMaxLength(16)
-                        .HasColumnType("character varying(16)");
-
-                    b.Property<int>("LivePosition")
-                        .HasColumnType("integer");
 
                     b.Property<Guid?>("PendingVersionId")
                         .HasColumnType("uuid");
@@ -1569,10 +1381,6 @@ namespace Ayrport.Infrastructure.Migrations
                     b.HasIndex("PendingVersionId")
                         .HasFilter("\"PendingVersionId\" IS NOT NULL AND \"DeletedAt\" IS NULL");
 
-                    b.HasIndex("WorkId")
-                        .HasDatabaseName("IX_WorkMedia_Live")
-                        .HasFilter("\"IsLive\"");
-
                     b.HasIndex("Status", "CreatedAt");
 
                     b.HasIndex("WorkId", "Kind", "Position");
@@ -1609,6 +1417,25 @@ namespace Ayrport.Infrastructure.Migrations
                     b.HasKey("MediaId", "Name");
 
                     b.ToTable("WorkMediaRenditions", (string)null);
+                });
+
+            modelBuilder.Entity("Ayrport.Infrastructure.Database.WorkNameRecord", b =>
+                {
+                    b.Property<Guid>("WorkId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Subject")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<bool>("Shown")
+                        .HasColumnType("boolean");
+
+                    b.HasKey("WorkId", "Subject");
+
+                    b.HasIndex("Subject");
+
+                    b.ToTable("WorkNames", (string)null);
                 });
 
             modelBuilder.Entity("Ayrport.Infrastructure.Database.WorkPlayDayRecord", b =>
@@ -1705,36 +1532,12 @@ namespace Ayrport.Infrastructure.Migrations
                     b.ToTable("WorkPlays");
                 });
 
-            modelBuilder.Entity("Ayrport.Infrastructure.Database.WorkPreferencesRecord", b =>
-                {
-                    b.Property<Guid>("WorkId")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("Subject")
-                        .HasMaxLength(256)
-                        .HasColumnType("character varying(256)");
-
-                    b.Property<string>("DataJson")
-                        .IsRequired()
-                        .HasColumnType("json");
-
-                    b.Property<long>("Revision")
-                        .HasColumnType("bigint");
-
-                    b.Property<DateTimeOffset>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.HasKey("WorkId", "Subject");
-
-                    b.ToTable("WorkPreferences");
-                });
-
             modelBuilder.Entity("Ayrport.Infrastructure.Database.WorkRecord", b =>
                 {
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
-                    b.Property<string>("AchievementsJson")
+                    b.Property<string>("Action")
                         .HasColumnType("text");
 
                     b.Property<Guid?>("ActiveReleaseId")
@@ -1745,60 +1548,60 @@ namespace Ayrport.Infrastructure.Migrations
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)");
 
+                    b.PrimitiveCollection<string[]>("Categories")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
                     b.Property<string>("Color")
-                        .IsRequired()
-                        .ValueGeneratedOnAdd()
                         .HasMaxLength(7)
-                        .HasColumnType("character varying(7)")
-                        .HasDefaultValue("");
+                        .HasColumnType("character varying(7)");
 
-                    b.Property<string>("ContentNotes")
+                    b.Property<string>("ContentAudience")
                         .IsRequired()
-                        .ValueGeneratedOnAdd()
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)")
-                        .HasDefaultValue("");
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
 
-                    b.Property<string>("Controls")
+                    b.PrimitiveCollection<string[]>("ContentNotes")
                         .IsRequired()
-                        .ValueGeneratedOnAdd()
-                        .HasMaxLength(1000)
-                        .HasColumnType("character varying(1000)")
-                        .HasDefaultValue("");
+                        .HasColumnType("text[]");
+
+                    b.Property<string>("CoverAlt")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("CoverSha256")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<long>("CreatorPrice")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint")
-                        .HasDefaultValue(0L);
+                        .HasColumnType("bigint");
 
                     b.Property<string>("CreatorProduct")
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)");
 
                     b.Property<bool>("CreatorSale")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("boolean")
-                        .HasDefaultValue(false);
+                        .HasColumnType("boolean");
 
                     b.Property<bool>("CreatorTips")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("boolean")
-                        .HasDefaultValue(false);
+                        .HasColumnType("boolean");
+
+                    b.PrimitiveCollection<string[]>("Creators")
+                        .IsRequired()
+                        .HasColumnType("text[]");
 
                     b.Property<string>("Description")
                         .IsRequired()
-                        .HasMaxLength(2000)
-                        .HasColumnType("character varying(2000)");
+                        .HasColumnType("text");
 
-                    b.Property<string>("DisplayMode")
-                        .IsRequired()
-                        .ValueGeneratedOnAdd()
-                        .HasMaxLength(16)
-                        .HasColumnType("character varying(16)")
-                        .HasDefaultValue("wide");
+                    b.Property<bool>("Download")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid?>("FileId")
+                        .HasColumnType("uuid");
 
                     b.Property<DateTimeOffset?>("FirstPublishedAt")
                         .HasColumnType("timestamp with time zone");
@@ -1806,11 +1609,9 @@ namespace Ayrport.Infrastructure.Migrations
                     b.Property<DateTimeOffset?>("HiddenAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.PrimitiveCollection<string[]>("InputDevices")
+                    b.PrimitiveCollection<string[]>("Inputs")
                         .IsRequired()
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("text[]")
-                        .HasDefaultValueSql("'{}'::text[]");
+                        .HasColumnType("text[]");
 
                     b.Property<bool>("IsFeatured")
                         .HasColumnType("boolean");
@@ -1820,101 +1621,22 @@ namespace Ayrport.Infrastructure.Migrations
 
                     b.PrimitiveCollection<string[]>("Labels")
                         .IsRequired()
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("text[]")
-                        .HasDefaultValueSql("'{}'::text[]");
+                        .HasColumnType("text[]");
 
-                    b.Property<string>("LiveAchievementsJson")
+                    b.Property<string>("Language")
                         .HasColumnType("text");
 
-                    b.Property<string>("LiveColor")
+                    b.Property<string>("Layout")
                         .IsRequired()
-                        .ValueGeneratedOnAdd()
-                        .HasMaxLength(7)
-                        .HasColumnType("character varying(7)")
-                        .HasDefaultValue("");
-
-                    b.Property<string>("LiveContentNotes")
-                        .IsRequired()
-                        .ValueGeneratedOnAdd()
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)")
-                        .HasDefaultValue("");
-
-                    b.Property<string>("LiveControls")
-                        .IsRequired()
-                        .ValueGeneratedOnAdd()
-                        .HasMaxLength(1000)
-                        .HasColumnType("character varying(1000)")
-                        .HasDefaultValue("");
-
-                    b.Property<string>("LiveDescription")
-                        .IsRequired()
-                        .ValueGeneratedOnAdd()
-                        .HasMaxLength(2000)
-                        .HasColumnType("character varying(2000)")
-                        .HasDefaultValue("");
-
-                    b.PrimitiveCollection<string[]>("LiveInputDevices")
-                        .IsRequired()
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("text[]")
-                        .HasDefaultValueSql("'{}'::text[]");
-
-                    b.PrimitiveCollection<string[]>("LiveLabels")
-                        .IsRequired()
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("text[]")
-                        .HasDefaultValueSql("'{}'::text[]");
-
-                    b.Property<int>("LiveMetadataRevision")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer")
-                        .HasDefaultValue(1);
-
-                    b.Property<bool>("LiveMobileFriendly")
-                        .HasColumnType("boolean");
-
-                    b.Property<string>("LiveNames")
-                        .IsRequired()
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("text")
-                        .HasDefaultValue("");
-
-                    b.Property<string>("LiveSuitability")
-                        .IsRequired()
-                        .ValueGeneratedOnAdd()
                         .HasMaxLength(16)
-                        .HasColumnType("character varying(16)")
-                        .HasDefaultValue("general");
-
-                    b.Property<string>("LiveSupportUrl")
-                        .IsRequired()
-                        .ValueGeneratedOnAdd()
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)")
-                        .HasDefaultValue("");
-
-                    b.PrimitiveCollection<string[]>("LiveTags")
-                        .IsRequired()
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("text[]")
-                        .HasDefaultValueSql("'{}'::text[]");
-
-                    b.Property<string>("LiveTitle")
-                        .IsRequired()
-                        .ValueGeneratedOnAdd()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)")
-                        .HasDefaultValue("");
+                        .HasColumnType("character varying(16)");
 
                     b.Property<int>("MetadataRevision")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer")
-                        .HasDefaultValue(1);
+                        .HasColumnType("integer");
 
-                    b.Property<bool>("MobileFriendly")
-                        .HasColumnType("boolean");
+                    b.Property<string>("Names")
+                        .IsRequired()
+                        .HasColumnType("text");
 
                     b.Property<DateTimeOffset?>("PublishedAt")
                         .HasColumnType("timestamp with time zone");
@@ -1927,30 +1649,18 @@ namespace Ayrport.Infrastructure.Migrations
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)");
 
-                    b.Property<string>("Suitability")
-                        .IsRequired()
-                        .ValueGeneratedOnAdd()
-                        .HasMaxLength(16)
-                        .HasColumnType("character varying(16)")
-                        .HasDefaultValue("general");
-
                     b.Property<string>("SupportUrl")
                         .IsRequired()
-                        .ValueGeneratedOnAdd()
                         .HasMaxLength(500)
-                        .HasColumnType("character varying(500)")
-                        .HasDefaultValue("");
+                        .HasColumnType("character varying(500)");
 
                     b.PrimitiveCollection<string[]>("Tags")
                         .IsRequired()
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("text[]")
-                        .HasDefaultValueSql("'{}'::text[]");
+                        .HasColumnType("text[]");
 
                     b.Property<string>("Title")
                         .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+                        .HasColumnType("text");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -1968,9 +1678,6 @@ namespace Ayrport.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Slug")
-                        .IsUnique();
-
                     b.HasIndex("Audience", "IsPublished");
 
                     b.HasIndex("FirstPublishedAt", "Id")
@@ -1980,6 +1687,13 @@ namespace Ayrport.Infrastructure.Migrations
                         .IsDescending()
                         .HasDatabaseName("IX_Works_PublicCatalog")
                         .HasFilter("\"IsPublished\" AND \"Audience\" = 'Public' AND \"RetiredAt\" IS NULL");
+
+                    b.HasIndex("WorkspaceId", "FileId")
+                        .IsUnique()
+                        .HasFilter("\"FileId\" IS NOT NULL AND \"RetiredAt\" IS NULL");
+
+                    b.HasIndex("WorkspaceId", "Slug")
+                        .IsUnique();
 
                     b.HasIndex("WorkspaceId", "UpdatedAt");
 
@@ -1991,11 +1705,21 @@ namespace Ayrport.Infrastructure.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
-                    b.Property<string>("ArtifactJson")
-                        .HasColumnType("jsonb");
+                    b.Property<string>("ContentsJson")
+                        .HasColumnType("text");
+
+                    b.Property<string>("CoverSha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Fingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<DateTimeOffset?>("InactiveSince")
                         .HasColumnType("timestamp with time zone");
@@ -2003,47 +1727,42 @@ namespace Ayrport.Infrastructure.Migrations
                     b.Property<bool>("IsValidated")
                         .HasColumnType("boolean");
 
-                    b.Property<string>("Notes")
-                        .HasMaxLength(2000)
-                        .HasColumnType("character varying(2000)");
+                    b.Property<long>("PackageBytes")
+                        .HasColumnType("bigint");
 
                     b.Property<string>("Sha256")
                         .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<long>("SourceBytes")
+                        .HasColumnType("bigint");
+
                     b.Property<string>("StorageKey")
                         .IsRequired()
                         .HasMaxLength(512)
                         .HasColumnType("character varying(512)");
 
-                    b.Property<DateTimeOffset?>("ValidatedAt")
-                        .HasColumnType("timestamp with time zone");
-
                     b.Property<string>("Version")
-                        .HasMaxLength(40)
-                        .HasColumnType("character varying(40)");
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<Guid>("WorkId")
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ArtifactJson")
-                        .HasFilter("\"ArtifactJson\" IS NOT NULL");
-
-                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("ArtifactJson"), "gin");
-                    NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex("ArtifactJson"), new[] { "jsonb_path_ops" });
-
                     b.HasIndex("InactiveSince")
                         .HasFilter("\"IsValidated\" AND \"InactiveSince\" IS NOT NULL");
 
                     b.HasIndex("WorkId", "CreatedAt");
 
-                    b.ToTable("WorkReleases", null, t =>
-                        {
-                            t.HasCheckConstraint("CK_WorkReleases_Declaration", "\"ArtifactJson\" IS NULL OR jsonb_typeof(\"ArtifactJson\") = 'object'");
-                        });
+                    b.HasIndex("WorkId", "Version")
+                        .IsUnique()
+                        .HasFilter("\"IsValidated\"");
+
+                    b.ToTable("WorkReleases", (string)null);
                 });
 
             modelBuilder.Entity("Ayrport.Infrastructure.Database.WorkRoomMessageRecord", b =>
@@ -2110,64 +1829,20 @@ namespace Ayrport.Infrastructure.Migrations
                     b.Property<DateTimeOffset>("ExpiresAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<bool>("Preview")
-                        .HasColumnType("boolean");
-
                     b.Property<long>("Sequence")
                         .HasColumnType("bigint");
+
+                    b.Property<bool>("Test")
+                        .HasColumnType("boolean");
 
                     b.Property<Guid>("WorkId")
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("WorkId", "Preview", "ExpiresAt");
+                    b.HasIndex("WorkId", "Test", "ExpiresAt");
 
                     b.ToTable("WorkRooms");
-                });
-
-            modelBuilder.Entity("Ayrport.Infrastructure.Database.WorkSaveMutationRecord", b =>
-                {
-                    b.Property<Guid>("WorkId")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("Subject")
-                        .HasMaxLength(256)
-                        .HasColumnType("character varying(256)");
-
-                    b.Property<string>("RequestKey")
-                        .HasMaxLength(128)
-                        .HasColumnType("character varying(128)");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("DataSha256")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
-
-                    b.Property<string>("Precondition")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
-
-                    b.Property<Guid>("Revision")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("Slot")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
-
-                    b.Property<DateTimeOffset>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.HasKey("WorkId", "Subject", "RequestKey");
-
-                    b.HasIndex("CreatedAt");
-
-                    b.ToTable("WorkSaveMutations", (string)null);
                 });
 
             modelBuilder.Entity("Ayrport.Infrastructure.Database.WorkSaveRecord", b =>
@@ -2183,12 +1858,20 @@ namespace Ayrport.Infrastructure.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<long?>("Before")
+                        .HasColumnType("bigint");
+
                     b.Property<string>("DataJson")
                         .IsRequired()
-                        .HasColumnType("json");
+                        .HasColumnType("text");
 
-                    b.Property<Guid>("Revision")
-                        .HasColumnType("uuid");
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("SavedBy")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -2205,12 +1888,12 @@ namespace Ayrport.Infrastructure.Migrations
                     b.Property<Guid>("WorkId")
                         .HasColumnType("uuid");
 
-                    b.Property<bool>("Preview")
+                    b.Property<bool>("Test")
                         .HasColumnType("boolean");
 
                     b.Property<string>("Board")
-                        .HasMaxLength(32)
-                        .HasColumnType("character varying(32)");
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<string>("Subject")
                         .HasMaxLength(256)
@@ -2227,15 +1910,36 @@ namespace Ayrport.Infrastructure.Migrations
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.HasKey("WorkId", "Preview", "Board", "Subject");
+                    b.HasKey("WorkId", "Test", "Board", "Subject");
 
                     b.HasIndex("Subject");
 
-                    b.HasIndex("WorkId", "Board");
-
-                    b.HasIndex("WorkId", "Preview", "Board", "Score");
+                    b.HasIndex("WorkId", "Test", "Board", "Score");
 
                     b.ToTable("WorkScores");
+                });
+
+            modelBuilder.Entity("Ayrport.Infrastructure.Database.WorkSettingsRecord", b =>
+                {
+                    b.Property<Guid>("WorkId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Subject")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("DataJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("WorkId", "Subject");
+
+                    b.HasIndex("Subject");
+
+                    b.ToTable("WorkSettings", (string)null);
                 });
 
             modelBuilder.Entity("Ayrport.Infrastructure.Database.WorkShareInvitationRecord", b =>
@@ -2312,9 +2016,6 @@ namespace Ayrport.Infrastructure.Migrations
                     b.Property<DateTimeOffset>("ExpiresAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<bool>("Preview")
-                        .HasColumnType("boolean");
-
                     b.Property<Guid>("RoomId")
                         .HasColumnType("uuid");
 
@@ -2322,6 +2023,9 @@ namespace Ayrport.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)");
+
+                    b.Property<bool>("Test")
+                        .HasColumnType("boolean");
 
                     b.Property<Guid>("WorkId")
                         .HasColumnType("uuid");
@@ -2368,9 +2072,13 @@ namespace Ayrport.Infrastructure.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
-                    b.Property<string>("ErrorFile")
+                    b.Property<string>("ErrorPlace")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
+
+                    b.Property<string>("ErrorRule")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
 
                     b.Property<DateTimeOffset?>("FinishedAt")
                         .HasColumnType("timestamp with time zone");
@@ -2383,9 +2091,6 @@ namespace Ayrport.Infrastructure.Migrations
                     b.Property<Guid?>("ReleaseId")
                         .HasColumnType("uuid");
 
-                    b.Property<int?>("ReleaseSchema")
-                        .HasColumnType("integer");
-
                     b.Property<DateTimeOffset?>("StartedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -2394,11 +2099,7 @@ namespace Ayrport.Infrastructure.Migrations
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)");
 
-                    b.Property<string>("Version")
-                        .HasMaxLength(40)
-                        .HasColumnType("character varying(40)");
-
-                    b.Property<Guid>("WorkId")
+                    b.Property<Guid?>("WorkId")
                         .HasColumnType("uuid");
 
                     b.Property<string>("WorkspaceId")
@@ -2906,35 +2607,11 @@ namespace Ayrport.Infrastructure.Migrations
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("Ayrport.Infrastructure.Database.PreviewLaunchRecord", b =>
-                {
-                    b.HasOne("Ayrport.Infrastructure.Database.PreviewRevisionRecord", null)
-                        .WithMany()
-                        .HasForeignKey("RevisionId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
             modelBuilder.Entity("Ayrport.Infrastructure.Database.PreviewRecord", b =>
                 {
                     b.HasOne("Ayrport.Infrastructure.Database.WorkRecord", null)
                         .WithMany()
                         .HasForeignKey("WorkId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("Ayrport.Infrastructure.Database.PreviewRevisionRecord", null)
-                        .WithMany()
-                        .HasForeignKey("Id", "ActiveRevisionId")
-                        .HasPrincipalKey("PreviewId", "Id")
-                        .OnDelete(DeleteBehavior.NoAction);
-                });
-
-            modelBuilder.Entity("Ayrport.Infrastructure.Database.PreviewRevisionRecord", b =>
-                {
-                    b.HasOne("Ayrport.Infrastructure.Database.PreviewRecord", null)
-                        .WithMany()
-                        .HasForeignKey("PreviewId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
@@ -2969,15 +2646,6 @@ namespace Ayrport.Infrastructure.Migrations
                 });
 
             modelBuilder.Entity("Ayrport.Infrastructure.Database.ReleaseFileRecord", b =>
-                {
-                    b.HasOne("Ayrport.Infrastructure.Database.WorkReleaseRecord", null)
-                        .WithMany()
-                        .HasForeignKey("ReleaseId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Ayrport.Infrastructure.Database.ReleasePreviewRecord", b =>
                 {
                     b.HasOne("Ayrport.Infrastructure.Database.WorkReleaseRecord", null)
                         .WithMany()
@@ -3040,15 +2708,6 @@ namespace Ayrport.Infrastructure.Migrations
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("Ayrport.Infrastructure.Database.WorkBoardRecord", b =>
-                {
-                    b.HasOne("Ayrport.Infrastructure.Database.WorkRecord", null)
-                        .WithMany()
-                        .HasForeignKey("WorkId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
             modelBuilder.Entity("Ayrport.Infrastructure.Database.WorkComment", b =>
                 {
                     b.HasOne("Ayrport.Infrastructure.Database.WorkRecord", null)
@@ -3073,6 +2732,15 @@ namespace Ayrport.Infrastructure.Migrations
                     b.HasOne("Ayrport.Infrastructure.Database.WorkRecord", null)
                         .WithMany()
                         .HasForeignKey("WorkId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Ayrport.Infrastructure.Database.WorkDownloadRecord", b =>
+                {
+                    b.HasOne("Ayrport.Infrastructure.Database.WorkReleaseRecord", null)
+                        .WithMany()
+                        .HasForeignKey("ReleaseId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
@@ -3139,6 +2807,15 @@ namespace Ayrport.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Ayrport.Infrastructure.Database.WorkNameRecord", b =>
+                {
+                    b.HasOne("Ayrport.Infrastructure.Database.WorkRecord", null)
+                        .WithMany()
+                        .HasForeignKey("WorkId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Ayrport.Infrastructure.Database.WorkPlayDayRecord", b =>
                 {
                     b.HasOne("Ayrport.Infrastructure.Database.WorkRecord", null)
@@ -3158,15 +2835,6 @@ namespace Ayrport.Infrastructure.Migrations
                 });
 
             modelBuilder.Entity("Ayrport.Infrastructure.Database.WorkPlayRecord", b =>
-                {
-                    b.HasOne("Ayrport.Infrastructure.Database.WorkRecord", null)
-                        .WithMany()
-                        .HasForeignKey("WorkId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Ayrport.Infrastructure.Database.WorkPreferencesRecord", b =>
                 {
                     b.HasOne("Ayrport.Infrastructure.Database.WorkRecord", null)
                         .WithMany()
@@ -3211,15 +2879,6 @@ namespace Ayrport.Infrastructure.Migrations
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("Ayrport.Infrastructure.Database.WorkSaveMutationRecord", b =>
-                {
-                    b.HasOne("Ayrport.Infrastructure.Database.WorkRecord", null)
-                        .WithMany()
-                        .HasForeignKey("WorkId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
             modelBuilder.Entity("Ayrport.Infrastructure.Database.WorkSaveRecord", b =>
                 {
                     b.HasOne("Ayrport.Infrastructure.Database.WorkRecord", null)
@@ -3236,10 +2895,13 @@ namespace Ayrport.Infrastructure.Migrations
                         .HasForeignKey("WorkId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
 
-                    b.HasOne("Ayrport.Infrastructure.Database.WorkBoardRecord", null)
+            modelBuilder.Entity("Ayrport.Infrastructure.Database.WorkSettingsRecord", b =>
+                {
+                    b.HasOne("Ayrport.Infrastructure.Database.WorkRecord", null)
                         .WithMany()
-                        .HasForeignKey("WorkId", "Board")
+                        .HasForeignKey("WorkId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
@@ -3267,8 +2929,7 @@ namespace Ayrport.Infrastructure.Migrations
                     b.HasOne("Ayrport.Infrastructure.Database.WorkRecord", null)
                         .WithMany()
                         .HasForeignKey("WorkId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("Ayrport.Infrastructure.Database.WorkspaceAsset", b =>

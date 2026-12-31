@@ -1,103 +1,77 @@
-using Ayrport.Application.Publishing;
 using Microsoft.EntityFrameworkCore;
 
 namespace Ayrport.Infrastructure.Database;
 
-/// <summary>Immutable metadata from the verified release manifest, for its previews.</summary>
-public sealed class ReleasePreviewRecord
-{
-    public Guid ReleaseId { get; init; }
-    public required string Slug { get; init; }
-    public required string Title { get; init; }
-    public required string Objective { get; init; }
-    public required string Sha256 { get; init; }
-    public int Position { get; init; }
-    public int DurationSeconds { get; init; }
-    public string? AchievementId { get; init; }
-    public string? Mode { get; init; }
-    public string? RouteId { get; init; }
-
-    public PreviewDeclaration Declaration() => new(Slug, Title, Objective, DurationSeconds, AchievementId,
-        RouteId, Mode);
-
-    public static ReleasePreviewRecord From(Guid releaseId, PreviewDeclaration d, int position,
-        ProcessedPackage verified) => new()
-    {
-        ReleaseId = releaseId, Slug = d.Slug, Title = d.Title, Objective = d.Objective, Position = position,
-        DurationSeconds = d.DurationSeconds, AchievementId = d.AchievementId, Mode = d.Mode,
-        Sha256 = d.PreviewDigest(releaseId, verified), RouteId = d.RouteId
-    };
-}
-
-/// <summary>One slot on a publication. A revision under review has no effect on a live slot.</summary>
+/// <summary>
+/// A preview that a title has or had. What it is stands in the version's file: this keeps who saw and won it, whether its maker
+/// turned it off, and what Explore draws its cards by.
+/// </summary>
 public sealed class PreviewRecord
 {
     public Guid Id { get; init; }
     public Guid WorkId { get; init; }
-    public required string Slug { get; init; }
-    public int Slot { get; init; }
-    public Guid? ActiveRevisionId { get; set; }
-    public Guid StateToken { get; set; }
-    public DateTimeOffset CreatedAt { get; init; }
-    public DateTimeOffset? RetiredAt { get; set; }
+
+    /// <summary>Its ID in the file. A title has one preview by a name, whichever version it is in.</summary>
+    public required string Name { get; init; }
+
+    /// <summary>The active version that last had it. Another one than the title has now: it is gone.</summary>
+    public Guid ReleaseId { get; set; }
+    public required string Mode { get; set; }
+
+    /// <summary>It says which files it loads, as a title for sale needs.</summary>
+    public bool NamesFiles { get; set; }
+    public DateTimeOffset? HiddenAt { get; set; }
 }
 
-public sealed class PreviewRevisionRecord
+/// <summary>Somebody won a challenge.</summary>
+public sealed class PreviewCompletionRecord
 {
-    public Guid Id { get; init; }
+    public Guid WorkId { get; init; }
     public Guid PreviewId { get; init; }
-    /// <summary>The release that has the reviewed preview.</summary>
-    public Guid? ReleaseId { get; init; }
-    public required string Title { get; init; }
-    public required string Objective { get; init; }
-    public int DurationSeconds { get; init; }
-    public string? AchievementId { get; init; }
-    public required string Sha256 { get; init; }
-    public DateTimeOffset CreatedAt { get; init; }
+    public required string Subject { get; init; }
+    public DateTimeOffset CompletedAt { get; init; }
+}
+
+/// <summary>A card of Explore that a person has seen, kept for <c>ISeenCards.KeptDays</c> days.</summary>
+public sealed class SeenCardRecord
+{
+    public required string Subject { get; init; }
+
+    /// <summary>The preview.</summary>
+    public Guid CardId { get; init; }
+    public Guid WorkId { get; init; }
+    public DateTimeOffset SeenAt { get; init; }
 }
 
 internal static class PreviewModel
 {
     public static void Configure(ModelBuilder model)
     {
-        model.Entity<ReleasePreviewRecord>(b =>
-        {
-            b.ToTable("ReleasePreviews");
-            b.HasKey(d => new { d.ReleaseId, d.Slug });
-            b.Property(d => d.Slug).HasMaxLength(64);
-            b.Property(d => d.Title).HasMaxLength(640);
-            b.Property(d => d.Objective).HasMaxLength(1600);
-            b.Property(d => d.Sha256).HasMaxLength(64);
-            b.Property(d => d.AchievementId).HasMaxLength(32);
-            b.Property(d => d.Mode).HasMaxLength(16);
-            b.Property(d => d.RouteId).HasMaxLength(64);
-            b.HasOne<WorkReleaseRecord>().WithMany().HasForeignKey(d => d.ReleaseId).OnDelete(DeleteBehavior.Cascade);
-        });
         model.Entity<PreviewRecord>(b =>
         {
-            b.ToTable("Previews", t => t.HasCheckConstraint("CK_Previews_Slot", "\"Slot\" BETWEEN 1 AND 20"));
-            b.HasKey(g => g.Id);
-            b.Property(g => g.Id).ValueGeneratedNever();
-            b.Property(g => g.StateToken).IsConcurrencyToken();
-            b.Property(g => g.Slug).HasMaxLength(64);
-            b.HasOne<WorkRecord>().WithMany().HasForeignKey(g => g.WorkId).OnDelete(DeleteBehavior.Cascade);
-            b.HasIndex(g => new { g.WorkId, g.Slug }).IsUnique();
-            b.HasIndex(g => new { g.WorkId, g.Slot }).IsUnique().HasFilter("\"RetiredAt\" IS NULL");
-            b.HasOne<PreviewRevisionRecord>().WithMany()
-                .HasForeignKey(g => new { PreviewId = g.Id, Id = g.ActiveRevisionId })
-                .HasPrincipalKey(r => new { r.PreviewId, r.Id }).OnDelete(DeleteBehavior.NoAction);
+            b.ToTable("Previews");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Id).ValueGeneratedNever();
+            b.Property(x => x.Name).HasMaxLength(64);
+            b.Property(x => x.Mode).HasMaxLength(16);
+            b.HasOne<WorkRecord>().WithMany().HasForeignKey(x => x.WorkId).OnDelete(DeleteBehavior.Cascade);
+            b.HasIndex(x => new { x.WorkId, x.Name }).IsUnique();
         });
-        model.Entity<PreviewRevisionRecord>(b =>
+        model.Entity<PreviewCompletionRecord>(b =>
         {
-            b.ToTable("PreviewRevisions");
-            b.HasKey(r => r.Id);
-            b.Property(r => r.Id).ValueGeneratedNever();
-            b.Property(r => r.Title).HasMaxLength(640);
-            b.Property(r => r.Objective).HasMaxLength(1600);
-            b.Property(r => r.Sha256).HasMaxLength(64);
-            b.Property(r => r.AchievementId).HasMaxLength(32);
-            b.HasIndex(r => new { r.PreviewId, r.CreatedAt });
-            b.HasOne<PreviewRecord>().WithMany().HasForeignKey(r => r.PreviewId).OnDelete(DeleteBehavior.Cascade);
+            b.ToTable("PreviewCompletions");
+            b.HasKey(x => new { x.Subject, x.PreviewId });
+            b.Property(x => x.Subject).HasMaxLength(256);
+            b.HasOne<PreviewRecord>().WithMany().HasForeignKey(x => x.PreviewId).OnDelete(DeleteBehavior.Cascade);
+            b.HasIndex(x => new { x.WorkId, x.Subject });
+        });
+        model.Entity<SeenCardRecord>(b =>
+        {
+            b.ToTable("SeenCards");
+            b.HasKey(x => new { x.Subject, x.CardId });
+            b.Property(x => x.Subject).HasMaxLength(256);
+            b.HasOne<WorkRecord>().WithMany().HasForeignKey(x => x.WorkId).OnDelete(DeleteBehavior.Cascade);
+            b.HasIndex(x => x.SeenAt);
         });
     }
 }

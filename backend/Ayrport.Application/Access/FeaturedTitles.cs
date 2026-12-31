@@ -5,7 +5,7 @@ using MediatR;
 
 namespace Ayrport.Application.Access;
 
-/// <summary>The artifacts that operators chose for the first page.</summary>
+/// <summary>The titles that operators chose for the first page.</summary>
 public interface IFeaturedTitles
 {
     Task<bool> HasAsync(Guid workId, CancellationToken ct = default);
@@ -37,7 +37,7 @@ public sealed class FeatureTitleCommandHandler(WorkReadService access, IWorkMedi
         {
             var read = await access.ReadNoticeAsync(request.WorkId, request.Subject, cancellationToken);
             if (read.Work is not { } work) return FeatureOutcome.NotFound;
-            if (work.Access is not { Audience: WorkAudience.Public, IsHidden: false } || work.Rating.IsMature ||
+            if (work.Access is not { Audience: WorkAudience.Public, IsHidden: false } || work.Content.IsMature ||
                 !await HasPictureAsync(request.WorkId, cancellationToken))
                 return FeatureOutcome.NotFeaturable;
         }
@@ -46,5 +46,5 @@ public sealed class FeatureTitleCommandHandler(WorkReadService access, IWorkMedi
     }
 
     private async Task<bool> HasPictureAsync(Guid workId, CancellationToken ct) =>
-        SelectionEligibility.HasPicture((await media.ListLiveAsync([workId], ct))[workId]);
+        SelectionEligibility.HasPicture((await media.ListShownAsync([workId], ct))[workId]);
 }

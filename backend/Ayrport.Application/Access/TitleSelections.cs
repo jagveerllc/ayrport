@@ -14,9 +14,9 @@ using MediatR;
 
 namespace Ayrport.Application.Access;
 
-/// <summary>Only live metadata is eligible for a selection. An existing selection can always be withdrawn.</summary>
+/// <summary>Only what players see is eligible for a selection. An existing selection can always be withdrawn.</summary>
 public sealed record SelectionCandidate(WorkSnapshot Work, string Title,
-    string Suitability, bool Featured, string Revision, Guid? ArtifactRelease = null)
+    string Audience, bool Featured, string Revision, Guid? Release = null)
 {
     public string? Evidence { get; init; }
 }
@@ -54,7 +54,7 @@ public interface ITitleSelections
 
 /// <summary>
 /// Use the catalog's access and publication rules for both the list and the final decision, even when an operator
-/// can separately review hidden titles. Check the live gallery in the same way as direct selection.
+/// can separately review hidden titles. Check the gallery in the same way as direct selection.
 /// </summary>
 public sealed class SelectionEligibility(InstanceConfiguration instance, IWorkspaceEntitlements rights, IMakers makers,
     IWorkMediaRepository media, TimeProvider clock)
@@ -66,12 +66,12 @@ public sealed class SelectionEligibility(InstanceConfiguration instance, IWorksp
         if (!instance.Enabled("discovery") || !instance.Enabled("delivery")) return found;
         var published = candidates.Where(c =>
             c.Work is { Audience: WorkAudience.Public, IsPublished: true, IsHidden: false, HasValidatedRelease: true } &&
-            c.Suitability == ContentRating.General).ToList();
+            c.Audience != ContentRating.ForAdults).ToList();
         if (published.Count == 0) return found;
         var workspaces = published.Select(c => c.Work.WorkspaceId).Distinct().ToArray();
         var state = await rights.GetManyAsync(workspaces, ct);
         var seen = await makers.FindAsync(workspaces, subject, ct);
-        var pictures = await media.ListLiveAsync(published.Select(c => c.Work.Id).ToArray(), ct);
+        var pictures = await media.ListShownAsync(published.Select(c => c.Work.Id).ToArray(), ct);
         foreach (var candidate in published)
         {
             var work = candidate.Work;

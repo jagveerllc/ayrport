@@ -39,7 +39,7 @@ public sealed class WorkShareRepository(AyrportDbContext db) : IWorkShareReposit
                 where invitation.Email == email && invitation.Status == InvitationStatus.Pending &&
                       invitation.ExpiresAt > endAfter && work.RetiredAt == null
                 orderby invitation.CreatedAt
-                select new { invitation, Title = work.LiveTitle })
+                select new { invitation, work.Title })
             .Take(ShareLimits.MaxActive).ToListAsync(ct);
         return rows.Select(r => new AddressedShareInvitation(ToInvitation(r.invitation), r.Title)).ToList();
     }
@@ -52,8 +52,8 @@ public sealed class WorkShareRepository(AyrportDbContext db) : IWorkShareReposit
                       work.RetiredAt == null && work.IsPublished && work.HiddenAt == null &&
                       (work.Audience == WorkAudience.People || work.Audience == WorkAudience.Unlisted ||
                        work.Audience == WorkAudience.Public)
-                orderby work.LiveTitle, work.Id
-                select new SharedTitleView(work.Id, work.LiveTitle,
+                orderby work.Title, work.Id
+                select new SharedTitleView(work.Id, work.Title,
                     db.WorkShareInvitations
                         .Where(i => i.WorkId == work.Id && i.RespondedBySubject == subject &&
                                     i.Status == InvitationStatus.Accepted)
@@ -75,7 +75,7 @@ public sealed class WorkShareRepository(AyrportDbContext db) : IWorkShareReposit
                 await transaction.DisposeAsync();
                 return null;
             }
-            return new ShareChange(db, transaction, workId, work.LiveTitle);
+            return new ShareChange(db, transaction, workId, work.Title);
         }
         catch
         {

@@ -26,7 +26,7 @@ public sealed record CollectionItem(WorkCard Work, string? Note);
 /// <summary>A collection as its viewer sees it: only the works they may open.</summary>
 /// <param name="Hidden">Only its owner still sees it: a moderator hid it.</param>
 /// <param name="CoverId">The work that its owner chose for the cover.</param>
-/// <param name="Color">What its owner lets it stand on (<see cref="TitleColor"/>). Null for none.</param>
+/// <param name="Color">What its owner lets it stand on (<see cref="CollectionColor"/>). Null for none.</param>
 /// <param name="Upload">For its owner, a picture that isn't the cover: still being checked, or refused.</param>
 public sealed record CollectionView(Guid Id, string Title, string Introduction, string Visibility, long Revision,
     bool Mine, bool Hidden, Guid? CoverId, ProfileSummary? Maker, IReadOnlyList<CollectionItem> Items, string? Color,
@@ -102,7 +102,7 @@ public sealed class GetCollectionQueryHandler(ICollectionStore store, IWorkCatal
             mine, found.Hidden, found.CoverId is { } cover && cards.ContainsKey(cover) ? cover : null, found.ShownMaker,
             found.Entries.Where(e => cards.ContainsKey(e.Id))
                 .Select(e => new CollectionItem(cards[e.Id], e.Note)).ToArray(),
-            TitleColor.Shown(found.Color), CollectionCover.Of(found, cards), mine ? found.Upload : null);
+            CollectionColor.Shown(found.Color), CollectionCover.Of(found, cards), mine ? found.Upload : null);
     }
 }
 
@@ -135,7 +135,7 @@ public sealed class SaveCollectionCommandValidator : AbstractValidator<SaveColle
         RuleFor(x => x.CoverId).Must((request, cover) =>
                 cover is null || request.Entries?.Any(e => e?.Id == cover) == true)
             .WithMessage("The cover must be one of the works.");
-        RuleFor(x => x.Color).Must(color => color is null || TitleColor.Read(color) is not null)
+        RuleFor(x => x.Color).Must(color => color is null || CollectionColor.Read(color) is not null)
             .WithMessage("Use a color such as #1b3a5c, or none.");
     }
 }
@@ -175,7 +175,7 @@ public sealed class SaveCollectionCommandHandler(ICollectionStore store, IWorkCa
 
         return await store.SaveAsync(new StoredCollection(request.Id, owner, request.Title!.Trim(),
             request.Introduction?.Trim() ?? "", request.Visibility!, request.Revision, cover, entries,
-            Color: TitleColor.Read(request.Color ?? "")!), MaxCollections, clock.GetUtcNow(), cancellationToken);
+            Color: CollectionColor.Read(request.Color ?? "")!), MaxCollections, clock.GetUtcNow(), cancellationToken);
     }
 }
 

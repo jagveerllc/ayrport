@@ -1,0 +1,25 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light"><title>Ayrport</title></head>
+<body><script nonce="__NONCE__">
+// The one-use ticket leaves the address before anything of the work runs. The app says where to go from here.
+(async () => {
+  const ticket = location.hash.slice(1);
+  history.replaceState(null, '', location.pathname);
+  const loaded = new Promise((done) => addEventListener('load', done, { once: true }));
+  let answer = { ayrport: 'refused', code: 'unavailable' };
+  try {
+    const reply = await fetch('/__ayr/session', {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ticket })
+    });
+    if (reply.ok) answer = { ayrport: 'open' };
+    else answer.code = (await reply.json()).code ?? answer.code;
+  } catch {
+    // Without an answer it is unavailable.
+  }
+  // The frame's own load event comes after this one. Until then the app would take the next page for this one.
+  await loaded;
+  parent.postMessage(answer, __APP_ORIGIN__);
+})();
+</script></body></html>

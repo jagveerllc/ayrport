@@ -6,7 +6,7 @@ namespace Ayrport.Infrastructure.Database;
 /// What a workspace's <c>retained_bytes_mb</c> limit counts, everywhere it is checked or shown: every byte Ayrport
 /// stores for the workspace's works, including release files, WebP renditions,
 /// drafts with their files and private workspace assets. A release or image being deleted keeps counting until the cleanup workers have removed its files (and with them its
-/// file or rendition rows), so the count always matches what storage holds. Uploaded ZIPs and processor outputs are
+/// file or rendition rows), so the count always matches what storage holds. Uploads and processor outputs are
 /// transient and don't count.
 /// </summary>
 public static class RetainedStorage
@@ -18,6 +18,9 @@ public static class RetainedStorage
                               join release in db.WorkReleases.AsNoTracking() on file.ReleaseId equals release.Id
                               where works.Contains(release.WorkId)
                               select (long?)file.Bytes).SumAsync(ct) ?? 0;
+        // A version's parts that nobody plays, which come back when its editors download it.
+        releases += await db.WorkReleases.AsNoTracking().Where(r => works.Contains(r.WorkId) && r.SourceBytes > 0 &&
+            db.ReleaseFiles.Any(f => f.ReleaseId == r.Id)).SumAsync(r => (long?)r.SourceBytes, ct) ?? 0;
         var media = await (from rendition in db.WorkMediaRenditions.AsNoTracking()
                            join item in db.WorkMedia.AsNoTracking() on rendition.MediaId equals item.Id
                            where works.Contains(item.WorkId!.Value)

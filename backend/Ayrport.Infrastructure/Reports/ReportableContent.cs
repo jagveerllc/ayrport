@@ -63,60 +63,51 @@ public sealed class ReportableContent(AyrportDbContext db, ProfileDirectory peop
 
     private async Task<ReportedItem?> CopyTitleAsync(Guid id, string reporter, CancellationToken ct)
     {
-        if ((await reads.ReadNoticeAsync(id, reporter, ct)).Work is not
-            { Artifact: not null } title) return null;
+        if ((await reads.ReadNoticeAsync(id, reporter, ct)).Work is not { Access.HasValidatedRelease: true } title) return null;
         // Retirement removes the acceptance. Keep only the source references alongside the public credit in the case.
-        var row = await db.Works.AsNoTracking().Where(g => g.Id == id && g.RetiredAt == null &&
-                g.HiddenAt == null && g.IsPublished && g.Audience == title.Access.Audience)
-            .Select(g => new
-            {
-                g.ActiveReleaseId, g.LiveMetadataRevision,
-                Source = db.RemixCopies.Where(c => c.WorkId == g.Id)
-                    .Select(c => new { c.SourceWorkId, c.ReleaseId }).SingleOrDefault()
-            }).SingleOrDefaultAsync(ct);
-        if (row?.ActiveReleaseId is not { } active) return null;
-        var release = await db.WorkReleases.AsNoTracking()
-            .Where(r => r.Id == active && r.WorkId == id && r.IsValidated && r.ArtifactJson != null)
-            .Select(r => new { r.Version, r.Notes }).SingleOrDefaultAsync(ct);
-        if (release is null) return null;
+        var row = await Shown(id, title).Select(g => new
+        {
+            g.ActiveReleaseId, g.MetadataRevision,
+            Source = db.RemixCopies.Where(c => c.WorkId == g.Id).Select(c => new { c.SourceWorkId, c.ReleaseId }).SingleOrDefault()
+        }).SingleOrDefaultAsync(ct);
+        if (row?.ActiveReleaseId is not { } active ||
+            (await db.WorkReleases.AsNoTracking().SingleOrDefaultAsync(r => r.Id == active && r.WorkId == id && r.IsValidated, ct))
+                ?.Contents is not { } says) return null;
         var credit = row.Source is { } source
             ? $"Remix of title {source.SourceWorkId}, release {source.ReleaseId}.\nOriginal creator · {title.RemixCredit}"
             : null;
-        // A report can precede a content notice or purchase. Capture references, live listing metadata and the
-        // first pictures of its page only, never the manifest, source, playable files, a picture that isn't live,
-        // or pending preview descriptions.
-        var approved = (await ArtifactEvidence.ApprovedAsync(db, [active], ct))[active].ToArray();
+        // A report can precede a content notice or purchase. Take which version it is, the texts of its page and the first
+        // pictures there: never its files, its list of them or what its previews say.
+        var evidence = (await VersionEvidence.ReadAsync(db, [active], ct)).GetValueOrDefault(active);
         var pictures = await PicturesAsync(id, ct);
-        if (!await db.Works.AnyAsync(g => g.Id == id && g.ActiveReleaseId == active && g.IsPublished &&
-                g.LiveMetadataRevision == row.LiveMetadataRevision && g.Audience == title.Access.Audience &&
-                g.HiddenAt == null && g.RetiredAt == null && db.WorkReleases.Any(r =>
-                    r.Id == active && r.WorkId == id && r.IsValidated && r.ArtifactJson != null), ct)) return null;
-        return new ReportedItem(TitleKind, id.ToString(),
-            Version([active, row.LiveMetadataRevision, .. approved.Select(s => $"{s.Revision:D}/{s.Digest}")]),
-            PageAddresses.Title(app, id))
+        if (!await Shown(id, title).AnyAsync(g => g.ActiveReleaseId == active && g.MetadataRevision == row.MetadataRevision, ct)) return null;
+        return new ReportedItem(TitleKind, id.ToString(), Version([active, row.MetadataRevision, evidence]), Address(title))
         {
             Author = new ReportedAuthor(WorkspaceId: title.Access.WorkspaceId),
             Title = title.Title,
             Context = credit,
             Text = Lines([
-                ArtifactEvidence.Describe(active, title.Rating.Suitability, approved),
-                title.Rating.Notes, title.Description, title.Controls, string.Join(", ", title.Tags ?? []),
-                title.SupportUrl, release.Version, release.Notes
+                evidence, .. title.Content.Notes, title.Description, says.Display?.HowTo, string.Join(", ", title.Creators),
+                string.Join(", ", title.Tags), title.SupportUrl, says.Changes
             ]),
             Images = pictures
         };
     }
+
+    private IQueryable<WorkRecord> Shown(Guid id, WorkDetails title) => db.Works.AsNoTracking().Where(g =>
+        g.Id == id && g.IsPublished && g.HiddenAt == null && g.RetiredAt == null && g.Audience == title.Access.Audience);
+
+    private string Address(WorkDetails title) => PageAddresses.Title(app, title.Maker?.Handle, title.Slug, title.Access.Id);
 
     private async Task<ReportedItem?> CopyCommentAsync(Guid id, string reporter, CancellationToken ct)
     {
         var shown = DiscussionStore.By(db, await people.SeenByAsync(reporter, ct));
         if (await shown.SingleOrDefaultAsync(c => c.Id == id, ct) is not { AuthorSubject: { } author } comment ||
             (await reads.ReadNoticeAsync(comment.WorkId, reporter, ct)).Work is not
-                { Artifact: not null } title) return null;
+                { Access.HasValidatedRelease: true } title) return null;
         var parent = await shown.Where(c => c.WorkId == comment.WorkId && c.Id == comment.ReplyToId)
             .Select(c => c.Body).SingleOrDefaultAsync(ct);
-        return new ReportedItem(CommentKind, id.ToString(), "1",
-            PageAddresses.Title(app, comment.WorkId))
+        return new ReportedItem(CommentKind, id.ToString(), "1", Address(title))
         {
             Author = new ReportedAuthor(Sub: author),
             Text = comment.Body,
@@ -140,9 +131,9 @@ public sealed class ReportableContent(AyrportDbContext db, ProfileDirectory peop
     private async Task<IReadOnlyList<ReportedImage>> PicturesAsync(Guid title, CancellationToken ct)
     {
         if (!storage.CanRead) return [];
-        var shown = (await media.ListLiveAsync([title], ct)).GetValueOrDefault(title) ?? [];
+        var shown = (await media.ListShownAsync([title], ct)).GetValueOrDefault(title) ?? [];
         var pictures = new List<ReportedImage>();
-        foreach (var picture in shown.Where(m => m.Status == WorkMediaStatus.Ready && m.Renditions.Any(r => r.Name == "preview"))
+        foreach (var picture in shown.Where(m => m.Renditions.Any(r => r.Name == "preview"))
                      .Take(MaxPictures))
             pictures.Add(await PictureAsync(picture.Id, ct));
         return pictures;

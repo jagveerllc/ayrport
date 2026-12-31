@@ -9,8 +9,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Ayrport.Api.Storage;
 
 /// <summary>
-/// Removes rows that are only kept for a while: ended launches, rooms and tickets, works whose files never came, repeated
-/// save requests, play history, and shares and invitations that ended. Each kind is its own step, so one that fails never
+/// Removes rows that are only kept for a while: ended launches, downloads, rooms and tickets, works whose files never came,
+/// play history, and shares and invitations that ended. Each kind is its own step, so one that fails never
 /// stops the others.
 /// </summary>
 public sealed class ExpiredDataWorker(IServiceScopeFactory scopes, TimeProvider clock,
@@ -24,8 +24,7 @@ public sealed class ExpiredDataWorker(IServiceScopeFactory scopes, TimeProvider 
         ("launches", (db, now, ct) => db.WorkLaunches.Where(l =>
             l.SessionExpiresAt != null && l.SessionExpiresAt < now ||
             l.SessionExpiresAt == null && l.TicketExpiresAt < now).ExecuteDeleteAsync(ct)),
-        ("preview launches", (db, now, ct) =>
-            db.PreviewLaunches.Where(l => l.ExpiresAt < now).ExecuteDeleteAsync(ct)),
+        ("downloads", (db, now, ct) => db.WorkDownloads.Where(d => d.ExpiresAt < now).ExecuteDeleteAsync(ct)),
         ("rooms", (db, now, ct) => db.WorkRooms.Where(r => r.ExpiresAt < now).ExecuteDeleteAsync(ct)),
         ("socket tickets", (db, now, ct) => db.WorkSocketTickets.Where(t => t.ExpiresAt < now).ExecuteDeleteAsync(ct)),
         ("pending works", (db, now, ct) => db.PendingVersions.Where(w => w.ExpiresAt < now).ExecuteDeleteAsync(ct)),
@@ -41,11 +40,6 @@ public sealed class ExpiredDataWorker(IServiceScopeFactory scopes, TimeProvider 
         ("withdrawn comment limits", (db, now, ct) => db.Database.ExecuteSqlInterpolatedAsync($"""
             DELETE FROM "WithdrawnPostLimits" WHERE "CreatedAt" <= {now.AddMinutes(-1)}
             """, ct)),
-        ("save requests", (db, now, ct) =>
-        {
-            var week = now.AddDays(-7);
-            return db.WorkSaveMutations.Where(m => m.CreatedAt < week).ExecuteDeleteAsync(ct);
-        }),
         // Who played on a day is kept only as long as the studio's window needs it.
         ("daily players", (db, now, ct) =>
         {

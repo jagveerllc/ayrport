@@ -112,6 +112,11 @@ public sealed class ProcessingOptions
     /// </summary>
     public List<string> StorageAddresses { get; set; } = [];
 
+    /// <summary>
+    /// How many files one person or key may upload in a minute. Each takes a processor for some seconds.
+    /// </summary>
+    public int UploadsPerMinute { get; set; } = 5;
+
     public bool PublishingAvailable => Mode is ProcessingMode.Local or ProcessingMode.Job;
 }
 
@@ -133,6 +138,8 @@ public sealed class ProcessingOptionsValidator(IOptions<StorageOptions> storage)
             failures.Add("Processing:RuntimeClassName must be a Kubernetes runtime class name.");
         if (options.StorageAddresses.Any(address => !System.Net.IPAddress.TryParse(address, out _)))
             failures.Add("Processing:StorageAddresses must be IP addresses.");
+        if (options.UploadsPerMinute is < 1 or > 600)
+            failures.Add("Processing:UploadsPerMinute must be 1 to 600.");
         if (options.WorkerEnabled)
         {
             if (storage.Value.Mode != StorageMode.Gcs || options.Mode != ProcessingMode.Job)

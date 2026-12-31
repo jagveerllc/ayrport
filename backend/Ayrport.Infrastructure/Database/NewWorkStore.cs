@@ -81,8 +81,6 @@ public sealed class NewWorkStore(AyrportDbContext db, CatalogOptions catalog, Ti
                 Slug = draft.Slug,
                 Title = draft.Title,
                 Labels = [.. draft.Labels ?? []],
-                Tags = [.. draft.Tags ?? []],
-                ContentNotes = draft.ContentNotes,
                 Description = draft.Description,
                 Audience = draft.Audience,
                 IsPublished = false,

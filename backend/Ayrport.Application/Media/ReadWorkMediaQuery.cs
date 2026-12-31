@@ -41,7 +41,7 @@ public sealed class ReadWorkMediaQueryHandler(
                 if (read.Work is not { } title)
                     return MediaOutcome.NotFound;
                 var now = clock.GetUtcNow();
-                isPublic = !request.Preview && !title.Rating.IsMature &&
+                isPublic = !request.Preview && !title.Content.IsMature &&
                     WorkMediaAccess.IsPublic(read, now);
                 maxAge = isPublic ? WorkMediaAccess.PublicMaxAge(read.Entitlement!, now) : 0;
                 break;
@@ -54,10 +54,7 @@ public sealed class ReadWorkMediaQueryHandler(
             default:
                 return MediaOutcome.NotFound;
         }
-        // Only Studio and an authorized editor preview can use artwork outside the live listing.
-        var item = request is { Route: MediaReadRoute.Player, Preview: false }
-            ? await media.GetLiveAsync(request.WorkId, request.MediaId, cancellationToken)
-            : await media.GetAsync(request.WorkId, request.MediaId, cancellationToken);
+        var item = await media.GetAsync(request.WorkId, request.MediaId, cancellationToken);
         var rendition = item?.Status == WorkMediaStatus.Ready
             ? item.Renditions.FirstOrDefault(r => r.Name == request.Rendition)
             : null;

@@ -1,139 +1,64 @@
-using System.Text.RegularExpressions;
+using Ayrport.Application.Publishing;
 using MediatR;
 
 namespace Ayrport.Application.WorkServices;
 
-/// <summary>A player's best score on a board, by their pseudonym in the work, with their player name if they chose one.</summary>
-public sealed record ScoreView(string PlayerId, long Score, DateTimeOffset UpdatedAt, string? Name = null);
+/// <summary>The player's best after a submission, and whether this score became it.</summary>
+public sealed record SubmittedScore(long Best, bool Improved);
 
-/// <summary>A leaderboard entry: a best score and its rank (equal scores share one), and the player's name.</summary>
-public sealed record RankedScoreView(string PlayerId, long Score, DateTimeOffset UpdatedAt, int Rank, string? Name);
+/// <summary>The player's own best and its rank. Both null without a score.</summary>
+public sealed record MyScore(long? Best, int? Rank);
 
-/// <summary><c>submitScore</c>: the player's best after the submission, and whether this score became it.</summary>
-public sealed record SubmittedScoreView(string PlayerId, long Score, DateTimeOffset UpdatedAt, bool Improved);
+/// <param name="Name">What the player wants to show in this title. Null when that is nothing.</param>
+/// <param name="Me">It is the player who asks.</param>
+public sealed record TopScore(string? Name, long Score, int Rank, bool Me);
 
-/// <summary><c>myScore</c> for a player with no score on the board.</summary>
-public sealed record NoScoreView(long? Score);
+public sealed record TopScores(IReadOnlyList<TopScore> Entries);
 
-/// <summary>
-/// <c>leaderboard</c>: the board's best scores, best first by its order, with how the board reads (title, format).
-/// Scores are what works reported, unverified.
-/// </summary>
-public sealed record LeaderboardView(IReadOnlyList<RankedScoreView> Entries, string Order, bool Verified,
-    string Board, string Title, string Format, int Decimals);
-
-public static partial class WorkScores
+public static class WorkScores
 {
-    /// <summary>Boards per work (made in the studio, or by the first score in a preview).</summary>
-    public const int MaxBoards = 32;
+    public const long MaxAbsolute = 1_000_000_000_000;
 
-    public const long MaxAbsoluteScore = 1_000_000_000_000;
+    /// <summary>The most entries in <c>scores.top</c>.</summary>
+    public const int TopSize = 50;
 
-    /// <summary>Entries in a <c>leaderboard</c> answer.</summary>
-    public const int LeaderboardSize = 50;
-
-    public static bool IsBoardKey(string board) => BoardKey().IsMatch(board);
-
-    /// <summary>Ranks sorted scores: 1 + the scores before each that are strictly better (ties share a rank).</summary>
-    public static IReadOnlyList<RankedScoreView> Rank(IReadOnlyList<ScoreView> sorted)
+    /// <summary>The rank of each of these sorted scores: one more than all that are better, so equal ones share it (1, 1, 3).</summary>
+    public static IReadOnlyList<int> Ranks(IReadOnlyList<long> sorted)
     {
-        var ranked = new List<RankedScoreView>(sorted.Count);
-        for (var i = 0; i < sorted.Count; i++)
-        {
-            var rank = i > 0 && sorted[i].Score == sorted[i - 1].Score ? ranked[i - 1].Rank : i + 1;
-            ranked.Add(new RankedScoreView(sorted[i].PlayerId, sorted[i].Score, sorted[i].UpdatedAt, rank,
-                sorted[i].Name));
-        }
-        return ranked;
+        var ranks = new int[sorted.Count];
+        for (var i = 0; i < ranks.Length; i++) ranks[i] = i > 0 && sorted[i] == sorted[i - 1] ? ranks[i - 1] : i + 1;
+        return ranks;
     }
-
-    [GeneratedRegex(@"\A[A-Za-z0-9_-]+\z")]
-    private static partial Regex BoardKey();
 }
 
-public enum ScoreSubmission { Kept, UnknownBoard, BoardLimit }
-
-/// <summary>A player's best on a board with their rank: 1 + the players with a better score.</summary>
-public sealed record MyScoreView(string PlayerId, long Score, DateTimeOffset UpdatedAt, int Rank);
-
+/// <summary>Best scores: one for each player on each board, and apart for tests. A score is what the work says. Nobody checked it.</summary>
 public interface IWorkScoreStore
 {
-    /// <summary>The board's settings; null for a board the work hasn't made.</summary>
-    Task<BoardSettings?> FindBoardAsync(Guid workId, string board, CancellationToken ct = default);
-
     /// <summary>
-    /// The board's best scores in the partition, with the names that the viewer sees: best first by its order, then
-    /// earliest, then by player id.
+    /// The board's <see cref="WorkScores.TopSize"/> best, equal ones in the order they were reached, with the names that the
+    /// players agreed to show in this title.
     /// </summary>
-    Task<IReadOnlyList<ScoreView>> TopAsync(Guid workId, bool preview, string board, BoardSettings settings,
-        int take, string viewer, CancellationToken ct = default);
+    Task<IReadOnlyList<TopScore>> TopAsync(WorkServiceCaller caller, WorkBoard board, CancellationToken ct = default);
 
-    Task<MyScoreView?> FindAsync(Guid workId, bool preview, string board, BoardSettings settings, string subject,
+    Task<MyScore> FindAsync(WorkServiceCaller caller, WorkBoard board, CancellationToken ct = default);
+
+    /// <summary>Keeps the score when it is the player's first on the board or a better one. A worse one never replaces it.</summary>
+    Task<SubmittedScore> SubmitAsync(WorkServiceCaller caller, WorkBoard board, long score, DateTimeOffset now,
         CancellationToken ct = default);
-
-    /// <summary>
-    /// Keeps the player's best on the board by its order: their first score, or <paramref name="score"/> when it beats
-    /// the stored one (higher on a descending board, lower on an ascending one). A work's boards are on its public
-    /// page, so players never make one: only the first score in a preview, which needs the work's editors, makes the board,
-    /// with the default settings and room under <see cref="WorkScores.MaxBoards"/>. Only that step serializes on the work.
-    /// </summary>
-    Task<(ScoreSubmission Outcome, SubmittedScoreView? Best)> SubmitAsync(WorkServiceCaller caller, string board,
-        long score, DateTimeOffset now, CancellationToken ct = default);
 }
 
-/// <summary>
-/// <c>submitScore</c>: records the player's score; only their best by the board's order is kept. A board the work doesn't
-/// have is 404 <c>unknown-board</c>.
-/// </summary>
-public sealed record SubmitScoreCommand(WorkServiceCaller Caller, string Board, long Score)
-    : IRequest<SubmittedScoreView>;
+public sealed record SubmitScoreCommand(WorkServiceCaller Caller, WorkBoard Board, long Score) : IRequest<SubmittedScore>;
+public sealed record GetMyScoreQuery(WorkServiceCaller Caller, WorkBoard Board) : IRequest<MyScore>;
+public sealed record GetTopScoresQuery(WorkServiceCaller Caller, WorkBoard Board) : IRequest<TopScores>;
 
-public sealed class SubmitScoreCommandHandler(IWorkScoreStore scores, TimeProvider clock)
-    : IRequestHandler<SubmitScoreCommand, SubmittedScoreView>
+public sealed class WorkScoresHandler(IWorkScoreStore scores, TimeProvider clock) : IRequestHandler<SubmitScoreCommand, SubmittedScore>,
+    IRequestHandler<GetMyScoreQuery, MyScore>, IRequestHandler<GetTopScoresQuery, TopScores>
 {
-    public async Task<SubmittedScoreView> Handle(SubmitScoreCommand request, CancellationToken cancellationToken)
-    {
-        var (outcome, best) = await scores.SubmitAsync(request.Caller, request.Board, request.Score,
-            clock.GetUtcNow(), cancellationToken);
-        return outcome switch
-        {
-            ScoreSubmission.UnknownBoard => throw new WorkServiceException(404, "unknown-board",
-                "The game has no such scoreboard."),
-            ScoreSubmission.BoardLimit => throw new WorkServiceException(409, "board-limit",
-                $"This game has reached its {WorkScores.MaxBoards}-board limit."),
-            _ => best!
-        };
-    }
-}
+    public Task<SubmittedScore> Handle(SubmitScoreCommand request, CancellationToken ct) =>
+        scores.SubmitAsync(request.Caller, request.Board, request.Score, clock.GetUtcNow(), ct);
 
-/// <summary><c>leaderboard</c>: the board's top <see cref="WorkScores.LeaderboardSize"/> in the caller's partition.</summary>
-public sealed record GetLeaderboardQuery(WorkServiceCaller Caller, string Board) : IRequest<LeaderboardView>;
+    public Task<MyScore> Handle(GetMyScoreQuery request, CancellationToken ct) => scores.FindAsync(request.Caller, request.Board, ct);
 
-public sealed class GetLeaderboardQueryHandler(IWorkScoreStore scores)
-    : IRequestHandler<GetLeaderboardQuery, LeaderboardView>
-{
-    public async Task<LeaderboardView> Handle(GetLeaderboardQuery request, CancellationToken cancellationToken)
-    {
-        var settings = await scores.FindBoardAsync(request.Caller.WorkId, request.Board, cancellationToken) ??
-            BoardSettings.Default;
-        var top = await scores.TopAsync(request.Caller.WorkId, request.Caller.Preview, request.Board, settings,
-            WorkScores.LeaderboardSize, request.Caller.Subject, cancellationToken);
-        return new LeaderboardView(WorkScores.Rank(top), settings.Order, false, request.Board,
-            BoardTitles.For(request.Board, settings.Title), settings.Format, settings.Decimals);
-    }
-}
-
-/// <summary><c>myScore</c>: the player's own best on the board, and their rank.</summary>
-public sealed record GetMyScoreQuery(WorkServiceCaller Caller, string Board) : IRequest<object>;
-
-public sealed class GetMyScoreQueryHandler(IWorkScoreStore scores) : IRequestHandler<GetMyScoreQuery, object>
-{
-    public async Task<object> Handle(GetMyScoreQuery request, CancellationToken cancellationToken)
-    {
-        var settings = await scores.FindBoardAsync(request.Caller.WorkId, request.Board, cancellationToken);
-        if (settings is null)
-            return new NoScoreView(null);
-        return (object?)await scores.FindAsync(request.Caller.WorkId, request.Caller.Preview, request.Board,
-            settings, request.Caller.Subject, cancellationToken) ?? new NoScoreView(null);
-    }
+    public async Task<TopScores> Handle(GetTopScoresQuery request, CancellationToken ct) =>
+        new(await scores.TopAsync(request.Caller, request.Board, ct));
 }

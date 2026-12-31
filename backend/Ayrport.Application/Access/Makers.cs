@@ -50,6 +50,9 @@ public interface IMakers
     /// <summary>The page that a visitor finds under this handle, or one that they had before. Null when there is none.</summary>
     Task<MakerPage?> FindPageAsync(string handle, CancellationToken ct = default);
 
+    /// <summary>The workspace that publishes under this handle, or did before, when the viewer sees it.</summary>
+    Task<string?> FindWorkspaceAsync(string handle, string? viewer, CancellationToken ct = default);
+
     /// <summary>
     /// Before a workspace makes something public. The exceptions are the answer: 409 <c>handle-needed</c> without a handle,
     /// 403 <c>profile-hidden</c> after a moderator's decision.

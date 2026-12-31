@@ -17,7 +17,7 @@ public sealed record ProjectInput(string Kit, string Recipe, ProjectEntry[] File
 
 /// <summary>Personal project sources require explicit consent beyond the release tools.
 /// This flow never creates a release, runs a compiler or shares a launch credential.</summary>
-public sealed partial class ConnectorTools
+internal sealed partial class ConnectorTools
 {
     private const string ProjectScope = """[{"type":"oauth2","scopes":["ayrport.read","ayrport.write","ayrport.project"]}]""";
     private const string DraftChanged = "draft-conflict: read ayrport_read_project again and compare changes before retrying.";
@@ -29,11 +29,13 @@ public sealed partial class ConnectorTools
 
     [McpServerTool(Name = "ayrport_create_project", Title = "Create a private Studio project", ReadOnly = false, Destructive = false, OpenWorld = false)]
     [McpMeta("securitySchemes", JsonValue = ProjectScope)]
-    [Description("Create an editable artifact-v1 project with text files. Use a new UUID for requestId and reuse it only to retry the identical request. This never publishes.")]
+    [Description("Create an editable artifact-v1 project with text files. ayr.json at the root is the contents list of the Ayrport format: what people read about the work, its entry, controls and boards. Without one a short one is made. Use a new UUID for requestId and reuse it only to retry the identical request. This never publishes.")]
     public Task<CallToolResult> CreateProject(string title, Guid requestId, ProjectInput project,
         CancellationToken ct = default) => Execute(async grant =>
     {
         if (requestId == Guid.Empty) throw new McpException("Use a unique requestId.");
+        if (project.Files?.All(file => file.Path != ArtifactProject.Contents) == true)
+            project = project with { Files = [.. project.Files, new(ArtifactProject.Contents, WorkFiles.Describe(title, await MakerAsync(grant, ct)))] };
         var initial = Source(project);
         Count(grant);
         var made = await sender.Send(new CreateWorkCommand(grant.Subject, grant.WorkspaceId, null, title, "",
@@ -121,8 +123,8 @@ public sealed partial class ConnectorTools
         if (snapshot.Draft is not { } draft || draft.Revision != revision || draft.ReleaseRevision != releaseRevision ||
             snapshot.ReleaseRevision.ToString(CultureInfo.InvariantCulture) != releaseRevision)
             throw new McpException(DraftChanged);
-        if (!ArtifactTestFiles.Current(snapshot, revision, snapshot.ReleaseRevision) || !ArtifactTests.CanTest(draft))
-            throw new McpException("Check the build output, manifest, entry point and attached files in Studio.");
+        if (await tests.FindAsync(accessor.HttpContext!.RequestServices, titleId, revision, snapshot.ReleaseRevision, ct) is null)
+            throw new McpException(DraftChanged);
         return Result(new
         {
             titleId, revision, releaseRevision,

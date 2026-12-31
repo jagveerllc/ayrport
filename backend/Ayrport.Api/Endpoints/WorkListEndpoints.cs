@@ -20,11 +20,11 @@ public static class WorkListEndpoints
                 Labels: label, Category: category), ct) is { } page ? Results.Ok(page) : ApiProblems.NotFound())
             .LimitCatalog().AllowKeys(AgentScopes.Read);
         app.MapGet("/api/workspaces/{workspaceId}/team-works", async (string workspaceId, string? q,
-            string? cursor, string[]? label, bool? mobile, bool? controller, string? category,
+            string? cursor, string[]? label, bool? touch, bool? controller, string? category,
             HttpContext http, IMediator mediator, CancellationToken ct) =>
         {
             return await mediator.Send(new ListWorksQuery(http.User.Subject(), q, cursor,
-                Labels: label, MobileFriendly: mobile == true, Controller: controller == true,
+                Labels: label, Touch: touch == true, Controller: controller == true,
                 Team: workspaceId, Category: category), ct) is { } page ? Results.Ok(page) : ApiProblems.NotFound();
         }).RequireAuthorization().LimitCatalog().AllowKeys(AgentScopes.Read);
         works.MapPost("/resolve", async (Guid[] ids, HttpContext http, IMediator mediator, CancellationToken ct) =>

@@ -43,8 +43,8 @@ public sealed class CollectionStore(AyrportDbContext db, ProfileDirectory people
             c.HiddenAt == null && works.Any(g => c.WorkIds.Contains(g.Id)));
     }
 
-    private IQueryable<WorkRecord> Works(IQueryable<Profile> seen) => db.Works.PublishedArtifacts(db.WorkReleases).Where(g =>
-        g.Audience == WorkAudience.Public && g.LiveSuitability == ContentRating.General && seen.Any(p => p.Id == g.WorkspaceId));
+    private IQueryable<WorkRecord> Works(IQueryable<Profile> seen) => db.Works.Published(db.WorkReleases).Where(g =>
+        g.Audience == WorkAudience.Public && g.ContentAudience != ContentRating.ForAdults && seen.Any(p => p.Id == g.WorkspaceId));
 
     /// <summary>The most collections that one search looks at, the newest first.</summary>
     private const int MaxSearched = 5000;
@@ -66,7 +66,7 @@ public sealed class CollectionStore(AyrportDbContext db, ProfileDirectory people
         foreach (var word in words)
         {
             var pattern = CatalogNames.Containing(word);
-            var named = await Works(seen).Where(g => EF.Functions.ILike(g.LiveNames, pattern, "\\"))
+            var named = await Works(seen).Where(g => EF.Functions.ILike(g.Names, pattern, "\\"))
                 .OrderByDescending(g => g.FirstPublishedAt).Take(MaxNamed).Select(g => g.Id).ToArrayAsync(ct);
             found = found.Where(c => EF.Functions.ILike(c.Title, pattern, "\\") || EF.Functions.ILike(c.Introduction, pattern, "\\") ||
                 c.WorkIds.Any(id => named.Contains(id)) ||

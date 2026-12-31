@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Ayrport.Domain\Ayrport.Domain.csproj" />
+    <ProjectReference Include="..\Ayrport.Format\Ayrport.Format.csproj" />
   </ItemGroup>
 
   <ItemGroup>

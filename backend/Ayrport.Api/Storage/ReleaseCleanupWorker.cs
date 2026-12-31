@@ -33,19 +33,9 @@ public sealed class ReleaseFileCleanup(IServiceScopeFactory scopes, IOptions<Sto
             try
             {
                 var files = await db.ReleaseFiles.AsNoTracking()
-                    .Where(f => f.ReleaseId == releaseId).Select(f => new { f.Path, f.Bytes, f.BrotliBytes })
-                    .ToListAsync(ct);
+                    .Where(f => f.ReleaseId == releaseId).Select(f => f.Bytes).ToListAsync(ct);
                 if (storage.Value.Mode == StorageMode.Gcs)
-                {
-                    var gcs = services.GetRequiredService<GcsWorkStorage>();
-                    foreach (var file in files)
-                    {
-                        if (file.BrotliBytes is not null)
-                            await gcs.DeleteAsync(gcs.ReleaseBucket, ReleaseEncodings.ObjectKey(releaseId, file.Path),
-                                ct);
-                        await gcs.DeleteAsync(gcs.ReleaseBucket, GcsWorkStorage.ReleaseKey(releaseId, file.Path), ct);
-                    }
-                }
+                    await services.GetRequiredService<IProcessingStorage>().DeleteReleaseAsync(releaseId, ct);
                 else if (storage.Value.Mode == StorageMode.Local)
                 {
                     var paths = services.GetRequiredService<StoragePaths>();
@@ -55,7 +45,7 @@ public sealed class ReleaseFileCleanup(IServiceScopeFactory scopes, IOptions<Sto
                 else return result;
                 await db.ReleaseFiles.Where(f => f.ReleaseId == releaseId).ExecuteDeleteAsync(ct);
                 result = new ReleaseCleanupResult(result.Releases + 1, result.Files + files.Count,
-                    result.Bytes + files.Sum(f => f.Bytes));
+                    result.Bytes + files.Sum());
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {

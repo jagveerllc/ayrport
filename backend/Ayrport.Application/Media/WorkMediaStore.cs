@@ -21,27 +21,17 @@ public enum MediaAddOutcome { Added, LimitReached, UploadPending, PublishRequire
 public enum MediaChangeOutcome { Changed, Unchanged, NotFound, Conflict, InvalidOrder, PublishRequired, Hidden }
 
 /// <summary>
-/// Work media rows. Every change to the visible set (a <see cref="WorkMediaStatus.Ready"/> item's text, order or
-/// existence) bumps the work's metadata revision in the same transaction, as a title or description change does
-///. The live image set changes in that same transaction.
+/// Work media rows. Every change to what is shown (a <see cref="WorkMediaStatus.Ready"/> item's text, order or existence)
+/// bumps the work's metadata revision in the same transaction. The cover comes from the work's file with its text
+/// (<see cref="WorkMediaKind.Cover"/>): it is the first of the gallery, and no request changes, moves or deletes it.
 /// </summary>
 public interface IWorkMediaRepository
 {
     Task<IReadOnlyList<WorkMediaItem>> ListAsync(Guid workId, CancellationToken ct = default);
 
-    /// <summary>The current ready images of several works at once, for previews.</summary>
-    Task<IReadOnlyDictionary<Guid, IReadOnlyList<WorkMediaItem>>> ListReadyAsync(
+    /// <summary>The images that players see of several works at once, for work pages and catalog cards.</summary>
+    Task<IReadOnlyDictionary<Guid, IReadOnlyList<WorkMediaItem>>> ListShownAsync(
         IReadOnlyCollection<Guid> workIds, CancellationToken ct = default);
-
-    /// <summary>
-    /// The images players see of several works at once, with their live kind, place and text: for work pages and
-    /// catalog cards.
-    /// </summary>
-    Task<IReadOnlyDictionary<Guid, IReadOnlyList<WorkMediaItem>>> ListLiveAsync(
-        IReadOnlyCollection<Guid> workIds, CancellationToken ct = default);
-
-    /// <summary>One image in the live gallery, for player GET and HEAD requests.</summary>
-    Task<WorkMediaItem?> GetLiveAsync(Guid workId, Guid mediaId, CancellationToken ct = default);
 
     /// <summary>The work's current image, unless deleted.</summary>
     Task<WorkMediaItem?> GetAsync(Guid workId, Guid mediaId, CancellationToken ct = default);
@@ -54,7 +44,7 @@ public interface IWorkMediaRepository
         WorkMediaKind kind, string altText, string? caption, DateTimeOffset now, bool draftOnly,
         CancellationToken ct = default);
 
-    /// <summary>Orders the gallery; <paramref name="mediaIds"/> must name every gallery item exactly once.</summary>
+    /// <summary>Orders the gallery; <paramref name="mediaIds"/> must name every gallery item but the cover exactly once.</summary>
     Task<MediaChangeOutcome> ReorderAsync(Guid workId, IReadOnlyList<Guid> mediaIds, DateTimeOffset now, bool draftOnly,
         CancellationToken ct = default);
 

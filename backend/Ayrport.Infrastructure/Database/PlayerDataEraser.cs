@@ -71,17 +71,16 @@ public sealed class PlayerDataEraser(AyrportDbContext db) : IPlayerDataEraser
             .ExecuteUpdateAsync(set => set.SetProperty(m => m.DeletedAt, m => DateTimeOffset.UtcNow), ct);
         await db.Set<SavedCollectionRecord>().Where(x => x.Owner == subject).ExecuteDeleteAsync(ct);
         await db.Set<BookmarkRecord>().Where(x => x.Owner == subject).ExecuteDeleteAsync(ct);
-        await db.WorkSaveMutations.Where(m => m.Subject == subject).ExecuteDeleteAsync(ct);
         var saves = await db.WorkSaves.Where(s => s.Subject == subject).ExecuteDeleteAsync(ct);
-        var preferences = await db.WorkPreferences.Where(p => p.Subject == subject).ExecuteDeleteAsync(ct);
+        var settings = await db.WorkSettings.Where(s => s.Subject == subject).ExecuteDeleteAsync(ct);
         var scores = await db.WorkScores.Where(s => s.Subject == subject).ExecuteDeleteAsync(ct);
         var grants = await db.WorkPlayGrants.Where(g => g.Subject == subject).ExecuteDeleteAsync(ct);
         await DiscussionModel.ErasePlayerAsync(db, subject, ct);
         await db.PreviewCompletions.Where(c => c.Subject == subject).ExecuteDeleteAsync(ct);
         await db.SeenCards.Where(c => c.Subject == subject).ExecuteDeleteAsync(ct);
-        await db.PreviewLaunches.Where(l => l.Subject == subject).ExecuteDeleteAsync(ct);
         await db.ArtifactTests.Where(t => t.Subject == subject).ExecuteDeleteAsync(ct);
         var launches = await db.WorkLaunches.Where(l => l.Subject == subject).ExecuteDeleteAsync(ct);
+        await db.WorkDownloads.Where(d => d.Subject == subject).ExecuteDeleteAsync(ct);
         await db.WorkSocketTickets.Where(t => t.Subject == subject).ExecuteDeleteAsync(ct);
         // What they asked an assistant to add, while files are missing or being checked.
         await db.PendingVersions.Where(w => w.Subject == subject).ExecuteDeleteAsync(ct);
@@ -93,7 +92,7 @@ public sealed class PlayerDataEraser(AyrportDbContext db) : IPlayerDataEraser
         var achievements = await db.WorkAchievementUnlocks.Where(u => u.SubjectHash == subjectHash)
             .ExecuteDeleteAsync(ct);
         var apiKeys = await db.Set<ApiKey>().Where(k => k.Subject == subject).ExecuteDeleteAsync(ct);
-        await db.NamedPlayers.Where(n => n.Subject == subject).ExecuteDeleteAsync(ct);
+        await db.WorkNames.Where(n => n.Subject == subject).ExecuteDeleteAsync(ct);
         await db.NotificationStates.Where(n => n.Subject == subject).ExecuteDeleteAsync(ct);
         await db.NotificationReads.Where(n => n.Subject == subject).ExecuteDeleteAsync(ct);
         await db.JamVotes.Where(v => v.Subject == subject).ExecuteDeleteAsync(ct);
@@ -111,7 +110,7 @@ public sealed class PlayerDataEraser(AyrportDbContext db) : IPlayerDataEraser
             .ExecuteUpdateAsync(set => set.SetProperty(i => i.InvitedByName, (string?)null), ct);
 
         var rooms = await LeaveRoomsAsync(subject, ct);
-        return new PlayerDataDeletion(saves, preferences, scores, rooms, grants, invitations, launches,
+        return new PlayerDataDeletion(saves, settings, scores, rooms, grants, invitations, launches,
             playHistory, apiKeys, likes, achievements);
     }
 

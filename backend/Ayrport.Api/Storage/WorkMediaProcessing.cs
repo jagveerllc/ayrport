@@ -293,7 +293,7 @@ public static class MediaArtifactExtractor
     public static async Task ExtractAsync(string tarPath, string target, CancellationToken ct = default)
     {
         try { await ExtractEntriesAsync(tarPath, target, ct); }
-        catch (Exception error) when (HostedArtifactExtractor.IsMalformedTar(error))
+        catch (Exception error) when (ProcessorOutput.IsMalformedTar(error))
         {
             throw new InvalidDataException("The media output TAR is malformed.", error);
         }
@@ -334,6 +334,7 @@ public sealed class WorkMediaCleanup(IServiceScopeFactory scopes, IWorkMediaStor
         var pipeline = new WorkMediaPipeline(db);
         var purged = 0;
         await pipeline.DropOrphansAsync(clock.GetUtcNow(), ct);
+        await pipeline.RemoveUnusedCoversAsync(clock.GetUtcNow(), ct);
         foreach (var mediaId in await pipeline.ListTombstonesAsync(20, clock.GetUtcNow(), ct))
         {
             try

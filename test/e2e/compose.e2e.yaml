@@ -39,7 +39,6 @@ services:
       Accounts__ClientSecret: test-only
       # Save private multimedia drafts and retain their source with processed releases.
       Projects__Enabled: "true"
-      ArtifactProtocol__Version: "3"
       # The person demo, who may open what a moderator hid and chooses the featured titles.
       Operator__Subjects__0: sub-demo
       # A retention policy, with periods long enough that nothing is due during a run, so the studio shows its notice

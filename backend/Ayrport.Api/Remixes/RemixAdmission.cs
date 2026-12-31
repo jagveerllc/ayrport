@@ -1,10 +1,10 @@
 using System.Text;
-using System.Text.Json;
 using System.Text.Json.Serialization;
 using Ayrport.Api.Auth;
 using Ayrport.Api.Endpoints;
 using Ayrport.Api.Startup;
 using Ayrport.Application.Publishing;
+using Ayrport.Application.Access;
 using Ayrport.Application.Works;
 using Ayrport.Infrastructure.Database;
 using Jagveer.Platform.Runtime.SignIn;
@@ -17,7 +17,7 @@ namespace Ayrport.Api.Remixes;
 
 /// <summary>New copies pass through normal title creation, including memberships, capacity,
 /// idempotency and slug allocation. AcceptAsync and inserting the title share one transaction.</summary>
-internal sealed class RemixAdmission(RemixSources sources, IOptionsMonitor<RemixOptions> options,
+internal sealed class RemixAdmission(RemixSources sources, IMakers makers, IOptionsMonitor<RemixOptions> options,
     TimeProvider clock) : IRemixAdmission
 {
     [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
@@ -56,11 +56,9 @@ internal sealed class RemixAdmission(RemixSources sources, IOptionsMonitor<Remix
             return null;
         var grant = source.Grant;
         if (grant.TermsVersion != claim.TermsVersion || grant.Digest != claim.Digest ||
-            grant.WithdrawnAt != null || Encoding.UTF8.GetByteCount(source.Content) > WorkDrafts.MaxBytes)
-            return null;
-        using var json = JsonDocument.Parse(source.Content);
-        var valid = StarterContent.Valid(json.RootElement);
-        if (!valid || !options.CurrentValue.Enabled) return null;
+            grant.WithdrawnAt != null || await makers.BylineAsync(draft.WorkspaceId, claim.Recipient, ct) is not { } maker) return null;
+        var content = RemixManifest.Copy(source.Content, source.Contents, draft.Title, maker);
+        if (Encoding.UTF8.GetByteCount(content) > WorkDrafts.MaxBytes || !options.CurrentValue.Enabled) return null;
         var copy = new RemixCopy
         {
             WorkId = draft.Id, WorkspaceId = draft.WorkspaceId, Recipient = claim.Recipient,
@@ -69,6 +67,6 @@ internal sealed class RemixAdmission(RemixSources sources, IOptionsMonitor<Remix
             Digest = grant.Digest, TermsVersion = grant.TermsVersion, Terms = grant.Terms,
             Components = [.. grant.Components], CreatedAt = clock.GetUtcNow()
         };
-        return new(copy, source.Content);
+        return new(copy, content);
     }
 }

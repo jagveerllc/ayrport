@@ -19,7 +19,7 @@ public sealed class WorkDeliveryConfig(
     public bool HasFile(Guid releaseId, string path) =>
         storage.Value.Mode != StorageMode.Local || File.Exists(LocalPath(services, releaseId, path));
 
-    public bool IsEngineFile(string sha256) => delivery.SharedLibraries.ContainsKey(sha256);
+    public IReadOnlyCollection<string> EngineFiles { get; } = [.. delivery.SharedLibraries.Keys];
 
     /// <summary>Where local storage keeps a release's file.</summary>
     public static string LocalPath(IServiceProvider services, Guid releaseId, string path) =>

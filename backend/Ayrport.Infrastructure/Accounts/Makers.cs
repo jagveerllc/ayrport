@@ -21,6 +21,9 @@ public sealed class Makers(ProfileDirectory people) : IMakers
         await people.FindAsync(people.KnownTo(null), handle, ct) is { Handle: { } current } page
             ? new(current, page.Name, page.Bio, page.Picture) : null;
 
+    public async Task<string?> FindWorkspaceAsync(string handle, string? viewer, CancellationToken ct = default) =>
+        (await people.FindAsync(await people.SeenByAsync(viewer, ct), handle, ct))?.Id;
+
     public Task RequirePublicAsync(string workspaceId, CancellationToken ct = default) =>
         people.RequirePublicAsync(workspaceId, ct);
 

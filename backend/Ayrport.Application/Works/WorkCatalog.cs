@@ -13,13 +13,23 @@ using MediatR;
 namespace Ayrport.Application.Works;
 
 /// <summary>What a list shows of a published work.</summary>
-/// <param name="Color">What its page stands on (<see cref="TitleColor"/>). Null for none.</param>
-/// <param name="Purchase">What it costs and where to buy it, for a viewer who has to before they can open it.</param>
-/// <param name="ThumbUrl">Its cover as small as there is, for where many show at once.</param>
-public sealed record WorkCard(Guid Id, string Title, string Description, ProfileSummary? Maker,
-    [property: JsonConverter(typeof(LabelsJson))] IReadOnlyList<string> Labels, string? ContentNotes, string? CoverUrl, string? Alt,
-    DateTimeOffset? PublishedAt, string? Color = null, PartForSale? Purchase = null,
-    [property: JsonIgnore] string? ThumbUrl = null, string? RemixCredit = null, ArtifactCard? Artifact = null);
+/// <param name="Creators">The first <see cref="WorkView.MaxCreators"/> who made it.</param>
+/// <param name="Color">What its page stands on, as its file says. Null for none.</param>
+public sealed record WorkCard(Guid Id, string Slug, string Title, string Description, string? Action, IReadOnlyList<string> Categories,
+    IReadOnlyList<string> Creators, ProfileSummary? Maker, [property: JsonConverter(typeof(LabelsJson))] IReadOnlyList<string> Labels,
+    ContentRating Content, string? CoverUrl, string? Alt, DateTimeOffset? PublishedAt, string? Color)
+{
+    /// <summary>The language of its texts. Null for a card that shows none of them yet.</summary>
+    public string? Language { get; init; }
+
+    /// <summary>What it costs and where to buy it, for a viewer who has to before they can open it.</summary>
+    public PartForSale? Purchase { get; init; }
+    public string? RemixCredit { get; init; }
+
+    /// <summary>Its cover as small as there is, for where many show at once.</summary>
+    [JsonIgnore]
+    public string? ThumbUrl { get; init; }
+}
 
 /// <summary>
 /// Where a list continues: a page of the catalog as it was at <see cref="At"/>. A hint only: every page checks
@@ -53,7 +63,7 @@ public readonly record struct WorkCursor(int Page, DateTimeOffset At)
 /// <param name="Maker">Only the works of this profile.</param>
 /// <param name="Team">What this Team shares with its members, instead of the public works.</param>
 public sealed record WorkSearch(IReadOnlyList<string> Words, WorkCursor Cursor, IReadOnlyList<LabelFilter>? Labels = null, string? Maker = null,
-    bool MobileFriendly = false, bool Controller = false, WorkspaceMembership? Team = null, string? Category = null);
+    bool Touch = false, bool Controller = false, WorkspaceMembership? Team = null, string? Category = null);
 
 /// <summary>A title that anyone with its link may open. <paramref name="Listed"/> says whether it is public too.</summary>
 public sealed record OpenTitle(WorkCard Card, bool Listed);
@@ -111,7 +121,7 @@ public interface IWorkCatalog
 /// </summary>
 public sealed record ListWorksQuery(string? Viewer, string? Query, string? Cursor,
     string? Maker = null, IReadOnlyList<string>? Labels = null,
-    bool MobileFriendly = false, bool Controller = false, string? Team = null, string? Category = null) : IRequest<ListPage<WorkCard>?>;
+    bool Touch = false, bool Controller = false, string? Team = null, string? Category = null) : IRequest<ListPage<WorkCard>?>;
 
 public sealed class ListWorksQueryValidator : AbstractValidator<ListWorksQuery>
 {
@@ -124,8 +134,7 @@ public sealed class ListWorksQueryValidator : AbstractValidator<ListWorksQuery>
             if (labels is not null && catalog.Labels.Unknown(labels) is { } problem)
                 context.AddFailure(problem);
         });
-        RuleFor(x => x.Category).Must(category => category is null || ArtifactProfile.IsSlug(category))
-            .WithMessage("Choose one category using lowercase letters, digits and hyphens.");
+        RuleFor(x => x.Category).Length(1, CatalogSearch.MaxLength);
         RuleFor(x => x.Cursor).Must((query, cursor) =>
             WorkCursor.Parse(cursor, clock.GetUtcNow(), query.Category) is not null)
             .WithMessage("This cursor is not one from an earlier page.");
@@ -146,7 +155,7 @@ public sealed class ListWorksQueryHandler(IWorkCatalog works, IWorkspaceMembersh
         var search = new WorkSearch(CatalogSearch.WordsOf(request.Query),
             WorkCursor.Parse(request.Cursor, clock.GetUtcNow(), request.Category)!.Value,
             catalog.Labels.Filter(request.Labels ?? []),
-            request.Maker, request.MobileFriendly, request.Controller, team, request.Category);
+            request.Maker, request.Touch, request.Controller, team, request.Category);
         return await works.PageAsync(search, request.Viewer, cancellationToken);
     }
 }

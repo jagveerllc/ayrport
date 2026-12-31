@@ -131,7 +131,7 @@ public sealed class CollectionCards(IWorkCatalog works)
             .Where(work => work.CoverUrl is not null && work.CoverUrl != cover?.Url).Take(Peeks)
             .Select(work => new CollectionPeek(work.Id, work.Title, work.ThumbUrl ?? work.CoverUrl!, work.Color));
         return new CollectionCard(collection.Id, collection.Title, collection.Introduction, collection.Visibility,
-            collection.Owner == viewer, collection.Hidden, collection.ShownMaker, TitleColor.Shown(collection.Color), cover,
+            collection.Owner == viewer, collection.Hidden, collection.ShownMaker, CollectionColor.Shown(collection.Color), cover,
             shown, [.. peek]);
     }
 
@@ -156,10 +156,10 @@ public static class ColorFamilies
 
     public static IReadOnlyList<string> All { get; } = [.. Hues.Select(hue => hue.Name), Gray];
 
-    /// <summary>The family of a stored color (<see cref="TitleColor"/>), or null for none.</summary>
+    /// <summary>The family of a stored color (<see cref="CollectionColor"/>), or null for none.</summary>
     public static string? Of(string color)
     {
-        if (color.Length != TitleColor.Length) return null;
+        if (color.Length != CollectionColor.Length) return null;
         var (r, g, b) = (Linear(color, 1), Linear(color, 3), Linear(color, 5));
         // Linear sRGB to OKLab (Björn Ottosson, 2020), where equal steps look equal and a hue keeps its name when it gets darker.
         var l = Math.Cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);

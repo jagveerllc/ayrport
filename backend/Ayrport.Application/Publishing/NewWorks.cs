@@ -21,8 +21,7 @@ namespace Ayrport.Application.Publishing;
 public sealed record NewWork(Guid Id, string WorkspaceId, string Slug, string Title, string Description,
     WorkAudience Audience, DateTimeOffset CreatedAt, bool IsPublished = false,
     bool HasValidatedRelease = false, bool IsHidden = false, bool CanReturn = false,
-    [property: JsonConverter(typeof(LabelsJson))] IReadOnlyList<string>? Labels = null, bool Paid = false, long Price = 0,
-    IReadOnlyList<string>? Tags = null, string ContentNotes = "");
+    [property: JsonConverter(typeof(LabelsJson))] IReadOnlyList<string>? Labels = null, bool Paid = false, long Price = 0);
 
 /// <summary>
 /// What the studio says a title is. <see cref="Offline"/>: it <see cref="NewWork.CanReturn"/>. <see cref="Hidden"/>: a
@@ -65,7 +64,7 @@ public interface INewWorkStore
 {
     /// <summary>
     /// Adds the draft unless the workspace already has <paramref name="limit"/> works (null: no limit), deciding under
-    /// the workspace's quota lock. A slug another work has is <see cref="DraftCreationDecision.SlugConflict"/>; a
+    /// the workspace's quota lock. A slug that another of its works has is <see cref="DraftCreationDecision.SlugConflict"/>; a
     /// serialization failure (a concurrent creation) is <see cref="DraftCreationDecision.CreateConflict"/>.
     /// </summary>
     Task<DraftCreationResult> CreateWithinLimitAsync(NewWork draft, int? limit, CreationReceipt? receipt,
@@ -84,13 +83,12 @@ public interface INewWorkStore
 }
 
 /// <summary>
-/// <c>POST /api/workspaces/{workspaceId}/works</c>: a private, unpublished draft, after current owning-workspace
+/// <c>POST /api/workspaces/{workspaceId}/works</c>: a private title without a version, to write one in Studio, after current owning-workspace
 /// checks (an editor of a workspace that may publish, within its <c>works</c> limit).
 /// </summary>
-/// <param name="Slug">A name of its own for scripts to find it by. Without one it has a free one like its title.</param>
+/// <param name="Slug">Its name in the address of its page. Without one it has a free one like its title.</param>
 public sealed record CreateWorkCommand(string? Subject, string WorkspaceId, string? Slug, string Title,
-    string Description, IReadOnlyList<string>? Labels = null, IReadOnlyList<string>? Tags = null, string? ContentNotes = null,
-    Guid? RequestId = null, JsonElement? InitialDraft = null,
+    string Description, IReadOnlyList<string>? Labels = null, Guid? RequestId = null, JsonElement? InitialDraft = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RemixClaim? Remix = null)
     : IRequest<DraftCreationResult>;
 
@@ -112,13 +110,11 @@ public sealed partial class CreateWorkCommandValidator : AbstractValidator<Creat
             .WithMessage(Invalid);
         RuleFor(x => x.Slug).Must(slug => slug is null || slug.Length <= 120 && SlugPattern().IsMatch(slug))
             .WithMessage(Invalid);
-        RuleFor(x => x.Title).Must(title => !string.IsNullOrWhiteSpace(title) && title.Trim().Length <= 200)
+        // As long as they can be in the file , which says them from its first version on.
+        RuleFor(x => x.Title).Must(title => !string.IsNullOrWhiteSpace(title) && title.Trim().Length <= 120)
             .WithMessage(Invalid);
-        RuleFor(x => x.Description).Must(description => description.Length <= 2000)
+        RuleFor(x => x.Description).Must(description => description.Length <= 5000)
             .WithMessage(Invalid);
-        RuleFor(x => x.Tags).Must(WorkTags.IsValid).WithMessage(WorkTags.Invalid);
-        RuleFor(x => x.ContentNotes).Must(notes => notes is null || PlainText.Fits(notes, ContentRating.MaxNotes))
-            .WithMessage($"Content notes have up to {ContentRating.MaxNotes} characters.");
     }
 
     private const string Invalid = "Check the title, slug and description.";
@@ -171,7 +167,7 @@ public sealed class CreateWorkCommandHandler(
         {
             var draft = new NewWork(Guid.NewGuid(), request.WorkspaceId, slug, request.Title.Trim(),
                 request.Description.Trim(), WorkAudience.Private, clock.GetUtcNow(),
-                Labels: labels, Tags: WorkTags.Normalize(request.Tags ?? []), ContentNotes: request.ContentNotes?.Trim() ?? "");
+                Labels: labels);
             var result = await drafts.CreateWithinLimitAsync(draft, entitlement?.Limit("games"), receipt, Recheck, cancellationToken);
             if (result.Decision != DraftCreationDecision.SlugConflict) return result;
         }
@@ -179,7 +175,7 @@ public sealed class CreateWorkCommandHandler(
     }
 }
 
-/// <summary>The slug of a title that was made without one. All titles here share one set of slugs, so a common name may be taken.</summary>
+/// <summary>The slug of a title that was made without one. It is unique among those of its workspace, and never changes.</summary>
 public static class TitleSlug
 {
     public static IReadOnlyList<string> Choices(string title)

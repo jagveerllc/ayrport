@@ -1,10 +1,11 @@
 using System.IO.Compression;
 using Ayrport.Application.Publishing;
+using Ayrport.Format;
 
 namespace Ayrport.Api.Storage;
 
 /// <summary>
-/// Brotli copies of a release's files, made by trusted code after the processor's output is verified, so nothing a
+/// Brotli copies of a release's files, made by trusted code after the processor's output was checked, so nothing a
 /// publisher sent is ever decoded here: the copies are only ever compressed from verified bytes. Delivery sends a
 /// copy (<c>Content-Encoding: br</c>) to browsers that accept it and counts the bytes it sends. A copy is kept only
 /// when it saves at least a tenth of the file; already-compressed formats and small files are left alone. Copies
@@ -34,16 +35,8 @@ public static class ReleaseEncodings
     /// <summary>The default window (4 MiB), which every browser's decoder accepts.</summary>
     public const int Window = 22;
 
-    private static readonly HashSet<string> Compressed = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".jxl", ".ico",
-        ".mp3", ".ogg", ".oga", ".opus", ".m4a", ".aac", ".flac", ".mp4", ".m4v", ".webm", ".ogv", ".mov",
-        ".zip", ".gz", ".br", ".zst", ".xz", ".bz2", ".7z", ".rar", ".woff", ".woff2", ".ktx2", ".basis"
-    };
-
-    /// <summary>The file might be worth a copy: big enough, and not in a format that is compressed already.</summary>
-    public static bool IsCandidate(string path, long bytes) =>
-        bytes >= MinBytes && !Compressed.Contains(Path.GetExtension(path));
+    /// <summary>The file might be worth a copy: big enough, and of a type that isn't compressed already.</summary>
+    public static bool IsCandidate(ReleaseFile file) => file.Bytes >= MinBytes && !AyrTypes.IsCompressed(file.Type);
 
     /// <summary>Where local storage keeps a release's copy of <paramref name="path"/>.</summary>
     public static string LocalPath(StoragePaths paths, Guid releaseId, string path) =>
@@ -57,8 +50,8 @@ public static class ReleaseEncodings
     /// file and hands it to <paramref name="keep"/> when it saved enough. Returns the copies' sizes by path.
     /// </summary>
     public static async Task<IReadOnlyDictionary<string, long>> EncodeAsync(string sourceRoot,
-        IReadOnlyList<ProcessedFile> files, string scratch,
-        Func<ProcessedFile, string, CancellationToken, Task> keep, CancellationToken ct)
+        IReadOnlyList<ReleaseFile> files, string scratch,
+        Func<ReleaseFile, string, CancellationToken, Task> keep, CancellationToken ct)
     {
         var plan = Plan(files);
         var sizes = new System.Collections.Concurrent.ConcurrentDictionary<string, long>(StringComparer.Ordinal);
@@ -105,13 +98,13 @@ public static class ReleaseEncodings
     public static bool IsWorthKeeping(long bytes, long encodedBytes) => encodedBytes * 10 <= bytes * 9;
 
     /// <summary>The candidates in inventory order, each with its quality.</summary>
-    public static IReadOnlyList<(ProcessedFile File, int Quality)> Plan(IReadOnlyList<ProcessedFile> files)
+    public static IReadOnlyList<(ReleaseFile File, int Quality)> Plan(IReadOnlyList<ReleaseFile> files)
     {
-        var plan = new List<(ProcessedFile, int)>();
+        var plan = new List<(ReleaseFile, int)>();
         long best = 0;
         foreach (var file in files)
         {
-            if (!IsCandidate(file.Path, file.Bytes)) continue;
+            if (!IsCandidate(file)) continue;
             var quality = FastQuality;
             if (file.Bytes <= SmallFileBytes && best + file.Bytes <= MaxBestQualityBytes)
             {

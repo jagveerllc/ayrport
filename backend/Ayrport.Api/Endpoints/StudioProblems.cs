@@ -1,5 +1,5 @@
-using Ayrport.Application.WorkServices;
 using Ayrport.Application.Publishing;
+using Ayrport.Format;
 using Jagveer.Platform.Contracts.Problems;
 
 namespace Ayrport.Api.Endpoints;
@@ -46,29 +46,26 @@ internal static class StudioProblems
             "This is the version in use. Choose another one before you delete it."),
         StudioOutcome.DraftConflict => ApiProblems.Problem(409, "draft-conflict",
             "The project or its versions changed. Compare changes before saving again."),
-        StudioOutcome.TestExpired => ApiProblems.Problem(409, "test-expired",
-            "The private preview is unavailable. Run Test again and check the version before saving."),
         StudioOutcome.StorageFull => ApiProblems.Problem(402, "storage-quota-exceeded",
             "The workspace storage limit has been reached."),
         StudioOutcome.DraftNeedsRelease => ApiProblems.Problem(409, "draft-needs-version",
             "The Studio draft still references this version. Save the project without that reference or discard the draft first."),
-        StudioOutcome.BoardLimit => ApiProblems.Problem(409, "board-limit",
-            $"This game has reached its {WorkScores.MaxBoards}-board limit."),
+        StudioOutcome.AudienceUnknown => ApiProblems.Problem(409, "audience-unknown",
+            "The file doesn't say whether the work is for everyone or for adults. Add that to its ayr.json, make a new version, and then open it to everyone."),
         StudioOutcome.UploadsUnavailable =>
-            ApiProblems.Problem(503, "uploads-unavailable", "Builds can't be uploaded right now. Try again later."),
+            ApiProblems.Problem(503, "uploads-unavailable", "Files can't be uploaded right now. Try again later."),
         StudioOutcome.UploadsBusy =>
             ApiProblems.Problem(503, "uploads-busy", "Other uploads are being joined. Retry completion."),
         StudioOutcome.UploadInProgress => ApiProblems.Problem(409, "upload-in-progress",
             "A matching upload is being recorded. Retry completion."),
-        StudioOutcome.InvalidUploadParts => ApiProblems.Invalid("A part is missing or expired, or the ZIP digest differs."),
+        StudioOutcome.InvalidUploadParts => ApiProblems.Invalid("A part is missing or expired, or the file's SHA-256 differs."),
         StudioOutcome.PartTypeRequired =>
             ApiProblems.Problem(415, "part-type-required", "Send each part as application/octet-stream."),
         StudioOutcome.PackageTooLarge =>
-            ApiProblems.Problem(413, "upload-too-large", "The ZIP is larger than this workspace's upload limit."),
-        StudioOutcome.ZipRequired => ApiProblems.Problem(415, "zip-required",
-            "Choose a ZIP package exported for the browser."),
-        StudioOutcome.EmptyPackage => ApiProblems.Problem(400, "empty-upload",
-            "The ZIP is empty. Choose your exported game's ZIP."),
+            ApiProblems.Problem(413, "upload-too-large", "The file is larger than this workspace's upload limit."),
+        StudioOutcome.PackageTypeRequired => ApiProblems.Problem(415, "file-type-required",
+            $"Send an .ayr file, as {AyrFile.MediaType}."),
+        StudioOutcome.EmptyPackage => ApiProblems.Problem(400, "empty-upload", "The file is empty."),
         _ => ApiProblems.NotFound()
     };
 }

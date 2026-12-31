@@ -8,7 +8,7 @@ using Microsoft.Extensions.Logging;
 namespace Ayrport.Application.Players;
 
 /// <summary>What one deletion removed. A repeated deletion answers with zeros.</summary>
-public sealed record PlayerDataDeletion(int Saves, int Preferences, int Scores, int Rooms, int PlayGrants,
+public sealed record PlayerDataDeletion(int Saves, int Settings, int Scores, int Rooms, int PlayGrants,
     int Invitations, int Launches, int PlayHistory, int ApiKeys, int Likes, int Achievements);
 
 /// <summary>
@@ -28,7 +28,7 @@ public interface IPlayerDataEraser
 /// <c>POST /api/me/data/delete</c>: deletes what Ayrport keeps about the signed-in person, in one transaction
 ///. Null when the confirmation isn't their email address or subject.
 /// <list type="bullet">
-/// <item>Deleted: their saves and save requests, preferences, scores, play grants, share invitations addressed to
+/// <item>Deleted: their saves, settings, scores, where they show their name, play grants, share invitations addressed to
 /// them, their launches and socket tickets, and their presence and messages in work rooms (a room they created stays
 /// for the others, without a creator).</item>
 /// <item>Kept without them: invitations they sent (no inviter name). Opaque subjects recorded as the actor on a

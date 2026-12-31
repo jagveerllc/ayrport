@@ -53,7 +53,7 @@ function link(value){
     const url=new URL(value);
     if(url.origin==='__APP_ORIGIN__' && !url.username && !url.password &&
         /^\/(?:artifacts\/[a-f\d-]{36}(?:\/open)?|w\/[a-z0-9-]{3,40}\/works\/[a-f\d-]{36})$/.test(url.pathname) &&
-        /^(?:\?preview=true&release(?:Id)?=[a-f\d-]{36})?$/.test(url.search) && !url.hash)return url;
+        /^(?:\?preview=true&release=[a-f\d-]{36})?$/.test(url.search) && !url.hash)return url;
   }catch{}
 }
 function opener(url,text,title){
@@ -75,7 +75,7 @@ function card(row){
   return item;
 }
 const drawn=['Picture','PNG, JPEG, WebP or SVG','.png,.jpg,.jpeg,.webp,.svg'];
-const kinds={logo:['Logo','Square PNG, JPEG or WebP','.png,.jpg,.jpeg,.webp'],illustration:drawn,screenshot:drawn,picture:['Picture','PNG, JPEG or WebP','.png,.jpg,.jpeg,.webp'],build:['Build','ZIP with index.html','.zip']};
+const kinds={logo:['Logo','Square PNG, JPEG or WebP','.png,.jpg,.jpeg,.webp'],illustration:drawn,screenshot:drawn,picture:['Picture','PNG, JPEG or WebP','.png,.jpg,.jpeg,.webp'],build:['File','An .ayr file','.ayr']};
 // The file goes from here to Ayrport with the key of this one draft. The chat never sees it.
 function box(upload,file,done){
   const [name,types,accept]=kinds[file.role]??kinds[file.kind]??kinds.build;

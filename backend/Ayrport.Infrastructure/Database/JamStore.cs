@@ -107,7 +107,7 @@ public sealed class JamStore(AyrportDbContext db, ProfileDirectory people) : IJa
         var ids = workspaces.ToArray();
         return await Public.Where(g => ids.Contains(g.WorkspaceId) && g.CreatedAt >= since)
             .OrderByDescending(g => g.CreatedAt).Take(100)
-            .Select(g => new EnterableWork(g.Id, g.LiveTitle, g.WorkspaceId)).ToListAsync(ct);
+            .Select(g => new EnterableWork(g.Id, g.Title, g.WorkspaceId)).ToListAsync(ct);
     }
 
     private IQueryable<WorkRecord> Public
@@ -115,7 +115,7 @@ public sealed class JamStore(AyrportDbContext db, ProfileDirectory people) : IJa
         get
         {
             var makers = people.VisibleTo(null);
-            return db.Works.AsNoTracking().PublishedArtifacts(db.WorkReleases)
+            return db.Works.AsNoTracking().Published(db.WorkReleases)
                 .Where(g => g.Audience == WorkAudience.Public && makers.Any(p => p.Id == g.WorkspaceId));
         }
     }

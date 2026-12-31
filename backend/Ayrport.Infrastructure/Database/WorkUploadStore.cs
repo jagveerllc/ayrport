@@ -12,16 +12,14 @@ public sealed class WorkUploadStore(AyrportDbContext db) : IWorkUploadStore
             Id = upload.Id, WorkId = upload.WorkId, WorkspaceId = upload.WorkspaceId,
             CreatedBySubject = upload.CreatedBySubject, Status = WorkUploadStatus.Pending,
             ArchiveBytes = upload.ArchiveBytes, ArchiveSha256 = upload.ArchiveSha256,
-            ArchivePath = upload.ArchivePath, CreatedAt = upload.CreatedAt, Version = upload.Version,
-            ReleaseSchema = upload.ReleaseSchema
+            ArchivePath = upload.ArchivePath, CreatedAt = upload.CreatedAt
         });
 
-    public async Task<UploadView?> GetAsync(Guid uploadId, Guid workId, string workspaceId,
-        CancellationToken ct = default)
-    {
-        var upload = await db.WorkUploads.AsNoTracking().SingleOrDefaultAsync(u =>
-            u.Id == uploadId && u.WorkId == workId && u.WorkspaceId == workspaceId, ct);
-        return upload is null ? null : new UploadView(upload.Id, workId, upload.Status.ToString(),
-            upload.ArchiveBytes, upload.ReleaseId, upload.ErrorCode, upload.ErrorFile);
-    }
+    public async Task<UploadView?> GetAsync(Guid uploadId, string workspaceId, CancellationToken ct = default) =>
+        await (from u in db.WorkUploads.AsNoTracking()
+               where u.Id == uploadId && u.WorkspaceId == workspaceId
+               join r in db.WorkReleases on u.ReleaseId equals r.Id into releases
+               from release in releases.DefaultIfEmpty()
+               select new UploadView(u.Id, u.Status.ToString(), u.ArchiveBytes, u.WorkId, u.ReleaseId, release.Version,
+                   release.Fingerprint, u.ErrorCode, u.ErrorPlace, u.ErrorRule)).SingleOrDefaultAsync(ct);
 }

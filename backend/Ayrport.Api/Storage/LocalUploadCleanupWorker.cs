@@ -36,7 +36,7 @@ public sealed class LocalUploadCleanupWorker(IServiceScopeFactory scopes, Storag
         // A crash between assembly and saving the row can strand a version-8 source ZIP.
         var directory = Path.GetDirectoryName(paths.Upload(Guid.Empty))!;
         if (Directory.Exists(directory))
-            foreach (var file in Directory.EnumerateFiles(directory, "*.zip"))
+            foreach (var file in Directory.EnumerateFiles(directory, "*.ayr"))
             {
                 ct.ThrowIfCancellationRequested();
                 if (Guid.TryParseExact(Path.GetFileNameWithoutExtension(file), "N", out var id) && id.Version == 8 &&

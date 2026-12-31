@@ -4,7 +4,6 @@ using Ayrport.Application.Access;
 using Ayrport.Application.Common;
 using Ayrport.Application.Publishing;
 using Ayrport.Domain.Access;
-using FluentValidation;
 using Jagveer.Platform.Contracts.Problems;
 using Jagveer.Platform.Runtime.SignIn;
 using MediatR;
@@ -18,11 +17,11 @@ public static class VersionFileKinds
     public const string Build = "build";
 }
 
-/// <summary>One listing picture or the complete artifact ZIP.</summary>
+/// <summary>One picture of the title's page, or the <c>.ayr</c> file.</summary>
 public sealed record VersionFile(string Kind, string? AltText = null, string? Caption = null, Guid? Id = null,
     string? Role = null);
 
-public sealed record VersionPlan(VersionFile[] Files, string? Version = null, bool DraftOnly = false, bool Artwork = false)
+public sealed record VersionPlan(VersionFile[] Files, bool DraftOnly = false, bool Artwork = false)
 {
     [JsonIgnore]
     public bool Complete => Files.All(file => file.Id is not null);
@@ -85,12 +84,6 @@ public sealed record StartedVersion(PendingVersion Version, string Link);
 public sealed record StartVersionCommand(string Subject, string WorkspaceId, Guid WorkId, VersionPlan Plan)
     : IRequest<StudioResult<StartedVersion>>;
 
-public sealed class StartVersionCommandValidator : AbstractValidator<StartVersionCommand>
-{
-    public StartVersionCommandValidator() => RuleFor(x => x.Plan.Version).Must(ReleaseDetails.IsValidVersion)
-        .WithMessage(UpdateReleaseDetailsCommandValidator.InvalidVersion);
-}
-
 public sealed class StartVersionCommandHandler(IStudioWorkStore works, IPendingVersionStore versions,
     IWorkspaceMemberships memberships, IWorkspaceEntitlements entitlements, TimeProvider clock)
     : IRequestHandler<StartVersionCommand, StudioResult<StartedVersion>>
@@ -109,7 +102,7 @@ public sealed class StartVersionCommandHandler(IStudioWorkStore works, IPendingV
         if (plan.Files.Length == 0 || plan.Files.Any(file => file.Id is not null) ||
             (plan.Artwork ? plan.Files.Any(file => file.Kind != VersionFileKinds.Picture)
                 : plan.Files is not [{ Kind: VersionFileKinds.Build }]))
-            throw new RuleException(400, "Send one artifact ZIP or listing pictures.");
+            throw new RuleException(400, "Send one .ayr file or pictures of the title's page.");
 
         var now = clock.GetUtcNow();
         var link = SecretTokens.Create(VersionLinks.Prefix);
@@ -203,7 +196,8 @@ public sealed class GetVersionStatusQueryHandler(IPendingVersionStore versions, 
                 VersionFilesState.Checking => new(id, "Processing", Version: version),
                 _ => new(id, "Failed", Problem: "A picture couldn't be used, or somebody removed it meanwhile.", Version: version)
             };
-        if (await uploads.GetAsync(version?.Plan.Files[0].Id ?? id, workId, workspaceId, cancellationToken) is { } upload)
+        if (await uploads.GetAsync(version?.Plan.Files[0].Id ?? id, workspaceId, cancellationToken) is { } upload &&
+            (upload.WorkId is null || upload.WorkId == workId))
             return new(id, upload.Status, upload.ReleaseId, upload.Detail);
         return await versions.IsReleasedAsync(workId, id, cancellationToken) ? new(id, "Ready", id) : null;
     }

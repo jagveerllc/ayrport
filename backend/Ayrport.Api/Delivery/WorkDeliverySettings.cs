@@ -18,8 +18,6 @@ public sealed class WorkDeliverySettings
     internal IReadOnlyList<string> LibrariesAhead { get; }
     /// <summary>The Content-Security-Policy of a work's own files.</summary>
     internal string ContentPolicy { get; }
-    /// <summary>The Content-Security-Policy of every other answer on a work host that has none of its own: a refusal.</summary>
-    internal string RefusalPolicy { get; }
     /// <summary>
     /// The Connection-Allowlist of every answer on a work host: the launch's own origin and the approved libraries.
     /// </summary>
@@ -38,16 +36,25 @@ public sealed class WorkDeliverySettings
         LibrariesAhead = Enabled && RedirectSharedLibraries
             ? [.. config.SharedLibraries.DistinctBy(pin => pin.Kind).Select(pin => SharedOrigin + pin.Path)] : [];
 
-        // A fetch may follow the redirect for either type. Only a script pin needs script-src.
-        // The bootstrap and worker policies do not change. blob: and data: are the work's own memory, which
-        // loaders fetch (Three.js reads the textures of a .glb file so); neither reaches the network. A frame inside a
-        // work is only ever such memory too: frame-ancestors lets nobody but the app frame a file.
+        // The policy of the format's player, and the engine files: a fetch may follow the redirect for either kind, and only a
+        // script pin needs script-src. blob: and data: are the work's own memory, which loaders fetch.
         var shared = SharedLibraries.Count > 0 ? $" {SharedOrigin}/_shared/" : "";
         var scripts = config.SharedLibraries.Any(pin => pin.Kind == "javascript") ? shared : "";
-        ContentPolicy = $"default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'{scripts}; " +
-            $"style-src 'self' 'unsafe-inline'; connect-src 'self' blob: data:{shared}; frame-src blob: data:; " +
-            $"frame-ancestors {AppOrigin}; worker-src 'self' blob:; base-uri 'none'; object-src 'none'; form-action 'none'";
-        RefusalPolicy = $"default-src 'none'; frame-ancestors {AppOrigin}; base-uri 'none'; form-action 'none'; sandbox";
+        ContentPolicy = string.Join("; ",
+            "default-src 'none'",
+            $"script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:{scripts}",
+            "style-src 'self' 'unsafe-inline' blob: data:",
+            "img-src 'self' blob: data:",
+            "media-src 'self' blob: data:",
+            "font-src 'self' blob: data:",
+            $"connect-src 'self' blob: data:{shared}",
+            "worker-src 'self'",
+            "frame-src 'self' blob:",
+            "object-src 'none'",
+            "base-uri 'self'",
+            "form-action 'none'",
+            $"frame-ancestors 'self' {AppOrigin}",
+            $"sandbox {WorkHeaders.Sandbox}");
         // A browser that knows this header refuses redirects unless they are allowed, and then checks only where a request
         // starts. Both origins are ours, and the only redirect on them is the one to a library.
         Connections = SharedLibraries.Count > 0

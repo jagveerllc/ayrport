@@ -43,8 +43,7 @@ internal static class ConnectorServer
                     MayEditProject(grant, services),
                 "ayrport_save_artifact" or "ayrport_save_artwork" => acceptsFiles,
                 "ayrport_edit_artwork" => publishing,
-                "ayrport_edit_scoring" => publishing,
-                "ayrport_edit_title" or "ayrport_edit_release" or "ayrport_read_version" or "ayrport_publish" => publishing,
+                "ayrport_edit_title" or "ayrport_read_version" or "ayrport_publish" => publishing,
                 _ => true
             };
         }
@@ -152,7 +151,7 @@ internal static class ConnectorServer
         "ayrport_create_project" or "ayrport_read_project" or "ayrport_save_project" or "ayrport_prepare_preview" =>
             grant.Editor && grant.CanWrite && grant.Scopes.Contains(AgentScopes.Project),
         "ayrport_save_artifact"
-            or "ayrport_save_artwork" or "ayrport_edit_artwork" or "ayrport_edit_scoring" or "ayrport_edit_title" or "ayrport_edit_release"
+            or "ayrport_save_artwork" or "ayrport_edit_artwork" or "ayrport_edit_title"
             // What is in a title's versions is for those who make them, so this asks for more than the other tools that read.
             or "ayrport_read_version" => grant.CanWrite,
         "ayrport_publish" or "ayrport_unpublish" => grant.CanPublish,

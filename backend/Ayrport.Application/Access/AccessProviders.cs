@@ -4,6 +4,7 @@ using Jagveer.Platform.Runtime.Accounts;
 using Jagveer.Platform.Runtime.Downloads;
 using Jagveer.Platform.Runtime.Profiles;
 using Ayrport.Domain.Access;
+using Ayrport.Application.Delivery;
 using Ayrport.Application.Publishing;
 
 namespace Ayrport.Application.Access;
@@ -30,37 +31,41 @@ public interface IWorkspaceMemberships
 }
 
 /// <summary>
-/// The listing players see. <see cref="ReleasedAt"/> is when the active release was made. <see cref="Maker"/> is for the
-/// person who asked, so only what checks their access sets it.
+/// A title as players see it: what its active version says, and what Ayrport adds. <see cref="Maker"/>, <see cref="Purchase"/>
+/// and <see cref="Tip"/> are for the person who asked, so only what checks their access sets them.
 /// </summary>
-public sealed record WorkDetails(WorkSnapshot Access, string Slug, string Title, string Description,
-    IReadOnlyList<string>? Labels = null, string Controls = "", IReadOnlyList<string>? InputDevices = null,
-    bool MobileFriendly = false, string DisplayMode = "wide",
-    DateTimeOffset? ReleasedAt = null,
-    IReadOnlyList<string>? Tags = null, ContentRating? Rating = null,
-    string SupportUrl = "", ProfileSummary? Maker = null, string Color = "")
+public sealed record WorkDetails(WorkSnapshot Access, string Slug, string Title, string Description, ContentRating Content)
 {
-    public ContentRating Rating { get; init; } = Rating ?? ContentRating.Everyone;
+    public IReadOnlyList<string> Labels { get; init; } = [];
+    public IReadOnlyList<string> Tags { get; init; } = [];
 
-    /// <summary>What it costs and where to buy it, when the person who asked has to. Like <see cref="Maker"/>, only for them.</summary>
+    /// <summary>The names of those who made it, in the file's order.</summary>
+    public IReadOnlyList<string> Creators { get; init; } = [];
+    public string? Action { get; init; }
+    public IReadOnlyList<string> Categories { get; init; } = [];
+    public string Layout { get; init; } = WorkDisplay.AnyLayout;
+    public IReadOnlyList<string> Inputs { get; init; } = [];
+    public string? Color { get; init; }
+    public string SupportUrl { get; init; } = "";
+
+    /// <summary>Whoever may play it may keep its file. Never with a title for sale.</summary>
+    public bool Download { get; init; }
+
+    /// <summary>When its active release was made.</summary>
+    public DateTimeOffset? ReleasedAt { get; init; }
+
+    public ProfileSummary? Maker { get; init; }
+
+    /// <summary>What it costs and where to buy it, when the person who asked has to.</summary>
     public PartForSale? Purchase { get; init; }
     public PartForSale? Tip { get; init; }
     public TitleBinding? Binding { get; init; }
     public string? RemixCredit { get; init; }
-    public ArtifactCard? Artifact { get; init; }
 }
 
-/// <summary>Public release metadata only. Routes, capabilities and unapproved previews stay private.</summary>
-public sealed record ArtifactCard(string Action, IReadOnlyList<string> Categories)
-{
-    public static ArtifactCard? From(string? json) =>
-        ArtifactProfile.Read(json) is { } profile ? new(profile.Action, profile.Categories) : null;
-}
-
-/// <summary>
-/// The version label and plain-text notes of the active release. Notes keep their line breaks.
-/// </summary>
-public sealed record WorkReleaseNotes(string? Version, string? Notes);
+/// <summary>The version that players get, for the title's page and for what they do with it.</summary>
+/// <param name="Bytes">The size of the file that people download.</param>
+public sealed record ActiveVersion(Guid Id, WorkContents Contents, string Fingerprint, long Bytes);
 
 /// <summary>
 /// Where a catalog order continues: after this work. Every order is by <see cref="Score"/>, then <see cref="At"/>, then
@@ -142,12 +147,12 @@ public sealed record CatalogOrder(string Sort, DateOnly Since)
 public sealed record CatalogSimilar(Guid WorkId, LabelFilter Label);
 
 /// <summary>
-/// A catalog search: every word must appear, in any case, in a title's description or among its names (its title,
-/// maker, author, labels, tags and devices, as players see them). With <see cref="Close"/>, a word close
+/// A catalog search: every word must appear, in any case, in a title's description or among its names (its title, those who
+/// made it, its maker here, labels, categories, tags and devices). With <see cref="Close"/>, a word close
 /// to one of the names will do, for typing mistakes. The other filters narrow it further. Up to <see cref="MaxWords"/>
 /// distinct words of up to <see cref="MaxWordLength"/> characters; longer words are cut.
 /// </summary>
-public sealed record CatalogSearch(IReadOnlyList<string> Words, IReadOnlyList<LabelFilter>? Labels = null, bool MobileFriendly = false,
+public sealed record CatalogSearch(IReadOnlyList<string> Words, IReadOnlyList<LabelFilter>? Labels = null, bool Touch = false,
     CatalogSimilar? Similar = null, bool Controller = false,
     bool Close = false, bool IncludeMature = false, bool Featured = false, Guid? Jam = null, string? Category = null,
     bool Following = false)
@@ -166,11 +171,11 @@ public sealed record CatalogSearch(IReadOnlyList<string> Words, IReadOnlyList<La
 
 public interface IWorkRepository
 {
-    /// <summary>
-    /// The work with its access snapshot and the details players see, or with <paramref name="current"/> its current
-    /// details (what its editors preview). Null for a work that doesn't exist or is retired.
-    /// </summary>
-    Task<WorkDetails?> GetAsync(Guid workId, CancellationToken cancellationToken = default, bool current = false);
+    /// <summary>The title with its access snapshot. Null for one that doesn't exist or is retired.</summary>
+    Task<WorkDetails?> GetAsync(Guid workId, CancellationToken cancellationToken = default);
+
+    /// <summary>The title that this workspace has under this name in its address.</summary>
+    Task<Guid?> FindAsync(string workspaceId, string slug, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Up to <paramref name="take"/> public works in <paramref name="order"/>, after <paramref name="after"/>
@@ -181,8 +186,8 @@ public interface IWorkRepository
     Task<IReadOnlyList<CatalogCandidate>> ListCatalogCandidatesAsync(string? viewer, CatalogOrder order,
         CatalogCursor? after, int take, CatalogSearch? search = null, CancellationToken cancellationToken = default);
 
-    /// <summary>The version label and notes of the work's active release; null when it has neither (or no release).</summary>
-    Task<WorkReleaseNotes?> GetActiveReleaseNotesAsync(Guid workId, CancellationToken cancellationToken = default);
+    /// <summary>The title's active version; null when it has none.</summary>
+    Task<ActiveVersion?> GetActiveAsync(Guid workId, CancellationToken cancellationToken = default);
 }
 
 public interface IPlayGrantRepository
@@ -257,12 +262,26 @@ public sealed class WorkReadService(
         ReadCoreAsync(workId, subject, preview, toPlay: true, cancellationToken, approvedNotice, offer: offer);
 
     /// <summary>
-    /// All the checks but the purchase, for what a title shows before it: its pictures and previews. The narrow session of
-    /// a preview can only read its own folder and the files its manifest entry names.
+    /// All the checks but the purchase, for what a title shows before it: its pictures and previews. A preview
+    /// of a title for sale can only load the files that it names.
     /// </summary>
     internal Task<WorkReadResult> ReadSampleAsync(Guid workId, string? subject, bool preview, bool toPlay,
         CancellationToken ct, string? approvedNotice = null) =>
         ReadCoreAsync(workId, subject, preview, toPlay, ct, approvedNotice, sample: true);
+
+    /// <summary>
+    /// The decision again for what was already started, at each request for its files. A preview of a title that isn't bought has
+    /// to say which files it can load.
+    /// </summary>
+    internal async Task<WorkReadResult> ReadLaunchedAsync(LaunchRow launch, CancellationToken ct)
+    {
+        if (launch.Preview is null) return await ReadAsync(launch.WorkId, launch.Subject, launch.Test, ct, launch.ApprovedNotice);
+        var read = await ReadSampleAsync(launch.WorkId, launch.Subject, launch.Test, toPlay: false, ct, launch.ApprovedNotice);
+        return read.Work is { } work && launch.Files is null && Paid(work) ? new(null, AccessDecision.NotFound) : read;
+    }
+
+    /// <summary>Who may play it may keep its file, when its maker allows that. Never one for sale.</summary>
+    internal bool MayDownload(WorkReadResult read) => read.Work is { Download: true } work && !Paid(work);
 
     internal bool Paid(WorkDetails work) => work.Binding?.Sale == true || purchases.Sells(work.Access.Id);
 
@@ -336,13 +355,12 @@ public sealed class WorkReadService(
         if (admission != null && !await admission.AdmittedAsync(subject, cancellationToken))
             return new(null, AccessDecision.NotFound);
 
-        // A preview shows the current details, players the live ones.
-        var work = await works.GetAsync(workId, cancellationToken, current: preview);
+        var work = await works.GetAsync(workId, cancellationToken);
         // If commerce configuration conflicts with an accepted grant, neither launch nor checkout is safe.
         if (!preview && work is { RemixCredit: not null } && (work.Binding is not null || purchases.Sells(workId)))
             return new(null, AccessDecision.NotFound);
         if (work is null || founding?.Serves(work.Access.WorkspaceId) == false ||
-            !preview && !noticeOnly && work.Rating.NoticeVersion() is { } required &&
+            !preview && !noticeOnly && work.Content.NoticeVersion() is { } required &&
             required != approvedNotice && confirmations?.Confirmed(workId, required, subject) != true)
             return new(null, AccessDecision.NotFound);
 

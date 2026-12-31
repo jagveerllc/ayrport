@@ -1,12 +1,14 @@
-using Ayrport.Application.Publishing;
+using Ayrport.Application.Works;
 using Microsoft.EntityFrameworkCore;
 
 namespace Ayrport.Infrastructure.Database;
 
-/// <summary>What belongs to a player: saves, preferences, name, likes, bookmarks, collections and what they
+/// <summary>What belongs to a player: saves, settings, names, likes, bookmarks, collections and what they
 /// have read of their notifications.</summary>
 internal static class PlayerModel
 {
+    public const string SaveRevisions = "SaveRevisions";
+
     public static void Configure(ModelBuilder model)
     {
         model.Entity<WorkSaveRecord>(b =>
@@ -17,33 +19,27 @@ internal static class PlayerModel
             b.HasIndex(x => x.Subject);
             b.Property(x => x.Subject).HasMaxLength(256);
             b.Property(x => x.Slot).HasMaxLength(64);
-            // As in WorkPreferences and WorkRoomMessages: a work's text can hold a NUL or half of an emoji, which jsonb refuses.
-            b.Property(x => x.DataJson).HasColumnType("json").IsRequired();
+            // Text, because a work's words can hold a NUL or half of an emoji, which jsonb refuses.
+            b.Property(x => x.DataJson).HasColumnType("text");
+            b.Property(x => x.SavedBy).HasMaxLength(64);
             b.HasOne<WorkRecord>().WithMany().HasForeignKey(x => x.WorkId).OnDelete(DeleteBehavior.Cascade);
         });
-        model.Entity<WorkSaveMutationRecord>(b =>
+        model.HasSequence<long>(SaveRevisions);
+        model.Entity<WorkSettingsRecord>(b =>
         {
-            b.ToTable("WorkSaveMutations");
-            b.HasKey(x => new { x.WorkId, x.Subject, x.RequestKey });
-            b.Property(x => x.Subject).HasMaxLength(256);
-            b.Property(x => x.RequestKey).HasMaxLength(128);
-            b.Property(x => x.Slot).HasMaxLength(64);
-            b.Property(x => x.DataSha256).HasMaxLength(64);
-            b.Property(x => x.Precondition).HasMaxLength(64);
-            b.HasOne<WorkRecord>().WithMany().HasForeignKey(x => x.WorkId).OnDelete(DeleteBehavior.Cascade);
-            b.HasIndex(x => x.CreatedAt);
-        });
-        model.Entity<WorkPreferencesRecord>(b =>
-        {
+            b.ToTable("WorkSettings");
             b.HasKey(x => new { x.WorkId, x.Subject });
             b.Property(x => x.Subject).HasMaxLength(256);
-            b.Property(x => x.DataJson).HasColumnType("json");
+            b.HasIndex(x => x.Subject);
             b.HasOne<WorkRecord>().WithMany().HasForeignKey(x => x.WorkId).OnDelete(DeleteBehavior.Cascade);
         });
-        model.Entity<NamedPlayerRecord>(b =>
+        model.Entity<WorkNameRecord>(b =>
         {
-            b.HasKey(x => x.Subject);
+            b.ToTable("WorkNames");
+            b.HasKey(x => new { x.WorkId, x.Subject });
             b.Property(x => x.Subject).HasMaxLength(256);
+            b.HasIndex(x => x.Subject);
+            b.HasOne<WorkRecord>().WithMany().HasForeignKey(x => x.WorkId).OnDelete(DeleteBehavior.Cascade);
         });
         model.Entity<NotificationStateRecord>(b =>
         {
@@ -79,7 +75,7 @@ internal static class PlayerModel
             b.HasIndex(x => new { x.Owner, x.UpdatedAt });
             b.HasIndex(x => new { x.Visibility, x.UpdatedAt });
             b.Property(x => x.Revision).IsConcurrencyToken();
-            b.Property(x => x.Color).HasMaxLength(TitleColor.Length).HasDefaultValue("");
+            b.Property(x => x.Color).HasMaxLength(CollectionColor.Length).HasDefaultValue("");
             b.Property(x => x.WorkIds).HasDefaultValueSql("'{}'");
         });
         model.Entity<SavedCollectionRecord>(b =>
