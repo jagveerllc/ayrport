@@ -42,6 +42,7 @@ title with an editor, an address and rules each.
 - **Titles work with a keyboard and a screen reader.** Shift+Tab leads out of a title, and one that keeps every key can be left through another tab: it pauses, with **Resume** in
   front. In Explore the buttons come before the preview. Texts from a file say which language they are in, and a title is told whether the person prefers light or dark
   ([Playing and reading](docs/playing.md#play-games)).
+- **Fields to fill in have an edge that one can see**, on the dark and the light theme.
 - **Paid titles** follow the category of the version. The [checks of what stays free](docs/paid-artifacts.md) look at every file that a preview gives away.
 - **Assistants** save any title with `ayrport_save_artifact`, and read and change Studio's projects with tools that need the new permission `ayrport.project`. Connect
   again to give it.
