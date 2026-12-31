@@ -93,7 +93,7 @@ internal static class AyrBuilder
             [("index.html", Encoding.UTF8.GetBytes(Page)), ("cover.png", [1, 2, 3]), .. files];
         var list = JsonSerializer.SerializeToNode(new
         {
-            format = "0.9",
+            format = "1.0",
             id = "3b1f8a52-7c4e-4d0a-9f26-5e8c1a7d4b90",
             version = "1.0.0",
             title = "A work",

@@ -121,7 +121,7 @@ public static class PackageRejections
     {
         Refused => $"The file breaks a rule of the Ayrport format{(rule is null ? "" : $" ({rule})")}{(place is null ? "" : $", at “{place}”")}. Check it with “ayrport check”, which says what to change.",
         Damaged => $"{Named(place)} isn't what the file says of it, so a part of it changed or got lost. Pack the work again and upload that.",
-        OtherFormat => $"The file follows another version of the Ayrport format. Ayrport takes version {AyrFile.Format}: pack it again with the current tools.",
+        OtherFormat => $"The file follows another version of the Ayrport format. Ayrport takes the versions that begin with {AyrFile.Format.Split('.')[0]}: pack it again with the current tools.",
         TooLarge => "The file is larger than 256 MiB, or has more than 512 MiB or 2,000 files once it is unpacked. Leave out what it doesn't load, and compress large audio and video.",
         PrivateFile => $"{Named(place)} has the name of a key, a password file, a database, a source map or a development folder. Players can get everything in the file, so leave it out. Rename it if the work needs it.",
         OtherWork => "The file has another id than this title. Upload it without choosing a title, or give it the id of this one.",

@@ -41,7 +41,7 @@ export const listsIn = (list: List | null | undefined, name: string): List[] => 
 
 /** The members of a new `ayr.json`. Whom it is for and how it can be used only its maker knows (ACC-3). */
 export const newContents = (title: string, maker: string): List => ({
-  format: '0.9',
+  format: '1.0',
   id: crypto.randomUUID(),
   version: '1.0.0',
   title,

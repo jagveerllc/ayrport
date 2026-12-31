@@ -100,7 +100,7 @@ public sealed class WorkPlayerTests
     [Fact]
     public async Task Who_made_it_is_not_asked_before_a_test()
     {
-        const string contents = """{ "format": "0.9", "title": "A shore", "description": " ", "creators": [{ "name": "" }], "entry": "index.html" }""";
+        const string contents = """{ "format": "1.0", "title": "A shore", "description": " ", "creators": [{ "name": "" }], "entry": "index.html" }""";
         List<AyrPart> parts = [AyrPart.Of("ayr.json", Encoding.UTF8.GetBytes(contents)), AyrPart.Of("index.html", "<!doctype html><title>A shore</title>"u8.ToArray())];
         ProjectParts.LeaveOutMakers(parts, contents, Guid.NewGuid());
         var list = JsonNode.Parse(await TextAsync(parts.Single(part => part.Name == "ayr.json")))!;

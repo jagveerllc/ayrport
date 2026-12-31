@@ -1,5 +1,5 @@
 {
-  "format": "0.9",
+  "format": "1.0",
   "list": {
     "uses": ["saves","settings","scores","achievements","person"],
     "previews": [{"id":"try","mode":"challenge","objective":"Everything is right.","title":"The same work as a preview","seconds":30,"entry":"index.html?preview=try"}],

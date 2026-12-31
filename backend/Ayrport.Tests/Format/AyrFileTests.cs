@@ -138,7 +138,7 @@ public sealed class AyrFileTests
     [Fact]
     public async Task A_later_version_is_told_before_faults_in_other_entries()
     {
-        await using var file = AyrBuilder.Build(new JsonObject { ["format"] = "1.0" }, [("a.txt", Bytes(40))]);
+        await using var file = AyrBuilder.Build(new JsonObject { ["format"] = "2.0" }, [("a.txt", Bytes(40))]);
         Assert.Equal(AyrAnswer.Version, await AnswerAsync(file));
         var bytes = file.ToArray();
         var header = bytes.AsSpan().LastIndexOf("PK\u0003\u0004"u8);

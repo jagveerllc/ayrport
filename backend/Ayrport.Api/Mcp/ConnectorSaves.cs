@@ -22,7 +22,7 @@ internal sealed partial class ConnectorTools
     private const string Afterwards = " Saves a private draft that only the workspace sees. It never publishes.";
     private const string Missing = " Files that this chat can't hand over get a link where the person adds them.";
     private const string ListHint =
-        "ayr.json at the root is the contents list of the Ayrport format 0.9, and all that people read about the work comes from it: title, " +
+        "ayr.json at the root is the contents list of the Ayrport format " + AyrFile.Format + ", and all that people read about the work comes from it: title, " +
         "description, language, creators, entry, content ({\"audience\":\"everyone\",\"notes\":[]}, or \"mature\" with what it has in notes; without it the title can't become " +
         "public), accessibility ({features, hazards, controls}), and as needed action, categories, tags, color, display ({layout, inputs, howTo}), " +
         "chapters, previews, boards, achievements, uses and changes. Ayrport fills in the id, the files and, for a first version, what is missing.";

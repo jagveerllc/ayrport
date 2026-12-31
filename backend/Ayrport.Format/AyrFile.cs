@@ -5,7 +5,7 @@ using System.Text.Json;
 namespace Ayrport.Format;
 
 /// <summary>
-/// An <c>.ayr</c> file that was opened: a reader of the Ayrport format, version 0.9. The specification and its rules
+/// An <c>.ayr</c> file that was opened: a reader of the Ayrport format, version 1.0. The specification and its rules
 /// (ZIP-6, LIST-3 and so on) are in the repository of the format, which NOTICE names.
 /// <para>
 /// Everything in a file is what a stranger wrote. The texts are plain text and no HTML, and nothing in it proves who
@@ -17,8 +17,8 @@ public sealed class AyrFile
     public const string MediaType = "application/vnd.ayrport.ayr+zip";
     public const string Extension = ".ayr";
 
-    /// <summary>The version of the format that is read here. It is a draft, so no other one is (VER-2).</summary>
-    public const string Format = "0.9";
+    /// <summary>The version of the format that is written here. Every version that begins with the same number is read (VER-3).</summary>
+    public const string Format = "1.0";
 
     private const string ContentsName = "ayr.json", SourceFolder = "source/", SourceName = "source/source.json";
 

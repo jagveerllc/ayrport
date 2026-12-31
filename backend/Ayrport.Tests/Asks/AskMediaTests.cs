@@ -21,7 +21,7 @@ namespace Ayrport.Tests.Asks;
 /// <summary>Pictures and voices from Google's models: what is asked, what it costs, what comes to nothing, and how long the files are kept.</summary>
 public sealed class AskMediaTests
 {
-    private const string Contents = """{ "format": "0.9", "title": "Winter", "description": "A fox looks for its friend", "language": "de", "entry": "index.html" }""";
+    private const string Contents = """{ "format": "1.0", "title": "Winter", "description": "A fox looks for its friend", "language": "de", "entry": "index.html" }""";
     private const string Page = "<p>Winter</p>\n";
 
     /// <summary>Of one picture as the stub answers: 100 tokens read, 400 thought, 1,120 drawn, and 1,000 and 100 to look at it.</summary>
@@ -223,7 +223,7 @@ public sealed class AskMediaTests
         var own = await studio.BringAsync(TestImages.Png(40, 40));
         async Task<JsonElement> ChangeAsync(string path, string cover, object[] files, string? source = null)
         {
-            studio.Texts["ayr.json"] = JsonSerializer.Serialize(new { format = "0.9", title = "Winter", entry = "index.html", cover = new { file = cover, alt = "Our dog" }, files });
+            studio.Texts["ayr.json"] = JsonSerializer.Serialize(new { format = "1.0", title = "Winter", entry = "index.html", cover = new { file = cover, alt = "Our dog" }, files });
             if (source is not null) studio.Texts["source/source.json"] = source;
             await studio.SaveAsync((path, own));
             return Assert.Single((await studio.DoAsync(picture: new { change = path }, brief: "Make it night")).Files).Was;

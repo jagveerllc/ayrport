@@ -31,7 +31,7 @@ public sealed class AyrPackTests
         await file.CompareAllAsync();
 
         var list = JsonNode.Parse(file.Contents.GetRawText())!;
-        Assert.Equal("0.9", (string?)list["format"]);
+        Assert.Equal("1.0", (string?)list["format"]);
         Assert.Equal("Mond & <Meer>", (string?)list["title"]);
         Assert.Equal("calm", (string?)list["example.com:mood"]);
         Assert.Equal("unknown", (string?)list["content"]!["audience"]);

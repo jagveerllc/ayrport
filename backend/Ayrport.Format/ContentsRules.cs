@@ -15,7 +15,7 @@ internal static partial class ContentsRules
     {
         if (Text(list, "format") is not { } format || !FormatVersion().IsMatch(format))
             throw AyrException.Refuse("VER-1", "The version of the format is missing or isn't one.", "/format");
-        if (format != AyrFile.Format)
+        if (format.Split('.')[0] != AyrFile.Format.Split('.')[0])
             throw new AyrException(AyrAnswer.Version, "VER-2", "The file follows another version of the format.", format);
     }
 

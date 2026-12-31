@@ -16,7 +16,7 @@ namespace Ayrport.Tests.Asks;
 public sealed class AskRunTests : IWorkspacePlans, IAiCallCounter, IUsageMeter, IAskStore, IWorkPlayer
 {
     private const string Page = "<p>A shore</p>\n<script type=\"module\" src=\"main.js\"></script>\n";
-    private const string Contents = """{ "format": "0.9", "id": "5b0f4a53-9a0c-4b0e-8f0c-2f5a0f6b6d11", "version": "1.0.0", "title": "A shore", "entry": "index.html" }""";
+    private const string Contents = """{ "format": "1.0", "id": "5b0f4a53-9a0c-4b0e-8f0c-2f5a0f6b6d11", "version": "1.0.0", "title": "A shore", "entry": "index.html" }""";
     private static readonly AiUsage Used = new(1000, 0, 100);
     private const long Cost = 1100;
 

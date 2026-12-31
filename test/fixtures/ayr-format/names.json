@@ -1,5 +1,5 @@
 {
-  "format": "0.9",
+  "format": "1.0",
   "tests": [
     {"id": "name-1", "rules": ["ZIP-11"], "about": "One letter", "names": ["a"], "valid": true},
     {"id": "name-2", "rules": ["ZIP-11"], "about": "Folders in folders", "names": ["a/b/c/d/e/f/g/h.txt"], "valid": true},

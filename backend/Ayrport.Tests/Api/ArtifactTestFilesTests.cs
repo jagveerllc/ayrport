@@ -44,7 +44,7 @@ public sealed class ArtifactTestFilesTests
     [InlineData(List)]
     [InlineData("""
         {
-          "format": "0.9", "title": "", "creators": [{ "name": "" }], "license": {}, "translations": { "x": {} }, "cover": { "file": "moon.png" },
+          "format": "1.0", "title": "", "creators": [{ "name": "" }], "license": {}, "translations": { "x": {} }, "cover": { "file": "moon.png" },
           "entry": "index.html", "uses": ["saves"], "files": [{ "path": "index.html", "description": "", "type": "text/html" }]
         }
         """)]

@@ -1,8 +1,8 @@
 # The test collection of the Ayrport format
 
 A copy of what the format's own test collection has for readers of `.ayr` files and for services: `files/`, `files.json`,
-`names.json` and `lists.json` from commit `07beff3` of the format's repository, which [NOTICE](../../../NOTICE) names, and
-`messages.json` from `fc5ee86`. It is under the [Apache License 2.0](LICENSE). `AyrCollectionTests` gives every case to
+`names.json`, `lists.json` and `messages.json` from commit `bb784f1` of the format's repository, which [NOTICE](../../../NOTICE)
+names. It is under the [Apache License 2.0](LICENSE). `AyrCollectionTests` gives every case to
 `backend/Ayrport.Format`, `AyrMessagesTests` asks the API what a work asks in `messages.json`, and both compare the answers.
 
 Never change a file here. When a test looks wrong, the specification decides, and the test is corrected in the format's

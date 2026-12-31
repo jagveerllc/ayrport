@@ -149,7 +149,7 @@ describe('Studio creation', () => {
       const draft = post.request.body.initialDraft as ArtifactProject;
       expect(textIn(draft, 'index.html')).toContain('<title>A &#60;script&#62; &#38; more</title>');
       const contents = JSON.parse(textIn(draft, 'ayr.json'));
-      expect(contents).toMatchObject({ format: '0.9', title: 'A <script> & more', language: 'en' });
+      expect(contents).toMatchObject({ format: '1.0', title: 'A <script> & more', language: 'en' });
       expect(contents.content).toEqual({ audience: 'unknown', notes: [] });
       post.flush({ id: 'p' });
       await settle();

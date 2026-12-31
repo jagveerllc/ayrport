@@ -40,7 +40,7 @@ public sealed class WorkFilesTests
         var (list, parts) = await MadeAsync();
         Assert.True(JsonNode.DeepEquals(JsonNode.Parse($$"""
             {
-              "id": "{{Id}}", "format": "0.9", "version": "1.0.0", "title": "Tide", "description": "Tide", "language": "en",
+              "id": "{{Id}}", "format": "1.0", "version": "1.0.0", "title": "Tide", "description": "Tide", "language": "en",
               "creators": [{ "name": "Harbor Lab" }], "entry": "index.html", "content": { "audience": "unknown", "notes": [] },
               "accessibility": { "features": ["unknown"], "hazards": ["unknown"], "controls": ["unknown"] },
               "cover": { "file": "cover.png", "alt": "A plain color." }
@@ -55,7 +55,7 @@ public sealed class WorkFilesTests
     {
         const string said = """
             {
-              "id": "3b1f8a52-7c4e-4d0a-9f26-5e8c1a7d4b90", "format": "0.9", "version": "2.1.0", "title": "Ebb",
+              "id": "3b1f8a52-7c4e-4d0a-9f26-5e8c1a7d4b90", "format": "1.0", "version": "2.1.0", "title": "Ebb",
               "description": "Low water.",
               "language": "de", "creators": [{ "name": "Mara Example" }], "entry": "index.html?level=1", "color": "#ff8000",
               "example.com:mood": "calm",

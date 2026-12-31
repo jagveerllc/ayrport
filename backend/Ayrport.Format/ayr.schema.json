@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://ayrport.org/format/0.9/ayr.schema.json",
+  "$id": "https://ayrport.org/format/1.0/ayr.schema.json",
   "title": "The contents list of an .ayr file",
   "description": "The form of ayr.json. What the members mean, and what a schema can't check, is in contents.md. The form of source/source.json is in $defs/sourceList.",
   "type": "object",
@@ -19,7 +19,7 @@
     "files"
   ],
   "properties": {
-    "format": { "const": "0.9" },
+    "format": { "type": "string", "pattern": "^1\\.(0|[1-9][0-9]*)$" },
     "id": {
       "type": "string",
       "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"

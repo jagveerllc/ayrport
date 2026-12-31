@@ -10,7 +10,7 @@ public sealed class AskProjectTests
 {
     private const string Contents = """
         {
-          "format": "0.9", "id": "5b0f4a53-9a0c-4b0e-8f0c-2f5a0f6b6d11", "version": "1.2.0", "title": "A shore", "creators": [{ "name": "Mara" }],
+          "format": "1.0", "id": "5b0f4a53-9a0c-4b0e-8f0c-2f5a0f6b6d11", "version": "1.2.0", "title": "A shore", "creators": [{ "name": "Mara" }],
           "license": { "name": "Mine" }, "entry": "index.html", "content": { "audience": "everyone", "notes": [] },
           "files": [{ "path": "song.mp3", "creators": [{ "name": "Ben" }] }]
         }

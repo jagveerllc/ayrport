@@ -23,7 +23,7 @@ public sealed class AskEndpointsTests
     {
         files = new[]
         {
-            new { path = "ayr.json", text = """{ "format": "0.9", "title": "A shore", "description": "A shore", "language": "en", "entry": "index.html" }""" },
+            new { path = "ayr.json", text = """{ "format": "1.0", "title": "A shore", "description": "A shore", "language": "en", "entry": "index.html" }""" },
             new { path = "index.html", text = "<p>A shore</p>\n" }
         }
     };
